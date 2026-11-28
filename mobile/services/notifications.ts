@@ -25,6 +25,7 @@ const MIDDAY_NOTIFICATION_ID = 'daily_midday_expense_reminder';
 const EVENING_NOTIFICATION_ID = 'daily_evening_expense_reminder';
 
 const PUSH_TOKEN_KEY = 'expense_tracker_push_token';
+const PUSH_PROMPTED_KEY = 'expense_tracker_push_permission_prompted';
 const SERVER_PUSH_KEY = 'expense_tracker_server_push_active';
 const INSTANT_DEBIT_STORAGE_KEY = 'expense_tracker_instant_debit_alerts_enabled';
 const NOTIFICATION_SOUND_KEY = 'expense_tracker_notification_sound_enabled';
@@ -1075,6 +1076,31 @@ export async function registerPushToken(userId: string): Promise<boolean> {
     return true;
   } catch (e) {
     console.log('[Notifications] Push registration skipped:', e);
+    return false;
+  }
+}
+
+/**
+ * Ensures notification permissions are requested once per install on login/session restore
+ * (essential on Android 13+ / OAuth / biometric logins) before registering the Expo push token.
+ */
+export async function ensurePushPermissionsAndRegister(userId: string): Promise<boolean> {
+  if (isExpoGo || !Notifications) return false;
+  try {
+    const current = await Notifications.getPermissionsAsync();
+    const alreadyGranted =
+      current.granted || current.ios?.status === Notifications.IosAuthorizationStatus.PROVISIONAL;
+
+    if (!alreadyGranted && current.canAskAgain !== false) {
+      const prompted = await AsyncStorage.getItem(PUSH_PROMPTED_KEY);
+      if (prompted !== '1') {
+        await AsyncStorage.setItem(PUSH_PROMPTED_KEY, '1').catch(() => {});
+        await requestNotificationPermissions();
+      }
+    }
+    return await registerPushToken(userId);
+  } catch (e) {
+    console.log('[Notifications] ensurePushPermissionsAndRegister skipped:', e);
     return false;
   }
 }

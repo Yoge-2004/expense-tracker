@@ -89,13 +89,22 @@ public class SyncController {
         return "127.0.0.1".equals(addr) || "0:0:0:0:0:0:0:1".equals(addr) || "::1".equals(addr);
     }
 
-    /** True when the request carries a signed-in ADMIN or SUPER_ADMIN session (JWT filter ran before us). */
+    /** True when the request carries a signed-in ADMIN or SUPER_ADMIN session (read-only status). */
     private boolean isAdministratorSession() {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         if (auth == null || !auth.isAuthenticated()) return false;
         return auth.getAuthorities().stream()
                 .map(GrantedAuthority::getAuthority)
                 .anyMatch(a -> "ROLE_ADMIN".equals(a) || "ROLE_SUPER_ADMIN".equals(a));
+    }
+
+    /** True when the request carries a signed-in SUPER_ADMIN session (mutating sync / HF push / pull). */
+    private boolean isSuperAdminSession() {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null || !auth.isAuthenticated()) return false;
+        return auth.getAuthorities().stream()
+                .map(GrantedAuthority::getAuthority)
+                .anyMatch("ROLE_SUPER_ADMIN"::equals);
     }
 
     private boolean hasValidSyncToken(String syncToken) {
@@ -110,7 +119,7 @@ public class SyncController {
     private ResponseEntity<Map<String, Object>> validateLocalSyncAccess(String syncToken, HttpServletRequest request) {
         String clientIp = clientIp(request);
 
-        if (isUnproxiedLoopbackRequest(request) || hasValidSyncToken(syncToken) || isAdministratorSession()) {
+        if (isUnproxiedLoopbackRequest(request) || hasValidSyncToken(syncToken) || isSuperAdminSession()) {
             if (!rateLimiterService.tryAcquire("sync:" + clientIp, 15, Duration.ofMinutes(1))) {
                 log.warn("Rate limit exceeded for sync operations from IP={}", clientIp);
                 return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
@@ -133,7 +142,7 @@ public class SyncController {
     private ResponseEntity<Map<String, Object>> validateHfSyncAccess(String syncToken, HttpServletRequest request) {
         String clientIp = clientIp(request);
 
-        if (hasValidSyncToken(syncToken) || isAdministratorSession()) {
+        if (hasValidSyncToken(syncToken) || isSuperAdminSession()) {
             if (!rateLimiterService.tryAcquire("sync-hf:" + clientIp, 5, Duration.ofMinutes(1))) {
                 log.warn("Rate limit exceeded for Hugging Face sync from IP={}", clientIp);
                 return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)

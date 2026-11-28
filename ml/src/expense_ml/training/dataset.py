@@ -46,6 +46,8 @@ def training_data_fingerprint(frame: pd.DataFrame) -> str:
 def build_training_frame(
     base_frame: pd.DataFrame,
     feedback_records: list[FeedbackRecord],
+    *,
+    resolve_conflicts: bool = True,
 ) -> pd.DataFrame:
     """Build a canonical training corpus from curated data and eligible feedback."""
     base = prepare_dataframe(
@@ -58,7 +60,7 @@ def build_training_frame(
     if unexpected:
         raise ValueError(f"Base training data contains non-canonical labels: {unexpected}")
 
-    eligible = eligible_feedback(feedback_records)
+    eligible = eligible_feedback(feedback_records, resolve_conflicts=resolve_conflicts)
     feedback_frame = pd.DataFrame(
         [
             {
@@ -79,6 +81,10 @@ def build_training_frame(
     )
     if feedback_frame.empty:
         return base.reset_index(drop=True)
+
+    if resolve_conflicts:
+        feedback_texts = set(feedback_frame["text"].astype(str))
+        base = base.loc[~base["text"].astype(str).isin(feedback_texts)].copy()
 
     combined = pd.concat([base, feedback_frame], ignore_index=True, sort=False)
     combined = prepare_dataframe(

@@ -163,8 +163,8 @@ def main() -> None:
     from expense_ml.master_pipeline import main as pipeline_main
 
     argv = ["--config", str(config), "--prepared", str(prepared), "--output", str(output)]
-    if os.getenv("EXPENSE_ML_NO_TRANSFORMER") == "1":
-        argv.append("--no-transformer")
+    if os.getenv("EXPENSE_ML_NO_TRANSFORMER") != "1":
+        argv.append("--with-transformer")
 
     old_argv = sys.argv
     try:

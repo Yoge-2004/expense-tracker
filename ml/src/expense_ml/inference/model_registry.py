@@ -208,20 +208,43 @@ class ModelRegistry:
             local_path = snapshot_download(repo_id=model_id, revision=revision, token=token)
             return Path(local_path), revision, f"hf://{model_id}@{revision}"
         except Exception as primary_exc:
-            if revision != "main":
-                try:
-                    local_path = snapshot_download(repo_id=model_id, revision="main", token=token)
-                    return Path(local_path), "main", f"hf://{model_id}@main"
-                except Exception as fallback_exc:  # noqa: BLE001
-                    logger.debug("Fallback to main revision failed: %s", fallback_exc)
             raise RuntimeError(
                 f"Unable to load model repository '{model_id}' at revision '{revision}'"
             ) from primary_exc
 
+    def _read_artifact_provenance(self) -> tuple[str | None, float | None]:
+        run_id: str | None = None
+        test_accuracy: float | None = None
+        if not self.loaded.path:
+            return run_id, test_accuracy
+
+        search_dirs = [self.loaded.path, self.loaded.path.parent]
+        for base_dir in search_dirs:
+            for filename in ("metrics.json", "manifest.json", "metadata.json"):
+                candidate = base_dir / filename
+                if not candidate.exists():
+                    continue
+                try:
+                    payload = json.loads(candidate.read_text(encoding="utf-8"))
+                except (OSError, json.JSONDecodeError):
+                    continue
+                if run_id is None and isinstance(payload.get("run_id"), str) and payload["run_id"].strip():
+                    run_id = payload["run_id"].strip()
+                if test_accuracy is None:
+                    raw_acc = payload.get("test_accuracy")
+                    if raw_acc is None and isinstance(payload.get("validation_metrics"), dict):
+                        raw_acc = payload["validation_metrics"].get("test_accuracy")
+                    if raw_acc is None and isinstance(payload.get("test_metrics"), dict):
+                        raw_acc = payload["test_metrics"].get("accuracy")
+                    if isinstance(raw_acc, (int, float)) and 0.0 <= float(raw_acc) <= 1.0:
+                        test_accuracy = round(float(raw_acc), 6)
+        return run_id, test_accuracy
+
     def metadata(self) -> dict:
         model_metadata = getattr(self.loaded.model, "labels", None)
         auxiliary = self.auxiliary_status()
-        return {
+        run_id, test_accuracy = self._read_artifact_provenance()
+        meta: dict[str, object] = {
             "model_type": self.loaded.model_type,
             "revision": self.loaded.revision,
             "source": self.loaded.source,
@@ -252,3 +275,8 @@ class ModelRegistry:
                 },
             },
         }
+        if run_id is not None:
+            meta["run_id"] = run_id
+        if test_accuracy is not None:
+            meta["test_accuracy"] = test_accuracy
+        return meta

@@ -61,10 +61,16 @@
 
         try {
             await loadPermissions();
+            if (!permissions) return;
+            const isAdminOrSuper = permissions.role === "ROLE_ADMIN" || permissions.role === "ROLE_SUPER_ADMIN";
             await loadMissionControl();
-            await loadTelemetryHud();
+            if (isAdminOrSuper) {
+                await loadTelemetryHud();
+            }
             await loadFlowChart(30);
-            await loadDatabaseTopology();
+            if (isAdminOrSuper) {
+                await loadDatabaseTopology();
+            }
         } catch (err) {
             console.error("Initial load failure:", err);
             handleUnauthorized(err);
@@ -77,14 +83,41 @@
         void initAdminDashboard();
     }
 
+    function hasCapability(flag, fallback) {
+        return permissions && typeof permissions[flag] === "boolean" ? permissions[flag] : Boolean(fallback);
+    }
+
+    function setControlHidden(el, hidden) {
+        if (!el) return;
+        el.classList.toggle("d-none", hidden);
+    }
+
+    function filterRoleDropdowns() {
+        const isSuper = permissions?.role === "ROLE_SUPER_ADMIN";
+        ["createUserRole", "editUserRole", "drawerRoleSelect"].forEach(id => {
+            const sel = document.getElementById(id);
+            if (!sel) return;
+            Array.from(sel.options).forEach(opt => {
+                if (opt.value === "ROLE_ADMIN" || opt.value === "ROLE_SUPER_ADMIN") {
+                    opt.hidden = !isSuper;
+                    opt.disabled = !isSuper;
+                }
+            });
+        });
+    }
+
     // ── RBAC & Permissions ───────────────────────────────────────────────────
     async function loadPermissions() {
         try {
             permissions = await apiRequest("/admin/me/permissions");
-            if (!permissions || (permissions.role !== "ROLE_ADMIN" && permissions.role !== "ROLE_SUPER_ADMIN")) {
+            const allowedRoles = ["ROLE_SUPPORT", "ROLE_ADMIN", "ROLE_SUPER_ADMIN"];
+            if (!permissions || !allowedRoles.includes(permissions.role)) {
                 handleUnauthorized({ status: 403 });
                 return;
             }
+
+            const isSuper = permissions.role === "ROLE_SUPER_ADMIN";
+            const isAdminOrSuper = isSuper || permissions.role === "ROLE_ADMIN";
 
             const nameEl = document.getElementById("sidebarOperatorName");
             const roleEl = document.getElementById("sidebarOperatorRole");
@@ -94,19 +127,70 @@
             if (roleEl) roleEl.textContent = permissions.role || "ROLE_ADMIN";
             if (avatarEl) avatarEl.textContent = (permissions.username || "A").charAt(0).toUpperCase();
 
-            // Adaptively hide/disable Super Admin only controls
-            if (!permissions.canModifyRoles) {
-                const superSec = document.getElementById("drawerSuperAdminSection");
-                if (superSec) superSec.style.display = "none";
+            const canProvision = hasCapability("canProvisionUsers", isSuper);
+            const canDelete = hasCapability("canDeleteUsers", isSuper);
+            const canManage = hasCapability("canManageUsers", isAdminOrSuper);
+            const canModifyRoles = hasCapability("canModifyRoles", isSuper);
+            const canBroadcast = hasCapability("canBroadcastNotifications", isSuper);
+            const canModerateMl = hasCapability("canModerateMl", isAdminOrSuper);
+            const canFailover = hasCapability("canTriggerFailover", isSuper);
+            const canClearCache = hasCapability("canClearCache", isAdminOrSuper);
+            const canExportAudit = hasCapability("canExportAudit", isSuper);
+            const canExportDb = hasCapability("canExportDatabase", isSuper);
+            const canRetrain = hasCapability("canTriggerMlRetrain", isSuper);
+            const canViewData = hasCapability("canViewPlatformData", isSuper);
+            const canViewLogs = hasCapability("canViewSystemLogs", isAdminOrSuper);
+            const canViewAudit = hasCapability("canViewAuditLogs", isAdminOrSuper);
+
+            // Provisioning, editing, deleting, role changes, broadcasts, retraining, platform DB & exports are SUPER_ADMIN only
+            setControlHidden(document.getElementById("openCreateUserModalBtn"), !canProvision);
+            setControlHidden(document.getElementById("drawerRoleChangeGroup"), !canModifyRoles);
+            setControlHidden(document.getElementById("drawerDeleteUserBtn"), !canDelete);
+            setControlHidden(document.getElementById("drawerRevokeSessionsBtn"), !canManage);
+            setControlHidden(document.getElementById("drawerToggleLockBtn"), !canManage);
+            setControlHidden(document.getElementById("drawerResetPinLockoutBtn"), !hasCapability("canUnlockSecurityPin", true));
+            setControlHidden(document.getElementById("drawerSuperAdminSection"), !canManage && !canModifyRoles && !canDelete);
+
+            const navTabPermissions = {
+                logsTab: canViewLogs,
+                broadcastTab: canBroadcast,
+                resilienceTab: isAdminOrSuper,
+                databaseTab: canViewData,
+                auditTab: canViewAudit
+            };
+            Object.entries(navTabPermissions).forEach(([tabId, allowed]) => {
+                const navBtn = document.querySelector(`.admin-nav-item[data-tab="${tabId}"]`);
+                setControlHidden(navBtn, !allowed);
+            });
+
+            const failoverBtn = document.getElementById("triggerFailoverSnapshotBtn");
+            if (failoverBtn) {
+                failoverBtn.disabled = !canFailover;
+                setControlHidden(failoverBtn, !canFailover);
             }
-            if (!permissions.canTriggerFailover) {
-                const failoverBtn = document.getElementById("triggerFailoverSnapshotBtn");
-                if (failoverBtn) failoverBtn.disabled = true;
+            const broadcastBtn = document.getElementById("sendBroadcastBtn");
+            if (broadcastBtn) broadcastBtn.disabled = !canBroadcast;
+
+            const retrainBtn = document.getElementById("triggerManualRetrainBtn");
+            if (retrainBtn) {
+                retrainBtn.disabled = !canRetrain;
+                setControlHidden(retrainBtn, !canRetrain);
             }
-            if (!permissions.canBroadcastNotifications) {
-                const broadcastBtn = document.getElementById("sendBroadcastBtn");
-                if (broadcastBtn) broadcastBtn.disabled = true;
+
+            const exportAuditBtn = document.getElementById("exportAuditCsvBtn");
+            if (exportAuditBtn) {
+                exportAuditBtn.disabled = !canExportAudit;
+                setControlHidden(exportAuditBtn, !canExportAudit);
             }
+
+            setControlHidden(document.getElementById("exportLedgerJsonBtn"), !canExportDb);
+            setControlHidden(document.getElementById("downloadSnapshotSqliteBtn"), !canExportDb);
+            setControlHidden(document.getElementById("quickPurgeCacheBtn"), !canClearCache);
+
+            const sandboxBtn = document.getElementById("runSandboxInferenceBtn");
+            if (sandboxBtn) sandboxBtn.disabled = !canModerateMl;
+
+            filterRoleDropdowns();
         } catch (e) {
             handleUnauthorized(e);
         }
@@ -304,9 +388,10 @@
             if (pill) pill.className = "status-badge badge-netflow";
             if (text) text.textContent = "Syncing…";
 
+            const isAdminOrSuper = permissions?.role === "ROLE_ADMIN" || permissions?.role === "ROLE_SUPER_ADMIN";
             await Promise.all([
                 loadMissionControl(),
-                loadTelemetryHud()
+                isAdminOrSuper ? loadTelemetryHud() : Promise.resolve()
             ]);
 
             const activeTab = document.querySelector(".admin-nav-item.active")?.getAttribute("data-tab");
@@ -604,6 +689,21 @@
                     ? new Date(u.createdAt).toLocaleDateString(undefined, { day: "2-digit", month: "short", year: "numeric" })
                     : "—";
 
+                const isSuper = permissions?.role === "ROLE_SUPER_ADMIN";
+                const isAdminOrSuper = isSuper || permissions?.role === "ROLE_ADMIN";
+                const canInspect = hasCapability("canManageUsers", isAdminOrSuper);
+                const canEdit = hasCapability("canEditUsers", isSuper);
+                const canDelete = hasCapability("canDeleteUsers", isSuper);
+
+                const actionButtonsHtml = [
+                    canInspect ? `<button class="btn-secondary admin-btn-action" data-action="inspect" data-id="${u.id}" title="Inspect Details & Security">Inspect</button>` : "",
+                    canEdit ? `<button class="btn-secondary admin-btn-action" data-action="edit" data-id="${u.id}" title="Edit Account">Edit</button>` : "",
+                    canDelete ? `<button class="btn-danger admin-btn-danger" data-action="delete" data-id="${u.id}" data-name="${escapeHtml(u.name || u.username)}" title="Delete User">Delete</button>` : "",
+                    (!canInspect && !canEdit && !canDelete && hasCapability("canUnlockSecurityPin", true))
+                        ? `<button class="btn-secondary admin-btn-action" data-action="reset-pin" data-id="${u.id}" data-name="${escapeHtml(u.name || u.username)}" title="Reset Failed PIN Lockout">Reset PIN</button>`
+                        : ""
+                ].join("");
+
                 tr.innerHTML = `
                     <td class="admin-td-mono" data-label="User ID">#${escapeHtml(u.id)}</td>
                     <td data-label="Account Name">
@@ -619,15 +719,7 @@
                     <td class="text-muted-xs" data-label="Registered">${dateStr}</td>
                     <td class="text-right admin-td-actions" data-label="Actions">
                         <div class="admin-user-actions">
-                            <button class="btn-secondary admin-btn-action" data-action="inspect" data-id="${u.id}" title="Inspect Details & Security">
-                                Inspect
-                            </button>
-                            <button class="btn-secondary admin-btn-action" data-action="edit" data-id="${u.id}" title="Edit Account">
-                                Edit
-                            </button>
-                            <button class="btn-danger admin-btn-danger" data-action="delete" data-id="${u.id}" data-name="${escapeHtml(u.name || u.username)}" title="Delete User">
-                                Delete
-                            </button>
+                            ${actionButtonsHtml}
                         </div>
                     </td>
                 `;
@@ -646,10 +738,16 @@
                         } else if (action === "delete") {
                             const name = btn.dataset.name || `User #${uid}`;
                             confirmDeleteUser(uid, name);
+                        } else if (action === "reset-pin") {
+                            apiRequest(`/admin/users/${uid}/reset-pin-lockout`, { method: "POST" })
+                                .then(() => showToast("User PIN lockout reset successfully", "success"))
+                                .catch(err => showToast(err.message || "Failed to reset PIN lockout", "error"));
                         }
                         return;
                     }
-                    openUserDrawer(u.id);
+                    if (canInspect) {
+                        openUserDrawer(u.id);
+                    }
                 });
 
                 tbody.appendChild(tr);
@@ -1062,6 +1160,10 @@
             }
 
             queueList.innerHTML = "";
+            const isSuper = permissions?.role === "ROLE_SUPER_ADMIN";
+            const isAdminOrSuper = isSuper || permissions?.role === "ROLE_ADMIN";
+            const canModerate = hasCapability("canModerateMl", isAdminOrSuper);
+
             data.forEach(item => {
                 const card = document.createElement("div");
                 card.className = "card ml-feedback-item-card";
@@ -1070,25 +1172,28 @@
                 const predicted = escapeHtml(item.predictedCategory || item.suggestedCategory || "—");
                 const corrected = escapeHtml(item.correctedCategory || item.userSelectedCategory || "—");
                 const user = escapeHtml(item.userEmail ? `by ${item.userEmail}` : "");
+                const status = String(item.trainingStatus || item.status || "eligible").toLowerCase();
+                const isPending = status === "pending" || status === "eligible";
 
                 card.innerHTML = `
                     <div class="ml-feedback-card-header">
                         <strong class="ml-feedback-desc">"${desc}"</strong>
-                        <span class="ml-feedback-user">${user}</span>
+                        <span class="ml-feedback-user">${user} · <span class="status-badge badge-netflow">${escapeHtml(status)}</span></span>
                     </div>
                     <div class="ml-feedback-comparison">
                         <span class="ml-feedback-pred">Model: ${predicted}</span>
                         <span class="ml-feedback-arrow">➔</span>
                         <span class="ml-feedback-corr">User: ${corrected}</span>
                     </div>
+                    ${canModerate && isPending ? `
                     <div class="ml-feedback-actions">
-                        <button class="btn-primary btn-ml-review" data-action="review-ml" data-id="${item.id}" data-decision="ACCEPT">
+                        <button class="btn-primary btn-ml-review" data-action="review-ml" data-id="${item.id}" data-decision="approved">
                             Accept Correction
                         </button>
-                        <button class="btn-secondary btn-ml-review" data-action="review-ml" data-id="${item.id}" data-decision="REJECT">
+                        <button class="btn-secondary btn-ml-review" data-action="review-ml" data-id="${item.id}" data-decision="dismissed">
                             Reject
                         </button>
-                    </div>
+                    </div>` : ""}
                 `;
                 queueList.appendChild(card);
             });
@@ -1113,11 +1218,13 @@
 
     window.reviewMlFeedback = async function (id, decision) {
         try {
+            const normalizedDecision =
+                decision === "ACCEPT" || decision === "approved" ? "approved" : "dismissed";
             await apiRequest(`/admin/ml/feedback/${id}/review`, {
                 method: "POST",
-                body: JSON.stringify({ decision })
+                body: JSON.stringify({ decision: normalizedDecision })
             });
-            showToast(`Correction marked as ${decision}`, "success");
+            showToast(`Correction marked as ${normalizedDecision}`, "success");
             loadMlStats();
             loadMlFeedbackQueue();
             loadMlRetrainingLogs();
@@ -1857,12 +1964,16 @@
             const email = document.getElementById("createUserEmail")?.value.trim();
             const password = document.getElementById("createUserPassword")?.value;
             const role = document.getElementById("createUserRole")?.value || "ROLE_USER";
-            const accountLocked = document.getElementById("createUserStatus")?.value === "LOCKED";
-            const securityPin = document.getElementById("createUserPin")?.value.trim();
+            const initialPin = document.getElementById("createUserPin")?.value.trim() || "";
             const stepUpPin = document.getElementById("createUserAdminPin")?.value.trim();
 
-            if (!/^\d{6}$/.test(securityPin)) {
-                showToast("User Security PIN must be exactly 6 digits", "error");
+            if (!password || password.length < 8) {
+                showToast("Initial password must be at least 8 characters long", "error");
+                document.getElementById("createUserPassword")?.focus();
+                return;
+            }
+            if (initialPin && !/^\d{6}$/.test(initialPin)) {
+                showToast("User Security PIN must be 6 numeric digits (or leave blank)", "error");
                 document.getElementById("createUserPin")?.focus();
                 return;
             }
@@ -1885,8 +1996,7 @@
                         email,
                         password,
                         role,
-                        accountLocked,
-                        securityPin,
+                        initialPin,
                         stepUpPin
                     })
                 });
@@ -1915,14 +2025,25 @@
             e.preventDefault();
             const userId = document.getElementById("editUserId")?.value;
             const name = document.getElementById("editUserName")?.value.trim();
+            const username = document.getElementById("editUserUsername")?.value.trim();
             const email = document.getElementById("editUserEmail")?.value.trim();
             const role = document.getElementById("editUserRole")?.value || "ROLE_USER";
             const accountLocked = document.getElementById("editUserStatus")?.value === "LOCKED";
             const newPassword = document.getElementById("editUserPassword")?.value.trim() || null;
-            const newSecurityPin = document.getElementById("editUserPin")?.value.trim() || null;
+            const newPin = document.getElementById("editUserPin")?.value.trim() || "";
             const stepUpPin = document.getElementById("editUserAdminPin")?.value.trim();
 
-            if (newSecurityPin && !/^\d{6}$/.test(newSecurityPin)) {
+            if (!username || username.length < 3) {
+                showToast("Username must be at least 3 characters", "error");
+                document.getElementById("editUserUsername")?.focus();
+                return;
+            }
+            if (newPassword && newPassword.length < 8) {
+                showToast("New password must be at least 8 characters", "error");
+                document.getElementById("editUserPassword")?.focus();
+                return;
+            }
+            if (newPin && !/^\d{6}$/.test(newPin)) {
                 showToast("Reset PIN must be exactly 6 digits", "error");
                 document.getElementById("editUserPin")?.focus();
                 return;
@@ -1942,11 +2063,12 @@
                     method: "PUT",
                     body: JSON.stringify({
                         name,
+                        username,
                         email,
                         role,
                         accountLocked,
                         newPassword,
-                        newSecurityPin,
+                        newPin,
                         stepUpPin
                     })
                 });
@@ -2506,13 +2628,15 @@
         // Server Reconnection Listener (automatic sync after waking up server)
         document.addEventListener("serverreconnected", async () => {
             try {
-                await Promise.all([
-                    loadMissionControl(),
-                    loadTelemetryHud(),
-                    loadDatabaseTopology()
-                ]);
+                const isAdminOrSuper = permissions?.role === "ROLE_ADMIN" || permissions?.role === "ROLE_SUPER_ADMIN";
+                const canViewLogs = hasCapability("canViewSystemLogs", isAdminOrSuper);
+                const tasks = [loadMissionControl()];
+                if (isAdminOrSuper) {
+                    tasks.push(loadTelemetryHud(), loadDatabaseTopology());
+                }
+                await Promise.all(tasks);
                 const activeTab = document.querySelector(".admin-nav-item.active")?.getAttribute("data-tab");
-                if (activeTab === "logsTab") {
+                if (activeTab === "logsTab" && canViewLogs) {
                     loadApplicationLogs();
                 }
             } catch (e) {

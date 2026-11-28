@@ -133,6 +133,8 @@ def run_automated_retraining() -> dict:
     _copy_selected_model(run_dir, selected, candidate_dir)
 
     candidate_metrics = {
+        "run_id": run_dir.name,
+        "model_revision": revision,
         "model_name": selected,
         "test_accuracy": manifest["selected_model"]["test_accuracy"],
         "test_macro_f1": manifest["selected_model"]["test_macro_f1"],
@@ -171,7 +173,10 @@ def run_automated_retraining() -> dict:
             "decision": decision.to_dict(),
         }
 
-    from publish import publish_candidate, wait_for_space_revision
+    try:
+        from .publish import publish_candidate, wait_for_space_revision
+    except ImportError:
+        from publish import publish_candidate, wait_for_space_revision
 
     space_repo = os.getenv("HF_SPACE_REPO", "Yoge-2004/expense-tracker-backend")
     space_url = os.getenv(
@@ -191,6 +196,7 @@ def run_automated_retraining() -> dict:
     wait_for_space_revision(
         space_url,
         published["production_revision"],
+        expected_run_id=run_dir.name,
         timeout_seconds=int(os.getenv("EXPENSE_ML_SPACE_HEALTH_TIMEOUT", "600")),
         interval_seconds=int(os.getenv("EXPENSE_ML_SPACE_HEALTH_INTERVAL", "10")),
     )

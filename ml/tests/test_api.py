@@ -191,3 +191,26 @@ def test_health_reports_full_fleet():
     assert "duplicate_similarity" in data["auxiliary_models"]
     assert "transaction_anomaly" in data["auxiliary_models"]
     assert "spending_forecast" in data["auxiliary_models"]
+
+
+def test_internal_routes_enforce_token_when_configured(monkeypatch):
+    monkeypatch.setenv("EXPENSE_ML_INTERNAL_TOKEN", "top-secret-internal-token")
+    assert client.get("/api/v1/logs").status_code == 403
+    assert client.post("/api/v1/reload").status_code == 403
+    assert client.get("/api/v1/logs", headers={"X-ML-Internal-Token": "wrong"}).status_code == 403
+    assert client.get("/api/v1/logs", headers={"X-ML-Internal-Token": "top-secret-internal-token"}).status_code == 200
+    assert client.post("/api/v1/reload", headers={"X-ML-Internal-Token": "top-secret-internal-token"}).status_code == 200
+
+
+def test_logs_redact_headers_and_json_secrets():
+    handler = RingBufferLogHandler(capacity=20)
+    logger = logging.getLogger("test_header_redaction")
+    logger.addHandler(handler)
+    logger.setLevel(logging.INFO)
+
+    logger.info('Sending X-ML-Training-Token: abcdef123456 with {"token":"secret_json_val"}')
+    logs = handler.get_logs(limit=10)
+    assert len(logs) == 1
+    assert "abcdef123456" not in logs[0]["message"]
+    assert "secret_json_val" not in logs[0]["message"]
+    assert "[REDACTED]" in logs[0]["message"]

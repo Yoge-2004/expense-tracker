@@ -36,6 +36,7 @@ export const DashboardHeader = memo(function DashboardHeader({
   const isLight = theme === 'light';
   const { width } = useWindowDimensions();
   const isCompact = width < 520;
+  const isNarrowPhone = width < 420;
   const now = new Date();
 
   return (
@@ -64,8 +65,8 @@ export const DashboardHeader = memo(function DashboardHeader({
       </View>
 
       <View style={[styles.topBarRight, isCompact && styles.topBarRightCompact]}>
-        {/* Help Guide & Gestures Button */}
-        {onPressHelp && (
+        {/* Help Guide & Gestures Button (omitted on very narrow phones where Ledger/Profile already host it) */}
+        {onPressHelp && !isNarrowPhone && (
           <TouchableOpacity
             activeOpacity={0.88}
             onPress={onPressHelp}
@@ -81,6 +82,7 @@ export const DashboardHeader = memo(function DashboardHeader({
                 elevation: isLight ? 0 : 2,
               },
             ]}
+            accessibilityRole="button"
             accessibilityLabel="User Guide & Gestures"
           >
             <Ionicons name="help-circle-outline" size={19} color={c.primary} />
@@ -103,6 +105,7 @@ export const DashboardHeader = memo(function DashboardHeader({
               elevation: isLight ? 0 : 2,
             },
           ]}
+          accessibilityRole="button"
           accessibilityLabel="Export Data"
         >
           <Ionicons name="share-outline" size={18} color={c.primary} />
@@ -125,6 +128,7 @@ export const DashboardHeader = memo(function DashboardHeader({
                 elevation: isLight ? 0 : 2,
               },
             ]}
+            accessibilityRole="button"
             accessibilityLabel={unreadNotifications > 0 ? `Notifications, ${unreadNotifications} unread` : 'Notifications'}
           >
             <Ionicons name="notifications-outline" size={18} color={c.primary} />

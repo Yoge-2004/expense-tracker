@@ -144,20 +144,63 @@ class AdminUserServiceImplTest {
     }
 
     @Test
+    void revokeUserSessionsAdminCannotRevokeSuperAdmin() {
+        when(userRepository.findById(1L)).thenReturn(Optional.of(superAdmin));
+
+        assertThrows(ForbiddenException.class, () ->
+                adminUserService.revokeUserSessions(1L, normalAdmin, "127.0.0.1", "test-ua"));
+        verify(userRepository, never()).save(any());
+        verifyNoInteractions(auditService);
+    }
+
+    @Test
     void getPermissionsReflectsExactCapabilities() {
         AdminPermissionsDto superPerm = adminUserService.getPermissions(superAdmin);
+        assertTrue(superPerm.canManageUsers());
         assertTrue(superPerm.canModifyRoles());
+        assertTrue(superPerm.canBroadcastNotifications());
         assertTrue(superPerm.canTriggerFailover());
+        assertTrue(superPerm.canExportAudit());
+        assertTrue(superPerm.canProvisionUsers());
+        assertTrue(superPerm.canEditUsers());
+        assertTrue(superPerm.canDeleteUsers());
+        assertTrue(superPerm.canExportDatabase());
+        assertTrue(superPerm.canTriggerMlRetrain());
+        assertTrue(superPerm.canViewPlatformData());
+        assertTrue(superPerm.canViewSystemLogs());
+        assertTrue(superPerm.canViewAuditLogs());
 
         AdminPermissionsDto adminPerm = adminUserService.getPermissions(normalAdmin);
+        assertTrue(adminPerm.canManageUsers());
+        assertTrue(adminPerm.canUnlockSecurityPin());
+        assertTrue(adminPerm.canModerateMl());
+        assertTrue(adminPerm.canClearCache());
+        assertTrue(adminPerm.canViewSystemLogs());
+        assertTrue(adminPerm.canViewAuditLogs());
         assertFalse(adminPerm.canModifyRoles());
         assertFalse(adminPerm.canTriggerFailover());
-        assertTrue(adminPerm.canManageUsers());
-        assertTrue(adminPerm.canBroadcastNotifications());
+        assertFalse(adminPerm.canBroadcastNotifications());
+        assertFalse(adminPerm.canExportAudit());
+        assertFalse(adminPerm.canProvisionUsers());
+        assertFalse(adminPerm.canEditUsers());
+        assertFalse(adminPerm.canDeleteUsers());
+        assertFalse(adminPerm.canExportDatabase());
+        assertFalse(adminPerm.canTriggerMlRetrain());
+        assertFalse(adminPerm.canViewPlatformData());
+
+        User supportUser = User.builder().id(8L).username("support").email("support@test.com")
+                .role(Role.ROLE_SUPPORT).enabled(true).accountLocked(false).build();
+        AdminPermissionsDto supportPerm = adminUserService.getPermissions(supportUser);
+        assertTrue(supportPerm.canUnlockSecurityPin());
+        assertFalse(supportPerm.canManageUsers());
+        assertFalse(supportPerm.canModerateMl());
+        assertFalse(supportPerm.canModifyRoles());
+        assertFalse(supportPerm.canBroadcastNotifications());
 
         AdminPermissionsDto userPerm = adminUserService.getPermissions(normalUser);
         assertFalse(userPerm.canManageUsers());
         assertFalse(userPerm.canModifyRoles());
+        assertFalse(userPerm.canUnlockSecurityPin());
     }
 
     @Test

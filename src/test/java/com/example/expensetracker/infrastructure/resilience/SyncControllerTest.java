@@ -151,6 +151,19 @@ class SyncControllerTest {
     }
 
     @Test
+    void hfPushRejectsStandardAdminSessionWithoutSyncToken() throws Exception {
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken("opsadmin@example.com", null,
+                        List.of(new SimpleGrantedAuthority("ROLE_ADMIN"))));
+
+        mockMvc.perform(post("/api/sync/push-to-hf"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value("error"));
+
+        verifyNoInteractions(syncService);
+    }
+
+    @Test
     void hfPushRunsExactlyOneBackup() throws Exception {
         when(syncService.pushJsonBackupToHuggingFace()).thenReturn(Map.of("status", "success", "pushed", true));
 

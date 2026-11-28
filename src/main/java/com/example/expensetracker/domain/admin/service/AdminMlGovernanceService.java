@@ -25,6 +25,10 @@ public interface AdminMlGovernanceService {
 
     Page<AdminMlFeedbackItemDto> getFeedbackQueue(Pageable pageable);
 
+    default Page<AdminMlFeedbackItemDto> getPendingFeedbackQueue(Pageable pageable) {
+        return getFeedbackQueue(pageable);
+    }
+
     void reviewFeedback(Long feedbackId, String decision, User actor, String ipAddress, String userAgent);
 
     MlClassificationResponse testPrediction(MlClassificationRequest request);

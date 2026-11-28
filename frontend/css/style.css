@@ -11285,6 +11285,164 @@ html[data-theme="light"] #themeToggle .moon-icon {
 
 /* --- End of enhancements/filter-panel.css --- */
 
+/* --- Content from enhancements/workspace.css --- */
+/* ==========================================================================
+   DASHBOARD WORKSPACE FOCUS BAR & SECTION FILTERING
+   Reduces cognitive overload by letting users focus on Overview, Analytics,
+   or Planning while keeping full keyboard, reduced-motion, and print safety.
+   ========================================================================== */
+
+.workspace-focus-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px;
+  border-radius: 16px;
+  background: var(--card-bg, rgba(23, 26, 20, 0.85));
+  border: 1px solid rgba(var(--ink-rgb), 0.08);
+  box-shadow: 0 8px 24px -8px rgba(0, 0, 0, 0.25);
+  overflow-x: auto;
+  scrollbar-width: none;
+  touch-action: pan-x pan-y;
+}
+
+.workspace-focus-bar::-webkit-scrollbar {
+  display: none;
+}
+
+[data-theme="light"] .workspace-focus-bar {
+  background: rgba(255, 255, 255, 0.92);
+  border-color: rgba(15, 23, 42, 0.1);
+  box-shadow: 0 6px 20px -6px rgba(15, 23, 42, 0.08);
+}
+
+.workspace-focus-tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 auto;
+  min-width: max-content;
+}
+
+.workspace-focus-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 38px;
+  padding: 8px 14px;
+  border-radius: 11px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-muted, #94a3b8);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: var(--cursor-pointer, pointer);
+  transition:
+    background-color 0.2s var(--ease, ease),
+    color 0.2s var(--ease, ease),
+    border-color 0.2s var(--ease, ease),
+    transform 0.18s var(--ease, ease);
+}
+
+.workspace-focus-pill:hover {
+  color: var(--text-main, #f1f5f9);
+  background: rgba(var(--ink-rgb), 0.06);
+}
+
+[data-theme="light"] .workspace-focus-pill:hover {
+  color: #0f172a;
+  background: rgba(15, 23, 42, 0.05);
+}
+
+.workspace-focus-pill:active {
+  transform: scale(0.98);
+}
+
+.workspace-focus-pill:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.workspace-focus-pill.active {
+  background: rgba(var(--primary-rgb), 0.16);
+  border-color: rgba(var(--primary-rgb), 0.42);
+  color: var(--primary);
+  font-weight: 700;
+}
+
+[data-theme="light"] .workspace-focus-pill.active {
+  background: rgba(var(--primary-rgb), 0.12);
+  border-color: rgba(var(--primary-rgb), 0.36);
+}
+
+.workspace-focus-hint {
+  flex: 0 0 auto;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-muted, #94a3b8);
+  padding-inline: 10px;
+  white-space: nowrap;
+}
+
+/* Workspace focus visibility using semantic data attributes */
+body[data-workspace="overview"] [data-workspace-group]:not([data-workspace-group="overview"]),
+body[data-workspace="analytics"] [data-workspace-group]:not([data-workspace-group="analytics"]),
+body[data-workspace="planning"] [data-workspace-group]:not([data-workspace-group="planning"]),
+[data-workspace-group].is-workspace-hidden {
+  display: none;
+}
+
+@keyframes workspaceSectionReveal {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+body.workspace-animating [data-workspace-group]:not(.is-workspace-hidden) {
+  animation: workspaceSectionReveal 0.24s var(--ease, ease) both;
+}
+
+@media (max-width: 768px) {
+  .workspace-focus-bar {
+    padding: 5px;
+    border-radius: 14px;
+    gap: 8px;
+  }
+
+  .workspace-focus-pill {
+    min-height: 40px;
+    padding: 8px 12px;
+    font-size: 12.5px;
+  }
+
+  .workspace-focus-hint {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body.workspace-animating [data-workspace-group]:not(.is-workspace-hidden) {
+    animation: none;
+  }
+}
+
+@media print {
+  .workspace-focus-bar {
+    display: none;
+  }
+}
+
+/* --- End of enhancements/workspace.css --- */
+
 /* --- End of dashboard/enhancements.css --- */
 
 /* --- End of dashboard.css --- */

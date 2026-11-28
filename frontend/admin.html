@@ -1285,7 +1285,7 @@
             <!-- Privilege & Session Controls -->
             <div class="card admin-card-1" id="drawerSuperAdminSection">
                 <span class="admin-adm-52">Privilege Tier & Session Controls</span>
-                <div class="admin-flex-5">
+                <div class="admin-flex-5" id="drawerRoleChangeGroup">
                     <label class="admin-adm-53" for="drawerRoleSelect">Change Assigned Role:</label>
                     <select id="drawerRoleSelect" class="form-select admin-input-11">
                         <option value="ROLE_USER">ROLE_USER (Standard)</option>
@@ -1325,7 +1325,7 @@
                     </div>
                     <div>
                         <label class="admin-form-label-bold" for="createUserUsername">Username (@handle) *</label>
-                        <input type="text" id="createUserUsername" class="command-search-input admin-input-card-bg" required placeholder="e.g. janedoe">
+                        <input type="text" id="createUserUsername" class="command-search-input admin-input-card-bg" required minlength="3" maxlength="50" placeholder="e.g. janedoe">
                     </div>
                 </div>
 
@@ -1336,7 +1336,7 @@
                     </div>
                     <div>
                         <label class="admin-form-label-bold" for="createUserPassword">Initial Password *</label>
-                        <input autocomplete="new-password" type="password" id="createUserPassword" class="command-search-input admin-input-card-bg" required placeholder="Minimum 6 characters" minlength="6">
+                        <input autocomplete="new-password" type="password" id="createUserPassword" class="command-search-input admin-input-card-bg" required placeholder="Minimum 8 characters" minlength="8">
                     </div>
                 </div>
 
@@ -1351,18 +1351,17 @@
                         </select>
                     </div>
                     <div>
-                        <label class="admin-form-label-bold" for="createUserStatus">Account Status *</label>
+                        <label class="admin-form-label-bold" for="createUserStatus">Account Status</label>
                         <select id="createUserStatus" class="form-select admin-input-1">
                             <option value="ACTIVE" selected>Active / Unlocked</option>
-                            <option value="LOCKED">Suspended / Locked</option>
                         </select>
                     </div>
                 </div>
 
                 <div class="admin-metrics-grid-auto">
                     <div>
-                        <label class="admin-form-label-bold" for="createUserPin">User Security PIN *</label>
-                        <input autocomplete="new-password" class="admin-input-card-bg" type="password" id="createUserPin" maxlength="6" inputmode="numeric" required placeholder="6-digit PIN">
+                        <label class="admin-form-label-bold" for="createUserPin">User Security PIN (Optional)</label>
+                        <input autocomplete="new-password" class="admin-input-card-bg" type="password" id="createUserPin" maxlength="6" inputmode="numeric" placeholder="Optional 6-digit PIN">
                     </div>
                     <div>
                         <label class="admin-adm-17" for="createUserAdminPin">Your Step-Up Admin PIN *</label>
@@ -1397,8 +1396,8 @@
                         <input type="text" id="editUserName" class="command-search-input admin-input-card-bg" required>
                     </div>
                     <div>
-                        <label class="admin-form-label-bold" for="editUserUsername">Username (@handle)</label>
-                        <input type="text" id="editUserUsername" class="command-search-input admin-input-card-bg" disabled>
+                        <label class="admin-form-label-bold" for="editUserUsername">Username (@handle) *</label>
+                        <input type="text" id="editUserUsername" class="command-search-input admin-input-card-bg" required minlength="3" maxlength="50">
                     </div>
                 </div>
 
@@ -1409,7 +1408,7 @@
                     </div>
                     <div>
                         <label class="admin-form-label-bold" for="editUserPassword">Reset Password (Optional)</label>
-                        <input autocomplete="new-password" type="password" id="editUserPassword" class="command-search-input admin-input-card-bg" placeholder="Leave empty to keep unchanged" minlength="6">
+                        <input autocomplete="new-password" type="password" id="editUserPassword" class="command-search-input admin-input-card-bg" placeholder="Minimum 8 chars (leave empty to keep)" minlength="8">
                     </div>
                 </div>
 

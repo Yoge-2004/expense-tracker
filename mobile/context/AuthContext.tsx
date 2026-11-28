@@ -8,7 +8,7 @@ import { ExtractedPalette } from '../services/paletteExtractor';
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
 import { getSession, saveSession, clearSession, apiRequest, safeStorageGet, safeStorageSet, safeStorageDelete } from '../services/api';
 import * as LocalAuthentication from 'expo-local-authentication';
-import { registerPushToken, unregisterPushToken } from '../services/notifications';
+import { ensurePushPermissionsAndRegister, unregisterPushToken } from '../services/notifications';
 import { PreferencesProvider, usePreferences, BackgroundAssetConfig } from './PreferencesContext';
 import { ThemeColors, FontTokens } from '../constants/theme';
 
@@ -336,9 +336,9 @@ function AuthInnerProvider({
     }
   }, [setCurrencyState]);
 
-  // Register this phone for push once signed in. It never prompts: permission is asked at sign-up.
+  // Ensure push permission is requested once if undetermined and register this phone for server push.
   useEffect(() => {
-    if (userId) void registerPushToken(userId);
+    if (userId) void ensurePushPermissionsAndRegister(userId);
   }, [userId]);
 
   const logout = useCallback(async (): Promise<void> => {

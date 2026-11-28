@@ -92,6 +92,7 @@ public class AdminController {
 
     @Operation(summary = "Get admin permissions matrix", description = "Returns dynamic RBAC authority permissions for the active operator")
     @ApiResponse(responseCode = "200", description = "Operator permission matrix returned")
+    @PreAuthorize("hasAnyRole('SUPPORT', 'ADMIN', 'SUPER_ADMIN')")
     @GetMapping("/me/permissions")
     public ResponseEntity<AdminPermissionsDto> getPermissions(
             @AuthenticationPrincipal CustomUserDetails principal) {
@@ -100,6 +101,7 @@ public class AdminController {
 
     @Operation(summary = "Get high-level summary metrics", description = "Cached KPIs: Total users, total income, total expense, and locked users")
     @ApiResponse(responseCode = "200", description = "Platform summary metrics returned")
+    @PreAuthorize("hasAnyRole('SUPPORT', 'ADMIN', 'SUPER_ADMIN')")
     @GetMapping("/metrics/summary")
     public ResponseEntity<AdminSummaryMetricsDto> getSummaryMetrics() {
         return ResponseEntity.ok(metricsService.getSummaryMetrics());
@@ -109,13 +111,28 @@ public class AdminController {
     @ApiResponse(responseCode = "200", description = "Refreshed summary metrics returned")
     @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
     @PostMapping("/metrics/purge-cache")
-    public ResponseEntity<AdminSummaryMetricsDto> purgeMetricsCache() {
+    public ResponseEntity<AdminSummaryMetricsDto> purgeMetricsCache(
+            @AuthenticationPrincipal CustomUserDetails principal,
+            HttpServletRequest httpRequest) {
         metricsService.refreshMetrics();
+        if (principal != null && principal.getUser() != null) {
+            auditService.recordAction(
+                    principal.getUser().getId(),
+                    principal.getUser().getUsername() != null ? principal.getUser().getUsername() : principal.getUser().getEmail(),
+                    "PURGE_METRICS_CACHE",
+                    "SYSTEM",
+                    "metrics",
+                    "Admin purged summary metrics cache",
+                    httpRequest != null ? extractClientIp(httpRequest) : "127.0.0.1",
+                    httpRequest != null ? httpRequest.getHeader("User-Agent") : null
+            );
+        }
         return ResponseEntity.ok(metricsService.getSummaryMetrics());
     }
 
     @Operation(summary = "Get platform volume trends", description = "Pre-aggregated daily volume trends for the requested time window (7, 30, 90 days)")
     @ApiResponse(responseCode = "200", description = "Volume trends returned")
+    @PreAuthorize("hasAnyRole('SUPPORT', 'ADMIN', 'SUPER_ADMIN')")
     @GetMapping("/metrics/trends")
     public ResponseEntity<List<AdminVolumeTrendDto>> getVolumeTrends(
             @RequestParam(defaultValue = "30") int days) {
@@ -124,6 +141,7 @@ public class AdminController {
 
     @Operation(summary = "List users", description = "Returns paginated list of users with search and role filtering")
     @ApiResponse(responseCode = "200", description = "Paginated users returned")
+    @PreAuthorize("hasAnyRole('SUPPORT', 'ADMIN', 'SUPER_ADMIN')")
     @GetMapping("/users")
     public ResponseEntity<Page<AdminUserDto>> getUsers(
             @RequestParam(required = false) String query,
@@ -146,13 +164,13 @@ public class AdminController {
         return ResponseEntity.ok(adminUserService.getUserDetails(userId));
     }
 
-    @Operation(summary = "Provision a new user account", description = "Creates a new user account with assigned role and credentials. Requires ADMIN or SUPER_ADMIN and valid step-up PIN.")
+    @Operation(summary = "Provision a new user account", description = "Creates a new user account with assigned role and credentials. Requires SUPER_ADMIN and valid step-up PIN.")
     @ApiResponses({
         @ApiResponse(responseCode = "201", description = "User account created"),
         @ApiResponse(responseCode = "400", description = "Validation error or invalid step-up PIN"),
-        @ApiResponse(responseCode = "403", description = "Insufficient administrative clearance")
+        @ApiResponse(responseCode = "403", description = "Requires SUPER_ADMIN role")
     })
-    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
     @PostMapping("/users")
     public ResponseEntity<AdminUserDto> createUser(
             @RequestBody @Valid AdminUserCreateRequest request,
@@ -164,13 +182,13 @@ public class AdminController {
         return ResponseEntity.status(HttpStatus.CREATED).body(created);
     }
 
-    @Operation(summary = "Update user account", description = "Modifies user details, role, status, password, or PIN. Requires ADMIN or SUPER_ADMIN and valid step-up PIN.")
+    @Operation(summary = "Update user account", description = "Modifies user details, role, status, password, or PIN. Requires SUPER_ADMIN and valid step-up PIN.")
     @ApiResponses({
         @ApiResponse(responseCode = "200", description = "User updated"),
         @ApiResponse(responseCode = "400", description = "Invalid payload or step-up PIN"),
-        @ApiResponse(responseCode = "403", description = "Insufficient administrative clearance")
+        @ApiResponse(responseCode = "403", description = "Requires SUPER_ADMIN role")
     })
-    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
     @PutMapping("/users/{userId}")
     public ResponseEntity<AdminUserDto> updateUser(
             @PathVariable Long userId,
@@ -281,9 +299,9 @@ public class AdminController {
         return ResponseEntity.ok(auditService.getAuditLogs(query, pageable));
     }
 
-    @Operation(summary = "Export audit logs CSV", description = "Streams immutable audit trail as a downloadable CSV for compliance")
+    @Operation(summary = "Export audit logs CSV", description = "Streams immutable audit trail as a downloadable CSV for compliance. Requires SUPER_ADMIN.")
     @ApiResponse(responseCode = "200", description = "Audit log CSV returned")
-    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
     @GetMapping("/audit-logs/export")
     public ResponseEntity<byte[]> exportAuditLogsCsv() {
         String csv = systemOpsService.exportAuditLogsCsv();
@@ -297,20 +315,34 @@ public class AdminController {
 
     @Operation(summary = "Get ML model health & stats", description = "Returns categorization model health, feedback volumes, and accuracy")
     @ApiResponse(responseCode = "200", description = "ML stats returned")
+    @PreAuthorize("hasAnyRole('SUPPORT', 'ADMIN', 'SUPER_ADMIN')")
     @GetMapping("/ml/stats")
     public ResponseEntity<AdminMlStatsDto> getMlStats() {
         return ResponseEntity.ok(mlGovernanceService.getModelStats());
     }
 
-    @Operation(summary = "Get ML feedback queue", description = "Paginated list of user category corrections for model retraining review")
-    @ApiResponse(responseCode = "200", description = "ML feedback queue returned")
-    @GetMapping({"/ml/feedback", "/ml/feedback/pending"})
+    @Operation(summary = "Get ML feedback history", description = "Paginated list of all user category corrections for model retraining review")
+    @ApiResponse(responseCode = "200", description = "ML feedback history returned")
+    @PreAuthorize("hasAnyRole('SUPPORT', 'ADMIN', 'SUPER_ADMIN')")
+    @GetMapping("/ml/feedback")
     public ResponseEntity<Page<AdminMlFeedbackItemDto>> getMlFeedback(
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
         int boundedSize = Math.clamp(size, 1, 50);
         Pageable pageable = PageRequest.of(Math.max(page, 0), boundedSize);
         return ResponseEntity.ok(mlGovernanceService.getFeedbackQueue(pageable));
+    }
+
+    @Operation(summary = "Get pending ML feedback queue", description = "Paginated list of unreviewed user category corrections awaiting moderation")
+    @ApiResponse(responseCode = "200", description = "Pending ML feedback queue returned")
+    @PreAuthorize("hasAnyRole('SUPPORT', 'ADMIN', 'SUPER_ADMIN')")
+    @GetMapping("/ml/feedback/pending")
+    public ResponseEntity<Page<AdminMlFeedbackItemDto>> getPendingMlFeedback(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        int boundedSize = Math.clamp(size, 1, 50);
+        Pageable pageable = PageRequest.of(Math.max(page, 0), boundedSize);
+        return ResponseEntity.ok(mlGovernanceService.getPendingFeedbackQueue(pageable));
     }
 
     @Operation(summary = "Review ML feedback", description = "Approve or dismiss a user correction in the training queue")
@@ -329,7 +361,7 @@ public class AdminController {
         String ip = extractClientIp(httpRequest);
         String ua = httpRequest.getHeader("User-Agent");
         mlGovernanceService.reviewFeedback(feedbackId, decision, principal.getUser(), ip, ua);
-        return ResponseEntity.ok(Map.of("message", "Feedback marked as " + decision));
+        return ResponseEntity.ok(Map.of("message", "Feedback marked as " + (decision != null ? decision.trim().toLowerCase(java.util.Locale.ROOT) : "")));
     }
 
     @Operation(summary = "Test ML prediction sandbox", description = "Executes real-time inference on a test description")
@@ -337,6 +369,7 @@ public class AdminController {
         @ApiResponse(responseCode = "200", description = "Prediction returned"),
         @ApiResponse(responseCode = "400", description = "Invalid test prediction request")
     })
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
     @PostMapping("/ml/test-prediction")
     public ResponseEntity<MlClassificationResponse> testMlPrediction(
             @Valid @RequestBody MlClassificationRequest request) {
@@ -351,12 +384,13 @@ public class AdminController {
         return ResponseEntity.ok(mlGovernanceService.getRetrainingLogs());
     }
 
-    @Operation(summary = "Trigger on-demand ML retraining", description = "Executes model retraining evaluation pipeline. Requires ADMIN or SUPER_ADMIN and valid step-up PIN.")
+    @Operation(summary = "Trigger on-demand ML retraining", description = "Executes model retraining evaluation pipeline. Requires SUPER_ADMIN and valid step-up PIN.")
     @ApiResponses({
         @ApiResponse(responseCode = "200", description = "Retraining outcome returned"),
-        @ApiResponse(responseCode = "400", description = "Invalid step-up PIN")
+        @ApiResponse(responseCode = "400", description = "Invalid step-up PIN"),
+        @ApiResponse(responseCode = "403", description = "Requires SUPER_ADMIN role")
     })
-    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
     @PostMapping("/ml/retrain/trigger")
     public ResponseEntity<Map<String, Object>> triggerMlRetraining(
             @RequestBody Map<String, String> body,
@@ -368,12 +402,13 @@ public class AdminController {
         return ResponseEntity.ok(mlGovernanceService.triggerRetraining(pin, principal.getUser(), ip, ua));
     }
 
-    @Operation(summary = "Broadcast announcement", description = "Dispatches push notifications & inbox announcements to targeted users. Requires PIN.")
+    @Operation(summary = "Broadcast announcement", description = "Dispatches push notifications & inbox announcements to targeted users. Requires SUPER_ADMIN & PIN.")
     @ApiResponses({
         @ApiResponse(responseCode = "200", description = "Announcement broadcast summary returned"),
-        @ApiResponse(responseCode = "400", description = "Invalid payload or step-up PIN")
+        @ApiResponse(responseCode = "400", description = "Invalid payload or step-up PIN"),
+        @ApiResponse(responseCode = "403", description = "Requires SUPER_ADMIN role")
     })
-    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
     @PostMapping("/notifications/broadcast")
     public ResponseEntity<AdminBroadcastResultDto> broadcastAnnouncement(
             @Valid @RequestBody AdminBroadcastRequest request,
@@ -455,9 +490,9 @@ public class AdminController {
         return ResponseEntity.ok(Map.of("message", "Metrics and query cache purged successfully."));
     }
 
-    @Operation(summary = "Get all platform expenses", description = "Paginated list of all expenses across all users")
+    @Operation(summary = "Get all platform expenses", description = "Paginated list of all expenses across all users. Requires SUPER_ADMIN.")
     @ApiResponse(responseCode = "200", description = "Paginated expenses returned")
-    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
     @GetMapping({"/expenses", "/data/expenses"})
     public ResponseEntity<Page<ExpenseDto>> getAllExpenses(
             @RequestParam(required = false) Long userId,
@@ -468,9 +503,9 @@ public class AdminController {
         return ResponseEntity.ok(adminDataService.getAllExpenses(userId, pageable));
     }
 
-    @Operation(summary = "Get all platform incomes", description = "Paginated list of all incomes across all users")
+    @Operation(summary = "Get all platform incomes", description = "Paginated list of all incomes across all users. Requires SUPER_ADMIN.")
     @ApiResponse(responseCode = "200", description = "Paginated incomes returned")
-    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
     @GetMapping({"/incomes", "/data/incomes"})
     public ResponseEntity<Page<IncomeDto>> getAllIncomes(
             @RequestParam(required = false) Long userId,

@@ -188,4 +188,34 @@ test.describe('Targeted UI regressions', () => {
 
     await expect.poll(async () => page.evaluate(() => typeof window.openNewIncomeModal)).toBe('function');
   });
+
+  test('workspace focus switcher isolates overview, analytics, planning, and all views', async ({ page }) => {
+    const bar = page.locator('#workspaceFocusBar');
+    await expect(bar).toBeVisible();
+
+    await page.locator('#workspaceTabOverview').click();
+    await expect(page.locator('#unifiedLedgerCard')).toBeVisible();
+    await expect(page.locator('#moneyFlowPanel')).toBeVisible();
+    await expect(page.locator('#insightsPanel')).toBeHidden();
+    await expect(page.locator('.budget-section')).toBeHidden();
+
+    await page.locator('#workspaceTabAnalytics').click();
+    await expect(page.locator('#insightsPanel')).toBeVisible();
+    await expect(page.locator('#powerBiSlicersRibbon')).toBeVisible();
+    await expect(page.locator('#unifiedLedgerCard')).toBeHidden();
+
+    await page.locator('#workspaceTabPlanning').click();
+    await expect(page.locator('.budget-section')).toBeVisible();
+    await expect(page.locator('.savings-section')).toBeVisible();
+    await expect(page.locator('#insightsPanel')).toBeHidden();
+
+    await page.locator('#workspaceTabAll').click();
+    await expect(page.locator('#unifiedLedgerCard')).toBeVisible();
+    await expect(page.locator('#insightsPanel')).toBeVisible();
+    await expect(page.locator('.budget-section')).toBeVisible();
+
+    await expect(page.locator('#simNetFlow')).not.toContainText('bash');
+    await expect(page.locator('#simDeltaFlow')).not.toContainText('bash');
+  });
 });
+

@@ -6,11 +6,11 @@
  * pipeline as pasted messages. Nothing leaves the device except the expense / income the user's own
  * account records. While the app is closed the service only queues; recording happens at the next open.
  */
-import { AppState, AppStateStatus, PermissionsAndroid, Platform } from 'react-native';
+import { AppState, AppStateStatus, DeviceEventEmitter, PermissionsAndroid, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import native from '../modules/notification-capture';
 import { parseFinancialMessage } from './debitParser';
-import { processIncomingFinancialMessage } from './notifications';
+import { getInstantDebitAlertsEnabled, processIncomingFinancialMessage } from './notifications';
 import {
   CapturedItem,
   RetryEntry,
@@ -24,6 +24,10 @@ import {
 } from '../utils/captureQueue';
 
 export type CaptureState = 'unsupported' | 'needs-access' | 'paused' | 'active';
+export type SmsPermissionStatus = 'granted' | 'denied' | 'blocked';
+
+export const CAPTURED_TRANSACTIONS_EVENT = 'expenseTracker:capturedTransactions';
+export const CAPTURE_STATUS_EVENT = 'expenseTracker:captureStatusChanged';
 
 const SEEN_KEY = 'notifCapture.seen.v1';
 const RETRY_KEY = 'notifCapture.retry.v1';
@@ -49,20 +53,35 @@ export async function hasSmsPermission(): Promise<boolean> {
   }
 }
 
-export async function requestSmsPermission(): Promise<boolean> {
-  if (Platform.OS !== 'android') return false;
+export async function requestSmsPermissionWithStatus(): Promise<SmsPermissionStatus> {
+  if (Platform.OS !== 'android') return 'denied';
   try {
     const results = await PermissionsAndroid.requestMultiple([
       PermissionsAndroid.PERMISSIONS.RECEIVE_SMS,
       PermissionsAndroid.PERMISSIONS.READ_SMS,
     ]);
-    return (
-      results[PermissionsAndroid.PERMISSIONS.RECEIVE_SMS] === PermissionsAndroid.RESULTS.GRANTED ||
-      results[PermissionsAndroid.PERMISSIONS.READ_SMS] === PermissionsAndroid.RESULTS.GRANTED
-    );
+    const receive = results[PermissionsAndroid.PERMISSIONS.RECEIVE_SMS];
+    const read = results[PermissionsAndroid.PERMISSIONS.READ_SMS];
+    if (
+      receive === PermissionsAndroid.RESULTS.GRANTED ||
+      read === PermissionsAndroid.RESULTS.GRANTED
+    ) {
+      return 'granted';
+    }
+    if (
+      receive === PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN &&
+      read === PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN
+    ) {
+      return 'blocked';
+    }
+    return 'denied';
   } catch {
-    return false;
+    return 'denied';
   }
+}
+
+export async function requestSmsPermission(): Promise<boolean> {
+  return (await requestSmsPermissionWithStatus()) === 'granted';
 }
 
 export function getCaptureState(): CaptureState {
@@ -96,6 +115,7 @@ export function openCaptureAppInfo(): boolean {
 export function setCapturePaused(paused: boolean): void {
   try {
     native?.setPaused(paused);
+    DeviceEventEmitter.emit(CAPTURE_STATUS_EVENT, { paused });
   } catch {
     /* best effort */
   }
@@ -132,6 +152,10 @@ export async function processCapturedNotifications(userId?: string | null): Prom
   } catch {
     return 0;
   }
+  // Keep queued items safely on-device if instant debit alerts are toggled off.
+  if (!(await getInstantDebitAlertsEnabled())) {
+    return 0;
+  }
   running = true;
   let recorded = 0;
   try {
@@ -144,7 +168,7 @@ export async function processCapturedNotifications(userId?: string | null): Prom
     const stillFailing: RetryEntry[] = [];
     const attempt = async (text: string, at: number) => {
       const res = await processIncomingFinancialMessage(text, userId, { capturedAt: at || undefined });
-      if (!res) return; // not a transaction, or alerts are switched off: drop it
+      if (!res) return; // not a recognizable transaction
       if (res.addedToExpense || res.addedToIncome) recorded++;
       else if (!res.duplicate) stillFailing.push({ text, at: at || now });
     };
@@ -161,6 +185,9 @@ export async function processCapturedNotifications(userId?: string | null): Prom
 
     await writeList(SEEN_KEY, seen);
     await writeList(RETRY_KEY, pruneRetry(stillFailing, now));
+    if (recorded > 0) {
+      DeviceEventEmitter.emit(CAPTURED_TRANSACTIONS_EVENT, { count: recorded });
+    }
   } catch (err) {
     console.warn('[NotificationCapture] Processing failed:', err);
   } finally {

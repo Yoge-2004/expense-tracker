@@ -39,10 +39,12 @@ class AdminSecurityEnforcementIntegrationTest {
     private JwtService jwtService;
 
     private User regularUser;
+    private User supportUser;
     private User adminUser;
     private User superAdminUser;
 
     private String regularUserToken;
+    private String supportToken;
     private String adminToken;
     private String superAdminToken;
 
@@ -56,6 +58,15 @@ class AdminSecurityEnforcementIntegrationTest {
                 .email("regular_" + ts + "@test.com")
                 .password("Password123!")
                 .role(Role.ROLE_USER)
+                .enabled(true)
+                .build());
+
+        supportUser = userRepository.save(User.builder()
+                .name("Support Sam")
+                .username("support_" + ts)
+                .email("support_" + ts + "@test.com")
+                .password("Password123!")
+                .role(Role.ROLE_SUPPORT)
                 .enabled(true)
                 .build());
 
@@ -78,6 +89,7 @@ class AdminSecurityEnforcementIntegrationTest {
                 .build());
 
         regularUserToken = jwtService.generateToken(regularUser.getEmail());
+        supportToken = jwtService.generateToken(supportUser.getEmail());
         adminToken = jwtService.generateToken(adminUser.getEmail());
         superAdminToken = jwtService.generateToken(superAdminUser.getEmail());
     }
@@ -98,30 +110,82 @@ class AdminSecurityEnforcementIntegrationTest {
     }
 
     @Test
-    @DisplayName("ROLE_ADMIN calling /api/admin/metrics/summary yields 200 OK")
+    @DisplayName("ROLE_SUPPORT can view metrics/users but is blocked from ops telemetry & audit logs")
+    void supportRoleScope_enforced() throws Exception {
+        mockMvc.perform(get("/api/admin/metrics/summary")
+                        .header("Authorization", "Bearer " + supportToken))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/admin/users")
+                        .header("Authorization", "Bearer " + supportToken))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/admin/system/telemetry")
+                        .header("Authorization", "Bearer " + supportToken))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(get("/api/admin/audit-logs")
+                        .header("Authorization", "Bearer " + supportToken))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("ROLE_ADMIN calling /api/admin/metrics/summary and /system/telemetry yields 200 OK")
     void adminUserAdminAccess_returns200() throws Exception {
         mockMvc.perform(get("/api/admin/metrics/summary")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/admin/system/telemetry")
                         .header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isOk());
     }
 
     @Test
-    @DisplayName("ROLE_ADMIN attempting SUPER_ADMIN role promotion on /api/admin/users/{id}/role yields 403 Forbidden")
-    void adminCannotPromoteRoles_onlySuperAdmin() throws Exception {
-        String payload = """
+    @DisplayName("ROLE_ADMIN attempting SUPER_ADMIN actions (roles, create user, broadcast, export, expenses, retrain) yields 403 Forbidden")
+    void adminCannotExecuteSuperAdminGovernanceActions() throws Exception {
+        String rolePayload = """
                 {
                     "newRole": "ROLE_ADMIN",
                     "reason": "Privilege escalation attempt",
                     "stepUpPin": "123456"
                 }
                 """;
-
-        // Regular admin is forbidden from modifying user roles
         mockMvc.perform(post("/api/admin/users/" + regularUser.getId() + "/role")
                         .header("Authorization", "Bearer " + adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(payload))
+                        .content(rolePayload))
                 .andExpect(status().isForbidden());
+
+        mockMvc.perform(post("/api/admin/users")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(post("/api/admin/notifications/broadcast")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(post("/api/admin/ml/retrain/trigger")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"stepUpPin\":\"123456\"}"))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(get("/api/admin/audit-logs/export")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(get("/api/admin/expenses")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(get("/api/admin/expenses")
+                        .header("Authorization", "Bearer " + superAdminToken))
+                .andExpect(status().isOk());
     }
 
     @Test

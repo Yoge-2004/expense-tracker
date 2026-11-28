@@ -113,6 +113,9 @@ jobs:
 
           stale, lines = [], [f'before: {commits} commits, {len(files)} LFS objects, {total / 1e6:.1f} MB']
           for name, items in groups.items():
+              if name.startswith('database/'):
+                  lines.append(f'protected {name}: preserving all encrypted database backups')
+                  continue
               if len(items) < 2:
                   continue
               live = [i for i in items if i.oid in in_use or i.file_oid in in_use]

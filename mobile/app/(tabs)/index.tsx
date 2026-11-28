@@ -20,6 +20,7 @@ import {
   TouchableOpacity,
   RefreshControl,
   useWindowDimensions,
+  DeviceEventEmitter,
 } from 'react-native';
 import { ThemedText as Text } from '../../components/ThemedText';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -30,6 +31,7 @@ import { useAlert } from '../../context/AlertContext';
 import { apiRequest, ApiError } from '../../services/api';
 import { getCurrencySymbol } from '../../services/currency';
 import { scheduleSmartReminders } from '../../services/notifications';
+import { CAPTURED_TRANSACTIONS_EVENT } from '../../services/notificationCapture';
 import { Colors } from '../../constants/theme';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useRouter } from 'expo-router';
@@ -360,8 +362,10 @@ export default function DashboardScreen() {
   };
 
   const loadWithCacheRef = useRef(loadWithCache);
+  const fetchDataRef = useRef(fetchData);
   useEffect(() => {
     loadWithCacheRef.current = loadWithCache;
+    fetchDataRef.current = fetchData;
   });
 
   useFocusEffect(
@@ -369,6 +373,14 @@ export default function DashboardScreen() {
       void loadWithCacheRef.current();
     }, [])
   );
+
+  useEffect(() => {
+    if (!userId) return;
+    const sub = DeviceEventEmitter.addListener(CAPTURED_TRANSACTIONS_EVENT, () => {
+      void fetchDataRef.current(true);
+    });
+    return () => sub.remove();
+  }, [userId]);
 
   // Keep the on-device bill, salary and savings reminders in step with the data on screen.
   useEffect(() => {

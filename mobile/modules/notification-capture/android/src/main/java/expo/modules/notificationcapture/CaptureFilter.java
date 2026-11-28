@@ -28,6 +28,12 @@ public final class CaptureFilter {
       "(?:\\brs\\.?|\\binr|\\busd|\\beur|\\bgbp|[\u20B9$€£])\\s*[0-9]|[0-9]+\\s*(?:rs\\b|inr\\b|usd\\b|eur\\b|gbp\\b)",
       Pattern.CASE_INSENSITIVE);
 
+  /** Bare numeric amount right beside an explicit debit/credit verb (matches JS debitParser BARE_NUMBER_REGEX). */
+  private static final Pattern BARE_MOVEMENT_AMOUNT = Pattern.compile(
+      "(?:\\b[0-9]{1,7}(?:,[0-9]{2,3})*(?:\\.[0-9]{1,2})?\\s+(?:is\\s+|was\\s+|has\\s+been\\s+)?(?:debited|credited|spent|paid|sent|received|withdrawn|transferred|deducted)\\b"
+          + "|\\b(?:debited|credited|spent|paid|sent|received|withdrawn|transferred|deducted)\\s+(?:with\\s+|by\\s+|for\\s+|of\\s+)?[0-9]{1,7}(?:,[0-9]{2,3})*(?:\\.[0-9]{1,2})?\\b)",
+      Pattern.CASE_INSENSITIVE);
+
   /** A transaction word used across UPI apps (GPay, PhonePe, Paytm, CRED), banks, and SMS. */
   private static final Pattern TRANSACTION_WORD = Pattern.compile(
       "debit|credit|spent|paid|payment|pay|sent|received|transfer|transferred|autopay|\\bupi\\b|a/c|acct|account|\\bcard\\b|\\btxn\\b|transaction|bill|vpa|remittance",
@@ -56,7 +62,9 @@ public final class CaptureFilter {
     if (ongoing || groupSummary) return false;
     if (packageName == null) return false;
     if (packageName.equals(ownPackage) || IGNORED_PACKAGES.contains(packageName)) return false;
-    if (!AMOUNT.matcher(text).find()) return false;
+    boolean hasCurrencyAmount = AMOUNT.matcher(text).find();
+    boolean hasBareMovedAmount = BARE_MOVEMENT_AMOUNT.matcher(text).find();
+    if (!hasCurrencyAmount && !hasBareMovedAmount) return false;
     if (!TRANSACTION_WORD.matcher(text).find()) return false;
     // A message that is only a one-time code must not be kept.
     if (OTP.matcher(text).find() && !MONEY_MOVED.matcher(text).find()) return false;

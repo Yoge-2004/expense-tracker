@@ -431,5 +431,83 @@ test.describe('Legacy & Retro Mobile Support (Android 1.0 & iOS 1.0)', () => {
     await expect(page.locator('#totalExpenseVal')).toContainText('250.00');
   });
 
+  test('auto-redirects legacy touch-display Android 5/iOS 11 browsers and preserves registration route', async ({ browser }) => {
+    const legacyTouchCases = [
+      {
+        ua: 'Mozilla/5.0 (Linux; Android 5.1.1; Moto E Build/LPI23.29) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/39.0.0.0 Mobile Safari/537.36',
+        startPath: '/index.html',
+        expectedTarget: 'legacy-mobile.html',
+      },
+      {
+        ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 11_4_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/11.0 Mobile/15E148 Safari/604.1',
+        startPath: '/register.html',
+        expectedTarget: 'legacy-register.html',
+      },
+    ];
+
+    for (const tc of legacyTouchCases) {
+      const context = await browser.newContext({
+        userAgent: tc.ua,
+        viewport: { width: 360, height: 640 },
+        hasTouch: true,
+      });
+      const page = await context.newPage();
+      await emptyApi(page);
+
+      await page.goto(tc.startPath);
+      await page.waitForURL(`**/${tc.expectedTarget}`);
+      expect(page.url()).toContain(tc.expectedTarget);
+
+      if (tc.expectedTarget === 'legacy-mobile.html') {
+        await expect(page.locator('body')).toHaveClass(/is-legacy-touch/);
+        await expect(page.locator('#fpSoftkeyBar')).toBeHidden();
+        await expect(page.locator('#keypadStrip')).toBeHidden();
+      }
+      await context.close();
+    }
+  });
+
+  test('respects ?nomobile=1 opt-out and ?legacy=1 explicit switch', async ({ browser }) => {
+    const context = await browser.newContext({
+      userAgent: 'Mozilla/5.0 (Linux; Android 5.1.1; Nexus 4 Build/LMY47V) AppleWebKit/537.36 Chrome/45.0.2454.94 Mobile Safari/537.36',
+      viewport: { width: 360, height: 640 },
+      hasTouch: true,
+    });
+    const page = await context.newPage();
+    await emptyApi(page);
+
+    // Explicit opt-out keeps user on full web edition
+    await page.goto('/index.html?nomobile=1');
+    await expect(page).toHaveURL(/index\.html\?nomobile=1/);
+
+    // Explicit ?legacy=1 clears opt-out and switches immediately
+    await page.goto('/index.html?legacy=1');
+    await page.waitForURL('**/legacy-mobile.html');
+    expect(page.url()).toContain('legacy-mobile.html');
+    await context.close();
+  });
+
+  test('does not redirect modern Android 11/14 or iOS 17 touch browsers to legacy edition', async ({ browser }) => {
+    const modernCases = [
+      'Mozilla/5.0 (Linux; Android 11; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.7390.37 Mobile Safari/537.36',
+      'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36',
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1',
+    ];
+
+    for (const ua of modernCases) {
+      const context = await browser.newContext({
+        userAgent: ua,
+        viewport: { width: 390, height: 844 },
+        hasTouch: true,
+      });
+      const page = await context.newPage();
+      await emptyApi(page);
+
+      await page.goto('/index.html');
+      await expect(page).toHaveURL(/\/index\.html/);
+      await context.close();
+    }
+  });
+
 });
 

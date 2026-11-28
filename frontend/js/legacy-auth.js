@@ -46,15 +46,20 @@
     document.documentElement.setAttribute("data-theme", storedTheme === "light" ? "light" : "dark");
   } catch (e) {}
 
-  // Feature Mobile Platform Detection & Softkey Bar Activation
+  // Feature Mobile vs Legacy Touch-Display Platform Detection
   function syncFeatureMobileClass() {
     var hasTouch = "ontouchstart" in window || (navigator.maxTouchPoints || 0) > 0;
-    var screenWidth = (window.screen && window.screen.width) || window.innerWidth;
+    var screenWidth = (window.screen && window.screen.width) || window.innerWidth || 1024;
+    var minW = Math.min(window.innerWidth || 1024, screenWidth);
     var ua = navigator.userAgent || "";
-    var isModernSmart = /iPhone|iPad|iPod/i.test(ua) || (/Android/i.test(ua) && !/KaiOS|KAIOS|Jio/i.test(ua) && (hasTouch || window.innerWidth > 320));
-    var isFeature = !isModernSmart && ((!hasTouch && Math.min(window.innerWidth, screenWidth) <= 320) || /KaiOS|KAIOS|Jio|FeaturePhone|Nokia8110|Nokia2720|Symbian|Series60|S60|BlackBerry|BB10|IEMobile|Windows CE|Windows Phone|Bada|BREW|Opera Mini/i.test(ua));
+    var isKeypadOS = /KaiOS|KAIOS|Jio|FeaturePhone|Nokia8110|Nokia2720|Symbian|Series60|S60|BlackBerry|IEMobile|Windows CE|Bada|BREW|Opera Mini|MAUI|MTK|MediaTek|NetFront|Openwave/i.test(ua);
+    var isTouchMobile = /iPhone|iPad|iPod|Android|Windows Phone|BB10|PlayBook|webOS/i.test(ua) && !/KaiOS|KAIOS|Jio/i.test(ua);
+    var isFeature = (isKeypadOS && !isTouchMobile) || (!isTouchMobile && !hasTouch && minW <= 320);
+    var isLegacyTouch = !isFeature && (hasTouch || isTouchMobile);
+    removeClass(document.body, "is-feature-device");
+    removeClass(document.body, "is-legacy-touch");
     if (isFeature) addClass(document.body, "is-feature-device");
-    else removeClass(document.body, "is-feature-device");
+    else if (isLegacyTouch) addClass(document.body, "is-legacy-touch");
   }
   syncFeatureMobileClass();
   if (window.addEventListener) {

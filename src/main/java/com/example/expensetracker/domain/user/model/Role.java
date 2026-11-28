@@ -13,8 +13,18 @@ package com.example.expensetracker.domain.user.model;
  * @author Yogeshwaran
  */
 public enum Role {
-    ROLE_USER,
-    ROLE_SUPPORT,
-    ROLE_ADMIN,
-    ROLE_SUPER_ADMIN
+    ROLE_USER(0),
+    ROLE_SUPPORT(1),
+    ROLE_ADMIN(2),
+    ROLE_SUPER_ADMIN(3);
+
+    private final int rank;
+
+    Role(int rank) {
+        this.rank = rank;
+    }
+
+    public int rank() {
+        return rank;
+    }
 }

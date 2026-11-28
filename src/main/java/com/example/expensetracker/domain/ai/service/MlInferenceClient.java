@@ -29,10 +29,19 @@ public class MlInferenceClient {
     private static final Duration READ_TIMEOUT = Duration.ofSeconds(6);
 
     private final RestClient client;
+    private final String internalToken;
 
     public MlInferenceClient(
+            RestClient.Builder builder,
+            String baseUrl) {
+        this(builder, baseUrl, "");
+    }
+
+    @Autowired
+    public MlInferenceClient(
             @Autowired(required = false) RestClient.Builder builder,
-            @Value("${ml.inference.url:http://127.0.0.1:8000}") String baseUrl) {
+            @Value("${ml.inference.url:http://127.0.0.1:8000}") String baseUrl,
+            @Value("${ml.inference.token:}") String internalToken) {
         RestClient.Builder effectiveBuilder = builder != null ? builder : RestClient.builder();
         if (builder == null) {
             java.net.http.HttpClient httpClient = java.net.http.HttpClient.newBuilder()
@@ -44,6 +53,7 @@ public class MlInferenceClient {
             requestFactory.setReadTimeout(READ_TIMEOUT);
             effectiveBuilder.requestFactory(requestFactory);
         }
+        this.internalToken = internalToken != null ? internalToken.strip() : "";
         this.client = effectiveBuilder
                 .baseUrl(baseUrl)
                 .build();
@@ -110,15 +120,33 @@ public class MlInferenceClient {
             if (query != null && !query.isBlank()) {
                 uriBuilder.queryParam("query", query);
             }
-            List<MlLogEntryDto> logs = client.get()
+            var requestSpec = client.get()
                     .uri(uriBuilder.build().toUriString())
-                    .accept(MediaType.APPLICATION_JSON)
+                    .accept(MediaType.APPLICATION_JSON);
+            if (!internalToken.isEmpty()) {
+                requestSpec.header("X-ML-Internal-Token", internalToken);
+            }
+            List<MlLogEntryDto> logs = requestSpec
                     .retrieve()
                     .body(new ParameterizedTypeReference<List<MlLogEntryDto>>() {});
             return logs != null ? logs : List.of();
         } catch (Exception _) {
             return List.of();
         }
+    }
+
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> reloadModels() {
+        var requestSpec = client.post()
+                .uri("/api/v1/reload")
+                .accept(MediaType.APPLICATION_JSON);
+        if (!internalToken.isEmpty()) {
+            requestSpec.header("X-ML-Internal-Token", internalToken);
+        }
+        Map<String, Object> body = requestSpec
+                .retrieve()
+                .body(Map.class);
+        return body != null ? body : Map.of();
     }
 
     @SuppressWarnings("unchecked")

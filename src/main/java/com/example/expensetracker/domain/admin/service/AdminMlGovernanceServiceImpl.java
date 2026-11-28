@@ -14,7 +14,9 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import com.example.expensetracker.domain.admin.config.MlRetrainingProperties;
 import com.example.expensetracker.domain.admin.dto.AdminMlFeedbackItemDto;
@@ -44,6 +46,9 @@ import com.example.expensetracker.domain.user.security.StepUpPinVerifier;
 @RequiredArgsConstructor
 public class AdminMlGovernanceServiceImpl implements AdminMlGovernanceService {
 
+    private static final List<String> PENDING_FEEDBACK_STATUSES = List.of("pending", "eligible");
+    private static final List<String> TRAINING_READY_STATUSES = List.of("eligible", "approved");
+
     private final MlFeedbackRepository feedbackRepository;
     private final MlInferenceClient inferenceClient;
     private final AdminAuditService auditService;
@@ -52,6 +57,7 @@ public class AdminMlGovernanceServiceImpl implements AdminMlGovernanceService {
     private final MlArtifactStore artifactStore;
     private final MlRetrainingProperties retrainingProperties;
     private final Clock clock;
+    private final AtomicBoolean retrainingInProgress = new AtomicBoolean(false);
 
     @Value("${ml.feedback.token:}")
     private String trainingToken;
@@ -78,8 +84,8 @@ public class AdminMlGovernanceServiceImpl implements AdminMlGovernanceService {
             activeModel = String.format("%s-%s", type != null ? type : "tfidf", rev != null ? rev : "production").toUpperCase();
         }
 
-        // Dynamically extract real accuracy from disk training manifests via artifact store
-        double accuracy = artifactStore.readRealModelAccuracy();
+        // Dynamically extract real accuracy from disk training manifests or live ML metadata
+        double accuracy = resolveModelAccuracy(health);
 
         return new AdminMlStatsDto(
                 total,
@@ -94,7 +100,17 @@ public class AdminMlGovernanceServiceImpl implements AdminMlGovernanceService {
     @Override
     @Transactional(readOnly = true)
     public Page<AdminMlFeedbackItemDto> getFeedbackQueue(Pageable pageable) {
-        Page<MlFeedback> page = feedbackRepository.findAllByOrderByIdDesc(pageable);
+        return mapFeedbackPage(feedbackRepository.findAllByOrderByIdDesc(pageable));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Page<AdminMlFeedbackItemDto> getPendingFeedbackQueue(Pageable pageable) {
+        return mapFeedbackPage(
+                feedbackRepository.findByTrainingStatusInOrderByIdDesc(PENDING_FEEDBACK_STATUSES, pageable));
+    }
+
+    private Page<AdminMlFeedbackItemDto> mapFeedbackPage(Page<MlFeedback> page) {
         return page.map(f -> new AdminMlFeedbackItemDto(
                 f.getId(),
                 f.getFeedbackId(),
@@ -114,10 +130,19 @@ public class AdminMlGovernanceServiceImpl implements AdminMlGovernanceService {
         if (feedbackId == null) {
             throw new BadRequestException("Feedback ID cannot be null");
         }
+        if (decision == null || decision.isBlank()) {
+            throw new BadRequestException("Review decision cannot be blank");
+        }
+        String normalized = decision.trim().toLowerCase(Locale.ROOT);
+        String newStatus = switch (normalized) {
+            case "approved", "accept", "accepted" -> "approved";
+            case "dismissed", "reject", "rejected" -> "dismissed";
+            default -> throw new BadRequestException("Unsupported feedback review decision: " + decision);
+        };
+
         MlFeedback fb = feedbackRepository.findById(feedbackId)
                 .orElseThrow(() -> new ResourceNotFoundException("Feedback not found with id=" + feedbackId));
 
-        String newStatus = "approved".equalsIgnoreCase(decision) ? "approved" : "dismissed";
         fb.setTrainingStatus(newStatus);
         feedbackRepository.save(fb);
 
@@ -157,7 +182,7 @@ public class AdminMlGovernanceServiceImpl implements AdminMlGovernanceService {
                 : Map.of();
 
         // Dynamically build the real 5-model fleet from live health and on-disk artifacts
-        List<Map<String, Object>> fleet = buildDynamicFleet(isOnline, auxModels);
+        List<Map<String, Object>> fleet = buildDynamicFleet(isOnline, health, auxModels);
 
         // Dynamically load real run history from manifests and automation runs via artifact store
         List<Map<String, Object>> runs = artifactStore.loadRunsHistory();
@@ -176,7 +201,7 @@ public class AdminMlGovernanceServiceImpl implements AdminMlGovernanceService {
         automation.put("currentEligibleFeedback", eligible);
         automation.put("currentApprovedFeedback", approved);
         automation.put("gateMinimumAccuracy", 0.90);
-        automation.put("gateMinimumMacroF1", 0.85);
+        automation.put("gateMinimumMacroF1", 0.90);
 
         Map<String, Object> resp = new LinkedHashMap<>();
         resp.put("fleet", fleet);
@@ -200,62 +225,70 @@ public class AdminMlGovernanceServiceImpl implements AdminMlGovernanceService {
         }
         stepUpPinVerifier.verify(actor, stepUpPin);
 
-        auditService.recordAction(
-                actor.getId(),
-                actor.getUsername() != null ? actor.getUsername() : actor.getEmail(),
-                "TRIGGER_ML_RETRAINING",
-                "ML_MODEL",
-                "production",
-                "Admin manually triggered retraining evaluation pipeline with PIN step-up verification.",
-                ipAddress,
-                userAgent
-        );
-
-        File pythonExe = processRunner.resolvePythonExecutable();
-        File retrainScript = processRunner.resolveRetrainScript();
-
-        if (retrainScript == null || !retrainScript.exists()) {
-            throw new BadRequestException("ML retraining script not found at ml/jobs/retrain.py");
+        if (!retrainingInProgress.compareAndSet(false, true)) {
+            throw new BadRequestException("A model retraining evaluation run is already in progress. Please wait for it to finish.");
         }
 
-        Instant startTime = Instant.now(clock);
-        String runId = "run_manual_" + startTime.toEpochMilli();
-        StringBuilder executionLogs = new StringBuilder();
-        executionLogs.append(String.format("[%s] [INFO] [AdminStepUp] Step-Up PIN verified for operator: %s (runId: %s)\n",
-                startTime, actor.getEmail(), runId));
-        executionLogs.append(String.format("[%s] [INFO] [ProcessBuilder] Dispatched Python job: %s %s\n",
-                startTime, pythonExe.getPath(), retrainScript.getPath()));
+        try {
+            auditService.recordAction(
+                    actor.getId(),
+                    actor.getUsername() != null ? actor.getUsername() : actor.getEmail(),
+                    "TRIGGER_ML_RETRAINING",
+                    "ML_MODEL",
+                    "production",
+                    "Admin manually triggered retraining evaluation pipeline with PIN step-up verification.",
+                    ipAddress,
+                    userAgent
+            );
 
-        long feedbackCount = feedbackRepository.countByTrainingStatus("approved");
-        MlRetrainingProcessRunner.RetrainingProcessResult result = processRunner.executeRetraining(
-                pythonExe,
-                retrainScript,
-                serverPort,
-                trainingToken,
-                feedbackCount,
-                executionLogs
-        );
+            File pythonExe = processRunner.resolvePythonExecutable();
+            File retrainScript = processRunner.resolveRetrainScript();
 
-        // Persist terminal logs to disk via artifact store
-        artifactStore.saveExecutionLogs(executionLogs.toString());
+            if (retrainScript == null || !retrainScript.exists()) {
+                throw new BadRequestException("ML retraining script not found at ml/jobs/retrain.py (runs externally via HF/CI in serving containers)");
+            }
 
-        // Record real run in runs-history.json via artifact store
-        Map<String, Object> runRecord = new LinkedHashMap<>();
-        runRecord.put("runId", runId);
-        runRecord.put("timestamp", startTime.toString());
-        runRecord.put("trigger", "MANUAL_STEP_UP_PIN (" + (actor.getUsername() != null ? actor.getUsername() : actor.getEmail()) + ")");
-        runRecord.put("status", result.status());
-        runRecord.put("feedbackConsumed", result.feedbackCount());
-        runRecord.put("message", result.runMessage());
-        artifactStore.recordRunHistory(runRecord);
+            Instant startTime = Instant.now(clock);
+            String runId = "run_manual_" + startTime.toEpochMilli();
+            StringBuilder executionLogs = new StringBuilder();
+            executionLogs.append(String.format("[%s] [INFO] [AdminStepUp] Step-Up PIN verified for operator: %s (runId: %s)\n",
+                    startTime, actor.getEmail(), runId));
+            executionLogs.append(String.format("[%s] [INFO] [ProcessBuilder] Dispatched Python job: %s %s\n",
+                    startTime, pythonExe.getPath(), retrainScript.getPath()));
 
-        Map<String, Object> response = new LinkedHashMap<>();
-        response.put("success", result.success());
-        response.put("runId", runId);
-        response.put("status", result.status());
-        response.put("message", result.runMessage());
-        response.put("logs", executionLogs.toString());
-        return response;
+            long feedbackCount = feedbackRepository.countByTrainingStatusIn(TRAINING_READY_STATUSES);
+            MlRetrainingProcessRunner.RetrainingProcessResult result = processRunner.executeRetraining(
+                    pythonExe,
+                    retrainScript,
+                    serverPort,
+                    trainingToken,
+                    feedbackCount,
+                    executionLogs
+            );
+
+            // Persist terminal logs to disk via artifact store
+            artifactStore.saveExecutionLogs(executionLogs.toString());
+
+            // Record real run in runs-history.json via artifact store
+            Map<String, Object> runRecord = new LinkedHashMap<>();
+            runRecord.put("runId", runId);
+            runRecord.put("timestamp", startTime.toString());
+            runRecord.put("trigger", "MANUAL_STEP_UP_PIN (" + (actor.getUsername() != null ? actor.getUsername() : actor.getEmail()) + ")");
+            runRecord.put("status", result.status());
+            runRecord.put("feedbackConsumed", result.feedbackCount());
+            runRecord.put("message", result.runMessage());
+            artifactStore.recordRunHistory(runRecord);
+
+            Map<String, Object> response = new LinkedHashMap<>();
+            response.put("success", result.success());
+            response.put("runId", runId);
+            response.put("status", result.status());
+            response.put("message", result.runMessage());
+            response.put("logs", executionLogs.toString());
+            return response;
+        } finally {
+            retrainingInProgress.set(false);
+        }
     }
 
     public static String collapseTqdmProgress(String logText) {
@@ -266,33 +299,62 @@ public class AdminMlGovernanceServiceImpl implements AdminMlGovernanceService {
         return MlRetrainingProcessRunnerImpl.isTqdmLine(line);
     }
 
-    private boolean isAuxReady(Map<String, Object> auxModels, String key) {
+    private double resolveModelAccuracy(Map<String, Object> health) {
+        double accuracy = artifactStore.readRealModelAccuracy();
+        if (accuracy > 0.0) {
+            return accuracy;
+        }
+        if (health != null && health.get("model") instanceof Map<?, ?> modelMeta) {
+            Object testAcc = modelMeta.get("test_accuracy");
+            if (testAcc instanceof Number n && Double.isFinite(n.doubleValue())
+                    && n.doubleValue() >= 0.0 && n.doubleValue() <= 1.0) {
+                return n.doubleValue();
+            }
+        }
+        return accuracy;
+    }
+
+    private boolean isAuxReady(Map<String, Object> auxModels, String key, boolean serviceOnline) {
         if (auxModels == null) return false;
         Object val = auxModels.get(key);
         if (val instanceof Map<?, ?> m) {
-            return "ready".equalsIgnoreCase(String.valueOf(m.get("status")));
+            String status = String.valueOf(m.get("status"));
+            return "ready".equalsIgnoreCase(status) || (serviceOnline && "lazy".equalsIgnoreCase(status));
         }
-        return "ready".equalsIgnoreCase(String.valueOf(val)) || "available".equalsIgnoreCase(String.valueOf(val));
+        String status = String.valueOf(val);
+        return "ready".equalsIgnoreCase(status)
+                || "available".equalsIgnoreCase(status)
+                || (serviceOnline && "lazy".equalsIgnoreCase(status));
     }
 
-    private List<Map<String, Object>> buildDynamicFleet(boolean isOnline, Map<String, Object> auxModels) {
+    private List<Map<String, Object>> buildDynamicFleet(
+            boolean isOnline,
+            Map<String, Object> health,
+            Map<String, Object> auxModels) {
         List<Map<String, Object>> fleet = new ArrayList<>();
 
-        // Model 1: Classifier
-        boolean clfActive = isOnline && new File("ml/models/category-tfidf/model.joblib").exists();
-        double clfAcc = artifactStore.readRealModelAccuracy();
+        // Model 1: Classifier (active if live ML engine has loaded a model or local fallback exists)
+        boolean remoteModelLoaded = health != null
+                && health.get("model") instanceof Map<?, ?> m
+                && m.get("model_type") != null
+                && !String.valueOf(m.get("model_type")).isBlank();
+        boolean clfActive = isOnline && (remoteModelLoaded || new File("ml/models/category-tfidf/model.joblib").exists());
+        double clfAcc = resolveModelAccuracy(health);
+        String clfAccLabel = clfActive
+                ? (clfAcc > 0.0 ? String.format("%.1f%%", clfAcc * 100) : "Online (HF Production)")
+                : "N/A (Offline)";
         fleet.add(Map.of(
                 "id", "clf",
                 "name", "Transaction Category Classifier",
                 "modelName", "Dual-Gram TF-IDF + LinearSGD Ensemble",
                 "version", "v2.5.0",
-                "accuracy", clfActive ? String.format("%.1f%%", clfAcc * 100) : "N/A (Offline)",
+                "accuracy", clfAccLabel,
                 "status", clfActive ? "ONLINE_ACTIVE" : "OFFLINE",
                 "endpoint", "/api/ml/classify"
         ));
 
         // Model 2: Merchant Matcher
-        boolean merchActive = isOnline && isAuxReady(auxModels, "merchant_similarity");
+        boolean merchActive = isOnline && isAuxReady(auxModels, "merchant_similarity", isOnline);
         fleet.add(Map.of(
                 "id", "merch",
                 "name", "Merchant Entity Resolver",
@@ -304,7 +366,7 @@ public class AdminMlGovernanceServiceImpl implements AdminMlGovernanceService {
         ));
 
         // Model 3: Duplicate Detector
-        boolean dupActive = isOnline && isAuxReady(auxModels, "duplicate_similarity");
+        boolean dupActive = isOnline && isAuxReady(auxModels, "duplicate_similarity", isOnline);
         fleet.add(Map.of(
                 "id", "dup",
                 "name", "Vector Duplicate Detector",
@@ -316,7 +378,7 @@ public class AdminMlGovernanceServiceImpl implements AdminMlGovernanceService {
         ));
 
         // Model 4: Anomaly Scorer
-        boolean anomActive = isOnline && isAuxReady(auxModels, "transaction_anomaly");
+        boolean anomActive = isOnline && isAuxReady(auxModels, "transaction_anomaly", isOnline);
         fleet.add(Map.of(
                 "id", "anom",
                 "name", "Statistical Anomaly Scorer",
@@ -328,7 +390,7 @@ public class AdminMlGovernanceServiceImpl implements AdminMlGovernanceService {
         ));
 
         // Model 5: Spending Forecaster
-        boolean fcstActive = isOnline && isAuxReady(auxModels, "spending_forecast");
+        boolean fcstActive = isOnline && isAuxReady(auxModels, "spending_forecast", isOnline);
         fleet.add(Map.of(
                 "id", "fcst",
                 "name", "Predictive Spending Forecaster",

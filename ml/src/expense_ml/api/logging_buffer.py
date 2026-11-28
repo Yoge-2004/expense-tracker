@@ -17,7 +17,9 @@ TQDM_PATTERN = re.compile(r"(?:\d+%\s*\|.*?\||\d+/\d+\s+\[.*?(?:it/s|s/it)\]|%\s
 # Regex pattern for sanitizing/redacting sensitive tokens and credentials
 SECRET_REDACT_PATTERNS = [
     (re.compile(r"(hf_[a-zA-Z0-9]{16,})", re.IGNORECASE), "hf_[REDACTED]"),
-    (re.compile(r"((?:token|secret|password|passwd|apiKey)=)(['\"]?[^&'\s\"]{6,}['\"]?)", re.IGNORECASE), r"\1[REDACTED]"),
+    (re.compile(r"((?:token|secret|password|passwd|apiKey|db_backup_key|jwt_secret)=)(['\"]?[^&'\s\"]{4,}['\"]?)", re.IGNORECASE), r"\1[REDACTED]"),
+    (re.compile(r'("(?:token|secret|password|api_key|apiKey|trainingToken)"\s*:\s*")([^"]+)(")', re.IGNORECASE), r"\1[REDACTED]\3"),
+    (re.compile(r"((?:X-ML-Training-Token|X-ML-Internal-Token|X-Sync-Token)\s*[:=]\s*)(\S+)", re.IGNORECASE), r"\1[REDACTED]"),
     (re.compile(r"(Bearer\s+)[a-zA-Z0-9_\-\.]{12,}", re.IGNORECASE), r"\1[REDACTED]"),
 ]
 

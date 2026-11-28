@@ -34,6 +34,8 @@ public interface MlFeedbackRepository extends JpaRepository<MlFeedback, Long> {
 
     Page<MlFeedback> findAllByOrderByIdDesc(Pageable pageable);
 
+    Page<MlFeedback> findByTrainingStatusInOrderByIdDesc(Collection<String> trainingStatuses, Pageable pageable);
+
     Optional<MlFeedback> findByFeedbackId(String feedbackId);
 
     void deleteByUser(User user);

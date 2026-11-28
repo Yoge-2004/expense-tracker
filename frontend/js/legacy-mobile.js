@@ -22,15 +22,20 @@
         }
       } catch (e) {}
 
-      // Feature Mobile Platform Detection & Softkey Bar Activation
+      // Feature Mobile vs Legacy Touch-Display Platform Detection
       function syncFeatureMobileClass() {
         var hasTouch = 'ontouchstart' in window || (navigator.maxTouchPoints || 0) > 0;
-        var screenWidth = (window.screen && window.screen.width) || window.innerWidth;
+        var screenWidth = (window.screen && window.screen.width) || window.innerWidth || 1024;
+        var minW = Math.min(window.innerWidth || 1024, screenWidth);
         var ua = navigator.userAgent || "";
-        var isModernSmart = /iPhone|iPad|iPod/i.test(ua) || (/Android/i.test(ua) && !/KaiOS|KAIOS|Jio/i.test(ua) && (hasTouch || window.innerWidth > 320));
-        var isFeature = !isModernSmart && ((!hasTouch && Math.min(window.innerWidth, screenWidth) <= 320) || /KaiOS|KAIOS|Jio|FeaturePhone|Nokia8110|Nokia2720|Symbian|Series60|S60|BlackBerry|BB10|IEMobile|Windows CE|Windows Phone|Bada|BREW|Opera Mini/i.test(ua));
-        var cls = trimStr(String(document.body.className || "").replace(/\bis-feature-device\b/g, ""));
-        document.body.className = isFeature ? trimStr(cls + " is-feature-device") : cls;
+        var isKeypadOS = /KaiOS|KAIOS|Jio|FeaturePhone|Nokia8110|Nokia2720|Symbian|Series60|S60|BlackBerry|IEMobile|Windows CE|Bada|BREW|Opera Mini|MAUI|MTK|MediaTek|NetFront|Openwave/i.test(ua);
+        var isTouchMobile = /iPhone|iPad|iPod|Android|Windows Phone|BB10|PlayBook|webOS/i.test(ua) && !/KaiOS|KAIOS|Jio/i.test(ua);
+        var isFeature = (isKeypadOS && !isTouchMobile) || (!isTouchMobile && !hasTouch && minW <= 320);
+        var isLegacyTouch = !isFeature && (hasTouch || isTouchMobile);
+        var cls = trimStr(String(document.body.className || "").replace(/\b(?:is-feature-device|is-legacy-touch)\b/g, ""));
+        if (isFeature) cls = trimStr(cls + " is-feature-device");
+        else if (isLegacyTouch) cls = trimStr(cls + " is-legacy-touch");
+        document.body.className = cls;
       }
       syncFeatureMobileClass();
       if (window.addEventListener) {

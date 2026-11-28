@@ -97,7 +97,20 @@ public class SecurityConfig {
                                 "/webjars/**"
                         ).permitAll()
                         .requestMatchers("/actuator/**").hasRole("SUPER_ADMIN")
-                        .requestMatchers("/api/admin/users/*/role", "/api/admin/resilience/hf-backup").hasRole("SUPER_ADMIN")
+                        .requestMatchers(HttpMethod.POST, "/api/admin/users").hasRole("SUPER_ADMIN")
+                        .requestMatchers(HttpMethod.PUT, "/api/admin/users/*").hasRole("SUPER_ADMIN")
+                        .requestMatchers(HttpMethod.DELETE, "/api/admin/users/*").hasRole("SUPER_ADMIN")
+                        .requestMatchers(
+                                "/api/admin/users/*/role",
+                                "/api/admin/resilience/hf-backup",
+                                "/api/admin/notifications/broadcast",
+                                "/api/admin/ml/retrain/trigger",
+                                "/api/admin/audit-logs/export",
+                                "/api/admin/expenses",
+                                "/api/admin/incomes",
+                                "/api/admin/data/**",
+                                "/api/admin/database/**"
+                        ).hasRole("SUPER_ADMIN")
                         .requestMatchers("/api/admin/**").hasAnyRole("ADMIN", "SUPER_ADMIN", "SUPPORT")
                         .anyRequest().authenticated()
                 )

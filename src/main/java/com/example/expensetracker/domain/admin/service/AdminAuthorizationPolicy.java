@@ -29,13 +29,7 @@ public class AdminAuthorizationPolicy {
     }
 
     public static int rank(Role role) {
-        if (role == null) return 0;
-        return switch (role) {
-            case ROLE_USER -> 0;
-            case ROLE_SUPPORT -> 1;
-            case ROLE_ADMIN -> 2;
-            case ROLE_SUPER_ADMIN -> 3;
-        };
+        return role == null ? 0 : role.rank();
     }
 
     /**

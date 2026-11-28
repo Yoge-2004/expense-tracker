@@ -387,22 +387,26 @@ public class AdminUserServiceImpl implements AdminUserService {
 
         User saved = userRepository.save(target);
 
+        String statusChangeSummary = String.format(
+                "Status update (locked=%s, enabled=%s) by admin. Reason: %s",
+                saved.isAccountLocked(),
+                saved.isEnabled(),
+                request.reason() != null && !request.reason().isBlank() ? request.reason() : "N/A"
+        );
         auditService.recordAction(
                 actor.getId(),
                 actor.getUsername() != null ? actor.getUsername() : actor.getEmail(),
                 "UPDATE_USER_STATUS",
                 "USER",
                 String.valueOf(targetUserId),
-                String.format("Account %s by admin. Reason: %s",
-                        Boolean.TRUE.equals(request.accountLocked()) ? "LOCKED" : "UNLOCKED",
-                        request.reason() != null ? request.reason() : "N/A"),
+                statusChangeSummary,
                 ipAddress,
                 userAgent
         );
         metricsService.refreshMetrics();
 
-        log.info("User id={} status updated: accountLocked={} by admin={}",
-                targetUserId, request.accountLocked(), actor.getEmail());
+        log.info("User id={} status updated: accountLocked={}, enabled={} by admin={}",
+                targetUserId, saved.isAccountLocked(), saved.isEnabled(), actor.getEmail());
 
         return new AdminUserDto(
                 saved.getId(),
@@ -507,6 +511,8 @@ public class AdminUserServiceImpl implements AdminUserService {
         User target = userRepository.findById(targetUserId)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found with id=" + targetUserId));
 
+        requireCanManage(actor, target);
+
         // Every login token issued before now stops working on its next request.
         target.setTokensValidAfter(java.time.Instant.now());
         userRepository.save(target);
@@ -527,26 +533,38 @@ public class AdminUserServiceImpl implements AdminUserService {
     @Override
     public AdminPermissionsDto getPermissions(User actor) {
         if (actor == null) {
-            return new AdminPermissionsDto(0L, "anonymous", "ROLE_USER", false, false, false, false, false, false, false, false);
+            return new AdminPermissionsDto(
+                    0L, "anonymous", "ROLE_USER",
+                    false, false, false, false, false, false, false, false,
+                    false, false, false, false, false, false, false, false
+            );
         }
 
         Role r = actor.getRole();
         boolean isSuper = r == Role.ROLE_SUPER_ADMIN;
-        boolean isAdmin = r == Role.ROLE_ADMIN || isSuper;
+        boolean isAdminOrSuper = r == Role.ROLE_ADMIN || isSuper;
         boolean isSupport = r == Role.ROLE_SUPPORT;
 
         return new AdminPermissionsDto(
                 actor.getId(),
                 actor.getUsername() != null ? actor.getUsername() : actor.getEmail(),
                 r.name(),
-                isAdmin,                                      // canManageUsers
-                isSuper,                                      // canModifyRoles
-                isAdmin || isSupport,                         // canUnlockSecurityPin
-                isAdmin,                                      // canBroadcastNotifications
-                isAdmin,                                      // canModerateMl
-                isSuper,                                      // canTriggerFailover
-                isAdmin,                                      // canClearCache
-                isAdmin                                       // canExportAudit
+                isAdminOrSuper,               // canManageUsers (inspect, lock/unlock, revoke lower-tier sessions)
+                isSuper,                      // canModifyRoles
+                isAdminOrSuper || isSupport,  // canUnlockSecurityPin
+                isSuper,                      // canBroadcastNotifications (SUPER_ADMIN only)
+                isAdminOrSuper,               // canModerateMl (review feedback & test predictions)
+                isSuper,                      // canTriggerFailover (HF backup & failover)
+                isAdminOrSuper,               // canClearCache
+                isSuper,                      // canExportAudit (CSV export reserved for SUPER_ADMIN)
+                isSuper,                      // canProvisionUsers
+                isSuper,                      // canEditUsers
+                isSuper,                      // canDeleteUsers
+                isSuper,                      // canExportDatabase
+                isSuper,                      // canTriggerMlRetrain
+                isSuper,                      // canViewPlatformData (cross-tenant expenses/incomes)
+                isAdminOrSuper,               // canViewSystemLogs
+                isAdminOrSuper                // canViewAuditLogs
         );
     }
 

@@ -1,8 +1,7 @@
 ARG UV_VERSION=0.11.21
 
+FROM ghcr.io/astral-sh/uv:${UV_VERSION} AS uv_bin
 FROM eclipse-temurin:27-jre
-
-ARG UV_VERSION=0.11.21
 
 ENV DEBIAN_FRONTEND=noninteractive \
     UV_PYTHON_INSTALL_DIR=/opt/uv/python \
@@ -15,7 +14,7 @@ ENV DEBIAN_FRONTEND=noninteractive \
     MODEL_TYPE=tfidf \
     HF_HOME=/data/cache/huggingface
 
-COPY --from=ghcr.io/astral-sh/uv:0.11.21 /uv /uvx /usr/local/bin/
+COPY --from=uv_bin /uv /uvx /usr/local/bin/
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends nginx supervisor ca-certificates curl tesseract-ocr tesseract-ocr-eng \
@@ -29,8 +28,8 @@ RUN apt-get update \
     else \
         useradd --create-home --uid 1000 --shell /usr/sbin/nologin app; \
     fi \
-    && mkdir -p /data/cache/huggingface \
-    && chown -R app:app /data \
+    && mkdir -p /data/cache/huggingface /var/log/nginx /var/lib/nginx /run/nginx \
+    && chown -R app:app /data /var/log/nginx /var/lib/nginx /run/nginx \
     && uv python install 3.14
 
 WORKDIR /app
@@ -53,9 +52,11 @@ RUN chmod +x /app/entrypoint.sh \
     && (HF_HOME=/data/cache/huggingface .venv/bin/python -c "from expense_ml.inference.model_registry import ModelRegistry; ModelRegistry.from_environment()" 2>/dev/null || true) \
     && chown -R app:app /app /opt/uv /data
 
+USER app
+
 EXPOSE 7860 8080 8000
 
 HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=5 \
-    CMD curl -fsS http://127.0.0.1:7860/health || exit 1
+    CMD curl -fsS http://127.0.0.1:7860/actuator/health >/dev/null && curl -fsS http://127.0.0.1:7860/health | grep -q '"status"[[:space:]]*:[[:space:]]*"ok"' || exit 1
 
 ENTRYPOINT ["/app/entrypoint.sh"]

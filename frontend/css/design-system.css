@@ -408,7 +408,7 @@ input:invalid:not(:placeholder-shown),
   container-type: inline-size;
 }
 
-@container (max-width: 210px) {
+@container (max-width: 140px) {
   .metric-footer,
   .metric-icon-wrap {
     display: none !important;

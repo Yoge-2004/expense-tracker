@@ -593,3 +593,22 @@ body.is-feature-device {
     padding: 18px 14px;
   }
 }
+
+/* ==========================================================================
+   Legacy Touch-Display Mobile Ergonomics (Android 1-6, iOS 1-12, Touch)
+   ========================================================================== */
+body.is-legacy-touch {
+  padding-bottom: 18px;
+}
+
+body.is-legacy-touch .keypad-guide,
+body.is-legacy-touch .fp-softkey-bar {
+  display: none !important;
+}
+
+body.is-legacy-touch .form-control,
+body.is-legacy-touch .form-select,
+body.is-legacy-touch .btn {
+  min-height: 44px;
+}
+

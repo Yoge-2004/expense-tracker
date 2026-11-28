@@ -17,7 +17,7 @@ import {
   isNotificationAccessGranted,
   openCaptureAccessSettings,
   openCaptureAppInfo,
-  requestSmsPermission,
+  requestSmsPermissionWithStatus,
   setCapturePaused,
 } from '../../services/notificationCapture';
 
@@ -87,26 +87,47 @@ export const NotificationCaptureCard = memo(function NotificationCaptureCard({
   }, [showAlert, showRestrictedHelp, refresh]);
 
   const enableAll = useCallback(async () => {
+    setCapturePaused(false);
+
     // 1. Request SMS permission only if not already granted
     let smsOk = hasSms;
+    let smsBlocked = false;
     if (!smsOk) {
-      smsOk = await requestSmsPermission();
+      const smsStatus = await requestSmsPermissionWithStatus();
       if (!mountedRef.current) return;
+      smsOk = smsStatus === 'granted';
+      smsBlocked = smsStatus === 'blocked';
       setHasSms(smsOk);
     }
 
     // 2. Skip Android Notification Access prompt if already granted
     if (isNotificationAccessGranted()) {
       await refresh();
+      if (smsBlocked) {
+        showAlert(
+          'SMS Permission Blocked',
+          'Notification access is active, but SMS permission was denied permanently. Enable SMS under App info -> Permissions to capture bank texts too.',
+          [
+            { text: 'Later', style: 'cancel' },
+            { text: 'Open App info', onPress: () => { openCaptureAppInfo(); } },
+          ],
+          'info'
+        );
+      } else if (smsOk) {
+        showAlert('Capture is on', 'Bank SMS and UPI debits will be recorded automatically.', undefined, 'success');
+      }
       return;
     }
 
     // 3. Guide user to Notification Access for UPI apps
     showAlert(
       'Record UPI and Bank Debits?',
-      'Android will ask you to switch on Notification access so Google Pay, PhonePe, and Paytm alerts can also be read. Only money transactions are kept; OTPs and personal chats are completely ignored. Nothing leaves your phone.',
+      smsBlocked
+        ? 'SMS permission is currently blocked in Android Settings (enable it in App info -> Permissions). Tap Open Settings to turn on Notification access for Google Pay, PhonePe, and Paytm.'
+        : 'Android will ask you to switch on Notification access so Google Pay, PhonePe, and Paytm alerts can also be read. Only money transactions are kept; OTPs and personal chats are completely ignored. Nothing leaves your phone.',
       [
         { text: 'Cancel', style: 'cancel', onPress: () => void refresh() },
+        ...(smsBlocked ? [{ text: 'App info (SMS)', onPress: () => { openCaptureAppInfo(); } }] : []),
         {
           text: 'Open Settings',
           onPress: () => {

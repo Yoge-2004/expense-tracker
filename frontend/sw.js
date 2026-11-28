@@ -4,7 +4,7 @@
    debit transaction alerts.
    ========================================================================== */
 
-const CACHE_NAME = "expense-tracker-cache-v4";
+const CACHE_NAME = "expense-tracker-cache-v5";
 const DATA_CACHE_NAME = "expense-tracker-data-v1";
 const ASSETS_TO_CACHE = [
     "index.html",
@@ -97,6 +97,9 @@ self.addEventListener("fetch", (event) => {
     const { request } = event;
     const url = new URL(request.url);
 
+    // Let the browser handle cross-origin API/CDN requests directly (CORS, cookies, live sync, test routing)
+    if (url.origin !== self.location.origin) return;
+
     // Invalidate API data cache on mutations (POST, PUT, DELETE)
     if (request.method !== "GET") {
         if (url.pathname.startsWith("/api/")) {
@@ -107,10 +110,15 @@ self.addEventListener("fetch", (event) => {
 
     if (!url.protocol.startsWith("http")) return;
 
-    // Handle API GET requests: Stale-While-Revalidate data caching
+    // Handle same-origin API GET requests: Stale-While-Revalidate data caching
     if (url.pathname.startsWith("/api/")) {
-        // Exclude authentication and admin endpoints
-        if (url.pathname.includes("/auth/") || url.pathname.includes("/admin/")) {
+        // Exclude auth, admin, live appearance sync, and explicit no-store requests
+        if (
+            url.pathname.includes("/auth/") ||
+            url.pathname.includes("/admin/") ||
+            url.pathname.includes("/appearance") ||
+            request.cache === "no-store"
+        ) {
             return;
         }
 

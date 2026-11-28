@@ -184,6 +184,7 @@ export default function ProfileScreen() {
   const [smartRemindersEnabled, setSmartRemindersEnabled] = useState(true);
   const [transactionAlertsEnabled, setTransactionAlertsOn] = useState(true);
   const [instantDebitEnabled, setInstantDebitEnabled] = useState(true);
+  const [showSmsTools, setShowSmsTools] = useState(false);
 
   React.useEffect(() => {
     void getDailyRemindersEnabled().then((enabled) => setRemindersEnabled(enabled)).catch(() => {});
@@ -346,7 +347,7 @@ export default function ProfileScreen() {
       } catch {
         try {
           await IntentLauncher.startActivityAsync(IntentLauncher.ActivityAction.APP_NOTIFICATION_SETTINGS, {
-            data: 'package:com.expense.tracker',
+            data: 'package:com.yoge.expensetracker',
           });
         } catch {
           showAlert('Notification Settings', 'Open your device Settings -> Apps -> ExpenseTracker -> Notifications.', undefined, 'info');
@@ -981,72 +982,101 @@ export default function ProfileScreen() {
 
             <TouchableOpacity
               activeOpacity={0.8}
-              onPress={handleSimulateDebit}
-              style={[styles.menuRow, { borderBottomColor: c.border }]}
+              onPress={() => {
+                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+                setShowSmsTools((prev) => !prev);
+              }}
+              style={[styles.menuRow, showSmsTools && { borderBottomColor: c.border }]}
               accessibilityRole="button"
-              accessibilityLabel="Test Debit Simulation"
-            >
-              <View style={styles.menuRowLeft}>
-                <View style={[styles.menuIconBox, { backgroundColor: c.accent + '18' }]}>
-                  <Ionicons name="play-outline" size={18} color={c.accent} />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={[styles.menuRowTitle, { color: c.text }]}>Test Debit Simulation</Text>
-                  <Text style={[styles.menuRowSub, { color: c.textMuted }]}>
-                    Simulate receiving a bank debit SMS
-                  </Text>
-                </View>
-              </View>
-              <Ionicons name="chevron-forward" size={18} color={c.textMuted} />
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              activeOpacity={0.8}
-              onPress={handlePasteAndIngestSms}
-              style={[styles.menuRow, { borderBottomColor: c.border }]}
-              accessibilityRole="button"
-              accessibilityLabel="Ingest Copied Bank SMS"
+              accessibilityState={{ expanded: showSmsTools }}
+              accessibilityLabel="SMS Tools & Diagnostics"
             >
               <View style={styles.menuRowLeft}>
                 <View style={[styles.menuIconBox, { backgroundColor: c.primary + '18' }]}>
-                  <Ionicons name="clipboard-outline" size={18} color={c.primary} />
+                  <Ionicons name="construct-outline" size={18} color={c.primary} />
                 </View>
                 <View style={{ flex: 1 }}>
-                  <Text style={[styles.menuRowTitle, { color: c.text }]}>Ingest Copied Bank SMS</Text>
+                  <Text style={[styles.menuRowTitle, { color: c.text }]}>SMS Tools &amp; Diagnostics</Text>
                   <Text style={[styles.menuRowSub, { color: c.textMuted }]}>
-                    Parse & record SMS text currently on clipboard
+                    {showSmsTools ? 'Hide clipboard ingest, test alert & system settings' : 'Clipboard ingest, test alert & system settings'}
                   </Text>
                 </View>
               </View>
-              <Ionicons name="chevron-forward" size={18} color={c.textMuted} />
+              <Ionicons name={showSmsTools ? 'chevron-up' : 'chevron-down'} size={18} color={c.textMuted} />
             </TouchableOpacity>
 
-            <TouchableOpacity
-              activeOpacity={0.8}
-              onPress={handleOpenNotificationAccess}
-              style={styles.menuRow}
-              accessibilityRole="button"
-              accessibilityLabel="Open System Notification Settings"
-            >
-              <View style={styles.menuRowLeft}>
-                <View style={[styles.menuIconBox, { backgroundColor: c.accent + '18' }]}>
-                  <Ionicons name="notifications-outline" size={18} color={c.accent} />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={[styles.menuRowTitle, { color: c.text }]}>System Notification Settings</Text>
-                  <Text style={[styles.menuRowSub, { color: c.textMuted }]}>
-                    Configure system notification & listener access
+            {showSmsTools && (
+              <>
+                <TouchableOpacity
+                  activeOpacity={0.8}
+                  onPress={handleSimulateDebit}
+                  style={[styles.menuRow, { borderBottomColor: c.border }]}
+                  accessibilityRole="button"
+                  accessibilityLabel="Test Debit Simulation"
+                >
+                  <View style={styles.menuRowLeft}>
+                    <View style={[styles.menuIconBox, { backgroundColor: c.accent + '18' }]}>
+                      <Ionicons name="play-outline" size={18} color={c.accent} />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={[styles.menuRowTitle, { color: c.text }]}>Test Debit Simulation</Text>
+                      <Text style={[styles.menuRowSub, { color: c.textMuted }]}>
+                        Simulate receiving a bank debit SMS
+                      </Text>
+                    </View>
+                  </View>
+                  <Ionicons name="chevron-forward" size={18} color={c.textMuted} />
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  activeOpacity={0.8}
+                  onPress={handlePasteAndIngestSms}
+                  style={[styles.menuRow, { borderBottomColor: c.border }]}
+                  accessibilityRole="button"
+                  accessibilityLabel="Ingest Copied Bank SMS"
+                >
+                  <View style={styles.menuRowLeft}>
+                    <View style={[styles.menuIconBox, { backgroundColor: c.primary + '18' }]}>
+                      <Ionicons name="clipboard-outline" size={18} color={c.primary} />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={[styles.menuRowTitle, { color: c.text }]}>Ingest Copied Bank SMS</Text>
+                      <Text style={[styles.menuRowSub, { color: c.textMuted }]}>
+                        Parse & record SMS text currently on clipboard
+                      </Text>
+                    </View>
+                  </View>
+                  <Ionicons name="chevron-forward" size={18} color={c.textMuted} />
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  activeOpacity={0.8}
+                  onPress={handleOpenNotificationAccess}
+                  style={styles.menuRow}
+                  accessibilityRole="button"
+                  accessibilityLabel="Open System Notification Settings"
+                >
+                  <View style={styles.menuRowLeft}>
+                    <View style={[styles.menuIconBox, { backgroundColor: c.accent + '18' }]}>
+                      <Ionicons name="notifications-outline" size={18} color={c.accent} />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={[styles.menuRowTitle, { color: c.text }]}>System Notification Settings</Text>
+                      <Text style={[styles.menuRowSub, { color: c.textMuted }]}>
+                        Configure system notification & listener access
+                      </Text>
+                    </View>
+                  </View>
+                  <Ionicons name="chevron-forward" size={18} color={c.textMuted} />
+                </TouchableOpacity>
+
+                <View style={{ padding: 12, backgroundColor: c.primary + '14', borderRadius: 10, margin: 12, borderWidth: 1, borderColor: c.primary + '40' }}>
+                  <Text style={{ fontSize: 11.5, lineHeight: 17, color: c.text }}>
+                    <Text style={{ fontWeight: '700' }}>How Bank SMS capture works:</Text> Whenever you receive a bank debit SMS, copy it or allow Notification Access. ExpenseTracker automatically parses the amount &amp; merchant when you open the app or tap &quot;Paste SMS&quot; on the Record screen.
                   </Text>
                 </View>
-              </View>
-              <Ionicons name="chevron-forward" size={18} color={c.textMuted} />
-            </TouchableOpacity>
-
-            <View style={{ padding: 12, backgroundColor: c.primary + '14', borderRadius: 10, margin: 12, borderWidth: 1, borderColor: c.primary + '40' }}>
-              <Text style={{ fontSize: 11.5, lineHeight: 17, color: c.text }}>
-                <Text style={{ fontWeight: '700' }}>How Bank SMS capture works:</Text> Whenever you receive a bank debit SMS, copy it. ExpenseTracker automatically parses the amount & merchant the moment you switch to the app or tap &quot;Paste SMS&quot; on the Record screen!
-              </Text>
-            </View>
+              </>
+            )}
           </View>
         </StaggeredView>
 

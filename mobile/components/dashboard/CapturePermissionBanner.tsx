@@ -5,20 +5,26 @@
  */
 
 import React, { memo, useCallback, useEffect, useState } from 'react';
-import { Platform, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { AppState, DeviceEventEmitter, Platform, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ThemedText as Text } from '../ThemedText';
 import { ThemeColors } from '../../constants/theme';
 import { useAlert } from '../../context/AlertContext';
 import {
+  CAPTURE_STATUS_EVENT,
+  getCaptureState,
   hasSmsPermission,
   isNotificationAccessGranted,
   openCaptureAccessSettings,
-  requestSmsPermission,
+  openCaptureAppInfo,
+  requestSmsPermissionWithStatus,
+  setCapturePaused,
 } from '../../services/notificationCapture';
 
-const DISMISSED_KEY = 'notifCapture.dismissedBanner.v1';
+const SNOOZED_UNTIL_KEY = 'notifCapture.bannerSnoozedUntil.v1';
+const LEGACY_DISMISSED_KEY = 'notifCapture.dismissedBanner.v1';
+const SNOOZE_MS = 3 * 24 * 60 * 60 * 1000;
 
 export const CapturePermissionBanner = memo(function CapturePermissionBanner({
   colors: c,
@@ -36,11 +42,18 @@ export const CapturePermissionBanner = memo(function CapturePermissionBanner({
       return;
     }
     try {
-      const dismissed = await AsyncStorage.getItem(DISMISSED_KEY);
-      if (dismissed === 'true') {
+      const snoozedRaw = await AsyncStorage.getItem(SNOOZED_UNTIL_KEY);
+      const snoozedUntil = snoozedRaw ? Number(snoozedRaw) : 0;
+      if (Number.isFinite(snoozedUntil) && Date.now() < snoozedUntil) {
         setVisible(false);
         return;
       }
+      // Migrate legacy permanent dismissal once into a clean 3-day snooze
+      const legacyDismissed = await AsyncStorage.getItem(LEGACY_DISMISSED_KEY);
+      if (legacyDismissed === 'true') {
+        await AsyncStorage.removeItem(LEGACY_DISMISSED_KEY);
+      }
+
       const sms = await hasSmsPermission();
       const notif = isNotificationAccessGranted();
       setHasSms(sms);
@@ -53,42 +66,95 @@ export const CapturePermissionBanner = memo(function CapturePermissionBanner({
 
   useEffect(() => {
     void checkStatus();
+    const appSub = AppState.addEventListener('change', (next) => {
+      if (next === 'active') {
+        void checkStatus();
+      }
+    });
+    const statusSub = DeviceEventEmitter.addListener(CAPTURE_STATUS_EVENT, () => {
+      void checkStatus();
+    });
+    return () => {
+      appSub.remove();
+      statusSub.remove();
+    };
   }, [checkStatus]);
 
   const handleDismiss = useCallback(async () => {
     setVisible(false);
     try {
-      await AsyncStorage.setItem(DISMISSED_KEY, 'true');
+      await AsyncStorage.setItem(SNOOZED_UNTIL_KEY, String(Date.now() + SNOOZE_MS));
     } catch {
       /* best effort */
     }
   }, []);
 
+  const promptNotificationAccess = useCallback(() => {
+    showAlert(
+      'Enable UPI Notification Reading',
+      'To automatically capture payments from Google Pay, PhonePe, Paytm, and banking apps, switch on Notification Access for Expense Tracker in Android Settings.',
+      [
+        { text: 'Maybe Later', style: 'cancel', onPress: () => void checkStatus() },
+        {
+          text: 'Open Settings',
+          onPress: () => {
+            openCaptureAccessSettings();
+          },
+        },
+      ],
+      'info'
+    );
+  }, [showAlert, checkStatus]);
+
   const handleEnable = useCallback(async () => {
-    // 1. Request SMS permission first
+    if (getCaptureState() === 'paused') {
+      setCapturePaused(false);
+    }
+
+    // 1. Request SMS permission first if not yet granted
     let smsGranted = hasSms;
+    let smsBlocked = false;
     if (!smsGranted) {
-      smsGranted = await requestSmsPermission();
+      const smsStatus = await requestSmsPermissionWithStatus();
+      smsGranted = smsStatus === 'granted';
+      smsBlocked = smsStatus === 'blocked';
       setHasSms(smsGranted);
     }
 
-    // 2. Guide user for Notification Access (for UPI apps like GPay, PhonePe, Paytm)
-    if (!hasNotif) {
+    const notifGranted = isNotificationAccessGranted();
+    setHasNotif(notifGranted);
+
+    if (smsBlocked && !notifGranted) {
       showAlert(
-        'Enable UPI Notification Reading',
-        'To automatically capture payments from Google Pay, PhonePe, Paytm, and banking apps, please switch on Notification Access for Expense Tracker in the next screen.',
+        'Permissions Needed',
+        'SMS permission was previously blocked. Allow SMS in App Info, or continue to enable Notification Access for UPI & bank notifications.',
         [
-          { text: 'Maybe Later', style: 'cancel', onPress: () => void checkStatus() },
-          {
-            text: 'Open Settings',
-            onPress: () => {
-              openCaptureAccessSettings();
-            },
-          },
+          { text: 'Later', style: 'cancel', onPress: () => void checkStatus() },
+          { text: 'App Info (SMS)', onPress: () => { openCaptureAppInfo(); } },
+          { text: 'Notification Access', onPress: () => { openCaptureAccessSettings(); } },
         ],
         'info'
       );
-    } else {
+      return;
+    }
+
+    if (smsBlocked && notifGranted) {
+      showAlert(
+        'SMS Permission Blocked',
+        'UPI notification capture is active. To also capture bank SMS alerts automatically, allow SMS permission in App Info -> Permissions.',
+        [
+          { text: 'Later', style: 'cancel', onPress: () => void checkStatus() },
+          { text: 'Open App Info', onPress: () => { openCaptureAppInfo(); } },
+        ],
+        'info'
+      );
+      return;
+    }
+
+    // 2. Guide user for Notification Access (for UPI apps like GPay, PhonePe, Paytm)
+    if (!notifGranted) {
+      promptNotificationAccess();
+    } else if (smsGranted) {
       showAlert(
         'Auto-Capture Enabled',
         'Expense Tracker will now automatically record your bank debit SMS and UPI payments!',
@@ -96,8 +162,10 @@ export const CapturePermissionBanner = memo(function CapturePermissionBanner({
         'success'
       );
       setVisible(false);
+    } else {
+      void checkStatus();
     }
-  }, [hasSms, hasNotif, showAlert, checkStatus]);
+  }, [hasSms, showAlert, checkStatus, promptNotificationAccess]);
 
   if (!visible || Platform.OS !== 'android') return null;
 
@@ -110,7 +178,11 @@ export const CapturePermissionBanner = memo(function CapturePermissionBanner({
         <View style={styles.content}>
           <Text style={[styles.title, { color: c.text }]}>Auto-Capture Bank & UPI Debits</Text>
           <Text style={[styles.description, { color: c.textMuted }]}>
-            Never manually enter transactions again. Enable SMS & notification access to record GPay, PhonePe, Paytm, and bank alerts automatically.
+            {hasSms && !hasNotif
+              ? 'Bank SMS capture is ready. Enable Notification access to record Google Pay, PhonePe, and Paytm payments too.'
+              : !hasSms && hasNotif
+                ? 'UPI notification capture is ready. Allow SMS permission to record bank text alerts automatically.'
+                : 'Never manually enter transactions again. Enable SMS & notification access to record GPay, PhonePe, Paytm, and bank alerts automatically.'}
           </Text>
         </View>
         <TouchableOpacity

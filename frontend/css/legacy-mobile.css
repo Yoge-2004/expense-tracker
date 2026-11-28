@@ -1638,3 +1638,33 @@
         flex-basis: 190px;
       }
     }
+
+    /* ==========================================================================
+       Legacy Touch-Display Mobile Ergonomics (Android 1-6, iOS 1-12, Touch)
+       ========================================================================== */
+    body.is-legacy-touch .keypad-strip,
+    body.is-legacy-touch .fp-softkey-bar,
+    body.is-legacy-touch .tab-shortcut {
+      display: none !important;
+    }
+
+    body.is-legacy-touch .btn,
+    body.is-legacy-touch .account-btn,
+    body.is-legacy-touch .account-btn-link,
+    body.is-legacy-touch .card-header-action,
+    body.is-legacy-touch .form-control,
+    body.is-legacy-touch .search-input,
+    body.is-legacy-touch .filter-select {
+      min-height: 44px;
+    }
+
+    body.is-legacy-touch .tab-item {
+      min-height: 48px;
+    }
+
+    body.is-legacy-touch .tx-btn-edit,
+    body.is-legacy-touch .tx-btn-del {
+      min-height: 36px;
+      padding: 6px 10px;
+      font-size: 11px;
+    }

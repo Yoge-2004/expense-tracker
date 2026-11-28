@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import os
 from pathlib import Path
 import re
 from typing import Any
@@ -13,6 +14,10 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 from sklearn.neighbors import NearestNeighbors
 from sklearn.preprocessing import StandardScaler
+
+
+def _bounded_jobs() -> int:
+    return max(1, min(2, os.cpu_count() or 1))
 
 
 def _merchant_key(text: str) -> str:
@@ -78,7 +83,7 @@ class DuplicateSimilarityModel:
         return cls(vectorizer, matrix)
 
     def duplicate_pairs(self, threshold: float = 0.92, max_pairs: int = 50_000) -> list[tuple[int, int, float]]:
-        nn = NearestNeighbors(metric="cosine", radius=1.0 - threshold, n_jobs=-1).fit(self.matrix)
+        nn = NearestNeighbors(metric="cosine", radius=1.0 - threshold, n_jobs=_bounded_jobs()).fit(self.matrix)
         graph = nn.radius_neighbors_graph(self.matrix, mode="distance")
         rows, cols = graph.nonzero()
         pairs = []
@@ -142,7 +147,7 @@ class TransactionAnomalyModel:
         features = numeric[feature_columns].replace([np.inf, -np.inf], np.nan).fillna(0.0)
         scaler = StandardScaler().fit(features)
         X = scaler.transform(features)
-        model = IsolationForest(n_estimators=300, contamination="auto", random_state=seed, n_jobs=-1).fit(X)
+        model = IsolationForest(n_estimators=300, contamination="auto", random_state=seed, n_jobs=_bounded_jobs()).fit(X)
         output = frame.copy()
         output["anomaly_score"] = model.decision_function(X)
         output["is_anomaly"] = model.predict(X).astype(int) == -1

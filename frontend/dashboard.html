@@ -187,6 +187,17 @@
             </div>
         </header>
 
+        <!-- WORKSPACE FOCUS SWITCHER (Reduces screen density on demand) -->
+        <nav class="workspace-focus-bar" id="workspaceFocusBar" aria-label="Dashboard Workspace Views" role="tablist">
+            <div class="workspace-focus-tabs">
+                <button type="button" class="workspace-focus-pill active" id="workspaceTabAll" data-workspace="all" role="tab" aria-selected="true" tabindex="0">All Sections</button>
+                <button type="button" class="workspace-focus-pill" id="workspaceTabOverview" data-workspace="overview" role="tab" aria-selected="false" tabindex="-1">Overview &amp; Ledger</button>
+                <button type="button" class="workspace-focus-pill" id="workspaceTabAnalytics" data-workspace="analytics" role="tab" aria-selected="false" tabindex="-1">Analytics &amp; BI</button>
+                <button type="button" class="workspace-focus-pill" id="workspaceTabPlanning" data-workspace="planning" role="tab" aria-selected="false" tabindex="-1">Budgets, Goals &amp; Loans</button>
+            </div>
+            <span class="workspace-focus-hint" id="workspaceFocusHint">Showing KPIs, insights, charts, budgets, goals &amp; ledger</span>
+        </nav>
+
         <!-- Proactive Notification Permission Banner -->
         <div id="notificationPermissionBanner" class="notification-permission-banner">
             <div class="notif-banner-content">
@@ -212,7 +223,7 @@
         </div>
 
         <!-- FINANCIAL METRICS MATRIX (RESPONSIVE AUTO-FIT) -->
-        <section class="grid-4-metrics animate-cascade delay-2">
+        <section class="grid-4-metrics animate-cascade delay-2" data-workspace-group="overview">
             <!-- Metric 1: Total Inflow (Income) -->
             <div class="metric-card metric-card-inflow is-loading" id="metricCardInflow">
                 <div class="metric-header">
@@ -299,7 +310,7 @@
         </section>
 
         <!-- MONTHLY MONEY FLOW: income in, spending out (net of money that came back), what is left -->
-        <section class="money-flow animate-cascade delay-3" id="moneyFlowPanel" aria-labelledby="moneyFlowTitle">
+        <section class="money-flow animate-cascade delay-3" id="moneyFlowPanel" aria-labelledby="moneyFlowTitle" data-workspace-group="overview">
             <header class="money-flow-header">
                 <h2 id="moneyFlowTitle">Money flow</h2>
                 <div class="money-flow-nav">
@@ -313,7 +324,7 @@
         </section>
 
         <!-- SMART FINANCIAL INSIGHTS INTELLIGENCE PANEL -->
-        <section class="insights-intelligence-panel animate-cascade delay-3" id="insightsPanel">
+        <section class="insights-intelligence-panel animate-cascade delay-3" id="insightsPanel" data-workspace-group="analytics">
             <div class="insights-panel-header">
                 <div class="insights-panel-title-wrap">
                     <div class="insights-badge">
@@ -333,7 +344,7 @@
         </section>
 
         <!-- ANALYTICS & INSIGHTS GRID (2 COLUMNS) -->
-        <section class="grid-analytics animate-cascade delay-4">
+        <section class="grid-analytics animate-cascade delay-4" data-workspace-group="analytics">
             <!-- Donut Chart: Spend by Category -->
             <div class="card insight-card">
                 <div class="section-heading">
@@ -406,7 +417,7 @@
         </section>
 
         <!-- CATEGORY BUDGETS MATRIX -->
-        <section class="card budget-section animate-cascade delay-5">
+        <section class="card budget-section animate-cascade delay-5" data-workspace-group="planning">
             <div class="card-header">
                 <div>
                     <span class="card-label">Budget Governance</span>
@@ -447,7 +458,7 @@
         </section>
 
         <!-- SAVINGS GOALS & MILESTONES -->
-        <section class="card savings-section animate-cascade delay-5 mt-24">
+        <section class="card savings-section animate-cascade delay-5 mt-24" data-workspace-group="planning">
             <div class="card-header card-header-flex">
                 <div>
                     <span class="card-label card-label-savings">Wealth Accumulation</span>
@@ -489,7 +500,7 @@
 
         
         <!-- LOANS & CASUAL FRIEND ADJUSTMENTS -->
-        <section class="card loans-section animate-cascade delay-5 mt-24">
+        <section class="card loans-section animate-cascade delay-5 mt-24" data-workspace-group="planning">
             <div class="card-header card-header-loans">
                 <div>
                     <span class="card-label card-label-loans">Peer Debt &amp; Friend IOUs</span>
@@ -564,7 +575,7 @@
         </section>
 
         <!-- POWERBI / ENTERPRISE BI EXECUTIVE SLICERS RIBBON -->
-        <section class="card bi-slicers-ribbon animate-cascade delay-1" id="powerBiSlicersRibbon" aria-label="PowerBI Executive Slicers and Cross-Filters">
+        <section class="card bi-slicers-ribbon animate-cascade delay-1" id="powerBiSlicersRibbon" aria-label="PowerBI Executive Slicers and Cross-Filters" data-workspace-group="analytics">
             <!-- External Slicers Header - Positioned Above & Outside the Filter Container -->
             <div class="bi-slicers-top bi-slicers-external-top">
                 <div class="bi-slicers-heading">
@@ -668,11 +679,11 @@
                 <div class="bi-whatif-results-grid">
                     <div class="bi-whatif-kpi-card">
                         <span class="bi-whatif-kpi-lbl">Simulated Net Flow</span>
-                        <span class="bi-whatif-kpi-val" id="simNetFlow">bash</span>
+                        <span class="bi-whatif-kpi-val" id="simNetFlow">₹0</span>
                     </div>
                     <div class="bi-whatif-kpi-card">
                         <span class="bi-whatif-kpi-lbl">Monthly Retained Delta</span>
-                        <span class="bi-whatif-kpi-val" id="simDeltaFlow">±bash</span>
+                        <span class="bi-whatif-kpi-val" id="simDeltaFlow">±₹0</span>
                     </div>
                     <div class="bi-whatif-kpi-card">
                         <span class="bi-whatif-kpi-lbl">Emergency Reserves Runway</span>
@@ -687,7 +698,7 @@
         </section>
 
         <!-- UNIFIED AUDIT TRAIL & CASH FLOW LEDGER CONTAINER -->
-        <section class="card recent-transactions unified-ledger-card animate-cascade delay-6" id="unifiedLedgerCard">
+        <section class="card recent-transactions unified-ledger-card animate-cascade delay-6" id="unifiedLedgerCard" data-workspace-group="overview">
             <div class="list-header list-header-flex">
                 <div>
                     <span class="card-label">Audit Trail & Cash Flow</span>
@@ -2199,6 +2210,7 @@
     <script src="js/modules/floating-calculator.js"></script>
     <script src="js/modules/loans-manager.js"></script>
     <script src="js/modules/dashboard-powerbi.js"></script>
+    <script src="js/modules/dashboard-workspace.js"></script>
     <script src="js/dashboard.js"></script>
     <script src="js/motion.js"></script>
     <script src="js/modules/web-studio.js"></script>

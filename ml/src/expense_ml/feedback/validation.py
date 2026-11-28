@@ -1,20 +1,46 @@
 from __future__ import annotations
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Iterable
 
 from ..data.normalize import normalize_text
 from ..data.taxonomy import CANONICAL_CATEGORIES
 from .schema import FeedbackRecord
 
-_ALLOWED_STATUSES = {"pending", "eligible", "rejected", "consumed"}
+_ALLOWED_STATUSES = {"pending", "eligible", "approved", "dismissed", "rejected", "consumed"}
+_TRAINABLE_STATUSES = {"eligible", "approved"}
 
 
-def validate_feedback_rows(records: Iterable[FeedbackRecord]) -> list[FeedbackRecord]:
+def _pick_winning_category(group: list[FeedbackRecord]) -> str:
+    """Resolve conflicting corrections deterministically: approved > eligible, majority, latest."""
+    priority_counts: dict[str, int] = defaultdict(int)
+    totals: Counter[str] = Counter()
+    latest_key: dict[str, tuple[str, str]] = {}
+    for rec in group:
+        weight = 2 if rec.training_status == "approved" else 1
+        priority_counts[rec.corrected_category] += weight
+        totals[rec.corrected_category] += 1
+        candidate_key = (rec.created_at, rec.feedback_id)
+        prev = latest_key.get(rec.corrected_category)
+        if prev is None or candidate_key > prev:
+            latest_key[rec.corrected_category] = candidate_key
+
+    return max(
+        totals.keys(),
+        key=lambda cat: (priority_counts[cat], totals[cat], latest_key[cat]),
+    )
+
+
+def validate_feedback_rows(
+    records: Iterable[FeedbackRecord],
+    *,
+    resolve_conflicts: bool = False,
+) -> list[FeedbackRecord]:
     """Validate and deterministically filter feedback eligible for training."""
     values = list(records)
     seen_ids: set[str] = set()
     conflicts: dict[str, set[str]] = defaultdict(set)
+    trainable_by_text: dict[str, list[FeedbackRecord]] = defaultdict(list)
     valid: list[FeedbackRecord] = []
 
     for record in values:
@@ -39,20 +65,37 @@ def validate_feedback_rows(records: Iterable[FeedbackRecord]) -> list[FeedbackRe
             raise ValueError(
                 f"Feedback {record.feedback_id} has unsupported training_status: {record.training_status}"
             )
-        if record.training_status == "eligible":
+        if record.training_status in _TRAINABLE_STATUSES:
             conflicts[text].add(record.corrected_category)
+            trainable_by_text[text].append(record)
 
         valid.append(record)
 
     conflicting_texts = {text for text, labels in conflicts.items() if len(labels) > 1}
     if conflicting_texts:
-        examples = sorted(conflicting_texts)[:10]
-        raise ValueError(f"Conflicting eligible feedback corrections for normalized text: {examples}")
+        if not resolve_conflicts:
+            examples = sorted(conflicting_texts)[:10]
+            raise ValueError(f"Conflicting eligible feedback corrections for normalized text: {examples}")
+        winners = {
+            text: _pick_winning_category(trainable_by_text[text])
+            for text in conflicting_texts
+        }
+        valid = [
+            record
+            for record in valid
+            if record.training_status not in _TRAINABLE_STATUSES
+            or normalize_text(record.text) not in winners
+            or record.corrected_category == winners[normalize_text(record.text)]
+        ]
 
     return valid
 
 
-def eligible_feedback(records: Iterable[FeedbackRecord]) -> list[FeedbackRecord]:
-    """Return validated records explicitly marked eligible for training."""
-    validated = validate_feedback_rows(records)
-    return [record for record in validated if record.training_status == "eligible"]
+def eligible_feedback(
+    records: Iterable[FeedbackRecord],
+    *,
+    resolve_conflicts: bool = False,
+) -> list[FeedbackRecord]:
+    """Return validated records explicitly marked eligible or approved for training."""
+    validated = validate_feedback_rows(records, resolve_conflicts=resolve_conflicts)
+    return [record for record in validated if record.training_status in _TRAINABLE_STATUSES]

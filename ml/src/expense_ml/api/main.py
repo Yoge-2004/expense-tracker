@@ -12,7 +12,10 @@ just ``GET /health`` publicly; every other route is reached by the backend over
 
 from __future__ import annotations
 
+from contextlib import asynccontextmanager
+import hmac
 import logging
+import os
 import re
 import sys
 import threading
@@ -20,7 +23,7 @@ import time
 from datetime import UTC, datetime
 from typing import Any
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import Depends, FastAPI, Header, HTTPException, Query
 from pydantic import BaseModel, Field, field_validator
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
@@ -32,6 +35,16 @@ from .logging_buffer import get_log_handler, setup_api_logging
 
 setup_api_logging()
 logger = logging.getLogger(__name__)
+
+
+def _require_internal_token(
+    x_ml_internal_token: str | None = Header(default=None, alias="X-ML-Internal-Token"),
+) -> None:
+    expected = os.getenv("EXPENSE_ML_INTERNAL_TOKEN", "").strip()
+    if not expected:
+        return
+    if not x_ml_internal_token or not hmac.compare_digest(x_ml_internal_token, expected):
+        raise HTTPException(status_code=403, detail="Forbidden")
 
 
 class ClassificationRequest(BaseModel):
@@ -220,8 +233,7 @@ Machine-learning endpoints behind the **Expense Tracker** smart features.
 ## Conventions
 - Business routes live under `/api/v1/` and accept and return JSON.
 - Validation failures return `422`; an unavailable or still-loading model returns `503`.
-- There is no built-in authentication. The service listens on loopback only and is
-  called by the Spring Boot backend, so keep it off public networks.
+- Operator routes (`/api/v1/logs`, `/api/v1/reload`) enforce `X-ML-Internal-Token` when `EXPENSE_ML_INTERNAL_TOKEN` is set.
 """
 
 OPENAPI_TAGS = [
@@ -238,6 +250,16 @@ ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
     503: {"description": "The ML model is unavailable or still loading."},
 }
 
+
+@asynccontextmanager
+async def _lifespan(_app: FastAPI):
+    try:
+        _service()
+    except HTTPException:
+        logger.warning("ML startup warmup deferred; serving /health in degraded mode until reloaded.")
+    yield
+
+
 app = FastAPI(
     title="Expense Tracker ML API",
     version="0.3.0",
@@ -245,6 +267,7 @@ app = FastAPI(
     description=API_DESCRIPTION,
     openapi_tags=OPENAPI_TAGS,
     license_info={"name": "Apache 2.0", "url": "https://www.apache.org/licenses/LICENSE-2.0"},
+    lifespan=_lifespan,
 )
 
 
@@ -315,12 +338,13 @@ def health() -> dict:
     }
 
 
-@app.get("/logs", include_in_schema=False)
+@app.get("/logs", include_in_schema=False, dependencies=[Depends(_require_internal_token)])
 @app.get(
     "/api/v1/logs",
     tags=["Operations"],
     summary="Recent service log entries",
     response_description="Newest log entries from the in-memory buffer.",
+    dependencies=[Depends(_require_internal_token)],
 )
 def get_logs(
     lines: int = Query(default=150, ge=1, le=1000, description="Maximum number of entries to return."),
@@ -334,13 +358,14 @@ def get_logs(
     return get_log_handler().get_logs(limit=lines, level=level, query=query)
 
 
-@app.post("/reload", include_in_schema=False)
+@app.post("/reload", include_in_schema=False, dependencies=[Depends(_require_internal_token)])
 @app.post(
     "/api/v1/reload",
     tags=["Operations"],
     summary="Reload models from disk",
     response_description="Metadata of the freshly loaded model.",
     responses={500: {"description": "Reload failed; the previous state is reported in `/health`."}},
+    dependencies=[Depends(_require_internal_token)],
 )
 def reload_models() -> dict[str, Any]:
     """Re-read the model registry so a newly trained or promoted model takes effect
@@ -366,7 +391,7 @@ def reload_models() -> dict[str, Any]:
         except Exception as exc:
             _load_error = f"{type(exc).__name__}: {exc}"
             logger.error("Failed to reload ModelRegistry: %s", exc)
-            raise HTTPException(status_code=500, detail=f"Model reload failed: {exc}") from exc
+            raise HTTPException(status_code=500, detail="Model reload failed") from exc
 
 
 @app.post(

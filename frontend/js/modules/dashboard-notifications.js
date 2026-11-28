@@ -320,6 +320,32 @@
     // 4. ACTION HANDLER WHEN NOTIFICATION IS CLICKED
     function handleNotificationAction(data) {
         if (!data) return;
+        const isCredit = String(data.direction || "").toUpperCase() === "CREDIT";
+        if (isCredit) {
+            const incomeBtn = document.getElementById("openIncomeModalBtn");
+            if (incomeBtn) {
+                incomeBtn.click();
+                setTimeout(() => {
+                    const amountInput = document.getElementById("incomeAmount");
+                    const sourceInput = document.getElementById("incomeSource");
+                    const descInput = document.getElementById("incomeDesc");
+                    if (amountInput && data.amount) {
+                        amountInput.value = data.amount;
+                        amountInput.dispatchEvent(new Event("input", { bubbles: true }));
+                    }
+                    if (sourceInput && (data.merchant || data.description)) {
+                        sourceInput.value = data.merchant || data.description;
+                        sourceInput.dispatchEvent(new Event("input", { bubbles: true }));
+                    }
+                    if (descInput && data.accountTail) {
+                        descInput.value = `Bank credit (A/c xx${data.accountTail})`;
+                        descInput.dispatchEvent(new Event("input", { bubbles: true }));
+                    }
+                }, 300);
+            }
+            return;
+        }
+
         const addBtn = document.getElementById("openModalBtn") || document.getElementById("openAddExpenseModalBtn");
         if (addBtn) {
             addBtn.click();
@@ -341,8 +367,13 @@
     // 5. INCOMING MESSAGE INGESTION API
     async function ingestFinancialMessage(text) {
         const parsed = parseFinancialDebitText(text);
-        if (parsed && parsed.direction === "DEBIT") {
+        if (!parsed) return null;
+        if (parsed.direction === "DEBIT") {
             await notifyInstantDebit(parsed);
+            return parsed;
+        }
+        if (parsed.direction === "CREDIT") {
+            await notifySalaryCredit(parsed.amount, parsed.currency, parsed.merchant || "Inflow");
             return parsed;
         }
         return null;
@@ -360,7 +391,7 @@
         let parsed = pastedText ? parseFinancialDebitText(pastedText) : null;
 
         if (!parsed || !parsed.amount) {
-            const userInput = window.prompt("Paste your bank SMS alert or debit message text here:");
+            const userInput = window.prompt("Paste your bank SMS alert or debit/credit message text here:");
             if (!userInput) return;
             parsed = parseFinancialDebitText(userInput);
         }
@@ -368,7 +399,8 @@
         if (parsed && parsed.amount) {
             handleNotificationAction(parsed);
             if (typeof window.showToast === "function") {
-                window.showToast(`Parsed ${formatNotificationCurrency(parsed.amount, parsed.currency)} from SMS!`, "success");
+                const kindLabel = parsed.direction === "CREDIT" ? "credit" : "debit";
+                window.showToast(`Parsed ${formatNotificationCurrency(parsed.amount, parsed.currency)} (${kindLabel}) from SMS!`, "success");
             }
         } else {
             if (typeof window.showToast === "function") {
@@ -379,33 +411,64 @@
 
     // 6. PROACTIVE NOTIFICATION PERMISSION BANNER FOR ALL DEVICES
     const NOTIF_BANNER_SNOOZE_KEY = "expense_notif_banner_snoozed_until";
+    const NOTIF_BANNER_GRANTED_CLOSED_KEY = "expense_notif_banner_granted_closed";
 
-        function setupNotificationBanner() {
+    function hideBanner(banner, persistKey, durationMs) {
+        banner.setAttribute("hidden", "true");
+        banner.hidden = true;
+        banner.style.display = "none";
+        try {
+            if (durationMs) {
+                localStorage.setItem(persistKey, String(Date.now() + durationMs));
+            } else {
+                localStorage.setItem(persistKey, "true");
+            }
+        } catch (err) { console.debug("[Banner] Snooze storage fallback:", err.message); }
+    }
+
+    function setupNotificationBanner() {
         const banner = document.getElementById("notificationPermissionBanner");
         if (!banner) return;
 
-        // Ensure banner is displayed and accessible
-        banner.removeAttribute("hidden");
-        banner.style.display = "flex";
-
         const isSupported = "Notification" in window;
-        const currentPerm = isSupported ? Notification.permission : "default";
+        if (!isSupported) {
+            banner.setAttribute("hidden", "true");
+            banner.hidden = true;
+            return;
+        }
+
+        const currentPerm = Notification.permission;
+        try {
+            const snoozedUntil = Number(localStorage.getItem(NOTIF_BANNER_SNOOZE_KEY) || "0");
+            const grantedClosed = localStorage.getItem(NOTIF_BANNER_GRANTED_CLOSED_KEY) === "true";
+            if ((currentPerm === "granted" && grantedClosed) || (Number.isFinite(snoozedUntil) && Date.now() < snoozedUntil)) {
+                banner.setAttribute("hidden", "true");
+                banner.hidden = true;
+                banner.style.display = "none";
+                return;
+            }
+        } catch (err) { console.debug("[Banner] Storage read fallback:", err.message); }
+
+        banner.removeAttribute("hidden");
+        banner.hidden = false;
+        banner.style.display = "flex";
 
         const titleElem = banner.querySelector(".notif-banner-text strong");
         const subElem = banner.querySelector(".notif-banner-text span");
         const allowBtn = document.getElementById("notifBannerAllowBtn");
         const dismissBtn = document.getElementById("notifBannerDismissBtn");
 
-        if (currentPerm === "granted") {
+        const bindGrantedState = () => {
             if (titleElem) titleElem.textContent = "Real-Time Notifications Active";
             if (subElem) subElem.textContent = "Live financial alerts, salary credits, and budget notifications are actively streaming.";
             if (allowBtn) {
+                allowBtn.disabled = false;
                 allowBtn.textContent = "Send Test Alert";
                 allowBtn.onclick = () => {
                     playCustomNotificationSound();
                     showNativeNotification("Executive Ledger Alert", {
                         body: "Notification telemetry is operational and synchronized with your active theme.",
-                        icon: "favicon.ico"
+                        icon: NOTIF_ICON_URL
                     });
                     if (typeof window.showToast === "function") {
                         window.showToast("Notification telemetry verified successfully!", "success");
@@ -414,10 +477,26 @@
             }
             if (dismissBtn) {
                 dismissBtn.textContent = "Close Banner";
-                dismissBtn.onclick = () => {
-                    banner.setAttribute("hidden", "true");
-                    banner.style.display = "none";
+                dismissBtn.onclick = () => hideBanner(banner, NOTIF_BANNER_GRANTED_CLOSED_KEY, null);
+            }
+        };
+
+        if (currentPerm === "granted") {
+            bindGrantedState();
+        } else if (currentPerm === "denied") {
+            if (titleElem) titleElem.textContent = "Browser Notifications Blocked";
+            if (subElem) subElem.textContent = "Notifications are blocked in your browser site settings. Click the lock/tune icon in your address bar to allow alerts.";
+            if (allowBtn) {
+                allowBtn.textContent = "How to Enable";
+                allowBtn.onclick = () => {
+                    if (typeof window.showToast === "function") {
+                        window.showToast("Open Browser Site Settings -> Notifications -> Allow for this site, then reload.", "info");
+                    }
                 };
+            }
+            if (dismissBtn) {
+                dismissBtn.textContent = "Dismiss";
+                dismissBtn.onclick = () => hideBanner(banner, NOTIF_BANNER_SNOOZE_KEY, 7 * 86400000);
             }
         } else {
             if (allowBtn) {
@@ -425,35 +504,23 @@
                     const granted = await requestNotificationPermission();
                     if (granted) {
                         playCustomNotificationSound();
-                        if (titleElem) titleElem.textContent = "Real-Time Notifications Active";
-                        if (subElem) subElem.textContent = "Live financial alerts, salary credits, and budget notifications are actively streaming.";
-                        allowBtn.textContent = "Send Test Alert";
-                        allowBtn.onclick = () => {
-                            playCustomNotificationSound();
-                            showNativeNotification("Executive Ledger Alert", {
-                                body: "Notification telemetry is operational and synchronized with your active theme.",
-                                icon: "favicon.ico"
-                            });
-                        };
+                        bindGrantedState();
                         if (typeof window.showToast === "function") {
                             window.showToast("Notifications enabled! You will receive real-time debit and balance alerts.", "success");
                         }
-                    } else {
+                    } else if (Notification.permission === "denied") {
+                        setupNotificationBanner();
                         if (typeof window.showToast === "function") {
-                            window.showToast("Notification permission was not granted.", "warning");
+                            window.showToast("Notifications were blocked by the browser. Allow them in site settings.", "warning");
                         }
+                    } else if (typeof window.showToast === "function") {
+                        window.showToast("Notification permission was not granted.", "warning");
                     }
                 };
             }
 
             if (dismissBtn) {
-                dismissBtn.onclick = () => {
-                    banner.setAttribute("hidden", "true");
-                    banner.style.display = "none";
-                    try {
-                        localStorage.setItem(NOTIF_BANNER_SNOOZE_KEY, String(Date.now() + 7 * 86400000));
-                    } catch (err) { console.debug("[Banner] Snooze storage fallback:", err.message); }
-                };
+                dismissBtn.onclick = () => hideBanner(banner, NOTIF_BANNER_SNOOZE_KEY, 7 * 86400000);
             }
         }
     }
@@ -464,13 +531,14 @@
         if (toggleBtn) {
             toggleBtn.addEventListener("click", async () => {
                 const granted = await requestNotificationPermission();
+                setupNotificationBanner();
                 if (granted) {
                     if (typeof window.showToast === "function") {
                         window.showToast("Instant debit notifications enabled!", "success");
                     }
                 } else {
                     if (typeof window.showToast === "function") {
-                        window.showToast("Notification permissions were not granted.", "warning");
+                        window.showToast("Notification permissions were not granted. Check browser site settings.", "warning");
                     }
                 }
             });

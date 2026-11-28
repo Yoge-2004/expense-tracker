@@ -29,6 +29,11 @@ public class CaptureFilterTest {
     assertTrue(keep(SMS, "INR 25,000.00 credited to your a/c XX9876 - salary"));
   }
 
+  @Test public void keepsBareAmountDebitAndCredit() {
+    assertTrue(keep(SMS, "500 debited from a/c XX1234 at Swiggy"));
+    assertTrue(keep(SMS, "A/c XX1234 credited 12,500.00 via NEFT"));
+  }
+
   @Test public void dropsOtpOnly() {
     assertFalse(keep(SMS, "123456 is your OTP for txn of Rs 500 at Amazon. Do not share."));
   }
