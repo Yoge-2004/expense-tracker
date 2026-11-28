@@ -394,6 +394,24 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         }
 
+        function escapeHtml(str) {
+            if (str == null) return '';
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        let usernameSuggestTimer = null;
+        let usernameSuggestAbort = null;
+
+        function scheduleUsernameSuggestions() {
+            clearTimeout(usernameSuggestTimer);
+            usernameSuggestTimer = setTimeout(generateUsernameSuggestions, 300);
+        }
+
         // Username Suggestions Generator (DB Checked)
         async function generateUsernameSuggestions() {
             const baseName = nameInput.value.trim().toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -416,21 +434,27 @@ document.addEventListener('DOMContentLoaded', () => {
                 ];
 
                 try {
+                    if (usernameSuggestAbort) usernameSuggestAbort.abort();
+                    usernameSuggestAbort = typeof AbortController !== 'undefined' ? new AbortController() : null;
                     const apiUrl = (typeof window !== 'undefined' && window.API_BASE_URL)
                         ? window.API_BASE_URL
                         : (typeof window !== 'undefined' && window.location.protocol !== 'file:' ? `${window.location.origin}/api` : 'http://localhost:8080/api');
-                    const res = await fetch(`${apiUrl}/users/suggest-usernames?base=${encodeURIComponent(prefix)}`);
+                    const query = new URLSearchParams({ base: prefix });
+                    const res = await fetch(`${apiUrl}/users/suggest-usernames?${query.toString()}`, {
+                        signal: usernameSuggestAbort?.signal
+                    });
                     if (res.ok) {
                         const data = await res.json();
                         if (data.suggestions && data.suggestions.length >= 3) {
                             suggestions = data.suggestions;
                         }
                     }
-                } catch {
+                } catch (err) {
+                    if (err && err.name === 'AbortError') return;
                     console.log('Using dynamic local username suggestions');
                 }
 
-                const [s1, s2, s3] = suggestions;
+                const [s1, s2, s3] = suggestions.map(escapeHtml);
                 suggestionsBox.innerHTML = `
                     <div class="suggestion-title">
                         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/></svg>
@@ -446,15 +470,6 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         }
 
-        suggestionsBox.addEventListener("click", (e) => {
-            const chip = e.target.closest("[data-username]");
-            if (chip && chip.dataset.username) {
-                userInput.value = chip.dataset.username;
-                suggestionsBox.style.display = "none";
-                updateFormState();
-            }
-        });
-
         window.pickUsername = function(suggested) {
             userInput.value = suggested;
             suggestionsBox.style.display = 'none';
@@ -466,8 +481,8 @@ document.addEventListener('DOMContentLoaded', () => {
             el.addEventListener('change', updateFormState);
         });
 
-        nameInput.addEventListener('input', generateUsernameSuggestions);
-        userInput.addEventListener('input', generateUsernameSuggestions);
+        nameInput.addEventListener('input', scheduleUsernameSuggestions);
+        userInput.addEventListener('input', scheduleUsernameSuggestions);
 
         // Dynamic 50-Currency Custom Select Component with Search Filter & Location Auto-Detection
         const currWrapper = document.getElementById("currencySelectWrapper");

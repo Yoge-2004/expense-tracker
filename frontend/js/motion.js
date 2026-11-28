@@ -89,7 +89,7 @@
         const targets = Array.from(document.querySelectorAll(selector));
         if (!targets.length) return;
 
-        if (isMobileOrTouch() || prefersReducedMotion) {
+        if (prefersReducedMotion) {
             targets.forEach((el) => {
                 el.classList.add('is-revealed');
                 el.style.opacity = '1';
@@ -99,13 +99,15 @@
             return;
         }
 
-        const revealVariants = ['fade-up', 'fade-left', 'fade-right', 'zoom', 'blur'];
+        const isMobile = isMobileOrTouch();
+        const revealVariants = isMobile ? ['fade-up'] : ['fade-up', 'fade-left', 'fade-right', 'zoom', 'blur'];
         targets.forEach((el, i) => {
             if (!el.hasAttribute('data-reveal')) {
                 el.setAttribute('data-reveal', revealVariants[i % revealVariants.length]);
             }
-            el.style.setProperty('--stagger-index', i % 8);
-            el.style.setProperty('--reveal-delay', `${(i % 8) * 60}ms`);
+            const stagger = i % (isMobile ? 4 : 8);
+            el.style.setProperty('--stagger-index', stagger);
+            el.style.setProperty('--reveal-delay', `${stagger * (isMobile ? 35 : 60)}ms`);
         });
 
         const observer = new IntersectionObserver((entries) => {
@@ -115,7 +117,7 @@
                     observer.unobserve(entry.target);
                 }
             });
-        }, { threshold: 0.12, rootMargin: '0px 0px -40px 0px' });
+        }, { threshold: isMobile ? 0.05 : 0.12, rootMargin: '0px 0px -24px 0px' });
 
         targets.forEach((el) => observer.observe(el));
     }

@@ -174,22 +174,30 @@
         return method !== "GET" && method !== "HEAD" && method !== "OPTIONS" && method !== "TRACE";
     }
 
+    var apiHost = (function () {
+        var a = document.createElement("a");
+        a.href = apiBaseUrl;
+        return a.hostname || global.location.hostname;
+    })();
+
     function headersFor(method, requestUrl, headers) {
         headers = headers || {};
         var link = document.createElement("a");
         link.href = requestUrl;
         var path = link.pathname || requestUrl;
-        var sameHost = (link.hostname || global.location.hostname) === global.location.hostname
-            && (link.protocol || global.location.protocol) === global.location.protocol;
+        var targetHost = link.hostname || global.location.hostname;
+        var targetProto = link.protocol || global.location.protocol;
+        var sameHost = targetHost === global.location.hostname && targetProto === global.location.protocol;
+        var trustedBackend = sameHost || targetHost === apiHost;
         var verb = String(method || "GET").toUpperCase();
         var isBrowserLogin = verb === "POST" && (/\/auth\/(login|oauth\/google|session)$/.test(path)
             || /\/webauthn\/login\/finish$/.test(path));
         if (isBrowserLogin) headers[BROWSER_HEADER] = "1";
-        if (isUnsafe(method) && sameHost) {
+        if (isUnsafe(method) && trustedBackend) {
             var csrf = readCookie(CSRF_COOKIE);
             if (csrf) headers[CSRF_HEADER] = csrf;
         }
-        if (legacyToken && !headers.Authorization) headers.Authorization = "Bearer " + legacyToken;
+        if (legacyToken && trustedBackend && !headers.Authorization) headers.Authorization = "Bearer " + legacyToken;
         return headers;
     }
 
@@ -228,12 +236,29 @@
         return request(apiBaseUrl + "/auth/session", { method: "GET", headers: { Accept: "application/json" } })
             .then(function (response) {
                 if (!response.ok) return null;
-                return response.json().then(function (profile) { storeProfile(profile); return profile; });
+                return response.json().then(function (profile) {
+                    storeProfile(profile);
+                    try {
+                        if (global.document && typeof global.CustomEvent === "function") {
+                            global.document.dispatchEvent(new global.CustomEvent("sessionrestored", { detail: profile }));
+                        }
+                    } catch (e) { /* Ignore event errors in legacy browsers. */ }
+                    return profile;
+                });
             });
+    }
+
+    function clearServiceWorkerApiCache() {
+        try {
+            if (global.navigator && global.navigator.serviceWorker && global.navigator.serviceWorker.controller) {
+                global.navigator.serviceWorker.controller.postMessage({ type: "CLEAR_API_CACHE" });
+            }
+        } catch (e) { /* Ignore SW messaging errors. */ }
     }
 
     function logout() {
         if (typeof global.clearApiCache === "function") global.clearApiCache();
+        clearServiceWorkerApiCache();
         if (!global.fetch && global.XMLHttpRequest) {
             var xhr = new global.XMLHttpRequest();
             xhr.open("POST", apiBaseUrl + "/auth/logout", true);
@@ -250,6 +275,7 @@
             try { global.localStorage.setItem("expense_session_logout", String(new Date().getTime())); } catch (error) { /* Optional cross-tab notification. */ }
         }, function (error) {
             clearLegacyTokens();
+            clearProfileCache();
             try { global.localStorage.setItem("expense_session_logout", String(new Date().getTime())); } catch (storageError) { /* Optional cross-tab notification. */ }
             throw error;
         });

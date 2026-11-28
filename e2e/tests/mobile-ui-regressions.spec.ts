@@ -175,7 +175,7 @@ test.describe('Mobile dashboard regressions', () => {
     expect(metrics.scrollWidth).toBeGreaterThanOrEqual(metrics.clientWidth);
   });
 
-  test('activates native bottom navigation and quick-add action sheet on mobile viewports', async ({ page }) => {
+  test('keeps bottom navigation and feature-phone softkey chrome hidden on modern smartphones while opening transaction modals cleanly', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 }); // iPhone 14 / Pixel
     await page.goto('/index.html');
     await page.evaluate(() => {
@@ -187,52 +187,21 @@ test.describe('Mobile dashboard regressions', () => {
     await emptyApi(page);
     await page.goto('/dashboard.html');
 
-    // Bottom navigation should be visible on mobile
-    const bottomNav = page.locator('#mobileBottomNav');
-    await expect(bottomNav).toBeVisible();
+    await expect(page.locator('#mobileBottomNav')).toHaveCount(0);
+    await expect(page.locator('.feature-phone-softkeys')).toHaveCount(0);
+    await expect(page.locator('#mobileModeBadge')).toHaveCount(0);
 
-    const overviewBtn = page.locator('#mobNavOverview');
-    const ledgerBtn = page.locator('#mobNavLedger');
-    const fabBtn = page.locator('#mobNavFab');
-    const analyticsBtn = page.locator('#mobNavAnalytics');
-    const budgetsBtn = page.locator('#mobNavBudgets');
-
-    await expect(overviewBtn).toBeVisible();
-    await expect(ledgerBtn).toBeVisible();
-    await expect(fabBtn).toBeVisible();
-    await expect(analyticsBtn).toBeVisible();
-    await expect(budgetsBtn).toBeVisible();
-
-    // Mode badge exists in header
-    const modeBadge = page.locator('#mobileModeBadge');
-    await expect(modeBadge).toBeVisible();
-
-    // Tapping FAB opens the mobile action sheet
-    await fabBtn.click();
-    const actionSheet = page.locator('#mobileActionSheetOverlay');
-    await expect(actionSheet).toBeVisible();
-    await expect(actionSheet).toHaveClass(/active/);
-
-    const addExpenseAction = page.locator('#mobActionAddExpense');
-    const addIncomeAction = page.locator('#mobActionAddIncome');
-    await expect(addExpenseAction).toBeVisible();
-    await expect(addIncomeAction).toBeVisible();
-
-    // Tapping Add Expense opens modal and closes sheet
-    await addExpenseAction.click();
-    await expect(actionSheet).not.toHaveClass(/active/);
+    await page.click('#openModalBtn');
     await expect(page.locator('#expenseModal')).toHaveClass(/active/);
 
-    // Close expense modal
     await page.click('#closeExpenseModalBtn');
     await expect(page.locator('#expenseModal')).not.toHaveClass(/active/);
 
-    // Tapping Ledger tab updates active state
-    await ledgerBtn.click();
-    await expect(ledgerBtn).toHaveClass(/active/);
+    await page.click('#openIncomeModalBtn');
+    await expect(page.locator('#incomeModal')).toHaveClass(/active/);
   });
 
-  test('hides mobile bottom navigation on desktop viewports', async ({ page }) => {
+  test('hides mobile bottom navigation and softkeys on desktop viewports', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto('/index.html');
     await page.evaluate(() => {
@@ -244,8 +213,8 @@ test.describe('Mobile dashboard regressions', () => {
     await emptyApi(page);
     await page.goto('/dashboard.html');
 
-    const bottomNav = page.locator('#mobileBottomNav');
-    await expect(bottomNav).toBeHidden();
+    await expect(page.locator('#mobileBottomNav')).toHaveCount(0);
+    await expect(page.locator('.feature-phone-softkeys')).toHaveCount(0);
   });
 });
 

@@ -17,9 +17,9 @@
     <link rel="stylesheet" href="css/ai-intelligence.css">
     <link rel="stylesheet" href="css/admin.css">
     <link rel="stylesheet" href="css/web-studio.css">
-    <link rel="stylesheet" href="css/performance.css">
     <link rel="stylesheet" href="css/design-system.css">
     <link rel="stylesheet" href="css/feature-phone.css">
+    <link rel="stylesheet" href="css/performance.css">
     <script src="js/perf-guard.js"></script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
     <meta name="theme-color" content="#10120E">
@@ -498,7 +498,7 @@
             </div>
 
             <section class="grid-4-metrics animate-cascade delay-2 admin-grid-2">
-                <div class="metric-card metric-card-netflow ml-model-fleet-card" data-model-idx="1" style="cursor: pointer;">
+                <div class="metric-card metric-card-netflow ml-model-fleet-card" data-model-idx="1">
                     <div class="metric-header">
                         <span class="card-label">1. Category Classifier</span>
                         <span class="status-badge badge-secondary" id="mlModel1_status">● CHECKING</span>
@@ -512,7 +512,7 @@
                     </div>
                 </div>
 
-                <div class="metric-card metric-card-netflow ml-model-fleet-card" data-model-idx="2" style="cursor: pointer;">
+                <div class="metric-card metric-card-netflow ml-model-fleet-card" data-model-idx="2">
                     <div class="metric-header">
                         <span class="card-label">2. Merchant Matcher</span>
                         <span class="status-badge badge-secondary" id="mlModel2_status">● CHECKING</span>
@@ -526,7 +526,7 @@
                     </div>
                 </div>
 
-                <div class="metric-card metric-card-netflow ml-model-fleet-card" data-model-idx="3" style="cursor: pointer;">
+                <div class="metric-card metric-card-netflow ml-model-fleet-card" data-model-idx="3">
                     <div class="metric-header">
                         <span class="card-label">3. Duplicate Detector</span>
                         <span class="status-badge badge-secondary" id="mlModel3_status">● CHECKING</span>
@@ -540,7 +540,7 @@
                     </div>
                 </div>
 
-                <div class="metric-card metric-card-netflow ml-model-fleet-card" data-model-idx="4" style="cursor: pointer;">
+                <div class="metric-card metric-card-netflow ml-model-fleet-card" data-model-idx="4">
                     <div class="metric-header">
                         <span class="card-label">4. Anomaly Scorer</span>
                         <span class="status-badge badge-secondary" id="mlModel4_status">● CHECKING</span>
@@ -554,7 +554,7 @@
                     </div>
                 </div>
 
-                <div class="metric-card metric-card-netflow ml-model-fleet-card" data-model-idx="5" style="cursor: pointer;">
+                <div class="metric-card metric-card-netflow ml-model-fleet-card" data-model-idx="5">
                     <div class="metric-header">
                         <span class="card-label">5. Spending Forecaster</span>
                         <span class="status-badge badge-secondary" id="mlModel5_status">● CHECKING</span>
@@ -623,16 +623,17 @@
                     <div>
                         <span class="admin-adm-4">Model Repository</span>
                         <div class="admin-adm-29">hf://Yoge-2004/expense-intelligence-model</div>
+                    </div>
                 </div>
 
                 <!-- Retraining Feedback Threshold Progress -->
-                <div class="retrain-progress-container" style="margin-top: 16px; padding: 14px; background: rgba(var(--primary-rgb), 0.05); border: 1px solid rgba(var(--primary-rgb), 0.15); border-radius: 10px;">
-                    <div class="admin-flex-between" style="margin-bottom: 6px;">
-                        <span class="text-xs" style="font-weight: 600;">Continuous Training Dataset Accumulation</span>
+                <div class="retrain-progress-container">
+                    <div class="admin-flex-between retrain-progress-header">
+                        <span class="text-xs retrain-progress-title">Continuous Training Dataset Accumulation</span>
                         <span class="text-xs font-mono font-bold" id="mlRetrainProgressLabel">0 / 500 Approved Samples (0%)</span>
                     </div>
-                    <div class="sandbox-bar-track" style="height: 8px; border-radius: 4px; background: rgba(148, 163, 184, 0.2);">
-                        <div id="mlRetrainProgressBar" class="sandbox-bar-fill" style="width: 0%; height: 8px; border-radius: 4px; background: var(--primary); transition: width 0.4s ease;"></div>
+                    <div class="sandbox-bar-track retrain-progress-track">
+                        <div id="mlRetrainProgressBar" class="sandbox-bar-fill retrain-progress-fill"></div>
                     </div>
                 </div>
 
@@ -690,7 +691,7 @@
                     </p>
 
                     <!-- Utility Tabs Selector -->
-                    <div class="admin-flex-17 mb-3" style="flex-wrap: wrap; gap: 6px;">
+                    <div class="admin-flex-17 mb-3 ml-util-tabs">
                         <button type="button" class="btn-secondary active admin-btn-pill-sm ml-util-tab-btn" data-target="utilTabClassifier">1. Classifier</button>
                         <button type="button" class="btn-secondary admin-btn-pill-sm ml-util-tab-btn" data-target="utilTabMerchant">2. Merchant Matcher</button>
                         <button type="button" class="btn-secondary admin-btn-pill-sm ml-util-tab-btn" data-target="utilTabDuplicates">3. Duplicate Detector</button>
@@ -707,7 +708,7 @@
                         <button type="button" id="runSandboxInferenceBtn" class="btn-primary admin-flex-btn-5 mt-2">
                             <span>Run Category Classification</span>
                         </button>
-                        <div class="admin-input-6" id="sandboxOutputStage" style="display:none; margin-top: 14px;">
+                        <div class="admin-input-6 ml-output-stage" id="sandboxOutputStage">
                             <div class="admin-flex-between">
                                 <strong class="admin-adm-34" id="sandboxTopCategory">--</strong>
                                 <span class="admin-adm-35" id="sandboxTopScore">--</span>
@@ -725,7 +726,7 @@
                         <button type="button" id="runMerchantMatcherBtn" class="btn-primary admin-flex-btn-5 mt-2">
                             <span>Resolve Merchant Entity</span>
                         </button>
-                        <div id="merchantOutputStage" class="admin-input-6" style="display:none; margin-top: 14px;">
+                        <div id="merchantOutputStage" class="admin-input-6 ml-output-stage">
                             <div class="admin-flex-between">
                                 <strong class="admin-adm-34" id="merchantResolvedName">--</strong>
                                 <span class="admin-adm-35" id="merchantMatchScore">--</span>
@@ -736,7 +737,7 @@
 
                     <!-- Utility 3: Duplicate Detector -->
                     <div id="utilTabDuplicates" class="ml-util-panel d-none">
-                        <div class="admin-grid-1" style="border-top:none; padding-top:0;">
+                        <div class="admin-grid-1 ml-util-grid-flush">
                             <div>
                                 <label class="admin-adm-5" for="dupAmount1">Transaction 1:</label>
                                 <input type="number" id="dupAmount1" class="command-search-input admin-input-3 mb-1" placeholder="Amount (e.g. 450.00)">
@@ -751,7 +752,7 @@
                         <button type="button" id="runDuplicateCheckBtn" class="btn-primary admin-flex-btn-5 mt-2">
                             <span>Check Vector & Temporal Similarity</span>
                         </button>
-                        <div id="duplicateOutputStage" class="admin-input-6" style="display:none; margin-top: 14px;">
+                        <div id="duplicateOutputStage" class="admin-input-6 ml-output-stage">
                             <div class="admin-flex-between">
                                 <strong class="admin-adm-34" id="duplicateResultBadge">--</strong>
                                 <span class="admin-adm-35" id="duplicateScore">--</span>
@@ -762,7 +763,7 @@
 
                     <!-- Utility 4: Anomaly Scorer -->
                     <div id="utilTabAnomaly" class="ml-util-panel d-none">
-                        <div class="admin-grid-1" style="border-top:none; padding-top:0;">
+                        <div class="admin-grid-1 ml-util-grid-flush">
                             <div>
                                 <label class="admin-adm-5" for="anomalyCategory">Expense Category:</label>
                                 <input type="text" id="anomalyCategory" class="command-search-input admin-input-3" placeholder="Category (e.g. Food & Dining)">
@@ -775,7 +776,7 @@
                         <button type="button" id="runAnomalyScoreBtn" class="btn-primary admin-flex-btn-5 mt-2">
                             <span>Score Transaction Anomaly</span>
                         </button>
-                        <div id="anomalyOutputStage" class="admin-input-6" style="display:none; margin-top: 14px;">
+                        <div id="anomalyOutputStage" class="admin-input-6 ml-output-stage">
                             <div class="admin-flex-between">
                                 <strong class="admin-adm-34" id="anomalyTierBadge">--</strong>
                                 <span class="admin-adm-35" id="anomalyScoreVal">--</span>
@@ -786,7 +787,7 @@
 
                     <!-- Utility 5: Spending Forecaster -->
                     <div id="utilTabForecast" class="ml-util-panel d-none">
-                        <div class="admin-grid-1" style="border-top:none; padding-top:0;">
+                        <div class="admin-grid-1 ml-util-grid-flush">
                             <div>
                                 <label class="admin-adm-5" for="forecastHorizon">Forecast Window:</label>
                                 <select id="forecastHorizon" class="form-select admin-input-11">
@@ -803,14 +804,13 @@
                         <button type="button" id="runForecastBtn" class="btn-primary admin-flex-btn-5 mt-2">
                             <span>Generate Trend Forecast</span>
                         </button>
-                        <div id="forecastOutputStage" class="admin-input-6" style="display:none; margin-top: 14px;">
+                        <div id="forecastOutputStage" class="admin-input-6 ml-output-stage">
                             <div class="admin-flex-between">
                                 <strong class="admin-adm-34" id="forecastProjectedTotal">--</strong>
                                 <span class="admin-adm-35" id="forecastTrendDir">--</span>
                             </div>
                             <p class="text-xs text-muted mt-1" id="forecastConfidence">Awaiting trend forecast generation...</p>
                         </div>
-                    </div>
                     </div>
                 </div>
 
@@ -1475,7 +1475,7 @@
 
     <!-- ── MODEL SPECIFICATIONS & ML TELEMETRY MODAL ─────────────────── -->
     <div id="modelSpecsModal" class="modal-overlay">
-        <div class="modal modal-card admin-table-14" style="max-width: 620px;">
+        <div class="modal modal-card admin-table-14 ml-specs-modal-card">
             <div class="modal-header">
                 <div>
                     <span class="card-label" id="modelSpecCategory">Machine Learning Operations</span>
@@ -1483,7 +1483,7 @@
                 </div>
                 <button type="button" id="closeModelSpecsBtn" class="modal-close" aria-label="Close modal">✕</button>
             </div>
-            <div class="modal-body admin-adm-54" id="modelSpecBody" style="font-size: 13px; line-height: 1.6;">
+            <div class="modal-body admin-adm-54 ml-specs-modal-body" id="modelSpecBody">
                 <!-- Dynamically populated by admin.js showModelSpecsModal(index) -->
             </div>
             <div class="modal-footer admin-flex-19">

@@ -7,9 +7,6 @@
  * - ONE-TIME reminders slice ISO timestamps cleanly to YYYY-MM-DD
  */
 
-const mockScheduleNotificationAsync = jest.fn().mockResolvedValue('notif-id');
-const mockCancelScheduledNotificationAsync = jest.fn().mockResolvedValue(undefined);
-
 jest.mock('expo-constants', () => ({
   __esModule: true,
   default: {
@@ -41,8 +38,8 @@ jest.mock('expo-notifications', () => ({
   requestPermissionsAsync: jest.fn().mockResolvedValue({ status: 'granted', granted: true }),
   setNotificationChannelAsync: jest.fn().mockResolvedValue(undefined),
   getAllScheduledNotificationsAsync: jest.fn().mockResolvedValue([]),
-  scheduleNotificationAsync: mockScheduleNotificationAsync,
-  cancelScheduledNotificationAsync: mockCancelScheduledNotificationAsync,
+  scheduleNotificationAsync: jest.fn().mockResolvedValue('notif-id'),
+  cancelScheduledNotificationAsync: jest.fn().mockResolvedValue(undefined),
   IosAuthorizationStatus: {
     PROVISIONAL: 3,
   },
@@ -58,8 +55,11 @@ jest.mock('expo-notifications', () => ({
   },
 }));
 
+import * as Notifications from 'expo-notifications';
 import { REMINDERS_CHANNEL_ID, scheduleLoanReminders } from '../services/notifications';
 import type { LoanAdjustment } from '../services/loans';
+
+const mockScheduleNotificationAsync = Notifications.scheduleNotificationAsync as jest.Mock;
 
 describe('scheduleLoanReminders', () => {
   beforeEach(() => {

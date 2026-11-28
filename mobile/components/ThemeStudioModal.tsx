@@ -73,6 +73,7 @@ export const ThemeStudioModal: React.FC<ThemeStudioModalProps> = ({ visible, onC
     applyCustomTheme,
     themeColors,
     resetAppearance,
+    syncAppearanceFromCloud,
   } = usePreferences();
 
   const { width } = useWindowDimensions();
@@ -94,6 +95,12 @@ export const ThemeStudioModal: React.FC<ThemeStudioModalProps> = ({ visible, onC
       }
     }).catch(() => {});
   }, []);
+
+  useEffect(() => {
+    if (visible && typeof syncAppearanceFromCloud === 'function') {
+      void syncAppearanceFromCloud();
+    }
+  }, [visible, syncAppearanceFromCloud]);
 
   const persistProfiles = async (profiles: ThemeProfile[]) => {
     setThemeProfiles(profiles);
@@ -193,27 +200,32 @@ export const ThemeStudioModal: React.FC<ThemeStudioModalProps> = ({ visible, onC
       };
 
       await setBackgroundAsset(newConfig);
-
-      // Automatically trigger smart color extraction
       await handleExtractFromUri(picked.uri);
+      await applyCustomTheme();
     } catch (err) {
       console.warn('[ThemeStudio] Failed picking image:', err);
     }
   };
 
   const handleApplyCustomUrl = async () => {
-    if (!customUrl.trim()) return;
+    const trimmed = customUrl.trim();
+    if (!trimmed) return;
+    if (!/^https?:\/\//i.test(trimmed)) {
+      setExtractSuccess('Please enter a valid http:// or https:// image URL.');
+      return;
+    }
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
 
     const newConfig: BackgroundAssetConfig = {
       type: 'custom',
-      uri: customUrl.trim(),
+      uri: trimmed,
       overlayOpacity: backgroundAsset.overlayOpacity ?? 0.35,
       blurIntensity: backgroundAsset.blurIntensity ?? 0,
     };
 
-    const extracted = await handleExtractFromUri(customUrl.trim());
-    if (extracted) await setBackgroundAsset(newConfig);
+    await setBackgroundAsset(newConfig);
+    await handleExtractFromUri(trimmed);
+    await applyCustomTheme();
   };
 
   const handleExtractFromUri = async (uri: string): Promise<boolean> => {
@@ -246,6 +258,7 @@ export const ThemeStudioModal: React.FC<ThemeStudioModalProps> = ({ visible, onC
     await setBackgroundAsset(newConfig);
     // Clearing custom palette allows preset-calibrated palette to shine
     await setCustomPalette(null);
+    await applyCustomTheme();
   };
 
   const handleImportCustomFont = async () => {
@@ -347,12 +360,14 @@ export const ThemeStudioModal: React.FC<ThemeStudioModalProps> = ({ visible, onC
       await setCustomPalette({ ...basePalette, [colorTarget]: hex });
       setExtractSuccess(`${colorTarget === 'card' ? 'Card' : 'Surface'} color applied: ${hex.toUpperCase()}`);
     }
+    await applyCustomTheme();
     setTimeout(() => setExtractSuccess(null), 3000);
   };
 
   const handleSelectFont = async (font: FontChoice) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     await setFontChoice(font);
+    await applyCustomTheme();
   };
 
   const handleSetOverlayOpacity = async (opacity: number) => {
@@ -361,6 +376,7 @@ export const ThemeStudioModal: React.FC<ThemeStudioModalProps> = ({ visible, onC
       ...backgroundAsset,
       overlayOpacity: opacity,
     });
+    await applyCustomTheme();
   };
 
   const handleResetDefaults = async () => {

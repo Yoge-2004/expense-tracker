@@ -108,9 +108,9 @@
                     <button type="button" class="modal-close" aria-label="Close dialog">&times;</button>
                 </div>
                 <div class="modal-body">
-                    <p id="accDialogDesc" class="text-muted" style="margin-bottom: 0;">${escapeHtml(message)}</p>
+                    <p id="accDialogDesc" class="text-muted acc-dialog-desc">${escapeHtml(message)}</p>
                 </div>
-                <div class="modal-footer" style="display: flex; gap: 10px; justify-content: flex-end; margin-top: 16px;">
+                <div class="modal-footer acc-dialog-footer">
                     <button type="button" class="btn-secondary dialog-cancel-btn">${escapeHtml(cancelText)}</button>
                     <button type="button" class="btn-primary ${isDestructive ? 'btn-danger' : ''} dialog-confirm-btn">${escapeHtml(confirmText)}</button>
                 </div>

@@ -8,6 +8,10 @@
       var savingsGoalsList = [];
       var currentView = "tx"; // "tx", "budgets", "goals", "reports"
 
+      function trimStr(s) {
+        return String(s === null || s === undefined ? "" : s).replace(/^\s+|\s+$/g, "");
+      }
+
       // Theme Adaptation Engine (Dark by default, unless explicitly set to 'light')
       try {
         var storedTheme = localStorage.getItem("theme");
@@ -19,16 +23,19 @@
       } catch (e) {}
 
       // Feature Mobile Platform Detection & Softkey Bar Activation
-      (function checkFeatureMobile() {
+      function syncFeatureMobileClass() {
         var hasTouch = 'ontouchstart' in window || (navigator.maxTouchPoints || 0) > 0;
         var screenWidth = (window.screen && window.screen.width) || window.innerWidth;
         var ua = navigator.userAgent || "";
         var isModernSmart = /iPhone|iPad|iPod/i.test(ua) || (/Android/i.test(ua) && !/KaiOS|KAIOS|Jio/i.test(ua) && (hasTouch || window.innerWidth > 320));
-        var isFeature = !isModernSmart && (!hasTouch && Math.min(window.innerWidth, screenWidth) <= 320 || /KaiOS|KAIOS|Jio|FeaturePhone|Nokia8110|Nokia2720|Symbian|Series60|S60|BlackBerry|BB10|IEMobile|Windows CE|Windows Phone|Bada|BREW|Opera Mini/i.test(ua));
-        if (isFeature) {
-          document.body.className = (document.body.className + " is-feature-device").trim();
-        }
-      })();
+        var isFeature = !isModernSmart && ((!hasTouch && Math.min(window.innerWidth, screenWidth) <= 320) || /KaiOS|KAIOS|Jio|FeaturePhone|Nokia8110|Nokia2720|Symbian|Series60|S60|BlackBerry|BB10|IEMobile|Windows CE|Windows Phone|Bada|BREW|Opera Mini/i.test(ua));
+        var cls = trimStr(String(document.body.className || "").replace(/\bis-feature-device\b/g, ""));
+        document.body.className = isFeature ? trimStr(cls + " is-feature-device") : cls;
+      }
+      syncFeatureMobileClass();
+      if (window.addEventListener) {
+        window.addEventListener("resize", syncFeatureMobileClass, false);
+      }
 
       // Comprehensive Historical Legacy Mobile & Feature Phone Platform Detection
       function detectLegacyPlatform(customUa) {
@@ -163,7 +170,7 @@
         var i;
         for (i = 0; i < ids.length; i++) {
           var m = document.getElementById(ids[i]);
-          if (m && ((typeof m.open === "boolean" && m.open) || m.style.display === "block")) {
+          if (m && ((typeof m.open === "boolean" && m.open) || m.hasAttribute("open") || m.style.display === "block")) {
             return m;
           }
         }
@@ -173,14 +180,10 @@
       function showAppModal(modal) {
         if (!modal) return;
         modal._returnFocus = document.activeElement;
-        if (typeof modal.showModal === "function") {
-          if (!modal.open) modal.showModal();
-          return;
-        }
-
         if (modal.className.indexOf("modal-fallback") === -1) {
-          modal.className += " modal-fallback";
+          modal.className = trimStr(modal.className + " modal-fallback");
         }
+        try { modal.setAttribute("open", ""); } catch (e) {}
         modal.style.display = "block";
         var fields = modal.getElementsByTagName("input");
         var i;
@@ -194,8 +197,11 @@
 
       function hideAppModal(modal) {
         if (!modal) return;
-        if (typeof modal.close === "function" && modal.open) modal.close();
-        else modal.style.display = "none";
+        if (typeof modal.close === "function" && modal.open) {
+          try { modal.close(); } catch (e) {}
+        }
+        try { modal.removeAttribute("open"); } catch (e) {}
+        modal.style.display = "none";
         if (modal._returnFocus && modal._returnFocus.focus) {
           try { modal._returnFocus.focus(); } catch (e) {}
         }
@@ -704,14 +710,14 @@
         var bLabelEl = document.getElementById("budgetLabel");
 
         if (netEl) {
-          netEl.innerHTML = formatMoney(net);
-          netEl.style.color = net >= 0 ? "#ffffff" : "#ef4444";
+          netEl.innerHTML = esc(formatMoney(net));
+          netEl.className = "balance-amount " + (net >= 0 ? "net-positive" : "net-negative");
         }
         if (incEl) {
-          incEl.innerHTML = "+" + formatMoney(totalInc);
+          incEl.innerHTML = "+" + esc(formatMoney(totalInc));
         }
         if (expEl) {
-          expEl.innerHTML = "-" + formatMoney(totalExp);
+          expEl.innerHTML = "-" + esc(formatMoney(totalExp));
         }
 
         if (pBarEl && bLabelEl) {
@@ -732,13 +738,14 @@
           if (totalLimit > 0) {
             var pct = Math.min(100, Math.round((totalExp / totalLimit) * 100));
             pBarEl.style.width = pct + "%";
-            var barColor = (pct > 90 || anyOver) ? "#ef4444" : (pct > 70 ? "#f59e0b" : "#10b981");
-            pBarEl.style.backgroundColor = barColor;
+            var barClass = (pct > 90 || anyOver) ? "progress-bar-fill progress-danger" : (pct > 70 ? "progress-bar-fill progress-warn" : "progress-bar-fill progress-ok");
+            pBarEl.className = barClass;
             var overBadge = anyOver || totalExp > totalLimit ? ' <span class="badge-overbudget">OVER BUDGET</span>' : '';
-            bLabelEl.innerHTML = "Budget Target: " + pct + "% used (" + formatMoney(totalExp) + " / " + formatMoney(totalLimit) + ")" + overBadge;
+            bLabelEl.innerHTML = "Budget Target: " + pct + "% used (" + esc(formatMoney(totalExp)) + " / " + esc(formatMoney(totalLimit)) + ")" + overBadge;
           } else {
             pBarEl.style.width = "0%";
-            bLabelEl.innerHTML = "Budget Target: No limit set (" + formatMoney(totalExp) + " spent)";
+            pBarEl.className = "progress-bar-fill progress-ok";
+            bLabelEl.innerHTML = "Budget Target: No limit set (" + esc(formatMoney(totalExp)) + " spent)";
           }
         }
       }
@@ -898,26 +905,30 @@
           var isOver = spent > limit || pct > 100;
           var badgeHtml = isOver ? '<span class="badge-overbudget">OVER BUDGET (' + pct + '%)</span>' : '<span class="badge-ontrack">' + pct + '% ON TRACK</span>';
           var barWidth = Math.min(100, Math.max(0, pct));
-          var barColor = isOver ? '#ef4444' : (pct > 80 ? '#f59e0b' : '#10b981');
+          var barFillClass = isOver ? "progress-bar-fill progress-danger" : (pct > 80 ? "progress-bar-fill progress-warn" : "progress-bar-fill progress-ok");
 
           html += '<div class="budget-card">';
           html += '  <div class="card-header-row">';
           html += '    <span class="card-header-title">' + esc(b.categoryName || "Category") + '</span>';
           html += '    <span class="card-header-action">';
           html += '      ' + badgeHtml;
-          html += '      <button type="button" class="btn-xs btn-xs-rose btn-del-budget" data-catid="' + esc(b.categoryId) + '" style="margin-left:6px;">Delete</button>';
+          html += '      <button type="button" class="btn-xs btn-xs-rose btn-del-budget btn-action-gap" data-catid="' + esc(b.categoryId) + '">Delete</button>';
           html += '    </span>';
           html += '  </div>';
-          html += '  <div style="font-size:12px; margin-bottom:4px; color:#d1cbba;">';
-          html += '    Spent: <strong>' + formatMoney(spent) + '</strong> &bull; Limit: <strong>' + formatMoney(limit) + '</strong>';
+          html += '  <div class="card-meta-line">';
+          html += '    Spent: <strong>' + esc(formatMoney(spent)) + '</strong> &bull; Limit: <strong>' + esc(formatMoney(limit)) + '</strong>';
           html += '  </div>';
           html += '  <div class="progress-bar-bg">';
-          html += '    <div class="progress-bar-fill" style="width:' + barWidth + '%; background-color:' + barColor + ';"></div>';
+          html += '    <div class="' + barFillClass + '" data-pct="' + barWidth + '"></div>';
           html += '  </div>';
           html += '</div>';
         }
 
         container.innerHTML = html;
+        var budgetFills = container.getElementsByClassName ? container.getElementsByClassName("progress-bar-fill") : [];
+        for (i = 0; i < budgetFills.length; i++) {
+          budgetFills[i].style.width = (budgetFills[i].getAttribute("data-pct") || "0") + "%";
+        }
 
         // Wire budget delete buttons
         var delBudgetBtns = container.getElementsByClassName ? container.getElementsByClassName("btn-del-budget") : [];
@@ -966,32 +977,36 @@
           var cur = parseFloat(g.currentAmount) || 0;
           var pct = target > 0 ? Math.min(100, Math.round((cur / target) * 100)) : 0;
           var isDone = g.status === "COMPLETED" || pct >= 100;
-          var badgeClass = isDone ? "badge-ontrack" : "badge-overbudget";
+          var badgeClass = isDone ? "badge-ontrack" : "badge-progress";
           var badgeText = isDone ? "COMPLETED" : "IN PROGRESS (" + pct + "%)";
-          var barColor = isDone ? "#10b981" : "#0284c7";
+          var barFillClass = isDone ? "progress-bar-fill progress-ok" : "progress-bar-fill progress-info";
 
           html += '<div class="goal-card">';
           html += '  <div class="card-header-row">';
           html += '    <span class="card-header-title">' + esc(g.name || "Savings Goal") + '</span>';
           html += '    <span class="card-header-action">';
-          html += '      <span class="' + badgeClass + '" style="' + (isDone ? '' : 'background-color:#1e3a8a; color:#93c5fd;') + '">' + badgeText + '</span>';
-          html += '      <button type="button" class="btn-xs btn-xs-emerald btn-dep-goal" data-id="' + esc(g.id) + '" data-name="' + esc(g.name) + '" style="margin-left:6px;">+ Deposit</button>';
-          html += '      <button type="button" class="btn-xs btn-xs-rose btn-del-goal" data-id="' + esc(g.id) + '" style="margin-left:4px;">Delete</button>';
+          html += '      <span class="' + badgeClass + '">' + badgeText + '</span>';
+          html += '      <button type="button" class="btn-xs btn-xs-emerald btn-dep-goal btn-action-gap" data-id="' + esc(g.id) + '" data-name="' + esc(g.name) + '">+ Deposit</button>';
+          html += '      <button type="button" class="btn-xs btn-xs-rose btn-del-goal btn-action-gap-sm" data-id="' + esc(g.id) + '">Delete</button>';
           html += '    </span>';
           html += '  </div>';
-          html += '  <div style="font-size:12px; margin-bottom:4px; color:#d1cbba;">';
-          html += '    Saved: <strong>' + formatMoney(cur) + '</strong> &bull; Target: <strong>' + formatMoney(target) + '</strong>';
+          html += '  <div class="card-meta-line">';
+          html += '    Saved: <strong>' + esc(formatMoney(cur)) + '</strong> &bull; Target: <strong>' + esc(formatMoney(target)) + '</strong>';
           html += '  </div>';
           html += '  <div class="progress-bar-bg">';
-          html += '    <div class="progress-bar-fill" style="width:' + pct + '%; background-color:' + barColor + ';"></div>';
+          html += '    <div class="' + barFillClass + '" data-pct="' + pct + '"></div>';
           html += '  </div>';
           if (g.targetDate) {
-            html += '  <div style="font-size:10px; color:#8e8b80; margin-top:4px;">Target Date: ' + esc(g.targetDate) + '</div>';
+            html += '  <div class="goal-target-date">Target Date: ' + esc(g.targetDate) + '</div>';
           }
           html += '</div>';
         }
 
         container.innerHTML = html;
+        var goalFills = container.getElementsByClassName ? container.getElementsByClassName("progress-bar-fill") : [];
+        for (i = 0; i < goalFills.length; i++) {
+          goalFills[i].style.width = (goalFills[i].getAttribute("data-pct") || "0") + "%";
+        }
 
         // Wire deposit buttons
         var depBtns = container.getElementsByClassName ? container.getElementsByClassName("btn-dep-goal") : [];
@@ -1066,12 +1081,12 @@
         var html = "";
         html += '<div class="section-title">Cashflow Summary</div>';
         html += '<table class="report-table">';
-        html += '  <thead><tr><th>Metric</th><th style="text-align:right;">Amount</th></tr></thead>';
+        html += '  <thead><tr><th>Metric</th><th class="report-num">Amount</th></tr></thead>';
         html += '  <tbody>';
-        html += '    <tr><td>Total Inflows (Income)</td><td style="text-align:right; color:#10b981; font-weight:700;">+' + formatMoney(totalInc) + '</td></tr>';
-        html += '    <tr><td>Total Outflows (Expenses)</td><td style="text-align:right; color:#ef4444; font-weight:700;">-' + formatMoney(totalExp) + '</td></tr>';
-        html += '    <tr><td>Net Cashflow</td><td style="text-align:right; font-weight:700; color:' + (net >= 0 ? '#ffffff' : '#ef4444') + ';">' + formatMoney(net) + '</td></tr>';
-        html += '    <tr><td>Savings Rate</td><td style="text-align:right; font-weight:700; color:#c79a3e;">' + savingsRate + '%</td></tr>';
+        html += '    <tr><td>Total Inflows (Income)</td><td class="report-num report-inc">+' + esc(formatMoney(totalInc)) + '</td></tr>';
+        html += '    <tr><td>Total Outflows (Expenses)</td><td class="report-num report-exp">-' + esc(formatMoney(totalExp)) + '</td></tr>';
+        html += '    <tr><td>Net Cashflow</td><td class="report-num ' + (net >= 0 ? 'report-net-pos' : 'report-net-neg') + '">' + esc(formatMoney(net)) + '</td></tr>';
+        html += '    <tr><td>Savings Rate</td><td class="report-num report-rate">' + savingsRate + '%</td></tr>';
         html += '  </tbody>';
         html += '</table>';
 
@@ -1091,7 +1106,7 @@
           html += '<div class="empty-state">No expense records found to generate category report.</div>';
         } else {
           html += '<table class="report-table">';
-          html += '  <thead><tr><th>Category</th><th style="text-align:right;">Spent</th><th style="text-align:right;">Share</th></tr></thead>';
+          html += '  <thead><tr><th>Category</th><th class="report-num">Spent</th><th class="report-num">Share</th></tr></thead>';
           html += '  <tbody>';
           for (i = 0; i < catKeys.length; i++) {
             var cName = catKeys[i];
@@ -1099,8 +1114,8 @@
             var cPct = totalExp > 0 ? Math.round((cAmt / totalExp) * 100) : 0;
             html += '  <tr>';
             html += '    <td><strong>' + esc(cName) + '</strong></td>';
-            html += '    <td style="text-align:right; color:#ef4444; font-weight:700;">' + formatMoney(cAmt) + '</td>';
-            html += '    <td style="text-align:right; color:#c79a3e;">' + cPct + '%</td>';
+            html += '    <td class="report-num report-exp">' + esc(formatMoney(cAmt)) + '</td>';
+            html += '    <td class="report-num report-rate">' + cPct + '%</td>';
             html += '  </tr>';
           }
           html += '  </tbody>';
@@ -1108,6 +1123,14 @@
         }
 
         container.innerHTML = html;
+      }
+
+      function csvSafeCell(value) {
+        var str = String(value === null || value === undefined ? "" : value);
+        if (/^[=+\-@\t\r]/.test(str)) {
+          str = "'" + str;
+        }
+        return '"' + str.replace(/"/g, '""') + '"';
       }
 
       // Offline & Online CSV Ledger Exporter
@@ -1121,12 +1144,12 @@
         var i;
         for (i = 0; i < records.length; i++) {
           var r = records[i];
-          var date = (r.date || "").replace(/"/g, '""');
-          var type = (r.type || "").replace(/"/g, '""');
-          var cat = (r.category || "").replace(/"/g, '""');
-          var desc = (r.title || "").replace(/"/g, '""');
           var amt = parseFloat(r.amount) || 0;
-          csv += '"' + date + '","' + type + '","' + cat + '","' + desc + '","' + amt.toFixed(2) + '"\r\n';
+          csv += csvSafeCell(r.date || "") + "," +
+            csvSafeCell(r.type || "") + "," +
+            csvSafeCell(r.category || "") + "," +
+            csvSafeCell(r.title || "") + "," +
+            '"' + amt.toFixed(2) + '"\r\n';
         }
 
         try {
@@ -1138,6 +1161,9 @@
           document.body.appendChild(a);
           a.click();
           document.body.removeChild(a);
+          setTimeout(function () {
+            try { URL.revokeObjectURL(url); } catch (e) {}
+          }, 1000);
           alert("Ledger exported successfully (" + records.length + " transactions).");
         } catch (e) {
           // Fallback data URI for classic webkit

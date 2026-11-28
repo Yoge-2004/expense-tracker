@@ -264,4 +264,99 @@ test.describe('Critical UI regressions', () => {
     expect(result.chartPrimary).toBe(result.inlinePrimary);
     expect(result.chartAccent).toBe(result.accentVar);
   });
+
+  test('syncs custom wallpaper and palette bidirectionally with the appearance API', async ({ page }) => {
+    const samplePngDataUri = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+    let savedPayload: Record<string, unknown> | null = null;
+
+    await page.route('**/api/users/1/appearance', async (route) => {
+      const request = route.request();
+      const method = request.method();
+      const origin = request.headers()['origin'] || 'http://localhost:5500';
+      const corsHeaders = {
+        'content-type': 'application/json; charset=utf-8',
+        'access-control-allow-origin': origin,
+        'access-control-allow-credentials': 'true',
+        'access-control-allow-methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
+        'access-control-allow-headers': 'Content-Type, Authorization, X-Browser-Session, X-XSRF-TOKEN',
+        'vary': 'Origin',
+      };
+
+      if (method === 'OPTIONS') {
+        await route.fulfill({ status: 204, headers: corsHeaders });
+        return;
+      }
+
+      if (method === 'GET') {
+        await route.fulfill({
+          status: 200,
+          headers: corsHeaders,
+          body: JSON.stringify({
+            fontChoice: 'fraunces',
+            presetId: 'custom',
+            primaryColor: '#2563EB',
+            primaryGradientEnd: '#1D4ED8',
+            accentColor: '#DB2777',
+            highlightColor: '#0D9488',
+            cardSurface: '#171A14',
+            surface: '#10120E',
+            borderAccent: 'rgba(37, 99, 235, 0.35)',
+            wallpaperType: 'custom',
+            wallpaperUri: samplePngDataUri,
+            overlayOpacity: 0.4,
+            blurIntensity: 6,
+          }),
+        });
+        return;
+      }
+
+      if (method === 'PUT') {
+        savedPayload = request.postDataJSON();
+        await route.fulfill({
+          status: 200,
+          headers: corsHeaders,
+          body: JSON.stringify(savedPayload),
+        });
+        return;
+      }
+
+      await route.continue();
+    });
+
+    await page.reload();
+    await page.waitForSelector('.top-bar', { state: 'visible', timeout: 5000 });
+
+    await expect.poll(async () => page.evaluate(() => ({
+      hasWallpaperClass: document.body.classList.contains('has-custom-wallpaper'),
+      wallpaperBgVar: document.documentElement.style.getPropertyValue('--custom-wallpaper-bg'),
+      primary: document.documentElement.style.getPropertyValue('--primary').toLowerCase(),
+      bgAssetRaw: localStorage.getItem('app_bg_asset') || '',
+    }))).toMatchObject({
+      hasWallpaperClass: true,
+    });
+
+    const syncedState = await page.evaluate(() => ({
+      wallpaperBgVar: document.documentElement.style.getPropertyValue('--custom-wallpaper-bg'),
+      primary: document.documentElement.style.getPropertyValue('--primary').toLowerCase(),
+      bgAsset: JSON.parse(localStorage.getItem('app_bg_asset') || '{}'),
+    }));
+
+    expect(syncedState.wallpaperBgVar).toContain(samplePngDataUri);
+    expect(syncedState.primary).not.toBe('');
+    expect(syncedState.bgAsset.type).toBe('custom');
+    expect(syncedState.bgAsset.uri).toBe(samplePngDataUri);
+
+    // Push a studio change back to cloud via Apply & Sync
+    await page.evaluate(() => {
+      (window as any).WebStudio.applyCustomTheme();
+    });
+
+    await expect.poll(() => savedPayload).not.toBeNull();
+    expect(savedPayload).toMatchObject({
+      fontChoice: 'fraunces',
+      wallpaperType: 'custom',
+      wallpaperUri: samplePngDataUri,
+    });
+  });
 });
+

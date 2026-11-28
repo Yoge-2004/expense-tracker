@@ -768,15 +768,21 @@
         input.dataset.customCalBound = "true";
         input.classList.add("custom-datepicker-input");
 
-        // Prevent native OS date popups on mouse/touch and trigger our custom calendar
+        // Prevent native OS date popups on mouse/touch and trigger our custom calendar once
         input.addEventListener("mousedown", (e) => {
             e.preventDefault();
             input.focus();
+            input.dataset.calMouseOpening = String(Date.now());
             openCustomCalendarPicker(input);
         });
 
         input.addEventListener("click", (e) => {
             e.preventDefault();
+            const lastMouse = Number(input.dataset.calMouseOpening || 0);
+            if (lastMouse && (Date.now() - lastMouse) < 400) {
+                delete input.dataset.calMouseOpening;
+                return;
+            }
             openCustomCalendarPicker(input);
         });
 

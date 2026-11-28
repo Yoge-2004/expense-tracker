@@ -8,77 +8,74 @@
   box-sizing: border-box;
   scrollbar-width: thin;
   scrollbar-color: rgba(var(--primary-rgb), 0.45) rgba(0, 0, 0, 0.2);
-}
 
-.income-table-container::-webkit-scrollbar {
-  height: 6px;
-  width: 6px;
-}
+  &::-webkit-scrollbar {
+    height: 6px;
+    width: 6px;
+  }
 
-.income-table-container::-webkit-scrollbar-track {
-  background: rgba(0, 0, 0, 0.2);
-  border-radius: 999px;
-}
+  &::-webkit-scrollbar-track {
+    background: rgba(0, 0, 0, 0.2);
+    border-radius: 999px;
+  }
 
-.income-table-container::-webkit-scrollbar-thumb {
-  background: rgba(var(--primary-rgb), 0.45);
-  border-radius: 999px;
-  border: 1.5px solid transparent;
-  background-clip: padding-box;
-  transition: background 0.2s ease;
-}
+  &::-webkit-scrollbar-thumb {
+    background: rgba(var(--primary-rgb), 0.45);
+    border-radius: 999px;
+    border: 1.5px solid transparent;
+    background-clip: padding-box;
+    transition: background 0.2s ease;
 
-.income-table-container::-webkit-scrollbar-thumb:hover {
-  background: rgba(var(--primary-rgb), 0.7);
+    &:hover {
+      background: rgba(var(--primary-rgb), 0.7);
+    }
+  }
+
+  & .income-table {
+    width: 100%;
+    min-width: 580px;
+    border-collapse: collapse;
+  }
 }
 
 [data-theme="light"] .income-table-container {
   scrollbar-color: rgba(var(--primary-rgb), 0.5) rgba(0, 0, 0, 0.06);
+
+  &::-webkit-scrollbar-track {
+    background: rgba(0, 0, 0, 0.05);
+  }
+
+  &::-webkit-scrollbar-thumb {
+    background: rgba(var(--primary-rgb), 0.45);
+
+    &:hover {
+      background: rgba(var(--primary-rgb), 0.7);
+    }
+  }
 }
 
-[data-theme="light"] .income-table-container::-webkit-scrollbar-track {
-  background: rgba(0, 0, 0, 0.05);
-}
-
-[data-theme="light"] .income-table-container::-webkit-scrollbar-thumb {
-  background: rgba(var(--primary-rgb), 0.45);
-}
-
-[data-theme="light"] .income-table-container::-webkit-scrollbar-thumb:hover {
-  background: rgba(var(--primary-rgb), 0.7);
-}
-
-.income-table-container .income-table {
-  width: 100%;
-  border-collapse: collapse;
-}
-
-.income-table-container .income-table {
-  width: 100%;
-  min-width: 580px;
-  border-collapse: collapse;
-}
 .income-table {
   width: 100%;
-}
-.income-table .btn-edit,
-.income-table .btn-delete {
-  width: 36px;
-  height: 36px;
-  min-width: 36px;
-  min-height: 36px;
-  padding: 0;
-  border-radius: 12px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: 0 0 36px;
-}
-.income-table .btn-edit svg,
-.income-table .btn-delete svg {
-  width: 15px;
-  height: 15px;
-  flex-shrink: 0;
+
+  & .btn-edit,
+  & .btn-delete {
+    width: 36px;
+    height: 36px;
+    min-width: 36px;
+    min-height: 36px;
+    padding: 0;
+    border-radius: 12px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 36px;
+
+    & svg {
+      width: 15px;
+      height: 15px;
+      flex-shrink: 0;
+    }
+  }
 }
 @media (max-width: 700px) {
   .income-table-container {

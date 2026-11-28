@@ -40,6 +40,6 @@
     }
 
     body {
-        padding-bottom: max(88px, calc(env(safe-area-inset-bottom) + 72px));
+        padding-bottom: max(56px, calc(env(safe-area-inset-bottom) + 40px));
     }
 }

@@ -22,14 +22,31 @@ const ASSETS_TO_CACHE = [
     "assets/custom_chime.wav"
 ];
 
-// Helper to guarantee fully-qualified absolute URLs for notification icons and badges
+// Helper to guarantee safe, fully-qualified HTTP(S) URLs for notification icons and badges
 function toAbsoluteUrl(path) {
     try {
-        if (!path) return "";
-        if (path.startsWith("http://") || path.startsWith("https://")) return path;
-        return new URL(path, self.location.origin).href;
+        if (!path || typeof path !== "string") return "";
+        const trimmed = path.trim();
+        const resolved = new URL(trimmed, self.location.origin);
+        if (resolved.protocol !== "http:" && resolved.protocol !== "https:") {
+            return "";
+        }
+        return resolved.href;
     } catch (_) {
-        return path;
+        return "";
+    }
+}
+
+function toSafeSameOriginUrl(path, fallback = "/dashboard.html") {
+    try {
+        if (!path || typeof path !== "string") return fallback;
+        const resolved = new URL(path.trim(), self.location.origin);
+        if (resolved.origin !== self.location.origin || (resolved.protocol !== "http:" && resolved.protocol !== "https:")) {
+            return fallback;
+        }
+        return `${resolved.pathname}${resolved.search}${resolved.hash}` || fallback;
+    } catch (_) {
+        return fallback;
     }
 }
 
@@ -68,6 +85,13 @@ self.addEventListener("activate", (event) => {
     );
 });
 
+// Handle explicit cache clear messages (e.g. on user logout from browser-session.js)
+self.addEventListener("message", (event) => {
+    if (event.data && event.data.type === "CLEAR_API_CACHE") {
+        event.waitUntil(caches.delete(DATA_CACHE_NAME).catch(() => {}));
+    }
+});
+
 // Fetch event - Serve cached static assets with network fallback and Stale-While-Revalidate API data caching
 self.addEventListener("fetch", (event) => {
     const { request } = event;
@@ -76,7 +100,7 @@ self.addEventListener("fetch", (event) => {
     // Invalidate API data cache on mutations (POST, PUT, DELETE)
     if (request.method !== "GET") {
         if (url.pathname.startsWith("/api/")) {
-            caches.delete(DATA_CACHE_NAME).catch(() => {});
+            event.waitUntil(caches.delete(DATA_CACHE_NAME).catch(() => {}));
         }
         return;
     }
@@ -162,20 +186,23 @@ self.addEventListener("push", (event) => {
     if (event.data) {
         try {
             const json = event.data.json();
-            data = Object.assign(data, json);
+            if (json && typeof json === "object") {
+                data = Object.assign(data, json);
+            }
         } catch (e) {
             data.body = event.data.text();
         }
     }
 
+    const safeUrl = toSafeSameOriginUrl(data.url, "/dashboard.html");
     const options = {
-        body: data.body,
+        body: String(data.body || ""),
         icon: toAbsoluteUrl(data.icon) || defaultIcon,
         badge: toAbsoluteUrl(data.badge) || defaultBadge,
         vibrate: [100, 50, 100],
         data: {
-            url: data.url || "/dashboard.html",
-            ...data.data
+            ...(data.data && typeof data.data === "object" ? data.data : {}),
+            url: safeUrl
         },
         actions: [
             { action: "open_record", title: "Record / Categorize" },
@@ -184,7 +211,7 @@ self.addEventListener("push", (event) => {
     };
 
     event.waitUntil(
-        self.registration.showNotification(data.title, options)
+        self.registration.showNotification(String(data.title || "Immediate Debit Alert"), options)
     );
 });
 
@@ -196,7 +223,10 @@ self.addEventListener("notificationclick", (event) => {
         return;
     }
 
-    const targetUrl = (event.notification.data && event.notification.data.url) || "/dashboard.html";
+    const targetUrl = toSafeSameOriginUrl(
+        event.notification.data && event.notification.data.url,
+        "/dashboard.html"
+    );
 
     event.waitUntil(
         clients.matchAll({ type: "window", includeUncontrolled: true }).then((clientList) => {

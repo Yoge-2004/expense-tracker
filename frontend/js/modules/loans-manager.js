@@ -189,12 +189,38 @@
         }
     }
 
+    function parseLocalDate(val) {
+        if (typeof window !== "undefined" && window.DashboardUtils && typeof window.DashboardUtils.parseLocalDate === "function") {
+            return window.DashboardUtils.parseLocalDate(val);
+        }
+        if (val instanceof Date) return val;
+        if (val == null) return new Date(NaN);
+        const datePart = String(val).split("T")[0];
+        const parts = datePart.split("-");
+        if (parts.length === 3) {
+            const y = Number(parts[0]), m = Number(parts[1]), d = Number(parts[2]);
+            if (Number.isFinite(y) && Number.isFinite(m) && Number.isFinite(d)) {
+                return new Date(y, m - 1, d);
+            }
+        }
+        return new Date(val);
+    }
+
+    function toLocalDateStr(d = new Date()) {
+        const dt = d instanceof Date ? d : new Date(d);
+        if (isNaN(dt.getTime())) return "";
+        const year = dt.getFullYear();
+        const month = String(dt.getMonth() + 1).padStart(2, "0");
+        const day = String(dt.getDate()).padStart(2, "0");
+        return `${year}-${month}-${day}`;
+    }
+
     function renderLoanCategoryNotice() {
         let noticeBox = document.getElementById("loanCategoryNotice");
         const loanExpenses = getLoanCategoryExpenses();
 
         if (loanExpenses.length === 0) {
-            if (noticeBox) noticeBox.style.display = "none";
+            if (noticeBox) noticeBox.hidden = true;
             return;
         }
 
@@ -205,14 +231,13 @@
             noticeBox = document.createElement("div");
             noticeBox.id = "loanCategoryNotice";
             noticeBox.className = "loan-category-notice-card";
-            noticeBox.style.cssText = "margin-bottom:14px; padding:12px 16px; border-radius:12px; background:rgba(212,175,55,0.08); border:1px solid rgba(212,175,55,0.35); display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px;";
             const listWrapper = document.getElementById("loansListContainer");
             if (listWrapper && listWrapper.parentNode) {
                 listWrapper.parentNode.insertBefore(noticeBox, listWrapper);
             }
         }
 
-        noticeBox.style.display = "flex";
+        noticeBox.hidden = false;
         noticeBox.innerHTML = `
             <div class="flex-align-center-gap10">
                 <span class="loan-cat-badge-gold">
@@ -233,9 +258,10 @@
     function checkAndTriggerDueReminders() {
         if (!Array.isArray(loansList)) return;
         const sym = getCurrencySymbol();
-        const todayStr = new Date().toISOString().slice(0, 10);
-        const dayOfWeek = new Date().getDay();
-        const dayOfMonth = new Date().getDate();
+        const todayStr = toLocalDateStr(new Date());
+        const now = new Date();
+        const dayOfWeek = now.getDay();
+        const dayOfMonth = now.getDate();
 
         loansList.forEach(loan => {
             if (loan.isSettled || !loan.reminderEnabled) return;
@@ -248,10 +274,12 @@
             if (freq === "DAILY") {
                 isDueToday = true;
             } else if (freq === "WEEKLY") {
-                const targetDay = loan.reminderDate ? new Date(loan.reminderDate).getDay() : 1;
+                const parsed = loan.reminderDate ? parseLocalDate(loan.reminderDate) : null;
+                const targetDay = parsed && !isNaN(parsed.getTime()) ? parsed.getDay() : 1;
                 if (dayOfWeek === targetDay) isDueToday = true;
             } else if (freq === "MONTHLY") {
-                const targetDom = loan.reminderDate ? new Date(loan.reminderDate).getDate() : 1;
+                const parsed = loan.reminderDate ? parseLocalDate(loan.reminderDate) : null;
+                const targetDom = parsed && !isNaN(parsed.getTime()) ? parsed.getDate() : 1;
                 if (dayOfMonth === targetDom) isDueToday = true;
             } else if (freq === "ONCE") {
                 if (loan.reminderDate === todayStr) isDueToday = true;
@@ -449,7 +477,7 @@
             const settleActionText = item.isSettled ? "Reopen" : "Mark Settled";
 
             const dueDateTag = item.dueDate
-                ? `<div class="loan-due-text">Due: ${item.dueDate}</div>`
+                ? `<div class="loan-due-text">Due: ${escapeHtml(item.dueDate)}</div>`
                 : "";
 
             const reminderTag = item.reminderEnabled && !item.isSettled
@@ -469,7 +497,7 @@
             html += `
                 <tr class="loans-tr">
                     <td class="loans-td loans-td-date">
-                        <div>${item.adjustmentDate}</div>
+                        <div>${escapeHtml(item.adjustmentDate)}</div>
                         ${dueDateTag}
                         ${reminderTag}
                     </td>
@@ -514,8 +542,8 @@
     }
 
     function escapeHtml(str) {
-        if (!str) return "";
-        return str.replace(/[&<>"']/g, m => ({
+        if (str == null) return "";
+        return String(str).replace(/[&<>"']/g, m => ({
             "&": "&amp;",
             "<": "&lt;",
             ">": "&gt;",
@@ -552,7 +580,7 @@
             html += '<optgroup label="Expenses Tagged as \'Loan\' Category">';
             loanCatExpenses.forEach(exp => {
                 const isSel = currentVal && String(exp.id) === String(currentVal) ? 'selected' : '';
-                html += `<option value="${exp.id}" ${isSel}>${exp.expenseDate} · ${escapeHtml(exp.description || 'Loan')} (${sym}${formatAmount(exp.amount)})</option>`;
+                html += `<option value="${exp.id}" ${isSel}>${escapeHtml(exp.expenseDate)} · ${escapeHtml(exp.description || 'Loan')} (${sym}${formatAmount(exp.amount)})</option>`;
             });
             html += '</optgroup>';
         }
@@ -561,7 +589,7 @@
             html += '<optgroup label="Recent Transactions">';
             otherExpenses.slice(0, 40).forEach(exp => {
                 const isSel = currentVal && String(exp.id) === String(currentVal) ? 'selected' : '';
-                html += `<option value="${exp.id}" ${isSel}>${exp.expenseDate} · ${escapeHtml(exp.description || 'Expense')} (${sym}${formatAmount(exp.amount)})</option>`;
+                html += `<option value="${exp.id}" ${isSel}>${escapeHtml(exp.expenseDate)} · ${escapeHtml(exp.description || 'Expense')} (${sym}${formatAmount(exp.amount)})</option>`;
             });
             html += '</optgroup>';
         }
@@ -665,7 +693,7 @@
             populateExpenseDropdown();
 
             const dateInput = document.getElementById("loanDate");
-            if (dateInput) dateInput.value = new Date().toISOString().slice(0, 10);
+            if (dateInput) dateInput.value = toLocalDateStr(new Date());
 
             if (reminderOptions) reminderOptions.style.display = "none";
             if (reminderDateGroup) reminderDateGroup.style.display = "none";
@@ -853,7 +881,7 @@
         if (amtInput && amount) amtInput.value = amount;
 
         const dateInput = document.getElementById("loanDate");
-        if (dateInput) dateInput.value = date || new Date().toISOString().slice(0, 10);
+        if (dateInput) dateInput.value = date || toLocalDateStr(new Date());
 
         const notesInput = document.getElementById("loanNotes");
         if (notesInput && desc) notesInput.value = `Split for: ${desc}`;

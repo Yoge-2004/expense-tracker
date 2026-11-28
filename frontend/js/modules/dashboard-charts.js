@@ -141,7 +141,6 @@
             if (!overlay) {
                 overlay = document.createElement("div");
                 overlay.className = "chart-empty-overlay";
-                overlay.style.cssText = "position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; pointer-events:none; text-align:center; padding:12px; z-index:2;";
                 wrapper.appendChild(overlay);
             }
             overlay.innerHTML = `

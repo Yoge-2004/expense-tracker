@@ -39,6 +39,26 @@ function read(file) {
   return lines;
 }
 
+function assertBalancedBraces(css, label) {
+  const stripped = css.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(["'])(?:\\.|(?!\1).)*\1/g, '""');
+  let depth = 0;
+  let line = 1;
+  for (let i = 0; i < stripped.length; i++) {
+    const ch = stripped[i];
+    if (ch === '\n') line++;
+    else if (ch === '{') depth++;
+    else if (ch === '}') {
+      depth--;
+      if (depth < 0) {
+        throw new Error(`Unmatched closing '}' in ${label} near line ${line}`);
+      }
+    }
+  }
+  if (depth !== 0) {
+    throw new Error(`Unclosed '{' (depth ${depth}) in ${label}`);
+  }
+}
+
 /** Wraps one imported module in its start and end markers. */
 function block(raw, file, stack) {
   if (stack.includes(file)) {
@@ -48,6 +68,7 @@ function block(raw, file, stack) {
     throw new Error(`@import "${raw}" not found (${path.relative(CSS_DIR, file)})`);
   }
   const body = expand(file, [...stack, file]).trimEnd();
+  assertBalancedBraces(body, path.relative(CSS_DIR, file));
   return `/* --- Content from ${raw} --- */\n${body}\n\n/* --- End of ${raw} --- */`;
 }
 
@@ -86,7 +107,9 @@ function expand(file, stack) {
 
 function build({ manifest, title }) {
   const file = path.join(CSS_DIR, manifest);
-  return `/* ${title} */\n${expand(file, [file]).trimEnd()}\n`;
+  const built = `/* ${title} */\n${expand(file, [file]).trimEnd()}\n`;
+  assertBalancedBraces(built, manifest);
+  return built;
 }
 
 const check = process.argv.includes('--check');

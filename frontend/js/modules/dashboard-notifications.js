@@ -182,10 +182,42 @@
 
     // 2. SERVICE WORKER & WEB NOTIFICATION PERMISSION
     let swRegistration = null;
+    let swMessageListenerBound = false;
+
+    function ensureSwMessageListener() {
+        if (swMessageListenerBound || !("serviceWorker" in navigator)) return;
+        swMessageListenerBound = true;
+        navigator.serviceWorker.addEventListener("message", (event) => {
+            if (event.data && event.data.type === "DEBIT_NOTIFICATION_CLICKED") {
+                handleNotificationAction(event.data.data);
+            }
+        });
+    }
+
+    async function showNativeNotification(title, options = {}) {
+        if (!("Notification" in window) || Notification.permission !== "granted") return false;
+        const resolvedOptions = {
+            ...options,
+            icon: toAbsoluteUrl(options.icon || NOTIF_ICON_URL) || NOTIF_ICON_URL,
+            badge: toAbsoluteUrl(options.badge || NOTIF_BADGE_URL) || NOTIF_BADGE_URL
+        };
+        try {
+            if (swRegistration && "showNotification" in swRegistration) {
+                await swRegistration.showNotification(title, resolvedOptions);
+                return true;
+            }
+            new Notification(title, resolvedOptions);
+            return true;
+        } catch (err) {
+            console.warn("[DashboardNotifications] showNativeNotification error:", err);
+            return false;
+        }
+    }
 
     async function registerServiceWorker() {
         if (!("serviceWorker" in navigator)) return null;
         if (window.location.protocol === "file:") return null;
+        ensureSwMessageListener();
         if (swRegistration) return swRegistration;
 
         // Try existing registration first
@@ -212,11 +244,6 @@
 
                 const reg = await navigator.serviceWorker.register(candidate);
                 swRegistration = reg;
-                navigator.serviceWorker.addEventListener("message", (event) => {
-                    if (event.data && event.data.type === "DEBIT_NOTIFICATION_CLICKED") {
-                        handleNotificationAction(event.data.data);
-                    }
-                });
                 return reg;
             } catch {
                 // Proceed to next candidate path

@@ -1,19 +1,41 @@
-/* Expense Tracker stylesheet manifest. Import order defines the cascade. */
+/* Expense Tracker stylesheet manifest. Cascade order is governed by @layer declarations. */
 /* Fonts are loaded explicitly by each HTML document to avoid nested @import latency. */
+@layer reset, tokens, base, components, layout, motion, utilities, overrides;
+
+@layer tokens {
 @import url("variables.css");
+}
+
+@layer base {
 @import url("base.css");
+}
+
+@layer components {
 @import url("components.css");
-@import url("auth.css");
-@import url("dashboard.css");
 @import url("metrics.css");
 @import url("tables.css");
 @import url("charts.css");
 @import url("modals.css");
 @import url("reports.css");
-@import url("animations.css");
+}
+
+@layer layout {
+@import url("auth.css");
+@import url("dashboard.css");
 @import url("responsive.css");
-@import url("modernization.css");
+}
+
+@layer motion {
+@import url("animations.css");
 @import url("motion-system.css");
+}
+
+@layer utilities {
+@import url("modernization.css");
 @import url("aesthetics.css");
-@import url("consolidated-overrides.css");
 @import url("touch-comfort.css");
+}
+
+@layer overrides {
+@import url("consolidated-overrides.css");
+}

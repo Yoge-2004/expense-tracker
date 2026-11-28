@@ -3,52 +3,14 @@
 
 <head>
     <meta charset="UTF-8">
-    <!-- Legacy & Feature Mobile Auto-Redirect Check -->
-    <script type="text/javascript">
-      (function() {
-        if (window.location.search.indexOf("nomobile=1") !== -1) {
-          try { sessionStorage.setItem("pref_nomobile", "1"); } catch(e) {}
-          return;
-        }
-        try {
-          if (sessionStorage.getItem("pref_nomobile") === "1") return;
-        } catch(e) {}
-
-        var ua = navigator.userAgent || "";
-        var screenW = (window.screen && window.screen.width) || window.innerWidth || 1024;
-        var screenH = (window.screen && window.screen.height) || window.innerHeight || 768;
-        var minDimension = Math.min(screenW, screenH);
-
-        var isLegacyUA = /iPhone OS [123456789]_/i.test(ua) ||
-                         /Android [1234]\./i.test(ua) ||
-                         /Symbian|Series60|S60|Nokia|SymbOS|Asha/i.test(ua) ||
-                         /BlackBerry|BB10|PlayBook|RIM Tablet/i.test(ua) ||
-                         /Windows CE|Pocket PC|IEMobile|Windows Phone/i.test(ua) ||
-                         /webOS|PalmOS|Blazer/i.test(ua) ||
-                         /Bada|Tizen/i.test(ua) ||
-                         /MeeGo|Maemo/i.test(ua) ||
-                         /KaiOS|KAIOS|Jio|FeaturePhone/i.test(ua) ||
-                         /MAUI|MTK|MediaTek|BREW/i.test(ua) ||
-                         /Opera Mini|Opera Mobi|UCWEB|UCBrowser/i.test(ua) ||
-                         /NetFront|UP\.Browser|Openwave|Obigo|Teleca|SEMC-Browser/i.test(ua) ||
-                         /PlayStation Portable|PSP|PlayStation Vita|Nintendo 3DS|Nintendo DSi/i.test(ua);
-
-        var lacksModernJS = (!window.fetch || !window.Promise || !window.Symbol || !window.customElements || !document.querySelector);
-
-        var isLegacy = isLegacyUA || (lacksModernJS && (/Mobile|Handheld|MIDP|CLDC/i.test(ua) || minDimension <= 320));
-
-        if (isLegacy && window.location.href.indexOf("legacy-mobile.html") === -1) {
-          window.location.replace("legacy-mobile.html");
-        }
-      })();
-    </script>
+    <script src="js/legacy-redirect.js"></script>
     <!-- Unified Theme-Adaptive Brand Favicons -->
     <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
     <link rel="icon" type="image/x-icon" href="favicon.ico">
     <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png">
     <link rel="apple-touch-icon" href="assets/icon-192.png">
     <title>Financial Workspace | Expense Tracker Pro</title>
-        <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,300;9..144,500;9..144,600&family=Hanken+Grotesk:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
     <link rel="stylesheet" href="css/style.css">
@@ -56,10 +18,10 @@
     <link rel="stylesheet" href="css/ai-intelligence.css">
     <link rel="stylesheet" href="css/dashboard-powerbi.css">
     <link rel="stylesheet" href="css/web-studio.css">
-    <link rel="stylesheet" href="css/performance.css">
     <link rel="stylesheet" href="css/design-system.css">
     <link rel="stylesheet" href="css/feature-phone.css">
     <link rel="stylesheet" href="css/mobile-app.css">
+    <link rel="stylesheet" href="css/performance.css">
     <script src="js/perf-guard.js"></script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#10120E">
@@ -2034,7 +1996,7 @@
     </div>
 
     <!-- COMMAND PALETTE OVERLAY (Cmd+K / Ctrl+K) -->
-    <div class="command-palette-overlay" id="commandPaletteOverlay" style="display: none;">
+    <div class="command-palette-overlay" id="commandPaletteOverlay">
         <div class="command-palette-modal" id="commandPaletteModal" role="dialog" aria-modal="true" aria-label="Command Palette">
             <div class="command-palette-search-wrap">
                 <svg class="command-palette-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">

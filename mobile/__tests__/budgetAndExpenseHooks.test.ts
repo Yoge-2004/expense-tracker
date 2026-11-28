@@ -97,13 +97,10 @@ jest.mock('../services/receiptOcr', () => ({
   SAMPLE_RECEIPTS: [],
 }));
 
-const mockSetBudget = jest.fn().mockResolvedValue({ categoryId: 1, limit: 5000 });
-const mockGetStatusByUserId = jest.fn().mockResolvedValue([]);
-
 jest.mock('../services/repositories', () => ({
   budgetRepository: {
-    setBudget: mockSetBudget,
-    getStatusByUserId: mockGetStatusByUserId,
+    setBudget: jest.fn().mockResolvedValue({ categoryId: 1, limit: 5000 }),
+    getStatusByUserId: jest.fn().mockResolvedValue([]),
     deleteById: jest.fn(),
     deleteByUserAndCategory: jest.fn(),
   },
@@ -113,18 +110,22 @@ jest.mock('../services/repositories', () => ({
   },
 }));
 
-const mockApiRequest = jest.fn();
 jest.mock('../services/api', () => {
   const actual = jest.requireActual('../services/api');
   return {
     ...actual,
-    apiRequest: mockApiRequest,
+    apiRequest: jest.fn(),
   };
 });
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { apiRequest } from '../services/api';
+import { budgetRepository } from '../services/repositories';
 import { useBudgetForm } from '../hooks/useBudgetForm';
 import { useExpenseForm } from '../hooks/useExpenseForm';
+
+const mockSetBudget = budgetRepository.setBudget as jest.Mock;
+const mockApiRequest = apiRequest as jest.Mock;
 
 describe('Form Hooks Contract & Robustness', () => {
   beforeEach(async () => {

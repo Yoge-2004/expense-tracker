@@ -223,6 +223,40 @@
     }
   }
 
+  /* --- Accessible dialog overlay: backdrop fade + card spring-in ------ */
+  .accessible-dialog-overlay {
+    transition:
+      opacity var(--motion-base) var(--ease-spring-soft),
+      visibility var(--motion-base) var(--ease-spring-soft),
+      overlay var(--motion-base) allow-discrete,
+      display var(--motion-base) allow-discrete;
+  }
+
+  .accessible-dialog-overlay.active {
+    opacity: 1;
+  }
+
+  @starting-style {
+    .accessible-dialog-overlay.active {
+      opacity: 0;
+    }
+  }
+
+  .accessible-dialog-overlay.active .accessible-dialog-card {
+    transition:
+      transform var(--motion-slow) var(--ease-spring),
+      opacity var(--motion-base) var(--ease-spring-soft);
+    transform: translateY(0) scale(1);
+    opacity: 1;
+  }
+
+  @starting-style {
+    .accessible-dialog-overlay.active .accessible-dialog-card {
+      transform: translateY(12px) scale(0.97);
+      opacity: 0;
+    }
+  }
+
   /* --- Command palette entry & modal --------------------------------- */
   .command-palette-overlay {
     transition:

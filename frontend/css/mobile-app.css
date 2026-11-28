@@ -75,14 +75,8 @@
    Mobile Devices & Tablets (max-width: 768px)
    ========================================================================== */
 @media (max-width: 768px) {
-    /* Injected Header Mode Switcher Badge for Dashboard */
-    #mobileModeBadge {
-        display: inline-flex;
-        margin-top: 4px;
-        align-self: flex-start;
-    }
-
-    /* Bottom navigation bar is strictly hidden on modern mobile devices (reserved for feature phones) */
+    /* Bottom navigation bar and softkey chrome are reserved for feature phones only */
+    #mobileModeBadge,
     .mobile-bottom-nav,
     .mobile-action-sheet-overlay {
         display: none !important;

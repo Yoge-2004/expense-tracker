@@ -28,6 +28,23 @@
         return `${year}-${month}-${day}`;
     }
 
+    function parseLocalDate(val) {
+        if (typeof utils.parseLocalDate === "function") return utils.parseLocalDate(val);
+        if (val instanceof Date) return val;
+        if (val == null) return new Date(NaN);
+        const datePart = String(val).split("T")[0];
+        const parts = datePart.split("-");
+        if (parts.length === 3) {
+            const y = Number(parts[0]), m = Number(parts[1]), day = Number(parts[2]);
+            if (Number.isFinite(y) && Number.isFinite(m) && Number.isFinite(day)) {
+                return new Date(y, m - 1, day);
+            }
+        }
+        return new Date(val);
+    }
+
+    let anomalyFilterActive = false;
+
     // 1. INITIALIZE SLICERS RIBBON CONTROLS
     function ensureSlicersRibbon() {
         if (initialized) return;
@@ -156,12 +173,14 @@
             return;
         }
 
+        anomalyFilterActive = type === "anomaly";
         activeCrossFilter = { type, value, label };
         renderCrossFilterBadge();
         triggerFilterRefresh();
     }
 
     function clearCrossFilter() {
+        anomalyFilterActive = false;
         activeCrossFilter = null;
         renderCrossFilterBadge();
         triggerFilterRefresh();
@@ -192,8 +211,13 @@
     }
 
     function escapeHtml(str) {
-        if (!str) return "";
-        return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        if (str == null) return "";
+        return String(str)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
     }
 
     function filterByPowerBI(expenses) {
@@ -214,7 +238,7 @@
                 list = list.filter(e => (e.categoryName || "Uncategorized") === activeCrossFilter.value);
             } else if (activeCrossFilter.type === "dayOfWeek") {
                 list = list.filter(e => {
-                    const d = new Date(e.expenseDate || e.date);
+                    const d = parseLocalDate(e.expenseDate || e.date);
                     return !isNaN(d.getTime()) && d.getDay() === activeCrossFilter.value;
                 });
             } else if (activeCrossFilter.type === "recurring") {
@@ -297,8 +321,6 @@
     }
 
     // 4.5. ENTERPRISE WHAT-IF SIMULATOR & ANOMALY ENGINE
-    let anomalyFilterActive = false;
-
     function wireWhatIfControls() {
         const whatIfBtn = document.getElementById("biWhatIfBtn");
         const drawer = document.getElementById("biWhatIfDrawer");
@@ -355,13 +377,13 @@
         const curY = now.getFullYear();
 
         const baseExp = rawExpenses.filter(e => {
-            const d = new Date(e.expenseDate || e.date);
-            return d.getMonth() === curM && d.getFullYear() === curY;
+            const d = parseLocalDate(e.expenseDate || e.date);
+            return !isNaN(d.getTime()) && d.getMonth() === curM && d.getFullYear() === curY;
         }).reduce((acc, e) => acc + Number(e.amount || 0), 0) || 1200;
 
         const baseInc = rawIncomes.filter(i => {
-            const d = new Date(i.incomeDate || i.date);
-            return d.getMonth() === curM && d.getFullYear() === curY;
+            const d = parseLocalDate(i.incomeDate || i.date);
+            return !isNaN(d.getTime()) && d.getMonth() === curM && d.getFullYear() === curY;
         }).reduce((acc, i) => acc + Number(i.amount || 0), 0) || (baseExp * 1.35);
 
         const baseNet = baseInc - baseExp;
@@ -370,7 +392,7 @@
         const simNet = simInc - simExp;
         const delta = simNet - baseNet;
 
-        const goals = window.cachedSavingsGoals || [];
+        const goals = window.cachedSavingsGoals || window.allSavingsGoals || [];
         const totalSaved = goals.reduce((acc, g) => acc + Number(g.currentAmount || 0), 0) || (baseExp * 2.5);
         const dailyBurn = simExp / 30.4;
         const simRunwayMonths = dailyBurn > 0 ? (totalSaved / dailyBurn / 30.4).toFixed(1) : "0.0";
@@ -447,7 +469,8 @@
         const prevCat = {};
 
         rawExpenses.forEach(e => {
-            const d = new Date(e.expenseDate || e.date);
+            const d = parseLocalDate(e.expenseDate || e.date);
+            if (isNaN(d.getTime())) return;
             const cat = e.categoryName || "Uncategorized";
             const amt = Number(e.amount || 0);
             if (d.getMonth() === curM && d.getFullYear() === curY) {
@@ -719,8 +742,8 @@
         const totalBudget = budgets.reduce((acc, b) => acc + Number(b.limit || 0), 0);
 
         const currentMonthExpenses = (expenses || []).filter(e => {
-            const d = new Date(e.expenseDate || e.date);
-            return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
+            const d = parseLocalDate(e.expenseDate || e.date);
+            return !isNaN(d.getTime()) && d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
         });
         const spent = currentMonthExpenses.reduce((acc, e) => acc + Number(e.amount || 0), 0);
 
@@ -741,13 +764,14 @@
             }
         }
 
+        const safePacingText = escapeHtml(pacingText);
         const targetWidth = Math.min(spendPct || monthProgress, 100);
         gauge.innerHTML = `
             <div class="bi-pacing-header">
                 <span>Budget Velocity</span>
-                <span>${pacingText}</span>
+                <span>${safePacingText}</span>
             </div>
-            <div class="bi-pacing-track" title="${pacingText}">
+            <div class="bi-pacing-track" title="${safePacingText}">
                 <div class="bi-pacing-fill ${pacingStatus}"></div>
             </div>
         `;
@@ -767,13 +791,13 @@
 
         // Expenses MoM
         const curExp = (expenses || []).filter(e => {
-            const d = new Date(e.expenseDate || e.date);
-            return d.getMonth() === curM && d.getFullYear() === curY;
+            const d = parseLocalDate(e.expenseDate || e.date);
+            return !isNaN(d.getTime()) && d.getMonth() === curM && d.getFullYear() === curY;
         }).reduce((acc, e) => acc + Number(e.amount || 0), 0);
 
         const prevExp = (expenses || []).filter(e => {
-            const d = new Date(e.expenseDate || e.date);
-            return d.getMonth() === prevM && d.getFullYear() === prevY;
+            const d = parseLocalDate(e.expenseDate || e.date);
+            return !isNaN(d.getTime()) && d.getMonth() === prevM && d.getFullYear() === prevY;
         }).reduce((acc, e) => acc + Number(e.amount || 0), 0);
 
         let expDelta = prevExp > 0 ? ((curExp - prevExp) / prevExp) * 100 : 0;
@@ -781,13 +805,13 @@
 
         // Incomes MoM
         const curInc = (incomes || []).filter(i => {
-            const d = new Date(i.incomeDate || i.date);
-            return d.getMonth() === curM && d.getFullYear() === curY;
+            const d = parseLocalDate(i.incomeDate || i.date);
+            return !isNaN(d.getTime()) && d.getMonth() === curM && d.getFullYear() === curY;
         }).reduce((acc, i) => acc + Number(i.amount || 0), 0);
 
         const prevInc = (incomes || []).filter(i => {
-            const d = new Date(i.incomeDate || i.date);
-            return d.getMonth() === prevM && d.getFullYear() === prevY;
+            const d = parseLocalDate(i.incomeDate || i.date);
+            return !isNaN(d.getTime()) && d.getMonth() === prevM && d.getFullYear() === prevY;
         }).reduce((acc, i) => acc + Number(i.amount || 0), 0);
 
         let incDelta = prevInc > 0 ? ((curInc - prevInc) / prevInc) * 100 : 0;
@@ -859,12 +883,12 @@
         });
     }
 
-    function renderActiveTrendChart() {
+    function renderActiveTrendChart(filteredExpenses) {
         const chartCtrl = window.DashboardCharts;
         if (!chartCtrl) return;
 
         const rawExpenses = (window.allExpenses && Array.isArray(window.allExpenses)) ? window.allExpenses : [];
-        const expenses = filterByPowerBI(rawExpenses);
+        const expenses = Array.isArray(filteredExpenses) ? filteredExpenses : filterByPowerBI(rawExpenses);
 
         if (trendMode === "daily") {
             if (typeof chartCtrl.renderTrendChart === "function") {
@@ -886,8 +910,8 @@
         const now = new Date();
         const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
         const currentMonthExpenses = expenses.filter(e => {
-            const d = new Date(e.expenseDate || e.date);
-            return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
+            const d = parseLocalDate(e.expenseDate || e.date);
+            return !isNaN(d.getTime()) && d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
         });
 
         // Daily accumulator
@@ -896,7 +920,7 @@
         const labels = [];
         for (let day = 1; day <= daysInMonth; day++) {
             labels.push(`Day ${day}`);
-            const dayExpenses = currentMonthExpenses.filter(e => new Date(e.expenseDate || e.date).getDate() === day);
+            const dayExpenses = currentMonthExpenses.filter(e => parseLocalDate(e.expenseDate || e.date).getDate() === day);
             const daySum = dayExpenses.reduce((acc, e) => acc + Number(e.amount || 0), 0);
             if (day <= now.getDate()) {
                 runningTotal += daySum;

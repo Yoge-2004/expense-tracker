@@ -7,9 +7,35 @@ const isDevStaticPort = typeof window !== "undefined" &&
     window.location.port !== "" &&
     window.location.port !== "8080";
 
+function sanitizeApiBaseOverride(candidate) {
+    if (!candidate || typeof candidate !== "string" || typeof window === "undefined") return "";
+    try {
+        const parsed = new URL(candidate.trim(), window.location.origin);
+        const hostname = window.location.hostname;
+        const targetHost = parsed.hostname;
+        const loopback = targetHost === "localhost" || targetHost === "127.0.0.1" || targetHost === "::1";
+        const allowedBackend = targetHost === "yoge-2004-expense-tracker-backend.hf.space";
+        const sameOrigin = targetHost === hostname
+            && parsed.protocol === window.location.protocol
+            && (!parsed.port || parsed.port === window.location.port);
+        const safeProtocol = parsed.protocol === "https:" || (loopback && parsed.protocol === "http:");
+        if (!safeProtocol || parsed.username || parsed.password || parsed.search || parsed.hash
+                || (!loopback && !allowedBackend && !sameOrigin)) {
+            return "";
+        }
+        return parsed.href.replace(/\/$/, "");
+    } catch {
+        return "";
+    }
+}
+
+const storedApiUrlOverride = typeof localStorage !== "undefined"
+    ? sanitizeApiBaseOverride(localStorage.getItem("expense_api_url"))
+    : "";
+
 const API_BASE_URL = (typeof window !== "undefined" && window.BrowserSession?.apiBaseUrl)
     || (typeof window !== "undefined" && window.API_BASE_URL)
-    || (typeof localStorage !== "undefined" && localStorage.getItem("expense_api_url"))
+    || storedApiUrlOverride
     || (isDevStaticPort ? "http://localhost:8080/api" : null)
     || (typeof window !== "undefined" && window.location.protocol !== "file:"
         ? `${window.location.origin}/api`
@@ -373,8 +399,14 @@ async function executeApiRequest(endpoint, options = {}, retriesLeft = 2) {
     try {
         const request = window.BrowserSession?.request || fetch;
         response = await request(`${API_BASE_URL}${endpoint}`, { ...options, headers, signal: fetchSignal });
-    } catch {
+    } catch (err) {
         if (timeoutTimer) clearTimeout(timeoutTimer);
+        if (options.signal?.aborted) {
+            if (err && typeof err === "object") {
+                err.isAborted = true;
+            }
+            throw err;
+        }
         if (retriesLeft > 0) {
             updateServerStatus(false, "Connecting to server...");
             if (showRequestLoading) {

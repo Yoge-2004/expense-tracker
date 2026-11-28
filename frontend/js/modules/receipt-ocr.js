@@ -190,7 +190,8 @@
             }
         }
         if (!result.date) {
-            result.date = new Date().toISOString().slice(0, 10);
+            const now = new Date();
+            result.date = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
         }
 
         // 3. Merchant / Description Extraction
@@ -296,8 +297,9 @@
                     formData.append("file", imageFile);
 
                     const headers = {};
+                    const apiBase = (typeof window !== "undefined" && window.API_BASE_URL) ? window.API_BASE_URL : "/api";
 
-                    const res = await window.BrowserSession.request("/api/expenses/ocr", {
+                    const res = await window.BrowserSession.request(`${apiBase}/expenses/ocr`, {
                         method: "POST",
                         headers,
                         body: formData

@@ -11,8 +11,6 @@
    - Norman Error Prevention (Explicit validation indicators, undo patterns)
    ========================================================================== */
 
-@import url("feature-phone.css");
-
 /* ── 1. Standard Cursors (Jakob's Law) ── */
 /* Suppress any non-standard cursor hijacking; preserve OS standard pointer feedback */
 *, *::before, *::after {
@@ -374,29 +372,29 @@ input:invalid:not(:placeholder-shown),
 
 /* ── 10. Fluid Typography & Typographic Scale (Visual Hierarchy & Universal Adaptability) ── */
 :root {
-  --font-display: clamp(1.05rem, 0.85rem + 1.25vw, 3.8rem);
-  --font-h2: clamp(0.95rem, 0.8rem + 0.95vw, 2.9rem);
-  --font-h3: clamp(0.85rem, 0.72rem + 0.65vw, 2.2rem);
-  --font-body: clamp(0.72rem, 0.68rem + 0.32vw, 1.35rem);
-  --font-sm: clamp(0.68rem, 0.64rem + 0.22vw, 1.15rem);
-  --font-xs: clamp(0.6rem, 0.58rem + 0.16vw, 0.95rem);
-  --font-metric: clamp(1.15rem, 0.95rem + 1.25vw, 3.5rem);
+  --text-size-display: clamp(1.05rem, 0.85rem + 1.25vw, 3.8rem);
+  --text-size-h2: clamp(0.95rem, 0.8rem + 0.95vw, 2.9rem);
+  --text-size-h3: clamp(0.85rem, 0.72rem + 0.65vw, 2.2rem);
+  --text-size-body: clamp(0.72rem, 0.68rem + 0.32vw, 1.35rem);
+  --text-size-sm: clamp(0.68rem, 0.64rem + 0.22vw, 1.15rem);
+  --text-size-xs: clamp(0.6rem, 0.58rem + 0.16vw, 0.95rem);
+  --text-size-metric: clamp(1.15rem, 0.95rem + 1.25vw, 3.5rem);
 }
 
 .brand-title {
-  font-size: var(--font-display) !important;
+  font-size: var(--text-size-display) !important;
   line-height: 1.2;
 }
 
 .section-title,
 .card-header h2,
 .card-header h3 {
-  font-size: var(--font-h3) !important;
+  font-size: var(--text-size-h3) !important;
   line-height: 1.3;
 }
 
 .metric-value {
-  font-size: var(--font-metric) !important;
+  font-size: var(--text-size-metric) !important;
   line-height: 1.15;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.02em;
@@ -850,6 +848,50 @@ button:active:not(:disabled),
 [data-theme="light"] ::selection {
   background: rgba(212, 175, 55, 0.4);
   color: #0f172a;
+}
+
+/* ── 15. Extracted Dynamic UI Component Styles ── */
+.loan-category-notice-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  margin-block-end: 14px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--primary, #c79a3e) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--primary, #c79a3e) 30%, transparent);
+  color: var(--text-main, #ece7d8);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.loan-category-notice-card[hidden] {
+  display: none;
+}
+
+.acc-dialog-desc {
+  margin-block-end: 0;
+}
+
+.acc-dialog-footer {
+  display: flex;
+  gap: 10px;
+  justify-content: flex-end;
+  margin-block-start: 16px;
+}
+
+.chart-empty-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  pointer-events: none;
+  text-align: center;
+  padding: 12px;
+  z-index: 2;
 }
 
 

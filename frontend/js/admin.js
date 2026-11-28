@@ -25,9 +25,22 @@
     let selectedDrawerUserId = null;
     let pendingStepUpAction = null;
     let searchTimer = null;
+    const inflightRequests = new Map();
+
+    function nextRequestSignal(key) {
+        const prev = inflightRequests.get(key);
+        if (prev) prev.abort();
+        const controller = new AbortController();
+        inflightRequests.set(key, controller);
+        return controller.signal;
+    }
+
+    function isAbortError(err) {
+        return Boolean(err && (err.isAborted || err.name === "AbortError"));
+    }
 
     // ── Initialization ───────────────────────────────────────────────────────
-    document.addEventListener("DOMContentLoaded", async () => {
+    async function initAdminDashboard() {
         setupNavigation();
         setupAutoRefresh();
         setupInteractiveMockup();
@@ -38,8 +51,11 @@
             window.initAllCustomSelects();
         }
 
-        // Listen for global theme toggles so the Chart updates dynamically
+        // Listen for global theme or currency changes so charts & labels update dynamically
         document.addEventListener("themechange", () => {
+            if (flowChart) loadFlowChart(currentFlowDays);
+        });
+        document.addEventListener("currencyChanged", () => {
             if (flowChart) loadFlowChart(currentFlowDays);
         });
 
@@ -53,7 +69,13 @@
             console.error("Initial load failure:", err);
             handleUnauthorized(err);
         }
-    });
+    }
+
+    if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", initAdminDashboard);
+    } else {
+        void initAdminDashboard();
+    }
 
     // ── RBAC & Permissions ───────────────────────────────────────────────────
     async function loadPermissions() {
@@ -434,7 +456,10 @@
 
     async function loadFlowChart(days) {
         try {
-            const data = await apiRequest(`/admin/metrics/trends?days=${days}`);
+            const params = new URLSearchParams({ days: String(days) });
+            const data = await apiRequest(`/admin/metrics/trends?${params.toString()}`, {
+                signal: nextRequestSignal("flowChart")
+            });
             if (!Array.isArray(data)) return;
 
             const labels = data.map(d => d.date);
@@ -452,6 +477,8 @@
             const tooltipBg = isLight ? "#FFFFFF" : "#171A14";
             const tooltipTitleColor = isLight ? "#0F172A" : "#ECE7D8";
             const tooltipBorder = isLight ? "rgba(212, 175, 55, 0.35)" : "rgba(199, 154, 62, 0.35)";
+            const currencyCode = typeof window.getSelectedCurrency === "function" ? window.getSelectedCurrency() : "INR";
+            const currencySymbol = typeof window.getCurrencySymbol === "function" ? window.getCurrencySymbol() : currencyCode;
 
             flowChart = new Chart(canvas, {
                 type: "line",
@@ -459,7 +486,7 @@
                     labels: labels,
                     datasets: [
                         {
-                            label: "Platform Outflow (₹)",
+                            label: `Platform Outflow (${currencySymbol})`,
                             data: outflows,
                             borderColor: isLight ? "#DC2626" : "#EF4444",
                             backgroundColor: isLight ? "rgba(220, 38, 38, 0.08)" : "rgba(239, 68, 68, 0.08)",
@@ -470,7 +497,7 @@
                             pointHoverRadius: 6
                         },
                         {
-                            label: "Platform Inflow (₹)",
+                            label: `Platform Inflow (${currencySymbol})`,
                             data: inflows,
                             borderColor: isLight ? "#059669" : "#10B981",
                             backgroundColor: isLight ? "rgba(5, 150, 105, 0.08)" : "rgba(16, 185, 129, 0.08)",
@@ -497,7 +524,10 @@
                             borderColor: tooltipBorder,
                             borderWidth: 1,
                             titleColor: tooltipTitleColor,
-                            bodyColor: isLight ? "#B45309" : "#C79A3E"
+                            bodyColor: isLight ? "#B45309" : "#C79A3E",
+                            callbacks: {
+                                label: ctx => `${ctx.dataset.label}: ${formatCurrency(ctx.parsed.y)}`
+                            }
                         }
                     },
                     scales: {
@@ -509,13 +539,24 @@
                             grid: { color: gridColor },
                             ticks: {
                                 color: textColor,
-                                callback: val => "₹" + (val >= 1000 ? (val / 1000).toFixed(0) + "k" : val)
+                                callback: val => {
+                                    if (typeof window.formatGlobalCompactCurrency === "function") {
+                                        return window.formatGlobalCompactCurrency(val);
+                                    }
+                                    return new Intl.NumberFormat(undefined, {
+                                        style: "currency",
+                                        currency: currencyCode,
+                                        notation: "compact",
+                                        maximumFractionDigits: 1
+                                    }).format(Number(val || 0));
+                                }
                             }
                         }
                     }
                 }
             });
         } catch (e) {
+            if (isAbortError(e)) return;
             console.error("Chart load error:", e);
         }
     }
@@ -530,11 +571,16 @@
         tbody.innerHTML = `<tr><td colspan="8" class="table-msg-row">Querying secured user registry…</td></tr>`;
 
         try {
-            let url = `/admin/users?page=${userPage}&size=${userPageSize}`;
-            if (query) url += `&query=${encodeURIComponent(query)}`;
-            if (role) url += `&role=${encodeURIComponent(role)}`;
+            const params = new URLSearchParams({
+                page: String(userPage),
+                size: String(userPageSize)
+            });
+            if (query) params.set("query", query);
+            if (role) params.set("role", role);
 
-            const data = await apiRequest(url);
+            const data = await apiRequest(`/admin/users?${params.toString()}`, {
+                signal: nextRequestSignal("usersDirectory")
+            });
             if (!data || !Array.isArray(data.content) || data.content.length === 0) {
                 tbody.innerHTML = `<tr><td colspan="8" class="table-msg-row">No users match the search criteria.</td></tr>`;
                 return;
@@ -559,17 +605,19 @@
                     : "—";
 
                 tr.innerHTML = `
-                    <td class="admin-td-mono">#${escapeHtml(u.id)}</td>
-                    <td>
-                        <strong class="admin-user-title">${escapeHtml(u.name || "Unnamed")}</strong>
-                        <div class="admin-user-handle">@${escapeHtml(u.username || "—")}</div>
+                    <td class="admin-td-mono" data-label="User ID">#${escapeHtml(u.id)}</td>
+                    <td data-label="Account Name">
+                        <div class="admin-td-stack">
+                            <strong class="admin-user-title">${escapeHtml(u.name || "Unnamed")}</strong>
+                            <div class="admin-user-handle">@${escapeHtml(u.username || "—")}</div>
+                        </div>
                     </td>
-                    <td class="admin-user-email">${escapeHtml(u.email)}</td>
-                    <td><span class="status-badge badge-netflow">${escapeHtml(u.role)}</span></td>
-                    <td>${statusHtml}</td>
-                    <td class="admin-td-mono-main">${u.expenseCount || 0}</td>
-                    <td class="text-muted-xs">${dateStr}</td>
-                    <td class="text-right">
+                    <td class="admin-user-email" data-label="Email Address">${escapeHtml(u.email)}</td>
+                    <td data-label="Privilege Tier"><span class="status-badge badge-netflow">${escapeHtml(u.role)}</span></td>
+                    <td data-label="Security State">${statusHtml}</td>
+                    <td class="admin-td-mono-main" data-label="Expenses">${u.expenseCount || 0}</td>
+                    <td class="text-muted-xs" data-label="Registered">${dateStr}</td>
+                    <td class="text-right admin-td-actions" data-label="Actions">
                         <div class="admin-user-actions">
                             <button class="btn-secondary admin-btn-action" data-action="inspect" data-id="${u.id}" title="Inspect Details & Security">
                                 Inspect
@@ -615,6 +663,7 @@
             document.getElementById("userNextBtn").disabled = userPage >= totalPages - 1;
 
         } catch (e) {
+            if (isAbortError(e)) return;
             console.error("User directory load error:", e);
             tbody.innerHTML = `<tr><td colspan="8" class="table-msg-row text-accent">Failed to load user directory.</td></tr>`;
         }
@@ -704,12 +753,12 @@
                 const desc = escapeHtml(it.description || it.note || "—");
 
                 tr.innerHTML = `
-                    <td class="text-muted">${dClean}</td>
-                    <td><span class="status-badge badge-netflow">${cat}</span></td>
-                    <td class="${type === 'incomes' ? 'admin-td-inflow' : 'admin-td-outflow'}">
+                    <td class="text-muted" data-label="Date">${dClean}</td>
+                    <td data-label="Category"><span class="status-badge badge-netflow">${cat}</span></td>
+                    <td class="${type === 'incomes' ? 'admin-td-inflow' : 'admin-td-outflow'}" data-label="Amount">
                         ${type === 'incomes' ? '+' : '-'}${amt}
                     </td>
-                    <td class="admin-desc-cell">${desc}</td>
+                    <td class="admin-desc-cell" data-label="Description">${desc}</td>
                 `;
                 tbody.appendChild(tr);
             });
@@ -745,13 +794,18 @@
         tbody.innerHTML = `<tr><td colspan="7" class="table-msg-row">Querying platform database…</td></tr>`;
 
         try {
-            let endpoint = dbStreamType === "incomes" ? "/admin/data/incomes" : "/admin/data/expenses";
-            let url = `${endpoint}?page=${dbPage}&size=${dbPageSize}`;
+            const endpoint = dbStreamType === "incomes" ? "/admin/data/incomes" : "/admin/data/expenses";
+            const params = new URLSearchParams({
+                page: String(dbPage),
+                size: String(dbPageSize)
+            });
             if (dbSelectedUserId) {
-                url += `&userId=${encodeURIComponent(dbSelectedUserId)}`;
+                params.set("userId", String(dbSelectedUserId));
             }
 
-            const data = await apiRequest(url);
+            const data = await apiRequest(`${endpoint}?${params.toString()}`, {
+                signal: nextRequestSignal("platformDatabase")
+            });
             const items = Array.isArray(data) ? data : (data?.content || []);
 
             if (items.length === 0) {
@@ -775,15 +829,15 @@
                 const userDisplay = item.userId ? `#${item.userId} (${escapeHtml(item.userName || item.username || item.userEmail || "User")})` : "System";
 
                 tr.innerHTML = `
-                    <td class="admin-td-mono">#${escapeHtml(item.id)}</td>
-                    <td class="text-bold-main text-xs">${userDisplay}</td>
-                    <td class="text-muted-xs">${dateClean}</td>
-                    <td><span class="status-badge badge-netflow">${categoryOrSource}</span></td>
-                    <td class="${isExpense ? 'admin-td-outflow' : 'admin-td-inflow'}">
+                    <td class="admin-td-mono" data-label="Txn ID">#${escapeHtml(item.id)}</td>
+                    <td class="text-bold-main text-xs" data-label="User">${userDisplay}</td>
+                    <td class="text-muted-xs" data-label="Date">${dateClean}</td>
+                    <td data-label="Category / Source"><span class="status-badge badge-netflow">${categoryOrSource}</span></td>
+                    <td class="${isExpense ? 'admin-td-outflow' : 'admin-td-inflow'}" data-label="Amount">
                         ${isExpense ? '-' : '+'}${amountFormatted}
                     </td>
-                    <td class="admin-desc-cell-wide">${desc}</td>
-                    <td><span class="admin-method-badge">${method}</span></td>
+                    <td class="admin-desc-cell-wide" data-label="Description">${desc}</td>
+                    <td data-label="Method / Type"><span class="admin-method-badge">${method}</span></td>
                 `;
                 tbody.appendChild(tr);
             });
@@ -793,6 +847,7 @@
             const totalPages = data?.totalPages !== undefined ? data.totalPages : (items.length < dbPageSize ? dbPage + 1 : dbPage + 2);
             document.getElementById("dbNextBtn").disabled = (dbPage + 1) >= totalPages;
         } catch (e) {
+            if (isAbortError(e)) return;
             console.error("Database load error:", e);
             tbody.innerHTML = `<tr><td colspan="7" class="table-msg-row text-danger">Failed to load platform database: ${escapeHtml(e.message)}</td></tr>`;
         }
@@ -1205,12 +1260,12 @@
                         const timeClean = r.timestamp ? new Date(r.timestamp).toLocaleString() : "—";
 
                         tr.innerHTML = `
-                            <td class="admin-td-pad admin-td-mono-primary">${escapeHtml(r.runId || "—")}</td>
-                            <td class="admin-td-pad text-muted-xs text-nowrap">${timeClean}</td>
-                            <td class="admin-td-pad text-xs text-nowrap"><span class="status-badge badge-netflow admin-badge-flex">${escapeHtml(r.trigger || "CRON")}</span></td>
-                            <td class="admin-td-pad text-nowrap"><span class="status-badge ${badgeClass} admin-badge-flex-gap">● ${escapeHtml(r.status || "UNKNOWN")}</span></td>
-                            <td class="admin-td-pad font-mono text-nowrap">${samplesCount}</td>
-                            <td class="admin-td-pad admin-metrics-cell" title="${escapeHtml(r.message || r.details || "")}">${metricsStr}</td>
+                            <td class="admin-td-pad admin-td-mono-primary" data-label="Run ID">${escapeHtml(r.runId || "—")}</td>
+                            <td class="admin-td-pad text-muted-xs text-nowrap" data-label="Timestamp">${timeClean}</td>
+                            <td class="admin-td-pad text-xs text-nowrap" data-label="Trigger"><span class="status-badge badge-netflow admin-badge-flex">${escapeHtml(r.trigger || "CRON")}</span></td>
+                            <td class="admin-td-pad text-nowrap" data-label="Status"><span class="status-badge ${badgeClass} admin-badge-flex-gap">● ${escapeHtml(r.status || "UNKNOWN")}</span></td>
+                            <td class="admin-td-pad font-mono text-nowrap" data-label="Feedback Consumed">${samplesCount}</td>
+                            <td class="admin-td-pad admin-metrics-cell" data-label="Details / Metrics" title="${escapeHtml(r.message || r.details || "")}">${metricsStr}</td>
                         `;
                         tbody.appendChild(tr);
                     });
@@ -1290,11 +1345,13 @@
         const query = document.getElementById("logFilterSearch")?.value?.trim() || "";
 
         try {
-            let url = `/admin/system/logs?lines=${encodeURIComponent(lines)}`;
-            if (level && level !== "ALL") url += `&level=${encodeURIComponent(level)}`;
-            if (query) url += `&query=${encodeURIComponent(query)}`;
+            const params = new URLSearchParams({ lines: String(lines) });
+            if (level && level !== "ALL") params.set("level", level);
+            if (query) params.set("query", query);
 
-            const logs = await apiRequest(url);
+            const logs = await apiRequest(`/admin/system/logs?${params.toString()}`, {
+                signal: nextRequestSignal("appLogs")
+            });
             if (!Array.isArray(logs)) return;
             cachedLogs = logs;
 
@@ -1353,6 +1410,7 @@
                 viewport.scrollTop = viewport.scrollHeight;
             }
         } catch (err) {
+            if (isAbortError(err)) return;
             console.error("Failed to load application logs:", err);
             if (viewport) {
                 viewport.innerHTML = `<div class="admin-viewport-err">Failed to retrieve logs: ${escapeHtml(err.message || "Unknown error")}</div>`;
@@ -1389,10 +1447,15 @@
         tbody.innerHTML = `<tr><td colspan="7" class="table-msg-row">Streaming audit trail…</td></tr>`;
 
         try {
-            let url = `/admin/audit-logs?page=${auditPage}&size=${auditPageSize}`;
-            if (query) url += `&query=${encodeURIComponent(query)}`;
+            const params = new URLSearchParams({
+                page: String(auditPage),
+                size: String(auditPageSize)
+            });
+            if (query) params.set("query", query);
 
-            const data = await apiRequest(url);
+            const data = await apiRequest(`/admin/audit-logs?${params.toString()}`, {
+                signal: nextRequestSignal("auditLogs")
+            });
             if (!data || !Array.isArray(data.content) || data.content.length === 0) {
                 tbody.innerHTML = `<tr><td colspan="7" class="table-msg-row">No audit records found matching parameters.</td></tr>`;
                 return;
@@ -1404,13 +1467,13 @@
                 const dateStr = log.createdAt ? new Date(log.createdAt).toLocaleString() : "—";
 
                 tr.innerHTML = `
-                    <td class="text-muted-xs font-mono text-nowrap">${dateStr}</td>
-                    <td><strong class="text-primary">${escapeHtml(log.actorUsername)}</strong></td>
-                    <td><span class="status-badge badge-netflow">${escapeHtml(log.action)}</span></td>
-                    <td class="text-muted">${escapeHtml(log.targetResource)}</td>
-                    <td class="admin-td-mono">${escapeHtml(log.targetId || "—")}</td>
-                    <td class="admin-td-mono text-xs">${escapeHtml(log.ipAddress || "—")}</td>
-                    <td class="admin-details-cell">${escapeHtml(log.details || "—")}</td>
+                    <td class="text-muted-xs font-mono text-nowrap" data-label="Timestamp">${dateStr}</td>
+                    <td data-label="Actor Email"><strong class="text-primary">${escapeHtml(log.actorUsername)}</strong></td>
+                    <td data-label="Action"><span class="status-badge badge-netflow">${escapeHtml(log.action)}</span></td>
+                    <td class="text-muted" data-label="Target Resource">${escapeHtml(log.targetResource)}</td>
+                    <td class="admin-td-mono" data-label="Target ID">${escapeHtml(log.targetId || "—")}</td>
+                    <td class="admin-td-mono text-xs" data-label="Client IP">${escapeHtml(log.ipAddress || "—")}</td>
+                    <td class="admin-details-cell" data-label="Audit Diff / Reason">${escapeHtml(log.details || "—")}</td>
                 `;
 
                 tbody.appendChild(tr);
@@ -1423,6 +1486,7 @@
             document.getElementById("auditNextBtn").disabled = auditPage >= totalPages - 1;
 
         } catch (e) {
+            if (isAbortError(e)) return;
             console.error("Audit trail load error:", e);
             tbody.innerHTML = `<tr><td colspan="7" class="table-msg-row text-accent">Failed to load audit logs.</td></tr>`;
         }
@@ -1551,28 +1615,28 @@
 
         if (bodyEl) {
             bodyEl.innerHTML = `
-                <div style="display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap;">
-                    <span class="status-badge ${statusBadgeClass}">● ${statusText}</span>
-                    <span class="status-badge" style="background: rgba(var(--primary-rgb),0.12); color: var(--primary);">${accuracyText}</span>
-                    <span class="status-badge" style="background: rgba(59,130,246,0.12); color: #3b82f6;">${spec.latency}</span>
-                    <span class="status-badge" style="background: rgba(148,163,184,0.15); color: var(--text-muted);">${spec.memory}</span>
+                <div class="ml-spec-badges">
+                    <span class="status-badge ${statusBadgeClass}">● ${escapeHtml(statusText)}</span>
+                    <span class="status-badge ml-spec-badge-primary">${escapeHtml(accuracyText)}</span>
+                    <span class="status-badge ml-spec-badge-info">${escapeHtml(spec.latency)}</span>
+                    <span class="status-badge ml-spec-badge-neutral">${escapeHtml(spec.memory)}</span>
                 </div>
-                <div style="background: rgba(var(--ink-rgb), 0.03); border: 1px solid var(--border); border-radius: 8px; padding: 12px; margin-bottom: 12px;">
-                    <div style="font-weight: 700; margin-bottom: 4px; color: var(--text-primary);">Algorithm Architecture & Formulation</div>
-                    <div style="font-family: var(--font-mono); font-size: 12px; color: var(--text-secondary);">${escapeHtml(spec.architecture)}</div>
+                <div class="ml-spec-arch-box">
+                    <div class="ml-spec-heading">Algorithm Architecture & Formulation</div>
+                    <div class="ml-spec-arch-value">${escapeHtml(spec.architecture)}</div>
                 </div>
-                <div style="margin-bottom: 12px;">
-                    <div style="font-weight: 700; margin-bottom: 4px; color: var(--text-primary);">Operational Role & Description</div>
-                    <div style="color: var(--text-secondary);">${escapeHtml(spec.description)}</div>
+                <div class="ml-spec-section">
+                    <div class="ml-spec-heading">Operational Role & Description</div>
+                    <div class="ml-spec-desc">${escapeHtml(spec.description)}</div>
                 </div>
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px;">
-                    <div style="background: rgba(var(--ink-rgb), 0.02); border: 1px solid var(--border); border-radius: 6px; padding: 10px;">
-                        <span style="font-size: 11px; font-weight: 600; color: var(--text-muted); text-transform: uppercase;">Feature Pipeline</span>
-                        <div style="font-size: 12px; margin-top: 3px;">${escapeHtml(spec.features)}</div>
+                <div class="ml-spec-meta-grid">
+                    <div class="ml-spec-meta-card">
+                        <span class="ml-spec-meta-label">Feature Pipeline</span>
+                        <div class="ml-spec-meta-value">${escapeHtml(spec.features)}</div>
                     </div>
-                    <div style="background: rgba(var(--ink-rgb), 0.02); border: 1px solid var(--border); border-radius: 6px; padding: 10px;">
-                        <span style="font-size: 11px; font-weight: 600; color: var(--text-muted); text-transform: uppercase;">Continuous Retraining</span>
-                        <div style="font-size: 12px; margin-top: 3px;">${escapeHtml(spec.retrainTrigger)}</div>
+                    <div class="ml-spec-meta-card">
+                        <span class="ml-spec-meta-label">Continuous Retraining</span>
+                        <div class="ml-spec-meta-value">${escapeHtml(spec.retrainTrigger)}</div>
                     </div>
                 </div>
             `;
@@ -2572,13 +2636,19 @@
         if (typeof window.formatGlobalCurrency === "function") {
             return window.formatGlobalCurrency(amount);
         }
-        const symbol = typeof window.getCurrencySymbol === "function" ? window.getCurrencySymbol() : "₹";
-        const isAlpha = /^[A-Z]{3}$/.test(symbol);
-        const formatted = Number(amount || 0).toLocaleString(undefined, {
-            minimumFractionDigits: 2,
-            maximumFractionDigits: 2
-        });
-        return isAlpha ? `${symbol} ${formatted}` : `${symbol}${formatted}`;
+        const code = typeof window.getSelectedCurrency === "function" ? window.getSelectedCurrency() : "INR";
+        try {
+            return new Intl.NumberFormat(undefined, {
+                style: "currency",
+                currency: code,
+                maximumFractionDigits: 2
+            }).format(Number(amount || 0));
+        } catch {
+            return Number(amount || 0).toLocaleString(undefined, {
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2
+            });
+        }
     }
 
     function escapeHtml(str) {

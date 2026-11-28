@@ -49,6 +49,7 @@
         if (override === "lite") return true;
         if (override === "full") return false;
         return !!(reduceQuery && reduceQuery.matches) ||
+            !!(smallQuery && smallQuery.matches) ||
             measuredSlow ||
             lowEndHardware();
     }
@@ -67,10 +68,11 @@
     });
 
     apply();
-    if (reduceQuery) {
-        if (typeof reduceQuery.addEventListener === "function") reduceQuery.addEventListener("change", apply);
-        else if (typeof reduceQuery.addListener === "function") reduceQuery.addListener(apply);
-    }
+    [reduceQuery, smallQuery].forEach((mq) => {
+        if (!mq) return;
+        if (typeof mq.addEventListener === "function") mq.addEventListener("change", apply);
+        else if (typeof mq.addListener === "function") mq.addListener(apply);
+    });
 
     // ---- Nothing animates while the tab is in the background ------------------------------------
     function syncHidden() {

@@ -25,11 +25,13 @@
 }
 body {
   min-height: 100vh;
+  min-height: 100dvh;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 24px 16px;
+  padding-block: 24px;
+  padding-inline: 16px;
   background-color: var(--bg-main, #10120e);
   color: var(--text-main, #ededec);
   font-family:
@@ -357,5 +359,15 @@ body {
   .btn-act-primary:hover,
   .btn-act-secondary:hover {
     transform: none !important;
+  }
+}
+
+@media (max-width: 768px), (pointer: coarse) {
+  .error-card {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background: var(--card-bg, rgba(23, 26, 20, 0.96));
+    padding-block: 32px;
+    padding-inline: 20px;
   }
 }

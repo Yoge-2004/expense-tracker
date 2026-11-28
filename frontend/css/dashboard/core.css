@@ -192,6 +192,7 @@
     opacity 0.2s var(--ease),
     transform 0.25s var(--ease);
   opacity: 0;
+  visibility: hidden;
   transform: scale(0.95) translateY(-6px);
   display: flex;
   pointer-events: none;
@@ -199,6 +200,7 @@
 
 .profile-menu.active {
   opacity: 1;
+  visibility: visible;
   transform: scale(1) translateY(0);
   pointer-events: auto;
   animation: menuDown 0.2s var(--ease) both;

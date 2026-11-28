@@ -408,9 +408,9 @@
 
         let targetInput = null;
 
-        if (incomeModal && incomeModal.style.display !== "none" && incomeModal.classList.contains("is-open")) {
+        if (incomeModal && (incomeModal.classList.contains("active") || incomeModal.classList.contains("is-open") || incomeModal.hasAttribute("open")) && incomeModal.style.display !== "none" && !incomeModal.hasAttribute("hidden")) {
             targetInput = incomeAmountInput;
-        } else if (expenseModal && expenseModal.style.display !== "none" && !expenseModal.hasAttribute("hidden")) {
+        } else if (expenseModal && (expenseModal.classList.contains("active") || expenseModal.classList.contains("is-open") || expenseModal.hasAttribute("open")) && expenseModal.style.display !== "none" && !expenseModal.hasAttribute("hidden")) {
             targetInput = amountInput;
         } else if (document.activeElement && document.activeElement.tagName === "INPUT" && (document.activeElement.type === "number" || document.activeElement.id.toLowerCase().includes("amount"))) {
             targetInput = document.activeElement;
@@ -509,14 +509,24 @@
 
         const target = isHeader ? document.getElementById("floatingCalcPanel") : el;
 
+        function getCoord(e) {
+            if (typeof e.clientX === "number" && typeof e.clientY === "number") {
+                return { x: e.clientX, y: e.clientY };
+            }
+            const touch = e.touches && e.touches[0];
+            return touch ? { x: touch.clientX, y: touch.clientY } : { x: startX || 0, y: startY || 0 };
+        }
+
         function onPointerDown(e) {
             if (e.target.closest("button") && !isHeader) return;
-            if (e.button && e.button !== 0) return; // Only primary mouse button
+            if (e.button !== undefined && e.button !== 0) return; // Only primary button / touch
+            if (isDragging) return;
 
             isDragging = true;
             moved = false;
-            startX = e.clientX || (e.touches && e.touches[0].clientX);
-            startY = e.clientY || (e.touches && e.touches[0].clientY);
+            const pt = getCoord(e);
+            startX = pt.x;
+            startY = pt.y;
 
             const rect = target.getBoundingClientRect();
             initialLeft = rect.left;
@@ -525,18 +535,22 @@
             target.classList.add("is-dragging");
             el.classList.add("is-dragging");
 
-            document.addEventListener("pointermove", onPointerMove, { passive: false });
-            document.addEventListener("pointerup", onPointerUp);
-            document.addEventListener("touchmove", onTouchMove, { passive: false });
-            document.addEventListener("touchend", onPointerUp);
+            if (typeof window !== "undefined" && window.PointerEvent) {
+                document.addEventListener("pointermove", onPointerMove, { passive: false });
+                document.addEventListener("pointerup", onPointerUp);
+                document.addEventListener("pointercancel", onPointerUp);
+            } else {
+                document.addEventListener("touchmove", onTouchMove, { passive: false });
+                document.addEventListener("touchend", onPointerUp);
+                document.addEventListener("touchcancel", onPointerUp);
+            }
         }
 
         function onPointerMove(e) {
             if (!isDragging) return;
-            const currentX = e.clientX || (e.touches && e.touches[0].clientX);
-            const currentY = e.clientY || (e.touches && e.touches[0].clientY);
-            const dx = currentX - startX;
-            const dy = currentY - startY;
+            const pt = getCoord(e);
+            const dx = pt.x - startX;
+            const dy = pt.y - startY;
 
             if (Math.abs(dx) > 4 || Math.abs(dy) > 4) {
                 moved = true;
@@ -576,8 +590,10 @@
 
             document.removeEventListener("pointermove", onPointerMove);
             document.removeEventListener("pointerup", onPointerUp);
+            document.removeEventListener("pointercancel", onPointerUp);
             document.removeEventListener("touchmove", onTouchMove);
             document.removeEventListener("touchend", onPointerUp);
+            document.removeEventListener("touchcancel", onPointerUp);
 
             if (!moved && !isHeader) {
                 toggleCalculator(true);
@@ -586,8 +602,11 @@
             }
         }
 
-        el.addEventListener("pointerdown", onPointerDown);
-        el.addEventListener("touchstart", onPointerDown, { passive: true });
+        if (typeof window !== "undefined" && window.PointerEvent) {
+            el.addEventListener("pointerdown", onPointerDown);
+        } else {
+            el.addEventListener("touchstart", onPointerDown, { passive: true });
+        }
     }
 
     function savePosition(el) {

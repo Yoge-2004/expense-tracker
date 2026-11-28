@@ -23,6 +23,32 @@
             .replace(/'/g, "&#039;");
     }
 
+    function parseLocalDate(val) {
+        if (window.DashboardUtils && typeof window.DashboardUtils.parseLocalDate === "function") {
+            return window.DashboardUtils.parseLocalDate(val);
+        }
+        if (val instanceof Date) return val;
+        if (val == null) return new Date(NaN);
+        const datePart = String(val).split("T")[0];
+        const parts = datePart.split("-");
+        if (parts.length === 3) {
+            const y = Number(parts[0]), m = Number(parts[1]), d = Number(parts[2]);
+            if (Number.isFinite(y) && Number.isFinite(m) && Number.isFinite(d)) {
+                return new Date(y, m - 1, d);
+            }
+        }
+        return new Date(val);
+    }
+
+    function toLocalDateStr(d) {
+        const dt = d instanceof Date ? d : new Date(d);
+        if (isNaN(dt.getTime())) return "";
+        const year = dt.getFullYear();
+        const month = String(dt.getMonth() + 1).padStart(2, "0");
+        const day = String(dt.getDate()).padStart(2, "0");
+        return `${year}-${month}-${day}`;
+    }
+
     // Helper to produce or lookup SVG icon for category
     function getCategorySvg(nameOrId, size = 16) {
         if (window.DashboardUtils && typeof window.DashboardUtils.getCategorySvg === "function") {
@@ -299,11 +325,12 @@
             // ML service requires at least 28 daily entries. Pad synthetic daily entries if user history is short.
             let effectiveHistory = [...history];
             if (effectiveHistory.length < 28) {
-                const earliestDate = new Date(effectiveHistory[0]?.date || Date.now());
+                const earliestDate = parseLocalDate(effectiveHistory[0]?.date || new Date());
+                const baseMs = isNaN(earliestDate.getTime()) ? Date.now() : earliestDate.getTime();
                 const needed = 28 - effectiveHistory.length;
                 const padded = [];
                 for (let i = needed; i >= 1; i--) {
-                    const padDate = new Date(earliestDate.getTime() - i * 86400000).toISOString().split("T")[0];
+                    const padDate = toLocalDateStr(new Date(baseMs - i * 86400000));
                     padded.push({ date: padDate, amount: 0.0 });
                 }
                 effectiveHistory = [...padded, ...effectiveHistory];
@@ -428,8 +455,8 @@
             const isCloseAmount = diff <= 1.50 || (diff / Math.max(numAmount, 1)) <= 0.10;
             if (!isCloseAmount) return false;
             if (date) {
-                const expDate = new Date(exp.expenseDate || exp.date);
-                const targetDate = new Date(date);
+                const expDate = parseLocalDate(exp.expenseDate || exp.date);
+                const targetDate = parseLocalDate(date);
                 if (!isNaN(expDate.getTime()) && !isNaN(targetDate.getTime())) {
                     const daysDiff = Math.abs((expDate.getTime() - targetDate.getTime()) / 86400000);
                     if (daysDiff > 60) return false;
@@ -454,7 +481,7 @@
             const formattedAmt = window.DashboardUtils?.formatCurrency && original ? window.DashboardUtils.formatCurrency(original.amount) : (original ? `$${original.amount}` : "");
             const formattedDate = original?.expenseDate ? (window.DashboardUtils?.formatDate ? window.DashboardUtils.formatDate(original.expenseDate) : original.expenseDate) : "";
 
-            dupText.innerHTML = `<span class="ml-dup-similarity">${simPct}% ML Vector Similarity:</span> "${escapeHtml(bestMatch.text)}" ${formattedAmt ? `(${formattedAmt} on ${formattedDate})` : ""} recorded recently.`;
+            dupText.innerHTML = `<span class="ml-dup-similarity">${simPct}% ML Vector Similarity:</span> "${escapeHtml(bestMatch.text)}" ${formattedAmt ? `(${escapeHtml(formattedAmt)} on ${escapeHtml(formattedDate)})` : ""} recorded recently.`;
             dupBox.style.display = "flex";
         } else {
             // Fallback substring check
@@ -465,7 +492,7 @@
             });
             if (subMatch) {
                 const formattedAmt = window.DashboardUtils?.formatCurrency ? window.DashboardUtils.formatCurrency(subMatch.amount) : `$${subMatch.amount}`;
-                dupText.innerHTML = `Similar transaction detected: "<strong>${escapeHtml(subMatch.description)}</strong>" (${formattedAmt}) recorded recently.`;
+                dupText.innerHTML = `Similar transaction detected: "<strong>${escapeHtml(subMatch.description)}</strong>" (${escapeHtml(formattedAmt)}) recorded recently.`;
                 dupBox.style.display = "flex";
             } else {
                 dupBox.style.display = "none";
@@ -1154,7 +1181,7 @@
                 const now = Date.now();
                 history = [];
                 for (let i = 30; i >= 1; i--) {
-                    const d = new Date(now - i * 86400000).toISOString().split("T")[0];
+                    const d = toLocalDateStr(new Date(now - i * 86400000));
                     const existingAmt = dailyMap[d];
                     history.push({
                         date: d,
@@ -1198,7 +1225,7 @@
                             <div>
                                 <span class="ml-model-tag">Time-Series Forecast (Model 5)</span>
                                 <div class="ml-forecast-total">
-                                    ${formattedTotal} <span class="ml-forecast-sub">projected for next ${response.horizon_days} days</span>
+                                    ${escapeHtml(formattedTotal)} <span class="ml-forecast-sub">projected for next ${Number(response.horizon_days) || selectedHorizon} days</span>
                                 </div>
                             </div>
                         </div>
@@ -1212,11 +1239,14 @@
                         </div>
                         <div class="ml-forecast-grid">
                             ${forecastPoints.map(f => {
-                                const dayName = new Date(f.date).toLocaleDateString(undefined, { weekday: 'short', month: 'numeric', day: 'numeric' });
+                                const parsedDay = parseLocalDate(f.date);
+                                const dayName = !isNaN(parsedDay.getTime())
+                                    ? parsedDay.toLocaleDateString(undefined, { weekday: 'short', month: 'numeric', day: 'numeric' })
+                                    : f.date;
                                 const amt = window.DashboardUtils?.formatCurrency ? window.DashboardUtils.formatCurrency(f.amount) : `$${f.amount.toFixed(2)}`;
                                 return `<div class="ml-forecast-card">
-                                    <div class="ml-forecast-day">${dayName}</div>
-                                    <div class="ml-forecast-amt">${amt}</div>
+                                    <div class="ml-forecast-day">${escapeHtml(dayName)}</div>
+                                    <div class="ml-forecast-amt">${escapeHtml(amt)}</div>
                                 </div>`;
                             }).join("")}
                         </div>

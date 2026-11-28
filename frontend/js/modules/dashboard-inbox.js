@@ -134,17 +134,11 @@
                 navigator.vibrate?.(15);
                 const flyOutX = swipeDelta > 0 ? 360 : -360;
                 fgEl.style.transition = "transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease";
-                fgEl.style.transform = `translateX(${flyOutX}px)`;
+                fgEl.style.transform = `translate3d(${flyOutX}px, 0, 0)`;
                 fgEl.style.opacity = "0";
 
                 setTimeout(() => {
-                    rowEl.style.transition = "max-height 0.24s cubic-bezier(0.16, 1, 0.3, 1), margin 0.2s ease, padding 0.2s ease, opacity 0.2s ease";
-                    rowEl.style.maxHeight = "0px";
-                    rowEl.style.marginBottom = "0px";
-                    rowEl.style.paddingTop = "0px";
-                    rowEl.style.paddingBottom = "0px";
-                    rowEl.style.opacity = "0";
-                    rowEl.style.overflow = "hidden";
+                    rowEl.classList.add("inbox-item--dismissing");
 
                     if (!notifItem.read) {
                         const curBadge = parseInt(badge.textContent, 10) || 1;
@@ -160,7 +154,7 @@
                             await apiRequest(`${base}/${notifItem.id}`, { method: "DELETE" });
                         } catch (err) { console.warn("[Inbox] Failed to delete notification:", err.message); }
                     }, 240);
-                }, 160);
+                }, 140);
             }
 
             // Touch gesture support: swipe left/right to clear notification

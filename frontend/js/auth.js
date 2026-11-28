@@ -52,10 +52,11 @@ function setGoogleButtonLoading(loading, message = "Connecting to Google...") {
     btns.forEach(btn => {
         if (loading) {
             btn.classList.add("is-loading");
-            btn.innerHTML = `
-                <div class="spinner-sm spinner-sm--oauth"></div>
-                <span>${message}</span>
-            `;
+            const spinner = document.createElement("div");
+            spinner.className = "spinner-sm spinner-sm--oauth";
+            const label = document.createElement("span");
+            label.textContent = String(message || "Connecting to Google...");
+            btn.replaceChildren(spinner, label);
         } else {
             btn.classList.remove("is-loading");
             btn.innerHTML = `

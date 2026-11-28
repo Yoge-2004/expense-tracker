@@ -222,9 +222,7 @@ body.has-custom-wallpaper
     .table-wrapper,
     .modal-card
   ) {
-  background: rgba(23, 26, 20, 0.74) !important;
-  backdrop-filter: blur(12px) saturate(130%) !important;
-  -webkit-backdrop-filter: blur(12px) saturate(130%) !important;
+  background: rgba(23, 26, 20, 0.84) !important;
   border-color: rgba(255, 255, 255, 0.1) !important;
   box-shadow:
     0 12px 32px -8px rgba(0, 0, 0, 0.45),
@@ -265,9 +263,7 @@ body.has-custom-wallpaper
     .table-wrapper,
     .modal-card
   ) {
-  background: rgba(255, 255, 255, 0.76) !important;
-  backdrop-filter: blur(12px) saturate(130%) !important;
-  -webkit-backdrop-filter: blur(12px) saturate(130%) !important;
+  background: rgba(255, 255, 255, 0.86) !important;
   border-color: rgba(15, 23, 42, 0.1) !important;
   box-shadow:
     0 14px 34px -10px rgba(15, 23, 42, 0.08),
@@ -275,15 +271,58 @@ body.has-custom-wallpaper
 }
 
 body.has-custom-wallpaper .top-bar {
-  background: rgba(23, 26, 20, 0.76) !important;
-  backdrop-filter: blur(12px) saturate(130%) !important;
-  -webkit-backdrop-filter: blur(12px) saturate(130%) !important;
+  background: rgba(23, 26, 20, 0.86) !important;
 }
 
 [data-theme="light"] body.has-custom-wallpaper .top-bar {
-  background: rgba(255, 255, 255, 0.78) !important;
-  backdrop-filter: blur(12px) saturate(130%) !important;
-  -webkit-backdrop-filter: blur(12px) saturate(130%) !important;
+  background: rgba(255, 255, 255, 0.88) !important;
+}
+
+@media (min-width: 769px) and (pointer: fine) {
+  body.has-custom-wallpaper
+    :is(
+      .card,
+      .metric-card,
+      .unified-ledger-card,
+      .insight-card,
+      .trend-card,
+      .budget-section,
+      .savings-section,
+      .loans-section,
+      .recent-transactions,
+      .money-flow,
+      .modal,
+      .studio-modal,
+      .auth-card,
+      .top-bar
+    ) {
+    background: rgba(23, 26, 20, 0.74) !important;
+    backdrop-filter: blur(12px) saturate(130%);
+    -webkit-backdrop-filter: blur(12px) saturate(130%);
+  }
+
+  [data-theme="light"]
+    body.has-custom-wallpaper
+    :is(
+      .card,
+      .metric-card,
+      .unified-ledger-card,
+      .insight-card,
+      .trend-card,
+      .budget-section,
+      .savings-section,
+      .loans-section,
+      .recent-transactions,
+      .money-flow,
+      .modal,
+      .studio-modal,
+      .auth-card,
+      .top-bar
+    ) {
+    background: rgba(255, 255, 255, 0.78) !important;
+    backdrop-filter: blur(12px) saturate(130%);
+    -webkit-backdrop-filter: blur(12px) saturate(130%);
+  }
 }
 
 /* Slicer Group 2: Commitment uses Accent Spectrum */

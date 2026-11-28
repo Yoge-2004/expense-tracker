@@ -12,7 +12,7 @@
     function saveDashboardCache({ expenses, categories, incomes, savingsGoals, budgets }) {
         try {
             const key = getCacheKey();
-            const payload = {
+            const payload = JSON.stringify({
                 v: CACHE_VERSION,
                 savedAt: Date.now(),
                 expenses: Array.isArray(expenses) ? expenses : [],
@@ -20,8 +20,22 @@
                 incomes: Array.isArray(incomes) ? incomes : [],
                 savingsGoals: Array.isArray(savingsGoals) ? savingsGoals : [],
                 budgets: Array.isArray(budgets) ? budgets : []
-            };
-            localStorage.setItem(key, JSON.stringify(payload));
+            });
+            try {
+                localStorage.setItem(key, payload);
+            } catch (quotaErr) {
+                if (quotaErr && (quotaErr.name === "QuotaExceededError" || quotaErr.code === 22 || quotaErr.code === 1014)) {
+                    for (let i = localStorage.length - 1; i >= 0; i--) {
+                        const k = localStorage.key(i);
+                        if (k && k.startsWith("expenseCache_") && k !== key) {
+                            localStorage.removeItem(k);
+                        }
+                    }
+                    localStorage.setItem(key, payload);
+                } else {
+                    throw quotaErr;
+                }
+            }
         } catch (error) {
             console.warn("[DashboardCache] Could not persist dashboard cache:", error);
         }

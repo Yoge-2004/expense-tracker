@@ -71,8 +71,29 @@
     updateSoftkeyContext(el);
   }
 
+  function destroySoftkeyBar() {
+    if (softkeyBarEl && softkeyBarEl.parentNode) {
+      softkeyBarEl.parentNode.removeChild(softkeyBarEl);
+    }
+    softkeyBarEl = null;
+    lskEl = null;
+    cskEl = null;
+    rskEl = null;
+    if (document.body) {
+      document.body.classList.remove('has-softkey-bar');
+    }
+  }
+
   function initSoftkeyBar() {
-    if (softkeyBarEl) return;
+    if (!isFeatureDevice()) {
+      destroySoftkeyBar();
+      return;
+    }
+    if (softkeyBarEl) {
+      syncSoftkeyBar();
+      return;
+    }
+    if (!document.body) return;
 
     softkeyBarEl = document.createElement('footer');
     softkeyBarEl.className = 'feature-phone-softkeys';
@@ -104,14 +125,23 @@
 
   /** Shows the softkey bar (and the space reserved for it) on feature phones only. */
   function syncSoftkeyBar() {
-    if (!softkeyBarEl) return;
     const feature = isFeatureDevice();
-    softkeyBarEl.classList.toggle('fp-auto-hidden', !feature);
-    document.body.classList.toggle('has-softkey-bar', feature);
+    if (!feature) {
+      destroySoftkeyBar();
+      return;
+    }
+    if (!softkeyBarEl) {
+      initSoftkeyBar();
+      return;
+    }
+    softkeyBarEl.classList.remove('fp-auto-hidden');
+    if (document.body) {
+      document.body.classList.add('has-softkey-bar');
+    }
   }
 
   function updateSoftkeyContext(activeEl) {
-    if (!softkeyBarEl) return;
+    if (!softkeyBarEl || !isFeatureDevice()) return;
 
     const openModal = document.querySelector('.modal.show, .modal[style*="display: block"], .accessible-dialog-overlay.active');
     if (openModal) {
@@ -289,6 +319,7 @@
 
   // Keep softkeys context up to date on focus changes
   document.addEventListener('focusin', function (e) {
+    if (!isFeatureDevice() || !softkeyBarEl) return;
     updateSoftkeyContext(e.target);
   });
 

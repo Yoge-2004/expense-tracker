@@ -21,6 +21,7 @@
     }
 
     function sum(list, pick) {
+        if (!Array.isArray(list)) return 0;
         return list.reduce((total, item) => total + num(pick(item)), 0);
     }
 

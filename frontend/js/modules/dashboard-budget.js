@@ -78,7 +78,7 @@
                         const periodLabel = b.period ? String(b.period).toUpperCase() : 'MONTHLY';
                         const startStr = escapeHtml(b.startDate || '');
                         const endStr = escapeHtml(b.endDate || '');
-                        const safeName = jsAttrEscape(b.categoryName || 'Budget');
+                        const safeName = escapeHtml(b.categoryName || 'Budget');
 
                         return `
                         <div class="budget-item">

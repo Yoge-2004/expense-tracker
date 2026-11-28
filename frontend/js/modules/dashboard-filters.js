@@ -100,7 +100,7 @@
             renderList(filtered);
 
             if (window.DashboardPowerBI && typeof window.DashboardPowerBI.renderActiveTrendChart === "function") {
-                window.DashboardPowerBI.renderActiveTrendChart();
+                window.DashboardPowerBI.renderActiveTrendChart(filtered);
             } else {
                 renderTrendChart(filtered);
             }

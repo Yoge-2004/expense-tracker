@@ -15,7 +15,6 @@
       background-color: #10120e;
       background-image: -webkit-radial-gradient(50% 0%, circle, #1d2119 0%, #10120e 75%);
       background-image: radial-gradient(circle at 50% 0%, #1d2119 0%, #10120e 75%);
-      background-attachment: fixed;
       color: #f4f1ea;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
       font-size: 13px;
@@ -124,6 +123,8 @@
     }
 
     .container {
+      width: 100%;
+      max-width: 1240px;
       width: min(100%, 1240px);
       padding: 20px 20px 32px;
       margin: 0 auto;
@@ -353,6 +354,15 @@
       font-weight: 800;
     }
 
+    .btn-gold {
+      background-color: #c79a3e;
+      background-image: -webkit-linear-gradient(top, #e5b85c, #a87f2b);
+      background-image: linear-gradient(to bottom, #e5b85c, #a87f2b);
+      border-color: #8b651e;
+      color: #10120e;
+      font-weight: 800;
+    }
+
     .btn-dark {
       background-color: #22261e;
       color: #d1cdbf;
@@ -360,14 +370,28 @@
       border: 1px solid rgba(236, 231, 216, 0.15);
     }
 
+    .balance-amount.net-negative {
+      color: #ef4444;
+    }
+
+    .progress-bar-fill.progress-ok {
+      background-color: #10b981;
+    }
+    .progress-bar-fill.progress-warn {
+      background-color: #f59e0b;
+    }
+    .progress-bar-fill.progress-danger {
+      background-color: #ef4444;
+    }
+    .progress-bar-fill.progress-info {
+      background-color: #0284c7;
+    }
+
     /* Segmented Navigation Tab Strip */
     .bottom-tab-bar {
       width: 100%;
       display: block;
       overflow: hidden;
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 8px;
       margin-bottom: 12px;
     }
 
@@ -377,10 +401,6 @@
       float: left;
       width: 33.333%;
       min-height: 54px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 8px;
       text-align: center;
       color: #aaa99e;
       cursor: pointer;
@@ -393,6 +413,23 @@
       border-radius: 10px;
       background: #171a14;
       transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
+    }
+
+    @supports (display: grid) {
+      .bottom-tab-bar {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 8px;
+      }
+
+      .tab-item {
+        float: none;
+        width: auto;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+      }
     }
 
     .tab-item.active {
@@ -564,6 +601,10 @@
     .modal-overlay {
       display: none;
       position: fixed;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      left: 0;
       inset: 0;
       width: 100%;
       height: 100vh;
@@ -582,7 +623,7 @@
       max-height: none;
       color: inherit;
       border: 0;
-      background: transparent;
+      background: rgba(0, 0, 0, 0.85);
     }
 
     .modal-overlay[open] {
@@ -599,6 +640,7 @@
 
     .modal-box {
       position: relative;
+      width: 100%;
       width: min(100%, 480px);
       max-width: 480px;
       max-height: calc(100vh - 32px);
@@ -621,6 +663,11 @@
       font-size: 17px;
       font-weight: 800;
       letter-spacing: 0.2px;
+    }
+
+    .modal-title--gold {
+      color: #c79a3e;
+      border-color: rgba(199, 154, 62, 0.25);
     }
 
     .modal-title--expense {
@@ -1131,6 +1178,38 @@
       font-weight: 800;
       text-transform: uppercase;
     }
+    .badge-progress {
+      background-color: #1e3a8a;
+      color: #93c5fd;
+      font-size: 9.5px;
+      padding: 1px 6px;
+      border-radius: 3px;
+      font-weight: 800;
+      text-transform: uppercase;
+    }
+
+    .btn-action-gap {
+      margin-left: 6px;
+    }
+    .btn-action-gap-sm {
+      margin-left: 4px;
+    }
+    .card-meta-line {
+      font-size: 12px;
+      margin-bottom: 4px;
+      color: #d1cbba;
+    }
+    .goal-target-date {
+      font-size: 10px;
+      color: #8e8b80;
+      margin-top: 4px;
+    }
+    [data-theme="light"] .card-meta-line {
+      color: #334155;
+    }
+    [data-theme="light"] .goal-target-date {
+      color: #64748b;
+    }
 
     .btn-xs {
       display: inline-block;
@@ -1184,6 +1263,29 @@
       padding: 7px 8px;
       border-bottom: 1px solid #1c2018;
       color: #f4f1ea;
+    }
+    .report-table .report-num {
+      text-align: right;
+      font-weight: 700;
+    }
+    .report-table .report-inc {
+      color: #10b981;
+    }
+    .report-table .report-exp,
+    .report-table .report-net-neg {
+      color: #ef4444;
+    }
+    .report-table .report-net-pos {
+      color: #f4f1ea;
+    }
+    .report-table .report-rate {
+      color: #c79a3e;
+    }
+    [data-theme="light"] .report-table .report-net-pos {
+      color: #0f172a;
+    }
+    [data-theme="light"] .report-table .report-rate {
+      color: #b45309;
     }
     .report-table tr:last-child td {
       border-bottom: none;

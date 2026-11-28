@@ -3,9 +3,17 @@
     "use strict";
 
     const elements = window.DashboardDom.elements;
-    const { formatCurrency } = window.DashboardUtils;
+    const { formatCurrency, parseLocalDate } = window.DashboardUtils;
     const { animateNumber } = window.DashboardEffects;
     const userId = localStorage.getItem("userId");
+
+    function safeLocalDate(val) {
+        if (typeof parseLocalDate === "function") return parseLocalDate(val);
+        const s = String(val || "").split("T")[0];
+        const parts = s.split("-");
+        if (parts.length === 3) return new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+        return new Date(val);
+    }
 
     async function updateProMetrics(expenses, incomes) {
         if (!Array.isArray(expenses)) return;
@@ -36,8 +44,8 @@
         
         // Filter expenses for current month
         const currentMonthExpenses = expenses.filter(e => {
-            const d = new Date(e.expenseDate);
-            return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
+            const d = safeLocalDate(e.expenseDate);
+            return !isNaN(d.getTime()) && d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
         });
         const currentMonthSpent = currentMonthExpenses.reduce((acc, curr) => acc + Number(curr.amount || 0), 0);
         const dailyBurn = currentMonthSpent / currentDay;
@@ -132,8 +140,8 @@
                     safeDaily = budgetRemaining / daysLeftInMonth;
                 } else {
                     const currentMonthIncomes = Array.isArray(incomes) ? incomes.filter(i => {
-                        const d = new Date(i.incomeDate || i.date);
-                        return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
+                        const d = safeLocalDate(i.incomeDate || i.date);
+                        return !isNaN(d.getTime()) && d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
                     }) : [];
                     const currentMonthIncome = currentMonthIncomes.reduce((acc, curr) => acc + Number(curr.amount || 0), 0);
                     if (currentMonthIncome > 0) {

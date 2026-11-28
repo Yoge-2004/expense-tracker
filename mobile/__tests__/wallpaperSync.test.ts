@@ -1,9 +1,31 @@
+import { Image } from 'react-native';
+import * as ImageManipulator from 'expo-image-manipulator';
+import * as FileSystem from 'expo-file-system/legacy';
 import {
+  cloudUriToLocalWallpaper,
   hashText,
   isLocalWallpaperUri,
   isPortableWallpaperUri,
+  MAX_SYNC_DATA_URI_CHARS,
   parseDataUri,
+  SYNC_FALLBACK_WIDTH,
+  SYNC_MAX_WIDTH,
+  wallpaperToCloudUri,
 } from '../utils/wallpaperSync';
+
+jest.mock('expo-image-manipulator', () => ({
+  SaveFormat: { JPEG: 'jpeg', PNG: 'png' },
+  manipulateAsync: jest.fn(),
+}));
+
+jest.mock('expo-file-system/legacy', () => ({
+  documentDirectory: 'file:///app-docs/',
+  EncodingType: { Base64: 'base64', UTF8: 'utf8' },
+  getInfoAsync: jest.fn(),
+  writeAsStringAsync: jest.fn(),
+  readDirectoryAsync: jest.fn(),
+  deleteAsync: jest.fn(),
+}));
 
 describe('wallpaper URI classification', () => {
   it('knows which URIs another device or the website can load', () => {
@@ -43,3 +65,93 @@ describe('hashText', () => {
     expect(hashText('abc')).not.toBe(hashText('abcd'));
   });
 });
+
+describe('wallpaperToCloudUri and cloudUriToLocalWallpaper roundtrip', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    jest.spyOn(Image, 'getSize').mockImplementation((_uri, success) => {
+      success(1920, 1080);
+    });
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('clears empty wallpapers, passes portable URIs through, and rejects unknown schemes', async () => {
+    expect(await wallpaperToCloudUri('')).toBe('');
+    expect(await wallpaperToCloudUri(null)).toBe('');
+    expect(await wallpaperToCloudUri('https://cdn.example.com/wp.jpg')).toBe('https://cdn.example.com/wp.jpg');
+    expect(await wallpaperToCloudUri('ftp://invalid/wp.jpg')).toBeNull();
+  });
+
+  it('compresses a local image file to a portable JPEG data URI and caches it', async () => {
+    const manipulateMock = ImageManipulator.manipulateAsync as jest.Mock;
+    manipulateMock.mockResolvedValue({ base64: 'Q09NUFJFU1NFRA==' });
+
+    const localUri = 'file:///cache/ImagePicker/photo-1.jpg';
+    const first = await wallpaperToCloudUri(localUri);
+    const second = await wallpaperToCloudUri(localUri);
+
+    expect(first).toBe('data:image/jpeg;base64,Q09NUFJFU1NFRA==');
+    expect(second).toBe(first);
+    expect(manipulateMock).toHaveBeenCalledTimes(1);
+    expect(manipulateMock).toHaveBeenCalledWith(
+      localUri,
+      [{ resize: { width: SYNC_MAX_WIDTH } }],
+      expect.objectContaining({ compress: 0.7, base64: true })
+    );
+  });
+
+  it('falls back to SYNC_FALLBACK_WIDTH when the first encode exceeds MAX_SYNC_DATA_URI_CHARS', async () => {
+    const manipulateMock = ImageManipulator.manipulateAsync as jest.Mock;
+    manipulateMock
+      .mockResolvedValueOnce({ base64: 'A'.repeat(MAX_SYNC_DATA_URI_CHARS + 10) })
+      .mockResolvedValueOnce({ base64: 'U01BTEw=' });
+
+    const out = await wallpaperToCloudUri('file:///cache/ImagePicker/huge-photo.jpg');
+    expect(out).toBe('data:image/jpeg;base64,U01BTEw=');
+    expect(manipulateMock).toHaveBeenNthCalledWith(
+      2,
+      'file:///cache/ImagePicker/huge-photo.jpg',
+      [{ resize: { width: SYNC_FALLBACK_WIDTH } }],
+      expect.any(Object)
+    );
+  });
+
+  it('writes cloud data URIs into app document storage, primes push cache, and cleans older files', async () => {
+    const getInfoMock = FileSystem.getInfoAsync as jest.Mock;
+    const writeMock = FileSystem.writeAsStringAsync as jest.Mock;
+    const readDirMock = FileSystem.readDirectoryAsync as jest.Mock;
+    const deleteMock = FileSystem.deleteAsync as jest.Mock;
+    const manipulateMock = ImageManipulator.manipulateAsync as jest.Mock;
+
+    const cloudDataUri = 'data:image/png;base64,iVBORw0KGgo=';
+    const expectedName = `synced-wallpaper-${hashText(cloudDataUri)}.png`;
+    const expectedPath = `file:///app-docs/${expectedName}`;
+
+    getInfoMock.mockResolvedValue({ exists: false });
+    writeMock.mockResolvedValue(undefined);
+    readDirMock.mockResolvedValue([expectedName, 'synced-wallpaper-old.jpg', 'unrelated.txt']);
+    deleteMock.mockResolvedValue(undefined);
+
+    const localPath = await cloudUriToLocalWallpaper(cloudDataUri);
+    expect(localPath).toBe(expectedPath);
+    expect(writeMock).toHaveBeenCalledWith(expectedPath, 'iVBORw0KGgo=', { encoding: 'base64' });
+
+    // Allow background cleanup promise to flush
+    await Promise.resolve();
+    expect(deleteMock).toHaveBeenCalledTimes(1);
+    expect(deleteMock).toHaveBeenCalledWith('file:///app-docs/synced-wallpaper-old.jpg', { idempotent: true });
+
+    // Re-pushing the downloaded local file reuses the cached data URI without re-encoding
+    const roundtripped = await wallpaperToCloudUri(localPath);
+    expect(roundtripped).toBe(cloudDataUri);
+    expect(manipulateMock).not.toHaveBeenCalled();
+
+    // Ignores another device's local path and passes through HTTPS URLs
+    expect(await cloudUriToLocalWallpaper('file:///other-device/photo.jpg')).toBeUndefined();
+    expect(await cloudUriToLocalWallpaper('https://cdn.example.com/bg.webp')).toBe('https://cdn.example.com/bg.webp');
+  });
+});
+

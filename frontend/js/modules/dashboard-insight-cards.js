@@ -77,24 +77,24 @@
        context by design). Re-render the bare integers through the app's
        currency formatter so they match the rest of the dashboard. */
     function withFormattedMoney(insight) {
-        let text = insight.summary;
         if (insight.id === "projection" && Number.isFinite(insight.projected)) {
-            text = `On your current pace, this month lands near <strong>${formatCurrency(insight.projected)}</strong> — weighted by which days you actually tend to spend on.`;
+            return `On your current pace, this month lands near <strong>${formatCurrency(insight.projected)}</strong> — weighted by which days you actually tend to spend on.`;
         }
         if (insight.id.startsWith("anomaly") && Number.isFinite(insight.categoryMean)) {
-            text = `A ${escapeHtml(insight.category)} charge of <strong>${formatCurrency(insight.amount)}</strong> came in well above your usual for that category (typically around ${formatCurrency(insight.categoryMean)}).`;
+            return `A ${escapeHtml(insight.category)} charge of <strong>${formatCurrency(insight.amount)}</strong> came in well above your usual for that category (typically around ${formatCurrency(insight.categoryMean)}).`;
         }
         if (insight.id.startsWith("recurring") && Number.isFinite(insight.averageAmount)) {
-            text = `<strong>${escapeHtml(insight.label)}</strong> looks like a ${escapeHtml(insight.cadence)} charge of about ${formatCurrency(insight.averageAmount)} that isn't marked as recurring — ${insight.occurrences} occurrences so far.`;
+            return `<strong>${escapeHtml(insight.label)}</strong> looks like a ${escapeHtml(insight.cadence)} charge of about ${formatCurrency(insight.averageAmount)} that isn't marked as recurring — ${Number(insight.occurrences) || 0} occurrences so far.`;
         }
-        return text;
+        return escapeHtml(insight.summary || "");
     }
 
     function cardHtml(insight) {
+        const safeKind = escapeHtml(insight.kind || "informational");
         return `
-            <div class="insight-card-item insight-card-engine" data-insight-kind="${escapeHtml(insight.kind)}">
+            <div class="insight-card-item insight-card-engine" data-insight-kind="${safeKind}">
                 <div class="insight-card-item-header">
-                    <div class="insight-icon-box kind-${insight.kind || 'informational'}">${iconFor(insight)}</div>
+                    <div class="insight-icon-box kind-${safeKind}">${iconFor(insight)}</div>
                     <span class="insight-card-label">${escapeHtml(titleFor(insight))}</span>
                     ${confidenceBadge(insight.confidence)}
                 </div>

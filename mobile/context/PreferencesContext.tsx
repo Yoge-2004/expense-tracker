@@ -343,8 +343,10 @@ export function PreferencesProvider({
     };
   }, [fontChoice, customFontFamily, backgroundAsset, customPalette, theme]);
   const pushChainRef = useRef<Promise<void>>(Promise.resolve());
+  const pushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pushWaitersRef = useRef<(() => void)[]>([]);
 
-  // Push appearance to cloud backend (non-blocking, serialized)
+  // Push appearance to cloud backend (non-blocking, coalesced & serialized)
   const pushAppearanceToCloud = useCallback(
     (overrides?: {
       font?: FontChoice;
@@ -367,7 +369,7 @@ export function PreferencesProvider({
         }
       }
 
-      const task = async () => {
+      const executeTask = async () => {
         try {
           const session = await getSession();
           if (!session || !session.userId) return;
@@ -414,9 +416,18 @@ export function PreferencesProvider({
         }
       };
 
-      const next = pushChainRef.current.then(task, task);
-      pushChainRef.current = next;
-      return next;
+      return new Promise<void>((resolve) => {
+        pushWaitersRef.current.push(resolve);
+        if (pushTimerRef.current) clearTimeout(pushTimerRef.current);
+        pushTimerRef.current = setTimeout(() => {
+          pushTimerRef.current = null;
+          const waiters = pushWaitersRef.current.splice(0, pushWaitersRef.current.length);
+          const next = pushChainRef.current.then(executeTask, executeTask).finally(() => {
+            waiters.forEach((done) => done());
+          });
+          pushChainRef.current = next;
+        }, 120);
+      });
     },
     []
   );
@@ -428,24 +439,46 @@ export function PreferencesProvider({
         const uid = explicitUserId || (await getSession()).userId;
         if (!uid) return;
 
-        const remote = await apiRequest(`/users/${uid}/appearance`);
+        const remote = await apiRequest(`/users/${uid}/appearance`, { skipCache: true });
         if (!remote) return;
+
+        const nextFontChoice =
+          remote.fontChoice &&
+          ['grotesk', 'fraunces', 'mono', 'system', 'custom'].includes(remote.fontChoice)
+            ? (remote.fontChoice as FontChoice)
+            : 'grotesk';
 
         if (
           remote.fontChoice &&
           ['grotesk', 'fraunces', 'mono', 'system', 'custom'].includes(remote.fontChoice)
         ) {
-          setFontChoiceState(remote.fontChoice as FontChoice);
-          safeStorageSet('app_font_choice', remote.fontChoice).catch(() => {});
+          setFontChoiceState(nextFontChoice);
+          safeStorageSet('app_font_choice', nextFontChoice).catch(() => {});
         }
         if (remote.customFontFamily) {
           setCustomFontFamilyState(remote.customFontFamily);
           safeStorageSet('app_custom_font_family', remote.customFontFamily).catch(() => {});
-        } else if ('customFontFamily' in remote && remote.customFontFamily === null) {
+          if (remote.customFontData) {
+            try {
+              await Font.loadAsync({ [remote.customFontFamily]: remote.customFontData });
+              safeStorageSet('app_custom_font_uri', remote.customFontData).catch(() => {});
+            } catch (fontErr) {
+              console.warn('[PreferencesContext] Remote custom font load skipped:', fontErr);
+            }
+          }
+        } else if ('customFontFamily' in remote && !remote.customFontFamily) {
           setCustomFontFamilyState(null);
           safeStorageSet('app_custom_font_family', '').catch(() => {});
+          safeStorageSet('app_custom_font_uri', '').catch(() => {});
         }
-        if (remote.primaryColor) {
+
+        const remoteIsDefaultPalette =
+          (!remote.presetId || remote.presetId === 'default') &&
+          (!remote.primaryColor || String(remote.primaryColor).toLowerCase() === '#c79a3e') &&
+          (!remote.accentColor || String(remote.accentColor).toLowerCase() === '#a23e32') &&
+          (!remote.highlightColor || String(remote.highlightColor).toLowerCase() === '#4c7a78');
+
+        if (remote.primaryColor && !remoteIsDefaultPalette) {
           const pal: ExtractedPalette = {
             primary: remote.primaryColor,
             primaryGradientEnd: remote.primaryGradientEnd || remote.primaryColor,
@@ -457,17 +490,20 @@ export function PreferencesProvider({
           };
           setCustomPaletteState(pal);
           safeStorageSet('app_custom_palette', JSON.stringify(pal)).catch(() => {});
-        } else if ('primaryColor' in remote && remote.primaryColor === null) {
+        } else if ('primaryColor' in remote && (!remote.primaryColor || remoteIsDefaultPalette)) {
           setCustomPaletteState(null);
           safeStorageSet('app_custom_palette', '').catch(() => {});
         }
+
+        let appliedCustomWallpaper = false;
+        const remoteType = (remote.wallpaperType as 'preset' | 'custom' | 'none') || 'preset';
         if (remote.wallpaperType) {
-          const remoteType = (remote.wallpaperType as 'preset' | 'custom' | 'none') || 'preset';
           // A cloud wallpaper arrives as a data URI or URL; a data URI is stored as a file so only a short
           // path is kept. One that cannot be used on this device (another device's file path, pushed by an
           // older version) is ignored and the local wallpaper stays.
           const localUri = remoteType === 'custom' ? await cloudUriToLocalWallpaper(remote.wallpaperUri) : undefined;
           if (remoteType !== 'custom' || localUri) {
+            appliedCustomWallpaper = remoteType === 'custom' && !!localUri;
             const bg: BackgroundAssetConfig = {
               type: remoteType,
               presetId: remote.presetId || 'default',
@@ -480,6 +516,21 @@ export function PreferencesProvider({
             setBackgroundAssetState(bg);
             safeStorageSet('app_bg_asset', JSON.stringify(bg)).catch(() => {});
           }
+        }
+
+        const hasNonDefaultAppearance =
+          appliedCustomWallpaper ||
+          remoteType === 'none' ||
+          (!!remote.presetId && remote.presetId !== 'default') ||
+          !remoteIsDefaultPalette ||
+          nextFontChoice !== 'grotesk';
+
+        if (hasNonDefaultAppearance) {
+          setIsCustomApplied(true);
+          safeStorageSet('app_custom_applied', 'true').catch(() => {});
+        } else if (remoteType === 'preset' && (remote.presetId || 'default') === 'default' && remoteIsDefaultPalette && nextFontChoice === 'grotesk') {
+          setIsCustomApplied(false);
+          safeStorageSet('app_custom_applied', 'false').catch(() => {});
         }
       } catch (e) {
         console.warn('[PreferencesContext] Cloud appearance pull skipped/failed:', e);
@@ -578,14 +629,14 @@ export function PreferencesProvider({
     };
   }, [syncAppearanceFromCloud]);
 
-  // Pull again when the app returns to the foreground (at most once a minute), so a change made on the
-  // website or another device shows up without restarting the app.
+  // Pull again when the app returns to the foreground (at most once every 10s), so a change made on the
+  // website or another device shows up promptly without restarting the app.
   const lastCloudPullRef = useRef(0);
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (state) => {
       if (state !== 'active') return;
       const now = Date.now();
-      if (now - lastCloudPullRef.current < 60_000) return;
+      if (now - lastCloudPullRef.current < 10_000) return;
       lastCloudPullRef.current = now;
       getSession()
         .then((session) => {
@@ -593,7 +644,10 @@ export function PreferencesProvider({
         })
         .catch(() => {});
     });
-    return () => subscription.remove();
+    return () => {
+      subscription.remove();
+      if (pushTimerRef.current) clearTimeout(pushTimerRef.current);
+    };
   }, [syncAppearanceFromCloud]);
 
   // Keep the start-up snapshot current: the next launch reads it synchronously so even the first frame

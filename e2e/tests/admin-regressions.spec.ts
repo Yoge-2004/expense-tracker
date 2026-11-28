@@ -30,15 +30,25 @@ const mockAdminApi = async (page: Page): Promise<Written[]> => {
     const request = route.request();
     const path = new URL(request.url()).pathname.replace(/^.*\/api/, '');
     const method = request.method();
+    const origin = request.headers()['origin'] || 'http://localhost:5500';
+    const corsHeaders = {
+      'content-type': 'application/json; charset=utf-8',
+      'access-control-allow-origin': origin,
+      'access-control-allow-credentials': 'true',
+      'access-control-allow-methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
+      'access-control-allow-headers': 'Content-Type, Authorization, X-Browser-Session, X-XSRF-TOKEN, X-Step-Up-Pin',
+      'vary': 'Origin',
+    };
     const reply = (body: unknown) =>
       route.fulfill({
         status: 200,
-        headers: { 'content-type': 'application/json; charset=utf-8', 'access-control-allow-origin': '*' },
+        headers: corsHeaders,
         body: JSON.stringify(body),
       });
 
     if (path.startsWith('/webauthn/')) return route.continue();
-    if (method !== 'GET' && method !== 'OPTIONS') written.push({ method, path, body: request.postData() });
+    if (method === 'OPTIONS') return route.fulfill({ status: 204, headers: corsHeaders });
+    if (method !== 'GET') written.push({ method, path, body: request.postData() });
 
     if (path === '/health') return reply({ status: 'UP' });
     if (path === '/admin/me/permissions') {
@@ -55,13 +65,40 @@ const mockAdminApi = async (page: Page): Promise<Written[]> => {
     if (path === '/admin/ml/feedback/pending') return reply({ content: [], totalPages: 0 });
     if (path === '/admin/ml/retrain/logs') return reply({ runs: [], terminalLogs: [] });
     if (path === '/admin/resilience/status') return reply({ space: 'owner/space', isConfigured: true, statusMessage: 'ok' });
+    if (path === '/admin/resilience/database-state') {
+      return reply({
+        server: { status: 'ONLINE', latencyMs: 2, activeConnections: 1, maxConnections: 10 },
+        neon: { status: 'STANDBY', latencyMs: 24, activeConnections: 0, maxPoolSize: 10 },
+        huggingFace: { status: 'STANDBY', latencyMs: 42, isConfigured: true }
+      });
+    }
+    if (path === '/admin/system/telemetry') {
+      return reply({
+        processCpuPercent: 12,
+        systemCpuPercent: 25,
+        physicalRamUsedMb: 1024,
+        physicalRamTotalMb: 4096,
+        heapUsedMb: 256,
+        heapMaxMb: 1024,
+        diskUsedGb: 10,
+        diskTotalGb: 50,
+        diskFreeGb: 40,
+        hikariActiveConnections: 1,
+        hikariTotalConnections: 5,
+        hikariMaxPoolSize: 10
+      });
+    }
+    if (path === '/admin/metrics/trends') return reply([{ date: '2026-11-20', expenseAmount: 1200, incomeAmount: 3000 }]);
+    if (path === '/admin/system/logs') return reply([{ timestamp: '2026-11-20T10:00:00Z', level: 'INFO', logger: 'System', message: 'Healthy' }]);
+    if (path === '/admin/audit-logs') return reply({ content: [], totalPages: 1, totalElements: 0 });
+    if (path.startsWith('/admin/data/')) return reply({ content: [], totalPages: 1, totalElements: 0 });
     return reply({});
   });
   return written;
 };
 
-const openAdmin = async (page: Page) => {
-  await page.setViewportSize({ width: 375, height: 812 });
+const openAdmin = async (page: Page, viewport = { width: 375, height: 812 }) => {
+  await page.setViewportSize(viewport);
   await page.goto('/index.html');
   await page.evaluate(() => {
     localStorage.setItem('token', 'admin-regression-token');
@@ -136,5 +173,56 @@ test.describe('Admin console', () => {
 
     expect(written.find((entry) => entry.path === '/admin/users/3/status')?.method).toBe('PATCH');
     expect(written.find((entry) => entry.path === '/admin/users/3/role')?.method).toBe('POST');
+  });
+
+  test('stays responsive without horizontal overflow or clipped controls across all tabs on 390px mobile', async ({ page }) => {
+    await openAdmin(page, { width: 390, height: 844 });
+    const tabs = await page.$$eval('.admin-nav-item[data-tab]', (items) =>
+      items.map((item) => item.getAttribute('data-tab') as string)
+    );
+
+    for (const tab of tabs) {
+      await openTab(page, tab);
+      await expect(page.locator(`#${tab}`)).toBeVisible();
+
+      const layout = await page.evaluate((tabId) => {
+        const doc = document.documentElement;
+        const pane = document.getElementById(tabId)!;
+        const overflowButtons = Array.from(pane.querySelectorAll<HTMLElement>('button, .btn-primary, .btn-secondary'))
+          .filter((btn) => {
+            const style = getComputedStyle(btn);
+            if (style.display === 'none' || btn.offsetParent === null) return false;
+            const rect = btn.getBoundingClientRect();
+            return rect.right > doc.clientWidth + 1 || rect.left < -1;
+          })
+          .map((btn) => btn.id || btn.textContent?.trim() || 'btn');
+
+        return {
+          scrollWidth: doc.scrollWidth,
+          clientWidth: doc.clientWidth,
+          overflowButtons,
+        };
+      }, tab);
+
+      expect(layout.scrollWidth, `Horizontal overflow on tab ${tab}`).toBeLessThanOrEqual(layout.clientWidth);
+      expect(layout.overflowButtons, `Clipped buttons on tab ${tab}`).toEqual([]);
+    }
+
+    // Verify ML tab grid houses both evaluation sandbox and feedback queue, and modal renders without inline styles
+    await openTab(page, 'mlTab');
+    const mlGrid = await page.evaluate(() => {
+      const grid = document.querySelector('#mlTab .admin-ml-grid');
+      return {
+        hasEval: Boolean(grid?.querySelector('#mlEvaluationSection')),
+        hasQueue: Boolean(grid?.querySelector('#feedbackQueueList')),
+      };
+    });
+    expect(mlGrid).toEqual({ hasEval: true, hasQueue: true });
+
+    await page.locator('.ml-model-fleet-card').first().click();
+    await expect(page.locator('#modelSpecsModal')).toHaveClass(/active/);
+    const specInlineStyles = await page.locator('#modelSpecBody [style]').count();
+    expect(specInlineStyles).toBe(0);
+    await page.click('#closeModelSpecsBtn');
   });
 });

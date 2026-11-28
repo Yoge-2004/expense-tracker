@@ -108,6 +108,26 @@ let allIncomes = [];
 let allSavingsGoals = [];
 let cachedBudgets = [];
 let currentIncomeFilter = 'all'; // 'all', 'recurring', 'one-time'
+Object.defineProperty(window, 'allCategories', {
+    configurable: true,
+    get: () => allCategories,
+    set: (v) => { allCategories = Array.isArray(v) ? v : []; }
+});
+Object.defineProperty(window, 'allIncomes', {
+    configurable: true,
+    get: () => allIncomes,
+    set: (v) => { allIncomes = Array.isArray(v) ? v : []; }
+});
+Object.defineProperty(window, 'allSavingsGoals', {
+    configurable: true,
+    get: () => allSavingsGoals,
+    set: (v) => { allSavingsGoals = Array.isArray(v) ? v : []; }
+});
+Object.defineProperty(window, 'cachedSavingsGoals', {
+    configurable: true,
+    get: () => allSavingsGoals,
+    set: (v) => { allSavingsGoals = Array.isArray(v) ? v : []; }
+});
 Object.defineProperty(window, 'cachedBudgets', {
     configurable: true,
     get: () => cachedBudgets,
@@ -239,7 +259,7 @@ elements.addBudgetBtn.addEventListener("click", () => {
 window.openEditBudget = (budgetId, categoryId, categoryName, limit, period, startDate, endDate, intervalDays = 30) => {
     // Rebuild category list with the target selected
     budgetCategorySelect.innerHTML = allCategories.map(c =>
-        `<option value="${c.id}"${c.id === categoryId ? ' selected' : ''}>${c.name}</option>`
+        `<option value="${c.id}"${c.id === categoryId ? ' selected' : ''}>${escapeHtml(c.name)}</option>`
     ).join("");
     if (window.syncCustomSelect) window.syncCustomSelect(budgetCategorySelect);
 
@@ -494,7 +514,8 @@ function populateFilterDropdowns(categories, expenses) {
     }
 
     if (expenses && expenses.length > 0) {
-        const years = [...new Set(expenses.map(e => new Date(e.expenseDate).getFullYear()))].sort((a, b) => b - a);
+        const parseDate = window.DashboardUtils?.parseLocalDate || ((v) => new Date(v));
+        const years = [...new Set(expenses.map(e => parseDate(e.expenseDate).getFullYear()).filter(y => Number.isFinite(y)))].sort((a, b) => b - a);
         const yearOpts = years.map(y => `<option value="${y}">${y}</option>`).join('');
         elements.filterYear.innerHTML = '<option value="all">All Years</option>' + yearOpts;
         if (window.syncCustomSelect) window.syncCustomSelect(elements.filterYear);
@@ -1786,7 +1807,11 @@ reconcileStatementInput?.addEventListener("change", async (e) => {
     formData.append("file", file);
 
     try {
-        TransferDock.start("Reconciling bank statement...", "import");
+        TransferDock.show({
+            filename: file.name || "Bank Statement",
+            mode: "import",
+            status: "Reconciling bank statement..."
+        });
         const headers = {};
 
         const res = await window.BrowserSession.request(`${API_BASE_URL}/expenses/user/${userId}/import/statement`, {
@@ -4068,47 +4093,14 @@ function applyLuxuryScrollbarToReportFrame(frame) {
     try {
         const doc = frame.contentDocument || frame.contentWindow?.document;
         if (!doc || !doc.head) return;
-        let styleEl = doc.getElementById("custom-report-preview-scrollbars");
-        if (!styleEl) {
-            styleEl = doc.createElement("style");
-            styleEl.id = "custom-report-preview-scrollbars";
-            doc.head.appendChild(styleEl);
+        let linkEl = doc.getElementById("custom-report-preview-scrollbars");
+        if (!linkEl) {
+            linkEl = doc.createElement("link");
+            linkEl.id = "custom-report-preview-scrollbars";
+            linkEl.rel = "stylesheet";
+            linkEl.href = new URL("css/report-frame.css", window.location.href).href;
+            doc.head.appendChild(linkEl);
         }
-        styleEl.textContent = `
-            html, body {
-                scrollbar-width: thin !important;
-                scrollbar-color: rgba(199, 154, 62, 0.5) rgba(11, 13, 9, 0.9) !important;
-            }
-            html::-webkit-scrollbar,
-            body::-webkit-scrollbar,
-            ::-webkit-scrollbar {
-                width: 7px !important;
-                height: 7px !important;
-            }
-            html::-webkit-scrollbar-track,
-            body::-webkit-scrollbar-track,
-            ::-webkit-scrollbar-track {
-                background: #0b0d09 !important;
-                border-radius: 999px !important;
-            }
-            html::-webkit-scrollbar-thumb,
-            body::-webkit-scrollbar-thumb,
-            ::-webkit-scrollbar-thumb {
-                background: rgba(199, 154, 62, 0.5) !important;
-                border-radius: 999px !important;
-                border: 1px solid transparent !important;
-                background-clip: padding-box !important;
-            }
-            html::-webkit-scrollbar-thumb:hover,
-            body::-webkit-scrollbar-thumb:hover,
-            ::-webkit-scrollbar-thumb:hover {
-                background: rgba(199, 154, 62, 0.85) !important;
-            }
-            * {
-                scrollbar-width: thin !important;
-                scrollbar-color: rgba(199, 154, 62, 0.5) rgba(11, 13, 9, 0.9) !important;
-            }
-        `;
     } catch {
         // Cross-origin safety
     }
@@ -4938,16 +4930,17 @@ function openAboutModal() {
     if (typeof toggleProfileMenu === "function") toggleProfileMenu(false);
     if (typeof openModal === "function" && aboutSystemModal) openModal(aboutSystemModal);
     // Dynamically query architecture spec and update modal version line
-    fetch("/api/health/architecture", { headers: { "Accept": "application/json" } })
+    const apiBase = (typeof API_BASE_URL !== "undefined" && API_BASE_URL) ? API_BASE_URL : "/api";
+    fetch(`${apiBase}/health/architecture`, { headers: { "Accept": "application/json" } })
         .then((res) => res.ok ? res.json() : null)
         .then((data) => {
             if (!data) return;
             const targetEl = document.querySelector("#aboutSystemModal .about-version-text");
             if (targetEl) {
-                const backend = data.backendStack || ('Spring Boot ' + (data.springBootVersion || '4.1.2') + ' (Java ' + (data.javaMajor || '27') + ')');
-                const mobile = data.mobileStack || 'React Native 0.88 (Expo SDK 58 &bull; React 19.3)';
-                const web = data.frontendStack || 'Modern Web ES6+ &bull; Tesseract WebAssembly';
-                targetEl.innerHTML = `${backend} &bull; ${mobile} &bull; ${web}`;
+                const backend = data.backendStack || (`Spring Boot ${data.springBootVersion || '4.1.2'} (Java ${data.javaMajor || '27'})`);
+                const mobile = String(data.mobileStack || 'React Native 0.88 (Expo SDK 58 • React 19.3)').replace(/&bull;/g, '•');
+                const web = String(data.frontendStack || 'Modern Web ES6+ • Tesseract WebAssembly').replace(/&bull;/g, '•');
+                targetEl.textContent = `${backend} • ${mobile} • ${web}`;
             }
         })
         .catch(() => {});
