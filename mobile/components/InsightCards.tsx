@@ -117,7 +117,7 @@ export const InsightCards: React.FC<InsightCardsProps> = React.memo(({
       try {
         const data = await mlRepository.getHealth();
         if (!active) return;
-        const aux = (data.auxiliary_models || {}) as Record<string, any>;
+        const aux = data.auxiliary_models ?? {};
         const isUp = data.status === 'healthy' || data.status === 'ready' || data.status === 'ok';
         const mReady = aux.merchant_matcher?.status === 'ready';
         const dReady = aux.duplicate_sentinel?.status === 'ready';
@@ -226,13 +226,16 @@ export const InsightCards: React.FC<InsightCardsProps> = React.memo(({
               });
             }
 
-            const fRes = await apiRequest('/ml/forecast/spending', {
+            const fRes = await apiRequest<{
+              forecast?: Array<{ date?: string; predicted_amount?: number | string }>;
+              horizon_days?: number;
+            }>('/ml/forecast/spending', {
               method: 'POST',
               body: JSON.stringify({ history, horizon_days: 7 }),
             });
 
             if (active && fRes && Array.isArray(fRes.forecast)) {
-              const points = (fRes.forecast as Array<{ date?: string; predicted_amount?: number | string }>)
+              const points = fRes.forecast
                 .map((point) => ({
                   date: String(point.date || ''),
                   amount: Number(point.predicted_amount),
@@ -292,11 +295,6 @@ export const InsightCards: React.FC<InsightCardsProps> = React.memo(({
           };
         });
 
-        const aRes = await apiRequest('/ml/anomalies/score', {
-          method: 'POST',
-          body: JSON.stringify({ transactions: txs }),
-        });
-
         interface AnomalyCandidate {
           id?: number | string;
           is_anomaly?: boolean;
@@ -307,8 +305,16 @@ export const InsightCards: React.FC<InsightCardsProps> = React.memo(({
           category?: string;
         }
 
+        const aRes = await apiRequest<{ results?: AnomalyCandidate[]; total_anomalies?: number }>(
+          '/ml/anomalies/score',
+          {
+            method: 'POST',
+            body: JSON.stringify({ transactions: txs }),
+          }
+        );
+
         if (active && aRes && Array.isArray(aRes.results)) {
-          const rawResults = aRes.results as AnomalyCandidate[];
+          const rawResults = aRes.results;
           const anoms = rawResults.filter((r) => r.is_anomaly === true);
           const sortedAnoms = anoms
             .sort((a, b) => (Number(a.anomaly_score) || 0) - (Number(b.anomaly_score) || 0))
@@ -501,7 +507,7 @@ export const InsightCards: React.FC<InsightCardsProps> = React.memo(({
 
     // Subscriptions Overhead
     const recurringTotal = currentMonthExpenses
-      .filter((e) => e.isRecurring || e.recurring || (e as any).frequency)
+      .filter((e) => e.isRecurring || e.recurring || e.frequency)
       .reduce((s, e) => s + Math.max(0, Number(e.amount || 0)), 0);
     const recurringRatio =
       currentMonthSpent > 0 ? Math.round((recurringTotal / currentMonthSpent) * 100) : 0;

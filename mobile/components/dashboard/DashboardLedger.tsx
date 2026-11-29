@@ -57,7 +57,7 @@ export interface DashboardLedgerProps {
 const LedgerSeparator = () => <View style={styles.ledgerSeparator} />;
 
 // Isolate bounded VirtualizedList from ancestor ScrollView to prevent nesting warnings
-const ScrollContext = (ScrollView as any).Context;
+const ScrollContext = (ScrollView as unknown as { Context?: React.Context<unknown> }).Context;
 
 export const DashboardLedger = memo(function DashboardLedger({
   colors: c,

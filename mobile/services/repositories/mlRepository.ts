@@ -18,11 +18,11 @@ export interface MlHealthResponse {
       model_type?: string;
       algorithm?: string;
       version?: string;
-      metrics?: Record<string, any>;
-      [key: string]: any;
+      metrics?: Record<string, unknown>;
+      [key: string]: unknown;
     }
   >;
-  [key: string]: any;
+  [key: string]: unknown;
 }
 
 export interface MlClassificationPrediction {
@@ -119,7 +119,10 @@ export const mlRepository = {
   /**
    * Checks whether two candidate transactions constitute a duplicate charge.
    */
-  async checkDuplicates(candidateA: any, candidateB: any): Promise<MlDuplicateCheckResponse> {
+  async checkDuplicates(
+    candidateA: Record<string, unknown>,
+    candidateB: Record<string, unknown>
+  ): Promise<MlDuplicateCheckResponse> {
     return apiRequest<MlDuplicateCheckResponse>('/ml/duplicates/check', {
       method: 'POST',
       body: JSON.stringify({ candidate_a: candidateA, candidate_b: candidateB }),
@@ -129,7 +132,9 @@ export const mlRepository = {
   /**
    * Evaluates anomalous spending behavior for a set of transaction records.
    */
-  async scoreAnomalies(transactions: any[]): Promise<MlAnomalyScoreResponse> {
+  async scoreAnomalies(
+    transactions: Array<Record<string, unknown>>
+  ): Promise<MlAnomalyScoreResponse> {
     return apiRequest<MlAnomalyScoreResponse>('/ml/anomalies/score', {
       method: 'POST',
       body: JSON.stringify({ transactions }),

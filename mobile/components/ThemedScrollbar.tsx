@@ -260,7 +260,7 @@ export const ThemedScrollView = React.forwardRef<React.ElementRef<typeof ScrollV
     return (
       <View style={[styles.scrollViewContainer, containerStyle]}>
         <ScrollView
-          ref={ref as any}
+          ref={ref}
           style={style}
           showsVerticalScrollIndicator={false}
           scrollEventThrottle={scrollEventThrottle}

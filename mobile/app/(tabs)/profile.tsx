@@ -173,7 +173,7 @@ export default function ProfileScreen() {
           'success'
         );
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       const msg = err instanceof ApiError ? err.message : 'Unable to check for updates right now.';
       showAlert('Update Check Failed', msg, undefined, 'error');
     } finally {
@@ -334,8 +334,9 @@ export default function ProfileScreen() {
           'warning'
         );
       }
-    } catch (err: any) {
-      showAlert('Error Reading SMS', err?.message || 'Could not access clipboard.');
+    } catch (err: unknown) {
+      const msg = err instanceof Error && err.message ? err.message : 'Could not access clipboard.';
+      showAlert('Error Reading SMS', msg);
     }
   };
 
@@ -414,7 +415,7 @@ export default function ProfileScreen() {
         active = false;
       };
     }
-    apiRequest(`/users/${userId}`)
+    apiRequest<{ hasSecurityPin?: boolean; email?: string }>(`/users/${userId}`)
       .then((u) => {
         if (!active || !u) return;
         setHasSecurityPin(Boolean(u.hasSecurityPin));
@@ -465,7 +466,7 @@ export default function ProfileScreen() {
         undefined,
         'success'
       );
-    } catch (e: any) {
+    } catch (e: unknown) {
       const msg = e instanceof ApiError ? e.message : 'Could not save Security PIN.';
       showAlert('Save Failed', msg, undefined, 'error');
       throw e;
@@ -493,14 +494,16 @@ export default function ProfileScreen() {
       }
       setIsSavingAvatar(true);
       const formData = new FormData();
-      if (Platform.OS === "web" && (asset as any).file) {
-        formData.append("file", (asset as any).file);
+      const webFile = asset.file;
+      if (Platform.OS === "web" && webFile) {
+        formData.append("file", webFile);
       } else {
-        formData.append("file", {
+        const filePayload = {
           uri: asset.uri,
           name: asset.name || "avatar.jpg",
           type: asset.mimeType || "image/jpeg",
-        } as any);
+        };
+        formData.append("file", filePayload as unknown as Blob);
       }
       await apiRequest<{ profilePictureUrl: string; message: string }>(
         `/users/${userId}/avatar`,
@@ -518,7 +521,7 @@ export default function ProfileScreen() {
         undefined,
         "success"
       );
-    } catch (e: any) {
+    } catch (e: unknown) {
       const msg = e instanceof ApiError ? e.message : "Could not upload photo from device.";
       showAlert("Upload Failed", msg, undefined, "error");
     } finally {
@@ -554,7 +557,7 @@ export default function ProfileScreen() {
         undefined,
         "success"
       );
-    } catch (e: any) {
+    } catch (e: unknown) {
       const msg = e instanceof ApiError ? e.message : "Could not save profile picture.";
       showAlert("Update Failed", msg, undefined, "error");
     } finally {
@@ -583,7 +586,7 @@ export default function ProfileScreen() {
         undefined,
         "info"
       );
-    } catch (e: any) {
+    } catch (e: unknown) {
       const msg = e instanceof ApiError ? e.message : "Could not reset avatar.";
       showAlert("Reset Failed", msg, undefined, "error");
     } finally {
@@ -618,7 +621,7 @@ export default function ProfileScreen() {
       await updateUserName(cleanName);
       setIsEditing(false);
       showAlert('Profile Updated', `Your display name has been saved as "${cleanName}".`, undefined, 'success');
-    } catch (err: any) {
+    } catch (err: unknown) {
       const msg = err instanceof ApiError ? err.message : 'Could not save profile name.';
       showAlert('Update Failed', msg, undefined, 'error');
     }
@@ -639,10 +642,10 @@ export default function ProfileScreen() {
         method: 'DELETE',
         body: JSON.stringify({ password }),
         skipAuthRedirect: true,
-      } as any);
+      });
       setShowDeleteModal(false);
       await logout();
-    } catch (err: any) {
+    } catch (err: unknown) {
       const msg = err instanceof ApiError ? err.message : 'Could not delete account.';
       showAlert('Deletion Error', msg, undefined, 'error');
     } finally {
@@ -1337,7 +1340,7 @@ export default function ProfileScreen() {
           try {
             await updateCurrency(code);
             setShowCurrencyModal(false);
-          } catch (e: any) {
+          } catch (e: unknown) {
             const msg = e instanceof ApiError ? e.message : 'Could not update your currency.';
             showAlert('Currency Update Failed', msg, undefined, 'error');
           }

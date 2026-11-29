@@ -153,7 +153,7 @@ export function useExpenseForm({
       }
       if (!cancelled) setIsAiClassifying(true);
       try {
-        const res = await apiRequest('/ml/classify', {
+        const res = await apiRequest<{ category?: string; confidence?: number }>('/ml/classify', {
           method: 'POST',
           body: JSON.stringify({ description: cleanDesc, top_n: 3 }),
           signal: controller.signal,

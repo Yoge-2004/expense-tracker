@@ -15,14 +15,14 @@ import {
   View,
 } from 'react-native';
 import { ThemedText as Text } from '../components/ThemedText';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useFocusEffect, useRouter, type Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../context/AuthContext';
 import { useAlert } from '../context/AlertContext';
 import { apiRequest, ApiError } from '../services/api';
-import { Colors } from '../constants/theme';
+import { Colors, type ThemeColors } from '../constants/theme';
 import { ImmersiveLoader } from '../components/ImmersiveLoader';
 import { AmbientAura } from '../components/AmbientAura';
 import { getNotificationSoundEnabled, setNotificationSoundEnabled } from '../services/notifications';
@@ -49,7 +49,7 @@ interface Preference {
 }
 
 /** Where tapping a notification goes. Anything not listed is only marked as read. */
-const ROUTES: Record<string, string> = {
+const ROUTES: Record<string, Href> = {
   budgets: '/(tabs)',
   goals: '/(tabs)',
   dashboard: '/(tabs)',
@@ -58,7 +58,7 @@ const ROUTES: Record<string, string> = {
 
 interface SwipeableItemProps {
   item: NotificationItem;
-  theme: any;
+  theme: ThemeColors;
   onOpen: (item: NotificationItem) => void;
   onClear: (id: number) => void;
 }
@@ -216,8 +216,8 @@ export default function NotificationsScreen() {
     if (!userId) return;
     try {
       const [inbox, preferences] = await Promise.all([
-        apiRequest(`${base}?limit=50`),
-        apiRequest(`${base}/preferences`),
+        apiRequest<{ items?: NotificationItem[]; unreadCount?: number }>(`${base}?limit=50`),
+        apiRequest<Preference[]>(`${base}/preferences`),
       ]);
       setItems(inbox?.items ?? []);
       setUnread(inbox?.unreadCount ?? 0);
@@ -292,7 +292,7 @@ export default function NotificationsScreen() {
       return;
     }
     const target = item.route ? ROUTES[item.route] : undefined;
-    if (target) router.replace(target as any);
+    if (target) router.replace(target);
   };
 
   const togglePreference = async (type: string, enabled: boolean) => {

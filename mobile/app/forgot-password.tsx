@@ -93,10 +93,13 @@ export default function ForgotPasswordScreen() {
 
     setIsLoading(true);
     try {
-      const res = await apiRequest("/auth/forgot-password", {
-        method: "POST",
-        body: JSON.stringify({ email: trimmedEmail }),
-      });
+      const res = await apiRequest<{ hasSecurityPin?: boolean; emailVerificationEnabled?: boolean }>(
+        "/auth/forgot-password",
+        {
+          method: "POST",
+          body: JSON.stringify({ email: trimmedEmail }),
+        }
+      );
 
       const pinConfigured = !!res?.hasSecurityPin;
       const emailEnabled = !!res?.emailVerificationEnabled;
@@ -131,9 +134,8 @@ export default function ForgotPasswordScreen() {
       }
 
       setStep("verify");
-    } catch (e: any) {
-      const isApiErr = e instanceof ApiError;
-      const msg = isApiErr ? e.message : "Could not process password recovery.";
+    } catch (e: unknown) {
+      const msg = e instanceof ApiError ? e.message : "Could not process password recovery.";
       showAlert("Request Failed", msg, undefined, "error");
     } finally {
       setIsLoading(false);
@@ -207,9 +209,8 @@ export default function ForgotPasswordScreen() {
       showAlert("Password Updated", "Your password has been reset successfully. Please sign in.", [
         { text: "Sign In", onPress: () => router.replace("/login") },
       ], "success");
-    } catch (e: any) {
-      const isApiErr = e instanceof ApiError;
-      const msg = isApiErr ? e.message : "Password update failed. Please check your credentials.";
+    } catch (e: unknown) {
+      const msg = e instanceof ApiError ? e.message : "Password update failed. Please check your credentials.";
       showAlert("Reset Failed", msg, undefined, "error");
     } finally {
       setIsLoading(false);

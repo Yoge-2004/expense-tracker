@@ -13,6 +13,7 @@ export interface ExpenseItem {
   categoryName: string;
   isRecurring?: boolean;
   recurring?: boolean;
+  frequency?: string;
 }
 
 export interface BudgetStatus {

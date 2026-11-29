@@ -11,7 +11,9 @@
  * with built-in realistic sample receipts for immediate one-tap testing.
  */
 
+import { ComponentProps } from 'react';
 import { Image } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import * as ImageManipulator from 'expo-image-manipulator';
 import { API_BASE_URL, getEffectiveApiBaseUrl, safeStorageGet } from './api';
 import { toLocalDateString } from '../utils/date';
@@ -38,7 +40,11 @@ export interface ParsedReceipt {
   breakdown: ReceiptBreakdown;
 }
 
-export const SAMPLE_RECEIPTS: Array<{ name: string; icon: string; text: string }> = [
+export const SAMPLE_RECEIPTS: Array<{
+  name: string;
+  icon: ComponentProps<typeof Ionicons>['name'];
+  text: string;
+}> = [
   {
     name: 'Supermarket Grocery Bill',
     icon: 'cart-outline',
@@ -351,7 +357,7 @@ export async function scanReceiptWithOcr(
   const file = await prepareImageForUpload(fileUri, fileName, mimeType);
 
   const formData = new FormData();
-  formData.append('file', { uri: file.uri, name: file.name, type: file.type } as any);
+  formData.append('file', { uri: file.uri, name: file.name, type: file.type } as unknown as Blob);
 
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), OCR_TIMEOUT_MS);

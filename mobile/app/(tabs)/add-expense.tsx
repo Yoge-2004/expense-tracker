@@ -137,7 +137,14 @@ export default function AddExpenseScreen() {
         date: params.editDate,
         description: params.editDescription,
         isRecurring: params.editIsRecurring === 'true' || params.editIsRecurring === '1',
-        frequency: params.editFrequency as any,
+        frequency:
+          params.editFrequency === 'DAILY' ||
+          params.editFrequency === 'WEEKLY' ||
+          params.editFrequency === 'MONTHLY' ||
+          params.editFrequency === 'YEARLY' ||
+          params.editFrequency === 'CUSTOM'
+            ? params.editFrequency
+            : undefined,
         intervalDays: params.editIntervalDays,
         kind: params.editKind,
         countsToward: params.editCountsToward,

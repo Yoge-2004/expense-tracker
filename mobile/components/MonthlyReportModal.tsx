@@ -195,7 +195,7 @@ export const MonthlyReportModal: React.FC<MonthlyReportModalProps> = ({ visible,
       const token = session?.token;
 
       // 1. Fetch JSON structured report
-      const jsonRes = await apiRequest(
+      const jsonRes = await apiRequest<MonthlyReportData>(
         `/reports/monthly/user/${userId}?year=${selectedYear}&month=${selectedMonth}`
       );
       setReportData(jsonRes);
@@ -237,7 +237,7 @@ export const MonthlyReportModal: React.FC<MonthlyReportModalProps> = ({ visible,
       // 1. Check if backend SMTP mail service is enabled
       let isEmailConfigured = false;
       try {
-        const configRes = await apiRequest('/auth/config');
+        const configRes = await apiRequest<{ emailVerificationEnabled?: boolean }>('/auth/config');
         if (configRes && typeof configRes.emailVerificationEnabled === 'boolean') {
           isEmailConfigured = configRes.emailVerificationEnabled;
         }

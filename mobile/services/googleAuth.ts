@@ -138,7 +138,10 @@ async function performWebGoogleSignIn(): Promise<string | null> {
   const result = await authRequest.promptAsync(GOOGLE_DISCOVERY);
 
   if (result.type === 'success') {
-    const idToken = result.params?.id_token || (result as any).authentication?.idToken;
+    const authWithIdToken = result as AuthSession.AuthSessionResult & {
+      authentication?: { idToken?: string | null } | null;
+    };
+    const idToken = result.params?.id_token || authWithIdToken.authentication?.idToken;
     if (idToken) return idToken;
     throw new Error('Google Sign-In completed but no ID token was returned.');
   }

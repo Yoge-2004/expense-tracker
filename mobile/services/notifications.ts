@@ -474,7 +474,7 @@ export async function detectAndAddExpenseFromMessage(
 
         // 1. Intelligent classification via ML Inference Engine
         try {
-          const mlRes = await apiRequest('/ml/classify', {
+          const mlRes = await apiRequest<{ category?: string; confidence?: number }>('/ml/classify', {
             method: 'POST',
             body: JSON.stringify({ description: queryText, top_n: 3 }),
           });

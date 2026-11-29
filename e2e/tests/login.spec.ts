@@ -222,11 +222,22 @@ test.describe('Forgot password page', () => {
 test.describe('Registration with email verification', () => {
 
   test.beforeEach(async ({ page }) => {
-    const cors = { 'access-control-allow-origin': '*' };
-    await page.route('**/api/auth/config', route =>
-      route.fulfill({ headers: cors, json: { emailVerificationEnabled: true } }));
-    await page.route('**/api/auth/signup/send-otp', route =>
-      route.fulfill({ headers: cors, json: { emailVerificationEnabled: true } }));
+    const corsHeaders = (route: import('@playwright/test').Route) => ({
+      'access-control-allow-origin': route.request().headers()['origin'] || 'http://127.0.0.1:5500',
+      'access-control-allow-credentials': 'true',
+      'access-control-allow-methods': 'GET, POST, OPTIONS',
+      'access-control-allow-headers': 'Content-Type, Authorization, X-Browser-Session, X-XSRF-TOKEN',
+    });
+    await page.route('**/api/auth/config', async route => {
+      const headers = corsHeaders(route);
+      if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
+      return route.fulfill({ headers, json: { emailVerificationEnabled: true } });
+    });
+    await page.route('**/api/auth/signup/send-otp', async route => {
+      const headers = corsHeaders(route);
+      if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
+      return route.fulfill({ headers, json: { emailVerificationEnabled: true } });
+    });
     await page.goto('/register.html');
     await page.waitForSelector('#registerForm', { state: 'visible' });
   });

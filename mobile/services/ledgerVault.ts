@@ -157,13 +157,13 @@ export async function importDeviceCopyFile(
 export async function fetchServerLedger(userId: string | number): Promise<LedgerData> {
   invalidateApiCache();
   const [expenses, budgets, globalCats, userCats, subscriptions, incomes, savingsGoals, loans] = await Promise.all([
-    apiRequest(`/expenses/user/${userId}`),
-    apiRequest(`/expenses/budget/status/user/${userId}`),
-    apiRequest(`/categories/global`),
-    apiRequest(`/categories/user/${userId}`),
-    apiRequest(`/expenses/recurring/user/${userId}`),
-    apiRequest(`/incomes/user/${userId}`),
-    apiRequest(`/savings/goals/user/${userId}`),
+    apiRequest<LedgerData['expenses']>(`/expenses/user/${userId}`),
+    apiRequest<LedgerData['budgets']>(`/expenses/budget/status/user/${userId}`),
+    apiRequest<LedgerData['categories']>(`/categories/global`),
+    apiRequest<LedgerData['categories']>(`/categories/user/${userId}`),
+    apiRequest<LedgerData['subscriptions']>(`/expenses/recurring/user/${userId}`),
+    apiRequest<LedgerData['incomes']>(`/incomes/user/${userId}`),
+    apiRequest<LedgerData['savingsGoals']>(`/savings/goals/user/${userId}`),
     getLoans(userId),
   ]);
   const lists = { expenses, budgets, globalCats, userCats, subscriptions, incomes, savingsGoals, loans };
@@ -172,7 +172,7 @@ export async function fetchServerLedger(userId: string | number): Promise<Ledger
   }
   return {
     expenses, budgets, subscriptions, incomes, savingsGoals, loans,
-    categories: [...(globalCats as any[]), ...(userCats as any[])],
+    categories: [...(globalCats ?? []), ...(userCats ?? [])],
   };
 }
 

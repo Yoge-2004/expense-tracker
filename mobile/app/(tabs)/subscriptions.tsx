@@ -81,11 +81,11 @@ export default function SubscriptionsScreen() {
     }
     try {
       const [subsRes, globalCatsRes, userCatsRes, incomesRes, savingsRes] = await Promise.allSettled([
-        apiRequest(`/expenses/recurring/user/${userId}`),
-        apiRequest(`/categories/global`),
-        apiRequest(`/categories/user/${userId}`),
-        apiRequest(`/incomes/user/${userId}`),
-        apiRequest(`/savings/goals/user/${userId}`),
+        apiRequest<Subscription[]>(`/expenses/recurring/user/${userId}`),
+        apiRequest<Category[]>(`/categories/global`),
+        apiRequest<Category[]>(`/categories/user/${userId}`),
+        apiRequest<RecurringIncome[]>(`/incomes/user/${userId}`),
+        apiRequest<RecurringSavingsGoal[]>(`/savings/goals/user/${userId}`),
       ]);
 
       if (subsRes.status === 'fulfilled') {
@@ -94,18 +94,20 @@ export default function SubscriptionsScreen() {
 
       if (incomesRes.status === 'fulfilled') {
         const allIncomes = Array.isArray(incomesRes.value) ? incomesRes.value : [];
-        const recIncomes: RecurringIncome[] = allIncomes.filter(
-          (i: any) => i.isRecurring === true || i.recurring === true
+        const recIncomes = allIncomes.filter(
+          (i) =>
+            i.isRecurring === true ||
+            (i as RecurringIncome & { recurring?: boolean }).recurring === true
         );
         setRecurringIncomes(recIncomes);
       }
 
       if (savingsRes.status === 'fulfilled') {
         const allSavings = Array.isArray(savingsRes.value) ? savingsRes.value : [];
-        const recSavings: RecurringSavingsGoal[] = allSavings.filter(
-          (s: any) =>
+        const recSavings = allSavings.filter(
+          (s) =>
             s.isRecurring === true ||
-            s.recurring === true ||
+            (s as RecurringSavingsGoal & { recurring?: boolean }).recurring === true ||
             (s.recurringAmount != null && Number(s.recurringAmount) > 0)
         );
         setRecurringSavings(recSavings);
@@ -116,7 +118,7 @@ export default function SubscriptionsScreen() {
           ...(globalCatsRes.status === 'fulfilled' && Array.isArray(globalCatsRes.value) ? globalCatsRes.value : []),
           ...(userCatsRes.status === 'fulfilled' && Array.isArray(userCatsRes.value) ? userCatsRes.value : []),
         ];
-        const seen = new Set();
+        const seen = new Set<string>();
         const uniqueCats: Category[] = [];
         merged.forEach((cat) => {
           if (cat && cat.name && !seen.has(cat.name.toLowerCase())) {
@@ -140,7 +142,7 @@ export default function SubscriptionsScreen() {
       } else {
         setFetchError(null);
       }
-    } catch (e: any) {
+    } catch (e: unknown) {
       console.warn('[SubscriptionsScreen] Failed to load recurring commitments:', e);
       const isApiErr = e instanceof ApiError;
       setFetchError(isApiErr ? e.message : 'Could not synchronize recurring commitments.');
@@ -187,7 +189,7 @@ export default function SubscriptionsScreen() {
               });
               Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
               setSubscriptions((prev) => prev.filter((s) => s.id !== sub.id));
-            } catch (e: any) {
+            } catch (e: unknown) {
               const msg = e instanceof ApiError ? e.message : 'Could not delete subscription.';
               showAlert('Cancellation Error', msg);
             }
@@ -218,7 +220,7 @@ export default function SubscriptionsScreen() {
               Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
               setRecurringIncomes((prev) => prev.filter((i) => i.id !== inc.id));
               showAlert('Deleted', 'Recurring income stream removed successfully.', undefined, 'success');
-            } catch (e: any) {
+            } catch (e: unknown) {
               const msg = e instanceof ApiError ? e.message : 'Could not delete income stream.';
               showAlert('Delete Error', msg, undefined, 'error');
             }
@@ -274,7 +276,7 @@ export default function SubscriptionsScreen() {
               Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
               setRecurringSavings((prev) => prev.filter((g) => g.id !== goal.id));
               showAlert('Deleted', 'Chit / savings plan removed successfully.', undefined, 'success');
-            } catch (e: any) {
+            } catch (e: unknown) {
               const msg = e instanceof ApiError ? e.message : 'Could not delete savings goal.';
               showAlert('Delete Error', msg, undefined, 'error');
             }
@@ -324,7 +326,7 @@ export default function SubscriptionsScreen() {
       );
       setDepositModalGoal(null);
       void fetchAllRecurringData();
-    } catch (e: any) {
+    } catch (e: unknown) {
       const msg = e instanceof ApiError ? e.message : 'Could not record installment deposit.';
       showAlert('Deposit Failed', msg, undefined, 'error');
       throw e;

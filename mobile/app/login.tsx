@@ -34,13 +34,16 @@ import { StaggeredView } from '../components/StaggeredView';
 import { AnimatedButton } from '../components/AnimatedButton';
 import { ThemeToggleBtn } from '../components/ThemeToggleBtn';
 import { performGoogleSignIn } from '../services/googleAuth';
+import { getErrorMessage } from '../utils/errorMessage';
+
+type IoniconName = React.ComponentProps<typeof Ionicons>['name'];
 
 const FEATURES = [
   { icon: 'trending-up', label: 'Real-time Analytics', color: '#C79A3E' },
   { icon: 'shield-checkmark', label: 'Bank-Grade Security', color: '#4C7A78' },
   { icon: 'globe', label: 'Multi-Currency', color: '#5B8C5A' },
   { icon: 'sparkles', label: 'Zero Ads', color: '#A23E32' },
-];
+] as const satisfies ReadonlyArray<{ icon: IoniconName; label: string; color: string }>;
 
 function isValidEmail(email: string): boolean {
   return /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/.test(email);
@@ -89,8 +92,8 @@ export default function LoginScreen() {
       } else {
         showAlert('Biometric Unlock', 'Biometrics could not be verified or no active session saved. Please sign in with email/password once to enable quick unlock.');
       }
-    } catch (err: any) {
-      showAlert('Biometric Error', err.message || 'Unable to authenticate with biometrics.');
+    } catch (err: unknown) {
+      showAlert('Biometric Error', getErrorMessage(err, 'Unable to authenticate with biometrics.'));
     } finally {
       setIsBioLoading(false);
     }
@@ -105,9 +108,8 @@ export default function LoginScreen() {
         await loginWithGoogle(idToken);
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
       }
-    } catch (err: any) {
-      const msg = err instanceof ApiError ? err.message : err.message || 'Google authentication failed.';
-      showAlert('Google Sign-In Failed', msg, undefined, 'error');
+    } catch (err: unknown) {
+      showAlert('Google Sign-In Failed', getErrorMessage(err, 'Google authentication failed.'), undefined, 'error');
     } finally {
       setIsGoogleLoading(false);
     }
@@ -132,10 +134,10 @@ export default function LoginScreen() {
     try {
       await login(cleanEmail, password);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-    } catch (error: any) {
+    } catch (error: unknown) {
       const isApiErr = error instanceof ApiError;
       let alertTitle = 'Sign In Failed';
-      let alertMsg = error.message || 'Invalid email or password.';
+      let alertMsg = getErrorMessage(error, 'Invalid email or password.');
 
       if (isApiErr) {
         if (error.code === 'NETWORK_OFFLINE') {
@@ -212,7 +214,7 @@ export default function LoginScreen() {
                     { backgroundColor: `${featColor}14`, borderColor: `${featColor}35` },
                   ]}
                 >
-                  <Ionicons name={f.icon as any} size={11} color={featColor} />
+                  <Ionicons name={f.icon} size={11} color={featColor} />
                   <Text style={[styles.featurePillText, { color: featColor }]}>{f.label}</Text>
                 </View>
               );
@@ -359,8 +361,8 @@ export default function LoginScreen() {
                         ? `${r.records.toLocaleString()} records from this phone were saved to ${r.files} file(s). Keep them safe; they can be loaded back after you sign in.`
                         : 'No saved data was found on this phone.'
                     );
-                  } catch (e: any) {
-                    showAlert('Could not save', e?.message || 'Please try again.');
+                  } catch (e: unknown) {
+                    showAlert('Could not save', getErrorMessage(e, 'Please try again.'));
                   }
                 }}
                 style={{ alignSelf: 'center', paddingVertical: 10 }}

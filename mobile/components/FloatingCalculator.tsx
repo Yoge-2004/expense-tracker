@@ -317,7 +317,7 @@ export const FloatingCalculator: React.FC = () => {
   const handleCycleFrom = useCallback(() => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     setFxFrom((prev) => {
-      const idx = MAJOR_CURRENCIES.indexOf(prev as any);
+      const idx = (MAJOR_CURRENCIES as readonly string[]).indexOf(prev);
       return MAJOR_CURRENCIES[(idx + 1) % MAJOR_CURRENCIES.length];
     });
   }, []);
@@ -325,7 +325,7 @@ export const FloatingCalculator: React.FC = () => {
   const handleCycleTo = useCallback(() => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     setFxTo((prev) => {
-      const idx = MAJOR_CURRENCIES.indexOf(prev as any);
+      const idx = (MAJOR_CURRENCIES as readonly string[]).indexOf(prev);
       return MAJOR_CURRENCIES[(idx + 1) % MAJOR_CURRENCIES.length];
     });
   }, []);

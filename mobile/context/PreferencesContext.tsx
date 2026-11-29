@@ -439,7 +439,25 @@ export function PreferencesProvider({
         const uid = explicitUserId || (await getSession()).userId;
         if (!uid) return;
 
-        const remote = await apiRequest(`/users/${uid}/appearance`, { skipCache: true });
+        interface CloudAppearancePayload {
+          fontChoice?: string | null;
+          customFontFamily?: string | null;
+          customFontData?: string | null;
+          presetId?: string | null;
+          primaryColor?: string | null;
+          primaryGradientEnd?: string | null;
+          accentColor?: string | null;
+          highlightColor?: string | null;
+          cardSurface?: string | null;
+          surface?: string | null;
+          borderAccent?: string | null;
+          wallpaperType?: string | null;
+          wallpaperUri?: string | null;
+          overlayOpacity?: number | null;
+          blurIntensity?: number | null;
+        }
+
+        const remote = await apiRequest<CloudAppearancePayload>(`/users/${uid}/appearance`, { skipCache: true });
         if (!remote) return;
 
         const nextFontChoice =

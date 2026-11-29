@@ -29,11 +29,13 @@ test.describe('Expense form interactions', () => {
   });
 
   test('can fill the amount field', async ({ page }) => {
+    await openExpenseModal(page);
     await page.locator('#amount').fill('42.50');
     await expect(page.locator('#amount')).toHaveValue('42.50');
   });
 
   test('can fill the date field', async ({ page }) => {
+    await openExpenseModal(page);
     await page.locator('#date').fill('2026-09-10');
     await expect(page.locator('#date')).toHaveValue('2026-09-10');
   });

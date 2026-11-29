@@ -81,7 +81,11 @@ function AuthInnerProvider({
     const uid = targetUserId || userId;
     if (!uid) return;
     try {
-      const profile = await apiRequest(`/users/${uid}`, { skipCache: true });
+      const profile = await apiRequest<{
+        profilePictureUrl?: string | null;
+        name?: string;
+        currency?: string;
+      }>(`/users/${uid}`, { skipCache: true });
       if (profile) {
         if (profile.profilePictureUrl !== undefined) {
           const photo = profile.profilePictureUrl || null;
@@ -163,20 +167,29 @@ function AuthInnerProvider({
     setIsBiometricEnabled(false);
   };
 
+  interface AuthResponse {
+    token?: string;
+    userId?: string | number;
+    name?: string;
+    profilePictureUrl?: string | null;
+    currency?: string;
+  }
+
   const loginWithGoogle = useCallback(async (idToken: string): Promise<void> => {
     setIsLoading(true);
     try {
-      const data = await apiRequest('/auth/oauth/google', {
+      const data = await apiRequest<AuthResponse>('/auth/oauth/google', {
         method: 'POST',
         body: JSON.stringify({ idToken }),
       });
 
       if (data && data.token && data.userId) {
         const photo = data.profilePictureUrl || null;
-        await saveSession(data.token, data.userId.toString(), data.name, photo);
+        const displayName = data.name || 'User';
+        await saveSession(data.token, data.userId.toString(), displayName, photo);
         setToken(data.token);
         setUserId(data.userId.toString());
-        setUserName(data.name);
+        setUserName(displayName);
         setProfilePicture(photo);
 
         if (data.currency) {
@@ -199,17 +212,18 @@ function AuthInnerProvider({
   const login = useCallback(async (email: string, password: string): Promise<void> => {
     setIsLoading(true);
     try {
-      const data = await apiRequest('/auth/login', {
+      const data = await apiRequest<AuthResponse>('/auth/login', {
         method: 'POST',
         body: JSON.stringify({ email: email.trim(), password }),
       });
 
       if (data && data.token && data.userId) {
         const photo = data.profilePictureUrl || null;
-        await saveSession(data.token, data.userId.toString(), data.name, photo);
+        const displayName = data.name || 'User';
+        await saveSession(data.token, data.userId.toString(), displayName, photo);
         setToken(data.token);
         setUserId(data.userId.toString());
-        setUserName(data.name);
+        setUserName(displayName);
         setProfilePicture(photo);
 
         if (data.currency) {
@@ -309,7 +323,7 @@ function AuthInnerProvider({
     setIsLoading(true);
     try {
       const sanitizedUsername = (username || name.toLowerCase().replace(/[^a-z0-9_.]/g, '')).trim();
-      const payload: Record<string, any> = {
+      const payload: Record<string, string> = {
         name: name.trim(),
         username: sanitizedUsername,
         email: email.trim(),
@@ -360,13 +374,13 @@ function AuthInnerProvider({
 
   const updateUserProfile = useCallback(async ({ name, profilePictureUrl }: { name?: string; profilePictureUrl?: string }): Promise<void> => {
     if (!userId) return;
-    const body: Record<string, any> = {
+    const body: Record<string, string> = {
       name: (name ?? userName ?? 'User').trim(),
     };
     if (profilePictureUrl !== undefined) {
       body.profilePictureUrl = profilePictureUrl.trim();
     }
-    const updated = await apiRequest(`/users/${userId}`, {
+    const updated = await apiRequest<{ name?: string; profilePictureUrl?: string | null }>(`/users/${userId}`, {
       method: 'PUT',
       body: JSON.stringify(body),
     });

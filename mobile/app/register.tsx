@@ -86,7 +86,7 @@ export default function RegisterScreen() {
   useEffect(() => {
     async function checkAuthConfig() {
       try {
-        const config = await apiRequest('/auth/config');
+        const config = await apiRequest<{ emailVerificationEnabled?: boolean }>('/auth/config');
         if (config && typeof config.emailVerificationEnabled === 'boolean') {
           setIsEmailVerificationEnabled(config.emailVerificationEnabled);
         }
@@ -107,8 +107,8 @@ export default function RegisterScreen() {
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
         showAlert('Welcome!', 'Google Sign-In successful!', undefined, 'success');
       }
-    } catch (err: any) {
-      const msg = err instanceof ApiError ? err.message : err.message || 'Google registration failed.';
+    } catch (err: unknown) {
+      const msg = err instanceof ApiError ? err.message : (err instanceof Error && err.message) || 'Google registration failed.';
       showAlert('Google Sign-In Failed', msg, undefined, 'error');
     } finally {
       setIsGoogleLoading(false);
@@ -174,9 +174,8 @@ export default function RegisterScreen() {
       setOtpSent(true);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
       showAlert('Code Sent', `A 6-digit verification code was sent to ${email.trim()}.`);
-    } catch (error: any) {
-      const isApiErr = error instanceof ApiError;
-      const msg = isApiErr ? error.message : 'Could not send verification email.';
+    } catch (error: unknown) {
+      const msg = error instanceof ApiError ? error.message : 'Could not send verification email.';
       showAlert('Failed to Send Code', msg, undefined, 'error');
     } finally {
       setIsLoading(false);
@@ -201,9 +200,8 @@ export default function RegisterScreen() {
       showAlert('Welcome!', 'Account created successfully! Please sign in with your credentials.', [
         { text: 'Sign In', onPress: () => router.replace('/login') },
       ], 'success');
-    } catch (error: any) {
-      const isApiErr = error instanceof ApiError;
-      const msg = isApiErr ? error.message : 'Something went wrong during registration.';
+    } catch (error: unknown) {
+      const msg = error instanceof ApiError ? error.message : 'Something went wrong during registration.';
       showAlert('Registration Failed', msg, undefined, 'error');
     } finally {
       setIsLoading(false);
@@ -230,9 +228,8 @@ export default function RegisterScreen() {
       showAlert('Welcome!', 'Account created successfully! Please sign in.', [
         { text: 'Sign In', onPress: () => router.replace('/login') },
       ], 'success');
-    } catch (error: any) {
-      const isApiErr = error instanceof ApiError;
-      const msg = isApiErr ? error.message : 'Invalid verification code or registration failed.';
+    } catch (error: unknown) {
+      const msg = error instanceof ApiError ? error.message : 'Invalid verification code or registration failed.';
       showAlert('Registration Failed', msg, undefined, 'error');
     } finally {
       setIsLoading(false);

@@ -164,7 +164,7 @@ export class ApiError extends Error {
   }
 }
 
-const apiCache = new Map<string, { data: any; timestamp: number }>();
+const apiCache = new Map<string, { data: unknown; timestamp: number }>();
 
 let storageLockChain: Promise<unknown> = Promise.resolve();
 function serializedStorageOp<T>(op: () => Promise<T>): Promise<T> {
@@ -458,7 +458,7 @@ function isCacheInvalidatingRequest(method: string, endpoint: string): boolean {
   return true;
 }
 
-export async function apiRequest<T = any>(
+export async function apiRequest<T = unknown>(
   endpoint: string,
   options: ApiRequestOptions = {},
   attempt = 0
@@ -472,7 +472,7 @@ export async function apiRequest<T = any>(
   } else if (method === 'GET' && !options.skipCache) {
     const cached = apiCache.get(cacheKey);
     if (cached && Date.now() - cached.timestamp < CACHE_TTL_MS) {
-      return cached.data;
+      return cached.data as T;
     }
   }
 
@@ -569,7 +569,7 @@ export async function apiRequest<T = any>(
     });
   }
 
-  let responseData: any = null;
+  let responseData: unknown = null;
   if (text) {
     try {
       responseData = JSON.parse(text);

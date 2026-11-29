@@ -34,7 +34,7 @@ import { scheduleSmartReminders } from '../../services/notifications';
 import { CAPTURED_TRANSACTIONS_EVENT } from '../../services/notificationCapture';
 import { Colors } from '../../constants/theme';
 import { Ionicons } from '@expo/vector-icons';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useFocusEffect, useRouter, type Href } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 
 import { AmbientAura } from '../../components/AmbientAura';
@@ -70,6 +70,7 @@ import {
   getLoanMetrics,
 } from '../../services/loans';
 import { captureVaultIfMissing, deviceCopyGap, preserveBeforeOverwrite } from '../../services/ledgerVault';
+import type { LedgerData } from '../../utils/ledgerReconcile';
 import { parseLocalDate, toDateOnly, toLocalDateString } from '../../utils/date';
 
 // Responsive dimensions handled dynamically via useWindowDimensions()
@@ -86,17 +87,19 @@ interface Expense {
 }
 
 interface BudgetStatus {
-  budgetId: number;
+  budgetId?: number;
   categoryId: number;
   categoryName: string;
   limit: number;
   spent: number;
-  percentage: number;
-  status: string;
+  percentage?: number;
+  status?: string;
   period?: string;
   intervalDays?: number;
   startDate?: string;
   endDate?: string;
+  limitAmount?: number;
+  amount?: number;
 }
 
 interface Category {
@@ -120,26 +123,24 @@ interface Income {
   nextDueDate?: string | null;
 }
 
-interface SavingsGoal {
-  id: number;
-  name: string;
-  targetAmount: number;
-  currentAmount: number;
-  targetDate: string;
-  status: string;
-  isRecurring?: boolean;
-  recurringAmount?: number;
-  frequency?: string;
-  intervalDays?: number;
-  nextDueDate?: string | null;
-}
-
 interface Subscription {
   id: number;
   description: string;
   amount: number;
   frequency: string;
   nextDueDate?: string | null;
+}
+
+interface DashboardCachePayload extends LedgerData {
+  savedAt?: number;
+  expenses: Expense[];
+  budgets: BudgetStatus[];
+  categories: Category[];
+  subscriptions: Subscription[];
+  incomes: Income[];
+  savingsGoals: SavingsGoalItem[];
+  loans?: LoanAdjustment[];
+  loanMetrics?: LoanMetrics | null;
 }
 
 /**
@@ -172,7 +173,7 @@ export default function DashboardScreen() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [subscriptions, setSubscriptions] = useState<Subscription[]>([]);
   const [incomes, setIncomes] = useState<Income[]>([]);
-  const [savingsGoals, setSavingsGoals] = useState<SavingsGoal[]>([]);
+  const [savingsGoals, setSavingsGoals] = useState<SavingsGoalItem[]>([]);
   const [loans, setLoans] = useState<LoanAdjustment[]>([]);
   const [loanMetrics, setLoanMetrics] = useState<LoanMetrics | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -189,7 +190,7 @@ export default function DashboardScreen() {
     useCallback(() => {
       if (!userId) return;
       refreshUserProfile?.().catch(() => {});
-      apiRequest(`/notifications/user/${userId}?limit=1`)
+      apiRequest<{ unreadCount?: number }>(`/notifications/user/${userId}?limit=1`)
         .then((inbox) => setUnreadNotifications(inbox?.unreadCount || 0))
         .catch(() => {});
     }, [userId, refreshUserProfile])
@@ -214,7 +215,7 @@ export default function DashboardScreen() {
   /**
    * Persists dashboard state to AsyncStorage for offline resilience.
    */
-  const saveCache = async (data: any) => {
+  const saveCache = async (data: DashboardCachePayload) => {
     try {
       // If the server now returns far less than this device held, keep the earlier copy aside first.
       await preserveBeforeOverwrite(String(userId), data);
@@ -227,11 +228,11 @@ export default function DashboardScreen() {
   /**
    * Loads offline cached state from AsyncStorage.
    */
-  const loadCache = async () => {
+  const loadCache = async (): Promise<DashboardCachePayload | null> => {
     try {
       const raw = await AsyncStorage.getItem(CACHE_KEY);
       if (!raw) return null;
-      const parsed = JSON.parse(raw);
+      const parsed = JSON.parse(raw) as DashboardCachePayload;
       if (parsed.savedAt) {
         const d = new Date(parsed.savedAt);
         setCachedTime(d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
@@ -259,15 +260,15 @@ export default function DashboardScreen() {
 
     try {
       const [expensesData, budgetsData, globalCats, userCats, subsData, incomesData, savingsData, loansData, loanMetricsData] = await Promise.all([
-        apiRequest(`/expenses/user/${userId}`),
-        apiRequest(`/expenses/budget/status/user/${userId}`),
+        apiRequest<Expense[]>(`/expenses/user/${userId}`),
+        apiRequest<BudgetStatus[]>(`/expenses/budget/status/user/${userId}`),
         // null (not []) marks a failed request, so a transient error is never
         // mistaken for "the user has no categories/incomes/goals".
-        apiRequest(`/categories/global`).catch(() => null),
-        apiRequest(`/categories/user/${userId}`).catch(() => null),
-        apiRequest(`/expenses/recurring/user/${userId}`),
-        apiRequest(`/incomes/user/${userId}`).catch(() => null),
-        apiRequest(`/savings/goals/user/${userId}`).catch(() => null),
+        apiRequest<Category[]>(`/categories/global`).catch(() => null),
+        apiRequest<Category[]>(`/categories/user/${userId}`).catch(() => null),
+        apiRequest<Subscription[]>(`/expenses/recurring/user/${userId}`),
+        apiRequest<Income[]>(`/incomes/user/${userId}`).catch(() => null),
+        apiRequest<SavingsGoalItem[]>(`/savings/goals/user/${userId}`).catch(() => null),
         getLoans(userId).catch(() => null),
         getLoanMetrics(userId).catch(() => null),
       ]);
@@ -309,7 +310,7 @@ export default function DashboardScreen() {
       setPartialError(!categoriesLoaded || !Array.isArray(incomesData) || !Array.isArray(savingsData) || !Array.isArray(loansData));
       setCachedTime(null);
 
-      const freshLedger = {
+      const freshLedger: DashboardCachePayload = {
         expenses: safeExp,
         budgets: safeBud,
         categories: nextCategories,
@@ -323,7 +324,7 @@ export default function DashboardScreen() {
         .then(() => deviceCopyGap(String(userId), freshLedger))
         .then(setDeviceGap)
         .catch(() => {});
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.warn('[Dashboard] Error fetching dashboard data:', err);
       const isApiErr = err instanceof ApiError;
       const msg = isApiErr ? err.message : 'Unable to synchronize with server.';
@@ -455,7 +456,7 @@ export default function DashboardScreen() {
               Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
               showAlert("Deleted", `${isIncome ? "Inflow" : "Expense"} record removed successfully.`, undefined, "success");
               void fetchData(true);
-            } catch (e: any) {
+            } catch (e: unknown) {
               const msg = e instanceof ApiError ? e.message : `Could not delete ${isIncome ? "income" : "expense"} record.`;
               showAlert("Delete Failed", msg, undefined, "error");
             }
@@ -477,7 +478,7 @@ export default function DashboardScreen() {
         ...(!isIncome && userId ? [
           {
             text: "Split / Link to Loan",
-            style: "teal" as any,
+            style: "teal" as const,
             onPress: () => {
               showAlert(
                 "Convert / Link to Loan",
@@ -486,7 +487,7 @@ export default function DashboardScreen() {
                   { text: "Cancel", style: "cancel" },
                   {
                     text: "Create Loan",
-                    style: "teal" as any,
+                    style: "teal" as const,
                     onPress: async () => {
                       try {
                         const { createLoan, getLoanMetrics } = await import('../../services/loans');
@@ -501,8 +502,9 @@ export default function DashboardScreen() {
                         setLoans((prev) => [created, ...prev]);
                         getLoanMetrics(userId).then((m) => setLoanMetrics(m)).catch(() => {});
                         showAlert("Loan Record Created", `Created friend adjustment for ${tx.title}. Tap Edit under Loans to adjust counterparty or split amount.`, undefined, "success");
-                      } catch (err: any) {
-                        showAlert("Action Failed", err?.message || "Could not link expense to loan", undefined, "error");
+                      } catch (err: unknown) {
+                        const msg = err instanceof Error && err.message ? err.message : "Could not link expense to loan";
+                        showAlert("Action Failed", msg, undefined, "error");
                       }
                     },
                   },
@@ -560,7 +562,7 @@ export default function DashboardScreen() {
               setSavingsGoals((prev) => prev.filter((g) => g.id !== goal.id));
               showAlert("Deleted", "Savings goal removed successfully.", undefined, "success");
               void fetchData(true);
-            } catch (e: any) {
+            } catch (e: unknown) {
               const msg = e instanceof ApiError ? e.message : "Could not delete savings goal.";
               showAlert("Delete Failed", msg, undefined, "error");
             }
@@ -571,7 +573,7 @@ export default function DashboardScreen() {
     );
   };
 
-  const handleBudgetEdit = (b: any) => {
+  const handleBudgetEdit = (b: BudgetStatus) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     router.push({
       pathname: "/(tabs)/add-expense",
@@ -586,7 +588,7 @@ export default function DashboardScreen() {
     });
   };
 
-  const handleBudgetDelete = (b: any) => {
+  const handleBudgetDelete = (b: BudgetStatus) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
     showAlert(
       "Delete Category Budget?",
@@ -607,7 +609,7 @@ export default function DashboardScreen() {
               setBudgets((prev) => prev.filter((item) => (item.budgetId ? item.budgetId !== b.budgetId : item.categoryId !== b.categoryId)));
               showAlert("Budget Deleted", "Category spending cap removed successfully.", undefined, "success");
               void fetchData(true);
-            } catch (e: any) {
+            } catch (e: unknown) {
               const msg = e instanceof ApiError ? e.message : "Could not delete category budget.";
               showAlert("Delete Failed", msg, undefined, "error");
             }
@@ -998,7 +1000,7 @@ export default function DashboardScreen() {
           toggleStealthMode={toggleStealthMode}
           onOpenExportModal={() => setExportModalVisible(true)}
           onPressHelp={() => setHelpGuideVisible(true)}
-          onPressNotifications={() => router.push('/notifications' as any)}
+          onPressNotifications={() => router.push('/notifications' as Href)}
           colors={c}
           theme={theme}
         />

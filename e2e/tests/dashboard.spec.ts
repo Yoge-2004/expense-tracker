@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { openExpenseModal, openProfileMenu } from './support/dashboard';
 
 /**
  * Dashboard rendering E2E tests.
@@ -38,6 +39,7 @@ test.describe('Dashboard structure', () => {
   });
 
   test('renders the currency selector', async ({ page }) => {
+    await openProfileMenu(page);
     await expect(page.locator('#dashCurrencyTrigger')).toBeVisible();
   });
 
@@ -146,6 +148,7 @@ test.describe('Dashboard expense form', () => {
     });
     await page.goto('/dashboard.html');
     await page.waitForTimeout(2000);
+    await openExpenseModal(page);
   });
 
   test('has an add expense form', async ({ page }) => {
@@ -161,7 +164,8 @@ test.describe('Dashboard expense form', () => {
   });
 
   test('has a category select', async ({ page }) => {
-    await expect(page.locator('#categorySelect')).toBeVisible();
+    await expect(page.locator('#categorySelect')).toBeAttached();
+    await expect(page.locator('.custom-select-wrapper[data-target-id="categorySelect"] .custom-select-trigger')).toBeVisible();
   });
 
   test('has an add category button', async ({ page }) => {
@@ -169,14 +173,21 @@ test.describe('Dashboard expense form', () => {
   });
 
   test('has a recurring frequency select', async ({ page }) => {
-    await expect(page.locator('#recurringFrequency')).toBeVisible();
+    await page.locator('#isRecurring').check();
+    await expect(page.locator('#recurringFrequency')).toBeAttached();
+    await expect(page.locator('.custom-select-wrapper[data-target-id="recurringFrequency"] .custom-select-trigger')).toBeVisible();
   });
 
   test('has recurring options container', async ({ page }) => {
+    await page.locator('#isRecurring').check();
     await expect(page.locator('#recurringOptions')).toBeVisible();
   });
 
   test('has recurring interval days field', async ({ page }) => {
+    await page.locator('#isRecurring').check();
+    const wrapper = page.locator('.custom-select-wrapper[data-target-id="recurringFrequency"]');
+    await wrapper.locator('.custom-select-trigger').click();
+    await wrapper.locator('.custom-option[data-value="CUSTOM"]').click();
     await expect(page.locator('#recurringIntervalDays')).toBeVisible();
   });
 
@@ -478,10 +489,41 @@ test.describe('Dashboard reports', () => {
   });
 
   test('has a view monthly report button', async ({ page }) => {
+    await openProfileMenu(page);
     await expect(page.locator('#viewMonthlyReportBtn')).toBeVisible();
   });
 
   test('has a change report period button', async ({ page }) => {
+    await page.route('**/api/reports/monthly/user/*/html*', async (route) => {
+      const origin = route.request().headers().origin || 'http://127.0.0.1:5500';
+      if (route.request().method() === 'OPTIONS') {
+        await route.fulfill({
+          status: 204,
+          headers: {
+            'access-control-allow-origin': origin,
+            'access-control-allow-credentials': 'true',
+            'access-control-allow-methods': 'GET,OPTIONS',
+            'access-control-allow-headers': '*',
+          },
+        });
+        return;
+      }
+      await route.fulfill({
+        status: 200,
+        contentType: 'text/html',
+        headers: {
+          'access-control-allow-origin': origin,
+          'access-control-allow-credentials': 'true',
+        },
+        body: '<html><body><h1>Monthly Statement</h1></body></html>',
+      });
+    });
+
+    await openProfileMenu(page);
+    await page.locator('#viewMonthlyReportBtn').click();
+    await expect(page.locator('#monthlyReportPeriodModal')).toHaveClass(/active/);
+    await page.locator('#periodViewReportBtn').click();
+    await expect(page.locator('#monthlyReportModal')).toHaveClass(/active/);
     await expect(page.locator('#changeReportPeriodBtn')).toBeVisible();
   });
 
