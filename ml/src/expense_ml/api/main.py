@@ -42,6 +42,8 @@ def _require_internal_token(
 ) -> None:
     expected = os.getenv("EXPENSE_ML_INTERNAL_TOKEN", "").strip()
     if not expected:
+        if os.getenv("EXPENSE_ML_REQUIRE_INTERNAL_TOKEN", "0").strip() == "1":
+            raise HTTPException(status_code=403, detail="Internal token is required but not configured")
         return
     if not x_ml_internal_token or not hmac.compare_digest(x_ml_internal_token, expected):
         raise HTTPException(status_code=403, detail="Forbidden")
@@ -104,6 +106,14 @@ class MerchantMatchRequest(BaseModel):
     )
     top_k: int = Field(default=5, ge=1, le=20, description="Maximum number of matches to return.")
 
+    @field_validator("query")
+    @classmethod
+    def non_blank_query(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("query must be non-empty")
+        return value
+
 
 class MerchantMatchItem(BaseModel):
     """One candidate merchant and how closely it matches the query."""
@@ -141,6 +151,14 @@ class DuplicateCheckRequest(BaseModel):
         description="Minimum similarity for a candidate to count as a duplicate.",
     )
     top_k: int = Field(default=5, ge=1, le=20, description="Maximum number of matches to return.")
+
+    @field_validator("query")
+    @classmethod
+    def non_blank_query(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("query must be non-empty")
+        return value
 
     @field_validator("candidates")
     @classmethod
@@ -403,7 +421,10 @@ def reload_models() -> dict[str, Any]:
 )
 def classify(request: ClassificationRequest) -> dict:
     """Predict the spending category for a description and return the top `top_n` candidates."""
-    return _service().classify(request.description, top_n=request.top_n)
+    try:
+        return _service().classify(request.description, top_n=request.top_n)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
 
 
 @app.post(
@@ -415,7 +436,10 @@ def classify(request: ClassificationRequest) -> dict:
 )
 def analyze(request: ClassificationRequest) -> dict:
     """Same as `/api/v1/classify`, with an extra `analysis` block summarising the decision."""
-    return _service().analyze(request.description, top_n=request.top_n)
+    try:
+        return _service().analyze(request.description, top_n=request.top_n)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
 
 
 @app.post(
@@ -455,7 +479,10 @@ def check_duplicates(request: DuplicateCheckRequest) -> dict:
 )
 def score_anomalies(request: AnomalyScoreRequest) -> dict:
     """Score each transaction with an Isolation Forest and report how many look anomalous."""
-    results = _service().score_anomalies(request.transactions)
+    try:
+        results = _service().score_anomalies(request.transactions)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
     anomalies_count = sum(1 for r in results if r.get("is_anomaly") is True)
     return {"results": results, "total_anomalies": anomalies_count}
 

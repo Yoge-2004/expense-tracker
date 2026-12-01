@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import math
 import os
 from pathlib import Path
 import re
@@ -54,7 +55,10 @@ class MerchantSimilarityIndex:
         return cls(vectorizer, index, merchants)
 
     def match(self, text: str, top_k: int = 5) -> list[MerchantMatch]:
-        q = self.vectorizer.transform([_merchant_key(text)])
+        key = _merchant_key(text)
+        if not key or not self.merchants or top_k < 1:
+            return []
+        q = self.vectorizer.transform([key])
         distances, positions = self.index.kneighbors(q, n_neighbors=min(top_k, len(self.merchants)))
         return [MerchantMatch(self.merchants[p], float(1.0 - d)) for d, p in zip(distances[0], positions[0])]
 
@@ -172,7 +176,15 @@ class TransactionAnomalyModel:
             return []
         frame = pd.DataFrame(records)
         scored = self.score(frame)
-        return scored.to_dict(orient="records")
+        scores = scored["anomaly_score"].tolist()
+        flags = scored["is_anomaly"].tolist()
+        results: list[dict[str, Any]] = []
+        for rec, score_val, is_anom in zip(records, scores, flags):
+            item = dict(rec)
+            item["anomaly_score"] = round(float(score_val), 4) if math.isfinite(float(score_val)) else 0.0
+            item["is_anomaly"] = bool(is_anom)
+            results.append(item)
+        return results
 
     @classmethod
     def default_baseline(cls, seed: int = 42) -> "TransactionAnomalyModel":
@@ -221,8 +233,8 @@ class SpendingForecastModel:
         amount_col = next((c for c in ("amount", "value", "transaction_amount") if c in frame.columns), None)
         if not date_col or not amount_col:
             raise ValueError("Spending forecast requires date/timestamp and amount columns.")
-        dates = pd.to_datetime(frame[date_col], errors="coerce")
-        amounts = pd.to_numeric(frame[amount_col], errors="coerce")
+        dates = pd.to_datetime(frame[date_col], errors="coerce", utc=True).dt.tz_convert(None)
+        amounts = pd.to_numeric(frame[amount_col], errors="coerce").replace([np.inf, -np.inf], np.nan)
         daily = pd.DataFrame({"date": dates.dt.floor("D"), "amount": amounts}).dropna()
         return daily.groupby("date", as_index=True)["amount"].sum().sort_index().to_frame()
 
@@ -283,7 +295,8 @@ class SpendingForecastModel:
                 "roll_7": roll_7,
                 "roll_28": roll_28,
             }])[self.feature_columns]
-            pred_amount = max(0.0, float(self.model.predict(row)[0]))
+            raw_pred = float(self.model.predict(row)[0])
+            pred_amount = max(0.0, raw_pred) if math.isfinite(raw_pred) else 0.0
             forecasts.append({
                 "date": next_date.strftime("%Y-%m-%d"),
                 "predicted_amount": round(pred_amount, 2),

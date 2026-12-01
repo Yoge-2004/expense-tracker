@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
@@ -61,8 +62,12 @@ def promote_candidate(
 
     production_dir.mkdir(parents=True, exist_ok=True)
     manifest = json.loads((candidate_dir / "manifest.json").read_text(encoding="utf-8"))
-    revision = str(manifest["model_revision"])
-    target = production_dir / revision
+    revision = str(manifest["model_revision"]).strip()
+    if not revision or revision in {".", ".."} or Path(revision).name != revision or "/" in revision or "\\" in revision:
+        raise ValueError(f"Invalid model_revision path segment: {revision!r}")
+    target = (production_dir / revision).resolve()
+    if production_dir.resolve() not in target.parents:
+        raise ValueError(f"Model revision escapes production directory: {revision!r}")
     if target.exists():
         raise FileExistsError(f"Production model revision already exists: {target}")
     target.mkdir(parents=True)
@@ -73,5 +78,5 @@ def promote_candidate(
             destination.mkdir(parents=True, exist_ok=True)
         else:
             destination.parent.mkdir(parents=True, exist_ok=True)
-            destination.write_bytes(source.read_bytes())
+            shutil.copy2(source, destination)
     return target

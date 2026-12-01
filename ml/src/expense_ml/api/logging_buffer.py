@@ -74,8 +74,8 @@ def _safe_log_path(raw_path: str | None) -> Path | None:
         return None
     try:
         p = Path(raw_path.strip()).resolve()
-        forbidden_prefixes = ("/etc", "/sys", "/proc", "/usr", "/bin", "/sbin", "/boot", "/dev")
-        if any(str(p).startswith(prefix) for prefix in forbidden_prefixes):
+        forbidden_roots = tuple(Path(prefix) for prefix in ("/etc", "/sys", "/proc", "/usr", "/bin", "/sbin", "/boot", "/dev"))
+        if any(p == root or root in p.parents for root in forbidden_roots):
             return None
         return p
     except Exception:  # noqa: BLE001
@@ -99,6 +99,9 @@ class RingBufferLogHandler(logging.Handler):
         try:
             timestamp = datetime.fromtimestamp(record.created, UTC).isoformat()
             raw_msg = record.getMessage()
+            if record.exc_info:
+                formatter = self.formatter or logging.Formatter()
+                raw_msg = f"{raw_msg}\n{formatter.formatException(record.exc_info)}"
             clean_msg, is_tqdm = _clean_message(raw_msg)
             if not clean_msg:
                 return

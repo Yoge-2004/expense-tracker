@@ -33,14 +33,13 @@ def training_data_fingerprint(frame: pd.DataFrame) -> str:
         for column in ("text", "label", "source", "country", "currency", "language", "record_id")
         if column in frame
     ]
-    payload = (
-        frame.loc[:, columns]
-        .fillna("")
-        .astype(str)
-        .sort_values(columns)
-        .to_json(orient="records", force_ascii=False)
-    )
-    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+    sorted_frame = frame.loc[:, columns].fillna("").astype(str).sort_values(columns)
+    hasher = hashlib.sha256()
+    for row in sorted_frame.itertuples(index=False, name=None):
+        line = json.dumps(dict(zip(columns, row)), ensure_ascii=False, separators=(",", ":"))
+        hasher.update(line.encode("utf-8"))
+        hasher.update(b"\n")
+    return hasher.hexdigest()
 
 
 def build_training_frame(

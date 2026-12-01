@@ -84,7 +84,7 @@ def run_automated_retraining() -> dict:
         raise RuntimeError("EXPENSE_ML_FEEDBACK_TOKEN is required for automated retraining")
 
     feedback_count = 0
-    if feedback_url:
+    if feedback_url and feedback_token:
         feedback_count = count_training_feedback(feedback_url, feedback_token)
 
     if not should_retrain(feedback_count, threshold, scheduled, force=force):
@@ -98,9 +98,14 @@ def run_automated_retraining() -> dict:
         (output / "latest-summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
         return summary
 
+    repo_id = os.getenv("HF_MODEL_REPO", "").strip()
+    token = os.getenv("HF_TOKEN", "").strip()
+    if not repo_id or not token:
+        raise RuntimeError("HF_MODEL_REPO and HF_TOKEN are required before running retraining")
+
     records = []
     cursor = None
-    if feedback_url:
+    if feedback_url and feedback_token:
         while True:
             page, cursor = fetch_training_feedback(
                 feedback_url,
@@ -139,8 +144,6 @@ def run_automated_retraining() -> dict:
         "test_accuracy": manifest["selected_model"]["test_accuracy"],
         "test_macro_f1": manifest["selected_model"]["test_macro_f1"],
     }
-    repo_id = os.environ["HF_MODEL_REPO"]
-    token = os.environ["HF_TOKEN"]
     current = _load_current_metrics(repo_id, token)
     decision = evaluate_candidate(
         candidate_metrics,
@@ -166,12 +169,15 @@ def run_automated_retraining() -> dict:
     )
 
     if not decision.promote:
-        return {
+        summary = {
             "status": "rejected",
             "run_directory": str(run_dir),
             "candidate_revision": revision,
             "decision": decision.to_dict(),
         }
+        output.mkdir(parents=True, exist_ok=True)
+        (output / "latest-summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
+        return summary
 
     try:
         from .publish import publish_candidate, wait_for_space_revision
@@ -217,6 +223,8 @@ def run_automated_retraining() -> dict:
     (run_dir / "candidate" / "promotion-summary.json").write_text(
         json.dumps(summary, indent=2), encoding="utf-8"
     )
+    output.mkdir(parents=True, exist_ok=True)
+    (output / "latest-summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
     return summary
 
 
