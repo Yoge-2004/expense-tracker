@@ -77,7 +77,7 @@ public interface SavingsGoalRepository extends JpaRepository<SavingsGoal, Long> 
      * @param amount the amount to add (must be &gt; 0)
      * @return 1 if the row was updated, 0 otherwise (wrong goal ID or not owned by this user)
      */
-    @Modifying(clearAutomatically = true)
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("""
             UPDATE SavingsGoal s SET s.currentAmount = COALESCE(s.currentAmount, 0) + :amount \
             WHERE s.id = :goalId AND s.user = :user""")

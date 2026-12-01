@@ -60,7 +60,8 @@ public class MlInferenceController {
         payload.put("query", query);
         payload.put("top_k", request.getOrDefault("top_k", 5));
 
-        Map<String, Object> res = new LinkedHashMap<>(client.matchMerchant(payload));
+        Map<String, Object> upstream = client.matchMerchant(payload);
+        Map<String, Object> res = upstream != null ? new LinkedHashMap<>(upstream) : new LinkedHashMap<>();
         if (res.get("matches") instanceof List<?> list && !list.isEmpty() && list.getFirst() instanceof Map<?, ?> top) {
             res.put("canonical_merchant", top.get("merchant"));
             res.put("merchant", top.get("merchant"));
@@ -93,7 +94,8 @@ public class MlInferenceController {
             payload.putAll(request);
         }
 
-        Map<String, Object> res = new LinkedHashMap<>(client.checkDuplicates(payload));
+        Map<String, Object> upstream = client.checkDuplicates(payload);
+        Map<String, Object> res = upstream != null ? new LinkedHashMap<>(upstream) : new LinkedHashMap<>();
         if (res.get("matches") instanceof List<?> list && !list.isEmpty() && list.getFirst() instanceof Map<?, ?> top) {
             double sim = top.get("similarity") instanceof Number n ? n.doubleValue() : 0.0;
             res.put("is_duplicate", sim >= 0.70);
@@ -121,7 +123,8 @@ public class MlInferenceController {
             payload.putAll(request);
         }
 
-        Map<String, Object> res = new LinkedHashMap<>(client.scoreAnomalies(payload));
+        Map<String, Object> upstream = client.scoreAnomalies(payload);
+        Map<String, Object> res = upstream != null ? new LinkedHashMap<>(upstream) : new LinkedHashMap<>();
         if (res.get("results") instanceof List<?> list && !list.isEmpty() && list.getFirst() instanceof Map<?, ?> first) {
             res.put("is_anomaly", first.get("is_anomaly") != null ? first.get("is_anomaly") : false);
             res.put("anomaly_score", first.get("anomaly_score") != null ? first.get("anomaly_score") : 0.0);
@@ -172,14 +175,15 @@ public class MlInferenceController {
             payload.put("history", history);
         } else if (safeRequest.get("daily_amounts") instanceof List<?> list && !list.isEmpty()) {
             List<Map<String, Object>> history = new ArrayList<>();
-            int size = Math.max(list.size(), 28);
-            java.time.LocalDate start = java.time.LocalDate.now().minusDays(size);
+            int totalDays = Math.max(list.size(), 28);
+            int padDays = totalDays - list.size();
+            java.time.LocalDate start = java.time.LocalDate.now().minusDays(totalDays);
+            for (int i = 0; i < padDays; i++) {
+                history.add(Map.of("date", start.plusDays(i).toString(), "amount", 0.0));
+            }
             for (int i = 0; i < list.size(); i++) {
                 double amt = parseDoubleParam(list.get(i), 0.0, "daily_amounts[" + i + "]");
-                history.add(Map.of("date", start.plusDays(i).toString(), "amount", amt));
-            }
-            while (history.size() < 28) {
-                history.addFirst(Map.of("date", start.minusDays(28 - history.size()).toString(), "amount", 0.0));
+                history.add(Map.of("date", start.plusDays((long) padDays + i).toString(), "amount", amt));
             }
             payload.put("history", history);
         } else {
@@ -231,7 +235,11 @@ public class MlInferenceController {
             return defaultValue;
         }
         if (raw instanceof Number n) {
-            return n.doubleValue();
+            double val = n.doubleValue();
+            if (!Double.isFinite(val)) {
+                throw new IllegalArgumentException(fieldName + " must be finite");
+            }
+            return val;
         }
         if (raw instanceof String s && !s.isBlank()) {
             try {

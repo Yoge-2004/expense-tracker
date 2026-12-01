@@ -59,11 +59,13 @@ public class LoanAdjustmentServiceImpl implements LoanAdjustmentService {
     @Override
     @Transactional
     public LoanAdjustmentDto createLoan(LoanAdjustmentRequest request, Long userId) {
+        validateLoanRequest(request);
         User user = findUserOrThrow(userId);
 
         Expense linkedExpense = null;
         if (request.expenseId() != null) {
-            linkedExpense = expenseRepository.findByIdAndUser(request.expenseId(), user).orElse(null);
+            linkedExpense = expenseRepository.findByIdAndUser(request.expenseId(), user)
+                    .orElseThrow(() -> new ResourceNotFoundException("Linked expense not found with id: " + request.expenseId()));
         }
 
         boolean settled = Boolean.TRUE.equals(request.isSettled());
@@ -96,6 +98,7 @@ public class LoanAdjustmentServiceImpl implements LoanAdjustmentService {
     @Override
     @Transactional
     public LoanAdjustmentDto updateLoan(Long id, LoanAdjustmentRequest request, Long userId) {
+        validateLoanRequest(request);
         User user = findUserOrThrow(userId);
         LoanAdjustment loan = loanAdjustmentRepository.findByIdAndUser(id, user)
                 .orElseThrow(() -> new ResourceNotFoundException("Loan adjustment record not found with id: " + id));
@@ -108,8 +111,11 @@ public class LoanAdjustmentServiceImpl implements LoanAdjustmentService {
         loan.setNotes(request.notes() != null ? request.notes().trim() : null);
 
         if (request.expenseId() != null) {
-            Expense linked = expenseRepository.findByIdAndUser(request.expenseId(), user).orElse(null);
+            Expense linked = expenseRepository.findByIdAndUser(request.expenseId(), user)
+                    .orElseThrow(() -> new ResourceNotFoundException("Linked expense not found with id: " + request.expenseId()));
             loan.setExpense(linked);
+        } else {
+            loan.setExpense(null);
         }
 
         if (request.reminderEnabled() != null) {
@@ -192,7 +198,7 @@ public class LoanAdjustmentServiceImpl implements LoanAdjustmentService {
                 if (!settled) {
                     lentPending = lentPending.add(amt);
                 }
-            } else {
+            } else if (l.getType() == LoanType.BORROWED) {
                 totalBorrowed = totalBorrowed.add(amt);
                 if (!settled) {
                     borrowedPending = borrowedPending.add(amt);
@@ -218,6 +224,18 @@ public class LoanAdjustmentServiceImpl implements LoanAdjustmentService {
                 pendingCount,
                 settledCount
         );
+    }
+
+    private void validateLoanRequest(LoanAdjustmentRequest request) {
+        if (request == null) {
+            throw new IllegalArgumentException("Loan adjustment request cannot be null");
+        }
+        if (request.counterparty() == null || request.counterparty().isBlank()) {
+            throw new IllegalArgumentException("Counterparty name cannot be blank");
+        }
+        if (request.amount() == null || request.amount().compareTo(BigDecimal.ZERO) <= 0) {
+            throw new IllegalArgumentException("Loan amount must be greater than zero");
+        }
     }
 
     private User findUserOrThrow(Long userId) {

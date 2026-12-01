@@ -7,6 +7,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.Optional;
@@ -117,6 +119,7 @@ public class MonthlyReportDeliveryService {
      * @param success  whether dispatch succeeded
      * @param errorMsg optional error message when failed
      */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void recordOutcome(User user, int year, int month, boolean success, String errorMsg) {
         Optional<MonthlyReportLog> existing =
                 reportLogRepository.findByUserAndReportYearAndReportMonth(user, year, month);

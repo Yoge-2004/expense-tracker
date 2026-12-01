@@ -205,7 +205,7 @@ public class MonthlyReportServiceImpl implements MonthlyReportService {
      * {@inheritDoc}
      */
     @Override
-    @Transactional
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public void sendMonthlyReportEmail(Long userId, int year, int month) {
         validatePeriod(userId, year, month);
 

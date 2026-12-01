@@ -130,7 +130,7 @@ public class NotificationServiceImpl implements NotificationService {
     public List<NotificationPreferenceDto> updatePreferences(User user, List<String> disabledTypes) {
         Set<NotificationType> disabled = EnumSet.noneOf(NotificationType.class);
         for (String name : disabledTypes == null ? List.<String>of() : disabledTypes) {
-            if (name.isBlank()) {
+            if (name == null || name.isBlank()) {
                 continue;
             }
             NotificationType type;
@@ -170,6 +170,7 @@ public class NotificationServiceImpl implements NotificationService {
     }
 
     @Override
+    @Transactional
     public void unregisterDevice(User user, String token) {
         if (token != null && !token.isBlank()) {
             deviceTokenRepository.deleteByTokenAndUser(token, user);

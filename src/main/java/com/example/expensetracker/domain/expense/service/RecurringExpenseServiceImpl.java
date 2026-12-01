@@ -2,6 +2,7 @@ package com.example.expensetracker.domain.expense.service;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
@@ -44,14 +45,32 @@ public class RecurringExpenseServiceImpl implements RecurringExpenseService {
         log.info("Received request to setup recurring expense for userId={}: amount={}, frequency={}, intervalDays={}, categoryId={}",
                 userId, dto.amount(), dto.frequency(), dto.intervalDays(), dto.categoryId());
 
+        if (dto == null) {
+            throw new IllegalArgumentException("Recurring expense payload cannot be null");
+        }
+        if (dto.amount() == null || dto.amount().compareTo(BigDecimal.ZERO) <= 0) {
+            throw new IllegalArgumentException("Recurring expense amount must be greater than zero");
+        }
+        if (dto.description() == null || dto.description().isBlank()) {
+            throw new IllegalArgumentException("Recurring expense description cannot be blank");
+        }
+        if (dto.expenseDate() == null) {
+            throw new IllegalArgumentException("Recurring expense start date is required");
+        }
+
         User user = userService.findById(userId)
                 .orElseThrow(() -> new IllegalArgumentException("User not found"));
         Category category = categoryRepository.findById(dto.categoryId())
                 .orElseThrow(() -> new IllegalArgumentException("Category not found"));
+        if (category.getUser() != null && !category.getUser().getId().equals(user.getId())) {
+            log.warn("IDOR attempt: user {} tried to create recurring expense against foreign category {}",
+                    userId, dto.categoryId());
+            throw new AccessDeniedException("Category does not belong to this user");
+        }
 
         RecurringExpense rec = new RecurringExpense();
         rec.setAmount(dto.amount());
-        rec.setDescription(dto.description());
+        rec.setDescription(dto.description().trim());
         String frequency = normalizeFrequency(dto.frequency());
         Integer intervalDays = "CUSTOM".equals(frequency) ? dto.intervalDays() : null;
         if ("CUSTOM".equals(frequency) && (intervalDays == null || intervalDays < 1)) {
@@ -112,10 +131,18 @@ public class RecurringExpenseServiceImpl implements RecurringExpenseService {
 
         try {
             if (updates.containsKey("amount") && updates.get("amount") != null) {
-                rec.setAmount(new BigDecimal(String.valueOf(updates.get("amount"))));
+                BigDecimal updatedAmount = new BigDecimal(String.valueOf(updates.get("amount")));
+                if (updatedAmount.compareTo(BigDecimal.ZERO) <= 0) {
+                    throw new IllegalArgumentException("Subscription amount must be greater than zero");
+                }
+                rec.setAmount(updatedAmount);
             }
             if (updates.containsKey("description") && updates.get("description") != null) {
-                rec.setDescription(String.valueOf(updates.get("description")));
+                String updatedDescription = String.valueOf(updates.get("description")).trim();
+                if (updatedDescription.isBlank()) {
+                    throw new IllegalArgumentException("Subscription description cannot be blank");
+                }
+                rec.setDescription(updatedDescription);
             }
             if (updates.containsKey("nextDueDate") && updates.get("nextDueDate") != null) {
                 rec.setNextDueDate(LocalDate.parse(String.valueOf(updates.get("nextDueDate"))));
@@ -135,7 +162,8 @@ public class RecurringExpenseServiceImpl implements RecurringExpenseService {
                 }
             }
             if (updates.containsKey("frequency")) {
-                String frequency = normalizeFrequency((String) updates.get("frequency"));
+                Object rawFreq = updates.get("frequency");
+                String frequency = normalizeFrequency(rawFreq != null ? String.valueOf(rawFreq) : null);
                 Integer intervalDays = "CUSTOM".equals(frequency)
                         ? numberValue(updates.get("intervalDays")) : null;
                 if ("CUSTOM".equals(frequency) && (intervalDays == null || intervalDays < 1)) {

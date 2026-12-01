@@ -86,6 +86,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             return;
         }
 
+        boolean mdcUserSet = false;
         // Authenticate only if email was extracted and context is not already set
         if (userEmail != null &&
                 SecurityContextHolder.getContext().getAuthentication() == null) {
@@ -107,6 +108,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
                     SecurityContextHolder.getContext().setAuthentication(authToken);
                     MDC.put(CorrelationIdFilter.USER_MDC_KEY, userEmail);
+                    mdcUserSet = true;
                     log.debug("Successfully authenticated user '{}' for path: {}", userEmail, request.getRequestURI());
                 } else {
                     log.warn("JWT token invalid for user '{}' on path: {}", userEmail, request.getRequestURI());
@@ -120,7 +122,13 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             }
         }
 
-        filterChain.doFilter(request, response);
+        try {
+            filterChain.doFilter(request, response);
+        } finally {
+            if (mdcUserSet) {
+                MDC.remove(CorrelationIdFilter.USER_MDC_KEY);
+            }
+        }
     }
 
     private String cookieValue(HttpServletRequest request, String name) {

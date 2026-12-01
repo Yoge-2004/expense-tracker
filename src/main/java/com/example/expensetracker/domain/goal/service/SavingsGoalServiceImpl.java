@@ -108,7 +108,10 @@ public class SavingsGoalServiceImpl implements SavingsGoalService {
         }
 
         if (request.name() != null) {
-            existing.setName(request.name());
+            if (request.name().isBlank()) {
+                throw new IllegalArgumentException("Goal name cannot be blank");
+            }
+            existing.setName(request.name().trim());
         }
         if (request.targetAmount() != null) {
             existing.setTargetAmount(request.targetAmount());
@@ -127,32 +130,42 @@ public class SavingsGoalServiceImpl implements SavingsGoalService {
         }
         if (request.isRecurring() != null) {
             existing.setIsRecurring(request.isRecurring());
+            if (!request.isRecurring()) {
+                existing.setRecurringAmount(null);
+                existing.setFrequency(null);
+                existing.setIntervalDays(null);
+                existing.setNextDueDate(null);
+                existing.setEndDate(null);
+            }
         }
-        if (request.recurringAmount() != null) {
-            existing.setRecurringAmount(request.recurringAmount());
-        }
-        if (request.frequency() != null) {
-            existing.setFrequency(request.frequency());
-        }
-        if (request.intervalDays() != null) {
-            existing.setIntervalDays(request.intervalDays());
-        }
-        if (request.nextDueDate() != null) {
-            existing.setNextDueDate(request.nextDueDate());
-        }
-        if (request.endDate() != null) {
-            existing.setEndDate(request.endDate());
+        if (!Boolean.FALSE.equals(request.isRecurring())) {
+            if (request.recurringAmount() != null) {
+                existing.setRecurringAmount(request.recurringAmount());
+            }
+            if (request.frequency() != null) {
+                existing.setFrequency(request.frequency());
+            }
+            if (request.intervalDays() != null) {
+                existing.setIntervalDays(request.intervalDays());
+            }
+            if (request.nextDueDate() != null) {
+                existing.setNextDueDate(request.nextDueDate());
+            }
+            if (request.endDate() != null) {
+                existing.setEndDate(request.endDate());
+            }
         }
 
-        // Auto-transition status to COMPLETED if the (unchanged) currentAmount now meets
-        // or exceeds the (possibly updated) targetAmount. This handles the case where the
-        // user lowers the target below what they've already saved.
-        if (existing.getTargetAmount() != null
-                && existing.getCurrentAmount() != null
-                && existing.getCurrentAmount().compareTo(existing.getTargetAmount()) >= 0
-                && !"COMPLETED".equals(existing.getStatus())) {
-            existing.setStatus("COMPLETED");
-            log.info("Savings goal id={} auto-marked COMPLETED (target lowered below current saved)", goalId);
+        // Synchronize COMPLETED / IN_PROGRESS status when targetAmount changes relative to currentAmount.
+        if (existing.getTargetAmount() != null && existing.getCurrentAmount() != null) {
+            int cmp = existing.getCurrentAmount().compareTo(existing.getTargetAmount());
+            if (cmp >= 0 && !"COMPLETED".equals(existing.getStatus())) {
+                existing.setStatus("COMPLETED");
+                log.info("Savings goal id={} auto-marked COMPLETED (target lowered below current saved)", goalId);
+            } else if (cmp < 0 && "COMPLETED".equals(existing.getStatus()) && !"COMPLETED".equals(request.status())) {
+                existing.setStatus("IN_PROGRESS");
+                log.info("Savings goal id={} reopened to IN_PROGRESS (target raised above current saved)", goalId);
+            }
         }
 
         SavingsGoal saved = savingsGoalRepository.save(existing);

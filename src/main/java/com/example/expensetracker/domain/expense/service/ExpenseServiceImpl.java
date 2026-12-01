@@ -215,7 +215,10 @@ public class ExpenseServiceImpl implements ExpenseService {
         expenseValidator.validateOwnership(existing, user.getId());
 
         if (expenseUpdates.getDescription() != null) {
-            existing.setDescription(expenseUpdates.getDescription());
+            if (expenseUpdates.getDescription().isBlank()) {
+                throw new IllegalArgumentException("Expense description cannot be blank");
+            }
+            existing.setDescription(expenseUpdates.getDescription().trim());
         }
         if (expenseUpdates.getAmount() != null) {
             existing.setAmount(expenseUpdates.getAmount());

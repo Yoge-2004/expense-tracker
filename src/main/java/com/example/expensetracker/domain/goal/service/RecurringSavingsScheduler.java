@@ -146,7 +146,8 @@ public class RecurringSavingsScheduler {
                 if (goal.getTargetAmount() != null
                         && updated.compareTo(goal.getTargetAmount()) >= 0) {
                     goal.setStatus("COMPLETED");
-                    log.info("Recurring savings goal id={} reached target ({}) and auto-marked COMPLETED",
+                    goal.setIsRecurring(false);
+                    log.info("Recurring savings goal id={} reached target ({}) and auto-marked COMPLETED; recurring plan stopped",
                             goal.getId(), goal.getTargetAmount());
                 }
             }
@@ -158,6 +159,9 @@ public class RecurringSavingsScheduler {
                 goal.setNextDueDate(goal.getNextDueDate().plusMonths(1));
             } else {
                 goal.setNextDueDate(nextDate);
+            }
+            if ("COMPLETED".equals(goal.getStatus())) {
+                break;
             }
         }
         savingsGoalRepository.save(goal);

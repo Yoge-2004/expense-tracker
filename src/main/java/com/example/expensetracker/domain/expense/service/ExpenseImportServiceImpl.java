@@ -92,12 +92,17 @@ public class ExpenseImportServiceImpl implements ExpenseImportService {
                     return;
                 }
 
+                BigDecimal parsedAmount = new BigDecimal(amtStr);
+                if (parsedAmount.compareTo(BigDecimal.ZERO) <= 0) {
+                    rowErrors.add("Row " + rowNum + ": amount must be greater than zero.");
+                    return;
+                }
                 Category category = CategoryResolutionSupport.resolveOrCreateCategoryForUser(
                         catStr, user, categoryRepository, categoryCache);
                 Expense exp = new Expense();
                 exp.setExpenseDate(ImportParsingSupport.parseDateString(dateStr));
                 exp.setCategory(category);
-                exp.setAmount(new BigDecimal(amtStr));
+                exp.setAmount(parsedAmount);
                 exp.setDescription(desc.isEmpty() ? catStr : desc);
                 expensesToSave.add(exp);
             }, rowErrors);

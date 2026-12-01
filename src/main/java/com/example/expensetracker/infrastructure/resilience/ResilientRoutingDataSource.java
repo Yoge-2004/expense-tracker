@@ -17,7 +17,9 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.locks.StampedLock;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.locks.Condition;
+import java.util.concurrent.locks.ReentrantLock;
 
 
 
@@ -62,8 +64,11 @@ public class ResilientRoutingDataSource implements DataSource {
     private final Clock clock;
 
     private final AtomicReference<Mode> mode = new AtomicReference<>(Mode.PRIMARY);
-    /** Tracks fallback connections until close, so the final merge waits for active transactions to finish. */
-    private final StampedLock fallbackLeaseLock = new StampedLock();
+    /** Tracks active fallback connections without blocking nested REQUIRES_NEW transactions on the same thread. */
+    private final ReentrantLock leaseMutex = new ReentrantLock();
+    private final Condition leasesDrained = leaseMutex.newCondition();
+    private final AtomicInteger activeFallbackLeases = new AtomicInteger(0);
+    private volatile boolean drainingFallbackLeases = false;
     private volatile RecoveryHandler recoveryHandler;
     private volatile CountDownLatch gate;
     private final AtomicLong nextProbeNanos = new AtomicLong();
@@ -173,33 +178,66 @@ public class ResilientRoutingDataSource implements DataSource {
     private void probePrimaryIfDue() {
         long now = System.nanoTime();
         long nextProbe = nextProbeNanos.get();
-        if (primaryDs != null && now >= nextProbe
+        if (primaryDs != null && (now - nextProbe) >= 0
                 && nextProbeNanos.compareAndSet(nextProbe, now + TimeUnit.MILLISECONDS.toNanos(failedRecoveryBackoffMs))) {
             Thread.ofVirtual().name("neon-primary-probe").start(this::probePrimary);
         }
     }
 
     private Connection leasedFallbackConnection(String username, String password, boolean explicit) throws SQLException {
-        long lease = fallbackLeaseLock.readLock();
+        leaseMutex.lock();
         try {
             Mode current = mode.get();
-            if (current == Mode.PRIMARY || current == Mode.RECOVERING && gate != null) {
-                fallbackLeaseLock.unlockRead(lease);
+            if (drainingFallbackLeases || current == Mode.PRIMARY || (current == Mode.RECOVERING && gate != null)) {
                 return null;
             }
-
+            activeFallbackLeases.incrementAndGet();
+        } finally {
+            leaseMutex.unlock();
+        }
+        try {
             log.debug("Serving the emergency local datastore. This is only a recovery store and may be stale.");
             Connection connection = explicit
                     ? fallbackDs.getConnection(username, password)
                     : fallbackDs.getConnection();
-            return trackFallbackLease(connection, lease);
-        } catch (SQLException | RuntimeException e) {
-            fallbackLeaseLock.unlockRead(lease);
-            throw e;
+            return trackFallbackLease(connection);
+        } catch (Throwable t) {
+            releaseFallbackLease();
+            throw t;
         }
     }
 
-    private Connection trackFallbackLease(Connection connection, long lease) {
+    private void releaseFallbackLease() {
+        if (activeFallbackLeases.decrementAndGet() <= 0) {
+            leaseMutex.lock();
+            try {
+                if (activeFallbackLeases.get() <= 0) {
+                    leasesDrained.signalAll();
+                }
+            } finally {
+                leaseMutex.unlock();
+            }
+        }
+    }
+
+    private boolean awaitFallbackLeasesDrained(long timeoutMs) throws InterruptedException {
+        long remainingNanos = TimeUnit.MILLISECONDS.toNanos(Math.max(timeoutMs, 0));
+        leaseMutex.lock();
+        try {
+            drainingFallbackLeases = true;
+            while (activeFallbackLeases.get() > 0) {
+                if (remainingNanos <= 0L) {
+                    return false;
+                }
+                remainingNanos = leasesDrained.awaitNanos(remainingNanos);
+            }
+            return true;
+        } finally {
+            leaseMutex.unlock();
+        }
+    }
+
+    private Connection trackFallbackLease(Connection connection) {
         AtomicBoolean closed = new AtomicBoolean();
         return (Connection) Proxy.newProxyInstance(
                 Connection.class.getClassLoader(),
@@ -212,7 +250,7 @@ public class ResilientRoutingDataSource implements DataSource {
                             } catch (InvocationTargetException e) {
                                 throw e.getCause();
                             } finally {
-                                fallbackLeaseLock.unlockRead(lease);
+                                releaseFallbackLease();
                             }
                         }
                         return null;
@@ -288,29 +326,28 @@ public class ResilientRoutingDataSource implements DataSource {
 
             CountDownLatch recoveryGate = new CountDownLatch(1);
             gate = recoveryGate;
-            long writeStamp = fallbackLeaseLock.tryWriteLock(graceMs, TimeUnit.MILLISECONDS);
-            if (writeStamp == 0) {
+            if (!awaitFallbackLeasesDrained(graceMs)) {
                 throw new SQLException("Fallback connections remained open when the final merge started.");
             }
-            try {
-                last = handler.sync(fallback, primary);
+            last = handler.sync(fallback, primary);
 
-                lastRecoveryError = null;
-                mode.set(Mode.PRIMARY);
-                lastModeChange = Instant.now(clock);
-                success = true;
-                log.info("Switched back to the primary database. Merged during recovery: {} then {}.", first, last);
-            } finally {
-                fallbackLeaseLock.unlockWrite(writeStamp);
-            }
+            lastRecoveryError = null;
+            mode.set(Mode.PRIMARY);
+            lastModeChange = Instant.now(clock);
+            success = true;
+            log.info("Switched back to the primary database. Merged during recovery: {} then {}.", first, last);
         } catch (InterruptedException _) {
             Thread.currentThread().interrupt();
             lastRecoveryError = "interrupted";
             fail("interrupted");
-        } catch (Exception e) {
+        } catch (Throwable e) {
             lastRecoveryError = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
             fail(lastRecoveryError);
+            if (e instanceof Error err) {
+                throw err;
+            }
         } finally {
+            drainingFallbackLeases = false;
             CountDownLatch g = gate;
             gate = null;
             if (g != null) {

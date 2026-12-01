@@ -88,8 +88,13 @@ public class IncomeImportServiceImpl implements IncomeImportService {
                     return;
                 }
 
+                BigDecimal parsedAmount = new BigDecimal(amtStr);
+                if (parsedAmount.compareTo(BigDecimal.ZERO) <= 0) {
+                    rowErrors.add("Row " + rowNum + ": amount must be greater than zero.");
+                    return;
+                }
                 requestsToSave.add(new IncomeRequest(
-                        new BigDecimal(amtStr),
+                        parsedAmount,
                         sourceStr,
                         desc.isEmpty() ? sourceStr : desc,
                         ImportParsingSupport.parseDateString(dateStr),

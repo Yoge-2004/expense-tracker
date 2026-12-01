@@ -74,8 +74,21 @@ public class BudgetServiceImpl implements BudgetService {
         budget.setUser(user);
         budget.setCategory(category);
         budget.setLimitAmount(dto.limitAmount());
-        budget.setPeriod(dto.period() != null ? dto.period() : "MONTHLY");
-        budget.setIntervalDays("CUSTOM".equalsIgnoreCase(budget.getPeriod()) ? dto.intervalDays() : null);
+        if (dto.startDate() != null && dto.endDate() != null && dto.endDate().isBefore(dto.startDate())) {
+            throw new IllegalArgumentException("Budget end date cannot be before start date");
+        }
+        String normalizedPeriod = dto.period() != null && !dto.period().isBlank()
+                ? dto.period().trim().toUpperCase(Locale.ROOT)
+                : "MONTHLY";
+        if ("CUSTOM".equals(normalizedPeriod)) {
+            boolean hasDateRange = dto.startDate() != null && dto.endDate() != null;
+            boolean hasPositiveInterval = dto.intervalDays() != null && dto.intervalDays() > 0;
+            if (!hasDateRange && !hasPositiveInterval) {
+                throw new IllegalArgumentException("Custom budget requires either a valid date range or a positive interval in days");
+            }
+        }
+        budget.setPeriod(normalizedPeriod);
+        budget.setIntervalDays("CUSTOM".equals(normalizedPeriod) ? dto.intervalDays() : null);
         budget.setStartDate(dto.startDate());
         budget.setEndDate(dto.endDate());
 

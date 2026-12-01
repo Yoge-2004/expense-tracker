@@ -12,7 +12,9 @@ import java.nio.file.attribute.FileAttribute;
 import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.*;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 
 
@@ -60,7 +62,10 @@ public class ReceiptOcrServiceImpl implements ReceiptOcrService {
         if (isImage) {
             extractedText = extractTextFromImageFile(file);
         } else {
-            // Text or document fallback
+            // Text or document fallback (capped at 1 MB to prevent OOM on oversized uploads)
+            if (file.getSize() > 1_048_576L) {
+                throw new IllegalArgumentException("Text receipt file exceeds 1 MB limit");
+            }
             try {
                 extractedText = new String(file.getBytes(), StandardCharsets.UTF_8);
             } catch (Exception e) {
@@ -141,19 +146,33 @@ public class ReceiptOcrServiceImpl implements ReceiptOcrService {
             // Tesseract spawns one OpenMP thread per visible core; on a shared container that oversubscribes the CPU.
             pb.environment().put("OMP_THREAD_LIMIT", "1");
             pb.redirectError(ProcessBuilder.Redirect.DISCARD);
-            try (Process process = pb.start()) {
-                String text;
-                try (InputStream is = process.getInputStream()) {
-                    text = new String(is.readAllBytes(), StandardCharsets.UTF_8);
-                }
-
+            Process process = pb.start();
+            try {
+                CompletableFuture<String> outputFuture = CompletableFuture.supplyAsync(() -> {
+                    try (InputStream is = process.getInputStream()) {
+                        return new String(is.readAllBytes(), StandardCharsets.UTF_8);
+                    } catch (Exception e) {
+                        return "";
+                    }
+                });
                 boolean finished = process.waitFor(15, TimeUnit.SECONDS);
                 if (!finished) {
                     process.destroyForcibly();
+                    outputFuture.cancel(true);
                     log.warn("Tesseract OCR process timed out for command: {}", command);
                     return "";
                 }
-                return text.trim();
+                try {
+                    return outputFuture.get(2, TimeUnit.SECONDS).trim();
+                } catch (TimeoutException te) {
+                    outputFuture.cancel(true);
+                    log.warn("Tesseract OCR stdout drain timed out for command: {}", command);
+                    return "";
+                }
+            } finally {
+                if (process.isAlive()) {
+                    process.destroyForcibly();
+                }
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();

@@ -194,7 +194,10 @@ public class IncomeServiceImpl implements IncomeService {
             existing.setAmount(request.amount());
         }
         if (request.source() != null) {
-            existing.setSource(request.source());
+            if (request.source().isBlank()) {
+                throw new IllegalArgumentException("Income source must not be blank");
+            }
+            existing.setSource(request.source().trim());
         }
         if (request.description() != null) {
             existing.setDescription(request.description());
@@ -221,11 +224,23 @@ public class IncomeServiceImpl implements IncomeService {
                 existing.setNextDueDate(null);
             }
         }
+        boolean scheduleChanged = false;
         if (request.frequency() != null && Boolean.TRUE.equals(existing.getIsRecurring())) {
             existing.setFrequency(request.frequency());
+            scheduleChanged = true;
         }
         if (request.intervalDays() != null && Boolean.TRUE.equals(existing.getIsRecurring())) {
+            if (request.intervalDays() < 1) {
+                throw new IllegalArgumentException("Recurring interval days must be at least 1");
+            }
             existing.setIntervalDays(request.intervalDays());
+            scheduleChanged = true;
+        }
+        if ((scheduleChanged || request.incomeDate() != null)
+                && Boolean.TRUE.equals(existing.getIsRecurring())
+                && existing.getIncomeDate() != null) {
+            existing.setNextDueDate(calculateNextOccurrence(
+                    existing.getIncomeDate(), existing.getFrequency(), existing.getIntervalDays()));
         }
 
         IncomeRules.apply(existing, request);

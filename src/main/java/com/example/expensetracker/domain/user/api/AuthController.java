@@ -142,15 +142,31 @@ public class AuthController {
         String identifier = request.email() != null ? request.email().trim() : "";
         log.info("Login attempt received for user identifier={}", LoggingUtils.maskEmail(identifier));
         loginAttemptGuard.checkAllowed(identifier);
+        String canonicalLockKey = null;
+        if (!identifier.contains("@") && !identifier.isBlank()) {
+            canonicalLockKey = userProfileService.findByIdentifier(identifier)
+                    .map(User::getEmail)
+                    .filter(e -> e != null && !e.isBlank())
+                    .orElse(null);
+            if (canonicalLockKey != null && !canonicalLockKey.equalsIgnoreCase(identifier)) {
+                loginAttemptGuard.checkAllowed(canonicalLockKey);
+            }
+        }
         Authentication auth;
         try {
             auth = authenticationManager.authenticate(
                     new UsernamePasswordAuthenticationToken(identifier, request.password()));
         } catch (org.springframework.security.authentication.BadCredentialsException ex) {
             loginAttemptGuard.recordFailure(identifier);
+            if (canonicalLockKey != null && !canonicalLockKey.equalsIgnoreCase(identifier)) {
+                loginAttemptGuard.recordFailure(canonicalLockKey);
+            }
             throw ex;
         }
         loginAttemptGuard.recordSuccess(identifier);
+        if (canonicalLockKey != null && !canonicalLockKey.equalsIgnoreCase(identifier)) {
+            loginAttemptGuard.recordSuccess(canonicalLockKey);
+        }
 
         User user = null;
         if (auth.getPrincipal() instanceof CustomUserDetails cud) {

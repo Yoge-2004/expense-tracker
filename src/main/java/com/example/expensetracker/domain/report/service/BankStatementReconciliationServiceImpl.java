@@ -117,8 +117,10 @@ public class BankStatementReconciliationServiceImpl implements BankStatementReco
             // Check debit (expense outflow)
             if (row.debit() != null && row.debit().compareTo(BigDecimal.ZERO) > 0) {
                 Optional<Expense> match = existingExpenses.stream()
-                        .filter(e -> Math.abs(ChronoUnit.DAYS.between(e.getExpenseDate(), row.date())) <= 2)
-                        .filter(e -> e.getAmount().subtract(row.debit()).abs().compareTo(new BigDecimal("0.01")) <= 0)
+                        .filter(e -> e.getExpenseDate() != null && row.date() != null
+                                && Math.abs(ChronoUnit.DAYS.between(e.getExpenseDate(), row.date())) <= 2)
+                        .filter(e -> e.getAmount() != null
+                                && e.getAmount().subtract(row.debit()).abs().compareTo(new BigDecimal("0.01")) <= 0)
                         .findFirst();
 
                 if (match.isPresent()) {
@@ -127,7 +129,8 @@ public class BankStatementReconciliationServiceImpl implements BankStatementReco
                     reconciliationLogs.add("Row " + row.rowNum() + " [Debit " + row.debit() + "]: Reconciled with existing expense on " + match.get().getExpenseDate());
                 } else {
                     // Missed debit -> add as new expense
-                    String merchant = ImportParsingSupport.cleanBankNarration(row.narration());
+                    String cleanedDebit = ImportParsingSupport.cleanBankNarration(row.narration());
+                    String merchant = (cleanedDebit != null && !cleanedDebit.isBlank()) ? cleanedDebit : "Bank Debit";
                     Category category = CategoryResolutionSupport.resolveOrCreateCategoryForUser("Bank Debits", user, categoryRepository, categoryCache);
                     Expense expense = new Expense();
                     expense.setAmount(row.debit());
@@ -140,11 +143,14 @@ public class BankStatementReconciliationServiceImpl implements BankStatementReco
                     newExpensesCount++;
                     reconciliationLogs.add("Row " + row.rowNum() + " [Debit " + row.debit() + "]: Missed debit auto-recorded -> " + merchant);
                 }
-            } else if (row.credit() != null && row.credit().compareTo(BigDecimal.ZERO) > 0) {
+            }
+            if (row.credit() != null && row.credit().compareTo(BigDecimal.ZERO) > 0) {
                 // Check credit (income inflow)
                 Optional<IncomeDto> match = existingIncomes.stream()
-                        .filter(i -> i.incomeDate() != null && Math.abs(ChronoUnit.DAYS.between(i.incomeDate(), row.date())) <= 2)
-                        .filter(i -> i.amount().subtract(row.credit()).abs().compareTo(new BigDecimal("0.01")) <= 0)
+                        .filter(i -> i.incomeDate() != null && row.date() != null
+                                && Math.abs(ChronoUnit.DAYS.between(i.incomeDate(), row.date())) <= 2)
+                        .filter(i -> i.amount() != null
+                                && i.amount().subtract(row.credit()).abs().compareTo(new BigDecimal("0.01")) <= 0)
                         .findFirst();
 
                 if (match.isPresent()) {
@@ -153,7 +159,8 @@ public class BankStatementReconciliationServiceImpl implements BankStatementReco
                     reconciliationLogs.add("Row " + row.rowNum() + " [Credit " + row.credit() + "]: Reconciled with existing income on " + match.get().incomeDate());
                 } else {
                     // Missed credit -> add as new income
-                    String source = ImportParsingSupport.cleanBankNarration(row.narration());
+                    String cleanedCredit = ImportParsingSupport.cleanBankNarration(row.narration());
+                    String source = (cleanedCredit != null && !cleanedCredit.isBlank()) ? cleanedCredit : "Bank Credit";
                     String desc = source + (row.reference() != null && !row.reference().isBlank() ? " [Ref: " + row.reference() + "]" : "");
                     IncomeRequest req = new IncomeRequest(
                             row.credit(),
