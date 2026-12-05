@@ -4,7 +4,7 @@
  * detection for Bank SMS and UPI apps (Google Pay, PhonePe, Paytm, CRED).
  */
 
-import React, { memo, useCallback, useEffect, useState } from 'react';
+import React, { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, DeviceEventEmitter, Platform, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -35,6 +35,19 @@ export const CapturePermissionBanner = memo(function CapturePermissionBanner({
   const [visible, setVisible] = useState(false);
   const [hasSms, setHasSms] = useState(false);
   const [hasNotif, setHasNotif] = useState(false);
+  const waitingForGrantRef = useRef(false);
+
+  const showRestrictedHelp = useCallback(() => {
+    showAlert(
+      'Switch greyed out?',
+      'Apps installed outside Google Play are restricted by Android. Open App Info, tap the 3-dot menu, choose "Allow restricted settings", then switch on Notification Access.',
+      [
+        { text: 'Not now', style: 'cancel' },
+        { text: 'Open App Info', onPress: () => { openCaptureAppInfo(); } },
+      ],
+      'info'
+    );
+  }, [showAlert]);
 
   const checkStatus = useCallback(async () => {
     if (Platform.OS !== 'android') {
@@ -59,10 +72,16 @@ export const CapturePermissionBanner = memo(function CapturePermissionBanner({
       setHasSms(sms);
       setHasNotif(notif);
       setVisible(!sms || !notif);
+      if (waitingForGrantRef.current) {
+        waitingForGrantRef.current = false;
+        if (!notif) {
+          showRestrictedHelp();
+        }
+      }
     } catch {
       setVisible(false);
     }
-  }, []);
+  }, [showRestrictedHelp]);
 
   useEffect(() => {
     void checkStatus();
@@ -98,6 +117,7 @@ export const CapturePermissionBanner = memo(function CapturePermissionBanner({
         {
           text: 'Open Settings',
           onPress: () => {
+            waitingForGrantRef.current = true;
             openCaptureAccessSettings();
           },
         },

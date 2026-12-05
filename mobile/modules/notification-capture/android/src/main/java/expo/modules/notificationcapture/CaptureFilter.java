@@ -23,25 +23,25 @@ public final class CaptureFilter {
       "com.twitter.android", "com.discord", "com.linkedin.android", "com.reddit.frontpage",
       "com.google.android.gm", "com.microsoft.office.outlook"));
 
-  /** An amount: Rs / Rs. / INR / currencies ($, €, £, ₹) before a number, or a number followed by Rs / INR / USD. */
+  /** An amount: Rs / Rs. / INR / currencies ($, €, £, ₹) before or after a number. */
   private static final Pattern AMOUNT = Pattern.compile(
-      "(?:\\brs\\.?|\\binr|\\busd|\\beur|\\bgbp|[\u20B9$€£])\\s*[0-9]|[0-9]+\\s*(?:rs\\b|inr\\b|usd\\b|eur\\b|gbp\\b)",
+      "(?:\\brs\\.?|\\binr|\\busd|\\beur|\\bgbp|[\u20B9$€£])\\s*[0-9]|[0-9]+(?:\\.[0-9]{1,2})?\\s*(?:rs\\b|inr\\b|usd\\b|eur\\b|gbp\\b|[\u20B9$€£])",
       Pattern.CASE_INSENSITIVE);
 
   /** Bare numeric amount right beside an explicit debit/credit verb (matches JS debitParser BARE_NUMBER_REGEX). */
   private static final Pattern BARE_MOVEMENT_AMOUNT = Pattern.compile(
-      "(?:\\b[0-9]{1,7}(?:,[0-9]{2,3})*(?:\\.[0-9]{1,2})?\\s+(?:is\\s+|was\\s+|has\\s+been\\s+)?(?:debited|credited|spent|paid|sent|received|withdrawn|transferred|deducted)\\b"
-          + "|\\b(?:debited|credited|spent|paid|sent|received|withdrawn|transferred|deducted)\\s+(?:with\\s+|by\\s+|for\\s+|of\\s+)?[0-9]{1,7}(?:,[0-9]{2,3})*(?:\\.[0-9]{1,2})?\\b)",
+      "(?:\\b[0-9]{1,7}(?:,[0-9]{2,3})*(?:\\.[0-9]{1,2})?\\s+(?:is\\s+|was\\s+|has\\s+been\\s+)?(?:debited|credited|spent|paid|sent|received|withdrawn|transferred|deducted|charged|refunded|deposited|cashback)\\b"
+          + "|\\b(?:debited|credited|spent|paid|sent|received|withdrawn|transferred|deducted|charged|refunded|deposited|cashback)\\s+(?:with\\s+|by\\s+|for\\s+|of\\s+)?[0-9]{1,7}(?:,[0-9]{2,3})*(?:\\.[0-9]{1,2})?\\b)",
       Pattern.CASE_INSENSITIVE);
 
   /** A transaction word used across UPI apps (GPay, PhonePe, Paytm, CRED), banks, and SMS. */
   private static final Pattern TRANSACTION_WORD = Pattern.compile(
-      "debit|credit|spent|paid|payment|pay|sent|received|transfer|transferred|autopay|\\bupi\\b|a/c|acct|account|\\bcard\\b|\\btxn\\b|transaction|bill|vpa|remittance",
+      "debit|credit|spent|paid|payment|pay|sent|received|transfer|transferred|autopay|withdrawn|withdrawal|charged|purchase|deducted|refunded|deposited|cashback|\\bupi\\b|\\bneft\\b|\\bimps\\b|\\brtgs\\b|wallet|a/c|acct|account|\\bcard\\b|\\btxn\\b|transaction|bill|vpa|remittance|\\bdr\\b|\\bcr\\b",
       Pattern.CASE_INSENSITIVE);
 
   /** Words that show the money actually moved, as opposed to a code or an offer. */
   private static final Pattern MONEY_MOVED = Pattern.compile(
-      "debited|credited|spent|paid|withdrawn|received|sent|transferred|autopay|successful|completed",
+      "debited|credited|spent|paid|withdrawn|received|sent|transferred|deducted|charged|refunded|deposited|autopay|successful|completed",
       Pattern.CASE_INSENSITIVE);
 
   private static final Pattern OTP = Pattern.compile(

@@ -7,7 +7,7 @@
          themselves in Android's "Notification access" settings; nothing is read until they do. -->
     <service
       android:name="expo.modules.notificationcapture.TransactionListenerService"
-      android:exported="false"
+      android:exported="true"
       android:label="Expense Tracker transaction capture"
       android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
       <intent-filter>

@@ -51,6 +51,7 @@ import { SecurityPinModal } from '../../components/profile/SecurityPinModal';
 import { AvatarEditModal } from '../../components/profile/AvatarEditModal';
 import { DeleteAccountModal } from '../../components/profile/DeleteAccountModal';
 import { NotificationCaptureCard } from '../../components/profile/NotificationCaptureCard';
+import { openCaptureAccessSettings } from '../../services/notificationCapture';
 import { checkForAppUpdate, AppReleaseInfo, DISPLAY_VERSION } from '../../services/appUpdate';
 import {
   enableSmartReminders,
@@ -343,6 +344,8 @@ export default function ProfileScreen() {
   const handleOpenNotificationAccess = async () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     if (Platform.OS === 'android') {
+      const opened = openCaptureAccessSettings();
+      if (opened) return;
       try {
         await IntentLauncher.startActivityAsync(IntentLauncher.ActivityAction.NOTIFICATION_LISTENER_SETTINGS);
       } catch {

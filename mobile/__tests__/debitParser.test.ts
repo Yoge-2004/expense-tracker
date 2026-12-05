@@ -133,4 +133,31 @@ describe("DebitParser", () => {
     expect(res.amount).toBe(1200);
     expect(res.merchant).toBe("Swiggy");
   });
+
+  test("parses Paytm payment wording, title+body currency trailing, USD, and OTP safety footers", () => {
+    const paytm = parseFinancialMessage("Payment of ₹250 to FreshMenu successful");
+    expect(paytm.isFinancial).toBe(true);
+    expect(paytm.direction).toBe("DEBIT");
+    expect(paytm.amount).toBe(250);
+    expect(paytm.merchant).toBe("FreshMenu");
+
+    const titleBody = parseFinancialMessage("Paid to Swiggy ₹450.00");
+    expect(titleBody.isFinancial).toBe(true);
+    expect(titleBody.direction).toBe("DEBIT");
+    expect(titleBody.amount).toBe(450);
+    expect(titleBody.merchant).toBe("Swiggy");
+
+    const withOtpFooter = parseFinancialMessage("Rs 500 debited from a/c XX1234 for Amazon. Never share your OTP.");
+    expect(withOtpFooter.isFinancial).toBe(true);
+    expect(withOtpFooter.direction).toBe("DEBIT");
+    expect(withOtpFooter.amount).toBe(500);
+    expect(withOtpFooter.merchant).toBe("Amazon");
+
+    const usdMsg = parseFinancialMessage("USD 18.50 charged at Netflix");
+    expect(usdMsg.isFinancial).toBe(true);
+    expect(usdMsg.direction).toBe("DEBIT");
+    expect(usdMsg.amount).toBe(18.5);
+    expect(usdMsg.currency).toBe("USD");
+    expect(usdMsg.merchant).toBe("Netflix");
+  });
 });

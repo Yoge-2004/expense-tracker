@@ -12,7 +12,7 @@ import expo.modules.kotlin.modules.ModuleDefinition
 
 class NotificationCaptureModule : Module() {
   private val context: Context
-    get() = appContext.reactContext ?: throw Exceptions.ReactContextLost()
+    get() = appContext.reactContext ?: appContext.persistentContext ?: throw Exceptions.ReactContextLost()
 
   private val component: ComponentName
     get() = ComponentName(context, TransactionListenerService::class.java)
