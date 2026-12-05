@@ -424,10 +424,6 @@ body {
   overflow-y: visible;
   width: 100%;
   max-width: 100%;
-
-  transition:
-    background 0.3s,
-    color 0.3s;
 }
 
 a {

@@ -122,6 +122,7 @@
                     migrationComplete = true;
                 } else if (xhr.status === 401 || xhr.status === 403) {
                     clearLegacyTokens();
+                    clearProfileCache();
                     migrationComplete = true;
                 } else migrationRetryAfter = new Date().getTime() + 30000;
             };
@@ -155,10 +156,11 @@
             }
             if (response.status === 401 || response.status === 403) {
                 clearLegacyTokens();
+                clearProfileCache();
                 migrationComplete = true;
             } else migrationRetryAfter = new Date().getTime() + 30000;
             return false;
-        }).catch(function () {
+        }).then(null, function () {
             migrationRetryAfter = new Date().getTime() + 30000;
             return false;
         }).then(function (result) {
@@ -235,7 +237,13 @@
     function restore() {
         return request(apiBaseUrl + "/auth/session", { method: "GET", headers: { Accept: "application/json" } })
             .then(function (response) {
-                if (!response.ok) return null;
+                if (!response.ok) {
+                    if (response.status === 401 || response.status === 403) {
+                        clearLegacyTokens();
+                        clearProfileCache();
+                    }
+                    return null;
+                }
                 return response.json().then(function (profile) {
                     storeProfile(profile);
                     try {
@@ -269,7 +277,7 @@
             try { global.localStorage.setItem("expense_session_logout", String(new Date().getTime())); } catch (storageError) { /* Optional cross-tab notification. */ }
             return true;
         }
-        return request(apiBaseUrl + "/auth/logout", { method: "POST" }).then(function () {
+        return request(apiBaseUrl + "/auth/logout", { method: "POST", keepalive: true }).then(function () {
             clearLegacyTokens();
             clearProfileCache();
             try { global.localStorage.setItem("expense_session_logout", String(new Date().getTime())); } catch (error) { /* Optional cross-tab notification. */ }
@@ -289,6 +297,7 @@
         logout: logout,
         storeProfile: storeProfile,
         clearLegacyTokens: clearLegacyTokens,
+        clearProfileCache: clearProfileCache,
         headersFor: headersFor,
         configureXhr: configureXhr
     };

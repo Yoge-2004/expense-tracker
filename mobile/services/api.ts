@@ -315,21 +315,109 @@ export async function clearSession(): Promise<void> {
   return clearSessionInFlight;
 }
 
+const sessionExpiredListeners = new Set<() => void>();
+
+export function subscribeSessionExpired(listener: () => void): () => void {
+  sessionExpiredListeners.add(listener);
+  return () => {
+    sessionExpiredListeners.delete(listener);
+  };
+}
+
+export function notifySessionExpired(): void {
+  for (const listener of Array.from(sessionExpiredListeners)) {
+    try {
+      listener();
+    } catch {
+      // Listener errors should not abort cleanup of other subscribers.
+    }
+  }
+}
+
+function decodeBase64Url(input: string): string | null {
+  try {
+    const normalized = input.replace(/-/g, '+').replace(/_/g, '/');
+    const pad = normalized.length % 4 === 0 ? '' : '='.repeat(4 - (normalized.length % 4));
+    const b64 = normalized + pad;
+    if (typeof globalThis.atob === 'function') {
+      const bin = globalThis.atob(b64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i += 1) {
+        bytes[i] = bin.charCodeAt(i);
+      }
+      if (typeof TextDecoder !== 'undefined') {
+        return new TextDecoder().decode(bytes);
+      }
+      return bin;
+    }
+    const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+    let out = '';
+    for (let i = 0; i < b64.length; i += 4) {
+      const e1 = chars.indexOf(b64[i]);
+      const e2 = chars.indexOf(b64[i + 1]);
+      const e3 = b64[i + 2] === '=' ? -1 : chars.indexOf(b64[i + 2]);
+      const e4 = b64[i + 3] === '=' ? -1 : chars.indexOf(b64[i + 3]);
+      if (e1 < 0 || e2 < 0) return null;
+      const n = (e1 << 18) | (e2 << 12) | ((e3 < 0 ? 0 : e3) << 6) | (e4 < 0 ? 0 : e4);
+      out += String.fromCharCode((n >> 16) & 255);
+      if (e3 >= 0) out += String.fromCharCode((n >> 8) & 255);
+      if (e4 >= 0) out += String.fromCharCode(n & 255);
+    }
+    return out;
+  } catch {
+    return null;
+  }
+}
+
+export function isJwtExpired(token: string | null | undefined, skewMs = 10_000): boolean {
+  if (!token || typeof token !== 'string') return false;
+  const parts = token.split('.');
+  if (parts.length !== 3) return false;
+  const json = decodeBase64Url(parts[1]);
+  if (!json) return false;
+  try {
+    const payload = JSON.parse(json) as { exp?: unknown };
+    if (typeof payload.exp !== 'number' || !Number.isFinite(payload.exp)) return false;
+    return Date.now() >= payload.exp * 1000 - skewMs;
+  } catch {
+    return false;
+  }
+}
+
 export async function getSession(): Promise<{
   token: string | null;
   userId: string | null;
   name: string | null;
   photo: string | null;
 }> {
-  return serializedStorageOp(async () => {
+  const result = await serializedStorageOp(async () => {
     const [token, userId, name, photo] = await Promise.all([
       rawStorageGet(TOKEN_KEY),
       rawStorageGet(USER_ID_KEY),
       rawStorageGet(NAME_KEY),
       rawStorageGet(PHOTO_KEY),
     ]);
-    return { token, userId, name, photo };
+    if (token && isJwtExpired(token)) {
+      apiCache.clear();
+      await Promise.all([
+        rawStorageDelete(TOKEN_KEY),
+        rawStorageDelete(USER_ID_KEY),
+        rawStorageDelete(NAME_KEY),
+        rawStorageDelete(PHOTO_KEY),
+      ]);
+      return { token: null, userId: null, name: null, photo: null, expired: true };
+    }
+    return { token, userId, name, photo, expired: false };
   });
+  if (result.expired) {
+    notifySessionExpired();
+  }
+  return {
+    token: result.token,
+    userId: result.userId,
+    name: result.name,
+    photo: result.photo,
+  };
 }
 
 export function invalidateApiCache(): void {
@@ -350,8 +438,10 @@ function extractErrorDetails(
       parsedJson = JSON.parse(text) as unknown;
       if (typeof parsedJson === 'object' && parsedJson !== null) {
         const payload = parsedJson as Record<string, unknown>;
-        if (typeof payload.message === 'string') message = payload.message;
-        else if (typeof payload.error === 'string') message = payload.error;
+        if (typeof payload.message === 'string' && payload.message.trim()) message = payload.message.trim();
+        else if (typeof payload.detail === 'string' && payload.detail.trim()) message = payload.detail.trim();
+        else if (typeof payload.error === 'string' && payload.error.trim()) message = payload.error.trim();
+        else if (typeof payload.title === 'string' && payload.title.trim()) message = payload.title.trim();
 
         if (Array.isArray(payload.errors)) {
           validationErrors = {};
@@ -370,7 +460,13 @@ function extractErrorDetails(
           for (const [field, value] of Object.entries(fieldErrors)) {
             if (typeof value === 'string') stringErrors[field] = value;
           }
-          if (Object.keys(stringErrors).length > 0) validationErrors = stringErrors;
+          if (Object.keys(stringErrors).length > 0) {
+            validationErrors = stringErrors;
+            const fieldMsgs = Object.values(stringErrors).join(', ');
+            if (fieldMsgs && !message.includes(fieldMsgs)) {
+              message = message ? `${message}: ${fieldMsgs}` : fieldMsgs;
+            }
+          }
         }
       }
     } catch {
@@ -553,10 +649,20 @@ export async function apiRequest<T = unknown>(
   if (!response.ok) {
     const { message, code, validationErrors, payload } = extractErrorDetails(text, response.status);
     const isDeleteAccount = method === 'DELETE' && endpoint.includes('/users/');
-    const isLoginOrVerify = endpoint.includes('/auth/login') || endpoint.includes('/verify-security-pin');
-    const shouldSkipPurge = options.skipAuthRedirect || isDeleteAccount || isLoginOrVerify;
+    const isPublicAuth =
+      endpoint.includes('/auth/login') ||
+      endpoint.includes('/auth/oauth/') ||
+      endpoint.includes('/auth/register') ||
+      endpoint.includes('/auth/signup/') ||
+      endpoint.includes('/auth/forgot-password') ||
+      endpoint.includes('/auth/reset-password') ||
+      endpoint.includes('/verify-security-pin');
+    const shouldSkipPurge = options.skipAuthRedirect || isDeleteAccount || isPublicAuth;
 
-    if (response.status === 401 && !shouldSkipPurge) await clearSession();
+    if (response.status === 401 && !shouldSkipPurge) {
+      await clearSession();
+      notifySessionExpired();
+    }
 
     throw new ApiError({
       message,

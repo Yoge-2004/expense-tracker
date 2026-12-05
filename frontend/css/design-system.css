@@ -100,7 +100,7 @@ textarea:focus-visible,
   .btn,
   .btn-primary,
   .btn-secondary,
-  .btn-icon,
+  .btn-icon:not(.btn-text-icon),
   .header-action-btn,
   .theme-toggle-btn,
   .modal-close,
@@ -110,12 +110,21 @@ textarea:focus-visible,
   .bi-slicer-pill,
   .period-chip,
   .pill-chip,
-  .cal-nav-btn,
   .pagination-btn,
   .page-btn,
-  .custom-select-trigger {
+  .custom-select-trigger:not(.cal-selectors-wrap .custom-select-trigger) {
     min-height: 44px !important;
     min-width: 44px !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+  }
+
+  .btn-icon.btn-text-icon {
+    min-height: 44px !important;
+    width: auto !important;
+    min-width: max-content !important;
+    flex: 0 0 auto !important;
     display: inline-flex !important;
     align-items: center !important;
     justify-content: center !important;
@@ -239,8 +248,9 @@ input:invalid:not(:placeholder-shown),
 /* ── 8. Accessible Toast Region & Notification Stack ── */
 .toast-region {
   position: fixed;
-  bottom: 24px;
-  right: 24px;
+  top: 20px;
+  right: 20px;
+  bottom: auto;
   z-index: 10000;
   display: flex;
   flex-direction: column;
@@ -264,8 +274,8 @@ input:invalid:not(:placeholder-shown),
   font-size: 14px;
   line-height: 1.4;
   pointer-events: auto;
-  opacity: 0;
-  transform: translateY(12px) scale(0.96);
+  opacity: 1;
+  transform: translateY(0) scale(1);
   transition: opacity 0.25s cubic-bezier(0.16, 1, 0.3, 1), transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
@@ -378,7 +388,7 @@ input:invalid:not(:placeholder-shown),
   --text-size-body: clamp(0.72rem, 0.68rem + 0.32vw, 1.35rem);
   --text-size-sm: clamp(0.68rem, 0.64rem + 0.22vw, 1.15rem);
   --text-size-xs: clamp(0.6rem, 0.58rem + 0.16vw, 0.95rem);
-  --text-size-metric: clamp(1.15rem, 0.95rem + 1.25vw, 3.5rem);
+  --text-size-metric: clamp(1.1rem, 0.9rem + 0.65vw, 1.85rem);
 }
 
 .brand-title {
@@ -398,6 +408,7 @@ input:invalid:not(:placeholder-shown),
   line-height: 1.15;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.02em;
+  white-space: nowrap;
 }
 
 /* ── 11. Intrinsic Container Queries (Component-Level Responsiveness) ── */
@@ -548,13 +559,15 @@ input:invalid:not(:placeholder-shown),
   }
 
   .grid-4-metrics {
-    grid-template-columns: repeat(3, 1fr) !important;
+    grid-template-columns: repeat(2, 1fr) !important;
     gap: 14px !important;
   }
 
-  .grid-4-metrics > .metric-card-savings,
-  .grid-4-metrics > .metric-card-subs {
+  .grid-4-metrics > .metric-card-savings {
     grid-column: span 1 !important;
+  }
+  .grid-4-metrics > .metric-card-subs {
+    grid-column: 1 / -1 !important;
   }
 }
 
@@ -607,15 +620,17 @@ input:invalid:not(:placeholder-shown),
 
   .grid-4-metrics {
     display: grid !important;
-    grid-template-columns: repeat(2, 1fr) !important;
+    grid-template-columns: minmax(0, 1fr) !important;
     gap: 10px !important;
     margin-bottom: 14px !important;
   }
 
   .grid-4-metrics > .metric-card {
-    padding: 12px 10px !important;
+    padding: 14px 14px !important;
     min-height: auto !important;
-    border-radius: 12px !important;
+    min-width: 0 !important;
+    overflow: hidden !important;
+    border-radius: 14px !important;
   }
 
   .grid-4-metrics > .metric-card-subs {

@@ -9,9 +9,14 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.asyncDispatch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.web.servlet.MvcResult;
 
 import com.example.expensetracker.domain.user.model.Role;
 import com.example.expensetracker.domain.user.model.User;
@@ -37,6 +42,9 @@ class AdminSecurityEnforcementIntegrationTest {
 
     @Autowired
     private JwtService jwtService;
+
+    @Autowired
+    private PasswordEncoder passwordEncoder;
 
     private User regularUser;
     private User supportUser;
@@ -84,6 +92,7 @@ class AdminSecurityEnforcementIntegrationTest {
                 .username("superadmin_" + ts)
                 .email("superadmin_" + ts + "@test.com")
                 .password("Password123!")
+                .securityPinHash(passwordEncoder.encode("123456"))
                 .role(Role.ROLE_SUPER_ADMIN)
                 .enabled(true)
                 .build());
@@ -194,5 +203,25 @@ class AdminSecurityEnforcementIntegrationTest {
         mockMvc.perform(get("/api/admin/metrics/summary")
                         .header("Authorization", "Bearer this.is.a.fake.jwt.token"))
                 .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    @DisplayName("SUPER_ADMIN SQLite snapshot download completes ASYNC dispatch without AuthorizationDeniedException")
+    void superAdminSnapshotDownload_completesAsyncDispatch() throws Exception {
+        mockMvc.perform(post("/api/admin/database/snapshot/download")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"stepUpPin\":\"123456\"}"))
+                .andExpect(status().isForbidden());
+
+        MvcResult started = mockMvc.perform(post("/api/admin/database/snapshot/download")
+                        .header("Authorization", "Bearer " + superAdminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"stepUpPin\":\"123456\"}"))
+                .andExpect(request().asyncStarted())
+                .andReturn();
+
+        mockMvc.perform(asyncDispatch(started))
+                .andExpect(status().isOk());
     }
 }

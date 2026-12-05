@@ -162,4 +162,19 @@ export const formStyles = StyleSheet.create({
     fontWeight: '600',
     marginTop: 2,
   },
+  submitErrorBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 12,
+    borderWidth: 1,
+  },
+  submitErrorText: {
+    flex: 1,
+    fontSize: 12.5,
+    fontWeight: '700',
+    lineHeight: 17,
+  },
 });

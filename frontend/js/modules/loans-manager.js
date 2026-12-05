@@ -14,6 +14,7 @@
     let currentMetrics = null;
     let activeFilter = "ALL";
     let isLoading = false;
+    let pendingRefresh = false;
     const remindedThisSession = new Set();
 
     function getUserId() {
@@ -155,9 +156,42 @@
         }
     }
 
-    async function fetchLoans() {
+    async function mutateLoan(endpoint, options = {}) {
+        if (typeof window !== "undefined" && typeof window.apiRequest === "function") {
+            return await window.apiRequest(endpoint, options);
+        }
+        const res = await window.BrowserSession.request(`${getApiBase()}${endpoint}`, {
+            ...options,
+            headers: {
+                ...getAuthHeaders(),
+                ...(options.headers || {})
+            }
+        });
+        if (res.status === 401) {
+            window.handleSessionExpired?.("Your session has expired. Please sign in again.");
+            const authErr = new Error("Your session has expired. Please sign in again.");
+            authErr.status = 401;
+            throw authErr;
+        }
+        if (!res.ok) {
+            const errData = await res.json().catch(() => ({}));
+            const msg = errData.detail || errData.message || errData.error || errData.title || `Request failed (${res.status})`;
+            const err = new Error(msg);
+            err.status = res.status;
+            throw err;
+        }
+        if (res.status === 204) return null;
+        const text = await res.text();
+        return text ? JSON.parse(text) : null;
+    }
+
+    async function fetchLoans(forceRefresh = false) {
         const userId = getUserId();
-        if (!userId || isLoading) return;
+        if (!userId) return;
+        if (isLoading) {
+            if (forceRefresh) pendingRefresh = true;
+            return;
+        }
 
         if (loansList.length === 0) {
             renderSkeleton();
@@ -165,8 +199,9 @@
         isLoading = true;
 
         try {
+            const reqOpts = forceRefresh ? { skipCache: true } : {};
             const fetchFn = (typeof window !== "undefined" && typeof window.apiRequest === "function")
-                ? (endpoint) => window.apiRequest(endpoint)
+                ? (endpoint) => window.apiRequest(endpoint, reqOpts)
                 : (endpoint) => window.BrowserSession.request(`${getApiBase()}${endpoint}`, { headers: getAuthHeaders() }).then(r => r.ok ? r.json() : Promise.reject(r));
 
             const [loansRes, metricsRes] = await Promise.all([
@@ -186,6 +221,10 @@
             renderOfflineState();
         } finally {
             isLoading = false;
+            if (pendingRefresh) {
+                pendingRefresh = false;
+                await fetchLoans(true);
+            }
         }
     }
 
@@ -602,26 +641,22 @@
         if (!userId) return;
 
         try {
-            const res = await window.BrowserSession.request(`${getApiBase()}/loans/${id}/settle/user/${userId}`, {
-                method: "PUT",
-                headers: getAuthHeaders()
+            const updated = await mutateLoan(`/loans/${id}/settle/user/${userId}`, {
+                method: "PUT"
             });
 
-            if (res.ok) {
-                const updated = await res.json();
+            if (updated && typeof updated === "object") {
                 const idx = loansList.findIndex(l => l.id === id);
                 if (idx !== -1) loansList[idx] = updated;
-
-                if (typeof showToast === "function") {
-                    showToast(updated.isSettled ? "Marked as settled!" : "Reopened adjustment status.", "success");
-                }
-                await fetchLoans();
-            } else {
-                throw new Error("Failed to toggle settlement status");
             }
+
+            if (typeof showToast === "function") {
+                showToast(updated?.isSettled ? "Marked as settled!" : "Reopened adjustment status.", "success");
+            }
+            await fetchLoans(true);
         } catch (err) {
             console.error("[LoansManager] Settle error:", err);
-            if (typeof showToast === "function") showToast("Error updating settlement status.", "error");
+            if (typeof showToast === "function") showToast(err.message || "Error updating settlement status.", "error");
         }
     }
 
@@ -633,18 +668,14 @@
         if (!userId) return;
 
         try {
-            const res = await window.BrowserSession.request(`${getApiBase()}/loans/${id}/user/${userId}`, {
-                method: "DELETE",
-                headers: getAuthHeaders()
+            await mutateLoan(`/loans/${id}/user/${userId}`, {
+                method: "DELETE"
             });
 
-            if (res.ok) {
-                loansList = loansList.filter(l => l.id !== id);
-                if (typeof showToast === "function") showToast("Record deleted successfully.", "success");
-                await fetchLoans();
-            } else {
-                throw new Error("Failed to delete record");
-            }
+            loansList = loansList.filter(l => l.id !== id);
+            renderList();
+            if (typeof showToast === "function") showToast("Record deleted successfully.", "success");
+            await fetchLoans(true);
         } catch (err) {
             console.error("[LoansManager] Delete error:", err);
             if (typeof showToast === "function") showToast(err.message || "Error deleting record.", "error");
@@ -657,7 +688,7 @@
             if (!btn) return;
             const action = btn.dataset.action;
             if (action === "fetch-loans") {
-                fetchLoans();
+                fetchLoans(true);
             } else if (action === "convert-first-loan") {
                 convertFirstLoanCategoryExpense();
             } else if (action === "open-add-loan") {
@@ -839,26 +870,28 @@
                 reminderDate
             };
 
+            const submitBtn = form.querySelector('button[type="submit"]');
+            if (submitBtn?.disabled) return;
+            if (submitBtn) submitBtn.disabled = true;
+
             try {
-                const res = await window.BrowserSession.request(`${getApiBase()}/loans/user/${userId}`, {
+                await mutateLoan(`/loans/user/${userId}`, {
                     method: "POST",
-                    headers: getAuthHeaders(),
                     body: JSON.stringify(payload)
                 });
 
-                if (res.ok) {
-                    closeModal();
-                    if (typeof showToast === "function") {
-                        showToast(`Recorded ${type === "LENT" ? "lent adjustment" : "loan borrowed"} successfully!`, "success");
-                    }
-                    await fetchLoans();
-                } else {
-                    const errData = await res.json().catch(() => ({}));
-                    throw new Error(errData.message || "Failed to save loan adjustment");
+                closeModal();
+                if (typeof showToast === "function") {
+                    showToast(`Recorded ${type === "LENT" ? "lent adjustment" : "loan borrowed"} successfully!`, "success");
                 }
+                await fetchLoans(true);
             } catch (err) {
                 console.error("[LoansManager] Save error:", err);
-                if (typeof showToast === "function") showToast(err.message || "Error saving record.", "error");
+                if (err?.status !== 401 && typeof showToast === "function") {
+                    showToast(err.message || "Error saving record.", "error");
+                }
+            } finally {
+                if (submitBtn) submitBtn.disabled = false;
             }
         });
     }

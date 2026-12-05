@@ -42,6 +42,7 @@ export interface IncomeFormTabProps {
   setIncomeIntervalDays?: (val: string) => void;
   focusedField?: string | null;
   setFocusedField?: (field: string | null) => void;
+  submitError?: string | null;
   handleSaveIncome?: () => void;
   isSubmitting?: boolean;
   isEditMode: boolean;
@@ -73,6 +74,7 @@ export const IncomeFormTab = memo(function IncomeFormTab(props: IncomeFormTabPro
   const setIncomeIntervalDays = props.setIncomeIntervalDays ?? form?.setIncomeIntervalDays ?? (() => {});
   const focusedField = props.focusedField !== undefined ? props.focusedField : (form?.focusedField ?? null);
   const setFocusedField = props.setFocusedField ?? form?.setFocusedField ?? (() => {});
+  const submitError = props.submitError !== undefined ? props.submitError : (form?.submitError ?? null);
   const handleSaveIncome = props.handleSaveIncome ?? form?.handleSaveIncome ?? (() => {});
   const isSubmitting = props.isSubmitting !== undefined ? props.isSubmitting : (form?.isSubmitting ?? false);
   return (
@@ -283,6 +285,18 @@ export const IncomeFormTab = memo(function IncomeFormTab(props: IncomeFormTabPro
                 />
               </View>
             )}
+          </View>
+        )}
+
+        {!!submitError && (
+          <View
+            style={[
+              styles.submitErrorBanner,
+              { backgroundColor: c.danger + '18', borderColor: c.danger + '55' },
+            ]}
+          >
+            <Ionicons name="alert-circle" size={16} color={c.danger} />
+            <Text style={[styles.submitErrorText, { color: c.danger }]}>{submitError}</Text>
           </View>
         )}
 

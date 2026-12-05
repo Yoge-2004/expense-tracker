@@ -197,11 +197,37 @@
     }
 
     function handleUnauthorized(err) {
-        if (err?.status === 403 || err?.status === 401) {
+        if (err?.status === 401 || err?.isSessionExpired) {
+            if (typeof window.handleSessionExpired === "function") {
+                void window.handleSessionExpired("Your session has expired. Please sign in again.");
+            } else {
+                ["token", "userId", "userName", "userEmail", "userRole", "userUsername", "userProfilePicture"].forEach((key) => {
+                    try { localStorage.removeItem(key); } catch {}
+                });
+                window.location.replace("index.html");
+            }
+            return;
+        }
+        if (err?.status === 403) {
             alert("Access Denied: You do not possess the required administrative clearance to access this console.");
             window.location.replace("dashboard.html");
         }
     }
+
+    let lastAdminSessionCheckAt = Date.now();
+    function verifyAdminSessionOnResume() {
+        if (document.hidden || Date.now() - lastAdminSessionCheckAt < 30000) return;
+        lastAdminSessionCheckAt = Date.now();
+        if (typeof apiRequest === "function") {
+            apiRequest("/auth/session", { skipCache: true, retry: false }).catch((err) => {
+                if (err?.status === 401 || err?.isSessionExpired) {
+                    handleUnauthorized(err);
+                }
+            });
+        }
+    }
+    document.addEventListener("visibilitychange", verifyAdminSessionOnResume);
+    window.addEventListener("focus", verifyAdminSessionOnResume);
 
     // ── Navigation & Tabs ────────────────────────────────────────────────────
     function setupNavigation() {
@@ -1977,8 +2003,8 @@
                 document.getElementById("createUserPin")?.focus();
                 return;
             }
-            if (!/^\d{6}$/.test(stepUpPin)) {
-                showToast("Admin Step-Up PIN must be exactly 6 digits", "error");
+            if (!/^\d{4,6}$/.test(stepUpPin)) {
+                showToast("Admin Step-Up PIN must be 4 to 6 numeric digits", "error");
                 document.getElementById("createUserAdminPin")?.focus();
                 return;
             }
@@ -2048,8 +2074,8 @@
                 document.getElementById("editUserPin")?.focus();
                 return;
             }
-            if (!/^\d{6}$/.test(stepUpPin)) {
-                showToast("Admin Step-Up PIN must be exactly 6 digits", "error");
+            if (!/^\d{4,6}$/.test(stepUpPin)) {
+                showToast("Admin Step-Up PIN must be 4 to 6 numeric digits", "error");
                 document.getElementById("editUserAdminPin")?.focus();
                 return;
             }
@@ -2426,8 +2452,8 @@
                 showToast("Headline and message body are required", "error");
                 return;
             }
-            if (!/^\d{6}$/.test(pin)) {
-                showToast("Please enter your valid 6-digit Security PIN", "error");
+            if (!/^\d{4,6}$/.test(pin)) {
+                showToast("Please enter a valid 4 to 6 digit Security PIN", "error");
                 document.getElementById("broadcastPin")?.focus();
                 return;
             }
@@ -2663,8 +2689,8 @@
 
         confirmBtn?.addEventListener("click", async () => {
             const pin = pinInput.value.trim();
-            if (!/^\d{6}$/.test(pin)) {
-                showToast("Please enter a valid 6-digit numeric PIN", "error");
+            if (!/^\d{4,6}$/.test(pin)) {
+                showToast("Please enter a valid 4 to 6 digit numeric PIN", "error");
                 pinInput.focus();
                 return;
             }

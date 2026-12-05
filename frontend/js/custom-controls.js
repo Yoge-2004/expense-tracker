@@ -518,12 +518,23 @@
             closeCustomCalendarPicker();
         });
 
-        // Close on Escape key
-        window.addEventListener("keydown", (e) => {
-            if (e.key === "Escape" && popover.style.display === "block") {
+        // Close topmost open calendar or custom select on Escape before parent modal Escape listeners fire
+        document.addEventListener("keydown", (e) => {
+            if (e.key !== "Escape") return;
+            if (popover.style.display === "block") {
+                e.preventDefault();
+                e.stopPropagation();
+                e.stopImmediatePropagation();
                 closeCustomCalendarPicker();
+                return;
             }
-        });
+            if (document.querySelector(".custom-select-wrapper.open")) {
+                e.preventDefault();
+                e.stopPropagation();
+                e.stopImmediatePropagation();
+                closeAllCustomDropdowns();
+            }
+        }, true);
 
         // Re-position on window resize
         window.addEventListener("resize", () => {

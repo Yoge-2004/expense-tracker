@@ -108,6 +108,10 @@
     opacity 0.2s var(--ease);
 }
 
+.monthly-report-actions .monthly-report-email-btn[hidden] {
+  display: none;
+}
+
 .monthly-report-email-btn .btn-lbl-short {
   display: none;
 }

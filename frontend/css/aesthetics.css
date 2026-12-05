@@ -74,16 +74,14 @@
     );
 }
 
-/* CARD ELEVATION & FROSTED GLASS EFFECT */
+/* CARD ELEVATION & SURFACE TREATMENTS */
 .card,
 .metric-card,
 .unified-ledger-card,
 .insight-card-item,
 .savings-goal-card,
 .budget-item {
-  background: var(--card-bg, rgba(23, 26, 20, 0.78));
-  backdrop-filter: blur(20px) saturate(140%);
-  -webkit-backdrop-filter: blur(20px) saturate(140%);
+  background: var(--card-bg, #171a14);
   border: 1px solid rgba(236, 231, 216, 0.1);
   box-shadow:
     0 10px 30px -10px rgba(0, 0, 0, 0.5),
@@ -91,14 +89,24 @@
   position: relative;
 }
 
+body.has-custom-wallpaper :is(
+  .card,
+  .metric-card,
+  .unified-ledger-card,
+  .insight-card-item,
+  .savings-goal-card,
+  .budget-item
+) {
+  backdrop-filter: blur(20px) saturate(140%);
+  -webkit-backdrop-filter: blur(20px) saturate(140%);
+}
+
 [data-theme="light"] .card,
 [data-theme="light"] .unified-ledger-card,
 [data-theme="light"] .insight-card-item,
 [data-theme="light"] .savings-goal-card,
 [data-theme="light"] .budget-item {
-  background: var(--card-bg, rgba(255, 255, 255, 0.82));
-  backdrop-filter: blur(24px) saturate(160%);
-  -webkit-backdrop-filter: blur(24px) saturate(160%);
+  background: var(--card-bg, #ffffff);
   border: 1px solid
     var(--border-accent, rgba(var(--primary-rgb, 212, 175, 55), 0.22));
   box-shadow:
@@ -107,14 +115,24 @@
 }
 
 [data-theme="light"] .metric-card {
-  background: rgba(255, 255, 255, 0.82);
-  backdrop-filter: blur(24px) saturate(160%);
-  -webkit-backdrop-filter: blur(24px) saturate(160%);
+  background: var(--card-bg, #ffffff);
   border: 1px solid
     var(--border-accent, rgba(var(--primary-rgb, 212, 175, 55), 0.22));
   box-shadow:
     0 14px 34px -10px rgba(var(--primary-rgb, 180, 140, 60), 0.14),
     0 0 0 1px rgba(255, 255, 255, 0.6) inset;
+}
+
+[data-theme="light"] body.has-custom-wallpaper :is(
+  .card,
+  .metric-card,
+  .unified-ledger-card,
+  .insight-card-item,
+  .savings-goal-card,
+  .budget-item
+) {
+  backdrop-filter: blur(24px) saturate(160%);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
 }
 
 /* PRIMARY KPI CARDS: 4PX COLORED LEFT STRIPS (Light & Dark Themes, Idle & Hover) */

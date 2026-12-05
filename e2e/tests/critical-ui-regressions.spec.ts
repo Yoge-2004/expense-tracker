@@ -6,6 +6,45 @@ import { test, expect } from '@playwright/test';
  */
 test.describe('Critical UI regressions', () => {
   test.beforeEach(async ({ page }) => {
+    await page.route('**/api/**', async (route) => {
+      const request = route.request();
+      const origin = request.headers()['origin'] || 'http://localhost:5500';
+      const corsHeaders = {
+        'content-type': 'application/json; charset=utf-8',
+        'access-control-allow-origin': origin,
+        'access-control-allow-credentials': 'true',
+        'access-control-allow-methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
+        'access-control-allow-headers': 'Content-Type, Authorization, X-Browser-Session, X-XSRF-TOKEN',
+        'vary': 'Origin',
+      };
+      if (request.method() === 'OPTIONS') {
+        await route.fulfill({ status: 204, headers: corsHeaders });
+        return;
+      }
+      const url = request.url();
+      if (url.includes('/api/webauthn/')) {
+        await route.continue();
+        return;
+      }
+      if (url.includes('/api/health')) {
+        await route.fulfill({ status: 200, headers: corsHeaders, body: '{"status":"UP"}' });
+        return;
+      }
+      if (url.includes('/appearance')) {
+        await route.fulfill({ status: 404, headers: corsHeaders, body: '{}' });
+        return;
+      }
+      if (url.includes('/categories')) {
+        await route.fulfill({ status: 200, headers: corsHeaders, body: '[{"id":1,"name":"Food"}]' });
+        return;
+      }
+      if (url.includes('/metrics') || url.includes('/summary') || url.includes('/auth/session')) {
+        await route.fulfill({ status: 200, headers: corsHeaders, body: '{}' });
+        return;
+      }
+      await route.fulfill({ status: 200, headers: corsHeaders, body: '[]' });
+    });
+
     await page.goto('/index.html');
     await page.evaluate(() => {
       localStorage.setItem('token', 'fake-critical-ui-token');
@@ -357,6 +396,251 @@ test.describe('Critical UI regressions', () => {
       wallpaperType: 'custom',
       wallpaperUri: samplePngDataUri,
     });
+  });
+
+  test('aligns password visibility eye icon cleanly inside the password input across auth pages', async ({ page }) => {
+    const pagesToCheck = [
+      { path: '/index.html', fields: ['#password'], revealSelector: null },
+      { path: '/register.html', fields: ['#reg-password', '#reg-security-pin'], revealSelector: null },
+      { path: '/forgot-password.html', fields: ['#passkeyNewPassword', '#newPassword'], revealSelector: '#passkeyResetForm, #resetForm' },
+    ];
+
+    for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
+      await page.setViewportSize(viewport);
+      for (const spec of pagesToCheck) {
+        await page.goto(spec.path);
+        if (spec.revealSelector) {
+          await page.evaluate((sel) => {
+            document.querySelectorAll<HTMLElement>(sel).forEach((el) => {
+              el.hidden = false;
+              el.classList.remove('auth-form-hidden');
+            });
+          }, spec.revealSelector);
+        }
+        for (const selector of spec.fields) {
+          const metrics = await page.evaluate((sel) => {
+            const input = document.querySelector<HTMLElement>(sel)!;
+            const group = input.closest('.input-wrapper')!;
+            const eye = group.querySelector<HTMLElement>('.input-eye')!;
+            const ir = input.getBoundingClientRect();
+            const er = eye.getBoundingClientRect();
+            const inputCenterY = ir.top + ir.height / 2;
+            const eyeCenterY = er.top + er.height / 2;
+            return {
+              verticalOffset: Math.abs(inputCenterY - eyeCenterY),
+              rightGap: ir.right - er.right,
+              insideLeft: er.left > ir.left,
+              eyeHeight: er.height,
+            };
+          }, selector);
+
+          expect(metrics.eyeHeight).toBeGreaterThan(20);
+          expect(metrics.insideLeft).toBe(true);
+          expect(metrics.rightGap).toBeGreaterThanOrEqual(4);
+          expect(metrics.rightGap).toBeLessThanOrEqual(24);
+          expect(metrics.verticalOffset).toBeLessThanOrEqual(3);
+        }
+      }
+    }
+  });
+
+  test('does not float or bounce the Add Adjustment plus icon at rest or on hover', async ({ page }) => {
+    const btn = page.locator('#addLoanBtn');
+    await btn.scrollIntoViewIfNeeded();
+    await expect(btn).toBeVisible();
+
+    const idleAnim = await btn.evaluate((el) => {
+      const svg = el.querySelector('svg');
+      return {
+        btnAnim: getComputedStyle(el).animationName,
+        svgAnim: svg ? getComputedStyle(svg).animationName : null,
+      };
+    });
+    expect(idleAnim.btnAnim).toBe('none');
+    expect(idleAnim.svgAnim).toBe('none');
+
+    await btn.hover();
+    const hoverAnim = await btn.evaluate((el) => {
+      const svg = el.querySelector('svg');
+      return {
+        svgAnim: svg ? getComputedStyle(svg).animationName : null,
+        svgTransform: svg ? getComputedStyle(svg).transform : null,
+      };
+    });
+    expect(hoverAnim.svgAnim).toBe('none');
+  });
+
+  test('preserves custom theme and wallpaper across light/dark toggles and reloads', async ({ page }) => {
+    const samplePng = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+    await page.evaluate((img) => {
+      localStorage.setItem('app_custom_applied', 'true');
+      localStorage.setItem('app_custom_palette', JSON.stringify({
+        primary: '#2563EB', primaryGradientEnd: '#1D4ED8', accent: '#DB2777', highlight: '#0D9488',
+      }));
+      localStorage.setItem('app_bg_asset', JSON.stringify({
+        type: 'custom', presetId: 'custom', uri: img, overlayOpacity: 0.4, blurIntensity: 0,
+      }));
+    }, samplePng);
+
+    await page.reload();
+    await page.waitForSelector('.top-bar', { state: 'visible', timeout: 5000 });
+
+    await page.locator('#themeToggle').click();
+    await expect.poll(async () => page.evaluate(() => document.documentElement.getAttribute('data-theme'))).toBe('light');
+
+    const afterToggle = await page.evaluate(() => ({
+      customApplied: localStorage.getItem('app_custom_applied'),
+      hasClass: document.documentElement.classList.contains('has-custom-wallpaper') && document.body.classList.contains('has-custom-wallpaper'),
+      wallpaperBg: document.documentElement.style.getPropertyValue('--custom-wallpaper-bg'),
+      card: document.documentElement.style.getPropertyValue('--card-bg'),
+    }));
+    expect(afterToggle.customApplied).toBe('true');
+    expect(afterToggle.hasClass).toBe(true);
+    expect(afterToggle.wallpaperBg).toContain(samplePng);
+    expect(afterToggle.card).not.toBe('');
+
+    await page.reload();
+    await page.waitForSelector('.top-bar', { state: 'visible', timeout: 5000 });
+
+    const afterReload = await page.evaluate(() => ({
+      theme: document.documentElement.getAttribute('data-theme'),
+      customApplied: localStorage.getItem('app_custom_applied'),
+      hasClass: document.documentElement.classList.contains('has-custom-wallpaper') && document.body.classList.contains('has-custom-wallpaper'),
+      wallpaperBg: document.documentElement.style.getPropertyValue('--custom-wallpaper-bg'),
+    }));
+    expect(afterReload.theme).toBe('light');
+    expect(afterReload.customApplied).toBe('true');
+    expect(afterReload.hasClass).toBe(true);
+    expect(afterReload.wallpaperBg).toContain(samplePng);
+  });
+
+  test('logs out and redirects to index.html when backend returns 401 for an expired JWT', async ({ page }) => {
+    await page.route('**/api/auth/session', async (route) => {
+      const origin = route.request().headers()['origin'] || 'http://localhost:5500';
+      await route.fulfill({
+        status: 401,
+        contentType: 'application/json',
+        headers: {
+          'access-control-allow-origin': origin,
+          'access-control-allow-credentials': 'true',
+          'vary': 'Origin',
+        },
+        body: JSON.stringify({ message: 'JWT expired' }),
+      });
+    });
+
+    await page.evaluate(async () => {
+      await (window as any).apiRequest('/auth/session', { method: 'GET', skipCache: true }).catch(() => {});
+    });
+
+    await page.waitForURL('**/index.html', { timeout: 5000 });
+    const clearedToken = await page.evaluate(() => localStorage.getItem('token'));
+    expect(clearedToken).toBeNull();
+  });
+
+  test('displays backend exception errors above an open modal without clearing form inputs', async ({ page }) => {
+    await page.route('**/api/expenses/user/1', async (route) => {
+      const origin = route.request().headers()['origin'] || 'http://localhost:5500';
+      if (route.request().method() === 'OPTIONS') {
+        await route.fulfill({
+          status: 204,
+          headers: {
+            'access-control-allow-origin': origin,
+            'access-control-allow-credentials': 'true',
+            'access-control-allow-methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
+            'access-control-allow-headers': 'Content-Type, Authorization, X-Browser-Session, X-XSRF-TOKEN',
+            'vary': 'Origin',
+          },
+        });
+        return;
+      }
+      if (route.request().method() === 'POST') {
+        await route.fulfill({
+          status: 400,
+          contentType: 'application/problem+json',
+          headers: {
+            'access-control-allow-origin': origin,
+            'access-control-allow-credentials': 'true',
+            'vary': 'Origin',
+          },
+          body: JSON.stringify({
+            title: 'Bad Request',
+            detail: 'Category does not belong to user',
+          }),
+        });
+        return;
+      }
+      await route.continue();
+    });
+
+    await page.locator('#openModalBtn').click();
+    await expect(page.locator('#expenseModal')).toHaveClass(/active/);
+
+    await page.fill('#desc', 'Test Lunch');
+    await page.fill('#amount', '450');
+    await page.evaluate(() => {
+      const select = document.querySelector<HTMLSelectElement>('#categorySelect')!;
+      let opt = Array.from(select.options).find((o) => o.value === '1');
+      if (!opt) {
+        opt = document.createElement('option');
+        opt.value = '1';
+        opt.textContent = 'Food';
+        select.appendChild(opt);
+      }
+      opt.disabled = false;
+      select.value = '1';
+      (window as any).syncCustomSelect?.(select);
+      const dateInput = document.querySelector<HTMLInputElement>('#date');
+      if (dateInput && !dateInput.value) dateInput.value = '2026-12-03';
+    });
+
+    await page.locator('#addExpenseForm button[type="submit"]').click();
+
+    const toast = page.locator('.toast.toast-error').last();
+    await expect(toast).toBeVisible();
+    await expect(toast).toContainText('Category does not belong to user');
+    await expect(page.locator('#expenseModal')).toHaveClass(/active/);
+    await expect(page.locator('#desc')).toHaveValue('Test Lunch');
+    await expect(page.locator('#amount')).toHaveValue('450');
+
+    const zIndices = await page.evaluate(() => ({
+      toastRegion: Number(getComputedStyle(document.querySelector('.toast-region')!).zIndex),
+      modalOverlay: Number(getComputedStyle(document.querySelector('#expenseModal')!).zIndex),
+    }));
+    expect(zIndices.toastRegion).toBeGreaterThan(zIndices.modalOverlay);
+  });
+
+  test('keeps KPI metric values visible (opacity 1) across theme switches even after scrolling offscreen', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.waitForTimeout(400);
+
+    // Scroll down so KPI cards enter .perf-offscreen, switch to light theme, wait past 250ms switch window, scroll back up
+    await page.evaluate(() => window.scrollTo(0, Math.round(document.body.scrollHeight * 0.8)));
+    await page.waitForTimeout(200);
+    await page.locator('#themeToggle').click();
+    await page.waitForTimeout(450);
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.waitForTimeout(100);
+
+    const metrics = await page.evaluate(() =>
+      Array.from(document.querySelectorAll<HTMLElement>('.metric-value')).map((el) => {
+        const cs = getComputedStyle(el);
+        return {
+          id: el.id,
+          opacity: Number(cs.opacity),
+          color: cs.color,
+          fill: cs.webkitTextFillColor,
+          anim: cs.animationName,
+        };
+      }),
+    );
+
+    expect(metrics.length).toBe(5);
+    for (const m of metrics) {
+      expect(m.opacity).toBeGreaterThanOrEqual(0.99);
+      expect(m.anim).toBe('none');
+      expect(m.fill).not.toBe('rgba(0, 0, 0, 0)');
+    }
   });
 });
 

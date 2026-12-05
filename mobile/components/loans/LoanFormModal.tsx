@@ -37,6 +37,7 @@ interface LoanFormModalProps {
   selectedExpenseObj: LoanExpenseCandidate | null;
   hasExpenses: boolean;
   isSubmitting: boolean;
+  formError?: string | null;
   currSymbol: string;
   colors: ThemeColors;
   onClose: () => void;
@@ -70,6 +71,7 @@ export const LoanFormModal: React.FC<LoanFormModalProps> = React.memo(({
   selectedExpenseObj,
   hasExpenses,
   isSubmitting,
+  formError,
   currSymbol,
   colors: c,
   onClose,
@@ -436,6 +438,18 @@ export const LoanFormModal: React.FC<LoanFormModalProps> = React.memo(({
                 </View>
               )}
             </View>
+
+            {!!formError && (
+              <View
+                style={[
+                  styles.modalErrorBanner,
+                  { backgroundColor: c.danger + '18', borderColor: c.danger + '55' },
+                ]}
+              >
+                <Ionicons name="alert-circle" size={16} color={c.danger} />
+                <Text style={[styles.modalErrorText, { color: c.danger }]}>{formError}</Text>
+              </View>
+            )}
 
             {/* Modal Actions */}
             <View style={styles.modalFooter}>

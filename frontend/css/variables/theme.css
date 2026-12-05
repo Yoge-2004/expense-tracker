@@ -40,8 +40,9 @@
        Darkened rather than lightened since the surface is now light. */
   --accent-text: #df2e1b;
   --danger-text: #eb1515;
-  --success-text: #0c855d;
+  --success-text: #047857;
   --metric-subs-text: #b54858;
+  --primary-text: #8a6314;
 
   --highlight: #0ea5e9;
   --highlight-gradient: linear-gradient(135deg, #38bdf8 0%, #0284c7 100%);

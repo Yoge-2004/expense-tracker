@@ -3,21 +3,20 @@
   backdrop-filter: blur(12px) !important;
   border-left-width: 3px !important;
   box-shadow: 0 10px 30px -5px rgba(0, 0, 0, 0.4) !important;
-  animation: toastIn 0.35s var(--ease) both !important;
 }
 @keyframes toastIn {
   from {
     opacity: 0;
-    transform: translateX(100%) scale(0.9);
+    transform: translateY(-8px) scale(0.97);
   }
   to {
     opacity: 1;
-    transform: translateX(0) scale(1);
+    transform: translateY(0) scale(1);
   }
 }
 .toast.leaving {
-  animation: toastOut 0.3s var(--ease) both !important;
-  pointer-events: none !important;
+  animation: toastOut 0.25s var(--ease) forwards;
+  pointer-events: none;
 }
 @keyframes toastOut {
   from {
@@ -48,4 +47,11 @@
   background: rgba(var(--accent-rgb), 0.12) !important;
   border: 1px solid rgba(var(--accent-rgb), 0.3) !important;
   color: var(--danger-text) !important;
+}
+
+@media (max-width: 700px) {
+  .server-status-badge {
+    padding: 4px 10px !important;
+    font-size: 10px !important;
+  }
 }

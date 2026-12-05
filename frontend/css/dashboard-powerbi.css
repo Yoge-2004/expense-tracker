@@ -84,7 +84,7 @@
     rgba(var(--primary-rgb, 199, 154, 62), 0.05)
   );
   border: 1px solid rgba(var(--primary-rgb, 199, 154, 62), 0.4);
-  color: var(--primary, #c79a3e);
+  color: var(--primary-text, var(--primary, #c79a3e));
 }
 
 .bi-badge-dot {
@@ -140,7 +140,7 @@
 .bi-crossfilter-close {
   background: transparent;
   border: none;
-  color: var(--primary, #c79a3e);
+  color: var(--primary-text, var(--primary, #c79a3e));
   cursor: pointer;
   font-size: 14px;
   font-weight: 800;
@@ -176,6 +176,18 @@
   color: var(--text-main, #eae6df);
   background: rgba(255, 255, 255, 0.08);
   border-color: rgba(255, 255, 255, 0.2);
+}
+
+[data-theme="light"] .bi-reset-slicers-btn {
+  color: #1e293b;
+  background: rgba(15, 23, 42, 0.06);
+  border-color: rgba(15, 23, 42, 0.2);
+}
+
+[data-theme="light"] .bi-reset-slicers-btn:hover {
+  color: #0f172a;
+  background: rgba(15, 23, 42, 0.12);
+  border-color: rgba(15, 23, 42, 0.32);
 }
 
 /* 2. MULTI-DIMENSIONAL SLICER CONTROLS ROW */
@@ -220,7 +232,7 @@
   font-weight: 800;
   text-transform: uppercase;
   letter-spacing: 0.08em;
-  color: var(--primary, #c79a3e);
+  color: var(--primary-text, var(--primary, #c79a3e));
   background: transparent;
   border: none;
   padding: 0 4px 0 0;
@@ -230,7 +242,7 @@
 }
 
 [data-theme="light"] .bi-slicer-label {
-  color: var(--primary, #966c1e);
+  color: var(--primary-text, #8a6314);
 }
 
 .bi-slicer-pills-wrap {
@@ -367,6 +379,7 @@
   gap: 8px;
   margin: 4px 0;
   flex-wrap: wrap;
+  min-width: 0;
 }
 
 .metric-header {
@@ -437,10 +450,16 @@
 .bi-pacing-header {
   display: flex;
   justify-content: space-between;
-  align-items: center;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 8px;
   font-size: 10.5px;
   color: var(--text-muted, #9e988a);
   font-weight: 600;
+}
+
+.bi-pacing-header > span:first-child {
+  white-space: nowrap;
 }
 
 .bi-pacing-track {
@@ -504,14 +523,14 @@
 
 .bi-segmented-btn.active {
   background: var(--card-bg, #1a1c16);
-  color: var(--primary, #c79a3e);
+  color: var(--primary-text, var(--primary, #c79a3e));
   font-weight: 700;
   border: 1px solid rgba(var(--primary-rgb, 199, 154, 62), 0.3);
 }
 
 [data-theme="light"] .bi-segmented-btn.active {
   background: #ffffff;
-  color: var(--primary, #966c1e);
+  color: var(--primary-text, #8a6314);
 }
 
 /* Chart Canvas Cursor States when Cross-Filtering is enabled */
@@ -590,8 +609,10 @@
     flex-wrap: nowrap;
     gap: 8px;
     width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
     overflow-x: auto;
-    overflow-y: visible;
+    overflow-y: hidden;
     touch-action: pan-x pan-y;
     scrollbar-width: none;
     -webkit-overflow-scrolling: touch;
@@ -633,7 +654,7 @@
   gap: 6px;
   font-size: 11.5px;
   font-weight: 600;
-  color: var(--primary, #c79a3e);
+  color: var(--primary-text, var(--primary, #c79a3e));
   background: rgba(var(--primary-rgb, 199, 154, 62), 0.08);
   border: 1px solid rgba(var(--primary-rgb, 199, 154, 62), 0.25);
   padding: 5px 12px;
@@ -646,6 +667,30 @@
   background: rgba(var(--primary-rgb, 199, 154, 62), 0.18);
   border-color: rgba(var(--primary-rgb, 199, 154, 62), 0.45);
   transform: translateY(-1px);
+}
+
+.bi-action-btn.is-clear {
+  color: #10b981;
+  border-color: rgba(16, 185, 129, 0.45);
+  background: rgba(16, 185, 129, 0.08);
+}
+
+[data-theme="light"] .bi-action-btn.is-clear {
+  color: var(--success-text, #047857);
+  border-color: rgba(4, 120, 87, 0.38);
+  background: rgba(4, 120, 87, 0.08);
+}
+
+.bi-action-btn.is-alert {
+  color: #f87171;
+  border-color: rgba(239, 68, 68, 0.45);
+  background: rgba(239, 68, 68, 0.1);
+}
+
+[data-theme="light"] .bi-action-btn.is-alert {
+  color: #b91c1c;
+  border-color: rgba(185, 28, 28, 0.38);
+  background: rgba(185, 28, 28, 0.08);
 }
 
 .bi-whatif-drawer {
@@ -682,7 +727,7 @@
   font-weight: 800;
   letter-spacing: 0.04em;
   text-transform: uppercase;
-  color: var(--primary, #c79a3e);
+  color: var(--primary-text, var(--primary, #c79a3e));
   display: flex;
   align-items: center;
   gap: 8px;

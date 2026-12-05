@@ -106,11 +106,14 @@ export function useBudgetForm({
     };
   }, [userId]);
 
+  const [submitError, setSubmitError] = useState<string | null>(null);
+
   const resetForm = useCallback(() => {
     setBudgetLimit('');
     setBudgetPeriod('MONTHLY');
     setBudgetIntervalDays('30');
     setErrors({});
+    setSubmitError(null);
   }, []);
 
   const handleDeleteBudgetFromList = useCallback(
@@ -142,6 +145,7 @@ export function useBudgetForm({
                 void loadExistingBudgets();
               } catch (e: unknown) {
                 const msg = e instanceof ApiError ? e.message : (e instanceof Error ? e.message : 'Could not delete budget.');
+                setSubmitError(msg);
                 showAlert('Delete Failed', msg, undefined, 'error');
               }
             },
@@ -183,11 +187,13 @@ export function useBudgetForm({
     if (Object.keys(fieldErrors).length > 0) {
       setErrors(fieldErrors);
       const firstError = Object.values(fieldErrors)[0];
+      setSubmitError(firstError);
       showAlert('Validation Error', firstError);
       return;
     }
 
     setErrors({});
+    setSubmitError(null);
     if (!userId || budgetCategoryId == null) return;
     setIsSubmitting(true);
 
@@ -220,7 +226,21 @@ export function useBudgetForm({
       }
     } catch (e: unknown) {
       const isApiErr = e instanceof ApiError;
+      if (isApiErr && e.validationErrors) {
+        const mapped: Record<string, string> = {};
+        if (e.validationErrors.categoryId || e.validationErrors.category) {
+          mapped.budgetCategory = e.validationErrors.categoryId || e.validationErrors.category;
+        }
+        if (e.validationErrors.limitAmount || e.validationErrors.amount) {
+          mapped.budgetLimit = e.validationErrors.limitAmount || e.validationErrors.amount;
+        }
+        if (e.validationErrors.intervalDays) {
+          mapped.budgetIntervalDays = e.validationErrors.intervalDays;
+        }
+        if (Object.keys(mapped).length > 0) setErrors(mapped);
+      }
       const msg = isApiErr ? e.message : (e instanceof Error ? e.message : 'Could not save category budget.');
+      setSubmitError(msg);
       showAlert('Budget Error', msg);
     } finally {
       setIsSubmitting(false);
@@ -251,6 +271,8 @@ export function useBudgetForm({
     loadExistingBudgets,
     errors,
     setErrors,
+    submitError,
+    setSubmitError,
     isSubmitting,
     handleSaveBudget,
     handleDeleteBudgetFromList,

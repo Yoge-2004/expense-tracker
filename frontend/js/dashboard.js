@@ -83,6 +83,15 @@ if (userId && typeof apiRequest === "function") {
         localStorage.setItem("userRole", profile?.role || "ROLE_USER");
         checkAdminLink();
     }).catch(() => {});
+
+    let lastDashSessionCheckAt = Date.now();
+    const verifyDashSessionOnResume = () => {
+        if (document.hidden || Date.now() - lastDashSessionCheckAt < 30000) return;
+        lastDashSessionCheckAt = Date.now();
+        apiRequest("/auth/session", { skipCache: true, retry: false }).catch(() => {});
+    };
+    document.addEventListener("visibilitychange", verifyDashSessionOnResume);
+    window.addEventListener("focus", verifyDashSessionOnResume);
 }
 
 // Shared dashboard utilities are loaded from js/modules/dashboard-utils.js.
@@ -648,6 +657,25 @@ elements.addForm.addEventListener("submit", async (e) => {
     }
 });
 
+function setExpenseModalLabels(titleText, submitText) {
+    const titleTextEl = document.getElementById("expenseModalTitleText");
+    if (titleTextEl) {
+        titleTextEl.textContent = titleText;
+    } else {
+        const titleEl = document.getElementById("expenseModalTitle") || document.querySelector("#expenseModal .modal h3");
+        if (titleEl) {
+            const firstText = Array.from(titleEl.childNodes).find((node) => node.nodeType === Node.TEXT_NODE && node.textContent.trim().length > 0);
+            if (firstText) {
+                firstText.textContent = `${titleText} `;
+            } else {
+                titleEl.textContent = titleText;
+            }
+        }
+    }
+    const submitBtn = document.getElementById("saveExpenseSubmitBtn") || document.querySelector("#expenseModal button[type='submit']");
+    if (submitBtn) submitBtn.textContent = submitText;
+}
+
 window.editExpense = (id) => {
     if (window.event) window.event.__handled = true;
     if (window.DashboardML && typeof window.DashboardML.resetActiveSession === "function") {
@@ -664,8 +692,7 @@ window.editExpense = (id) => {
 
     elements.isRecurring.parentElement.style.display = "none";
     elements.recurringOptions.hidden = true;
-    document.querySelector(".modal h3").textContent = "Edit Expense";
-    document.querySelector(".modal button[type='submit']").textContent = "Update Expense";
+    setExpenseModalLabels("Edit Expense", "Update Expense");
     openModal(elements.modal);
 };
 
@@ -744,10 +771,7 @@ function openNewExpenseModal() {
     }
     if (elements.recurringFrequency) elements.recurringFrequency.value = "MONTHLY";
     syncRecurringIntervalVisibility();
-    const titleEl = document.getElementById("expenseModalTitle") || document.querySelector("#expenseModal .modal h3") || document.querySelector(".modal h3");
-    if (titleEl) titleEl.textContent = "Record Expense";
-    const submitBtn = document.getElementById("saveExpenseSubmitBtn") || document.querySelector("#expenseModal button[type='submit']") || document.querySelector(".modal button[type='submit']");
-    if (submitBtn) submitBtn.textContent = "Save Expense";
+    setExpenseModalLabels("Record Expense", "Save Expense");
     openModal(elements.modal);
 }
 window.openNewExpenseModal = openNewExpenseModal;
@@ -760,10 +784,7 @@ document.getElementById("closeExpenseModalBtn")?.addEventListener("click", () =>
     closeModal(elements.modal);
     const idEl = document.getElementById("expenseId");
     if (idEl) idEl.value = "";
-    const titleEl = document.getElementById("expenseModalTitle") || document.querySelector("#expenseModal .modal h3");
-    if (titleEl) titleEl.textContent = "Record Expense";
-    const submitBtn = document.getElementById("saveExpenseSubmitBtn") || document.querySelector("#expenseModal button[type='submit']");
-    if (submitBtn) submitBtn.textContent = "Save Expense";
+    setExpenseModalLabels("Record Expense", "Save Expense");
 });
 
 // Close expense modal when clicking the backdrop (outside the modal card)
@@ -774,6 +795,10 @@ elements.modal?.addEventListener("click", (e) => {
 // Close any open modal on Escape key
 document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
+        const calendarOpen = document.getElementById("customCalendarPicker")?.style.display === "block";
+        if (calendarOpen || document.querySelector(".custom-select-wrapper.open, .command-palette-overlay.open")) {
+            return;
+        }
         document.querySelectorAll(".modal-overlay.active").forEach(m => closeModal(m));
     }
 });
@@ -890,6 +915,7 @@ elements.toggleFiltersBtn?.addEventListener("click", () => {
 
 // Theme Logic
 const savedTheme = localStorage.getItem("theme") || "dark";
+document.documentElement.setAttribute("data-theme", savedTheme);
 document.body.setAttribute("data-theme", savedTheme);
 if (typeof updateAllThemeIcons === "function") updateAllThemeIcons(savedTheme);
 
@@ -1051,17 +1077,21 @@ function toggleProfileMenu(forceState) {
     elements.profileMenu.classList.toggle("active", isOpen);
     elements.profileTrigger.classList.toggle("active", isOpen);
     elements.profileTrigger.setAttribute("aria-expanded", String(isOpen));
-    elements.profileTrigger.style.zIndex = isOpen ? "2500" : "";
+    elements.profileTrigger.style.zIndex = isOpen ? "1500" : "";
 }
 window.toggleProfileMenu = toggleProfileMenu;
 
-elements.profileTrigger.addEventListener("click", () => { toggleProfileMenu(); });
+elements.profileTrigger.addEventListener("click", (e) => {
+    if (e.target.closest("#profileMenu")) return;
+    toggleProfileMenu();
+});
 document.getElementById("closeProfileMenuBtn")?.addEventListener("click", (e) => {
     e.stopPropagation();
     e.preventDefault();
     toggleProfileMenu(false);
 });
 elements.profileTrigger.addEventListener("keydown", (e) => {
+    if (e.target.closest("#profileMenu")) return;
     // Was mouse-only: a div with a click listener and no keyboard handling
     // is invisible to keyboard-only and screen-reader users — there was no
     // way to open this menu without a pointer at all.
@@ -1092,19 +1122,27 @@ if (exportMonthlySummaryBtn) {
 }
 
 const sendMonthlyReportBtn = document.getElementById("sendMonthlyReportBtn");
-if (sendMonthlyReportBtn) {
-    void (async () => {
-        try {
-            const authConfig = await apiRequest("/auth/config", { method: "GET" });
-            if (authConfig && authConfig.emailVerificationEnabled) {
-                sendMonthlyReportBtn.style.display = "block";
-                const periodEmailBtn = document.getElementById("periodEmailReportBtn");
-                if (periodEmailBtn) periodEmailBtn.style.display = "flex";
-            }
-        } catch {
-            // Ignore config lookup errors on legacy servers
+void (async () => {
+    try {
+        const authConfig = await apiRequest("/auth/config", { method: "GET" });
+        const canEmailReports = Boolean(authConfig && (authConfig.mailEnabled ?? authConfig.emailVerificationEnabled));
+        if (sendMonthlyReportBtn) {
+            sendMonthlyReportBtn.hidden = !canEmailReports;
+            sendMonthlyReportBtn.style.display = canEmailReports ? "block" : "none";
         }
-    })();
+        const periodEmailBtn = document.getElementById("periodEmailReportBtn");
+        if (periodEmailBtn) {
+            periodEmailBtn.style.display = canEmailReports ? "flex" : "none";
+        }
+        const previewEmailBtn = document.getElementById("emailReportBtn");
+        if (previewEmailBtn) {
+            previewEmailBtn.hidden = !canEmailReports;
+        }
+    } catch {
+        // Ignore config lookup errors on legacy servers
+    }
+})();
+if (sendMonthlyReportBtn) {
 
     sendMonthlyReportBtn.addEventListener("click", (e) => {
         e.preventDefault();
@@ -2825,6 +2863,21 @@ function updateCashFlowMetrics(expenses, incomes, savingsGoals) {
         totalSavedProgress.textContent = `Saved: ${formatCurrency(totalSaved)}`;
     }
 
+    const totalGoalTarget = (savingsGoals || []).reduce((acc, curr) => acc + Number(curr.targetAmount || 0), 0);
+    const goalCompletion = totalGoalTarget > 0
+        ? Math.min(100, Math.max(0, (totalSaved / totalGoalTarget) * 100))
+        : Math.min(100, Math.max(0, savingsRate));
+    const savingsMiniBarFill = document.getElementById("savingsMiniBarFill");
+    if (savingsMiniBarFill) {
+        savingsMiniBarFill.style.width = `${goalCompletion.toFixed(1)}%`;
+    }
+    const savingsMiniBarLabel = document.getElementById("savingsMiniBarLabel");
+    if (savingsMiniBarLabel) {
+        savingsMiniBarLabel.textContent = totalGoalTarget > 0
+            ? `${goalCompletion.toFixed(0)}% of ${formatCurrency(totalGoalTarget)} target`
+            : `${Math.max(0, savingsRate).toFixed(0)}% monthly net retention`;
+    }
+
     let dailyBurnEl = document.getElementById("dailyBurnRate");
     if (!dailyBurnEl) {
         const burnBadge = document.getElementById("burnRateBadge");
@@ -2891,7 +2944,7 @@ function applyIncomeFilters() {
     const search = (elements.filterSearch?.value || document.getElementById("incomeSearchInput")?.value || "").toLowerCase().trim();
 
     const startDate = document.getElementById("incomeFilterStartDate")?.value || "";
-    const endDate = document.getElementById("incomeFilterEndDate")?.value || "";
+    let endDate = document.getElementById("incomeFilterEndDate")?.value || "";
     const frequency = document.getElementById("incomeFilterFrequency")?.value || "all";
     const sort = document.getElementById("incomeFilterSort")?.value || "date-desc";
 
@@ -2899,7 +2952,7 @@ function applyIncomeFilters() {
         showToast("Income start date cannot be after end date.", "error");
         const endInput = document.getElementById("incomeFilterEndDate");
         if (endInput) endInput.value = "";
-        return;
+        endDate = "";
     }
 
     // 1. Search filter
@@ -3591,6 +3644,10 @@ incomeForm?.addEventListener("submit", async (e) => {
             : 0
     };
 
+    const submitBtn = incomeForm.querySelector('button[type="submit"]');
+    if (submitBtn?.disabled) return;
+    if (submitBtn) submitBtn.disabled = true;
+
     try {
         setLoading(true, id ? "Updating income..." : "Recording income...");
         if (id) {
@@ -3619,6 +3676,7 @@ incomeForm?.addEventListener("submit", async (e) => {
     } catch (err) {
         showToast(err.message || "Failed to save income", "error");
     } finally {
+        if (submitBtn) submitBtn.disabled = false;
         setLoading(false);
     }
 });
@@ -3700,7 +3758,33 @@ closeSavingsGoalModalBtn?.addEventListener("click", () => closeModal(savingsGoal
 
 savingsGoalForm?.addEventListener("submit", async (e) => {
     e.preventDefault();
-    const id = document.getElementById("goalId").value;
+    const id = document.getElementById("goalId")?.value || "";
+    const goalNameEl = document.getElementById("goalName");
+    const goalTargetEl = document.getElementById("goalTargetAmount");
+    const goalCurrentEl = document.getElementById("goalCurrentAmount");
+    const goalDateEl = document.getElementById("goalTargetDate");
+    const goalNameVal = goalNameEl?.value?.trim() || "";
+    const targetAmountVal = Number.parseFloat(goalTargetEl?.value);
+    const currentAmountVal = Number.parseFloat(goalCurrentEl?.value || 0);
+    const targetDateVal = goalDateEl?.value || "";
+
+    [goalNameEl, goalTargetEl, goalDateEl].forEach(el => el?.classList.remove("is-invalid"));
+    if (!goalNameVal) {
+        showToast("Please enter a savings goal name.", "error");
+        goalNameEl?.classList.add("is-invalid");
+        return;
+    }
+    if (!Number.isFinite(targetAmountVal) || targetAmountVal <= 0) {
+        showToast("Please enter a positive target amount.", "error");
+        goalTargetEl?.classList.add("is-invalid");
+        return;
+    }
+    if (!targetDateVal) {
+        showToast("Please select a target date.", "error");
+        goalDateEl?.classList.add("is-invalid");
+        return;
+    }
+
     const isRec = document.getElementById("goalIsRecurring")?.checked || false;
     const recAmount = isRec ? Number.parseFloat(document.getElementById("goalRecurringAmount")?.value || 0) : null;
     const recFreq = isRec ? (document.getElementById("goalFrequency")?.value || "MONTHLY") : null;
@@ -3709,16 +3793,20 @@ savingsGoalForm?.addEventListener("submit", async (e) => {
         : null;
 
     const payload = {
-        name: document.getElementById("goalName").value.trim(),
-        targetAmount: Number.parseFloat(document.getElementById("goalTargetAmount").value),
-        currentAmount: Number.parseFloat(document.getElementById("goalCurrentAmount").value || 0),
-        targetDate: document.getElementById("goalTargetDate").value,
+        name: goalNameVal,
+        targetAmount: targetAmountVal,
+        currentAmount: Number.isFinite(currentAmountVal) ? currentAmountVal : 0,
+        targetDate: targetDateVal,
         isRecurring: isRec,
         recurringAmount: recAmount,
         frequency: recFreq,
         intervalDays: intervalDays,
         nextDueDate: isRec ? new Date().toISOString().split("T")[0] : null
     };
+
+    const submitBtn = savingsGoalForm.querySelector('button[type="submit"]');
+    if (submitBtn?.disabled) return;
+    if (submitBtn) submitBtn.disabled = true;
 
     try {
         setLoading(true, id ? "Updating goal..." : "Creating savings goal...");
@@ -3741,6 +3829,7 @@ savingsGoalForm?.addEventListener("submit", async (e) => {
     } catch (err) {
         showToast(err.message || "Failed to save savings goal", "error");
     } finally {
+        if (submitBtn) submitBtn.disabled = false;
         setLoading(false);
     }
 });
@@ -3760,8 +3849,19 @@ savingsGoalModal?.addEventListener("click", (e) => {
 
 savingsDepositForm?.addEventListener("submit", async (e) => {
     e.preventDefault();
-    const goalId = document.getElementById("depositGoalId").value;
-    const amount = Number.parseFloat(document.getElementById("depositAmount").value);
+    const goalId = document.getElementById("depositGoalId")?.value || "";
+    const depositAmountEl = document.getElementById("depositAmount");
+    const amount = Number.parseFloat(depositAmountEl?.value);
+    depositAmountEl?.classList.remove("is-invalid");
+    if (!goalId || !Number.isFinite(amount) || amount <= 0) {
+        showToast("Please enter a positive deposit amount.", "error");
+        depositAmountEl?.classList.add("is-invalid");
+        return;
+    }
+
+    const submitBtn = savingsDepositForm.querySelector('button[type="submit"]');
+    if (submitBtn?.disabled) return;
+    if (submitBtn) submitBtn.disabled = true;
 
     try {
         setLoading(true, "Recording contribution...");
@@ -3776,6 +3876,7 @@ savingsDepositForm?.addEventListener("submit", async (e) => {
     } catch (err) {
         showToast(err.message || "Deposit failed", "error");
     } finally {
+        if (submitBtn) submitBtn.disabled = false;
         setLoading(false);
     }
 });
@@ -4122,15 +4223,38 @@ async function openMonthlyReportPreview(year = selectedReportYear, month = selec
         if (monthlyReportFrame) {
             if (currentReportBlobUrl) {
                 try { URL.revokeObjectURL(currentReportBlobUrl); } catch {}
+                currentReportBlobUrl = null;
             }
+            monthlyReportFrame.removeAttribute("srcdoc");
+            let usedSrcdocFallback = false;
+            const loadSrcdocFallback = () => {
+                if (usedSrcdocFallback) return;
+                usedSrcdocFallback = true;
+                monthlyReportFrame.removeAttribute("src");
+                monthlyReportFrame.srcdoc = cachedReportHtml;
+            };
+            monthlyReportFrame.onload = () => {
+                if (!usedSrcdocFallback) {
+                    try {
+                        const doc = monthlyReportFrame.contentDocument || monthlyReportFrame.contentWindow?.document;
+                        if (!doc || !doc.body || !doc.body.hasChildNodes()) {
+                            loadSrcdocFallback();
+                            return;
+                        }
+                    } catch {
+                        loadSrcdocFallback();
+                        return;
+                    }
+                }
+                applyLuxuryScrollbarToReportFrame(monthlyReportFrame);
+            };
+            monthlyReportFrame.onerror = loadSrcdocFallback;
             try {
                 const blob = new Blob([cachedReportHtml], { type: "text/html;charset=utf-8" });
                 currentReportBlobUrl = URL.createObjectURL(blob);
-                monthlyReportFrame.onload = () => applyLuxuryScrollbarToReportFrame(monthlyReportFrame);
                 monthlyReportFrame.src = currentReportBlobUrl;
             } catch {
-                monthlyReportFrame.onload = () => applyLuxuryScrollbarToReportFrame(monthlyReportFrame);
-                monthlyReportFrame.srcdoc = cachedReportHtml;
+                loadSrcdocFallback();
             }
             setTimeout(() => applyLuxuryScrollbarToReportFrame(monthlyReportFrame), 50);
             setTimeout(() => applyLuxuryScrollbarToReportFrame(monthlyReportFrame), 250);

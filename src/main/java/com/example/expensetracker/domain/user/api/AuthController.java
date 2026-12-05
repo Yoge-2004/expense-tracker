@@ -85,6 +85,9 @@ public class AuthController {
     @Value("${app.auth.email-verification-enabled:false}")
     private boolean emailVerificationEnabled;
 
+    @Value("${app.mail.enabled:false}")
+    private boolean mailEnabled;
+
     @Value("${app.admin.bootstrap.email:${ADMIN_EMAIL:}}")
     private String adminEmail;
 
@@ -99,13 +102,17 @@ public class AuthController {
     }
 
     @Operation(summary = "Get auth configuration",
-        description = "Returns public configuration flags like whether email OTP verification is required.")
+        description = "Returns public configuration flags like whether email OTP verification and mail delivery are enabled.")
     @ApiResponse(responseCode = "200", description = "Authentication configuration returned")
     @SecurityRequirements
     @GetMapping("/config")
     public ResponseEntity<Map<String, Object>> getAuthConfig() {
-        log.debug("Auth configuration requested: emailVerificationEnabled={}", emailVerificationEnabled);
-        return ResponseEntity.ok(Map.of("emailVerificationEnabled", emailVerificationEnabled));
+        log.debug("Auth configuration requested: emailVerificationEnabled={}, mailEnabled={}",
+                emailVerificationEnabled, mailEnabled);
+        return ResponseEntity.ok(Map.of(
+                "emailVerificationEnabled", emailVerificationEnabled,
+                "mailEnabled", mailEnabled
+        ));
     }
 
     @Operation(summary = "Login with credentials",

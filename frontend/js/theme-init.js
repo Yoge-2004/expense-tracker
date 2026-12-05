@@ -7,9 +7,33 @@
         var meta = document.querySelector('meta[name="theme-color"]');
         if (meta) meta.setAttribute("content", theme === "light" ? "#eef1f6" : "#10120E");
 
+        var root = document.documentElement;
+        var fontChoice = localStorage.getItem("app_font_choice") || "";
+        var fontPresets = {
+            grotesk: '"Hanken Grotesk", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+            fraunces: '"Fraunces", "Georgia", serif',
+            mono: '"IBM Plex Mono", "Courier New", monospace',
+            system: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif'
+        };
+        if (fontChoice === "custom") {
+            var rawFam = localStorage.getItem("app_custom_font_family") || "";
+            var safeFam = rawFam.replace(/[^a-zA-Z0-9_ -]/g, "").trim().slice(0, 80);
+            if (safeFam) {
+                var customCss = '"' + safeFam + '", ' + fontPresets.grotesk;
+                root.style.setProperty("--font-sans", customCss);
+                root.style.setProperty("--font-body", customCss);
+                root.style.setProperty("--font-main", customCss);
+                root.style.setProperty("--font-display", customCss);
+            }
+        } else if (fontChoice && fontChoice !== "grotesk" && fontPresets[fontChoice]) {
+            root.style.setProperty("--font-sans", fontPresets[fontChoice]);
+            root.style.setProperty("--font-body", fontPresets[fontChoice]);
+            root.style.setProperty("--font-main", fontPresets[fontChoice]);
+            root.style.setProperty("--font-display", fontPresets[fontChoice]);
+        }
+
         var customApplied = localStorage.getItem("app_custom_applied");
-        var rawPalette = localStorage.getItem("app_custom_palette");
-        if (customApplied === "false" || !rawPalette) return;
+        if (customApplied === "false") return;
 
         var isSafeColor = function (val) {
             return typeof val === "string" && (
@@ -23,15 +47,36 @@
             if (s.length === 3) s = s[0] + s[0] + s[1] + s[1] + s[2] + s[2];
             return /^[0-9a-fA-F]{6}$/.test(s) ? s : "";
         };
+        var isSafeWallpaperUri = function (uri) {
+            if (typeof uri !== "string") return "";
+            var trimmed = uri.trim();
+            if (!trimmed || trimmed.indexOf("__idb__:") === 0) return "";
+            if (/^https?:\/\/[^\s"'()<>\\]+$/i.test(trimmed)) return trimmed;
+            if (/^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=\s]+$/i.test(trimmed)) {
+                return trimmed.replace(/["'()\\]/g, "");
+            }
+            return "";
+        };
 
-        var p = JSON.parse(rawPalette);
-        var isDefault = p && (p.presetId === "default" || !p.presetId)
+        var rawBg = localStorage.getItem("app_bg_asset");
+        var bg = null;
+        if (rawBg) {
+            try { bg = JSON.parse(rawBg); } catch { bg = null; }
+        }
+        var safeWpUri = bg && bg.type === "custom" ? isSafeWallpaperUri(bg.uri || "") : "";
+        var hasCustomWallpaper = Boolean(safeWpUri);
+
+        var rawPalette = localStorage.getItem("app_custom_palette");
+        var p = null;
+        if (rawPalette) {
+            try { p = JSON.parse(rawPalette); } catch { p = null; }
+        }
+        var isDefault = !p || ((p.presetId === "default" || !p.presetId)
             && String(p.primary || "").toUpperCase() === "#C79A3E"
             && String(p.accent || "#A23E32").toUpperCase() === "#A23E32"
-            && String(p.highlight || "#4C7A78").toUpperCase() === "#4C7A78";
+            && String(p.highlight || "#4C7A78").toUpperCase() === "#4C7A78");
 
         if (p && isSafeColor(p.primary) && !isDefault) {
-            var root = document.documentElement;
             var primary = p.primary.trim();
             root.style.setProperty("--primary", primary);
             var hex = toHex6(primary);
@@ -99,6 +144,17 @@
                     }
                 });
             }
+        }
+
+        if (hasCustomWallpaper) {
+            var rawOp = bg && typeof bg.overlayOpacity === "number" ? bg.overlayOpacity : 0.35;
+            var safeOp = Math.min(0.9, Math.max(0, isFinite(rawOp) ? rawOp : 0.35));
+            var tint = theme === "light" ? "255, 255, 255" : "0, 0, 0";
+            var bgRule = "linear-gradient(rgba(" + tint + ", " + safeOp + "), rgba(" + tint + ", " + safeOp + ")), url(\"" + safeWpUri + "\")";
+            root.classList.add("has-custom-wallpaper");
+            root.style.setProperty("--custom-wallpaper-bg", bgRule);
+            root.style.setProperty("--card-bg", theme === "light" ? "rgba(255, 255, 255, 0.78)" : "rgba(23, 26, 20, 0.82)");
+            root.style.setProperty("--card-bg-hover", theme === "light" ? "rgba(255, 255, 255, 0.90)" : "rgba(32, 36, 28, 0.90)");
         }
     } catch {
         document.documentElement.setAttribute("data-theme", "dark");

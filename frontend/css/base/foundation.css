@@ -50,6 +50,33 @@ html.theme-switching *::after {
   animation: none !important;
 }
 
+html.theme-settled
+  :is(
+    .dashboard-container,
+    .main-content,
+    main.landing-page,
+    .auth-container,
+    .auth-card,
+    .animate-cascade,
+    .metric-card,
+    .metric-value,
+    .stat-value,
+    .card,
+    .grid > *,
+    .grid-analytics > *,
+    .filter-quick-presets,
+    .ml-suite-panel,
+    .expense-item,
+    .income-item,
+    .budget-item,
+    .savings-goal-card,
+    .loan-item,
+    .sub-row,
+    [data-reveal]
+  ) {
+  animation: none !important;
+}
+
 /* Base Input Icon & Wrapper Layout */
 .input-wrapper {
   position: relative;

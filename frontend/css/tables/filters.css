@@ -10,6 +10,7 @@
   border: 1px solid var(--border);
   padding: 16px;
   overflow: hidden;
+  visibility: hidden;
   opacity: 0;
   pointer-events: none;
   max-height: 0;
@@ -19,16 +20,24 @@
     max-height 0.35s var(--ease),
     opacity 0.25s var(--ease),
     padding 0.35s var(--ease),
-    margin-bottom 0.35s var(--ease);
+    margin-bottom 0.35s var(--ease),
+    visibility 0s linear 0.35s;
 }
 
 .filter-toolbar.active {
+  visibility: visible;
   opacity: 1;
   pointer-events: auto;
-  max-height: 700px;
+  max-height: 900px;
   padding: 16px;
   margin-bottom: 16px;
   overflow: visible;
+  transition:
+    max-height 0.35s var(--ease),
+    opacity 0.25s var(--ease),
+    padding 0.35s var(--ease),
+    margin-bottom 0.35s var(--ease),
+    visibility 0s linear 0s;
   animation: filterSlide 0.25s var(--ease) both;
 }
 
@@ -62,6 +71,19 @@
   box-shadow: 0 0 12px rgba(16, 185, 129, 0.25);
 }
 
+[data-theme="light"] #toggleIncomeFiltersBtn {
+  border-color: rgba(4, 120, 87, 0.42);
+  color: var(--success-text, #047857);
+  background: rgba(4, 120, 87, 0.06);
+}
+
+[data-theme="light"] #toggleIncomeFiltersBtn:hover,
+[data-theme="light"] #toggleIncomeFiltersBtn.active {
+  background: rgba(4, 120, 87, 0.14);
+  border-color: #047857;
+  color: #065f46;
+}
+
 .filter-toolbar-header {
   width: 100%;
   display: flex;
@@ -83,11 +105,15 @@
 }
 
 .filter-stream-badge.outflow-badge {
-  color: var(--primary, #c79a3e);
+  color: var(--primary-text, var(--primary, #c79a3e));
 }
 
 .filter-stream-badge.inflow-badge {
   color: #10b981;
+}
+
+[data-theme="light"] .filter-stream-badge.inflow-badge {
+  color: var(--success-text, #047857);
 }
 
 .filter-select {

@@ -26,10 +26,24 @@ export const categoryRepository = {
    * Fetches combined global and user categories.
    */
   async getAllForUser(userId: number | string): Promise<Category[]> {
-    const [globalList, userList] = await Promise.all([
-      this.getGlobal().catch(() => []),
-      this.getByUserId(userId).catch(() => []),
+    const [globalRes, userRes] = await Promise.allSettled([
+      this.getGlobal(),
+      this.getByUserId(userId),
     ]);
+
+    for (const res of [globalRes, userRes]) {
+      if (res.status === 'rejected') {
+        const err = res.reason as { status?: number } | undefined;
+        if (err?.status === 401) throw res.reason;
+      }
+    }
+
+    if (globalRes.status === 'rejected' && userRes.status === 'rejected') {
+      throw globalRes.reason;
+    }
+
+    const globalList = globalRes.status === 'fulfilled' ? globalRes.value : [];
+    const userList = userRes.status === 'fulfilled' ? userRes.value : [];
 
     const combined: Category[] = [
       ...globalList.map((g) => ({ ...g, isCustom: false })),

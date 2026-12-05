@@ -292,9 +292,9 @@ html.perf-lite :is(
 /* 5. Transaction & Admin rows: the browser skips layout and paint for rows that are off screen
  *    (preventing layout thrashing and CLS across long paginated data). */
 #expenseList .expense-item,
-#usersTableBody tr,
+#userTableBody tr,
 #auditTableBody tr,
-#dbTableBody tr {
+#databaseTableBody tr {
   content-visibility: auto;
   contain-intrinsic-size: auto 54px;
 }

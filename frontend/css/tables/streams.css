@@ -401,16 +401,28 @@
   font-size: 11px;
   font-weight: 600;
   gap: 4px;
-  background: rgba(56, 189, 248, 0.08);
-  border-color: rgba(56, 189, 248, 0.25);
-  color: #38bdf8;
+  background: rgba(56, 189, 248, 0.12);
+  border-color: rgba(56, 189, 248, 0.32);
+  color: #7dd3fc;
 }
 
 .expense-actions-col .btn-split-loan:hover {
-  background: rgba(56, 189, 248, 0.18);
-  border-color: #38bdf8;
-  color: #7dd3fc;
+  background: rgba(56, 189, 248, 0.22);
+  border-color: #7dd3fc;
+  color: #bae6fd;
   transform: translateY(-1px);
+}
+
+[data-theme="light"] .expense-actions-col .btn-split-loan {
+  background: rgba(2, 132, 199, 0.08);
+  border-color: rgba(2, 132, 199, 0.28);
+  color: #0369a1;
+}
+
+[data-theme="light"] .expense-actions-col .btn-split-loan:hover {
+  background: rgba(2, 132, 199, 0.15);
+  border-color: #0284c7;
+  color: #075985;
 }
 
 .expense-actions-col .btn-edit:hover,

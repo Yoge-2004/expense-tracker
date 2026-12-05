@@ -3,7 +3,7 @@
    losing them. Move each rule into the module that owns it, then rebuild. */
 
 .btn:active,
-.btn-primary:active,
+.btn-primary:not(#addLoanBtn):not(#addBudgetBtn):not(#addGoalBtn):active,
 .btn-secondary:active,
 .btn-danger:active,
 .admin-drawer-btn:active,
@@ -13,15 +13,15 @@
   transition: transform 0.08s ease !important;
 }
 
-/* Card hover lift & glow elevation */
+/* Card hover lift & glow elevation (excluding full-width section containers) */
 .card,
 .metric-card,
 .insight-card-item {
   transition: transform 0.24s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.24s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s ease;
 }
 
-.card:hover,
-.metric-card:hover {
+.metric-card:hover,
+.card:not(.budget-section, .savings-section, .loans-section, .unified-ledger-card, .bi-slicers-ribbon, .recent-transactions, .analytics-card, .ai-intelligence-panel, .insights-intelligence-panel):hover {
   transform: translateY(-2px);
   box-shadow: 0 12px 28px -6px rgba(0, 0, 0, 0.4), 0 0 16px rgba(var(--primary-rgb), 0.12);
 }

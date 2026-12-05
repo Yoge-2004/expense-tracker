@@ -2,6 +2,7 @@
 
 /* Modal Category Group */
 .input-group {
+  position: relative;
   display: flex;
   gap: 8px;
   align-items: stretch;
@@ -9,7 +10,7 @@
   max-width: 100%;
   box-sizing: border-box;
 }
-.input-group select,
+.input-group select:not(.custom-select-native),
 .input-group .custom-select-wrapper {
   flex: 1 1 0;
   min-width: 0;
@@ -313,8 +314,8 @@
   padding: 20px;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  gap: 12px;
+  justify-content: flex-start;
+  gap: 10px;
   transition:
     transform 0.3s var(--ease),
     box-shadow 0.3s var(--ease),
@@ -350,6 +351,7 @@
 
 .metric-footer {
   font-size: 13px;
+  margin-top: auto;
 }
 
 /* STATUS BADGES */

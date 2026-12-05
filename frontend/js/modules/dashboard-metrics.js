@@ -101,13 +101,13 @@
             const subsTotal = document.getElementById("subsMonthlyTotal");
             if (subsFetchFailed) {
                 if (subsBadge) subsBadge.textContent = "0 Active";
-                if (subsTotal) subsTotal.textContent = `${formatCurrency(0)} / mo`;
+                if (subsTotal) subsTotal.textContent = `${formatCurrency(0)}/mo`;
             } else {
                 const monthlyTotal = subsList.reduce((acc, s) => acc + (window.MoneyFlow
                     ? window.MoneyFlow.toMonthlyRate(s.amount, s.frequency, s.intervalDays)
                     : Number(s.amount || 0)), 0);
                 if (subsBadge) subsBadge.textContent = `${subsList.length} Active`;
-                if (subsTotal) animateNumber(subsTotal, monthlyTotal, true, false, " / mo");
+                if (subsTotal) animateNumber(subsTotal, monthlyTotal, true, false, "/mo");
             }
         }
 

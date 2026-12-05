@@ -113,13 +113,13 @@
     .badge-desktop-link {
       background-color: #1a1d17;
       background-color: rgba(255, 255, 255, 0.05);
-      color: #a8a59b !important;
-      border: 1px solid rgba(236, 231, 216, 0.15) !important;
+      color: #a8a59b;
+      border: 1px solid rgba(236, 231, 216, 0.15);
       transition: all 0.2s ease;
     }
     .badge-desktop-link:hover {
-      color: #c79a3e !important;
-      border-color: rgba(199, 154, 62, 0.4) !important;
+      color: #c79a3e;
+      border-color: rgba(199, 154, 62, 0.4);
     }
 
     .container {
@@ -764,8 +764,10 @@
     }
 
     /* Light Theme Adaptation for Feature Mobile */
-    [data-theme="light"] body {
+    [data-theme="light"] body,
+    body[data-theme="light"] {
       background-color: #f1f5f9;
+      background-image: none;
       color: #0f172a;
     }
     [data-theme="light"] .top-header {
@@ -1548,9 +1550,11 @@
       #legacyApp {
         display: grid;
         grid-template-columns: minmax(300px, 0.78fr) minmax(0, 1.22fr);
+        grid-template-rows: auto auto auto 1fr;
         grid-template-areas:
           "account account"
-          "summary tabs"
+          "tabs tabs"
+          "summary workspace"
           "actions workspace";
         align-items: start;
         gap: 16px 24px;

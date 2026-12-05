@@ -29,12 +29,12 @@
 
             const search = elements.filterSearch?.value.toLowerCase().trim() || "";
             const startDate = elements.filterStartDate?.value || "";
-            const endDate = elements.filterEndDate?.value || "";
+            let endDate = elements.filterEndDate?.value || "";
 
             if (startDate && endDate && startDate > endDate) {
                 showToast("Start date cannot be after end date.", "error");
-                elements.filterEndDate.value = "";
-                return;
+                if (elements.filterEndDate) elements.filterEndDate.value = "";
+                endDate = "";
             }
 
             if (search) {

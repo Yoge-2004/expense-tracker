@@ -516,6 +516,19 @@
 
         // T9 Numeric Keypad Shortcuts (when not in an input field)
         if (!isInput) {
+          if (key === "*" || code === 106 || (code === 56 && e.shiftKey)) {
+            if (e.preventDefault) e.preventDefault();
+            window.scrollTo(0, 0);
+            return false;
+          }
+          if (key === "#" || (code === 51 && e.shiftKey)) {
+            if (e.preventDefault) e.preventDefault();
+            alert("Feature Phone Keypad Guide:\n[1] Context Action (+Exp/+Bud/+Goal/CSV)\n[2] +Income\n[3] All Transactions\n[4] Expenses\n[5] Income\n[6] Budgets\n[7] Savings Goals\n[8] Reports\n[9] Sync\n[0] Account\n[D-Pad] Navigate\n[Enter/Center] Select");
+            return false;
+          }
+          if (e.shiftKey || e.ctrlKey || e.altKey || e.metaKey) {
+            return true;
+          }
           if (key === "1" || code === 49) {
             if (e.preventDefault) e.preventDefault();
             handleFpLsk();
@@ -574,16 +587,6 @@
             if (e.preventDefault) e.preventDefault();
             var bAcc = document.getElementById("btnAccount");
             if (bAcc) bAcc.click();
-            return false;
-          }
-          if (key === "*" || code === 106) {
-            if (e.preventDefault) e.preventDefault();
-            window.scrollTo(0, 0);
-            return false;
-          }
-          if (key === "#" || code === 192) {
-            if (e.preventDefault) e.preventDefault();
-            alert("Feature Phone Keypad Guide:\n[1] Context Action (+Exp/+Bud/+Goal/CSV)\n[2] +Income\n[3] All Transactions\n[4] Expenses\n[5] Income\n[6] Budgets\n[7] Savings Goals\n[8] Reports\n[9] Sync\n[0] Account\n[D-Pad] Navigate\n[Enter/Center] Select");
             return false;
           }
         }
@@ -854,8 +857,35 @@
         document.getElementById("editTxDate").value = target.date || "";
 
         var catSel = document.getElementById("editTxCategory");
-        if (catSel) {
-          catSel.value = target.category || "";
+        var catGroup = document.getElementById("editTxCategoryGroup") || (catSel ? catSel.parentNode : null);
+        if (catGroup) {
+          catGroup.style.display = (target.type === "INCOME") ? "none" : "";
+        }
+        if (catSel && target.type !== "INCOME") {
+          var matchedCat = false;
+          var optIdx;
+          var targetCatIdStr = (target.categoryId !== undefined && target.categoryId !== null) ? String(target.categoryId) : "";
+          var targetCatLower = String(target.category || "").toLowerCase();
+          for (optIdx = 0; optIdx < catSel.options.length; optIdx++) {
+            if (targetCatIdStr && catSel.options[optIdx].value === targetCatIdStr) {
+              catSel.selectedIndex = optIdx;
+              matchedCat = true;
+              break;
+            }
+          }
+          if (!matchedCat && targetCatLower) {
+            for (optIdx = 0; optIdx < catSel.options.length; optIdx++) {
+              if (String(catSel.options[optIdx].value).toLowerCase() === targetCatLower ||
+                  String(catSel.options[optIdx].text).toLowerCase() === targetCatLower) {
+                catSel.selectedIndex = optIdx;
+                matchedCat = true;
+                break;
+              }
+            }
+          }
+          if (!matchedCat && catSel.options.length > 0) {
+            catSel.selectedIndex = 0;
+          }
         }
 
         showAppModal(modal);
@@ -1322,14 +1352,14 @@
               }
               apiCall("POST", "/expenses/user/" + session.userId,
                 { amount: amt, description: desc, expenseDate: date, categoryId: catId, isRecurring: false },
-                function (status) {
+                function (status, data, errMsg) {
                   if (status === 200 || status === 201) {
                     document.getElementById("expDescription").value = "";
                     document.getElementById("expAmount").value = "";
                     hideAppModal(expModal);
                     refreshFromServer();
                   } else if (status !== 401) {
-                    alert("Could not save (" + status + "). Please try again.");
+                    alert(errMsg || ("Could not save (" + status + "). Please try again."));
                   }
                 });
               return;
@@ -1394,14 +1424,14 @@
               apiCall("POST", "/incomes/user/" + session.userId,
                 { source: src, amount: amt, incomeDate: date, description: "", isRecurring: false,
                   kind: "", countsTowardMonth: "", reimbursedCategoryId: 0 },
-                function (status) {
+                function (status, data, errMsg) {
                   if (status === 200 || status === 201) {
                     document.getElementById("incSource").value = "";
                     document.getElementById("incAmount").value = "";
                     hideAppModal(incModal);
                     refreshFromServer();
                   } else if (status !== 401) {
-                    alert("Could not save (" + status + "). Please try again.");
+                    alert(errMsg || ("Could not save (" + status + "). Please try again."));
                   }
                 });
               return;
@@ -1459,13 +1489,13 @@
               var catId = parseInt(catVal, 10);
               apiCall("POST", "/expenses/budget/user/" + session.userId,
                 { categoryId: catId, limitAmount: limitVal },
-                function (status) {
+                function (status, data, errMsg) {
                   if (status === 200 || status === 201) {
                     document.getElementById("budgetLimit").value = "";
                     hideAppModal(budModal);
                     refreshFromServer();
                   } else if (status !== 401) {
-                    alert("Could not save budget (" + status + ").");
+                    alert(errMsg || ("Could not save budget (" + status + ")."));
                   }
                 });
               return;
@@ -1516,7 +1546,7 @@
             if (syncMode && session) {
               apiCall("POST", "/savings/goals/user/" + session.userId,
                 { name: gName, targetAmount: gTarget, targetDate: gDate || null, status: "IN_PROGRESS", isRecurring: false },
-                function (status) {
+                function (status, data, errMsg) {
                   if (status === 200 || status === 201) {
                     document.getElementById("goalName").value = "";
                     document.getElementById("goalTarget").value = "";
@@ -1524,7 +1554,7 @@
                     hideAppModal(goaModal);
                     refreshFromServer();
                   } else if (status !== 401) {
-                    alert("Could not create savings goal (" + status + ").");
+                    alert(errMsg || ("Could not create savings goal (" + status + ")."));
                   }
                 });
               return;
@@ -1571,13 +1601,13 @@
             if (syncMode && session) {
               apiCall("POST", "/savings/goals/" + gId + "/deposit/user/" + session.userId,
                 { amount: depAmt },
-                function (status) {
+                function (status, data, errMsg) {
                   if (status === 200 || status === 201) {
                     document.getElementById("depositAmount").value = "";
                     hideAppModal(depModal);
                     refreshFromServer();
                   } else if (status !== 401) {
-                    alert("Could not apply deposit (" + status + ").");
+                    alert(errMsg || ("Could not apply deposit (" + status + ")."));
                   }
                 });
               return;
@@ -1634,34 +1664,42 @@
             if (syncMode && session) {
               if (editType === "EXPENSE") {
                 var catId = parseInt(cat, 10);
+                var catLower = String(cat || "").toLowerCase();
                 if (isNaN(catId) && categories.length > 0) {
                   for (var c = 0; c < categories.length; c++) {
-                    if (categories[c].name === cat) {
+                    if (String(categories[c].name || "").toLowerCase() === catLower) {
                       catId = categories[c].id;
                       break;
                     }
                   }
                 }
+                if (isNaN(catId) && target.categoryId !== undefined && target.categoryId !== null) {
+                  catId = parseInt(target.categoryId, 10);
+                }
+                if (isNaN(catId)) {
+                  alert("Please select a valid category.");
+                  return;
+                }
                 apiCall("PUT", "/expenses/" + target.serverId + "/user/" + session.userId,
                   { amount: amt, description: desc, expenseDate: date, categoryId: catId, isRecurring: false },
-                  function (status) {
+                  function (status, data, errMsg) {
                     if (status === 200 || status === 204) {
                       hideAppModal(editModal);
                       refreshFromServer();
                     } else if (status !== 401) {
-                      alert("Could not update expense (" + status + ").");
+                      alert(errMsg || ("Could not update expense (" + status + ")."));
                     }
                   });
               } else {
                 apiCall("PUT", "/incomes/" + target.serverId + "/user/" + session.userId,
                   { source: desc, amount: amt, incomeDate: date, description: "", isRecurring: false,
-                    kind: "", countsTowardMonth: "", reimbursedCategoryId: 0 },
-                  function (status) {
+                    kind: target.kind || "", countsTowardMonth: "", reimbursedCategoryId: 0 },
+                  function (status, data, errMsg) {
                     if (status === 200 || status === 204) {
                       hideAppModal(editModal);
                       refreshFromServer();
                     } else if (status !== 401) {
-                      alert("Could not update income (" + status + ").");
+                      alert(errMsg || ("Could not update income (" + status + ")."));
                     }
                   });
               }
@@ -1670,7 +1708,9 @@
 
             target.title = desc;
             target.amount = amt;
-            target.category = cat;
+            if (editType === "EXPENSE") {
+              target.category = cat;
+            }
             target.date = date;
             saveRecords();
             updateSummary();
@@ -1795,10 +1835,40 @@
         return null;
       }
 
+      function extractApiErrorMessage(data, status) {
+        if (!data || typeof data !== "object") {
+          return status ? ("Request failed (" + status + ").") : "Network error. Please try again.";
+        }
+        var msg = data.detail || data.message || data.error || data.title || "";
+        if (typeof msg !== "string") msg = "";
+        var errSummary = "";
+        if (data.errors && data.errors.length) {
+          var list = [];
+          for (var i = 0; i < data.errors.length; i++) {
+            var item = data.errors[i];
+            if (typeof item === "string") list.push(item);
+            else if (item && (item.message || item.defaultMessage)) list.push(item.message || item.defaultMessage);
+          }
+          errSummary = list.join("; ");
+        } else if (data.errors && typeof data.errors === "object") {
+          var parts = [];
+          for (var key in data.errors) {
+            if (Object.prototype.hasOwnProperty.call(data.errors, key) && typeof data.errors[key] === "string") {
+              parts.push(data.errors[key]);
+            }
+          }
+          errSummary = parts.join("; ");
+        }
+        if (errSummary) {
+          return msg ? (msg + " (" + errSummary + ")") : errSummary;
+        }
+        return msg || (status ? ("Request failed (" + status + ").") : "Network error. Please try again.");
+      }
+
       function apiCall(method, path, body, callback) {
         var xhr = window.XMLHttpRequest ? new XMLHttpRequest() : null;
         if (!xhr) {
-          callback(0, null);
+          callback(0, null, "Network request unavailable.");
           return;
         }
         try {
@@ -1823,11 +1893,12 @@
             if (xhr.status === 401 && session) {
               signOut(true);
             }
-            callback(xhr.status, data);
+            var errMsg = (xhr.status >= 200 && xhr.status < 300) ? "" : extractApiErrorMessage(data, xhr.status);
+            callback(xhr.status, data, errMsg);
           };
           xhr.send(body ? JSON.stringify(body) : null);
         } catch (e) {
-          callback(0, null);
+          callback(0, null, "Unable to reach the server.");
         }
       }
 
@@ -1905,14 +1976,16 @@
             list.push({
               id: "e" + exp[i].id, serverId: exp[i].id, type: "EXPENSE",
               title: exp[i].description || exp[i].categoryName || "Expense",
-              amount: exp[i].amount, category: exp[i].categoryName || "General", date: exp[i].expenseDate || ""
+              amount: exp[i].amount, category: exp[i].categoryName || "General",
+              categoryId: exp[i].categoryId, date: exp[i].expenseDate || ""
             });
           }
           for (i = 0; i < inc.length; i++) {
             list.push({
               id: "i" + inc[i].id, serverId: inc[i].id, type: "INCOME",
               title: inc[i].source || inc[i].description || "Income",
-              amount: inc[i].amount, category: inc[i].kind || "Income", date: inc[i].incomeDate || ""
+              amount: inc[i].amount, category: inc[i].kind || "Income",
+              kind: inc[i].kind || "", date: inc[i].incomeDate || ""
             });
           }
           list.sort(function (a, b) {

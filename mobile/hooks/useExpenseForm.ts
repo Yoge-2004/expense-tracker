@@ -493,7 +493,10 @@ export function useExpenseForm({
     setDuplicateMatch(null);
     userOverrodeCategory.current = false;
     setErrors({});
+    setSubmitError(null);
   }, []);
+
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
   const handleSaveExpense = useCallback(async () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
@@ -536,12 +539,15 @@ export function useExpenseForm({
     if (Object.keys(fieldErrors).length > 0) {
       setErrors(fieldErrors);
       const firstError = Object.values(fieldErrors)[0];
+      setSubmitError(firstError);
       showAlert('Validation Error', firstError);
       return;
     }
 
     setErrors({});
+    setSubmitError(null);
     if (!userId) {
+      setSubmitError('User session missing.');
       showAlert('Error', 'User session missing.');
       return;
     }
@@ -641,7 +647,21 @@ export function useExpenseForm({
       }
     } catch (e: unknown) {
       const isApiErr = e instanceof ApiError;
+      if (isApiErr && e.validationErrors) {
+        const mapped: Record<string, string> = {};
+        if (e.validationErrors.description) mapped.description = e.validationErrors.description;
+        if (e.validationErrors.amount) mapped.amount = e.validationErrors.amount;
+        if (e.validationErrors.categoryId || e.validationErrors.category) {
+          mapped.category = e.validationErrors.categoryId || e.validationErrors.category;
+        }
+        if (e.validationErrors.expenseDate || e.validationErrors.date) {
+          mapped.date = e.validationErrors.expenseDate || e.validationErrors.date;
+        }
+        if (e.validationErrors.intervalDays) mapped.intervalDays = e.validationErrors.intervalDays;
+        if (Object.keys(mapped).length > 0) setErrors(mapped);
+      }
       const msg = isApiErr ? e.message : (e instanceof Error ? e.message : 'Could not save expense transaction.');
+      setSubmitError(msg);
       showAlert('Save Error', msg);
     } finally {
       setIsSubmitting(false);
@@ -697,6 +717,8 @@ export function useExpenseForm({
     setFocusedField,
     errors,
     setErrors,
+    submitError,
+    setSubmitError,
     isSubmitting,
     applyReceiptData,
     handlePickReceipt,

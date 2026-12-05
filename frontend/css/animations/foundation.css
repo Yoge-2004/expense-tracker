@@ -115,7 +115,7 @@
   animation-delay: 0.12s;
 }
 
-/* --- Primary & submit buttons: press + shine --- */
+/* --- Primary & submit buttons: clean press & hover lift --- */
 .btn-primary,
 button[type="submit"] {
   position: relative;
@@ -126,37 +126,14 @@ button[type="submit"] {
     filter 0.2s;
 }
 
-.btn-primary::after,
-button[type="submit"]::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(
-    120deg,
-    transparent 30%,
-    rgba(255, 255, 255, 0.18) 50%,
-    transparent 70%
-  );
-  background-size: 200% 100%;
-  background-position: -200% center;
-  transition: background-position 0.5s ease;
-  pointer-events: none;
-  border-radius: inherit;
-}
-
-.btn-primary:hover::after,
-button[type="submit"]:hover::after {
-  background-position: 200% center;
-}
-
-.btn-primary:hover,
+.btn-primary:not(#addLoanBtn):not(#addBudgetBtn):not(#addGoalBtn):hover,
 button[type="submit"]:hover {
   transform: translateY(-3px);
   box-shadow: 0 14px 36px var(--accent-glow);
   filter: brightness(1.08);
 }
 
-.btn-primary:active,
+.btn-primary:not(#addLoanBtn):not(#addBudgetBtn):not(#addGoalBtn):active,
 button[type="submit"]:active {
   transform: translateY(0) scale(0.97);
   box-shadow: 0 4px 12px var(--accent-glow);
@@ -262,7 +239,7 @@ button[type="submit"]:active {
 
 /* --- Inputs: glow on focus --- */
 .form-group input:focus,
-.form-group select:focus {
+.form-group select:not(.custom-select-native):focus {
   border-color: var(--primary);
   outline: none;
   box-shadow: 0 0 0 3px rgba(var(--primary-rgb), 0.15);

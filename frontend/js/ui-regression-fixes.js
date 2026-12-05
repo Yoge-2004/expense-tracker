@@ -2,7 +2,7 @@
 (function () {
     "use strict";
 
-    function createDialog(kind, message, defaultValue) {
+    function createDialog(kind, message, defaultValue, options = {}) {
         const overlay = document.createElement("div");
         overlay.className = "app-dialog-overlay";
         overlay.setAttribute("role", "dialog");
@@ -11,7 +11,7 @@
         dialog.className = "app-dialog";
         const title = document.createElement("h2");
         title.className = "app-dialog-title";
-        title.textContent = kind === "prompt" ? "Add category" : "Please confirm";
+        title.textContent = options.title || (kind === "prompt" ? "Add category" : "Please confirm");
         const body = document.createElement("p");
         body.className = "app-dialog-message";
         body.textContent = message || "Are you sure you want to continue?";
@@ -20,20 +20,20 @@
             input.className = "app-dialog-input";
             input.type = "text";
             input.value = defaultValue || "";
-            input.maxLength = 80;
+            input.maxLength = Number(options.maxLength) > 0 ? Number(options.maxLength) : 80;
             input.autocomplete = "off";
-            input.placeholder = "Category name";
+            input.placeholder = options.placeholder || "Category name";
         }
         const actions = document.createElement("div");
         actions.className = "app-dialog-actions";
         const cancel = document.createElement("button");
         cancel.className = "app-dialog-btn";
         cancel.type = "button";
-        cancel.textContent = "Cancel";
+        cancel.textContent = options.cancelText || "Cancel";
         const accept = document.createElement("button");
         accept.className = "app-dialog-btn " + (kind === "confirm" ? "danger" : "primary");
         accept.type = "button";
-        accept.textContent = kind === "confirm" ? "Confirm" : "Add";
+        accept.textContent = options.confirmText || (kind === "confirm" ? "Confirm" : "Add");
         actions.append(cancel, accept);
         dialog.append(title, body);
         if (input) dialog.appendChild(input);
@@ -44,10 +44,10 @@
         return { overlay, dialog, input, cancel, accept };
     }
 
-    function showAppDialog(kind, message, defaultValue) {
+    function showAppDialog(kind, message, defaultValue, options = {}) {
         return new Promise(resolve => {
             const previousFocus = document.activeElement;
-            const ui = createDialog(kind, message, defaultValue);
+            const ui = createDialog(kind, message, defaultValue, options);
             let settled = false;
             let keyListenerActive = true;
             const cleanup = () => {
@@ -85,11 +85,11 @@
         });
     }
 
-    window.appConfirm = window.appConfirm || function (message) {
-        return showAppDialog("confirm", message);
+    window.appConfirm = window.appConfirm || function (message, options = {}) {
+        return showAppDialog("confirm", message, "", options);
     };
-    window.appPrompt = window.appPrompt || function (message, defaultValue = "") {
-        return showAppDialog("prompt", message, defaultValue);
+    window.appPrompt = window.appPrompt || function (message, defaultValue = "", options = {}) {
+        return showAppDialog("prompt", message, defaultValue, options);
     };
 
     // dashboard.js already owns the click listeners for these controls. Remove

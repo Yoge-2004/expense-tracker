@@ -507,27 +507,49 @@
             && (!currentAppSurface || DEFAULT_APP_SURFACES.some(v => sameColor(currentAppSurface, v)));
     }
 
-    let isCustomApplied = localStorage.getItem('app_custom_applied') === 'true' || (localStorage.getItem('app_custom_applied') !== 'false' && Boolean(localStorage.getItem('app_custom_palette')));
+    const hasSavedCustomBg = (() => {
+        try {
+            const rawBg = localStorage.getItem('app_bg_asset');
+            const parsedBg = rawBg ? JSON.parse(rawBg) : null;
+            return Boolean(parsedBg && (parsedBg.type === 'custom' || parsedBg.type === 'none'));
+        } catch { return false; }
+    })();
+    const hasSavedFont = (() => {
+        const fc = localStorage.getItem('app_font_choice');
+        return Boolean(fc && fc !== 'grotesk');
+    })();
+    let isCustomApplied = localStorage.getItem('app_custom_applied') === 'true'
+        || (localStorage.getItem('app_custom_applied') !== 'false'
+            && (Boolean(localStorage.getItem('app_custom_palette')) || hasSavedCustomBg || hasSavedFont));
 
     function persistBgAsset(type, presetId, uri, sourceUri, overlayOpacity, blurIntensity) {
+        let resolvedUri = uri || '';
+        if (type === 'custom' && !resolvedUri) {
+            try {
+                const existing = JSON.parse(localStorage.getItem('app_bg_asset') || 'null');
+                if (existing && existing.uri === '__idb__:wallpaper') {
+                    resolvedUri = '__idb__:wallpaper';
+                }
+            } catch {}
+        }
         const payload = {
             type,
             presetId,
-            uri,
+            uri: resolvedUri,
             sourceUri,
             overlayOpacity,
             blurIntensity,
         };
-        if (uri && uri.length > 350000) {
-            void idbPutAsset('wallpaper', uri);
+        if (resolvedUri && resolvedUri !== '__idb__:wallpaper' && resolvedUri.length > 350000) {
+            void idbPutAsset('wallpaper', resolvedUri);
             payload.uri = '__idb__:wallpaper';
         }
         if (sourceUri && sourceUri.length > 350000) {
             payload.sourceUri = '';
         }
         if (!safeLocalSet('app_bg_asset', JSON.stringify(payload))) {
-            if (uri) void idbPutAsset('wallpaper', uri);
-            payload.uri = uri ? '__idb__:wallpaper' : '';
+            if (resolvedUri && resolvedUri !== '__idb__:wallpaper') void idbPutAsset('wallpaper', resolvedUri);
+            payload.uri = resolvedUri ? '__idb__:wallpaper' : '';
             payload.sourceUri = '';
             safeLocalSet('app_bg_asset', JSON.stringify(payload));
         }
@@ -546,6 +568,7 @@
     }
 
     function autoSaveCurrentState() {
+        safeLocalSet('app_appearance_dirty', 'true');
         safeLocalSet('app_font_choice', currentFontChoice);
         if (currentCustomFontFamily) safeLocalSet('app_custom_font_family', currentCustomFontFamily);
         if (currentCustomFontData) persistCustomFontData(currentCustomFontData);
@@ -634,6 +657,7 @@
         isCustomApplied = false;
         safeLocalSet('app_custom_applied', 'false');
         clearPaletteVars();
+        document.documentElement.classList.remove('has-custom-wallpaper');
         document.body?.classList.remove('has-custom-wallpaper');
         document.documentElement.style.removeProperty('--custom-wallpaper-bg');
         document.body?.style.removeProperty('background-image');
@@ -848,6 +872,8 @@
         currentWallpaperUri = encodedWallpaper;
 
         // Immediate persistence so the extracted palette propagates across all pages & reloads
+        isCustomApplied = true;
+        safeLocalSet('app_custom_applied', 'true');
         safeLocalSet('app_custom_palette', JSON.stringify({
             primary: currentPrimary,
             primaryGradientEnd: currentPrimaryEnd,
@@ -858,10 +884,8 @@
             paletteColors: currentExtractedPalette,
         }));
         autoSaveCurrentState();
-        if (isCustomApplied) {
-            applyPalette(currentPrimary, currentPrimaryEnd, currentAccent, currentHighlight, currentExtractedPalette);
-            applyAtmosphere('custom', currentWallpaperUri, currentOverlayOpacity, currentBlurIntensity);
-        }
+        applyPalette(currentPrimary, currentPrimaryEnd, currentAccent, currentHighlight, currentExtractedPalette);
+        applyAtmosphere('custom', currentWallpaperUri, currentOverlayOpacity, currentBlurIntensity);
         syncUiControls();
     }
 
@@ -970,7 +994,10 @@
                     const safe = sanitizeWallpaperUri(stored || '');
                     if (safe) {
                         currentWallpaperUri = safe;
-                        if (isCustomApplied) applyAtmosphere(currentWallpaperType, currentWallpaperUri, currentOverlayOpacity, currentBlurIntensity);
+                        if (isCustomApplied) {
+                            applyAtmosphere(currentWallpaperType, currentWallpaperUri, currentOverlayOpacity, currentBlurIntensity);
+                            syncUiControls();
+                        }
                     }
                 });
             } else if (parsed.uri) {
@@ -1057,6 +1084,7 @@
         const safeSurface = mixSurface(surfaceBase, currentAppSurface, surfaceAmount(currentAppSurface));
 
         const effPrimary = ensureContrast(primaryHex, safeCard);
+        const effPrimaryText = ensureContrast(primaryHex, safeCard, 4.5);
         const onPrimary = contrastRatio('#FFFFFF', effPrimary) >= contrastRatio('#10120E', effPrimary) ? '#FFFFFF' : '#10120E';
         const effPrimaryEnd = ensureContrast(primaryEndHex || adjustBrightness(effPrimary, 0.85), safeCard);
         const effAccent = ensureContrast(accentHex || currentAccent, safeCard);
@@ -1067,6 +1095,7 @@
         const end = effPrimaryEnd;
 
         setPaletteVar('--primary', effPrimary);
+        setPaletteVar('--primary-text', effPrimaryText);
         setPaletteVar('--primary-rgb', `${safeRgb.r}, ${safeRgb.g}, ${safeRgb.b}`);
         setPaletteVar('--primary-gradient', `linear-gradient(135deg, ${effPrimary} 0%, ${end} 100%)`);
         setPaletteVar('--primary-glow', `rgba(${safeRgb.r}, ${safeRgb.g}, ${safeRgb.b}, 0.22)`);
@@ -1206,6 +1235,7 @@
         const safeBlur = Number.isFinite(Number(blur)) ? Math.min(24, Math.max(0, Number(blur))) : 0;
 
         if (hasWallpaper) {
+            document.documentElement.classList.add("has-custom-wallpaper");
             document.body?.classList.add("has-custom-wallpaper");
             document.documentElement.style.setProperty('--card-bg', isLight ? 'rgba(255, 255, 255, 0.78)' : 'rgba(23, 26, 20, 0.82)');
             document.documentElement.style.setProperty('--card-bg-hover', isLight ? 'rgba(255, 255, 255, 0.90)' : 'rgba(32, 36, 28, 0.90)');
@@ -1215,6 +1245,7 @@
                 : `linear-gradient(rgba(${tint}, ${safeOpacity}), rgba(${tint}, ${safeOpacity})), url("${resolvedUri}")`;
             document.documentElement.style.setProperty("--custom-wallpaper-bg", bgRule);
         } else {
+            document.documentElement.classList.remove("has-custom-wallpaper");
             document.body?.classList.remove("has-custom-wallpaper");
             document.documentElement.style.removeProperty("--custom-wallpaper-bg");
             if (isDefaultPalette()) {
@@ -1304,6 +1335,7 @@
         applyAtmosphere(currentWallpaperType, currentWallpaperUri, currentOverlayOpacity, currentBlurIntensity);
     } else {
         clearPaletteVars();
+        document.documentElement.classList.remove("has-custom-wallpaper");
         document.body?.classList.remove("has-custom-wallpaper");
         document.documentElement.style.removeProperty("--custom-wallpaper-bg");
     }
@@ -1311,6 +1343,7 @@
     new MutationObserver(() => {
         if (!isCustomApplied) {
             clearPaletteVars();
+            document.documentElement.classList.remove("has-custom-wallpaper");
             document.body?.classList.remove("has-custom-wallpaper");
             document.documentElement.style.removeProperty("--custom-wallpaper-bg");
             applyAtmosphere('preset', '', 0.35, 0);
@@ -1337,11 +1370,48 @@
 
     // ─── 5. CLOUD SYNCHRONIZATION ─────────────────────────────────────────────
 
+    function isValidUserId(val) {
+        return val != null && /^\d+$/.test(String(val).trim());
+    }
+
     async function fetchAppearanceFromCloud(userId) {
-        if (!userId || typeof window.apiRequest !== 'function') return;
+        if (!isValidUserId(userId) || typeof window.apiRequest !== 'function') return;
+        const cleanUserId = String(userId).trim();
         try {
-            const remote = await window.apiRequest(`/users/${userId}/appearance`, { skipCache: true });
+            if (localStorage.getItem('app_appearance_dirty') === 'true') {
+                await saveAppearanceToCloud();
+                if (localStorage.getItem('app_appearance_dirty') === 'true') {
+                    return;
+                }
+            }
+            const remote = await window.apiRequest(`/users/${cleanUserId}/appearance`, { skipCache: true });
             if (!remote) return;
+
+            const remotePrimaryCheck = sanitizeColorValue(remote.primaryColor);
+            const remotePresetCheck = remote.presetId || 'default';
+            const remoteIsDefaultCheck =
+                remotePresetCheck === 'default' &&
+                (!remotePrimaryCheck || sameColor(remotePrimaryCheck, DEFAULT_PALETTE.primary)) &&
+                (!remote.accentColor || sameColor(remote.accentColor, DEFAULT_PALETTE.accent)) &&
+                (!remote.highlightColor || sameColor(remote.highlightColor, DEFAULT_PALETTE.highlight));
+            const remoteHasCustomWp = remote.wallpaperType === 'custom' && Boolean(sanitizeWallpaperUri(remote.wallpaperUri || ''));
+            const remoteIsCompletelyDefault = remoteIsDefaultCheck
+                && (!remote.wallpaperType || remote.wallpaperType === 'preset')
+                && !remoteHasCustomWp
+                && (!remote.fontChoice || remote.fontChoice === 'grotesk');
+
+            const localHasWallpaper = currentWallpaperType === 'custom'
+                || (() => {
+                    try {
+                        const rawBg = localStorage.getItem('app_bg_asset');
+                        const parsedBg = rawBg ? JSON.parse(rawBg) : null;
+                        return Boolean(parsedBg && parsedBg.type === 'custom' && parsedBg.uri);
+                    } catch { return false; }
+                })();
+            const localHasCustom = isCustomApplied || localHasWallpaper || !isDefaultPalette() || currentFontChoice !== 'grotesk';
+            if (remoteIsCompletelyDefault && localHasCustom) {
+                return;
+            }
 
             let dirty = false;
 
@@ -1419,7 +1489,7 @@
             const safeRemoteWp = sanitizeWallpaperUri(remote.wallpaperUri || '');
             const remoteWallpaperUsable = remote.wallpaperType !== 'custom' || Boolean(safeRemoteWp);
             let appliedCustomWallpaper = false;
-            if (remote.wallpaperType && remoteWallpaperUsable) {
+            if (remote.wallpaperType && remoteWallpaperUsable && !(localHasWallpaper && !remoteHasCustomWp)) {
                 currentWallpaperType = remote.wallpaperType;
                 currentWallpaperUri = remote.wallpaperType === 'custom' ? safeRemoteWp : '';
                 if (/^https?:\/\//i.test(currentWallpaperUri)) wallpaperSourceUri = currentWallpaperUri;
@@ -1436,6 +1506,8 @@
                     currentBlurIntensity
                 );
                 dirty = true;
+            } else if (localHasWallpaper && currentWallpaperType === 'custom') {
+                appliedCustomWallpaper = true;
             }
 
             const hasNonDefaultAppearance =
@@ -1476,10 +1548,24 @@
         if (syncDot) syncDot.classList.add('syncing');
         if (syncText) syncText.textContent = 'Syncing...';
 
+        let resolvedFontData = currentCustomFontData;
+        if (!resolvedFontData && localStorage.getItem('app_custom_font_data') === '__idb__:customFont') {
+            resolvedFontData = sanitizeFontDataUri((await idbGetAsset('customFont')) || '') || null;
+        }
+        let resolvedWallpaperUri = sanitizeWallpaperUri(currentWallpaperUri || '');
+        if (currentWallpaperType === 'custom' && !resolvedWallpaperUri) {
+            try {
+                const bgAsset = JSON.parse(localStorage.getItem('app_bg_asset') || 'null');
+                if (bgAsset && bgAsset.uri === '__idb__:wallpaper') {
+                    resolvedWallpaperUri = sanitizeWallpaperUri((await idbGetAsset('wallpaper')) || '');
+                }
+            } catch {}
+        }
+
         const payload = {
             fontChoice: currentFontChoice,
             customFontFamily: currentCustomFontFamily,
-            customFontData: currentCustomFontData,
+            customFontData: (typeof resolvedFontData === 'string' && !resolvedFontData.startsWith('__idb__:')) ? resolvedFontData : null,
             presetId: currentPresetId,
             primaryColor: currentPrimary,
             primaryGradientEnd: currentPrimaryEnd,
@@ -1489,12 +1575,12 @@
             surface: currentAppSurface,
             borderAccent: `rgba(${hexToRgb(currentPrimary).r}, ${hexToRgb(currentPrimary).g}, ${hexToRgb(currentPrimary).b}, 0.35)`,
             wallpaperType: currentWallpaperType,
-            wallpaperUri: currentWallpaperUri,
+            wallpaperUri: currentWallpaperType === 'custom' ? resolvedWallpaperUri : '',
             overlayOpacity: currentOverlayOpacity,
             blurIntensity: currentBlurIntensity
         };
 
-        if (!userId || typeof window.apiRequest !== 'function') {
+        if (!isValidUserId(userId) || typeof window.apiRequest !== 'function') {
             if (syncDot) syncDot.classList.remove('syncing');
             if (syncText) syncText.textContent = 'Saved on this device';
             if (typeof window.showToast === 'function') {
@@ -1502,23 +1588,33 @@
             }
             return false;
         }
+        const cleanUserId = String(userId).trim();
 
         try {
-            await window.apiRequest(`/users/${userId}/appearance`, {
+            await window.apiRequest(`/users/${cleanUserId}/appearance`, {
                 method: 'PUT',
                 body: JSON.stringify(payload)
             });
+            safeLocalRemove('app_appearance_dirty');
             if (syncDot) syncDot.classList.remove('syncing');
             if (syncText) syncText.textContent = 'Synced with Cloud';
             if (typeof window.showToast === 'function') {
                 window.showToast('Studio appearance synced across all devices!', 'success');
             }
             return true;
-        } catch {
+        } catch (err) {
             if (syncDot) syncDot.classList.remove('syncing');
-            if (syncText) syncText.textContent = 'Saved locally (offline)';
-            if (typeof window.showToast === 'function') {
-                window.showToast('Saved locally. Will sync when online.', 'info');
+            const isValidationOrClientErr = Boolean(err && err.status >= 400 && err.status < 500 && err.status !== 401);
+            if (syncText) {
+                syncText.textContent = isValidationOrClientErr ? 'Saved locally (sync rejected)' : 'Saved locally (offline)';
+            }
+            if (typeof window.showToast === 'function' && err?.status !== 401) {
+                window.showToast(
+                    isValidationOrClientErr
+                        ? (err.message || 'Could not sync appearance settings to cloud.')
+                        : 'Saved locally. Will sync when online.',
+                    isValidationOrClientErr ? 'error' : 'info'
+                );
             }
             return false;
         }
@@ -1856,10 +1952,11 @@
                 currentAppSurface = newHex;
             }
 
+            isCustomApplied = true;
+            safeLocalSet('app_custom_applied', 'true');
             autoSaveCurrentState();
-            if (isCustomApplied) {
-                applyPalette(currentPrimary, currentPrimaryEnd, currentAccent, currentHighlight, currentExtractedPalette);
-            }
+            applyPalette(currentPrimary, currentPrimaryEnd, currentAccent, currentHighlight, currentExtractedPalette);
+            applyAtmosphere(currentWallpaperType, currentWallpaperUri, currentOverlayOpacity, currentBlurIntensity);
             updateColorPickerInputs();
 
             // Highlight active swatch if matches
@@ -1889,10 +1986,12 @@
             card.addEventListener('click', () => {
                 const fontKey = card.getAttribute('data-font');
                 currentFontChoice = fontKey;
-                autoSaveCurrentState();
-                if (isCustomApplied) {
-                    applyTypography(currentFontChoice, currentCustomFontFamily, currentCustomFontData);
+                if (fontKey && fontKey !== 'grotesk') {
+                    isCustomApplied = true;
+                    safeLocalSet('app_custom_applied', 'true');
                 }
+                autoSaveCurrentState();
+                applyTypography(currentFontChoice, currentCustomFontFamily, currentCustomFontData);
                 syncUiControls();
             });
         });
@@ -1945,6 +2044,8 @@
                 currentCustomFontFamily = cleanFamily;
                 currentCustomFontData = sanitizeFontDataUri(dataUrl) || dataUrl;
                 currentFontChoice = 'custom';
+                isCustomApplied = true;
+                safeLocalSet('app_custom_applied', 'true');
 
                 safeLocalSet('app_custom_font_family', cleanFamily);
                 persistCustomFontData(currentCustomFontData);
@@ -1966,6 +2067,10 @@
             const val = Number(e.target.value);
             currentOverlayOpacity = val / 100;
             if (opacityValue) opacityValue.textContent = `${val}%`;
+            if (currentWallpaperType === 'custom' && currentWallpaperUri) {
+                isCustomApplied = true;
+                safeLocalSet('app_custom_applied', 'true');
+            }
             autoSaveCurrentState();
             if (isCustomApplied) {
                 applyAtmosphere(currentWallpaperType, currentWallpaperUri, currentOverlayOpacity, currentBlurIntensity);
@@ -1976,6 +2081,10 @@
             const val = Number(e.target.value);
             currentBlurIntensity = val;
             if (blurValue) blurValue.textContent = `${val}px`;
+            if (currentWallpaperType === 'custom' && currentWallpaperUri) {
+                isCustomApplied = true;
+                safeLocalSet('app_custom_applied', 'true');
+            }
             autoSaveCurrentState();
             if (isCustomApplied) {
                 applyAtmosphere(currentWallpaperType, currentWallpaperUri, currentOverlayOpacity, currentBlurIntensity);
@@ -1987,14 +2096,16 @@
             currentWallpaperType = 'preset';
             syncAtmosphereMode();
             autoSaveCurrentState();
-            if (isCustomApplied) {
-                applyAtmosphere('preset', currentWallpaperUri, currentOverlayOpacity, currentBlurIntensity);
-            }
+            applyAtmosphere('preset', '', currentOverlayOpacity, currentBlurIntensity);
         });
 
         bgModeCustom?.addEventListener('click', () => {
             currentWallpaperType = 'custom';
             syncAtmosphereMode();
+            if (currentWallpaperUri) {
+                isCustomApplied = true;
+                safeLocalSet('app_custom_applied', 'true');
+            }
             autoSaveCurrentState();
             if (isCustomApplied) {
                 applyAtmosphere('custom', currentWallpaperUri, currentOverlayOpacity, currentBlurIntensity);
@@ -2003,11 +2114,11 @@
 
         bgModeNone?.addEventListener('click', () => {
             currentWallpaperType = 'none';
+            isCustomApplied = true;
+            safeLocalSet('app_custom_applied', 'true');
             syncAtmosphereMode();
             autoSaveCurrentState();
-            if (isCustomApplied) {
-                applyAtmosphere('none', '', 0, 0);
-            }
+            applyAtmosphere('none', '', 0, 0);
         });
 
         wallpaperUrlInput?.addEventListener('input', (e) => {
@@ -2089,7 +2200,6 @@
         cropFrame?.addEventListener('pointercancel', finishCropPointer);
 
         async function processWallpaper(uri) {
-            if (window.WebStudio) window.WebStudio.processWallpaper = processWallpaper;
             if (!/^https?:\/\//i.test(uri) && !uri.startsWith('data:')) {
                 if (wallpaperStatus) wallpaperStatus.textContent = 'Enter a valid http or https image URL.';
                 return;
@@ -2132,6 +2242,7 @@
                 if (applyCropBtn) applyCropBtn.disabled = !wallpaperSourceImage;
             }
         }
+        studioProcessWallpaper = processWallpaper;
 
         let wallpaperLoadTimer = null;
         let wallpaperLoadPending = false;
@@ -2269,6 +2380,7 @@
             clearPaletteVars();
             applyTypography('grotesk', null, null);
             applyAtmosphere('preset', '', 0.35, 0);
+            document.documentElement.classList.remove("has-custom-wallpaper");
             document.body?.classList.remove("has-custom-wallpaper");
             document.documentElement.style.removeProperty("--custom-wallpaper-bg");
             syncUiControls();
@@ -2432,21 +2544,42 @@
     }
 
     // Attach to DOMContentLoaded or execute immediately if already loaded
-    document.addEventListener('themechange', (e) => {
-        if (e && e.detail && e.detail.fromToggle) {
-            deactivateCustomTheme();
-            return;
-        }
-        if (!isCustomApplied || isDefaultPalette()) {
+    document.addEventListener('themechange', () => {
+        if (!isCustomApplied) {
             clearPaletteVars();
+            document.documentElement.classList.remove("has-custom-wallpaper");
+            document.body?.classList.remove("has-custom-wallpaper");
+            document.documentElement.style.removeProperty("--custom-wallpaper-bg");
+            applyAtmosphere('preset', '', 0.35, 0);
             return;
         }
-        applyPalette(currentPrimary, currentPrimaryEnd, currentAccent, currentHighlight, currentExtractedPalette);
+        if (currentWallpaperType === 'preset' && currentPresetId && currentPresetId !== 'default' && currentPresetId !== 'custom') {
+            const isLight = document.documentElement.getAttribute('data-theme') === 'light';
+            const preset = STUDIO_PRESETS.find(x => x.id === currentPresetId);
+            if (preset) {
+                const sub = (isLight && preset.light) ? preset.light : (preset.dark || preset);
+                currentPrimary = sub.primary;
+                currentPrimaryEnd = sub.primaryGradientEnd;
+                currentAccent = sub.accent;
+                currentHighlight = sub.highlight;
+                currentCardSurface = sub.cardSurface;
+                currentAppSurface = sub.surface;
+                currentExtractedPalette = sub.paletteColors || [currentPrimary, currentAccent, currentHighlight];
+            }
+        }
+        if (isDefaultPalette()) {
+            clearPaletteVars();
+        } else {
+            applyPalette(currentPrimary, currentPrimaryEnd, currentAccent, currentHighlight, currentExtractedPalette);
+        }
+        applyAtmosphere(currentWallpaperType, currentWallpaperUri, currentOverlayOpacity, currentBlurIntensity);
+        syncUiControls();
     });
 
     // resetToDefault lives inside initStudioController; the exported API below used to name it directly,
     // which threw a ReferenceError at load and meant window.WebStudio was never created on any page.
     let studioResetToDefault = () => {};
+    let studioProcessWallpaper = async () => {};
 
     if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', initStudioController);
@@ -2459,6 +2592,7 @@
         applyCustomTheme,
         deactivateCustomTheme,
         resetToDefault: () => studioResetToDefault(),
+        processWallpaper: (uri) => studioProcessWallpaper(uri),
         selectPreset,
         fetchAppearanceFromCloud,
         saveAppearanceToCloud,

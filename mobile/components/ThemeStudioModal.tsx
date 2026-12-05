@@ -191,16 +191,38 @@ export const ThemeStudioModal: React.FC<ThemeStudioModalProps> = ({ visible, onC
 
       if (res.canceled || !res.assets?.length) return;
       const picked = res.assets[0];
+      let persistedUri = picked.uri;
+
+      if (FileSystem.documentDirectory) {
+        try {
+          const cleanUri = picked.uri.split('?')[0].split('#')[0];
+          const rawExt = cleanUri.includes('.') ? cleanUri.split('.').pop()?.toLowerCase() : 'jpg';
+          const ext = rawExt && /^[a-z0-9]{2,5}$/.test(rawExt) ? rawExt : 'jpg';
+          const destUri = `${FileSystem.documentDirectory}appearance-wallpaper-${Date.now()}.${ext}`;
+
+          const existing = await FileSystem.readDirectoryAsync(FileSystem.documentDirectory).catch(() => []);
+          await Promise.all(
+            existing
+              .filter((name) => name.startsWith('appearance-wallpaper-'))
+              .map((name) => FileSystem.deleteAsync(`${FileSystem.documentDirectory}${name}`, { idempotent: true }).catch(() => {}))
+          );
+
+          await FileSystem.copyAsync({ from: picked.uri, to: destUri });
+          persistedUri = destUri;
+        } catch (copyErr) {
+          console.warn('[ThemeStudio] Could not copy wallpaper to documentDirectory, using picked URI:', copyErr);
+        }
+      }
 
       const newConfig: BackgroundAssetConfig = {
         type: 'custom',
-        uri: picked.uri,
+        uri: persistedUri,
         overlayOpacity: backgroundAsset.overlayOpacity ?? 0.35,
         blurIntensity: backgroundAsset.blurIntensity ?? 0,
       };
 
       await setBackgroundAsset(newConfig);
-      await handleExtractFromUri(picked.uri);
+      await handleExtractFromUri(persistedUri);
       await applyCustomTheme();
     } catch (err) {
       console.warn('[ThemeStudio] Failed picking image:', err);

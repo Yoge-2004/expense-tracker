@@ -49,14 +49,13 @@
   -webkit-backdrop-filter: blur(4px);
 }
 
-/* Keep effective modal values in one base rule; entrance motion is handled by the active overlay. */
 .modal {
-  background: var(--card-bg, rgba(23, 26, 20, 0.96));
-  padding: 28px 24px;
+  background: var(--card-bg, #171a14);
+  padding: 26px 24px 34px;
   border-radius: 24px;
   width: 100%;
   max-width: 460px;
-  max-height: min(calc(100dvh - 32px), calc(100vh - 32px), 88vh);
+  max-height: min(calc(100dvh - 32px), calc(100vh - 32px), 90vh);
   overflow-y: auto;
   overflow-x: hidden;
   overscroll-behavior: contain;
@@ -66,12 +65,17 @@
     0 0 0 1px rgba(var(--primary-rgb), 0.08);
   box-sizing: border-box;
   margin: auto;
-  transform: scale(0.93) translateY(12px);
+  transform: scale(0.95) translateY(10px);
   transition:
-    transform 0.35s var(--ease),
-    opacity 0.3s;
+    transform 0.24s var(--ease),
+    opacity 0.14s ease;
   opacity: 0;
   scrollbar-width: thin;
+}
+
+.modal-overlay.active .modal {
+  transform: scale(1) translateY(0);
+  opacity: 1;
 }
 
 @supports not selector(::-webkit-scrollbar) {
@@ -164,7 +168,7 @@
 }
 
 .form-group input:not([type="checkbox"]),
-.form-group select {
+.form-group select:not(.custom-select-native) {
   width: 100%;
   max-width: 100%;
   box-sizing: border-box;
@@ -178,7 +182,7 @@
   min-width: 0;
 }
 
-.form-group select {
+.form-group select:not(.custom-select-native) {
   appearance: none;
   padding-right: 42px;
   background-image: url("data:image/svg+xml;charset=UTF-8,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23A8A395' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3e%3cpolyline points='6 9 12 15 18 9'%3e%3c/polyline%3e%3c/svg%3e");
@@ -403,7 +407,7 @@
 }
 .toast-region {
   position: fixed;
-  z-index: 2100;
+  z-index: 10000;
   top: 20px;
   right: 20px;
   width: min(380px, calc(100vw - 32px));
@@ -426,7 +430,7 @@
   -webkit-backdrop-filter: blur(16px) saturate(160%);
   color: var(--text-main);
   box-shadow: 0 12px 30px rgba(0, 0, 0, 0.28);
-  animation: toast-in 0.25s var(--ease);
+  animation: toastSpringSlide 0.18s var(--ease) both;
   transition:
     opacity 0.2s,
     transform 0.2s;
@@ -513,6 +517,32 @@
     box-shadow 0.3s ease;
   user-select: none;
   box-sizing: border-box;
+}
+
+@media (max-width: 768px) {
+  .server-status-badge {
+    bottom: 16px;
+    right: 14px;
+    padding: 4px 10px;
+  }
+}
+
+body:has(.dashboard-container) .server-status-badge.online {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+body:has(.dashboard-container) .server-status-badge.offline {
+  right: 78px;
+  bottom: 24px;
+}
+
+@media (max-width: 768px) {
+  body:has(.dashboard-container) .server-status-badge.offline {
+    right: 68px;
+    bottom: 18px;
+  }
 }
 
 .server-status-badge .status-dot {
@@ -756,10 +786,6 @@
 .unified-ledger-card {
   padding: 24px;
   margin-top: 24px;
-  transition:
-    background 0.3s ease,
-    border-color 0.3s ease,
-    box-shadow 0.3s ease;
 }
 
 .ledger-stream-tabs {

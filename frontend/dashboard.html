@@ -52,7 +52,7 @@
                         <circle cx="11" cy="11" r="8"></circle>
                         <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
                     </svg>
-                    <input type="text" id="filterSearch" placeholder="Search expenses & incomes (Press /)..." aria-label="Search expenses and incomes" class="command-search-input">
+                    <input type="text" id="filterSearch" placeholder="Search ledger..." aria-label="Search expenses and incomes" class="command-search-input">
                     <span class="command-kbd">⌘K</span>
                 </div>
 
@@ -288,6 +288,12 @@
                 </div>
                 <div class="metric-value-row">
                     <span class="metric-value" id="savingsRateValue"><span class="skeleton skeleton-value" ></span></span>
+                </div>
+                <div class="metric-mini-progress" id="savingsMiniProgress">
+                    <div class="metric-mini-progress-track">
+                        <div class="metric-mini-progress-fill" id="savingsMiniBarFill"></div>
+                    </div>
+                    <span class="metric-mini-progress-label" id="savingsMiniBarLabel">Target progress</span>
                 </div>
                 <div class="metric-footer">
                     <span class="text-muted" id="totalSavedProgress"><span class="skeleton skeleton-text short" ></span></span>
@@ -1016,7 +1022,7 @@
                     <div class="modal-icon-badge">
                         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
                     </div>
-                    <h3 class="modal-title-row" id="expenseModalTitle">Record Expense <span class="ai-active-pill ai-ready-pill" title="AI auto-categorization active"><svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor" stroke="none"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>AI Ready</span></h3>
+                    <h3 class="modal-title-row" id="expenseModalTitle"><span id="expenseModalTitleText">Record Expense</span> <span class="ai-active-pill ai-ready-pill" title="AI auto-categorization active"><svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor" stroke="none"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>AI Ready</span></h3>
                 </div>
                 <button type="button" class="modal-close" id="closeExpenseModalBtn" aria-label="Close"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg></button>
             </div>
@@ -1746,7 +1752,7 @@
                     <button type="button" id="downloadHtmlReportBtn" class="btn-icon btn-text-icon" title="Download Report HTML">
                         <svg class="menu-svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg> <span class="btn-lbl">Download</span>
                     </button>
-                    <button type="button" id="emailReportBtn" class="btn-primary btn-small monthly-report-email-btn" title="Email Report to My Address">
+                    <button type="button" id="emailReportBtn" class="btn-primary btn-small monthly-report-email-btn" title="Email Report to My Address" hidden>
                         <svg class="menu-svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg> <span class="btn-lbl-full">Email Report</span><span class="btn-lbl-short">Email</span>
                     </button>
                 </div>
@@ -1865,8 +1871,8 @@
                     <div class="help-card-desc">
                         Log transactions individually or mark them recurring:
                         <ul class="help-tips-list">
-                            <li><strong>Add Expense</strong>: Click "+ Add Expense" or press <kbd>Ctrl+K</kbd>. Select category, amount, and date.</li>
-                            <li><strong>Add Income</strong>: Click "+ Add Income" to record salary, bonuses, or gifts.</li>
+                            <li><strong>Add Expense</strong>: Click "Record Expense" or press <kbd>Ctrl+K</kbd>. Select category, amount, and date.</li>
+                            <li><strong>Add Income</strong>: Click "Record Income" to record salary, bonuses, or gifts.</li>
                             <li><strong>Recurring Subscriptions</strong>: Check "Recurring" on any expense to manage it automatically under Subscriptions.</li>
                             <li><strong>Switch Streams</strong>: Click "Expenses" or "Incomes" toggle tabs above the main transaction table.</li>
                         </ul>
@@ -1881,7 +1887,7 @@
                     <div class="help-card-desc">
                         Save time typing manual bills with on-device Optical Character Recognition:
                         <ul class="help-tips-list">
-                            <li>Click "+ Add Expense" and look at the <strong>Smart Receipt Scanner</strong> box at the top.</li>
+                            <li>Click "Record Expense" and look at the <strong>Smart Receipt Scanner</strong> box at the top.</li>
                             <li>Drop an image or tap "Scan Receipt / Bill" to choose a photo or use your camera.</li>
                             <li>Tesseract.js runs <strong>100% locally in your browser</strong>. Your financial photos are never uploaded to any third-party server.</li>
                             <li>The amount, date, store merchant, and suggested category will automatically populate into the form!</li>

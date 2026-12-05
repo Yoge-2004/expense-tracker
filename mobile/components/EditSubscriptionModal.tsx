@@ -87,10 +87,12 @@ export const EditSubscriptionModal: React.FC<EditSubscriptionModalProps> = ({
   const [intervalDays, setIntervalDays] = useState('30');
   const [nextDueDate, setNextDueDate] = useState('');
   const [saving, setSaving] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
 
   const [prevSub, setPrevSub] = useState(subscription);
   if (prevSub !== subscription) {
     setPrevSub(subscription);
+    setFormError(null);
     if (subscription) {
       setDesc(subscription.description || '');
       setAmount(String(subscription.amount || ''));
@@ -107,16 +109,16 @@ export const EditSubscriptionModal: React.FC<EditSubscriptionModalProps> = ({
   const handleSave = async () => {
     if (!subscription || !userId) return;
     if (!desc.trim()) {
-      showAlert('Missing Info', 'Please enter a description for the subscription.');
+      setFormError('Please enter a description for the subscription.');
       return;
     }
     const numAmt = Number.parseFloat(amount);
     if (Number.isNaN(numAmt) || numAmt <= 0) {
-      showAlert('Invalid Amount', 'Please enter a valid positive amount.');
+      setFormError('Please enter a valid positive amount.');
       return;
     }
     if (!categoryId) {
-      showAlert('Missing Category', 'Please select a category.');
+      setFormError('Please select a category.');
       return;
     }
 
@@ -131,12 +133,13 @@ export const EditSubscriptionModal: React.FC<EditSubscriptionModalProps> = ({
     if (frequency === 'CUSTOM') {
       const days = Number.parseInt(intervalDays, 10);
       if (Number.isNaN(days) || days < 1) {
-        showAlert('Invalid Interval', 'Custom interval must be at least 1 day.');
+        setFormError('Custom interval must be at least 1 day.');
         return;
       }
       payload.intervalDays = days;
     }
 
+    setFormError(null);
     setSaving(true);
     try {
       await apiRequest(`/expenses/recurring/${subscription.id}`, {
@@ -148,6 +151,7 @@ export const EditSubscriptionModal: React.FC<EditSubscriptionModalProps> = ({
       onClose();
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : 'Could not update subscription.';
+      setFormError(msg);
       showAlert('Update Failed', msg);
     } finally {
       setSaving(false);
@@ -187,7 +191,10 @@ export const EditSubscriptionModal: React.FC<EditSubscriptionModalProps> = ({
               <TextInput
                 style={[styles.input, { backgroundColor: c.inputBg, borderColor: c.border, color: c.text }]}
                 value={desc}
-                onChangeText={setDesc}
+                onChangeText={(text) => {
+                  setDesc(text);
+                  if (formError) setFormError(null);
+                }}
                 placeholder="e.g. Netflix, Spotify, Figma"
                 placeholderTextColor={c.textMuted}
               />
@@ -199,7 +206,10 @@ export const EditSubscriptionModal: React.FC<EditSubscriptionModalProps> = ({
               <TextInput
                 style={[styles.input, { backgroundColor: c.inputBg, borderColor: c.border, color: c.text }]}
                 value={amount}
-                onChangeText={setAmount}
+                onChangeText={(text) => {
+                  setAmount(text);
+                  if (formError) setFormError(null);
+                }}
                 keyboardType="decimal-pad"
                 placeholder="0.00"
                 placeholderTextColor={c.textMuted}
@@ -216,7 +226,10 @@ export const EditSubscriptionModal: React.FC<EditSubscriptionModalProps> = ({
                     <TouchableOpacity
                       key={cat.id}
                       activeOpacity={0.8}
-                      onPress={() => setCategoryId(cat.id)}
+                      onPress={() => {
+                        setCategoryId(cat.id);
+                        if (formError) setFormError(null);
+                      }}
                       style={[
                         styles.catChip,
                         {
@@ -252,7 +265,10 @@ export const EditSubscriptionModal: React.FC<EditSubscriptionModalProps> = ({
                   return (
                     <TouchableOpacity
                       key={f}
-                      onPress={() => setFrequency(f)}
+                      onPress={() => {
+                        setFrequency(f);
+                        if (formError) setFormError(null);
+                      }}
                       style={[
                         styles.freqBtn,
                         {
@@ -285,7 +301,10 @@ export const EditSubscriptionModal: React.FC<EditSubscriptionModalProps> = ({
                 <TextInput
                   style={[styles.input, { backgroundColor: c.inputBg, borderColor: c.border, color: c.text }]}
                   value={intervalDays}
-                  onChangeText={setIntervalDays}
+                  onChangeText={(text) => {
+                    setIntervalDays(text);
+                    if (formError) setFormError(null);
+                  }}
                   keyboardType="number-pad"
                   placeholder="e.g. 45"
                   placeholderTextColor={c.textMuted}
@@ -299,11 +318,26 @@ export const EditSubscriptionModal: React.FC<EditSubscriptionModalProps> = ({
               <TextInput
                 style={[styles.input, { backgroundColor: c.inputBg, borderColor: c.border, color: c.text }]}
                 value={nextDueDate}
-                onChangeText={setNextDueDate}
+                onChangeText={(text) => {
+                  setNextDueDate(text);
+                  if (formError) setFormError(null);
+                }}
                 placeholder="2026-03-31"
                 placeholderTextColor={c.textMuted}
               />
             </View>
+
+            {!!formError && (
+              <View
+                style={[
+                  styles.errorBanner,
+                  { backgroundColor: c.danger + '18', borderColor: c.danger + '55' },
+                ]}
+              >
+                <Ionicons name="alert-circle" size={16} color={c.danger} />
+                <Text style={[styles.errorBannerText, { color: c.danger }]}>{formError}</Text>
+              </View>
+            )}
 
             {/* Save Button */}
             <TouchableOpacity
@@ -424,5 +458,21 @@ const styles = StyleSheet.create({
     color: '#10120E',
     fontWeight: '800',
     fontSize: 15,
+  },
+  errorBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 10,
+    borderWidth: 1,
+    marginBottom: 12,
+  },
+  errorBannerText: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: '700',
+    lineHeight: 16,
   },
 });

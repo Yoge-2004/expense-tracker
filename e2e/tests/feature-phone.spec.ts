@@ -133,6 +133,7 @@ test.describe('Feature Phone & Button Mobile Support (240x320 & 320x240)', () =>
 
     const modal = page.locator('#expenseModal');
     await expect(modal).toBeVisible();
+    await expect(modal.locator('.modal')).toBeVisible();
 
     // Press Escape/Back to close
     await page.keyboard.press('Escape');

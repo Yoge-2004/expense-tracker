@@ -22,7 +22,7 @@ export interface BudgetStatus {
   categoryName: string;
   limit: number;
   spent: number;
-  percentage: number;
+  percentage?: number;
   period?: string;
 }
 

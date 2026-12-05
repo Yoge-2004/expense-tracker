@@ -63,6 +63,8 @@ export interface ExpenseFormTabProps {
   setFocusedField?: (field: string | null) => void;
   errors?: Record<string, string>;
   setErrors?: React.Dispatch<React.SetStateAction<Record<string, string>>>;
+  submitError?: string | null;
+  setSubmitError?: React.Dispatch<React.SetStateAction<string | null>>;
   handleSaveExpense?: () => void;
   isSubmitting?: boolean;
   isEditMode: boolean;
@@ -111,6 +113,7 @@ export const ExpenseFormTab = memo(function ExpenseFormTab(props: ExpenseFormTab
   const setFocusedField = props.setFocusedField ?? form?.setFocusedField ?? (() => {});
   const errors = props.errors ?? form?.errors ?? {};
   const setErrors = props.setErrors ?? form?.setErrors ?? (() => {});
+  const submitError = props.submitError !== undefined ? props.submitError : (form?.submitError ?? null);
   const handleSaveExpense = props.handleSaveExpense ?? form?.handleSaveExpense ?? (() => {});
   const isSubmitting = props.isSubmitting !== undefined ? props.isSubmitting : (form?.isSubmitting ?? false);
 
@@ -686,6 +689,18 @@ backgroundColor: c.inputBg,
                 {!!errors.intervalDays && <Text style={[styles.errorMsg, { color: c.accent }]}>{errors.intervalDays}</Text>}
               </View>
             )}
+          </View>
+        )}
+
+        {!!submitError && (
+          <View
+            style={[
+              styles.submitErrorBanner,
+              { backgroundColor: c.danger + '18', borderColor: c.danger + '55' },
+            ]}
+          >
+            <Ionicons name="alert-circle" size={16} color={c.danger} />
+            <Text style={[styles.submitErrorText, { color: c.danger }]}>{submitError}</Text>
           </View>
         )}
 

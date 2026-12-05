@@ -33,6 +33,12 @@
 
     function openModal(modalEl) {
         if (!modalEl) return;
+        if (typeof global.toggleProfileMenu === "function") {
+            global.toggleProfileMenu(false);
+        }
+        if (global.DashboardInbox && typeof global.DashboardInbox.close === "function") {
+            global.DashboardInbox.close();
+        }
         modalEl._previousActiveElement = document.activeElement;
 
         modalEl.removeAttribute("hidden");
@@ -100,6 +106,10 @@
     // Defensive global scroll recovery listeners
     document.addEventListener("keydown", (e) => {
         if (e.key === "Escape") {
+            const calendarOpen = document.getElementById("customCalendarPicker")?.style.display === "block";
+            if (calendarOpen || document.querySelector(".custom-select-wrapper.open, .command-palette-overlay.open, #profileMenu.active")) {
+                return;
+            }
             const activeModals = document.querySelectorAll(".modal-overlay.active");
             if (activeModals.length > 0) {
                 activeModals.forEach(m => closeModal(m));

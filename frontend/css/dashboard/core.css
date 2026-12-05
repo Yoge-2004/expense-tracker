@@ -29,22 +29,29 @@
   padding: 18px 26px;
   margin-bottom: 8px;
   position: sticky;
-  top: 0;
+  top: 8px;
   z-index: 1000;
   backdrop-filter: blur(20px) saturate(180%);
   -webkit-backdrop-filter: blur(20px) saturate(180%);
-  background: rgba(16, 18, 14, 0.88);
-  border-bottom: 1px solid rgba(var(--ink-rgb), 0.08);
+  background: rgba(16, 18, 14, 0.94);
+  border: 1px solid rgba(var(--ink-rgb), 0.08);
   border-radius: 18px;
+  box-shadow: 0 12px 32px -10px rgba(0, 0, 0, 0.45);
   box-sizing: border-box;
   transition:
     background-color 0.3s,
     border-color 0.3s;
 }
 
+html:not(.has-custom-wallpaper) .top-bar {
+  box-shadow:
+    0 -14px 0 6px var(--bg-dark),
+    0 12px 32px -10px rgba(0, 0, 0, 0.45);
+}
+
 [data-theme="light"] .top-bar {
-  background: rgba(238, 241, 246, 0.92);
-  border-bottom-color: rgba(var(--primary-rgb), 0.2);
+  background: rgba(248, 250, 252, 0.96);
+  border-color: rgba(var(--primary-rgb), 0.2);
 }
 
 .dashboard-heading {
@@ -106,7 +113,7 @@
 
 .savings-grid-matrix {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
   gap: 16px;
   width: 100%;
   max-width: 100%;
@@ -135,7 +142,7 @@
 
 .user-profile.active,
 .user-profile:has(.profile-menu.active) {
-  z-index: 2500;
+  z-index: 1500;
 }
 
 .user-profile:hover {
@@ -185,12 +192,13 @@
   border-radius: 16px;
   flex-direction: column;
   overflow: visible;
-  z-index: 2500;
+  z-index: 1500;
   box-shadow: 0 20px 50px -10px rgba(0, 0, 0, 0.7);
   transform-origin: top right;
   transition:
-    opacity 0.2s var(--ease),
-    transform 0.25s var(--ease);
+    opacity 0.15s var(--ease),
+    transform 0.2s var(--ease),
+    visibility 0s linear 0.15s;
   opacity: 0;
   visibility: hidden;
   transform: scale(0.95) translateY(-6px);
@@ -203,6 +211,10 @@
   visibility: visible;
   transform: scale(1) translateY(0);
   pointer-events: auto;
+  transition:
+    opacity 0.15s var(--ease),
+    transform 0.2s var(--ease),
+    visibility 0s linear 0s;
   animation: menuDown 0.2s var(--ease) both;
 }
 
@@ -329,8 +341,8 @@
     box-shadow 0.25s var(--ease);
 }
 
-.card:hover,
-.metric-card:hover {
+.metric-card:hover,
+.card:not(.budget-section, .savings-section, .loans-section, .unified-ledger-card, .bi-slicers-ribbon, .recent-transactions, .analytics-card, .ai-intelligence-panel, .insights-intelligence-panel):hover {
   transform: translateY(-3px);
   box-shadow:
     0 18px 45px -10px rgba(0, 0, 0, 0.5),
@@ -591,8 +603,8 @@ html[data-theme="light"] #themeToggle .moon-icon {
 
 /* Desktop Command Palette Search & Keyboard Shortcut Badge */
 .top-bar-actions .command-search-wrapper {
-  width: clamp(180px, 20vw, 360px);
-  min-width: 160px;
+  width: clamp(200px, 21vw, 360px);
+  min-width: 195px;
   max-width: 380px;
   flex: 1 1 240px;
   box-sizing: border-box;
@@ -601,8 +613,10 @@ html[data-theme="light"] #themeToggle .moon-icon {
   min-width: 0;
 }
 .command-search-input {
+  flex: 1 1 auto;
   min-width: 0;
   padding: 0 4px;
+  text-overflow: ellipsis;
 }
 .command-kbd {
   min-width: 52px;
@@ -727,17 +741,20 @@ html[data-theme="light"] #themeToggle .moon-icon {
   outline-offset: 2px;
 }
 
-/* Budget & Savings Section Header Actions */
+/* Budget, Savings & Loans Section Header Actions */
 .budget-section .card-header,
-.savings-section .card-header {
+.savings-section .card-header,
+.loans-section .card-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
   width: 100%;
   box-sizing: border-box;
+  gap: 12px;
 }
 .budget-section .card-header #addBudgetBtn,
 .savings-section .card-header #addGoalBtn,
+.loans-section .card-header #addLoanBtn,
 .card-header .btn-small {
   width: auto;
   max-width: max-content;
@@ -749,6 +766,40 @@ html[data-theme="light"] #themeToggle .moon-icon {
   box-sizing: border-box;
   align-self: center;
   margin-left: auto;
+}
+#addBudgetBtn svg,
+#addGoalBtn svg,
+#addLoanBtn svg {
+  flex-shrink: 0;
+  animation: none !important;
+  transform: none !important;
+}
+
+@media (max-width: 700px) {
+  .budget-section .card-header,
+  .savings-section .card-header,
+  .loans-section .card-header {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+    text-align: left;
+  }
+  .budget-section .card-header > div:first-child,
+  .savings-section .card-header > div:first-child,
+  .loans-section .card-header > div:first-child {
+    width: 100%;
+    text-align: left;
+  }
+  .budget-section .card-header #addBudgetBtn,
+  .savings-section .card-header #addGoalBtn,
+  .loans-section .card-header #addLoanBtn,
+  .card-header .btn-small {
+    width: 100%;
+    max-width: 100%;
+    margin-left: 0;
+    align-self: stretch;
+    justify-content: center;
+  }
 }
 
 /* ==========================================================================
@@ -764,12 +815,10 @@ html[data-theme="light"] #themeToggle .moon-icon {
   padding: 12px 18px;
   margin: 12px 0 18px 0;
   border-radius: 12px;
-  background: rgba(23, 26, 20, 0.92);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
+  background: var(--card-bg, rgba(23, 26, 20, 0.96));
   border: 1px solid rgba(var(--primary-rgb), 0.4);
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
-  animation: fadeInBanner 0.3s ease-out both;
+  opacity: 1;
 }
 
 [data-theme="light"] .notification-permission-banner {
@@ -779,17 +828,6 @@ html[data-theme="light"] #themeToggle .moon-icon {
     rgba(var(--primary-rgb), 0.05) 100%
   );
   border-color: rgba(var(--primary-rgb), 0.4);
-}
-
-@keyframes fadeInBanner {
-  from {
-    opacity: 0;
-    transform: translateY(-8px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
 }
 
 .notif-banner-content {
@@ -833,6 +871,10 @@ html[data-theme="light"] #themeToggle .moon-icon {
   line-height: 1.45;
 }
 
+[data-theme="light"] .notif-banner-text span {
+  color: #334155;
+}
+
 .notif-banner-actions {
   display: flex;
   align-items: center;
@@ -872,7 +914,19 @@ html[data-theme="light"] #themeToggle .moon-icon {
 
 .notif-dismiss-btn:hover {
   color: var(--text-main);
-  background: rgba(255, 255, 255, 0.05);
+  background: rgba(255, 255, 255, 0.08);
+}
+
+[data-theme="light"] .notif-dismiss-btn {
+  background: rgba(15, 23, 42, 0.07);
+  border-color: rgba(15, 23, 42, 0.22);
+  color: #0f172a;
+}
+
+[data-theme="light"] .notif-dismiss-btn:hover {
+  background: rgba(15, 23, 42, 0.14);
+  border-color: rgba(15, 23, 42, 0.35);
+  color: #0f172a;
 }
 
 @media (max-width: 680px) {

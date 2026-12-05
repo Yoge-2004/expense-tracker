@@ -143,6 +143,17 @@ export function createThemeColors(
   }
 
   const isLight = theme === 'light';
+  const colorLuminance = (color: string): number => {
+    const hex = color.match(/^#([0-9a-f]{6})$/i)?.[1];
+    const rgb = hex
+      ? [parseInt(hex.slice(0, 2), 16), parseInt(hex.slice(2, 4), 16), parseInt(hex.slice(4, 6), 16)]
+      : (color.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/i)?.slice(1, 4).map(Number) || [23, 26, 20]);
+    const linear = rgb.map((value) => {
+      const channel = value / 255;
+      return channel <= 0.04045 ? channel / 12.92 : Math.pow((channel + 0.055) / 1.055, 2.4);
+    });
+    return linear[0] * 0.2126 + linear[1] * 0.7152 + linear[2] * 0.0722;
+  };
 
   // Derive surfaces:
   // In light theme, the canvas and cards must ALWAYS remain light, clean, and radiant.
@@ -151,18 +162,20 @@ export function createThemeColors(
   let cardSurface: string;
 
   if (customPalette) {
+    const surfaceMatchesMode = (color?: string) =>
+      !!color && (isLight ? colorLuminance(color) >= 0.45 : colorLuminance(color) < 0.45);
     if (isLight) {
-      appSurface = activePalette.surface && activePalette.surface !== '#FFFFFF'
+      appSurface = activePalette.surface && activePalette.surface !== '#FFFFFF' && surfaceMatchesMode(activePalette.surface)
         ? activePalette.surface
         : blendThemeSurface('#F6F8FA', activePalette.primary || baseColors.primary, 0.12);
-      cardSurface = activePalette.card && !activePalette.card.startsWith('#FFFFFF')
+      cardSurface = activePalette.card && !activePalette.card.startsWith('#FFFFFF') && surfaceMatchesMode(activePalette.card)
         ? activePalette.card
         : blendThemeSurface('#FFFFFF', activePalette.primary || baseColors.primary, 0.09);
     } else {
-      appSurface = activePalette.surface && activePalette.surface !== '#10120E'
+      appSurface = activePalette.surface && activePalette.surface !== '#10120E' && surfaceMatchesMode(activePalette.surface)
         ? activePalette.surface
         : blendThemeSurface('#0D1117', activePalette.primary || baseColors.primary, 0.25);
-      cardSurface = activePalette.card && activePalette.card !== '#161814'
+      cardSurface = activePalette.card && activePalette.card !== '#161814' && surfaceMatchesMode(activePalette.card)
         ? activePalette.card
         : blendThemeSurface(baseColors.card, activePalette.primary || baseColors.card, 0.30);
     }
@@ -599,27 +612,41 @@ export function PreferencesProvider({
         if (savedFont && ['grotesk', 'fraunces', 'mono', 'system', 'custom'].includes(savedFont)) {
           setFontChoiceState(savedFont === 'custom' && !customFontAvailable ? 'grotesk' : savedFont as FontChoice);
         }
+        let hydratedBg: BackgroundAssetConfig | null = null;
         if (savedBg) {
           try {
             const parsed = JSON.parse(savedBg);
             if (parsed && typeof parsed === 'object') {
-              setBackgroundAssetState(parsed);
+              hydratedBg = parsed as BackgroundAssetConfig;
+              setBackgroundAssetState(hydratedBg);
             }
           } catch {
             // Ignore parse errors
           }
         }
+        let hydratedPalette: ExtractedPalette | null = null;
         if (savedPalette) {
           try {
             const parsed = JSON.parse(savedPalette);
             if (parsed && typeof parsed === 'object') {
-              setCustomPaletteState(parsed);
+              hydratedPalette = parsed as ExtractedPalette;
+              setCustomPaletteState(hydratedPalette);
             }
           } catch {
             // Ignore parse errors
           }
         }
-        if (savedCustomApplied === 'true') {
+        const resolvedFont =
+          savedFont && ['grotesk', 'fraunces', 'mono', 'system', 'custom'].includes(savedFont)
+            ? (savedFont === 'custom' && !customFontAvailable ? 'grotesk' : (savedFont as FontChoice))
+            : 'grotesk';
+        const hasHydratedCustomizations =
+          hydratedBg?.type === 'custom' ||
+          hydratedBg?.type === 'none' ||
+          (!!hydratedBg?.presetId && hydratedBg.presetId !== 'default') ||
+          !!hydratedPalette ||
+          resolvedFont !== 'grotesk';
+        if (savedCustomApplied === 'true' || (savedCustomApplied !== 'false' && hasHydratedCustomizations)) {
           setIsCustomApplied(true);
         } else if (savedCustomApplied === 'false') {
           setIsCustomApplied(false);
@@ -682,11 +709,7 @@ export function PreferencesProvider({
     isTogglingRef.current = true;
     userToggledThemeRef.current = true;
 
-    // Reset active custom theme state so theme toggle strictly returns to pure factory default themes
-    setIsCustomApplied(false);
-    safeStorageSet('app_custom_applied', 'false').catch(() => {});
-    // NOTE: Keep saved custom palette and wallpaper intact in local storage & cloud so user never loses them!
-
+    // Preserve active custom theme, preset, palette, font, and wallpaper across Dark/Light mode switches.
     setTheme((prevTheme) => {
       const nextTheme = prevTheme === 'dark' ? 'light' : 'dark';
       persistSavedTheme(nextTheme).catch((e) => {

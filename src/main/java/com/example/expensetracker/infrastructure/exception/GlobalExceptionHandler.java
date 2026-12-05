@@ -131,12 +131,14 @@ public class GlobalExceptionHandler {
         Throwable root = ex.getMostSpecificCause();
         if (root.getMessage() != null) {
             String lower = root.getMessage().toLowerCase(java.util.Locale.ROOT);
-            if (lower.contains("category") || lower.contains("uk_category")) {
+            if (lower.contains("uk_category") || (lower.contains("categories") && (lower.contains("unique") || lower.contains("23505")))) {
                 message = "A category with this name already exists for this user.";
-            } else if (lower.contains("monthly_report_log") || lower.contains("report")) {
+            } else if (lower.contains("uk_monthly_report_log") || lower.contains("monthly_report_log")) {
                 message = "A report for this period has already been generated.";
-            } else if (lower.contains("email")) {
+            } else if (lower.contains("uk_user_email") || (lower.contains("users") && lower.contains("email"))) {
                 message = "An account with this email already exists.";
+            } else if (lower.contains("primary key")) {
+                message = "Duplicate record key detected. Please refresh and try again.";
             } else if (lower.contains("foreign key") || lower.contains("fk_")) {
                 message = "Referenced entity does not exist or violates relational integrity.";
             } else if (lower.contains("not-null") || lower.contains("null value")) {

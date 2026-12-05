@@ -167,8 +167,8 @@ test.describe('Targeted UI regressions', () => {
     expect(states).toHaveLength(5);
     for (const state of states) {
       expect(state.animationName).toContain('staggeredSlideIn');
-      expect(state.duration).toContain('0.75s');
-      expect(state.delay).toMatch(/^(0s|0\.15s|0\.3s|0\.45s|0\.6s)$/);
+      expect(state.duration).toContain('0.28s');
+      expect(state.delay).toMatch(/^(0s|0\.04s|0\.08s|0\.12s|0\.16s)$/);
     }
   });
 

@@ -106,7 +106,9 @@
                                 </div>
                             </div>
                             <div class="budget-status-row">
-                                <span>${formatCurrency(b.spent)} of ${formatCurrency(b.limit)}</span>
+                                <span>${Number(b.limit || 0) >= Number(b.spent || 0)
+                                    ? `Remaining: ${formatCurrency(Number(b.limit || 0) - Number(b.spent || 0))}`
+                                    : `Over by: ${formatCurrency(Number(b.spent || 0) - Number(b.limit || 0))}`}</span>
                                 <strong class="budget-status-value" data-bar-color="${barColor}">${Math.round(usage)}% used</strong>
                             </div>
                             <div class="budget-bar-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.min(Math.max(usage, 0), 100)}" aria-label="${escapeHtml(b.categoryName || b.category?.name || 'Budget')} utilization">

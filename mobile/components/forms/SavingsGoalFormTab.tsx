@@ -35,6 +35,7 @@ export interface SavingsGoalFormTabProps {
   setGoalIntervalDays?: (val: string) => void;
   focusedField?: string | null;
   setFocusedField?: (field: string | null) => void;
+  submitError?: string | null;
   handleSaveSavingsGoal?: () => void;
   isSubmitting?: boolean;
   isEditMode: boolean;
@@ -61,6 +62,7 @@ export const SavingsGoalFormTab = memo(function SavingsGoalFormTab(props: Saving
   const setGoalIntervalDays = props.setGoalIntervalDays ?? form?.setGoalIntervalDays ?? (() => {});
   const focusedField = props.focusedField !== undefined ? props.focusedField : (form?.focusedField ?? null);
   const setFocusedField = props.setFocusedField ?? form?.setFocusedField ?? (() => {});
+  const submitError = props.submitError !== undefined ? props.submitError : (form?.submitError ?? null);
   const handleSaveSavingsGoal = props.handleSaveSavingsGoal ?? form?.handleSaveSavingsGoal ?? (() => {});
   const isSubmitting = props.isSubmitting !== undefined ? props.isSubmitting : (form?.isSubmitting ?? false);
   return (
@@ -265,6 +267,18 @@ export const SavingsGoalFormTab = memo(function SavingsGoalFormTab(props: Saving
                 />
               </View>
             )}
+          </View>
+        )}
+
+        {!!submitError && (
+          <View
+            style={[
+              styles.submitErrorBanner,
+              { backgroundColor: c.danger + '18', borderColor: c.danger + '55' },
+            ]}
+          >
+            <Ionicons name="alert-circle" size={16} color={c.danger} />
+            <Text style={[styles.submitErrorText, { color: c.danger }]}>{submitError}</Text>
           </View>
         )}
 

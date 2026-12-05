@@ -79,17 +79,12 @@
           and heavy 3D GPU composite allocations.
        ------------------------------------------------------------------- */
     function initScrollReveal() {
-        const selector = [
-            '.metric-card', '.insight-card', '.trend-card', '.perk-item',
-            '.float-card', '.card:not(.animate-cascade)', '.expense-item',
-            '.subscription-card', '.budget-item', '.recent-transactions .transaction-row',
-            '.stat-card', '.grid-4-metrics > *'
-        ].join(', ');
+        const selector = '.auth-page :is(.perk-item, .float-card, .stat-card)';
 
         const targets = Array.from(document.querySelectorAll(selector));
         if (!targets.length) return;
 
-        if (prefersReducedMotion) {
+        if (prefersReducedMotion || isMobileOrTouch()) {
             targets.forEach((el) => {
                 el.classList.add('is-revealed');
                 el.style.opacity = '1';
@@ -99,15 +94,14 @@
             return;
         }
 
-        const isMobile = isMobileOrTouch();
-        const revealVariants = isMobile ? ['fade-up'] : ['fade-up', 'fade-left', 'fade-right', 'zoom', 'blur'];
+        const revealVariants = ['fade-up', 'fade-left', 'fade-right', 'zoom'];
         targets.forEach((el, i) => {
             if (!el.hasAttribute('data-reveal')) {
                 el.setAttribute('data-reveal', revealVariants[i % revealVariants.length]);
             }
-            const stagger = i % (isMobile ? 4 : 8);
+            const stagger = i % 6;
             el.style.setProperty('--stagger-index', stagger);
-            el.style.setProperty('--reveal-delay', `${stagger * (isMobile ? 35 : 60)}ms`);
+            el.style.setProperty('--reveal-delay', `${stagger * 45}ms`);
         });
 
         const observer = new IntersectionObserver((entries) => {
@@ -117,7 +111,7 @@
                     observer.unobserve(entry.target);
                 }
             });
-        }, { threshold: isMobile ? 0.05 : 0.12, rootMargin: '0px 0px -24px 0px' });
+        }, { threshold: 0.08, rootMargin: '0px 0px -16px 0px' });
 
         targets.forEach((el) => observer.observe(el));
     }
@@ -128,11 +122,14 @@
           synchronous getComputedStyle reflows or DOM thrashing.
        ------------------------------------------------------------------- */
     function initTouchFeedback() {
+        const excludedButtons = ':not(.input-eye):not([data-password-toggle]):not(.modal-close):not(.toast-close):not(.toast-close-btn):not(.search-clear-btn)';
         const pressableSelector = '.btn-primary, .btn-secondary, .btn-oauth, .btn-icon, ' +
-            '.preset-btn, button:not(.pill-chip):not(.theme-toggle-btn), .tab-btn, .action-btn';
+            '.preset-btn, button:not(.pill-chip):not(.theme-toggle-btn)' + excludedButtons + ', .tab-btn, .action-btn';
 
         document.querySelectorAll(pressableSelector).forEach((el) => {
-            el.classList.add('touch-pressable');
+            if (!el.matches('.input-eye, [data-password-toggle], .modal-close, .toast-close, .toast-close-btn, .search-clear-btn')) {
+                el.classList.add('touch-pressable');
+            }
         });
 
         let longPressTimer = null;
@@ -152,6 +149,9 @@
         }
 
         document.addEventListener('touchstart', (e) => {
+            if (e.target.closest('.input-eye, [data-password-toggle], .modal-close, .toast-close, .toast-close-btn, .search-clear-btn')) {
+                return;
+            }
             const target = e.target.closest(pressableSelector);
             if (!target) return;
 
@@ -297,7 +297,7 @@
     function initPointerInteractions() {
         if (!hasFinePointer || prefersReducedMotion || isMobileOrTouch()) return;
 
-        document.querySelectorAll('.btn-primary, .btn-oauth:not(#googleOAuthBtn)').forEach((el) => {
+        document.querySelectorAll('.btn-primary:not(#addLoanBtn):not(#addBudgetBtn):not(#addGoalBtn), .btn-oauth:not(#googleOAuthBtn)').forEach((el) => {
             el.classList.add('magnetic-target');
             // Read the box once on enter and write at most once per frame, instead of a layout read plus a
             // style write on every mouse event.

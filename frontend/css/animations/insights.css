@@ -107,6 +107,15 @@
   min-width: 0;
 }
 
+@media (min-width: 900px) {
+  .insights-cards-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .insights-cards-grid > .insight-monthly-summary {
+    grid-column: 1 / -1;
+  }
+}
+
 .insights-metric-triplet {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr));
@@ -152,10 +161,9 @@
 .insight-card-item-header {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  flex-wrap: wrap;
-  row-gap: 6px;
+  justify-content: flex-start;
+  gap: 10px;
+  flex-wrap: nowrap;
   min-width: 0;
   width: 100%;
 }

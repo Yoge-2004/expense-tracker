@@ -1,19 +1,4 @@
-/* Gradient Angle Rotation */
-@keyframes gradientAngleRotate {
-  0% {
-    filter: hue-rotate(0deg);
-  }
-  50% {
-    filter: hue-rotate(15deg);
-  }
-  100% {
-    filter: hue-rotate(0deg);
-  }
-}
-
-.btn-primary:hover {
-  animation: gradientAngleRotate 3s infinite alternate ease-in-out;
-}
+/* Primary button hover stays crisp without hue-shift loop */
 
 /* Button Click Concentric Ripple */
 @keyframes rippleConcentric {
@@ -111,21 +96,7 @@
   animation: floatUnderglow 2s ease-in-out infinite;
 }
 
-/* Action Arrow Micro Nudge */
-@keyframes arrowNudgeRight {
-  0%,
-  100% {
-    transform: translateX(0);
-  }
-  50% {
-    transform: translateX(5px);
-  }
-}
-
-.btn-primary:hover svg,
-button[type="submit"]:hover svg {
-  animation: arrowNudgeRight 1s ease-in-out infinite;
-}
+/* Keep action button icons steady on hover */
 
 /* Laser Underline Expansion */
 @keyframes laserUnderlineExpand {

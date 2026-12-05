@@ -9,14 +9,22 @@
     "use strict";
 
     const THEME_SWITCH_CLASS = "theme-switching";
+    const THEME_SETTLED_CLASS = "theme-settled";
     let switchTimer = null;
 
     function beginThemeSwitch() {
+        document.documentElement.classList.add(THEME_SETTLED_CLASS);
         document.documentElement.classList.add(THEME_SWITCH_CLASS);
         clearTimeout(switchTimer);
         switchTimer = setTimeout(() => {
             document.documentElement.classList.remove(THEME_SWITCH_CLASS);
         }, 250);
+    }
+
+    if (typeof window !== "undefined") {
+        window.addEventListener("load", () => {
+            setTimeout(() => document.documentElement.classList.add(THEME_SETTLED_CLASS), 1200);
+        }, { once: true });
     }
 
     function hexToRgb(hex) {
@@ -377,12 +385,23 @@
                 const bgs = document.querySelectorAll('.hero-bg, .auth-hero-bg');
                 const safeUri = sanitizeWallpaperUri(resolvedUri || wpUri);
                 const hasCustom = Boolean(customActive && safeUri && wpType === 'custom');
+                const safeBlur = Number.isFinite(blur) ? Math.min(24, Math.max(0, blur)) : 0;
+                const safeOpacity = Number.isFinite(opacity) ? Math.min(0.9, Math.max(0, opacity)) : 0.35;
+                const tint = isLight ? '255, 255, 255' : '0, 0, 0';
+                const bgRule = hasCustom
+                    ? `linear-gradient(rgba(${tint}, ${safeOpacity}), rgba(${tint}, ${safeOpacity})), url("${safeUri}")`
+                    : '';
+
                 if (hasCustom) {
+                    root.classList.add('has-custom-wallpaper');
                     document.body?.classList.add('has-custom-wallpaper');
-                    root.style.setProperty('--card-bg', isLight ? 'rgba(255, 255, 255, 0.78)' : 'rgba(23, 26, 20, 0.80)');
-                    root.style.setProperty('--card-bg-hover', isLight ? 'rgba(255, 255, 255, 0.88)' : 'rgba(32, 36, 28, 0.88)');
+                    root.style.setProperty('--custom-wallpaper-bg', bgRule);
+                    root.style.setProperty('--card-bg', isLight ? 'rgba(255, 255, 255, 0.78)' : 'rgba(23, 26, 20, 0.82)');
+                    root.style.setProperty('--card-bg-hover', isLight ? 'rgba(255, 255, 255, 0.90)' : 'rgba(32, 36, 28, 0.90)');
                 } else {
+                    root.classList.remove('has-custom-wallpaper');
                     document.body?.classList.remove('has-custom-wallpaper');
+                    root.style.removeProperty('--custom-wallpaper-bg');
                     if (!isDefault) {
                         if (isLight) {
                             root.style.setProperty('--card-bg', '#FFFFFF');
@@ -399,24 +418,18 @@
                         root.style.removeProperty('--card-bg-hover');
                     }
                 }
-                const safeBlur = Number.isFinite(blur) ? Math.min(24, Math.max(0, blur)) : 0;
-                const safeOpacity = Number.isFinite(opacity) ? Math.min(0.9, Math.max(0, opacity)) : 0.35;
                 bgs.forEach(heroBg => {
                     if (wpType === 'none' && customActive) {
                         heroBg.style.setProperty('background-image', 'none', 'important');
                         heroBg.style.filter = 'none';
                     } else if (hasCustom) {
-                        const tint = isLight ? '255, 255, 255' : '0, 0, 0';
-                        const bgRule = `linear-gradient(rgba(${tint}, ${safeOpacity}), rgba(${tint}, ${safeOpacity})), url("${safeUri}")`;
                         heroBg.style.setProperty('background-image', bgRule, 'important');
                         heroBg.style.setProperty('background-size', 'cover', 'important');
                         heroBg.style.setProperty('background-position', 'center', 'important');
                         heroBg.style.setProperty('background-repeat', 'no-repeat', 'important');
                         heroBg.style.setProperty('opacity', '1', 'important');
                         heroBg.style.filter = safeBlur > 0 ? `blur(${safeBlur}px)` : 'none';
-                        root.style.setProperty('--custom-wallpaper-bg', bgRule);
                     } else {
-                        root.style.removeProperty('--custom-wallpaper-bg');
                         heroBg.style.backgroundImage = '';
                         heroBg.style.opacity = '';
                         heroBg.style.filter = 'none';
@@ -481,14 +494,22 @@
 
         if (typeof MutationObserver !== "undefined") {
             new MutationObserver((mutations) => {
-                if (window.__etWebStudioHandlesTheme) return;
                 for (const m of mutations) {
                     if (m.type === "attributes" && m.attributeName === "data-theme") {
-                        restoreStoredAppearance();
+                        const nextTheme = document.documentElement.getAttribute("data-theme");
+                        if (nextTheme && document.body && document.body.getAttribute("data-theme") !== nextTheme) {
+                            document.body.setAttribute("data-theme", nextTheme);
+                        }
+                        if (m.oldValue && nextTheme && m.oldValue !== nextTheme) {
+                            beginThemeSwitch();
+                            if (!window.__etWebStudioHandlesTheme) {
+                                restoreStoredAppearance();
+                            }
+                        }
                         break;
                     }
                 }
-            }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+            }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"], attributeOldValue: true });
         }
 
         window.addEventListener("storage", (e) => {

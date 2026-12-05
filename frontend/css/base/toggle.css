@@ -120,22 +120,8 @@
   box-shadow: 0 0 0 4px rgba(var(--primary-rgb), 0.28);
 }
 
-/* Expense modal top lip */
+/* Expense modal top accent border */
 #expenseModal .modal {
   position: relative;
-}
-
-#expenseModal .modal::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  left: 50%;
-  transform: translateX(-50%);
-  width: 90px;
-  height: 3px;
-  border-radius: 0 0 6px 6px;
-  background: linear-gradient(90deg, transparent, var(--primary), transparent);
-  box-shadow: 0 0 12px rgba(var(--primary-rgb), 0.6);
-  pointer-events: none;
-  z-index: 10;
+  border-top: 2px solid rgba(var(--primary-rgb), 0.45);
 }

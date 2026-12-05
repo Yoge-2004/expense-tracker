@@ -391,7 +391,15 @@
         let parsed = pastedText ? parseFinancialDebitText(pastedText) : null;
 
         if (!parsed || !parsed.amount) {
-            const userInput = window.prompt("Paste your bank SMS alert or debit/credit message text here:");
+            const promptFn = typeof window.appPrompt === "function"
+                ? (msg) => window.appPrompt(msg, "", {
+                    title: "Paste Bank SMS Alert",
+                    placeholder: "Paste debit or credit SMS text...",
+                    confirmText: "Parse SMS",
+                    maxLength: 500
+                })
+                : (msg) => Promise.resolve(window.prompt(msg));
+            const userInput = await promptFn("Paste your bank SMS alert or debit/credit message text here:");
             if (!userInput) return;
             parsed = parseFinancialDebitText(userInput);
         }

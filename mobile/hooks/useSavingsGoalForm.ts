@@ -65,6 +65,8 @@ export function useSavingsGoalForm({
     }
   }
 
+  const [submitError, setSubmitError] = useState<string | null>(null);
+
   const resetForm = useCallback(() => {
     setGoalName('');
     setGoalTargetAmount('');
@@ -76,6 +78,7 @@ export function useSavingsGoalForm({
     setGoalRecurringAmount('');
     setGoalFrequency('MONTHLY');
     setGoalIntervalDays('30');
+    setSubmitError(null);
   }, [
     setGoalName,
     setGoalTargetAmount,
@@ -90,25 +93,34 @@ export function useSavingsGoalForm({
   const handleSaveSavingsGoal = useCallback(async () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     if (!goalName.trim()) {
-      showAlert('Validation Error', 'Please provide a name for this savings milestone.');
+      const msg = 'Please provide a name for this savings milestone.';
+      setSubmitError(msg);
+      showAlert('Validation Error', msg);
       return;
     }
     const numTarget = Number.parseFloat(goalTargetAmount);
     if (Number.isNaN(numTarget) || numTarget <= 0) {
-      showAlert('Validation Error', 'Please enter a valid positive target amount.');
+      const msg = 'Please enter a valid positive target amount.';
+      setSubmitError(msg);
+      showAlert('Validation Error', msg);
       return;
     }
     const numCurrent = Number.parseFloat(goalInitialAmount || '0') || 0;
     const numRecurring = goalIsRecurring ? Number.parseFloat(goalRecurringAmount || '0') || 0 : 0;
     if (goalIsRecurring && numRecurring <= 0) {
-      showAlert('Validation Error', 'Please specify a valid positive installment amount for your Chit/RD.');
+      const msg = 'Please specify a valid positive installment amount for your Chit/RD.';
+      setSubmitError(msg);
+      showAlert('Validation Error', msg);
       return;
     }
 
     if (!userId) {
-      showAlert('Error', 'User session missing.');
+      const msg = 'User session missing.';
+      setSubmitError(msg);
+      showAlert('Error', msg);
       return;
     }
+    setSubmitError(null);
     setIsSubmitting(true);
     try {
       const payload = {
@@ -146,6 +158,7 @@ export function useSavingsGoalForm({
       resetForm();
     } catch (e: unknown) {
       const msg = e instanceof ApiError ? e.message : (e instanceof Error ? e.message : 'Could not save savings goal.');
+      setSubmitError(msg);
       showAlert('Save Error', msg);
     } finally {
       setIsSubmitting(false);
@@ -187,6 +200,8 @@ export function useSavingsGoalForm({
     focusedField,
     setFocusedField,
     errors: {} as Record<string, string>,
+    submitError,
+    setSubmitError,
     isSubmitting,
     handleSaveSavingsGoal,
     resetForm,

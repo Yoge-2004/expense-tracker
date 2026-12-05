@@ -192,10 +192,10 @@
   /* --- Modal overlay: backdrop fade + card spring-in ------------------- */
   .modal-overlay {
     transition:
-      opacity var(--motion-base) var(--ease-spring-soft),
-      visibility var(--motion-base) var(--ease-spring-soft),
-      overlay var(--motion-base) allow-discrete,
-      display var(--motion-base) allow-discrete;
+      opacity 140ms var(--ease-spring-soft),
+      visibility 140ms var(--ease-spring-soft),
+      overlay 140ms allow-discrete,
+      display 140ms allow-discrete;
   }
 
   .modal-overlay.active {
@@ -210,15 +210,15 @@
 
   .modal-overlay.active .modal {
     transition:
-      transform var(--motion-slow) var(--ease-spring),
-      opacity var(--motion-base) var(--ease-spring-soft);
+      transform var(--motion-base) var(--ease-spring),
+      opacity 140ms var(--ease-spring-soft);
     transform: translateY(0) scale(1);
     opacity: 1;
   }
 
   @starting-style {
     .modal-overlay.active .modal {
-      transform: translateY(14px) scale(0.97);
+      transform: translateY(12px) scale(0.97);
       opacity: 0;
     }
   }
@@ -302,9 +302,8 @@
     }
   }
 
-  /* --- Dropdowns / popovers / suggestion panels ------------------------ */
+  /* --- Dropdowns / suggestion panels ------------------------ */
   .custom-select-options,
-  .custom-calendar-popover,
   .suggestion-chip,
   .notification-dropdown,
   .profile-dropdown-menu {
@@ -318,7 +317,6 @@
 
   @starting-style {
     .custom-select-options,
-    .custom-calendar-popover,
     .notification-dropdown,
     .profile-dropdown-menu {
       transform: translateY(-6px) scaleY(0.96);
@@ -327,43 +325,13 @@
   }
 }
 
-/* ==========================================================================
-   2. SCROLL-DRIVEN REVEAL (Desktop Fine-Pointer Only)
-   Restricted to desktop so mobile GPUs are never throttled by scroll-linked
-   compositing passes, 3D perspective shifts, or offscreen blur shaders.
-   ========================================================================== */
-
-@supports (animation-timeline: view()) {
-  @media (prefers-reduced-motion: no-preference) and (min-width: 769px) and (pointer: fine) {
-    [data-reveal] {
-      animation: motion-reveal-up linear both;
-      animation-timeline: view();
-      /* Start as the element enters, finish well before centre, so
-               content is fully legible by the time it is comfortably in
-               frame rather than still resolving. */
-      animation-range: entry 10% cover 34%;
-    }
-
-    [data-reveal="fade-left"] {
-      animation-name: motion-reveal-left;
-    }
-    [data-reveal="fade-right"] {
-      animation-name: motion-reveal-right;
-    }
-    [data-reveal="zoom"] {
-      animation-name: motion-reveal-zoom;
-    }
-    [data-reveal="blur"] {
-      animation-name: motion-reveal-blur;
-    }
-
-    /* The JS path adds .is-revealed and the legacy CSS then transitions
-           opacity. With a scroll timeline driving the same property, that
-           would double-apply — so neutralise the JS-era end state here. */
-    [data-reveal].is-revealed {
-      opacity: revert-layer;
-    }
-  }
+/* Scroll-driven fade/blur timeline disabled so cards, charts, and ledger rows stay crisp at all scroll positions. */
+[data-reveal],
+[data-reveal].is-revealed {
+  opacity: 1;
+  filter: none;
+  animation: none;
+  animation-timeline: auto;
 }
 
 @keyframes motion-reveal-up {

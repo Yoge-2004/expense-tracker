@@ -189,7 +189,7 @@ function showToast(message, type = "info") {
 
     ensureFeedbackUi();
     const toast = document.createElement("div");
-    toast.className = `toast toast-${type}`;
+    toast.className = `toast toast-${type} toast-visible`;
     toast.setAttribute("role", type === "error" ? "alert" : "status");
     const messageEl = document.createElement("span");
     messageEl.className = "toast-message";
@@ -296,6 +296,58 @@ async function checkHealth() {
     }
 }
 
+const PUBLIC_AUTH_PATH_RE = /^\/auth\/(?:login|register|signup(?:\/|$)|forgot-password|reset-password|verify-email|oauth\/|config)(?:$|[/?#])/;
+
+function isPublicAuthEndpoint(endpoint) {
+    if (!endpoint || typeof endpoint !== "string") return false;
+    return PUBLIC_AUTH_PATH_RE.test(endpoint.split("?")[0]);
+}
+
+function isAuthPagePath() {
+    if (typeof window === "undefined") return false;
+    const path = (window.location.pathname || "").toLowerCase();
+    return path.endsWith("index.html")
+        || path.endsWith("register.html")
+        || path.endsWith("forgot-password.html")
+        || path.endsWith("legacy-mobile.html")
+        || path === "/"
+        || path === "";
+}
+
+let sessionExpiryPromise = null;
+function handleSessionExpired(reasonMessage = "Your session has expired. Please sign in again.") {
+    if (sessionExpiryPromise) return sessionExpiryPromise;
+    sessionExpiryPromise = (async () => {
+        try {
+            clearApiCache();
+            ["token", "userId", "userName", "userEmail", "userRole", "userUsername", "userProfilePicture"].forEach((key) => {
+                try { localStorage.removeItem(key); } catch {}
+                try { sessionStorage.removeItem(key); } catch {}
+            });
+            try {
+                sessionStorage.setItem("flash_toast", JSON.stringify({ message: reasonMessage, type: "error" }));
+            } catch {}
+            if (window.BrowserSession && typeof window.BrowserSession.logout === "function") {
+                await Promise.race([
+                    Promise.resolve(window.BrowserSession.logout()).catch(() => {}),
+                    new Promise(r => setTimeout(r, 300))
+                ]);
+            }
+            try { localStorage.setItem("expense_session_logout", String(Date.now())); } catch {}
+        } finally {
+            if (!isAuthPagePath() && typeof window !== "undefined") {
+                window.location.replace("index.html");
+            }
+            setTimeout(() => { sessionExpiryPromise = null; }, 1000);
+        }
+    })();
+    return sessionExpiryPromise;
+}
+
+if (typeof window !== "undefined") {
+    window.handleSessionExpired = handleSessionExpired;
+}
+
 function checkPendingFlashToast() {
     try {
         const flash = sessionStorage.getItem("flash_toast");
@@ -345,6 +397,10 @@ if (typeof document !== "undefined") {
 async function apiRequest(endpoint, options = {}) {
     const method = (options.method || "GET").toUpperCase();
     const showRequestLoading = options.showLoading === true || method !== "GET";
+    const isIdempotent = method === "GET" || method === "HEAD" || method === "OPTIONS";
+    const initialRetries = options.retry === false
+        ? 0
+        : (Number.isInteger(options.retries) ? Math.max(0, options.retries) : (isIdempotent ? 2 : 0));
 
     if (showRequestLoading) {
         activeRequests += 1;
@@ -352,7 +408,7 @@ async function apiRequest(endpoint, options = {}) {
     }
 
     try {
-        return await executeApiRequest(endpoint, options, 2);
+        return await executeApiRequest(endpoint, options, initialRetries);
     } finally {
         if (showRequestLoading) {
             activeRequests = Math.max(0, activeRequests - 1);
@@ -361,7 +417,7 @@ async function apiRequest(endpoint, options = {}) {
     }
 }
 
-async function executeApiRequest(endpoint, options = {}, retriesLeft = 2) {
+async function executeApiRequest(endpoint, options = {}, retriesLeft = 0) {
     const method = (options.method || "GET").toUpperCase();
     const skipCache = options.skipCache === true || options.cache === "no-store";
 
@@ -432,7 +488,20 @@ async function executeApiRequest(endpoint, options = {}, retriesLeft = 2) {
     }
 
     if (response.status === 503) {
-        if (retriesLeft > 0) {
+        let parsedMsg = null;
+        try {
+            const raw503 = await response.clone().text();
+            if (raw503) {
+                const parsed = JSON.parse(raw503);
+                parsedMsg = parsed?.message || parsed?.error || null;
+            }
+        } catch {
+            parsedMsg = null;
+        }
+        const isReachableServiceError = Boolean(
+            parsedMsg && !/database|waking up|starting|maintenance/i.test(parsedMsg)
+        );
+        if (retriesLeft > 0 && !isReachableServiceError) {
             updateServerStatus(false, "Connecting to server...");
             if (showRequestLoading) {
                 setLoading(true, "Server is initializing, waiting a moment...");
@@ -440,8 +509,15 @@ async function executeApiRequest(endpoint, options = {}, retriesLeft = 2) {
             await new Promise(r => setTimeout(r, 2000));
             return executeApiRequest(endpoint, options, retriesLeft - 1);
         }
+        if (isReachableServiceError) {
+            updateServerStatus(true, "Connected");
+            const serviceErr = new Error(parsedMsg);
+            serviceErr.status = 503;
+            serviceErr.isNetworkError = false;
+            throw serviceErr;
+        }
         updateServerStatus(false, "Offline / Server Disconnected");
-        const servErr = new Error("The server is temporarily unavailable. Please try again in a few moments.");
+        const servErr = new Error(parsedMsg || "The server is temporarily unavailable. Please try again in a few moments.");
         servErr.isNetworkError = true;
         servErr.status = 503;
         throw servErr;
@@ -453,34 +529,53 @@ async function executeApiRequest(endpoint, options = {}, retriesLeft = 2) {
     const isVerifyPin = endpoint.includes("/verify-security-pin");
     const shouldSkipAuthRedirect = options.skipAuthRedirect === true || isDeleteAccount || isVerifyPin;
 
-    if (response.status === 401 && !endpoint.includes("/auth/") && !shouldSkipAuthRedirect) {
-        window.BrowserSession?.logout().catch(() => {});
-        ["token", "userId", "userName", "userEmail", "userRole", "userUsername", "userProfilePicture"].forEach((key) => localStorage.removeItem(key));
-        window.location.href = "index.html";
-        throw new Error("Your session has expired. Please sign in again.");
+    if (response.status === 401 && !isPublicAuthEndpoint(endpoint) && !shouldSkipAuthRedirect) {
+        void handleSessionExpired("Your session has expired. Please sign in again.");
+        const expiredErr = new Error("Your session has expired. Please sign in again.");
+        expiredErr.status = 401;
+        expiredErr.isSessionExpired = true;
+        throw expiredErr;
     }
 
     if (response.status === 204) return null;
 
     const text = await response.text();
     if (!response.ok) {
+        let parsed = null;
         let msg = null;
+        let fieldSummary = "";
         try {
-            const parsed = JSON.parse(text);
-            msg = parsed.message || parsed.error || null;
-        } catch { msg = null; }
+            parsed = text ? JSON.parse(text) : null;
+            if (parsed && typeof parsed === "object") {
+                const rawMsg = parsed.detail || parsed.message || parsed.error || parsed.title || "";
+                msg = typeof rawMsg === "string" ? rawMsg.trim() : null;
+                if (Array.isArray(parsed.errors) && parsed.errors.length > 0) {
+                    fieldSummary = parsed.errors
+                        .map(e => (typeof e === "string" ? e : (e?.message || e?.defaultMessage || "")))
+                        .filter(Boolean)
+                        .join("; ");
+                } else if (parsed.errors && typeof parsed.errors === "object") {
+                    fieldSummary = Object.entries(parsed.errors)
+                        .map(([field, val]) => (typeof val === "string" && val.trim() ? `${field}: ${val.trim()}` : ""))
+                        .filter(Boolean)
+                        .join("; ");
+                }
+                if (fieldSummary) {
+                    const genericMsg = !msg || /^(validation failed|bad request|invalid request|constraint violation)$/i.test(msg);
+                    msg = genericMsg ? fieldSummary : `${msg} (${fieldSummary})`;
+                }
+            }
+        } catch {
+            parsed = null;
+            msg = null;
+        }
 
-        if (msg && msg.toLowerCase().includes("database")) {
+        if (response.status >= 500 && msg && msg.toLowerCase().includes("database")) {
             msg = "Unable to connect to the server. Please try again in a moment.";
         }
 
         if (!msg || msg.trim().toLowerCase() === "unauthorized" || msg.trim().toLowerCase() === "bad credentials") {
-            // FIXED: previously the 401 fallback unconditionally said "Invalid email or password"
-            // which is misleading on non-auth endpoints (e.g. a 401 on /expenses/user/1 because
-            // the token expired). Now we only use the auth-specific message on /auth/ endpoints;
-            // other 401s get a generic "session expired" message. (The actual redirect-to-login
-            // for non-auth 401s is handled earlier at line 205.)
-            const isAuthEndpoint = endpoint.includes("/auth/");
+            const isAuthEndpoint = isPublicAuthEndpoint(endpoint) || endpoint.includes("/auth/");
             const statusMessages = {
                 400: "That request wasn't valid. Please check your input and try again.",
                 401: isDeleteAccount
@@ -502,6 +597,8 @@ async function executeApiRequest(endpoint, options = {}, retriesLeft = 2) {
         const err = new Error(msg);
         err.status = response.status;
         err.isNetworkError = (response.status >= 502 && response.status <= 504);
+        err.validationErrors = parsed?.errors || null;
+        err.rawPayload = parsed;
         throw err;
     }
 
@@ -533,8 +630,12 @@ function updateThemeColorMeta(theme) {
 
 function initGlobalTheme() {
     const savedTheme = localStorage.getItem("theme") || "dark";
-    document.documentElement.setAttribute("data-theme", savedTheme);
-    document.body.setAttribute("data-theme", savedTheme);
+    if (document.documentElement.getAttribute("data-theme") !== savedTheme) {
+        document.documentElement.setAttribute("data-theme", savedTheme);
+    }
+    if (document.body.getAttribute("data-theme") !== savedTheme) {
+        document.body.setAttribute("data-theme", savedTheme);
+    }
     updateThemeColorMeta(savedTheme);
     updateAllThemeIcons(savedTheme);
 }
@@ -580,13 +681,8 @@ function toggleGlobalTheme() {
     updateThemeColorMeta(nextTheme);
     updateAllThemeIcons(nextTheme);
 
-    // Deactivate custom theme so theme toggle strictly returns to pure default factory themes
-    localStorage.setItem("app_custom_applied", "false");
-    if (window.WebStudio && typeof window.WebStudio.deactivateCustomTheme === "function") {
-        window.WebStudio.deactivateCustomTheme();
-    } else {
-        document.body?.classList.remove("has-custom-wallpaper");
-        document.documentElement.style.removeProperty("--custom-wallpaper-bg");
+    if (!window.__etWebStudioHandlesTheme && typeof window.restoreStoredAppearance === "function") {
+        window.restoreStoredAppearance();
     }
 
     requestAnimationFrame(() => {
@@ -802,6 +898,7 @@ document.addEventListener("DOMContentLoaded", () => {
         const oldPos = window.getComputedStyle(targetBtn).position;
         if (oldPos === 'static') targetBtn.style.position = 'relative';
         targetBtn.style.overflow = 'hidden';
+        targetBtn.style.overflow = 'clip';
 
         targetBtn.appendChild(ripple);
         ripple.addEventListener("animationend", () => ripple.remove(), { once: true });
@@ -849,17 +946,17 @@ window.addEventListener("error", (event) => {
 if (typeof window !== "undefined") {
     window.addEventListener("storage", (e) => {
         if (e.key === "expense_session_logout" && e.newValue) {
-            const path = window.location.pathname;
-            const isAuthPage = path.endsWith("index.html") ||
-                               path.endsWith("register.html") ||
-                               path.endsWith("forgot-password.html") ||
-                               path === "/" ||
-                               path === "";
-            if (!isAuthPage) {
-                window.location.href = "index.html";
+            clearApiCache();
+            ["token", "userId", "userName", "userEmail", "userRole", "userUsername", "userProfilePicture"].forEach((key) => {
+                try { localStorage.removeItem(key); } catch {}
+                try { sessionStorage.removeItem(key); } catch {}
+            });
+            if (!isAuthPagePath()) {
+                window.location.replace("index.html");
             }
         } else if (e.key === "theme" && e.newValue) {
             document.documentElement.setAttribute("data-theme", e.newValue);
+            document.body?.setAttribute("data-theme", e.newValue);
         }
     });
 }

@@ -441,15 +441,12 @@
         const btn = document.getElementById("biAnomalyBtn");
         if (!txt || !btn) return;
 
-        if (anomalies.length > 0) {
-            txt.textContent = `${anomalies.length} Surges (>2σ)`;
-            btn.style.borderColor = "rgba(239, 68, 68, 0.45)";
-            btn.style.color = "#EF4444";
-        } else {
-            txt.textContent = `0 Surges`;
-            btn.style.borderColor = "rgba(16, 185, 129, 0.45)";
-            btn.style.color = "#10B981";
-        }
+        btn.style.removeProperty("border-color");
+        btn.style.removeProperty("color");
+        const hasAnomalies = anomalies.length > 0;
+        btn.classList.toggle("is-alert", hasAnomalies);
+        btn.classList.toggle("is-clear", !hasAnomalies);
+        txt.textContent = hasAnomalies ? `${anomalies.length} Surges (>2σ)` : "0 Surges";
     }
 
     function showDecompositionTree() {

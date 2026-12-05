@@ -52,18 +52,21 @@
 }
 
 /* Accessible high-contrast styling for Light Mode */
-[data-theme="light"] .mobile-mode-badge {
-    background: rgba(180, 83, 9, 0.08);
-    border-color: rgba(180, 83, 9, 0.3);
-    color: #b45309;
+[data-theme="light"] .mobile-mode-badge,
+html[data-theme="light"] .mobile-mode-badge {
+    background: rgba(180, 83, 9, 0.1);
+    border-color: rgba(180, 83, 9, 0.35);
+    color: #92400e;
 }
 
 [data-theme="light"] .mobile-mode-badge:hover,
-[data-theme="light"] .mobile-mode-badge:focus {
-    background: rgba(180, 83, 9, 0.16);
-    border-color: rgba(180, 83, 9, 0.5);
-    color: #92400e;
-    box-shadow: 0 4px 12px rgba(180, 83, 9, 0.12);
+[data-theme="light"] .mobile-mode-badge:focus,
+html[data-theme="light"] .mobile-mode-badge:hover,
+html[data-theme="light"] .mobile-mode-badge:focus {
+    background: rgba(180, 83, 9, 0.18);
+    border-color: rgba(180, 83, 9, 0.55);
+    color: #78350f;
+    box-shadow: 0 4px 12px rgba(180, 83, 9, 0.14);
 }
 
 .auth-feature-mobile-cta {

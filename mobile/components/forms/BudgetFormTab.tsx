@@ -30,6 +30,7 @@ export interface BudgetFormTabProps {
   setBudgetIntervalDays?: (val: string) => void;
   errors?: Record<string, string>;
   setErrors?: React.Dispatch<React.SetStateAction<Record<string, string>>>;
+  submitError?: string | null;
   handleSaveBudget?: () => void;
   handleDeleteBudgetFromList?: (budget: ExistingBudgetItem) => void;
   existingBudgets?: ExistingBudgetItem[];
@@ -50,6 +51,7 @@ export const BudgetFormTab = memo(function BudgetFormTab(props: BudgetFormTabPro
   const setBudgetIntervalDays = props.setBudgetIntervalDays ?? form?.setBudgetIntervalDays ?? (() => {});
   const errors = props.errors ?? form?.errors ?? {};
   const setErrors = props.setErrors ?? form?.setErrors ?? (() => {});
+  const submitError = props.submitError !== undefined ? props.submitError : (form?.submitError ?? null);
   const handleSaveBudget = props.handleSaveBudget ?? form?.handleSaveBudget ?? (() => {});
   const handleDeleteBudgetFromList = props.handleDeleteBudgetFromList ?? form?.handleDeleteBudgetFromList ?? (() => {});
   const existingBudgets = props.existingBudgets ?? form?.existingBudgets ?? [];
@@ -197,6 +199,18 @@ export const BudgetFormTab = memo(function BudgetFormTab(props: BudgetFormTabPro
               }}
             />
             {!!errors.budgetIntervalDays && <Text style={[styles.errorMsg, { color: c.accent }]}>{errors.budgetIntervalDays}</Text>}
+          </View>
+        )}
+
+        {!!submitError && (
+          <View
+            style={[
+              styles.submitErrorBanner,
+              { backgroundColor: c.danger + '18', borderColor: c.danger + '55' },
+            ]}
+          >
+            <Ionicons name="alert-circle" size={16} color={c.danger} />
+            <Text style={[styles.submitErrorText, { color: c.danger }]}>{submitError}</Text>
           </View>
         )}
 

@@ -100,7 +100,8 @@
             card: read('--card-bg', isLight ? '#FCFBF6' : '#10120E'),
             text: read('--text-muted', isLight ? '#6B6558' : '#A8A395'),
             grid: read('--line-soft', isLight ? 'rgba(0, 0, 0, 0.06)' : 'rgba(255, 255, 255, 0.04)'),
-            barTrack: read('--fill-strong', isLight ? 'rgba(0,0,0,0.1)' : 'rgba(255,255,255,0.12)'),
+            barTrack: isLight ? 'rgba(100, 116, 139, 0.28)' : 'rgba(148, 163, 184, 0.42)',
+            barTrackBorder: isLight ? 'rgba(51, 65, 85, 0.65)' : 'rgba(203, 213, 225, 0.78)',
             palette1: read('--palette-1', '#C79A3E'),
             palette2: read('--palette-2', '#A23E32'),
             palette3: read('--palette-3', '#4C7A78'),
@@ -349,13 +350,15 @@
                     data: [recurringTotal, oneTimeTotal],
                     backgroundColor: [chartColors().accent, chartColors().primary],
                     borderRadius: 6,
+                    maxBarThickness: 36,
+                    barPercentage: 0.65,
                 }],
             },
             options: {
                 indexAxis: 'y',
                 responsive: true, maintainAspectRatio: false,
                 scales: {
-                    x: { beginAtZero: true, grid: { color: gridColor }, ticks: { color: textColor, callback: value => formatCompactCurrency(value) } },
+                    x: { beginAtZero: true, grace: '10%', grid: { color: gridColor }, ticks: { color: textColor, callback: value => formatCompactCurrency(value) } },
                     y: { grid: { display: false }, ticks: { color: textColor, font: { weight: '600' } } },
                 },
                 plugins: {
@@ -397,13 +400,15 @@
                     data: totalsByDay,
                     backgroundColor: dowPalette,
                     borderRadius: 6,
+                    maxBarThickness: 44,
+                    barPercentage: 0.68,
                 }],
             },
             options: {
                 responsive: true, maintainAspectRatio: false,
                 scales: {
                     x: { grid: { display: false }, ticks: { color: textColor } },
-                    y: { beginAtZero: true, grid: { color: gridColor }, ticks: { color: textColor, callback: value => formatCompactCurrency(value) } },
+                    y: { beginAtZero: true, grace: '12%', grid: { color: gridColor }, ticks: { color: textColor, callback: value => formatCompactCurrency(value) } },
                 },
                 plugins: {
                     legend: { display: false },
@@ -444,13 +449,21 @@
                         label: 'Budget',
                         data: limits,
                         backgroundColor: chartColors().barTrack,
-                        borderRadius: 4,
+                        borderColor: chartColors().barTrackBorder,
+                        borderWidth: 1.5,
+                        borderRadius: 6,
+                        maxBarThickness: 44,
+                        barPercentage: 0.72,
+                        categoryPercentage: 0.48,
                     },
                     {
                         label: 'Actual Spent',
                         data: spent,
                         backgroundColor: overBudgetColors,
-                        borderRadius: 4,
+                        borderRadius: 6,
+                        maxBarThickness: 44,
+                        barPercentage: 0.72,
+                        categoryPercentage: 0.48,
                     },
                 ],
             },
@@ -458,7 +471,7 @@
                 responsive: true, maintainAspectRatio: false,
                 scales: {
                     x: { grid: { display: false }, ticks: { color: textColor } },
-                    y: { beginAtZero: true, grid: { color: gridColor }, ticks: { color: textColor, callback: value => formatCompactCurrency(value) } },
+                    y: { beginAtZero: true, grace: '12%', grid: { color: gridColor }, ticks: { color: textColor, callback: value => formatCompactCurrency(value) } },
                 },
                 plugins: {
                     legend: { display: true, labels: { color: textColor, boxWidth: 12, padding: 12 } },
@@ -526,6 +539,7 @@
         if (chartState.budgetVsActualChart) {
             if (chartState.budgetVsActualChart.data?.datasets?.[0]) {
                 chartState.budgetVsActualChart.data.datasets[0].backgroundColor = colors.barTrack;
+                chartState.budgetVsActualChart.data.datasets[0].borderColor = colors.barTrackBorder;
             }
             if (chartState.budgetVsActualChart.data?.datasets?.[1] && Array.isArray(chartState.budgetVsActualChart.$overBudget)) {
                 const cats = chartState.budgetVsActualChart.$categories || [];

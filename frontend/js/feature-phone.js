@@ -40,6 +40,12 @@
   let currentFocusable = [];
   let currentIndex = -1;
 
+  function findOpenModal() {
+    return document.querySelector(
+      '.modal-overlay.active, .accessible-dialog-overlay.active, .app-dialog-overlay.is-open, .modal.show, .modal[style*="display: block"]'
+    );
+  }
+
   function queryFocusables() {
     const selector = [
       'button:not([disabled]):not([aria-hidden="true"])',
@@ -52,7 +58,7 @@
     ].join(', ');
 
     // If an open modal exists, confine navigation to that modal
-    const openModal = document.querySelector('.modal.show, .modal[style*="display: block"], .accessible-dialog-overlay.active');
+    const openModal = findOpenModal();
     const root = openModal || document.body;
 
     const nodes = Array.from(root.querySelectorAll(selector));
@@ -138,12 +144,13 @@
     if (document.body) {
       document.body.classList.add('has-softkey-bar');
     }
+    updateSoftkeyContext();
   }
 
   function updateSoftkeyContext(activeEl) {
     if (!softkeyBarEl || !isFeatureDevice()) return;
 
-    const openModal = document.querySelector('.modal.show, .modal[style*="display: block"], .accessible-dialog-overlay.active');
+    const openModal = findOpenModal();
     if (openModal) {
       if (lskEl) lskEl.textContent = 'Back';
       if (cskEl) cskEl.textContent = 'Submit';
@@ -173,17 +180,24 @@
     }
   }
 
+  function refreshSoftkeyContextDeferred() {
+    updateSoftkeyContext();
+    setTimeout(() => updateSoftkeyContext(), 50);
+  }
+
   function handleLeftSoftkey() {
-    const openModal = document.querySelector('.modal.show, .modal[style*="display: block"], .accessible-dialog-overlay.active');
+    const openModal = findOpenModal();
     if (openModal) {
-      const closeBtn = openModal.querySelector('.modal-close, .btn-secondary, [data-dismiss="modal"]');
+      const closeBtn = openModal.querySelector('.modal-close, .btn-secondary, .app-dialog-btn:not(.primary):not(.danger), [data-dismiss="modal"]');
       if (closeBtn) closeBtn.click();
+      refreshSoftkeyContextDeferred();
       return;
     }
 
     const expBtn = document.getElementById('openModalBtn');
     if (expBtn) {
       expBtn.click();
+      refreshSoftkeyContextDeferred();
       return;
     }
 
@@ -198,29 +212,33 @@
     if (active && active !== document.body) {
       if (typeof active.click === 'function') {
         active.click();
+        refreshSoftkeyContextDeferred();
         return;
       }
     }
 
     // Otherwise click the first submit button in open modal
-    const openModal = document.querySelector('.modal.show, .modal[style*="display: block"], .accessible-dialog-overlay.active');
+    const openModal = findOpenModal();
     if (openModal) {
-      const submit = openModal.querySelector('button[type="submit"], .btn-primary');
+      const submit = openModal.querySelector('button[type="submit"], .btn-primary, .app-dialog-btn.primary, .app-dialog-btn.danger');
       if (submit) submit.click();
+      refreshSoftkeyContextDeferred();
     }
   }
 
   function handleRightSoftkey() {
-    const openModal = document.querySelector('.modal.show, .modal[style*="display: block"], .accessible-dialog-overlay.active');
+    const openModal = findOpenModal();
     if (openModal) {
-      const closeBtn = openModal.querySelector('.modal-close, .btn-secondary');
+      const closeBtn = openModal.querySelector('.modal-close, .btn-secondary, .app-dialog-btn:not(.primary):not(.danger)');
       if (closeBtn) closeBtn.click();
+      refreshSoftkeyContextDeferred();
       return;
     }
 
     const incBtn = document.getElementById('openIncomeModalBtn');
     if (incBtn) {
       incBtn.click();
+      refreshSoftkeyContextDeferred();
       return;
     }
 
@@ -256,11 +274,12 @@
 
     // Back key on feature phones (Backspace outside inputs, Escape, BrowserBack, or code 461)
     if (key === 'Escape' || code === 461 || (key === 'Backspace' && !['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName))) {
-      const openModal = document.querySelector('.modal.show, .modal[style*="display: block"], .accessible-dialog-overlay.active');
+      const openModal = findOpenModal();
       if (openModal) {
         e.preventDefault();
-        const closeBtn = openModal.querySelector('.modal-close, .btn-secondary');
+        const closeBtn = openModal.querySelector('.modal-close, .btn-secondary, .app-dialog-btn:not(.primary):not(.danger)');
         if (closeBtn) closeBtn.click();
+        refreshSoftkeyContextDeferred();
         return;
       }
     }
@@ -307,7 +326,7 @@
         const expTab = document.getElementById('tabBtnExpenses');
         if (expTab) { e.preventDefault(); expTab.click(); }
       } else if (key === '4') {
-        const incTab = document.getElementById('tabBtnIncome');
+        const incTab = document.getElementById('tabBtnIncomes') || document.getElementById('tabBtnIncome');
         if (incTab) { e.preventDefault(); incTab.click(); }
       } else if (key === '0') {
         if (softkeyBarEl) {

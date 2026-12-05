@@ -37,14 +37,14 @@ button[type="submit"],
   color: var(--on-primary, #10120e) !important;
 }
 
-.btn-primary:hover,
+.btn-primary:not(#addLoanBtn):not(#addBudgetBtn):not(#addGoalBtn):hover,
 button[type="submit"]:hover {
   transform: translateY(-3px) scale(1.01);
   box-shadow: 0 15px 35px -5px var(--primary-glow);
   filter: brightness(1.08);
 }
 
-.btn-primary:active,
+.btn-primary:not(#addLoanBtn):not(#addBudgetBtn):not(#addGoalBtn):active,
 button[type="submit"]:active {
   transform: translateY(-1px) scale(0.99);
 }

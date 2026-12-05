@@ -334,6 +334,16 @@
             }
         }
         panel.hidden = !open;
+        if (open && window.innerWidth <= 1024) {
+            const bellRect = bell.getBoundingClientRect();
+            const preferredTop = Math.round(bellRect.bottom + 8);
+            const clampedTop = Math.max(12, Math.min(preferredTop, Math.max(12, window.innerHeight - 220)));
+            panel.style.top = `${clampedTop}px`;
+            panel.style.maxHeight = `${Math.max(200, window.innerHeight - clampedTop - 16)}px`;
+        } else if (!open || window.innerWidth > 1024) {
+            panel.style.top = "";
+            panel.style.maxHeight = "";
+        }
         bell.setAttribute("aria-expanded", String(open));
         bell.classList.toggle("inbox-bell--open", open);
         const inboxContainer = document.getElementById("inbox");

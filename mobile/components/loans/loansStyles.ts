@@ -588,4 +588,20 @@ export const loansStyles = StyleSheet.create({
     fontWeight: '800',
     textTransform: 'uppercase',
   },
+  modalErrorBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 10,
+    borderWidth: 1,
+    marginTop: 12,
+  },
+  modalErrorText: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: '700',
+    lineHeight: 16,
+  },
 });

@@ -21,7 +21,7 @@ export interface BootTheme {
 
 const KEY = 'boot_theme_v1';
 const PALETTE_KEYS = ['primary', 'primaryGradientEnd', 'accent', 'highlight', 'card', 'surface', 'borderAccent'] as const;
-const MAX_URI_LENGTH = 600;
+const MAX_URI_LENGTH = 1024;
 
 function validPalette(value: unknown): ExtractedPalette | null {
   if (!value || typeof value !== 'object') return null;

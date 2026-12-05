@@ -559,6 +559,14 @@
   box-sizing: border-box;
 }
 
+.input-wrapper:not(:has(> .input-icon)) > input,
+.input-wrapper:not(:has(> .input-icon)) > .form-input,
+.form-group .input-wrapper:not(:has(> .input-icon)) > input,
+.form-group .input-wrapper:not(:has(> .input-icon)) > .form-input,
+.auth-form .input-wrapper:not(:has(> .input-icon)) > input {
+  padding-left: 16px;
+}
+
 .input-wrapper .input-eye {
   position: absolute;
   right: 12px;
@@ -566,7 +574,15 @@
   transform: translateY(-50%);
   width: 32px;
   height: 32px;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  place-items: center;
   z-index: 5;
+}
+
+.input-wrapper .input-eye:active {
+  transform: translateY(-50%) scale(0.94);
 }
 
 .input-wrapper input[type="password"],
@@ -597,6 +613,17 @@
   .auth-form .input-wrapper input {
     padding-left: 42px;
     font-size: 13.5px;
+  }
+  .input-wrapper:not(:has(> .input-icon)) > input,
+  .input-wrapper:not(:has(> .input-icon)) > .form-input,
+  .form-group .input-wrapper:not(:has(> .input-icon)) > input,
+  .auth-form .input-wrapper:not(:has(> .input-icon)) > input {
+    padding-left: 14px;
+  }
+  .input-wrapper input[type="password"],
+  .input-wrapper .form-input[type="password"],
+  .input-wrapper input:has(~ .input-eye) {
+    padding-right: 44px;
   }
   .input-wrapper .input-icon {
     left: 13px;
@@ -641,6 +668,17 @@
   .auth-form .input-wrapper input {
     padding-left: 40px;
     font-size: 13px;
+  }
+  .input-wrapper:not(:has(> .input-icon)) > input,
+  .input-wrapper:not(:has(> .input-icon)) > .form-input,
+  .form-group .input-wrapper:not(:has(> .input-icon)) > input,
+  .auth-form .input-wrapper:not(:has(> .input-icon)) > input {
+    padding-left: 14px;
+  }
+  .input-wrapper input[type="password"],
+  .input-wrapper .form-input[type="password"],
+  .input-wrapper input:has(~ .input-eye) {
+    padding-right: 44px;
   }
   .input-wrapper .input-icon {
     left: 12px;

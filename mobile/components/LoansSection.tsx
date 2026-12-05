@@ -74,6 +74,7 @@ export const LoansSection: React.FC<LoansSectionProps> = React.memo(({
   const [formReminderFrequency, setFormReminderFrequency] = useState<ReminderFrequency>('DAILY');
   const [showExpensePicker, setShowExpensePicker] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
 
   // Compute Loan Category expenses
   const loanCategoryExpenses = useMemo(() => {
@@ -109,6 +110,7 @@ export const LoansSection: React.FC<LoansSectionProps> = React.memo(({
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     setEditingLoan(null);
     setFormType('LENT');
+    setFormError(null);
     if (initialExpense) {
       setFormExpenseId(initialExpense.id);
       setFormAmount(String(initialExpense.amount || ''));
@@ -134,6 +136,7 @@ export const LoansSection: React.FC<LoansSectionProps> = React.memo(({
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     setEditingLoan(loan);
     setFormType(loan.type);
+    setFormError(null);
     setFormCounterparty(loan.counterparty);
     setFormAmount(String(loan.amount));
     setFormDueDate(loan.dueDate || '');
@@ -149,6 +152,7 @@ export const LoansSection: React.FC<LoansSectionProps> = React.memo(({
 
   const handleSelectExpense = (exp: LoanExpenseCandidate) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    setFormError(null);
     setFormExpenseId(exp.id);
     if (!formAmount) {
       setFormAmount(String(exp.amount));
@@ -218,14 +222,15 @@ export const LoansSection: React.FC<LoansSectionProps> = React.memo(({
     const amt = Number.parseFloat(formAmount);
 
     if (!name) {
-      showAlert('Validation Error', 'Please enter a friend or contact name.', undefined, 'error');
+      setFormError('Please enter a friend or contact name.');
       return;
     }
     if (Number.isNaN(amt) || amt <= 0) {
-      showAlert('Validation Error', 'Please enter a valid amount greater than 0.', undefined, 'error');
+      setFormError('Please enter a valid amount greater than 0.');
       return;
     }
 
+    setFormError(null);
     setIsSubmitting(true);
     try {
       const payload = {
@@ -258,9 +263,11 @@ export const LoansSection: React.FC<LoansSectionProps> = React.memo(({
       scheduleLoanReminders(nextList, currSymbol).catch(() => {});
       await refreshMetrics();
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      setFormError(null);
       setModalVisible(false);
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : 'Could not save peer adjustment.';
+      setFormError(msg);
       showAlert('Error', msg, undefined, 'error');
     } finally {
       setIsSubmitting(false);
@@ -398,16 +405,38 @@ export const LoansSection: React.FC<LoansSectionProps> = React.memo(({
         selectedExpenseObj={selectedExpenseObj}
         hasExpenses={expenses.length > 0}
         isSubmitting={isSubmitting}
+        formError={formError}
         currSymbol={currSymbol}
         colors={c}
-        onClose={() => setModalVisible(false)}
+        onClose={() => {
+          setFormError(null);
+          setModalVisible(false);
+        }}
         onSave={handleSave}
-        onSetFormType={setFormType}
-        onSetFormCounterparty={setFormCounterparty}
-        onSetFormAmount={setFormAmount}
-        onSetFormDueDate={setFormDueDate}
-        onSetFormNotes={setFormNotes}
-        onClearLinkedExpense={() => setFormExpenseId(null)}
+        onSetFormType={(next) => {
+          setFormError(null);
+          setFormType(next);
+        }}
+        onSetFormCounterparty={(next) => {
+          setFormError(null);
+          setFormCounterparty(next);
+        }}
+        onSetFormAmount={(next) => {
+          setFormError(null);
+          setFormAmount(next);
+        }}
+        onSetFormDueDate={(next) => {
+          setFormError(null);
+          setFormDueDate(next);
+        }}
+        onSetFormNotes={(next) => {
+          setFormError(null);
+          setFormNotes(next);
+        }}
+        onClearLinkedExpense={() => {
+          setFormError(null);
+          setFormExpenseId(null);
+        }}
         onOpenExpensePicker={() => setShowExpensePicker(true)}
         onToggleReminderEnabled={() => setFormReminderEnabled((v) => !v)}
         onSetReminderFrequency={setFormReminderFrequency}

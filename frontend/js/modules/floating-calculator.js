@@ -461,8 +461,8 @@
 
         if (state.isOpen) {
             panel.classList.add("is-open");
-            trigger.style.display = "none";
             syncPanelPositionWithTrigger();
+            trigger.style.display = "none";
             updateDisplay();
         } else {
             panel.classList.remove("is-open");
@@ -480,18 +480,18 @@
         if (!trigger || !panel) return;
 
         const rect = trigger.getBoundingClientRect();
-        const pWidth = 296;
-        const pHeight = 380;
-        const margin = 16;
+        const margin = window.innerWidth <= 400 ? 10 : 16;
+        const pWidth = Math.min(panel.offsetWidth || 300, window.innerWidth - margin * 2);
+        const pHeight = Math.min(panel.offsetHeight || 440, window.innerHeight - margin * 2);
 
         let left = rect.right - pWidth;
         let top = rect.bottom - pHeight;
 
         // Viewport bounds clamping
-        if (left < margin) left = margin;
-        if (left + pWidth > window.innerWidth - margin) left = window.innerWidth - pWidth - margin;
-        if (top < margin) top = margin;
-        if (top + pHeight > window.innerHeight - margin) top = window.innerHeight - pHeight - margin;
+        const maxLeft = Math.max(margin, window.innerWidth - pWidth - margin);
+        const maxTop = Math.max(margin, window.innerHeight - pHeight - margin);
+        left = Math.max(margin, Math.min(left, maxLeft));
+        top = Math.max(margin, Math.min(top, maxTop));
 
         panel.style.left = `${left}px`;
         panel.style.top = `${top}px`;
@@ -636,7 +636,8 @@
                     if (left < margin) left = margin;
                     if (left > window.innerWidth - 64) left = window.innerWidth - 64;
                     if (top < margin) top = margin;
-                    if (top > window.innerHeight - 64) top = window.innerHeight - 64;
+                    const maxBottomClearance = left > window.innerWidth - 240 ? 108 : 64;
+                    if (top > window.innerHeight - maxBottomClearance) top = Math.max(margin, window.innerHeight - maxBottomClearance);
 
                     trigger.style.left = `${left}px`;
                     trigger.style.top = `${top}px`;
@@ -904,8 +905,8 @@
             if (trigger) {
                 trigger.style.left = "";
                 trigger.style.top = "";
-                trigger.style.bottom = "28px";
-                trigger.style.right = "28px";
+                trigger.style.bottom = "";
+                trigger.style.right = "";
                 trigger.style.display = "flex";
             }
             if (!panel) panel = document.getElementById("floatingCalcPanel");
@@ -913,8 +914,8 @@
                 panel.classList.remove("is-open");
                 panel.style.left = "";
                 panel.style.top = "";
-                panel.style.bottom = "28px";
-                panel.style.right = "28px";
+                panel.style.bottom = "";
+                panel.style.right = "";
             }
             state.isOpen = false;
         },

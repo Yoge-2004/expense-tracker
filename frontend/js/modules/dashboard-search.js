@@ -12,12 +12,12 @@
     function updateSearchPlaceholder() {
         const input = searchInput();
         if (!input) return;
-        if (window.innerWidth <= 640) {
-            input.placeholder = "Search expenses...";
-        } else if (window.innerWidth <= 1200) {
-            input.placeholder = "Search transactions...";
+        if (window.innerWidth <= 380) {
+            input.placeholder = "Search...";
+        } else if (window.innerWidth <= 1360) {
+            input.placeholder = "Search ledger...";
         } else {
-            input.placeholder = "Search expenses & incomes (Press /)...";
+            input.placeholder = "Search transactions...";
         }
     }
 

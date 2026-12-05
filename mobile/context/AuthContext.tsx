@@ -5,8 +5,20 @@ import { ExtractedPalette } from '../services/paletteExtractor';
  * global currency preference, UI theme switching (Dark / Light), and Biometrics (Face ID / Fingerprint).
  */
 
-import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
-import { getSession, saveSession, clearSession, apiRequest, safeStorageGet, safeStorageSet, safeStorageDelete } from '../services/api';
+import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { AppState } from 'react-native';
+import {
+  getSession,
+  saveSession,
+  clearSession,
+  apiRequest,
+  safeStorageGet,
+  safeStorageSet,
+  safeStorageDelete,
+  isJwtExpired,
+  subscribeSessionExpired,
+  notifySessionExpired,
+} from '../services/api';
 import * as LocalAuthentication from 'expo-local-authentication';
 import { ensurePushPermissionsAndRegister, unregisterPushToken } from '../services/notifications';
 import { PreferencesProvider, usePreferences, BackgroundAssetConfig } from './PreferencesContext';
@@ -63,6 +75,19 @@ function AuthInnerProvider({
 
   const { setCurrencyState, syncAppearanceFromCloud } = usePreferences();
 
+  const clearAuthState = useCallback(() => {
+    setToken(null);
+    setUserId(null);
+    setUserName(null);
+    setProfilePicture(null);
+  }, []);
+
+  useEffect(() => {
+    return subscribeSessionExpired(() => {
+      clearAuthState();
+    });
+  }, [clearAuthState]);
+
   const checkBiometricsSupport = async () => {
     try {
       const hasHardware = await LocalAuthentication.hasHardwareAsync();
@@ -71,6 +96,16 @@ function AuthInnerProvider({
 
       const savedPref = await safeStorageGet('biometric_enabled');
       const savedToken = await safeStorageGet('biometric_saved_token');
+      if (savedToken && isJwtExpired(savedToken)) {
+        await Promise.all([
+          safeStorageDelete('biometric_saved_token'),
+          safeStorageDelete('biometric_saved_userId'),
+          safeStorageDelete('biometric_saved_name'),
+          safeStorageDelete('biometric_enabled'),
+        ]);
+        setIsBiometricEnabled(false);
+        return;
+      }
       setIsBiometricEnabled(savedPref === 'true' && !!savedToken);
     } catch (e) {
       console.warn('[AuthContext] Error checking biometrics support:', e);
@@ -136,6 +171,27 @@ function AuthInnerProvider({
     }
     void loadSession();
   }, [refreshUserProfile, syncAppearanceFromCloud]);
+
+  // Revalidate active JWT when returning to the foreground so expired tokens redirect cleanly.
+  const lastSessionValidationRef = useRef(0);
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state !== 'active' || !token || !userId) return;
+      if (isJwtExpired(token)) {
+        clearSession()
+          .then(() => notifySessionExpired())
+          .catch(() => clearAuthState());
+        return;
+      }
+      const now = Date.now();
+      if (now - lastSessionValidationRef.current < 15_000) return;
+      lastSessionValidationRef.current = now;
+      apiRequest(`/users/${userId}`, { skipCache: true }).catch(() => {
+        // 401 is handled inside apiRequest via clearSession + notifySessionExpired.
+      });
+    });
+    return () => subscription.remove();
+  }, [token, userId, clearAuthState]);
 
   /**
    * Stores a separate credential for biometric unlock.
@@ -255,6 +311,10 @@ function AuthInnerProvider({
       const savedPref = await safeStorageGet('biometric_enabled');
 
       if (savedPref !== 'true' || !savedToken || !savedUserId) return false;
+      if (isJwtExpired(savedToken)) {
+        await clearBiometricCredentials();
+        return false;
+      }
 
       const authRes = await LocalAuthentication.authenticateAsync({
         promptMessage: 'Unlock Expense Tracker',

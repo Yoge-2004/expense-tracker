@@ -63,7 +63,7 @@ body {
     display: flex;
     flex-direction: column;
     gap: 14px;
-    padding: 14px 14px 36px !important;
+    padding: 14px 14px 104px !important;
     overflow-x: clip !important;
     overflow-y: visible !important;
     touch-action: pan-y !important;
@@ -105,13 +105,53 @@ body {
     width: auto;
   }
 
-  .btn-icon {
+  .btn-icon:not(.btn-text-icon) {
     flex: 0 0 36px;
   }
 
   .filter-toolbar {
     flex-direction: column;
+    flex-wrap: nowrap !important;
     align-items: stretch;
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+
+  .filter-toolbar.active {
+    max-height: 1200px;
+  }
+
+  .filter-toolbar .filter-date-group {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    width: 100%;
+  }
+
+  .filter-toolbar .date-input-wrap,
+  .filter-toolbar .filter-quick-presets,
+  .filter-toolbar .filter-select,
+  .filter-toolbar .custom-select-wrapper,
+  .filter-toolbar .custom-select-wrapper.custom-select-compact,
+  .filter-toolbar #resetFiltersBtn,
+  .filter-toolbar #resetIncomeFiltersBtn {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    flex: none;
+    box-sizing: border-box;
+  }
+
+  .filter-toolbar .date-input-wrap .dark-date {
+    flex: 1 1 0%;
+    width: 100% !important;
+    min-width: 0;
+  }
+
+  .filter-toolbar .filter-quick-presets .preset-btn {
+    flex: 1 1 calc(50% - 6px);
+    text-align: center;
   }
 
   .filter-select {
@@ -177,21 +217,33 @@ body {
   }
 
   .list-header-actions {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
     width: 100%;
+    align-items: stretch;
   }
 
-  .btn-text-icon {
-    font-size: 11px;
-    padding: 0 12px;
-    height: 34px;
-    width: auto;
-    min-width: fit-content;
+  .list-header-actions .header-dropdown-menu-wrap {
+    width: 100%;
+    min-width: 0;
+    display: block;
+  }
+
+  .list-header-actions .header-dropdown-menu-wrap .dropdown-trigger-btn,
+  .list-header-actions .btn-text-icon,
+  .list-header-actions > .btn-primary {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    justify-content: center;
+    font-size: 12px;
+    padding: 0 10px;
+    height: 38px;
     white-space: nowrap;
-    flex-shrink: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    box-sizing: border-box;
   }
 
   /* Budget grid single column */
@@ -350,7 +402,7 @@ body {
 /* ── Extra small screens (phones < 480px) ── */
 @media (max-width: 480px) {
   .dashboard-container {
-    padding: 10px 10px 96px !important;
+    padding: 10px 10px 104px !important;
     gap: 12px !important;
   }
 
@@ -448,8 +500,9 @@ body {
   }
 
   .btn-text-icon {
-    min-width: fit-content;
+    min-width: max-content;
     width: auto;
+    flex: 0 0 auto;
     padding: 0 10px;
     white-space: nowrap;
   }
@@ -836,7 +889,7 @@ body {
 @media (min-width: 901px) and (max-width: 1280px) {
   .dashboard-container {
     max-width: 100%;
-    padding: 24px 20px;
+    padding: 20px 18px 56px;
   }
 
   .top-bar {
@@ -844,7 +897,8 @@ body {
     flex-wrap: nowrap;
     justify-content: space-between;
     align-items: center;
-    gap: 16px;
+    gap: 12px;
+    padding: 14px 18px;
     box-sizing: border-box;
   }
 
@@ -854,8 +908,10 @@ body {
     white-space: nowrap;
   }
 
-  .dashboard-heading h2 {
-    font-size: 26px;
+  .dashboard-heading h1,
+  .dashboard-heading h2,
+  .dashboard-heading .brand-title {
+    font-size: 21px;
     white-space: nowrap;
   }
 
@@ -870,12 +926,12 @@ body {
   }
 
   .top-bar-actions .command-search-wrapper {
-    flex: 1 1 200px;
-    min-width: 160px;
-    max-width: 320px;
+    flex: 1 1 190px;
+    min-width: 190px;
+    max-width: 300px;
     width: auto;
-    padding: 0 12px;
-    gap: 8px;
+    padding: 0 10px;
+    gap: 6px;
   }
 
   .top-bar-actions .command-search-input {
@@ -888,9 +944,9 @@ body {
 
   .top-bar .add-expense-button,
   .top-bar .add-income-button {
-    padding: 0 14px;
+    padding: 0 12px;
     height: 38px;
-    font-size: 13px;
+    font-size: 12.5px;
     font-weight: 700;
     gap: 6px;
     flex-shrink: 0;
@@ -1393,5 +1449,8 @@ body {
 @media (max-width: 480px) {
   .loans-metrics-grid {
     grid-template-columns: 1fr !important;
+  }
+  .filter-toolbar .filter-date-group {
+    grid-template-columns: 1fr;
   }
 }

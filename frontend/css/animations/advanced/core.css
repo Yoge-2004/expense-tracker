@@ -329,12 +329,20 @@
   }
 }
 
-.empty-state svg,
+.empty-state > svg,
+.empty-state > .empty-state-icon,
+.empty-state > .empty-state-icon svg,
+.empty-state > .loan-empty-icon-wrap svg,
 .empty-state-icon,
 .floating-element {
   animation: gentleFloatBob 4s ease-in-out infinite;
   display: inline-block;
   will-change: transform;
+}
+
+.empty-state button svg,
+.empty-state a svg {
+  animation: none;
 }
 
 /* Button Magnetic Pulse on Hover */

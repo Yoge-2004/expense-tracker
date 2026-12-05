@@ -37,7 +37,7 @@
   color: #475569 !important;
 }
 [data-theme="light"] .auth-footer-link {
-  color: var(--primary) !important;
+  color: var(--primary-text, var(--primary)) !important;
 }
 
 /* ── Right Form Panel ── */
@@ -77,7 +77,7 @@
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 1px;
-  color: var(--primary);
+  color: var(--primary-text, var(--primary));
   padding: 5px 12px;
   background: rgba(var(--primary-rgb), 0.1);
   border: 1px solid rgba(var(--primary-rgb), 0.25);
@@ -164,7 +164,7 @@
 .form-link {
   font-size: 12px;
   font-weight: 600;
-  color: var(--primary);
+  color: var(--primary-text, var(--primary));
   text-decoration: none;
   transition: opacity 0.2s;
 }
@@ -196,7 +196,7 @@
   width: 100%;
   padding: 14px 44px 14px 44px;
   background: var(--input-bg);
-  border: 1.5px solid var(--border);
+  border: 1.5px solid rgba(var(--ink-rgb, 236, 231, 216), 0.14);
   border-radius: 14px;
   color: var(--text-main);
   font-size: 14px;
@@ -265,19 +265,27 @@
   transform: translateY(-50%);
   width: 32px;
   height: 32px;
+  margin: 0;
+  padding: 0;
+  line-height: 1;
   background: transparent;
   border: none;
+  border-radius: 8px;
   cursor: var(--cursor-pointer, pointer);
   color: var(--text-muted);
   display: grid;
   place-items: center;
-  padding: 0;
   z-index: 5;
+  box-sizing: border-box;
   transition: color 0.2s;
+}
+.input-eye:active {
+  transform: translateY(-50%) scale(0.94);
 }
 .input-eye svg {
   width: 18px;
   height: 18px;
+  display: block;
   fill: none;
   stroke: currentColor;
   stroke-width: 1.8;
@@ -394,7 +402,7 @@
   color: var(--text-muted);
 }
 .auth-footer-link {
-  color: var(--primary);
+  color: var(--primary-text, var(--primary));
   font-weight: 700;
   text-decoration: underline;
   text-underline-offset: 3px;
@@ -404,7 +412,7 @@
   display: inline-block;
 }
 .auth-footer-link:hover {
-  color: var(--primary);
+  color: var(--primary-text, var(--primary));
 }
 
 /* Step dots */

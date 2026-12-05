@@ -188,3 +188,35 @@
   color: var(--metric-savings);
   border: 1px solid rgba(var(--metric-savings-rgb), 0.25);
 }
+
+.metric-mini-progress {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.metric-mini-progress-track {
+  width: 100%;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(var(--ink-rgb, 236, 231, 216), 0.08);
+  overflow: hidden;
+}
+
+.metric-mini-progress-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--metric-savings), var(--primary));
+  transition: width 0.5s var(--ease, ease);
+}
+
+.metric-mini-progress-label {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

@@ -142,15 +142,20 @@ public class AdminResilienceServiceImpl implements AdminResilienceService {
         long neonLatency;
         String neonProbeStatus;
 
-        try {
-            long pStartNanos = System.nanoTime();
-            InetAddress addr = InetAddress.getByName(neonHost);
-            boolean reachable = addr.isReachable(1000);
-            neonLatency = Math.max(1, (System.nanoTime() - pStartNanos) / 1_000_000);
-            neonProbeStatus = reachable ? "ONLINE_REACHABLE (0% packet drop)" : "STANDBY (Host resolved: " + addr.getHostAddress() + ")";
-        } catch (Exception _) {
-            neonProbeStatus = "STANDBY (Replication ready)";
-            neonLatency = isNeon ? latencyMs : 28;
+        if (isNeon) {
+            try {
+                long pStartNanos = System.nanoTime();
+                InetAddress addr = InetAddress.getByName(neonHost);
+                boolean reachable = addr.isReachable(350);
+                neonLatency = Math.max(1, (System.nanoTime() - pStartNanos) / 1_000_000);
+                neonProbeStatus = reachable ? "ONLINE_REACHABLE (0% packet drop)" : "STANDBY (Host resolved: " + addr.getHostAddress() + ")";
+            } catch (Exception _) {
+                neonProbeStatus = "STANDBY (Replication ready)";
+                neonLatency = latencyMs;
+            }
+        } else {
+            neonProbeStatus = "STANDBY (Local engine active)";
+            neonLatency = latencyMs;
         }
 
         AdminDatabaseTopologyDto.NeonDatabaseState neonState = new AdminDatabaseTopologyDto.NeonDatabaseState(

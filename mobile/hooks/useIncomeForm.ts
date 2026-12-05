@@ -92,6 +92,8 @@ export function useIncomeForm({
     return options;
   }, [incomeDate, incomeCountsToward]);
 
+  const [submitError, setSubmitError] = useState<string | null>(null);
+
   const resetForm = useCallback(() => {
     setIncomeSource('');
     setIncomeAmount('');
@@ -103,23 +105,31 @@ export function useIncomeForm({
     setIncomeKind('');
     setIncomeCountsToward('');
     setIncomeReimbursedCategoryId(null);
+    setSubmitError(null);
   }, []);
 
   const handleSaveIncome = useCallback(async () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     if (!incomeSource.trim()) {
-      showAlert('Validation Error', 'Please provide the income source or payor name.');
+      const msg = 'Please provide the income source or payor name.';
+      setSubmitError(msg);
+      showAlert('Validation Error', msg);
       return;
     }
     const numAmt = Number.parseFloat(incomeAmount);
     if (Number.isNaN(numAmt) || numAmt <= 0) {
-      showAlert('Validation Error', 'Please enter a valid positive income amount.');
+      const msg = 'Please enter a valid positive income amount.';
+      setSubmitError(msg);
+      showAlert('Validation Error', msg);
       return;
     }
     if (!userId) {
-      showAlert('Error', 'User session missing.');
+      const msg = 'User session missing.';
+      setSubmitError(msg);
+      showAlert('Error', msg);
       return;
     }
+    setSubmitError(null);
     setIsSubmitting(true);
     try {
       const payload = {
@@ -161,6 +171,7 @@ export function useIncomeForm({
       resetForm();
     } catch (e: unknown) {
       const msg = e instanceof ApiError ? e.message : (e instanceof Error ? e.message : 'Could not save income record.');
+      setSubmitError(msg);
       showAlert('Save Error', msg);
     } finally {
       setIsSubmitting(false);
@@ -209,6 +220,8 @@ export function useIncomeForm({
     setIncomeIntervalDays,
     focusedField,
     setFocusedField,
+    submitError,
+    setSubmitError,
     isSubmitting,
     handleSaveIncome,
     resetForm,

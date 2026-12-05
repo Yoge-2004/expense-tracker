@@ -66,6 +66,8 @@ export const ManageCategoriesModal: React.FC<ManageCategoriesModalProps> = ({
   const [loading, setLoading] = useState(false);
   const [newCatName, setNewCatName] = useState('');
   const [creating, setCreating] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const isMountedRef = useRef(true);
 
   useEffect(() => {
@@ -83,14 +85,26 @@ export const ManageCategoriesModal: React.FC<ManageCategoriesModalProps> = ({
     await Promise.resolve();
     if (!isMountedRef.current || isCancelled?.()) return;
     setLoading(true);
+    setLoadError(null);
     try {
-      const [allCats, expenses, recurring, budgets] = await Promise.all([
-        apiRequest(`/categories/user/${userId}`, { skipCache: true }).catch(() => []),
-        apiRequest(`/expenses/user/${userId}`, { skipCache: true }).catch(() => []),
-        apiRequest(`/expenses/recurring/user/${userId}`, { skipCache: true }).catch(() => []),
-        apiRequest(`/expenses/budget/status/user/${userId}`, { skipCache: true }).catch(() => []),
+      const [allCatsRes, expensesRes, recurringRes, budgetsRes] = await Promise.allSettled([
+        apiRequest(`/categories/user/${userId}`, { skipCache: true }),
+        apiRequest(`/expenses/user/${userId}`, { skipCache: true }),
+        apiRequest(`/expenses/recurring/user/${userId}`, { skipCache: true }),
+        apiRequest(`/expenses/budget/status/user/${userId}`, { skipCache: true }),
       ]);
       if (!isMountedRef.current || isCancelled?.()) return;
+
+      if (allCatsRes.status === 'rejected') {
+        const msg = allCatsRes.reason instanceof Error ? allCatsRes.reason.message : 'Could not load categories.';
+        setLoadError(msg);
+        return;
+      }
+
+      const allCats = allCatsRes.value;
+      const expenses = expensesRes.status === 'fulfilled' ? expensesRes.value : [];
+      const recurring = recurringRes.status === 'fulfilled' ? recurringRes.value : [];
+      const budgets = budgetsRes.status === 'fulfilled' ? budgetsRes.value : [];
 
       setCategories(Array.isArray(allCats) ? allCats : []);
       const safeExp = Array.isArray(expenses) ? expenses : [];
@@ -109,7 +123,8 @@ export const ManageCategoriesModal: React.FC<ManageCategoriesModalProps> = ({
       setUsedIds(used);
     } catch (e: unknown) {
       if (!isMountedRef.current || isCancelled?.()) return;
-      console.warn('[ManageCategoriesModal] Failed to load categories and usage:', e);
+      const msg = e instanceof Error ? e.message : 'Failed to load categories.';
+      setLoadError(msg);
     } finally {
       if (isMountedRef.current && !isCancelled?.()) {
         setLoading(false);
@@ -120,6 +135,7 @@ export const ManageCategoriesModal: React.FC<ManageCategoriesModalProps> = ({
   useEffect(() => {
     let cancelled = false;
     if (visible && userId) {
+      setFormError(null);
       void Promise.resolve().then(() => {
         if (!cancelled) {
           void fetchCategoriesAndUsage(() => cancelled);
@@ -137,13 +153,14 @@ export const ManageCategoriesModal: React.FC<ManageCategoriesModalProps> = ({
   const handleCreateCategory = async () => {
     const trimmed = newCatName.trim();
     if (!trimmed) {
-      showAlert('Empty Name', 'Please enter a valid category name.');
+      setFormError('Please enter a valid category name.');
       return;
     }
     if (trimmed.length > 50) {
-      showAlert('Name Too Long', 'Category name must be under 50 characters.');
+      setFormError('Category name must be under 50 characters.');
       return;
     }
+    setFormError(null);
     setCreating(true);
     try {
       await apiRequest(`/categories/user/${userId}`, {
@@ -156,6 +173,7 @@ export const ManageCategoriesModal: React.FC<ManageCategoriesModalProps> = ({
       onCategoriesUpdated();
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : 'Could not create category.';
+      setFormError(msg);
       showAlert('Creation Failed', msg);
     } finally {
       setCreating(false);
@@ -178,15 +196,13 @@ export const ManageCategoriesModal: React.FC<ManageCategoriesModalProps> = ({
 
       const usageDesc = usageParts.length > 0 ? usageParts.join(', ') : 'active records';
 
-      showAlert(
-        'Category Protected',
-        `"${cat.name}" cannot be deleted because it is currently used by ${usageDesc}.\n\nTo delete this category, reassign or delete those records first.`,
-        undefined,
-        'info'
-      );
+      const protectedMsg = `"${cat.name}" cannot be deleted because it is currently used by ${usageDesc}. Reassign or delete those records first.`;
+      setFormError(protectedMsg);
+      showAlert('Category Protected', protectedMsg, undefined, 'info');
       return;
     }
 
+    setFormError(null);
     showAlert(
       'Delete Category',
       `Delete "${cat.name}"? This action cannot be undone.`,
@@ -203,6 +219,7 @@ export const ManageCategoriesModal: React.FC<ManageCategoriesModalProps> = ({
               onCategoriesUpdated();
             } catch (e: unknown) {
               const msg = e instanceof Error ? e.message : 'Could not delete category.';
+              setFormError(msg);
               showAlert('Delete Failed', msg);
             }
           },
@@ -250,7 +267,10 @@ export const ManageCategoriesModal: React.FC<ManageCategoriesModalProps> = ({
               placeholder="New category name..."
               placeholderTextColor={c.textMuted}
               value={newCatName}
-              onChangeText={setNewCatName}
+              onChangeText={(text) => {
+                setNewCatName(text);
+                if (formError) setFormError(null);
+              }}
             />
             <TouchableOpacity
               activeOpacity={0.8}
@@ -266,10 +286,33 @@ export const ManageCategoriesModal: React.FC<ManageCategoriesModalProps> = ({
             </TouchableOpacity>
           </View>
 
+          {!!formError && (
+            <View
+              style={[
+                styles.errorBanner,
+                { backgroundColor: c.danger + '18', borderColor: c.danger + '55' },
+              ]}
+            >
+              <Ionicons name="alert-circle" size={16} color={c.danger} />
+              <Text style={[styles.errorBannerText, { color: c.danger }]}>{formError}</Text>
+            </View>
+          )}
+
           {/* Category List */}
           {loading ? (
             <View style={styles.loadingBox}>
               <ActivityIndicator size="large" color={c.primary} />
+            </View>
+          ) : loadError ? (
+            <View style={styles.loadingBox}>
+              <Text style={[styles.emptyText, { color: c.danger, padding: 12 }]}>{loadError}</Text>
+              <TouchableOpacity
+                activeOpacity={0.8}
+                onPress={() => { void fetchCategoriesAndUsage(); }}
+                style={[styles.addBtn, { backgroundColor: c.primary, height: 40, marginTop: 6 }]}
+              >
+                <Text style={[styles.addBtnText, { color: c.onPrimary }]}>Retry</Text>
+              </TouchableOpacity>
             </View>
           ) : (
             <ThemedScrollView style={styles.listWrap}>
@@ -437,5 +480,21 @@ const styles = StyleSheet.create({
   },
   deleteBtn: {
     padding: 6,
+  },
+  errorBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 10,
+    borderWidth: 1,
+    marginBottom: 12,
+  },
+  errorBannerText: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: '700',
+    lineHeight: 16,
   },
 });
