@@ -31,7 +31,7 @@ export const ThemedText = forwardRef<React.ElementRef<typeof NativeText>, TextPr
     const activeFonts = useOptionalActiveFonts();
     const flattenedStyle = (StyleSheet.flatten(style as StyleProp<TextStyle>) || {}) as TextStyle;
     const fontFamily = fontForWeight(activeFonts, flattenedStyle);
-    const isCustomOrBundledFont = typeof fontFamily === 'string' && fontFamily.length > 0 && fontFamily !== 'System';
+    const isCustomFont = typeof fontFamily === 'string' && fontFamily.startsWith('UserCustom_');
 
     return (
       <NativeText
@@ -40,7 +40,7 @@ export const ThemedText = forwardRef<React.ElementRef<typeof NativeText>, TextPr
         style={[
           style,
           { fontFamily },
-          isCustomOrBundledFont && Platform.OS === 'android' ? { fontWeight: undefined } : undefined,
+          isCustomFont && Platform.OS === 'android' ? { fontWeight: undefined } : undefined,
         ]}
       />
     );
@@ -54,7 +54,7 @@ export const ThemedTextInput = forwardRef<React.ElementRef<typeof NativeTextInpu
     const activeFonts = useOptionalActiveFonts();
     const flattenedStyle = (StyleSheet.flatten(style as StyleProp<TextStyle>) || {}) as TextStyle;
     const fontFamily = fontForWeight(activeFonts, flattenedStyle);
-    const isCustomOrBundledFont = typeof fontFamily === 'string' && fontFamily.length > 0 && fontFamily !== 'System';
+    const isCustomFont = typeof fontFamily === 'string' && fontFamily.startsWith('UserCustom_');
 
     return (
       <NativeTextInput
@@ -63,7 +63,7 @@ export const ThemedTextInput = forwardRef<React.ElementRef<typeof NativeTextInpu
         style={[
           style,
           { fontFamily },
-          isCustomOrBundledFont && Platform.OS === 'android' ? { fontWeight: undefined } : undefined,
+          isCustomFont && Platform.OS === 'android' ? { fontWeight: undefined } : undefined,
         ]}
       />
     );

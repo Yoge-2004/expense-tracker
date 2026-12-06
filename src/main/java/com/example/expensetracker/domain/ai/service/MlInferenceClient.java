@@ -7,6 +7,7 @@ import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.util.UriComponentsBuilder;
@@ -26,7 +27,7 @@ import com.example.expensetracker.domain.ai.dto.MlLogEntryDto;
 public class MlInferenceClient {
 
     private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(3);
-    private static final Duration READ_TIMEOUT = Duration.ofSeconds(6);
+    private static final Duration READ_TIMEOUT = Duration.ofSeconds(25);
 
     private final RestClient client;
     private final String internalToken;
@@ -43,9 +44,9 @@ public class MlInferenceClient {
             @Value("${ml.inference.url:http://127.0.0.1:8000}") String baseUrl,
             @Value("${ml.inference.token:}") String internalToken) {
         RestClient.Builder effectiveBuilder = builder != null ? builder : RestClient.builder();
-        if (builder == null) {
+        if (true) { // Always enforce connect & 25s read timeout for ML inference
             java.net.http.HttpClient httpClient = java.net.http.HttpClient.newBuilder()
-                    .version(java.net.http.HttpClient.Version.HTTP_2)
+                    .version(java.net.http.HttpClient.Version.HTTP_1_1)
                     .connectTimeout(CONNECT_TIMEOUT)
                     .build();
             org.springframework.http.client.JdkClientHttpRequestFactory requestFactory =
@@ -166,6 +167,9 @@ public class MlInferenceClient {
         } catch (ResourceAccessException exception) {
             log.warn("ML POST {} unreachable: {}", uri, exception.getMessage());
             throw new IllegalStateException("ML inference service is currently unreachable.", exception);
+        } catch (RestClientException exception) {
+            log.warn("ML POST {} failed or timed out: {}", uri, exception.getMessage());
+            throw new IllegalStateException("ML inference service timed out or returned an invalid response.", exception);
         }
     }
 }

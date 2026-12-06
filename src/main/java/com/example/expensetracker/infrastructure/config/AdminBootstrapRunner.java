@@ -106,11 +106,7 @@ public class AdminBootstrapRunner implements CommandLineRunner, PostRestoreHook 
                     .build();
 
             if (properties.pin() != null && !properties.pin().isBlank()) {
-                String trimmedPin = properties.pin().trim();
-                if (!trimmedPin.matches("^[0-9]{6}$")) {
-                    log.warn("Bootstrap Super Administrator PIN does not match recommended 6-digit numeric format");
-                }
-                bootstrapAdmin.setSecurityPinHash(passwordEncoder.encode(trimmedPin));
+                bootstrapAdmin.setSecurityPinHash(passwordEncoder.encode(properties.pin().trim()));
             }
 
             userRepository.save(bootstrapAdmin);

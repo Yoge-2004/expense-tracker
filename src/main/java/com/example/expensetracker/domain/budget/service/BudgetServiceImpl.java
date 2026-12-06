@@ -24,7 +24,7 @@ import com.example.expensetracker.domain.income.mapper.IncomeRules;
 import com.example.expensetracker.domain.income.model.Income;
 import com.example.expensetracker.domain.income.repository.IncomeRepository;
 import com.example.expensetracker.domain.user.model.User;
-import com.example.expensetracker.domain.user.service.UserProfileService;
+import com.example.expensetracker.domain.user.service.profile.UserProfileService;
 import com.example.expensetracker.domain.user.security.UserSecurity;
 
 

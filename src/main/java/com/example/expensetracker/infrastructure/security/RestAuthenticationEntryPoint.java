@@ -13,6 +13,7 @@ import java.io.IOException;
 import java.time.LocalDateTime;
 
 import com.example.expensetracker.common.ErrorResponse;
+import com.example.expensetracker.infrastructure.web.BrowserErrorPageController;
 
 /**
  * Handles requests that Spring Security's filter chain rejects as unauthenticated
@@ -44,6 +45,13 @@ public class RestAuthenticationEntryPoint implements AuthenticationEntryPoint {
                           AuthenticationException authException) throws IOException {
         log.warn("Unauthorized request intercepted at URI '{}': {}",
                 request.getRequestURI(), authException.getMessage());
+        if (BrowserErrorPageController.isBrowserHtmlRequest(request)) {
+            response.setStatus(HttpServletResponse.SC_NOT_FOUND);
+            response.setContentType(MediaType.TEXT_HTML_VALUE);
+            response.setCharacterEncoding("UTF-8");
+            response.getWriter().write(BrowserErrorPageController.loadErrorPageHtml(HttpServletResponse.SC_NOT_FOUND));
+            return;
+        }
         response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
 

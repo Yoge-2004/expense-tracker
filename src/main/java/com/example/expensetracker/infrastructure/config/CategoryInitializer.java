@@ -19,7 +19,7 @@ import com.example.expensetracker.domain.expense.repository.CategoryRepository;
  *
  * <p>Global categories are represented as {@link Category} rows with a
  * {@code null} user — this is the same flag {@link
- * com.example.expensetracker.domain.expense.service.CategoryServiceImpl#deleteCategory}
+ * com.example.expensetracker.domain.expense.service.category.CategoryServiceImpl#deleteCategory}
  * checks to refuse deleting them: a global category can never be removed
  * through the user-facing delete endpoint, only these ever exist as
  * global, and this is where they're created.</p>

@@ -1,7 +1,7 @@
 package com.example.expensetracker.domain.expense.api;
 
 import com.example.expensetracker.infrastructure.security.BrowserSessionCookieService;
-import com.example.expensetracker.domain.expense.service.CategoryService;
+import com.example.expensetracker.domain.expense.service.category.CategoryService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -35,13 +35,13 @@ import com.example.expensetracker.domain.expense.dto.ExpenseDto;
 import com.example.expensetracker.domain.expense.model.Category;
 import com.example.expensetracker.domain.expense.model.Expense;
 import com.example.expensetracker.domain.expense.repository.CategoryRepository;
-import com.example.expensetracker.domain.expense.service.BankStatementReconciler;
-import com.example.expensetracker.domain.expense.service.ExpenseImportService;
-import com.example.expensetracker.domain.expense.service.ExpenseService;
-import com.example.expensetracker.domain.expense.service.RecurringExpenseService;
-import com.example.expensetracker.domain.report.service.ExportService;
+import com.example.expensetracker.domain.expense.service.core.BankStatementReconciler;
+import com.example.expensetracker.domain.expense.service.transfer.ExpenseImportService;
+import com.example.expensetracker.domain.expense.service.core.ExpenseService;
+import com.example.expensetracker.domain.expense.service.recurring.RecurringExpenseService;
+import com.example.expensetracker.domain.report.service.transfer.ExportService;
 import com.example.expensetracker.domain.user.model.User;
-import com.example.expensetracker.domain.user.service.UserService;
+import com.example.expensetracker.domain.user.service.profile.UserService;
 import com.example.expensetracker.domain.user.security.CustomUserDetailsService;
 import com.example.expensetracker.infrastructure.security.JwtAuthenticationFilter;
 import com.example.expensetracker.infrastructure.security.JwtService;

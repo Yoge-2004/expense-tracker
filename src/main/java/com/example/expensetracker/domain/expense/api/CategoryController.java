@@ -24,9 +24,9 @@ import com.example.expensetracker.domain.expense.dto.CategoryDto;
 import com.example.expensetracker.domain.expense.dto.CategoryRequest;
 import com.example.expensetracker.domain.expense.mapper.CategoryMapper;
 import com.example.expensetracker.domain.expense.model.Category;
-import com.example.expensetracker.domain.expense.service.CategoryService;
+import com.example.expensetracker.domain.expense.service.category.CategoryService;
 import com.example.expensetracker.domain.user.model.User;
-import com.example.expensetracker.domain.user.service.UserProfileService;
+import com.example.expensetracker.domain.user.service.profile.UserProfileService;
 import com.example.expensetracker.domain.user.security.UserSecurity;
 
 /**

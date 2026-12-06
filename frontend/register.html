@@ -1,446 +1,63 @@
 <!DOCTYPE html>
-<html lang="en">
-
+<html lang="en" data-palette="siena" data-theme="dark">
 <head>
-    <meta charset="UTF-8">
-    <script src="js/legacy-redirect.js"></script>
-    <!-- Unified Theme-Adaptive Brand Favicons -->
-    <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
-    <link rel="icon" type="image/x-icon" href="favicon.ico">
-    <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png">
-    <link rel="apple-touch-icon" href="assets/icon-192.png">
-    <title>Create Account | ExpenseTracker Pro</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,300;9..144,500;9..144,600&family=Hanken+Grotesk:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
-    <link rel="stylesheet" href="css/style.css">
-    <link rel="stylesheet" href="css/web-studio.css">
-    <link rel="stylesheet" href="css/motion-extended.css">
-    <link rel="stylesheet" href="css/design-system.css">
-    <link rel="stylesheet" href="css/feature-phone.css">
-    <link rel="stylesheet" href="css/mobile-app.css">
-    <link rel="stylesheet" href="css/performance.css">
-    <script src="js/perf-guard.js"></script>
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="theme-color" content="#10120E">
-    <script src="js/theme-init.js"></script>
-    <meta name="description" content="Create your free ExpenseTracker Pro account and take control of your finances today.">
-    <meta name="robots" content="index, follow">
-    <meta name="keywords" content="sign up expense tracker, register personal finance, create budget account, free money tracker">
-    <meta name="author" content="ExpenseTracker Pro">
-    <link rel="canonical" href="https://cozy-narwhal-3099ad.netlify.app/register.html">
-    <link rel="manifest" href="manifest.json">
-
-    <script type="application/ld+json">
-    {
-      "@context": "https://schema.org",
-      "@type": "WebPage",
-      "name": "Create Account | ExpenseTracker Pro",
-      "url": "https://cozy-narwhal-3099ad.netlify.app/register.html",
-      "description": "Create your free ExpenseTracker Pro account and take control of your finances today.",
-      "isPartOf": {
-        "@type": "WebApplication",
-        "name": "ExpenseTracker Pro",
-        "url": "https://cozy-narwhal-3099ad.netlify.app/"
-      }
-    }
-    </script>
-
-    <meta property="og:type" content="website">
-    <meta property="og:site_name" content="ExpenseTracker Pro">
-    <meta property="og:title" content="Create Account | ExpenseTracker Pro">
-    <meta property="og:description" content="Create your free ExpenseTracker Pro account and take control of your finances today.">
-    <meta property="og:url" content="https://cozy-narwhal-3099ad.netlify.app/register.html">
-    <meta property="og:image" content="https://cozy-narwhal-3099ad.netlify.app/images/og-cover.png">
-
-    <meta name="twitter:card" content="summary_large_image">
-    <meta name="twitter:title" content="Create Account | ExpenseTracker Pro">
-    <meta name="twitter:description" content="Create your free ExpenseTracker Pro account and take control of your finances today.">
-    <meta name="twitter:image" content="https://cozy-narwhal-3099ad.netlify.app/images/og-cover.png">
+  <meta charset="UTF-8" />
+  <meta name="theme-color" content="#0e1418" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Create Account — ExpenseTracker PRO</title>
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=DM+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/00-tokens.css" />
+  <link rel="stylesheet" href="css/01-base-spatial.css" />
+  <link rel="stylesheet" href="css/02-glass-primitives.css" />
+  <link rel="stylesheet" href="css/04-auth-errors.css" />
 </head>
-
 <body>
-    <main class="auth-page">
+  <canvas id="spatialCanvas" aria-hidden="true"></canvas>
+  <main class="spatial-ui-layer auth-stage">
+    <section class="auth-hero">
+      <span class="badge badge-warn">New Spatial Vault</span>
+      <h1>Launch your personal finance cockpit.</h1>
+      <p>Full-stack Spring Boot security with OTP verification, 6–8 digit Security PIN, multi-currency support, and live 3D telemetry.</p>
+    </section>
 
-        <!-- LEFT HERO PANEL -->
-        <section class="auth-hero">
-            <div class="auth-hero-bg">
-                <div class="hero-orb hero-orb-1"></div>
-                <div class="hero-orb hero-orb-2 hero-orb-2-alt"></div>
-                <div class="hero-orb hero-orb-3"></div>
-                <div class="hero-grid"></div>
-            </div>
-
-            <div class="auth-hero-content animate-cascade delay-1">
-                <div class="auth-top-actions">
-                    <div class="hero-brand">
-                        <div class="hero-brand-icon">
-                            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#10120E" stroke-width="2.5"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
-                        </div>
-                        <span class="hero-brand-name">ExpenseTracker <span class="pro-badge">PRO</span></span>
-                    </div>
-                    <div class="auth-top-actions-right">
-                        <a href="index.html" class="hero-back-link">
-                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
-                            <span>Sign In</span>
-                        </a>
-                        <button type="button" class="btn-icon theme-toggle-btn" id="themeToggle" title="Switch Theme" aria-label="Switch Theme">
-                            <svg class="sun-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                <circle cx="12" cy="12" r="5"></circle>
-                                <line x1="12" y1="1" x2="12" y2="3"></line>
-                                <line x1="12" y1="21" x2="12" y2="23"></line>
-                                <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
-                                <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
-                                <line x1="1" y1="12" x2="3" y2="12"></line>
-                                <line x1="21" y1="12" x2="23" y2="12"></line>
-                                <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
-                                <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
-                            </svg>
-                            <svg class="moon-icon theme-icon-hidden" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
-                            </svg>
-                        </button>
-                    </div>
-                </div>
-
-                <h1 class="hero-headline">Start your<br><span class="hero-headline-accent">financial journey.</span></h1>
-                <p class="hero-subline">Join thousands of users who already track smarter, budget better, and save more every month.</p>
-
-                <!-- Perk grid with floating cards -->
-                <div class="perks-grid hero-float-cards">
-                    <div class="perk-item float-card float-card-1">
-                        <div class="perk-icon float-card-icon float-card-icon-gold-12">
-                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#C79A3E" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-                        </div>
-                        <div>
-                            <div class="perk-title float-card-value">Bank-grade security</div>
-                            <div class="perk-sub float-card-label">Your data is always encrypted</div>
-                        </div>
-                    </div>
-                    <div class="perk-item float-card float-card-2">
-                        <div class="perk-icon float-card-icon float-card-icon-red-12">
-                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#A23E32" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
-                        </div>
-                        <div>
-                            <div class="perk-title float-card-value">Smart analytics</div>
-                            <div class="perk-sub float-card-label">Category breakdowns & trends</div>
-                        </div>
-                    </div>
-                    <div class="perk-item float-card float-card-3">
-                        <div class="perk-icon float-card-icon float-card-icon-teal-12">
-                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#4C7A78" stroke-width="2"><path d="M18 8h1a4 4 0 0 1 0 8h-1"/><path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z"/><line x1="6" y1="1" x2="6" y2="4"/><line x1="10" y1="1" x2="10" y2="4"/><line x1="14" y1="1" x2="14" y2="4"/></svg>
-                        </div>
-                        <div>
-                            <div class="perk-title float-card-value">Subscription tracking</div>
-                            <div class="perk-sub float-card-label">Never miss a recurring charge</div>
-                        </div>
-                    </div>
-                    <div class="perk-item float-card float-card-4">
-                        <div class="perk-icon float-card-icon float-card-icon-amber-12">
-                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#C9932E" stroke-width="2"><path d="M18 20V10"/><path d="M12 20V4"/><path d="M6 20v-6"/></svg>
-                        </div>
-                        <div>
-                            <div class="perk-title float-card-value">Budget alerts</div>
-                            <div class="perk-sub float-card-label">Know before you overspend</div>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- DESKTOP HERO BALANCING CONTENT -->
-                <div class="hero-desktop-balance hero-balance-signup">
-                    <!-- Day 1 Power Matrix Card -->
-                    <div class="hero-visual-card">
-                        <div class="hero-visual-header">
-                            <div class="hero-visual-title-wrap">
-                                <div class="hero-visual-icon">
-                                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
-                                </div>
-                                <div>
-                                    <div class="hero-visual-title">Everything Included on Day 1</div>
-                                    <div class="hero-visual-sub">Instant zero-friction setup</div>
-                                </div>
-                            </div>
-                            <div class="hero-visual-status-pill">
-                                <span class="live-dot live-dot-primary"></span>
-                                Free Forever
-                            </div>
-                        </div>
-
-                        <!-- 4 Core Feature Items with Micro-Indicators -->
-                        <div class="hero-feature-matrix">
-                            <div class="hero-feature-row">
-                                <div class="hero-feature-bullet">
-                                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
-                                </div>
-                                <div class="hero-feature-text">
-                                    <span class="hero-feature-name">Predictive Overspend Prevention</span>
-                                    <span class="hero-feature-desc">Dynamic warnings notify you before monthly budget limits are breached.</span>
-                                </div>
-                            </div>
-                            <div class="hero-feature-row">
-                                <div class="hero-feature-bullet">
-                                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
-                                </div>
-                                <div class="hero-feature-text">
-                                    <span class="hero-feature-name">160+ Dynamic Currencies & Multi-Ledgers</span>
-                                    <span class="hero-feature-desc">Adapts seamlessly to your location with real-time exchange rates.</span>
-                                </div>
-                            </div>
-                            <div class="hero-feature-row">
-                                <div class="hero-feature-bullet">
-                                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
-                                </div>
-                                <div class="hero-feature-text">
-                                    <span class="hero-feature-name">AI-Assisted Smart Categorization</span>
-                                    <span class="hero-feature-desc">Automatically classifies transactions to detect leakages and recurring fees.</span>
-                                </div>
-                            </div>
-                            <div class="hero-feature-row">
-                                <div class="hero-feature-bullet">
-                                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
-                                </div>
-                                <div class="hero-feature-text">
-                                    <span class="hero-feature-name">Audit-Ready 1-Click CSV & PDF Exports</span>
-                                    <span class="hero-feature-desc">Download complete, pristine ledger statements anytime without lock-in.</span>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- Mini Day-1 Perks Ticker -->
-                        <div class="hero-perks-ticker">
-                            <span class="hero-ticker-tag">Unlimited Accounts</span>
-                            <span class="hero-ticker-tag">Live FX Conversion</span>
-                            <span class="hero-ticker-tag">Multi-Device Sync</span>
-                        </div>
-                    </div>
-
-                    <!-- Community Rating & Social Proof -->
-                    <div class="hero-quote-card">
-                        <div class="hero-quote-stars">
-                            <svg width="14" height="14" viewBox="0 0 24 24" fill="#C79A3E" stroke="#C79A3E" stroke-width="1.5"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg><svg width="14" height="14" viewBox="0 0 24 24" fill="#C79A3E" stroke="#C79A3E" stroke-width="1.5"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg><svg width="14" height="14" viewBox="0 0 24 24" fill="#C79A3E" stroke="#C79A3E" stroke-width="1.5"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg><svg width="14" height="14" viewBox="0 0 24 24" fill="#C79A3E" stroke="#C79A3E" stroke-width="1.5"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg><svg width="14" height="14" viewBox="0 0 24 24" fill="#C79A3E" stroke="#C79A3E" stroke-width="1.5"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
-                            <span class="hero-quote-score">4.9 / 5.0 Rating</span>
-                            <span class="hero-community-pill">12,800+ Savers</span>
-                        </div>
-                        <p class="hero-quote-text">
-                            "Setup took less than 45 seconds. The real-time spending telemetry and automated leak detection helped our household save over $3,200 this quarter."
-                        </p>
-                        <div class="hero-quote-author">
-                            <div class="hero-author-avatar hero-author-avatar-primary">MK</div>
-                            <div class="hero-author-meta">
-                                <span class="hero-author-name">Marcus Kim</span>
-                                <span class="hero-author-role">Founder, StudioCraft · Verified Member</span>
-                            </div>
-                            <div class="hero-verified-badge">
-                                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
-                                Verified
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Trust and Guarantees -->
-                    <div class="hero-trust-bar">
-                        <div class="hero-trust-item">
-                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-                            Instant Data Export
-                        </div>
-                        <div class="hero-trust-separator">•</div>
-                        <div class="hero-trust-item">
-                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-                            100% Private & Ad-Free
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </section>
-
-        <!-- RIGHT AUTH PANEL -->
-        <section class="auth-form-section">
-            <div class="auth-card animate-cascade delay-2">
-                <div class="auth-card-header">
-                    <div class="auth-welcome-badge">
-                        <span class="live-dot live-dot-accent"></span>
-                        Free to start
-                    </div>
-                    <h2 class="auth-title">Create your account</h2>
-                    <p class="auth-subtitle">Set up in under a minute</p>
-
-                    <!-- Step progress -->
-                    <div class="step-progress" id="stepProgress">
-                        <div class="step-bar step-bar-initial" id="stepBar"></div>
-                    </div>
-                </div>
-
-                <form id="registerForm" class="auth-form">
-                    <div class="form-group">
-                        <div class="form-label-row">
-                            <label class="form-label" for="reg-name">
-                                <span class="step-dot" id="dot1">1</span>
-                                Full Name
-                            </label>
-                        </div>
-                        <div class="input-wrapper">
-                            <svg class="input-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
-                            <input type="text" id="reg-name" class="form-input" required placeholder="John Doe" autocomplete="name">
-                        </div>
-                    </div>
-
-                    <div class="form-group">
-                        <div class="form-label-row">
-                            <label class="form-label" for="reg-username">
-                                <span class="step-dot" id="dot2">2</span>
-                                Username
-                            </label>
-                        </div>
-                        <div class="input-wrapper">
-                            <svg class="input-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><polyline points="17 11 19 13 23 9"/></svg>
-                            <input type="text" id="reg-username" class="form-input" required placeholder="johndoe_26" autocomplete="username">
-                        </div>
-                        <div id="usernameSuggestions" class="username-suggestions"></div>
-                    </div>
-
-                    <div class="form-group">
-                        <div class="form-label-row">
-                            <label class="form-label" for="reg-email">
-                                <span class="step-dot" id="dot3">3</span>
-                                Email Address
-                            </label>
-                        </div>
-                        <div class="input-wrapper">
-                            <svg class="input-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
-                            <input type="email" id="reg-email" class="form-input" required placeholder="name@example.com" autocomplete="email">
-                        </div>
-                    </div>
-
-                    <div class="form-group">
-                        <div class="form-label-row">
-                            <span class="form-label">
-                                <span class="step-dot" id="dot4">4</span>
-                                Preferred Currency
-                            </span>
-                        </div>
-                        <div class="input-wrapper">
-                            <svg class="input-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><line x1="12" y1="6" x2="12" y2="18"/></svg>
-                            <input type="hidden" id="reg-currency" value="">
-                            <div class="custom-select-wrapper" id="currencySelectWrapper">
-                                <div class="custom-select-trigger" id="currencySelectTrigger">
-                                    <span id="selectedCurrencyLabel">None (Select Currency)</span>
-                                    <svg class="custom-select-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
-                                </div>
-                                <div class="custom-select-options"></div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="form-group">
-                        <div class="form-label-row">
-                            <label class="form-label" for="reg-password">
-                                <span class="step-dot" id="dot5">5</span>
-                                Password
-                            </label>
-                        </div>
-                        <div class="input-wrapper">
-                            <svg class="input-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-                            <input type="password" id="reg-password" class="form-input" required placeholder="Min. 8 chars (A-z, 0-9, !@#)" minlength="8" autocomplete="new-password">
-                            <button type="button" class="input-eye" data-password-toggle="reg-password" aria-label="Toggle password">
-                                <svg viewBox="0 0 24 24"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.5"/></svg>
-                            </button>
-                        </div>
-                        <!-- Password strength meter -->
-                        <div class="strength-meter" id="strengthMeter">
-                            <div class="strength-seg" id="seg1"></div>
-                            <div class="strength-seg" id="seg2"></div>
-                            <div class="strength-seg" id="seg3"></div>
-                            <div class="strength-seg" id="seg4"></div>
-                            <span class="strength-label" id="strengthLabel"></span>
-                        </div>
-                    </div>
-
-                    <div class="form-group">
-                        <div class="form-label-row">
-                            <label class="form-label" for="reg-security-pin">
-                                <span class="step-dot" id="dot6">6</span>
-                                6-Digit Security PIN <span class="pin-label-opt">(Optional)</span>
-                            </label>
-                            <span class="pin-label-badge">Zero-Email Recovery</span>
-                        </div>
-                        <div class="input-wrapper">
-                            <svg class="input-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-                            <input type="password" id="reg-security-pin" class="form-input input-security-pin" placeholder="e.g. 123456 (6 digits)" maxlength="6" pattern="[0-9]{6}" inputmode="numeric" autocomplete="off">
-                            <button type="button" class="input-eye" data-password-toggle="reg-security-pin" aria-label="Toggle PIN">
-                                <svg viewBox="0 0 24 24"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.5"/></svg>
-                            </button>
-                        </div>
-                    </div>
-
-
-                    <button type="button" class="btn-secondary btn-full btn-send-otp" id="sendOtpBtn" hidden>
-                        <span>Send Verification Code</span>
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
-                    </button>
-
-                    <!-- OTP Step (hidden until Send OTP is clicked) -->
-                    <div class="form-group" id="otpGroup" hidden>
-                        <div class="form-label-row">
-                            <label class="form-label" for="reg-otp">
-                                <span class="step-dot highlight"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span>
-                                Verification Code
-                            </label>
-                            <span id="otpTimer" class="otp-timer-text"></span>
-                        </div>
-                        <div class="input-wrapper">
-                            <svg class="input-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-                            <input type="text" id="reg-otp" class="form-input" placeholder="6-digit code from your email" maxlength="6" pattern="[0-9]{6}" inputmode="numeric" autocomplete="one-time-code">
-                        </div>
-                        <div class="mt-6">
-                            <button type="button" id="resendOtpBtn" class="auth-footer-link btn-link-raw">Resend code</button>
-                        </div>
-                    </div>
-
-                    <button type="submit" class="btn-primary btn-full" id="registerBtn">
-                        <span>Create Account</span>
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5M2 12l10 5 10-5"/></svg>
-                    </button>
-                </form>
-
-                <div class="auth-divider"><span>or sign up with</span></div>
-
-                <div class="google-oauth-wrapper">
-                    <button type="button" class="btn-oauth" id="googleOAuthBtn" >
-                        <svg class="google-g-icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98-.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/><path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"/></svg>
-                        <span>Continue with Google</span>
-                    </button>
-                    <div id="googleRealButton"></div>
-                </div>
-
-                <p class="auth-footer-text">
-                    Already have an account?
-                    <a href="index.html" class="auth-footer-link">Sign In</a>
-                </p>
-                <div class="auth-feature-mobile-cta">
-                    <a href="legacy-mobile.html" class="mobile-mode-badge" title="Switch to Lite / Feature Mobile Edition">
-                        <svg class="mobile-badge-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                            <rect x="5" y="2" width="14" height="20" rx="2" ry="2"></rect>
-                            <line x1="12" y1="18" x2="12.01" y2="18"></line>
-                        </svg>
-                        <span>Feature Mobile & Lite Edition</span>
-                    </a>
-                </div>
-            </div>
-        </section>
-    </main>
-
-    <script src="https://accounts.google.com/gsi/client" async defer></script>
-    <script src="js/config.js"></script>
-    <script src="js/browser-session.js"></script>
-    <script src="js/api.js"></script>
-    <script src="js/theme-performance.js"></script>
-    <script src="js/ui-regression-fixes.js"></script>
-    <script src="js/auth.js"></script>
-    <script src="js/register.js"></script>
-    <script src="js/password-toggle.js"></script>
-    <script src="js/motion.js"></script>
-    <script src="js/modules/web-studio.js"></script>
-    <script src="js/feature-phone.js"></script>
+    <section class="card tilt-3d auth-card">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <span class="eyebrow">ExpenseTracker PRO</span>
+        <button type="button" class="btn btn-icon" data-toggle-theme aria-label="Switch Theme">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="M2 12h2"/><path d="M20 12h2"/></svg>
+        </button>
+      </div>
+      <h2>Create Account</h2>
+      <p class="auth-sub">Create your private wealth vault in under 30 seconds.</p>
+      <form id="registerForm">
+        <div class="field-row">
+          <div class="field"><label for="regName">Full Name</label><input id="regName" class="input" required placeholder="Yogeshwaran M" /></div>
+          <div class="field"><label for="regUsername">Username</label><input id="regUsername" class="input" required placeholder="yogesh_2004" /><small id="userAvailHint" style="font-size:0.7rem;color:var(--muted);"></small></div>
+        </div>
+        <div class="field"><label for="regEmail">Email</label>
+          <div style="display:flex;gap:8px;"><input id="regEmail" class="input" type="email" required placeholder="you@domain.com" /><button type="button" id="sendOtpBtn" class="btn btn-sm">Send OTP</button></div>
+        </div>
+        <div class="field-row">
+          <div class="field"><label for="regOtp">Email OTP</label><input id="regOtp" class="input mono" placeholder="6-digit OTP" /></div>
+          <div class="field"><label for="regCurrency">Currency</label>
+            <select id="regCurrency" class="select"><option value="INR">INR (₹)</option><option value="USD">USD ($)</option><option value="EUR">EUR (€)</option><option value="GBP">GBP (£)</option><option value="AED">AED</option><option value="SGD">SGD</option></select>
+          </div>
+        </div>
+        <div class="field-row">
+          <div class="field"><label for="regPassword">Password</label><input id="regPassword" class="input" type="password" required minlength="8" placeholder="••••••••" /></div>
+          <div class="field"><label for="regPin">Security PIN (Optional)</label><input id="regPin" class="input mono" type="password" maxlength="8" placeholder="6 digits" /></div>
+        </div>
+        <button type="submit" class="btn btn-primary btn-block" style="margin-top:6px;">Create Spatial Vault</button>
+      </form>
+      <div class="auth-links">
+        <span>Already registered?</span>
+        <a href="index.html">Sign in &rarr;</a>
+      </div>
+    </section>
+  </main>
+  <script type="module" src="js/pages/auth-page.js"></script>
 </body>
-
 </html>

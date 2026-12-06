@@ -1,7 +1,7 @@
 package com.example.expensetracker.domain.user.api;
 
 import com.example.expensetracker.infrastructure.security.BrowserSessionCookieService;
-import com.example.expensetracker.domain.user.service.UserService;
+import com.example.expensetracker.domain.user.service.profile.UserService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -23,7 +23,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.example.expensetracker.domain.user.model.User;
 import com.example.expensetracker.domain.user.repository.UserRepository;
-import com.example.expensetracker.domain.user.service.WebAuthnService;
+import com.example.expensetracker.domain.user.service.webauthn.WebAuthnService;
 import com.example.expensetracker.domain.user.security.CustomUserDetailsService;
 import com.example.expensetracker.infrastructure.security.JwtAuthenticationFilter;
 import com.example.expensetracker.infrastructure.security.JwtService;

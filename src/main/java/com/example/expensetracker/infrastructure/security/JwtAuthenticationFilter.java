@@ -19,6 +19,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 import java.io.IOException;
 
 import com.example.expensetracker.infrastructure.logging.CorrelationIdFilter;
+import com.example.expensetracker.infrastructure.web.LiteSessionHelper;
 
 
 
@@ -70,7 +71,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
         final String authHeader = request.getHeader("Authorization");
         final boolean bearerRequest = authHeader != null && authHeader.startsWith("Bearer ");
-        final String jwt = bearerRequest ? authHeader.substring(7) : cookieValue(request, BrowserSessionCookieService.SESSION_COOKIE);
+        String cookieJwt = cookieValue(request, BrowserSessionCookieService.SESSION_COOKIE);
+        if (cookieJwt == null && request.getRequestURI() != null && request.getRequestURI().startsWith("/lite")) {
+            cookieJwt = cookieValue(request, LiteSessionHelper.LITE_COOKIE);
+        }
+        final String jwt = bearerRequest ? authHeader.substring(7) : cookieJwt;
         final String userEmail;
 
         if (jwt == null || jwt.isBlank()) {

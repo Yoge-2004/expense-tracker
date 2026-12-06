@@ -1,0 +1,105 @@
+/* components/charts-view.js — Full 5-Chart Multi-Color Luxury Suite */
+export class ChartsView {
+  constructor(bus) {
+    this._charts = {};
+    this._lastSnapshot = { expenses: [], budgets: [] };
+    let _ct = 0; bus?.on("theme:changed", () => { clearTimeout(_ct); _ct = setTimeout(() => this.render(this._lastSnapshot), 70); });
+  }
+
+  _draw(key, canvasId, config) {
+    const ctx = document.getElementById(canvasId);
+    if (!ctx || typeof Chart === "undefined") return;
+    this._charts[key]?.destroy();
+    this._charts[key] = new Chart(ctx, config);
+  }
+
+  render(snapshot = { expenses: [], budgets: [] }) {
+    this._lastSnapshot = snapshot;
+    if (typeof Chart === "undefined") return;
+
+    const expenses = snapshot.expenses || [];
+    const budgets = snapshot.budgets || [];
+    const cs = getComputedStyle(document.documentElement);
+    const textColor = cs.getPropertyValue("--muted").trim() || "#84969b";
+    const gridColor = cs.getPropertyValue("--line-soft").trim() || "rgba(243,238,228,0.08)";
+    const c1 = cs.getPropertyValue("--c1").trim() || "#4b9aab";
+    const c2 = cs.getPropertyValue("--c2").trim() || "#7fa86d";
+    const c3 = cs.getPropertyValue("--c3").trim() || "#d67b63";
+    const c4 = cs.getPropertyValue("--c4").trim() || "#d4ae6d";
+    const c5 = cs.getPropertyValue("--c5").trim() || "#a88389";
+    const richPalette = [c1, c3, c2, c4, c5, "#5c80bc", "#b86b86", "#4da38b"];
+    const baseScales = {
+      x: { ticks: { color: textColor }, grid: { color: gridColor } },
+      y: { ticks: { color: textColor }, grid: { color: gridColor } },
+    };
+
+    // 1. Outflow Distribution (Doughnut — distinct mineral color per category)
+    const byCat = {};
+    expenses.forEach(x => { const c = (x.categoryName || x.category || "GENERAL").toUpperCase(); byCat[c] = (byCat[c] || 0) + Number(x.amount || 0); });
+    this._draw("cat", "categoryChart", {
+      type: "doughnut",
+      data: {
+        labels: Object.keys(byCat).length ? Object.keys(byCat) : ["No data"],
+        datasets: [{ data: Object.keys(byCat).length ? Object.values(byCat) : [1], backgroundColor: richPalette, borderWidth: 0 }],
+      },
+      options: { responsive: true, maintainAspectRatio: false, cutout: "76%", plugins: { legend: { position: "right", labels: { color: textColor, boxWidth: 11 } } } },
+    });
+
+    // 2. Spending Trend (Champagne Brass & Petrol Area Line)
+    const byDay = {};
+    expenses.forEach(x => { const d = (x.expenseDate || x.date || "").slice(0, 10); if (d) byDay[d] = (byDay[d] || 0) + Number(x.amount || 0); });
+    const days = Object.keys(byDay).sort().slice(-14);
+    this._draw("trend", "trendChart", {
+      type: "line",
+      data: {
+        labels: days.length ? days : ["Today"],
+        datasets: [{ label: "Daily Spend", data: days.length ? days.map(d => byDay[d]) : [0], borderColor: c4, backgroundColor: `${c4}2e`, pointBackgroundColor: c1, fill: true, tension: 0.36 }],
+      },
+      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: baseScales },
+    });
+
+    // 3. Recurring vs One-Time (Petrol vs Terracotta)
+    let recSum = 0, oneSum = 0;
+    expenses.forEach(x => { if (x.recurring || x.isRecurring) recSum += Number(x.amount || 0); else oneSum += Number(x.amount || 0); });
+    this._draw("rec", "recurringChart", {
+      type: "bar",
+      data: {
+        labels: ["One-Time", "Recurring"],
+        datasets: [{ data: [oneSum, recSum], backgroundColor: [c1, c4], borderRadius: 10, maxBarThickness: 44, borderSkipped: false }],
+      },
+      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: baseScales },
+    });
+
+    // 4. Day of Week Rhythm (Multi-hue bars highlighting weekend vs weekday!)
+    const dowLabels = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+    const dowTotals = [0, 0, 0, 0, 0, 0, 0];
+    expenses.forEach(x => {
+      const dt = new Date((x.expenseDate || x.date || "").slice(0, 10) + "T00:00:00");
+      if (!Number.isNaN(dt.getTime())) dowTotals[dt.getDay()] += Number(x.amount || 0);
+    });
+    this._draw("dow", "dayOfWeekChart", {
+      type: "bar",
+      data: {
+        labels: dowLabels,
+        datasets: [{ data: dowTotals, backgroundColor: [c3, c1, c1, c1, c1, c4, c3], borderRadius: 10, maxBarThickness: 44, borderSkipped: false }],
+      },
+      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: baseScales },
+    });
+
+    // 5. Budget vs Actual (Olive Limit vs Petrol/Terracotta Actual)
+    const bLabels = budgets.length ? budgets.map(b => b.categoryName || b.category || "Category") : ["No budgets"];
+    const bLimits = budgets.length ? budgets.map(b => Number(b.monthlyLimit || b.limitAmount || 0)) : [0];
+    const bSpent  = budgets.length ? budgets.map(b => Number(b.spentAmount || b.spent || 0)) : [0];
+    this._draw("bva", "budgetVsActualChart", {
+      type: "bar",
+      data: {
+        labels: bLabels,
+        datasets: [
+          { label: "Limit", data: bLimits, backgroundColor: c2, borderRadius: 10, maxBarThickness: 44, borderSkipped: false },
+          { label: "Actual", data: bSpent, backgroundColor: bSpent.map((v, i) => v > bLimits[i] ? c3 : c4), borderRadius: 10, maxBarThickness: 44, borderSkipped: false },
+        ],
+      },
+      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { labels: { color: textColor } } }, scales: baseScales },
+    });
+  }
+}

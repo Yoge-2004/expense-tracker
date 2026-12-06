@@ -1,0 +1,162 @@
+/* components/ledger-view.js — Dual Non-Clipping Ledger with Full Edit/Delete/Split & Payment Method Badges */
+import { formatMoney, formatDate, esc } from "../core/formatters.js";
+import { getCategoryMeta, UI_ICONS } from "../core/icons.js";
+
+export class LedgerView {
+  constructor(bus) {
+    this._bus = bus;
+    this._tab = "all";
+    this._search = "";
+    this._category = "ALL";
+    this._sort = "newest";
+    this._minAmt = 0;
+    this._maxAmt = Infinity;
+    this._snap = { expenses: [], incomes: [] };
+    this._cur = "INR";
+
+    document.getElementById("ledgerTabs")?.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-ltab]");
+      if (!btn) return;
+      this._tab = btn.dataset.ltab;
+      document.querySelectorAll("#ledgerTabs [data-ltab]").forEach(b => b.classList.toggle("active", b === btn));
+      this._renderLists();
+    });
+
+    document.getElementById("globalSearch")?.addEventListener("input", (e) => {
+      this._search = e.target.value.trim().toLowerCase();
+      this._renderLists();
+    });
+
+    document.getElementById("ledgerSortSelect")?.addEventListener("change", (e) => { this._sort = e.target.value; this._renderLists(); });
+    document.getElementById("minAmtFilter")?.addEventListener("input", (e) => { this._minAmt = Number(e.target.value) || 0; this._renderLists(); });
+    document.getElementById("maxAmtFilter")?.addEventListener("input", (e) => { this._maxAmt = e.target.value ? Number(e.target.value) : Infinity; this._renderLists(); });
+    document.getElementById("categoryFilter")?.addEventListener("change", (e) => {
+      this._category = e.target.value;
+      this._renderLists();
+    });
+
+    document.getElementById("expenseList")?.addEventListener("click", (e) => {
+      const split = e.target.closest("[data-split-exp]");
+      if (split) return this._bus.emit("expense:split", Number(split.dataset.splitExp));
+      const edit = e.target.closest("[data-edit-exp]");
+      if (edit) return this._bus.emit("expense:edit", Number(edit.dataset.editExp));
+      const del = e.target.closest("[data-del-exp]");
+      if (del) return this._bus.emit("expense:delete", Number(del.dataset.delExp));
+    });
+
+    document.getElementById("incomeList")?.addEventListener("click", (e) => {
+      const edit = e.target.closest("[data-edit-inc]");
+      if (edit) return this._bus.emit("income:edit", Number(edit.dataset.editInc));
+      const del = e.target.closest("[data-del-inc]");
+      if (del) return this._bus.emit("income:delete", Number(del.dataset.delInc));
+    });
+  }
+
+  render(snapshot, currency = "INR") {
+    this._snap = snapshot;
+    this._cur = currency;
+
+    const catSel = document.getElementById("categoryFilter");
+    if (catSel) {
+      const cats = new Set(["ALL"]);
+      (snapshot.expenses || []).forEach(x => cats.add((x.categoryName || x.category || "GENERAL").toUpperCase()));
+      const curVal = catSel.value || "ALL";
+      catSel.innerHTML = [...cats].map(c => `<option value="${esc(c)}">${c === "ALL" ? "All Categories" : esc(c)}</option>`).join("");
+      catSel.value = cats.has(curVal) ? curVal : "ALL";
+    }
+    this._renderLists();
+  }
+
+  _renderLists() {
+    const q = this._search;
+    const cat = this._category;
+    const exps = (this._snap.expenses || []).filter(x => {
+      const c = (x.categoryName || x.category || "GENERAL").toUpperCase();
+      const matchCat = cat === "ALL" || c === cat;
+      const matchQ = !q || `${x.description || ""} ${c} ${x.paymentMethod || ""}`.toLowerCase().includes(q);
+      const a = Number(x.amount || 0);
+      return matchCat && matchQ && a >= this._minAmt && a <= this._maxAmt;
+    });
+    const sortFn = (a, b) => {
+      if (this._sort === "highest") return Number(b.amount || 0) - Number(a.amount || 0);
+      if (this._sort === "lowest") return Number(a.amount || 0) - Number(b.amount || 0);
+      const da = String(a.expenseDate || a.incomeDate || a.date || ""), db = String(b.expenseDate || b.incomeDate || b.date || "");
+      return this._sort === "oldest" ? da.localeCompare(db) : db.localeCompare(da);
+    };
+    exps.sort(sortFn);
+    const incs = (this._snap.incomes || []).filter(x => !q || `${x.source || ""} ${x.category || ""}`.toLowerCase().includes(q)).sort(sortFn);
+
+    const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+    set("cntAll", String(exps.length + incs.length));
+    set("cntExp", String(exps.length));
+    set("cntInc", String(incs.length));
+    set("colExpCount", `${exps.length} items`);
+    set("colIncCount", `${incs.length} items`);
+
+    const dual = document.getElementById("ledgerDual");
+    const colE = document.getElementById("colExpenses");
+    const colI = document.getElementById("colIncomes");
+    if (colE) colE.style.display = this._tab === "incomes" ? "none" : "flex";
+    if (colI) colI.style.display = this._tab === "expenses" ? "none" : "flex";
+    dual?.classList.toggle("single-col", this._tab !== "all");
+
+    const expEl = document.getElementById("expenseList");
+    if (expEl) {
+      expEl.innerHTML = exps.length ? exps.map((x, idx) => {
+        const c = (x.categoryName || x.category || "GENERAL").toUpperCase();
+        const meta = getCategoryMeta(c, x.description, false);
+        const isRec = x.recurring || x.isRecurring;
+        return `
+          <div class="tx-row ${idx < 20 ? "tx-row-anim" : ""}" style="--idx:${Math.min(idx, 19)}">
+            <div class="tx-left">
+              <div class="tx-avatar" style="background:${meta.bg};color:${meta.color};border-color:${meta.color}44;">${meta.icon}</div>
+              <div class="tx-info">
+                <div class="tx-title">${esc(x.description || "Expense")}</div>
+                <div class="tx-meta">
+                  <span>${esc(formatDate(x.expenseDate || x.date))}</span>
+                  <span class="badge" style="background:${meta.bg};color:${meta.color};border-color:${meta.color}44;">${esc(c)}</span>
+                  ${x.paymentMethod ? `<span class="badge">${esc(x.paymentMethod)}</span>` : ""}
+                  ${isRec ? `<span class="badge badge-warn">${UI_ICONS.repeat} RECURRING</span>` : ""}
+                </div>
+              </div>
+            </div>
+            <div class="tx-right">
+              <div class="tx-amt stealth-val" style="color:var(--c3)">-${esc(formatMoney(x.amount, this._cur))}</div>
+              <div class="tx-actions">
+                <button type="button" class="btn btn-xs" data-split-exp="${x.id}" title="Split to Loan">${UI_ICONS.split} Split</button>
+                <button type="button" class="btn btn-xs" data-edit-exp="${x.id}" title="Edit Expense">${UI_ICONS.edit}</button>
+                <button type="button" class="btn btn-xs btn-danger" data-del-exp="${x.id}" title="Delete Expense">${UI_ICONS.trash}</button>
+              </div>
+            </div>
+          </div>`;
+      }).join("") : `<p class="plan-sub" style="padding:12px;">No matching expenses.</p>`;
+    }
+
+    const incEl = document.getElementById("incomeList");
+    if (incEl) {
+      incEl.innerHTML = incs.length ? incs.map((x, idx) => {
+        const meta = getCategoryMeta(x.category, x.source, true);
+        return `
+        <div class="tx-row ${idx < 20 ? "tx-row-anim" : ""}" style="--idx:${Math.min(idx, 19)}">
+          <div class="tx-left">
+            <div class="tx-avatar" style="background:${meta.bg};color:${meta.color};border-color:${meta.color}44;">${meta.icon}</div>
+            <div class="tx-info">
+              <div class="tx-title">${esc(x.source || x.category || "Income")}</div>
+              <div class="tx-meta">
+                <span>${esc(formatDate(x.incomeDate || x.date))}</span>
+                ${x.category ? `<span class="badge" style="background:${meta.bg};color:${meta.color};border-color:${meta.color}44;">${esc(x.category)}</span>` : ""}
+              </div>
+            </div>
+          </div>
+          <div class="tx-right">
+            <div class="tx-amt stealth-val" style="color:var(--c2)">+${esc(formatMoney(x.amount, this._cur))}</div>
+            <div class="tx-actions">
+              <button type="button" class="btn btn-xs" data-edit-inc="${x.id}" title="Edit Income">${UI_ICONS.edit}</button>
+              <button type="button" class="btn btn-xs btn-danger" data-del-inc="${x.id}" title="Delete Income">${UI_ICONS.trash}</button>
+            </div>
+          </div>
+        </div>`;
+      }).join("") : `<p class="plan-sub" style="padding:12px;">No matching inflows.</p>`;
+    }
+  }
+}

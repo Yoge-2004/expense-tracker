@@ -1,0 +1,266 @@
+/* ==========================================================================
+   00-tokens.css — 6 Natural-Pigment Palettes (Light + Dark each)
+   Siena & Petrol · Byblos Stone & Sea · Zanzibar Spice · Oaxaca Clay ·
+   Nordic Birch · Kyoto Matcha — zero neon, zero AI clichés.
+   ========================================================================== */
+:root,
+[data-palette="siena"][data-theme="dark"],
+[data-theme="dark"] {
+  --bg: #0f1619;
+  --bg-glow: radial-gradient(900px circle at 84% -8%, rgba(75,154,171,0.2), transparent 58%),
+             radial-gradient(700px circle at 6% 100%, rgba(214,123,99,0.12), transparent 55%);
+  --rail: rgba(13, 19, 22, 0.92);
+  --surface: rgba(23, 33, 37, 0.82);
+  --surface-solid: #172125;
+  --surface-2: rgba(32, 46, 52, 0.68);
+  --bg-input: rgba(12, 18, 21, 0.78);
+  --ink: #f3eee4;
+  --ink-2: #c6c0b4;
+  --muted: #84969b;
+  --line: rgba(194, 155, 89, 0.22);
+  --line-soft: rgba(243, 238, 228, 0.08);
+  --rim: rgba(255, 250, 240, 0.12);
+  --shadow: 0 24px 48px -20px rgba(0, 0, 0, 0.68), 0 4px 12px -4px rgba(0, 0, 0, 0.36);
+
+  --c1: #4b9aab; --c1-rgb: 75, 154, 171;
+  --c2: #7fa86d; --c2-rgb: 127, 168, 109;
+  --c3: #d67b63; --c3-rgb: 214, 123, 99;
+  --c4: #d4ae6d; --c4-rgb: 212, 174, 109;
+  --c5: #a88389; --c5-rgb: 168, 131, 137;
+  --btn-ink: #0f1619;
+
+  /* Compatibility aliases for 3D scenes & auth/error pages */
+  --bg-void: var(--bg);
+  --bg-card: var(--surface);
+  --bg-card-strong: var(--surface-solid);
+  --bg-elevated: var(--surface-2);
+  --bg-hover: rgba(var(--c1-rgb), 0.14);
+  --primary: var(--c1); --primary-rgb: var(--c1-rgb); --primary-ink: var(--btn-ink);
+  --secondary: var(--c4); --secondary-rgb: var(--c4-rgb);
+  --inflow: var(--c2); --inflow-rgb: var(--c2-rgb);
+  --outflow: var(--c3); --outflow-rgb: var(--c3-rgb);
+  --warn: var(--c4); --warn-rgb: var(--c4-rgb);
+  --text-main: var(--ink); --text-secondary: var(--ink-2); --text-muted: var(--muted);
+  --border-subtle: var(--line-soft); --border-strong: var(--line);
+  --glass-rim-top: var(--rim); --glass-rim-bottom: rgba(0,0,0,0.35);
+  --glass-blur: blur(22px) saturate(145%);
+  --shadow-3d: var(--shadow);
+  --scene-bg: #0f1619; --scene-primary: #4b9aab; --scene-secondary: #7fa86d; --scene-accent: #d67b63;
+  --palette-1: #4b9aab; --palette-2: #7fa86d; --palette-3: #d67b63; --palette-4: #d4ae6d; --palette-5: #a88389; --palette-6: #6894a8; --palette-7: #9ab87d; --palette-8: #c29b7a;
+
+  --font-display: "Cormorant Garamond", Georgia, serif;
+  --font-heading: "Cormorant Garamond", Georgia, serif;
+  --font-sans: "DM Sans", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+  --radius-sm: 10px; --radius-md: 14px; --radius-lg: 18px; --radius-xl: 24px; --radius-pill: 999px;
+}
+
+[data-palette="siena"][data-theme="light"],
+[data-theme="light"] {
+  --bg: #f3efe6;
+  --bg-glow: radial-gradient(900px circle at 85% -8%, rgba(42,111,127,0.12), transparent 55%),
+             radial-gradient(700px circle at 6% 100%, rgba(194,155,89,0.14), transparent 55%);
+  --rail: rgba(236, 230, 218, 0.94);
+  --surface: rgba(252, 250, 245, 0.88);
+  --surface-solid: #fcfaf5;
+  --surface-2: rgba(235, 229, 217, 0.72);
+  --bg-input: rgba(255, 254, 250, 0.92);
+  --ink: #1b2427; --ink-2: #445256; --muted: #6c7a7d;
+  --line: rgba(42, 111, 127, 0.2); --line-soft: rgba(27, 36, 39, 0.08); --rim: rgba(255, 255, 255, 0.95);
+  --shadow: 0 20px 44px -20px rgba(27, 36, 39, 0.16), 0 4px 12px -4px rgba(27, 36, 39, 0.07);
+  --c1: #2a6f7f; --c1-rgb: 42, 111, 127;
+  --c2: #4f7340; --c2-rgb: 79, 115, 64;
+  --c3: #b85c44; --c3-rgb: 184, 92, 68;
+  --c4: #b58c47; --c4-rgb: 181, 140, 71;
+  --c5: #7a5c61; --c5-rgb: 122, 92, 97;
+  --btn-ink: #fcfaf5;
+  --scene-bg: #f3efe6; --scene-primary: #2a6f7f; --scene-secondary: #4f7340; --scene-accent: #b85c44;
+  --palette-1: #2a6f7f; --palette-2: #4f7340; --palette-3: #b85c44; --palette-4: #b58c47; --palette-5: #7a5c61;
+}
+
+/* Byblos Stone & Sea */
+[data-palette="byblos"][data-theme="dark"] {
+  --bg: #0e191d; --rail: rgba(11,20,23,0.92); --surface: rgba(21,36,41,0.84); --surface-solid: #152429; --surface-2: rgba(29,49,56,0.7);
+  --c1: #4f94aa; --c1-rgb: 79,148,170; --c2: #8a9942; --c2-rgb: 138,153,66; --c3: #cc7a58; --c3-rgb: 204,122,88; --c4: #c8a26c; --c4-rgb: 200,162,108; --c5: #5b8b8f; --c5-rgb: 91,139,143;
+  --scene-bg: #0e191d; --scene-primary: #4f94aa; --scene-secondary: #8a9942; --scene-accent: #c8a26c;
+  --palette-1: #4f94aa; --palette-2: #8a9942; --palette-3: #cc7a58; --palette-4: #c8a26c; --palette-5: #5b8b8f;
+}
+[data-palette="byblos"][data-theme="light"] {
+  --bg: #f2ede3; --rail: rgba(232,225,210,0.94); --surface: rgba(250,247,240,0.9); --surface-solid: #faf7f0; --surface-2: rgba(232,225,210,0.7);
+  --c1: #2f6a7e; --c1-rgb: 47,106,126; --c2: #4b5320; --c2-rgb: 75,83,32; --c3: #9e5638; --c3-rgb: 158,86,56; --c4: #b58e58; --c4-rgb: 181,142,88; --c5: #3b6366; --c5-rgb: 59,99,102;
+  --scene-bg: #f2ede3; --scene-primary: #2f6a7e; --scene-secondary: #4b5320; --scene-accent: #b58e58;
+  --palette-1: #2f6a7e; --palette-2: #4b5320; --palette-3: #9e5638; --palette-4: #b58e58; --palette-5: #3b6366;
+}
+
+/* Zanzibar Spice */
+[data-palette="zanzibar"][data-theme="dark"] {
+  --bg: #18100c; --rail: rgba(19,12,9,0.94); --surface: rgba(38,25,20,0.84); --surface-solid: #261914; --surface-2: rgba(51,33,27,0.74);
+  --c1: #23c7b9; --c1-rgb: 35,199,185; --c2: #4dd8cc; --c2-rgb: 77,216,204; --c3: #c7855e; --c3-rgb: 199,133,94; --c4: #a36b4a; --c4-rgb: 163,107,74; --c5: #8a644e; --c5-rgb: 138,100,78;
+  --scene-bg: #18100c; --scene-primary: #23c7b9; --scene-secondary: #a36b4a; --scene-accent: #c7855e;
+  --palette-1: #23c7b9; --palette-2: #4dd8cc; --palette-3: #c7855e; --palette-4: #a36b4a; --palette-5: #8a644e;
+}
+[data-palette="zanzibar"][data-theme="light"] {
+  --bg: #f5efe7; --rail: rgba(235,225,213,0.94); --surface: rgba(252,249,244,0.9); --surface-solid: #fcf9f4; --surface-2: rgba(235,225,213,0.68);
+  --c1: #4d3628; --c1-rgb: 77,54,40; --c2: #14968a; --c2-rgb: 20,150,138; --c3: #a36b4a; --c3-rgb: 163,107,74; --c4: #23c7b9; --c4-rgb: 35,199,185; --c5: #6e4e3c; --c5-rgb: 110,78,60;
+  --scene-bg: #f5efe7; --scene-primary: #4d3628; --scene-secondary: #14968a; --scene-accent: #a36b4a;
+  --palette-1: #4d3628; --palette-2: #14968a; --palette-3: #a36b4a; --palette-4: #23c7b9; --palette-5: #6e4e3c;
+}
+
+/* Oaxaca Clay & Indigo */
+[data-palette="oaxaca"][data-theme="dark"] {
+  --bg: #121720; --rail: rgba(13,17,25,0.94); --surface: rgba(26,33,47,0.84); --surface-solid: #1a212f; --surface-2: rgba(36,45,63,0.74);
+  --c1: #6287bd; --c1-rgb: 98,135,189; --c2: #7ba387; --c2-rgb: 123,163,135; --c3: #e06d55; --c3-rgb: 224,109,85; --c4: #e0b97e; --c4-rgb: 224,185,126; --c5: #9985a3; --c5-rgb: 153,133,163;
+  --scene-bg: #121720; --scene-primary: #6287bd; --scene-secondary: #7ba387; --scene-accent: #e06d55;
+  --palette-1: #6287bd; --palette-2: #7ba387; --palette-3: #e06d55; --palette-4: #e0b97e; --palette-5: #9985a3;
+}
+[data-palette="oaxaca"][data-theme="light"] {
+  --bg: #f6efe4; --rail: rgba(236,226,210,0.94); --surface: rgba(253,250,245,0.9); --surface-solid: #fdfaf5; --surface-2: rgba(236,226,210,0.68);
+  --c1: #2d4263; --c1-rgb: 45,66,99; --c2: #4e6e58; --c2-rgb: 78,110,88; --c3: #c84b31; --c3-rgb: 200,75,49; --c4: #c6975c; --c4-rgb: 198,151,92; --c5: #6b5b73; --c5-rgb: 107,91,115;
+  --scene-bg: #f6efe4; --scene-primary: #2d4263; --scene-secondary: #4e6e58; --scene-accent: #c84b31;
+  --palette-1: #2d4263; --palette-2: #4e6e58; --palette-3: #c84b31; --palette-4: #c6975c; --palette-5: #6b5b73;
+}
+
+/* Nordic Birch & Fjord */
+[data-palette="nordic"][data-theme="dark"] {
+  --bg: #141b20; --rail: rgba(15,21,25,0.94); --surface: rgba(28,38,45,0.84); --surface-solid: #1c262d; --surface-2: rgba(36,49,58,0.74);
+  --c1: #628ca8; --c1-rgb: 98,140,168; --c2: #84ad8c; --c2-rgb: 132,173,140; --c3: #d48981; --c3-rgb: 212,137,129; --c4: #d1b490; --c4-rgb: 209,180,144; --c5: #88a2af; --c5-rgb: 136,162,175;
+  --scene-bg: #141b20; --scene-primary: #628ca8; --scene-secondary: #84ad8c; --scene-accent: #d48981;
+  --palette-1: #628ca8; --palette-2: #84ad8c; --palette-3: #d48981; --palette-4: #d1b490; --palette-5: #88a2af;
+}
+[data-palette="nordic"][data-theme="light"] {
+  --bg: #f2f1ed; --rail: rgba(231,229,223,0.94); --surface: rgba(250,250,247,0.9); --surface-solid: #fafaf7; --surface-2: rgba(236,234,227,0.7);
+  --c1: #2c4251; --c1-rgb: 44,66,81; --c2: #5b7f62; --c2-rgb: 91,127,98; --c3: #b3665e; --c3-rgb: 179,102,94; --c4: #c4a175; --c4-rgb: 196,161,117; --c5: #5d737e; --c5-rgb: 93,115,126;
+  --scene-bg: #f2f1ed; --scene-primary: #2c4251; --scene-secondary: #5b7f62; --scene-accent: #b3665e;
+  --palette-1: #2c4251; --palette-2: #5b7f62; --palette-3: #b3665e; --palette-4: #c4a175; --palette-5: #5d737e;
+}
+
+/* Kyoto Matcha & Lacquer */
+[data-palette="kyoto"][data-theme="dark"] {
+  --bg: #111713; --rail: rgba(12,17,14,0.94); --surface: rgba(24,34,28,0.84); --surface-solid: #18221c; --surface-2: rgba(34,46,38,0.74);
+  --c1: #74a67e; --c1-rgb: 116,166,126; --c2: #92be91; --c2-rgb: 146,190,145; --c3: #d17469; --c3-rgb: 209,116,105; --c4: #d4a373; --c4-rgb: 212,163,115; --c5: #759cd1; --c5-rgb: 117,156,209;
+  --scene-bg: #111713; --scene-primary: #74a67e; --scene-secondary: #d4a373; --scene-accent: #d17469;
+  --palette-1: #74a67e; --palette-2: #92be91; --palette-3: #d17469; --palette-4: #d4a373; --palette-5: #759cd1;
+}
+[data-palette="kyoto"][data-theme="light"] {
+  --bg: #f3f1ea; --rail: rgba(232,229,219,0.94); --surface: rgba(250,249,245,0.9); --surface-solid: #faf9f5; --surface-2: rgba(232,229,219,0.7);
+  --c1: #3a5a40; --c1-rgb: 58,90,64; --c2: #588157; --c2-rgb: 88,129,87; --c3: #a44a3f; --c3-rgb: 164,74,63; --c4: #c6945b; --c4-rgb: 198,148,91; --c5: #4a6fa5; --c5-rgb: 74,111,165;
+  --scene-bg: #f3f1ea; --scene-primary: #3a5a40; --scene-secondary: #588157; --scene-accent: #a44a3f;
+  --palette-1: #3a5a40; --palette-2: #588157; --palette-3: #a44a3f; --palette-4: #c6945b; --palette-5: #4a6fa5;
+}
+
+/* Guaranteed high-contrast ink & borders across ALL 6 palettes in Light & Dark modes */
+[data-palette][data-theme="light"] {
+  --ink: #1b2427;
+  --ink-2: #425054;
+  --muted: #657376;
+  --btn-ink: #fcfaf5;
+  --bg-input: rgba(255, 254, 250, 0.94);
+  --line: rgba(27, 36, 39, 0.16);
+  --line-soft: rgba(27, 36, 39, 0.09);
+  --rim: rgba(255, 255, 255, 0.96);
+  --shadow: 0 20px 44px -20px rgba(27, 36, 39, 0.16), 0 4px 12px -4px rgba(27, 36, 39, 0.07);
+}
+[data-palette][data-theme="dark"] {
+  --ink: #f3eee4;
+  --ink-2: #c6c0b4;
+  --muted: #84969b;
+  --btn-ink: #0f1619;
+  --bg-input: rgba(12, 18, 21, 0.78);
+  --line: rgba(194, 155, 89, 0.22);
+  --line-soft: rgba(243, 238, 228, 0.08);
+  --rim: rgba(255, 250, 240, 0.12);
+  --shadow: 0 24px 48px -20px rgba(0, 0, 0, 0.68), 0 4px 12px -4px rgba(0, 0, 0, 0.36);
+}
+
+html[data-theme="light"], html[data-theme="light"] body {
+  --ink: #1b2427 !important;
+  --ink-2: #3d4b4f !important;
+  --muted: #5d6c70 !important;
+  --text-main: #1b2427 !important;
+  --text-secondary: #3d4b4f !important;
+  --text-muted: #5d6c70 !important;
+  color: #1b2427;
+}
+
+/* Guaranteed Light-Mode Contrast Across ALL 6 Palettes (Highest Specificity) */
+html[data-palette][data-theme="light"],
+html[data-theme="light"] {
+  --ink: #1a2326 !important;
+  --ink-2: #3b494d !important;
+  --muted: #5a696d !important;
+  --text-main: #1a2326 !important;
+  --text-secondary: #3b494d !important;
+  --text-muted: #5a696d !important;
+  --bg-input: #ffffff !important;
+  --line: rgba(26, 35, 38, 0.16) !important;
+  --line-soft: rgba(26, 35, 38, 0.09) !important;
+  --rim: rgba(255, 255, 255, 0.96) !important;
+  --btn-ink: #ffffff !important;
+}
+html[data-theme="light"] body,
+html[data-theme="light"] .rail-brand strong,
+html[data-theme="light"] .vault-figure,
+html[data-theme="light"] .health-widget strong,
+html[data-theme="light"] .user-chip strong,
+html[data-theme="light"] .nav-btn:not(.active),
+html[data-theme="light"] .input,
+html[data-theme="light"] .cselect-btn {
+  color: #1a2326 !important;
+}
+html[data-theme="light"] .input,
+html[data-theme="light"] .cselect-btn {
+  background-color: #ffffff !important;
+}
+
+/* v87-true-4k-proportional-scale */
+@media (min-width: 1920px) {
+  html { font-size: 17.5px !important; }
+}
+@media (min-width: 2560px) {
+  html { font-size: 20px !important; }
+  .btn-icon { width: 42px !important; height: 42px !important; }
+  .btn-icon svg, .nav-btn svg { width: 19px !important; height: 19px !important; }
+  .input, .select, .textarea { padding: 12px 15px !important; font-size: 0.95rem !important; }
+  .btn { padding: 10px 16px !important; font-size: 0.9rem !important; }
+  .btn-sm { padding: 8px 14px !important; font-size: 0.85rem !important; }
+  .rail { width: 344px !important; padding: 24px 20px !important; }
+  .main-area { margin-left: 376px !important; }
+  .shell, body.admin-page .shell, .main-area .topbar, body.admin-page .topbar { max-width: 2520px !important; }
+  .auth-stage { max-width: 1780px !important; }
+  .auth-card { max-width: 580px !important; }
+}
+@media (min-width: 3200px) {
+  html { font-size: 23px !important; }
+  .btn-icon { width: 48px !important; height: 48px !important; }
+  .btn-icon svg, .nav-btn svg { width: 22px !important; height: 22px !important; }
+  .rail { width: 390px !important; padding: 28px 24px !important; }
+  .main-area { margin-left: 426px !important; }
+  .shell, body.admin-page .shell, .main-area .topbar, body.admin-page .topbar { max-width: 3120px !important; }
+  .auth-stage { max-width: 2100px !important; }
+  .auth-card { max-width: 660px !important; }
+}
+
+/* v88-legacy-and-compact-compat */
+html, body {
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+/* Solid fallbacks for Legacy Android WebView / Chrome < 111 / Safari < 16.2 lacking color-mix() */
+@supports not (color: color-mix(in srgb, white 50%, black)) {
+  .card, .modal-box, .topbar, .rail, .kpi-4 { background: #131c21 !important; }
+  html[data-theme="light"] .card,
+  html[data-theme="light"] .modal-box,
+  html[data-theme="light"] .topbar,
+  html[data-theme="light"] .rail,
+  html[data-theme="light"] .kpi-4 { background: #fbf9f4 !important; }
+}
+@media (max-width: 360px) {
+  html { font-size: 14px; }
+  .shell { padding: 10px 8px 80px !important; gap: 12px !important; }
+  .card { padding: 14px 12px !important; border-radius: 16px !important; }
+  .topbar { padding: 8px 10px !important; gap: 6px !important; }
+  .kpi-4 { grid-template-columns: 1fr !important; }
+  .btn, .btn-sm { min-height: 36px; }
+}

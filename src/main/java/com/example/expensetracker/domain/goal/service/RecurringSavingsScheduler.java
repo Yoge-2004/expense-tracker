@@ -23,7 +23,7 @@ import com.example.expensetracker.domain.goal.repository.SavingsGoalRepository;
  * Scheduled background service that processes recurring savings goals
  * (e.g. monthly chit funds, SIPs, RD auto-deposits).
  *
- * <p>Operates similarly to {@link com.example.expensetracker.domain.expense.service.RecurringExpenseScheduler}: runs daily at midnight,
+ * <p>Operates similarly to {@link com.example.expensetracker.domain.expense.service.recurring.RecurringExpenseScheduler}: runs daily at midnight,
  * queries all recurring {@link SavingsGoal} records with {@code nextDueDate <= today},
  * applies recurring installments to current savings, and steps {@code nextDueDate} forward.</p>
  *

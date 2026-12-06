@@ -74,7 +74,7 @@ public class User {
     /**
      * The BCrypt-encoded password for the user's account.
      * The plain-text password is never stored; encoding is handled
-     * by {@link com.example.expensetracker.domain.user.service.UserServiceImpl}.
+     * by {@link com.example.expensetracker.domain.user.service.profile.UserServiceImpl}.
      * Must not be null.
      */
     @Column(nullable = false)

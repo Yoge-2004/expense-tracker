@@ -136,8 +136,9 @@ public class WebMvcConfig implements WebMvcConfigurer {
 
         registry.addResourceHandler("/error/**")
                 .addResourceLocations(
-                        "classpath:/static/error/",
-                        "file:frontend/"
+                        "file:frontend/",
+                        "classpath:/frontend/",
+                        "classpath:/static/error/"
                 )
                 .setCacheControl(htmlCache);
 

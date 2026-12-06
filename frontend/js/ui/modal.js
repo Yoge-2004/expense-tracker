@@ -1,0 +1,31 @@
+/* ui/modal.js — Accessible Modal Manager (Escape + Backdrop Close) */
+export class ModalManager {
+  constructor() {
+    document.addEventListener("click", (e) => {
+      const openBtn = e.target.closest("[data-open-modal]");
+      if (openBtn) this.open(openBtn.dataset.openModal);
+      const closeBtn = e.target.closest("[data-close-modal]");
+      if (closeBtn) this.close(closeBtn.dataset.closeModal || closeBtn.closest(".modal-backdrop")?.id);
+      if (e.target.classList.contains("modal-backdrop")) this.close(e.target.id);
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") this.closeAll();
+    });
+  }
+  open(id) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.classList.add("open");
+    el.setAttribute("aria-hidden", "false");
+    setTimeout(() => el.querySelector("input:not([type=hidden]),textarea,select")?.focus(), 60);
+  }
+  close(id) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.classList.remove("open");
+    el.setAttribute("aria-hidden", "true");
+  }
+  closeAll() {
+    document.querySelectorAll(".modal-backdrop.open").forEach(m => this.close(m.id));
+  }
+}

@@ -1,5 +1,8 @@
 package com.example.expensetracker.domain.expense.service;
 
+
+import com.example.expensetracker.domain.expense.service.category.CategoryServiceImpl;
+import com.example.expensetracker.domain.expense.service.category.CategoryUsageChecker;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;

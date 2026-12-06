@@ -26,10 +26,10 @@ import com.example.expensetracker.domain.goal.model.SavingsGoal;
 import com.example.expensetracker.domain.goal.repository.SavingsGoalRepository;
 import com.example.expensetracker.domain.income.model.Income;
 import com.example.expensetracker.domain.income.repository.IncomeRepository;
-import com.example.expensetracker.domain.report.service.ExecutiveExcelReportGenerator;
-import com.example.expensetracker.domain.report.service.ExecutivePdfReportGenerator;
+import com.example.expensetracker.domain.report.service.executive.ExecutiveExcelReportGenerator;
+import com.example.expensetracker.domain.report.service.executive.ExecutivePdfReportGenerator;
 import com.example.expensetracker.domain.user.model.User;
-import com.example.expensetracker.domain.user.service.UserService;
+import com.example.expensetracker.domain.user.service.profile.UserService;
 import com.example.expensetracker.domain.user.security.UserSecurity;
 
 
@@ -60,10 +60,10 @@ class RangeReportControllerTest {
     @org.junit.jupiter.api.BeforeEach
     void wireController() {
         controller = new RangeReportController(
-                new com.example.expensetracker.domain.report.service.ExecutiveReportServiceImpl(
+                new com.example.expensetracker.domain.report.service.executive.ExecutiveReportServiceImpl(
                         expenses, incomes, savingsGoals, recurringExpenses, budgets),
                 users, security,
-                new com.example.expensetracker.domain.report.service.ReportExportRegistry(
+                new com.example.expensetracker.domain.report.service.transfer.ReportExportRegistry(
                         java.util.List.of(excelReportGenerator, pdfReportGenerator)));
     }
 
@@ -273,28 +273,28 @@ class RangeReportControllerTest {
         when(recurringExpenses.findByUser(user)).thenReturn(List.of());
         when(budgets.findByUser(user)).thenReturn(List.of());
 
-        com.example.expensetracker.domain.report.service.ReportExportStrategy csvStrategy =
-                new com.example.expensetracker.domain.report.service.ReportExportStrategy() {
+        com.example.expensetracker.domain.report.service.transfer.ReportExportStrategy csvStrategy =
+                new com.example.expensetracker.domain.report.service.transfer.ReportExportStrategy() {
                     @Override public String format() { return "csv"; }
                     @Override public org.springframework.http.MediaType mediaType() {
                         return org.springframework.http.MediaType.TEXT_PLAIN;
                     }
-                    @Override public String filename(com.example.expensetracker.domain.report.service.ExecutiveReportDateRange range) {
+                    @Override public String filename(com.example.expensetracker.domain.report.service.executive.ExecutiveReportDateRange range) {
                         return "custom-report.csv";
                     }
                     @Override public byte[] generate(
-                            com.example.expensetracker.domain.report.service.ExecutiveReportData data,
-                            com.example.expensetracker.domain.report.service.ExecutiveReportDateRange range,
+                            com.example.expensetracker.domain.report.service.executive.ExecutiveReportData data,
+                            com.example.expensetracker.domain.report.service.executive.ExecutiveReportDateRange range,
                             String currency,
                             String userName) {
                         return ("user," + userName + ",currency," + currency).getBytes(java.nio.charset.StandardCharsets.UTF_8);
                     }
                 };
         RangeReportController extensibleController = new RangeReportController(
-                new com.example.expensetracker.domain.report.service.ExecutiveReportServiceImpl(
+                new com.example.expensetracker.domain.report.service.executive.ExecutiveReportServiceImpl(
                         expenses, incomes, savingsGoals, recurringExpenses, budgets),
                 users, security,
-                new com.example.expensetracker.domain.report.service.ReportExportRegistry(List.of(csvStrategy)));
+                new com.example.expensetracker.domain.report.service.transfer.ReportExportRegistry(List.of(csvStrategy)));
 
         var response = extensibleController.exportByFormat(18L, "csv", null, null, "USD");
         assertEquals(HttpStatus.OK, response.getStatusCode());

@@ -11,7 +11,7 @@ import com.example.expensetracker.domain.user.model.User;
  *
  * <p>The unique constraint on (user, year, month) means at most one log row
  * ever exists per user per period — {@link
- * com.example.expensetracker.domain.report.service.MonthlyReportServiceImpl} looks up
+ * com.example.expensetracker.domain.report.service.monthly.MonthlyReportServiceImpl} looks up
  * any existing row before sending and updates it in place rather than
  * inserting a duplicate, so this doubles as a record of whether a report was
  * already sent for a given month (preventing accidental re-sends) as well as

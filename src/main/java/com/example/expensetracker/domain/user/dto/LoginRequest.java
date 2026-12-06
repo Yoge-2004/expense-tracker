@@ -2,6 +2,7 @@ package com.example.expensetracker.domain.user.dto;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 
 
 /** Request body for POST /api/auth/login. */
@@ -15,5 +16,6 @@ public record LoginRequest(
         @Schema(description = "Account password (compared against BCrypt hash)",
                 example = "secret123", requiredMode = Schema.RequiredMode.REQUIRED)
         @NotBlank(message = "Password is required")
+        @Size(min = 8, message = "Password must be at least 8 characters")
         String password
 ) {}

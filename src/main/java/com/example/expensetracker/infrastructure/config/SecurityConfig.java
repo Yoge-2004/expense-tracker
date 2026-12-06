@@ -1,6 +1,5 @@
 package com.example.expensetracker.infrastructure.config;
 
-import jakarta.servlet.DispatcherType;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpMethod;
@@ -40,9 +39,9 @@ public class SecurityConfig {
             "font-src 'self' data: https://fonts.gstatic.com; " +
             "img-src 'self' data: https://images.unsplash.com https://*.googleusercontent.com " +
             "https://cozy-narwhal-3099ad.netlify.app; " +
-            "connect-src 'self' https://accounts.google.com https://ipapi.co https://open.er-api.com " +
+            "connect-src 'self' https://accounts.google.com https://ipapi.co " +
             "https://yoge-2004-expense-tracker-backend.hf.space; " +
-            "frame-src 'self' blob: https://accounts.google.com; " +
+            "frame-src 'self' https://accounts.google.com; " +
             "frame-ancestors 'self'; " +
             "object-src 'none'; " +
             "base-uri 'self';";
@@ -62,15 +61,15 @@ public class SecurityConfig {
                 .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
-                        .dispatcherTypeMatchers(DispatcherType.ASYNC, DispatcherType.ERROR).permitAll()
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/users/*/avatar").permitAll()
-                        .requestMatchers("/api/auth/session").authenticated()
                         .requestMatchers(
                                 "/",
                                 "/*.html",
                                 "/sw.js",
                                 "/frontend/**",
+                                "/lite",
+                                "/lite/**",
                                 "/css/**",
                                 "/js/**",
                                 "/assets/**",

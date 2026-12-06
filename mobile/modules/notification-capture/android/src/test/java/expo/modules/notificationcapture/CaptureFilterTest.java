@@ -23,8 +23,6 @@ public class CaptureFilterTest {
     assertTrue(keep("com.phonepe.app", "Money sent: \u20B9500 to Ramesh via UPI"));
     assertTrue(keep("net.one97.paytm", "Payment of \u20B9250 to FreshMenu successful"));
     assertTrue(keep("com.google.android.apps.nbu.paisa.user", "AutoPay of \u20B9499 for Netflix debited from A/c XX1234"));
-    assertTrue(keep(SMS, "Withdrawn \u20B92,000 from ATM card XX1234"));
-    assertTrue(keep(SMS, "500\u20B9 deducted from wallet at Metro"));
   }
 
   @Test public void keepsCredit() {

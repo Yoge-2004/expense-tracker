@@ -12,13 +12,13 @@ import com.example.expensetracker.domain.user.model.User;
  *
  * <p>A {@code RecurringExpense} acts as a scheduled expense blueprint. When a user
  * registers a subscription (e.g., Netflix, gym membership), this entity stores the
- * recurrence details. The {@link com.example.expensetracker.domain.expense.service.RecurringExpenseScheduler}
+ * recurrence details. The {@link com.example.expensetracker.domain.expense.service.recurring.RecurringExpenseScheduler}
  * runs daily and automatically creates concrete {@link Expense} records whenever
  * the {@code nextDueDate} is reached or passed.</p>
  *
  * @author Yogeshwaran
  * @version 1.0
- * @see com.example.expensetracker.domain.expense.service.RecurringExpenseScheduler
+ * @see com.example.expensetracker.domain.expense.service.recurring.RecurringExpenseScheduler
  * @see com.example.expensetracker.domain.expense.repository.RecurringExpenseRepository
  */
 @Entity

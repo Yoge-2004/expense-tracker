@@ -12,8 +12,8 @@ import java.util.Map;
 
 import com.example.expensetracker.domain.user.dto.WebAuthnFinishRequest;
 import com.example.expensetracker.domain.user.model.User;
-import com.example.expensetracker.domain.user.service.UserProfileService;
-import com.example.expensetracker.domain.user.service.WebAuthnService;
+import com.example.expensetracker.domain.user.service.profile.UserProfileService;
+import com.example.expensetracker.domain.user.service.webauthn.WebAuthnService;
 import com.example.expensetracker.infrastructure.security.BrowserSessionCookieService;
 import com.example.expensetracker.infrastructure.security.RateLimited;
 import io.swagger.v3.oas.annotations.Operation;

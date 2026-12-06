@@ -37,10 +37,10 @@ import com.example.expensetracker.domain.user.dto.SignupOtpRequest;
 import com.example.expensetracker.domain.user.dto.UserDto;
 import com.example.expensetracker.domain.user.mapper.UserMapper;
 import com.example.expensetracker.domain.user.model.User;
-import com.example.expensetracker.domain.user.service.PasswordResetService;
-import com.example.expensetracker.domain.user.service.UserAccountManagementService;
-import com.example.expensetracker.domain.user.service.UserProfileService;
-import com.example.expensetracker.domain.user.service.UserRegistrationService;
+import com.example.expensetracker.domain.user.service.recovery.PasswordResetService;
+import com.example.expensetracker.domain.user.service.profile.UserAccountManagementService;
+import com.example.expensetracker.domain.user.service.profile.UserProfileService;
+import com.example.expensetracker.domain.user.service.auth.UserRegistrationService;
 import com.example.expensetracker.infrastructure.logging.LoggingUtils;
 import com.example.expensetracker.domain.user.security.CustomUserDetails;
 import com.example.expensetracker.infrastructure.security.GoogleIdTokenVerifier;
@@ -85,9 +85,6 @@ public class AuthController {
     @Value("${app.auth.email-verification-enabled:false}")
     private boolean emailVerificationEnabled;
 
-    @Value("${app.mail.enabled:false}")
-    private boolean mailEnabled;
-
     @Value("${app.admin.bootstrap.email:${ADMIN_EMAIL:}}")
     private String adminEmail;
 
@@ -102,17 +99,13 @@ public class AuthController {
     }
 
     @Operation(summary = "Get auth configuration",
-        description = "Returns public configuration flags like whether email OTP verification and mail delivery are enabled.")
+        description = "Returns public configuration flags like whether email OTP verification is required.")
     @ApiResponse(responseCode = "200", description = "Authentication configuration returned")
     @SecurityRequirements
     @GetMapping("/config")
     public ResponseEntity<Map<String, Object>> getAuthConfig() {
-        log.debug("Auth configuration requested: emailVerificationEnabled={}, mailEnabled={}",
-                emailVerificationEnabled, mailEnabled);
-        return ResponseEntity.ok(Map.of(
-                "emailVerificationEnabled", emailVerificationEnabled,
-                "mailEnabled", mailEnabled
-        ));
+        log.debug("Auth configuration requested: emailVerificationEnabled={}", emailVerificationEnabled);
+        return ResponseEntity.ok(Map.of("emailVerificationEnabled", emailVerificationEnabled));
     }
 
     @Operation(summary = "Login with credentials",
@@ -295,7 +288,9 @@ public class AuthController {
     @PostMapping("/register")
     @RateLimited(key = "auth-register", message = "Too many registration attempts. Please try again in %d seconds.")
     public ResponseEntity<UserDto> register(
-            @Valid @org.springframework.web.bind.annotation.RequestBody RegisterRequest request) {
+            @Valid @org.springframework.web.bind.annotation.RequestBody RegisterRequest request,
+            HttpServletRequest httpRequest,
+            HttpServletResponse httpResponse) {
         log.info("Registration request received for email={}, username={}",
                 LoggingUtils.maskEmail(request.email()), request.username());
         // SECURITY: the legacy "BYPASS" OTP backdoor constant is no longer special-cased.
@@ -316,6 +311,8 @@ public class AuthController {
             user.setSecurityPinHash(request.securityPin().trim());
         }
         User registeredUser = userRegistrationService.registerUser(user);
+        String token = jwtService.generateToken(registeredUser.getEmail());
+        browserSessionCookieService.issueIfBrowser(httpRequest, httpResponse, token);
         log.info("User registered successfully with id={}", registeredUser.getId());
         return new ResponseEntity<>(UserMapper.toDto(registeredUser), HttpStatus.CREATED);
     }

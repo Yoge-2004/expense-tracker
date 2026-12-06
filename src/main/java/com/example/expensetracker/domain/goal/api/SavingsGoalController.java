@@ -24,7 +24,7 @@ import com.example.expensetracker.domain.goal.dto.SavingsGoalDto;
 import com.example.expensetracker.domain.goal.dto.SavingsGoalRequest;
 import com.example.expensetracker.domain.goal.service.SavingsGoalService;
 import com.example.expensetracker.domain.user.model.User;
-import com.example.expensetracker.domain.user.service.UserProfileService;
+import com.example.expensetracker.domain.user.service.profile.UserProfileService;
 import com.example.expensetracker.domain.user.security.UserSecurity;
 
 /**

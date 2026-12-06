@@ -51,77 +51,40 @@ public class TransactionListenerService extends NotificationListenerService {
   private static String joinText(Bundle extras) {
     if (extras == null) return "";
     StringBuilder sb = new StringBuilder();
-    CharSequence title = extras.getCharSequence(Notification.EXTRA_TITLE);
-    CharSequence titleBig = extras.getCharSequence(Notification.EXTRA_TITLE_BIG);
-    CharSequence text = extras.getCharSequence(Notification.EXTRA_TEXT);
+    append(sb, extras.getCharSequence(Notification.EXTRA_TITLE));
+    append(sb, extras.getCharSequence(Notification.EXTRA_TITLE_BIG));
+    append(sb, extras.getCharSequence(Notification.EXTRA_TEXT));
     CharSequence big = extras.getCharSequence(Notification.EXTRA_BIG_TEXT);
-
-    append(sb, titleBig != null && titleBig.length() > 0 ? titleBig : title);
-
-    // Prefer the expanded bigText when it already includes the short summary text to avoid duplication.
-    String textStr = text != null ? text.toString().trim() : "";
-    String bigStr = big != null ? big.toString().trim() : "";
-    if (!bigStr.isEmpty() && (textStr.isEmpty() || bigStr.contains(textStr))) {
-      append(sb, bigStr);
-    } else {
-      append(sb, textStr);
-      if (!bigStr.isEmpty() && !textStr.contains(bigStr)) {
-        append(sb, bigStr);
-      }
-    }
-
+    if (big != null && !big.toString().contentEquals(sb)) append(sb, big);
     append(sb, extras.getCharSequence(Notification.EXTRA_SUB_TEXT));
     append(sb, extras.getCharSequence(Notification.EXTRA_INFO_TEXT));
     append(sb, extras.getCharSequence(Notification.EXTRA_SUMMARY_TEXT));
 
-    // InboxStyle lines (only append lines not already covered by bigText/text)
+    // InboxStyle lines
     CharSequence[] lines = extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES);
-    if (lines != null && bigStr.isEmpty()) {
+    if (lines != null) {
       for (CharSequence line : lines) {
         append(sb, line);
       }
     }
 
-    // MessagingStyle messages (Google Messages, Samsung Messages, SMS apps):
-    // Take only the latest message so older OTPs/promos in the same thread do not poison parsing.
-    CharSequence latestMessage = extractLatestMessagingText(extras.get("android.messages"));
-    if (latestMessage != null && latestMessage.length() > 0) {
-      String latestStr = latestMessage.toString().trim();
-      if (!sb.toString().contains(latestStr)) {
-        append(sb, latestStr);
+    // MessagingStyle messages (Google Messages, Samsung Messages, and SMS apps)
+    Object messagesObj = extras.get("android.messages");
+    if (messagesObj instanceof Object[]) {
+      for (Object msg : (Object[]) messagesObj) {
+        if (msg instanceof Bundle) {
+          append(sb, ((Bundle) msg).getCharSequence("text"));
+        }
+      }
+    } else if (messagesObj instanceof java.util.List<?>) {
+      for (Object msg : (java.util.List<?>) messagesObj) {
+        if (msg instanceof Bundle) {
+          append(sb, ((Bundle) msg).getCharSequence("text"));
+        }
       }
     }
 
     return sb.toString();
-  }
-
-  private static CharSequence extractLatestMessagingText(Object messagesObj) {
-    CharSequence latest = null;
-    if (messagesObj instanceof Object[]) {
-      Object[] arr = (Object[]) messagesObj;
-      for (int i = arr.length - 1; i >= 0; i--) {
-        if (arr[i] instanceof Bundle) {
-          CharSequence t = ((Bundle) arr[i]).getCharSequence("text");
-          if (t != null && t.length() > 0) {
-            latest = t;
-            break;
-          }
-        }
-      }
-    } else if (messagesObj instanceof java.util.List<?>) {
-      java.util.List<?> list = (java.util.List<?>) messagesObj;
-      for (int i = list.size() - 1; i >= 0; i--) {
-        Object msg = list.get(i);
-        if (msg instanceof Bundle) {
-          CharSequence t = ((Bundle) msg).getCharSequence("text");
-          if (t != null && t.length() > 0) {
-            latest = t;
-            break;
-          }
-        }
-      }
-    }
-    return latest;
   }
 
   private static void append(StringBuilder sb, CharSequence part) {

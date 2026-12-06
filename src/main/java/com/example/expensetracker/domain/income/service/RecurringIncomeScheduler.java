@@ -22,7 +22,7 @@ import com.example.expensetracker.domain.income.repository.IncomeRepository;
  * Scheduled background service that processes recurring income streams
  * (salary, dividends, rental income, freelance retainers).
  *
- * <p>Operates identically to {@link com.example.expensetracker.domain.expense.service.RecurringExpenseScheduler}: runs daily at midnight,
+ * <p>Operates identically to {@link com.example.expensetracker.domain.expense.service.recurring.RecurringExpenseScheduler}: runs daily at midnight,
  * queries all recurring {@link Income} records with {@code nextDueDate <= today},
  * generates concrete {@link Income} entries, and steps {@code nextDueDate} forward.</p>
  *

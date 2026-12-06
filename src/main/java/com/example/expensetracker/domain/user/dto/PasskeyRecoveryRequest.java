@@ -18,7 +18,7 @@ public record PasskeyRecoveryRequest(
         String credential,
 
         @NotBlank(message = "New password is required")
-        @Size(min = 6, message = "Password must be at least 6 characters")
+        @Size(min = 8, message = "Password must be at least 8 characters")
         @Schema(description = "New plain-text password — BCrypt-encoded before storage",
                 example = "newSecret456", requiredMode = Schema.RequiredMode.REQUIRED)
         String newPassword

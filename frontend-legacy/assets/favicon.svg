@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#141712"/>
+      <stop offset="100%" stop-color="#080A07"/>
+    </linearGradient>
+    <linearGradient id="goldEdge" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FDE68A"/>
+      <stop offset="50%" stop-color="#C79A3E"/>
+      <stop offset="100%" stop-color="#8E631A"/>
+    </linearGradient>
+    <linearGradient id="tableShine" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFFDF5" stop-opacity="0.95"/>
+      <stop offset="50%" stop-color="#FDE68A" stop-opacity="0.7"/>
+      <stop offset="100%" stop-color="#D4AF37" stop-opacity="0.3"/>
+    </linearGradient>
+    <linearGradient id="facetLeft" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FDE68A" stop-opacity="0.8"/>
+      <stop offset="100%" stop-color="#C79A3E" stop-opacity="0.5"/>
+    </linearGradient>
+    <linearGradient id="facetRight" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#9A6E1E" stop-opacity="0.7"/>
+      <stop offset="100%" stop-color="#553808" stop-opacity="0.9"/>
+    </linearGradient>
+    <linearGradient id="facetCenter" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.9"/>
+      <stop offset="100%" stop-color="#E2B755" stop-opacity="0.4"/>
+    </linearGradient>
+    <style>
+      .bg-rect { fill: url(#bgGrad); }
+      @media (prefers-color-scheme: light) {
+        .bg-rect { fill: #FFFFFF; }
+      }
+    </style>
+  </defs>
+  <rect width="32" height="32" rx="7.5" class="bg-rect" stroke="#C79A3E" stroke-opacity="0.35" stroke-width="1"/>
+  
+  <polygon points="10.5,6.5 21.5,6.5 18.5,11.5 13.5,11.5" fill="url(#tableShine)" stroke="url(#goldEdge)" stroke-width="0.9" stroke-linejoin="round"/>
+  <polygon points="10.5,6.5 13.5,11.5 5,12.5" fill="url(#facetLeft)" stroke="url(#goldEdge)" stroke-width="0.9" stroke-linejoin="round"/>
+  <polygon points="21.5,6.5 27,12.5 18.5,11.5" fill="url(#facetRight)" stroke="url(#goldEdge)" stroke-width="0.9" stroke-linejoin="round"/>
+  <polygon points="13.5,11.5 18.5,11.5 16,14.5" fill="url(#facetCenter)" stroke="url(#goldEdge)" stroke-width="0.9" stroke-linejoin="round"/>
+  <polygon points="5,12.5 13.5,11.5 16,14.5 16,26" fill="url(#facetLeft)" stroke="url(#goldEdge)" stroke-width="0.9" stroke-linejoin="round"/>
+  <polygon points="27,12.5 18.5,11.5 16,14.5 16,26" fill="url(#facetRight)" stroke="url(#goldEdge)" stroke-width="0.9" stroke-linejoin="round"/>
+  
+  <circle cx="10.5" cy="6.5" r="1.3" fill="#FFFFFF"/>
+  <circle cx="16" cy="14.5" r="0.8" fill="#FFFFFF" opacity="0.9"/>
+</svg>

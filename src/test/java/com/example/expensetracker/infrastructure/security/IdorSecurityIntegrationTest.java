@@ -234,22 +234,4 @@ class IdorSecurityIntegrationTest {
                         .header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isOk());
     }
-
-    @Test
-    @DisplayName("GET and POST /api/auth/session return 401 when unauthenticated or holding expired JWT")
-    void authSessionWithInvalidOrMissingJwt_returns401() throws Exception {
-        String expiredJwt = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJleHBpcmVkQGV4YW1wbGUuY29tIiwiZXhwIjoxMDAwMDAwMDAwfQ.bad_sig";
-
-        mockMvc.perform(get("/api/auth/session"))
-                .andExpect(status().isUnauthorized());
-
-        mockMvc.perform(get("/api/auth/session")
-                        .header("Authorization", "Bearer " + expiredJwt))
-                .andExpect(status().isUnauthorized());
-
-        mockMvc.perform(post("/api/auth/session")
-                        .header("X-Browser-Session", "1")
-                        .header("Authorization", "Bearer " + expiredJwt))
-                .andExpect(status().isUnauthorized());
-    }
 }

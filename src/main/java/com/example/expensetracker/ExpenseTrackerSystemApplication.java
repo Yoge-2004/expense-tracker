@@ -15,7 +15,7 @@ import java.util.TimeZone;
  * It uses JWT-based authentication and a stateless session management strategy.</p>
  *
  * <p>Scheduling is enabled to support automatic processing of recurring expenses
- * on a daily cron basis via {@link com.example.expensetracker.domain.expense.service.RecurringExpenseScheduler}.</p>
+ * on a daily cron basis via {@link com.example.expensetracker.domain.expense.service.recurring.RecurringExpenseScheduler}.</p>
  *
  * @author Yogeshwaran
  * @version 1.0

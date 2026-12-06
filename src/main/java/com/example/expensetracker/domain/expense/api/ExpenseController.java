@@ -26,10 +26,10 @@ import com.example.expensetracker.domain.expense.dto.ExpenseRequest;
 import com.example.expensetracker.domain.expense.mapper.ExpenseMapper;
 import com.example.expensetracker.domain.expense.model.Category;
 import com.example.expensetracker.domain.expense.model.Expense;
-import com.example.expensetracker.domain.expense.service.CategoryService;
-import com.example.expensetracker.domain.expense.service.ExpenseService;
+import com.example.expensetracker.domain.expense.service.category.CategoryService;
+import com.example.expensetracker.domain.expense.service.core.ExpenseService;
 import com.example.expensetracker.domain.user.model.User;
-import com.example.expensetracker.domain.user.service.UserProfileService;
+import com.example.expensetracker.domain.user.service.profile.UserProfileService;
 import com.example.expensetracker.domain.user.security.UserSecurity;
 
 /**

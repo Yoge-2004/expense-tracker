@@ -1,0 +1,36 @@
+/* ==========================================================================
+   core/api-config.js — Smart Backend URL Auto-Discovery (Fixes 404 on Dev Ports)
+   ========================================================================== */
+const CLOUD_FALLBACK = "https://yoge-2004-expense-tracker-backend.hf.space";
+const LOCAL_BACKEND  = "http://localhost:8080";
+const STORAGE_KEY    = "et_api_base_url";
+
+export function resolveApiBase() {
+  const custom = localStorage.getItem(STORAGE_KEY);
+  if (custom !== null && custom !== "") return custom.replace(/\/+$/, "");
+
+  const { protocol, hostname, port } = window.location;
+  // Already served directly by Spring Boot (:8080) or Hugging Face Space (:7860 / *.hf.space)
+  if (port === "8080" || port === "7860" || hostname.endsWith(".hf.space")) {
+    return "";
+  }
+  // Opened via Live Server (:5500), IntelliJ (:63342), Vite (:5173), Python http.server, or file://
+  if (protocol === "file:" || hostname === "localhost" || hostname === "127.0.0.1") {
+    return LOCAL_BACKEND;
+  }
+  // Hosted on any static domain (GitHub Pages, Vercel, Netlify)
+  return CLOUD_FALLBACK;
+}
+
+export function setApiBase(url) {
+  if (!url) localStorage.removeItem(STORAGE_KEY);
+  else localStorage.setItem(STORAGE_KEY, url.replace(/\/+$/, ""));
+}
+
+export function buildApiUrl(path) {
+  if (/^https?:\/\//i.test(path)) return path;
+  const base = resolveApiBase();
+  return `${base}${path.startsWith("/") ? path : `/${path}`}`;
+}
+
+export { LOCAL_BACKEND, CLOUD_FALLBACK };

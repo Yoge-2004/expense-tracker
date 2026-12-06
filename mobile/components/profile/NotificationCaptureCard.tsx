@@ -115,13 +115,6 @@ export const NotificationCaptureCard = memo(function NotificationCaptureCard({
         );
       } else if (smsOk) {
         showAlert('Capture is on', 'Bank SMS and UPI debits will be recorded automatically.', undefined, 'success');
-      } else {
-        showAlert(
-          'SMS Permission Denied',
-          'UPI notification capture is active, but SMS permission is needed to read bank text messages automatically.',
-          undefined,
-          'info'
-        );
       }
       return;
     }
@@ -154,7 +147,6 @@ export const NotificationCaptureCard = memo(function NotificationCaptureCard({
 
   if (state === 'unsupported') return null;
 
-  const isNotifReady = state === 'active' || state === 'paused';
   const isFullyActive = state === 'active' && hasSms;
   const isPartiallyActive = state === 'active' || hasSms;
 
@@ -183,13 +175,13 @@ export const NotificationCaptureCard = memo(function NotificationCaptureCard({
         </View>
         <TouchableOpacity
           activeOpacity={0.8}
-          onPress={!isNotifReady ? () => { void enableAll(); } : togglePause}
+          onPress={!isPartiallyActive ? () => { void enableAll(); } : togglePause}
           accessibilityRole="button"
           accessibilityLabel="Automatic transaction capture action"
           style={[styles.button, { backgroundColor: c.primary + '18', borderColor: c.primary + '55' }]}
         >
           <Text style={[styles.buttonText, { color: c.primary }]}>
-            {!isNotifReady ? 'Enable' : state === 'active' ? 'Pause' : 'Resume'}
+            {!isPartiallyActive ? 'Enable' : state === 'active' ? 'Pause' : 'Resume'}
           </Text>
         </TouchableOpacity>
       </View>

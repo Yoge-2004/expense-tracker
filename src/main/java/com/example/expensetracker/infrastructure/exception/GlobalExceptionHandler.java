@@ -22,6 +22,7 @@ import java.util.NoSuchElementException;
 import java.util.stream.Collectors;
 
 import com.example.expensetracker.common.ErrorResponse;
+import com.example.expensetracker.infrastructure.web.BrowserErrorPageController;
 
 
 
@@ -131,18 +132,18 @@ public class GlobalExceptionHandler {
         Throwable root = ex.getMostSpecificCause();
         if (root.getMessage() != null) {
             String lower = root.getMessage().toLowerCase(java.util.Locale.ROOT);
-            if (lower.contains("uk_category") || (lower.contains("categories") && (lower.contains("unique") || lower.contains("23505")))) {
+            if (lower.contains("uk_category") || lower.contains("into categories") || lower.contains("on public.categories")) {
                 message = "A category with this name already exists for this user.";
-            } else if (lower.contains("uk_monthly_report_log") || lower.contains("monthly_report_log")) {
+            } else if (lower.contains("monthly_report_log") || lower.contains("uk_monthly_report")) {
                 message = "A report for this period has already been generated.";
-            } else if (lower.contains("uk_user_email") || (lower.contains("users") && lower.contains("email"))) {
+            } else if (lower.contains("email")) {
                 message = "An account with this email already exists.";
-            } else if (lower.contains("primary key")) {
-                message = "Duplicate record key detected. Please refresh and try again.";
             } else if (lower.contains("foreign key") || lower.contains("fk_")) {
                 message = "Referenced entity does not exist or violates relational integrity.";
             } else if (lower.contains("not-null") || lower.contains("null value")) {
                 message = "Required data field is missing in request.";
+            } else if (lower.contains("primary key")) {
+                message = "A record ID conflict occurred; please retry.";
             }
         }
         log.warn("Data integrity violation at '{}': {}", request.getRequestURI(), ex.getMessage());
@@ -277,10 +278,13 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler(NoResourceFoundException.class)
-    public ResponseEntity<ErrorResponse> handleNoResourceFound(
+    public ResponseEntity<?> handleNoResourceFound(
             NoResourceFoundException ex,
             HttpServletRequest request) {
         log.warn("No static or routed resource found at '{}': {}", request.getRequestURI(), ex.getMessage());
+        if (BrowserErrorPageController.isBrowserHtmlRequest(request)) {
+            return BrowserErrorPageController.buildHtmlErrorResponse(HttpStatus.NOT_FOUND.value());
+        }
         return buildResponse(HttpStatus.NOT_FOUND, "Requested resource not found: " + request.getRequestURI(), request);
     }
 
@@ -380,10 +384,13 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler(org.springframework.security.access.AccessDeniedException.class)
-    public ResponseEntity<ErrorResponse> handleAccessDenied(
+    public ResponseEntity<?> handleAccessDenied(
             org.springframework.security.access.AccessDeniedException ex,
             HttpServletRequest request) {
         log.warn("Access denied at '{}': {}", request.getRequestURI(), ex.getMessage());
+        if (BrowserErrorPageController.isBrowserHtmlRequest(request)) {
+            return BrowserErrorPageController.buildHtmlErrorResponse(HttpStatus.FORBIDDEN.value());
+        }
         return buildResponse(HttpStatus.FORBIDDEN, "Access is denied: " + ex.getMessage(), request);
     }
 
@@ -448,14 +455,20 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler(Exception.class)
-    public ResponseEntity<ErrorResponse> handleGeneric(
+    public ResponseEntity<?> handleGeneric(
             Exception ex,
             HttpServletRequest request) {
         Exception dbCause = findDatabaseUnavailableCause(ex);
         if (dbCause != null) {
+            if (BrowserErrorPageController.isBrowserHtmlRequest(request)) {
+                return BrowserErrorPageController.buildHtmlErrorResponse(HttpStatus.SERVICE_UNAVAILABLE.value());
+            }
             return handleDatabaseUnavailable(dbCause, request);
         }
         log.error("Unhandled exception at '{}': {}", request.getRequestURI(), ex.getMessage(), ex);
+        if (BrowserErrorPageController.isBrowserHtmlRequest(request)) {
+            return BrowserErrorPageController.buildHtmlErrorResponse(HttpStatus.INTERNAL_SERVER_ERROR.value());
+        }
         return buildResponse(HttpStatus.INTERNAL_SERVER_ERROR, "Unexpected error occurred", request);
     }
 

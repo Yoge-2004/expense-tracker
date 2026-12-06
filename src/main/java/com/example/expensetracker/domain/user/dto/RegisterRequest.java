@@ -29,10 +29,10 @@ public record RegisterRequest(
         @Email(message = "Email must be valid")
         String email,
 
-        @Schema(description = "Plain-text password — BCrypt-encoded before storage. Minimum 6 characters.",
-                example = "secret123", minLength = 6, requiredMode = Schema.RequiredMode.REQUIRED)
+        @Schema(description = "Plain-text password — BCrypt-encoded before storage. Minimum 8 characters.",
+                example = "secret123", minLength = 8, requiredMode = Schema.RequiredMode.REQUIRED)
         @NotBlank(message = "Password is required")
-        @Size(min = 6, message = "Password must be at least 6 characters")
+        @Size(min = 8, message = "Password must be at least 8 characters")
         String password,
 
         @Schema(description = "6-digit email verification OTP (required when email verification is enabled)",

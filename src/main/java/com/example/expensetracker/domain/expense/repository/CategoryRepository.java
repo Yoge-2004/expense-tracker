@@ -17,8 +17,8 @@ import com.example.expensetracker.domain.user.model.User;
  * custom query methods for retrieving user-specific and global categories,
  * as well as uniqueness checks used during category creation.</p>
  *
- * <p>Used by {@link com.example.expensetracker.domain.expense.service.CategoryServiceImpl}
- * and {@link com.example.expensetracker.domain.user.service.UserServiceImpl} (for cascade delete).</p>
+ * <p>Used by {@link com.example.expensetracker.domain.expense.service.category.CategoryServiceImpl}
+ * and {@link com.example.expensetracker.domain.user.service.profile.UserServiceImpl} (for cascade delete).</p>
  *
  * @author Yogeshwaran
  * @version 1.0
@@ -52,7 +52,7 @@ public interface CategoryRepository extends JpaRepository<Category, Long> {
     /**
      * Checks whether a category with the given name already exists for the specified user.
      *
-     * <p>Used in {@link com.example.expensetracker.domain.expense.service.CategoryServiceImpl#createCategory}
+     * <p>Used in {@link com.example.expensetracker.domain.expense.service.category.CategoryServiceImpl#createCategory}
      * to enforce per-user category name uniqueness before persisting a new category.</p>
      *
      * @param name the category name to check

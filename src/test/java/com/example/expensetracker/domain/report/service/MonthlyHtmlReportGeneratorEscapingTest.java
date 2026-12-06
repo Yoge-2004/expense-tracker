@@ -1,5 +1,7 @@
 package com.example.expensetracker.domain.report.service;
 
+
+import com.example.expensetracker.domain.report.service.monthly.MonthlyHtmlReportGenerator;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 

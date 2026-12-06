@@ -23,7 +23,7 @@ import com.example.expensetracker.domain.user.dto.UserAppearanceDto;
 import com.example.expensetracker.domain.user.model.Role;
 import com.example.expensetracker.domain.user.model.User;
 import com.example.expensetracker.domain.user.repository.UserRepository;
-import com.example.expensetracker.domain.user.service.UserAppearanceService;
+import com.example.expensetracker.domain.user.service.profile.UserAppearanceService;
 
 
 

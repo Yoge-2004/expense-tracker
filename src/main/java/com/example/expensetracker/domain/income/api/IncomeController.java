@@ -24,7 +24,7 @@ import com.example.expensetracker.domain.income.dto.IncomeDto;
 import com.example.expensetracker.domain.income.dto.IncomeRequest;
 import com.example.expensetracker.domain.income.service.IncomeService;
 import com.example.expensetracker.domain.user.model.User;
-import com.example.expensetracker.domain.user.service.UserProfileService;
+import com.example.expensetracker.domain.user.service.profile.UserProfileService;
 import com.example.expensetracker.domain.user.security.UserSecurity;
 
 /**

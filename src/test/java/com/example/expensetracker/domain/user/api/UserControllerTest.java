@@ -22,9 +22,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.example.expensetracker.domain.user.model.User;
 import com.example.expensetracker.domain.user.repository.UserRepository;
-import com.example.expensetracker.domain.user.service.UserAppearanceService;
-import com.example.expensetracker.domain.user.service.UserAvatarService;
-import com.example.expensetracker.domain.user.service.UserService;
+import com.example.expensetracker.domain.user.service.profile.UserAppearanceService;
+import com.example.expensetracker.domain.user.service.profile.UserAvatarService;
+import com.example.expensetracker.domain.user.service.profile.UserService;
 import com.example.expensetracker.domain.user.security.CustomUserDetailsService;
 import com.example.expensetracker.infrastructure.security.GoogleIdTokenVerifier;
 import com.example.expensetracker.infrastructure.security.JwtService;

@@ -17,7 +17,7 @@ import com.example.expensetracker.domain.notification.dto.NotificationPreference
 import com.example.expensetracker.domain.notification.dto.NotificationRequests;
 import com.example.expensetracker.domain.notification.service.NotificationService;
 import com.example.expensetracker.domain.user.model.User;
-import com.example.expensetracker.domain.user.service.UserProfileService;
+import com.example.expensetracker.domain.user.service.profile.UserProfileService;
 import com.example.expensetracker.domain.user.security.UserSecurity;
 
 /**

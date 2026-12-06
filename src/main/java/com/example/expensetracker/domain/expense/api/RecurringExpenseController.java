@@ -20,7 +20,7 @@ import java.util.Map;
 
 import com.example.expensetracker.common.ErrorResponse;
 import com.example.expensetracker.domain.expense.dto.ExpenseDto;
-import com.example.expensetracker.domain.expense.service.RecurringExpenseService;
+import com.example.expensetracker.domain.expense.service.recurring.RecurringExpenseService;
 import com.example.expensetracker.domain.user.security.UserSecurity;
 
 /**

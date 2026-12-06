@@ -46,8 +46,8 @@ export async function hasSmsPermission(): Promise<boolean> {
   if (Platform.OS !== 'android') return false;
   try {
     const hasReceive = await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.RECEIVE_SMS);
-    if (hasReceive) return true;
-    return native?.hasSmsPermission?.() ?? false;
+    const hasRead = await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.READ_SMS);
+    return hasReceive || hasRead;
   } catch {
     return false;
   }

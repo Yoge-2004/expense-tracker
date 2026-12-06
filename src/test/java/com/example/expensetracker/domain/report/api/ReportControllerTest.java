@@ -23,10 +23,10 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import com.example.expensetracker.domain.report.dto.MonthlyReportDto;
-import com.example.expensetracker.domain.report.service.ExportService;
-import com.example.expensetracker.domain.report.service.MonthlyReportService;
+import com.example.expensetracker.domain.report.service.transfer.ExportService;
+import com.example.expensetracker.domain.report.service.monthly.MonthlyReportService;
 import com.example.expensetracker.domain.user.model.User;
-import com.example.expensetracker.domain.user.service.UserService;
+import com.example.expensetracker.domain.user.service.profile.UserService;
 import com.example.expensetracker.domain.user.security.CustomUserDetailsService;
 import com.example.expensetracker.infrastructure.security.JwtAuthenticationFilter;
 import com.example.expensetracker.infrastructure.security.JwtService;

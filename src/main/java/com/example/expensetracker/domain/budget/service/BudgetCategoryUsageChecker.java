@@ -4,7 +4,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 import com.example.expensetracker.domain.budget.repository.BudgetRepository;
-import com.example.expensetracker.domain.expense.service.CategoryUsageChecker;
+import com.example.expensetracker.domain.expense.service.category.CategoryUsageChecker;
 
 /**
  * Reports whether an expense category is currently referenced by any user budget.

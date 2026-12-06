@@ -16,7 +16,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.Map;
 
 import com.example.expensetracker.domain.user.dto.PasskeyRecoveryRequest;
-import com.example.expensetracker.domain.user.service.PasskeyRecoveryService;
+import com.example.expensetracker.domain.user.service.recovery.PasskeyRecoveryService;
 import com.example.expensetracker.infrastructure.security.RateLimited;
 
 

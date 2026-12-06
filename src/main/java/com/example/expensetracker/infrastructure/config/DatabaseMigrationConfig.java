@@ -8,7 +8,10 @@ import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 import javax.sql.DataSource;
 import java.sql.Connection;
+import java.sql.ResultSet;
 import java.sql.Statement;
+import java.util.List;
+import java.util.Locale;
 
 /**
  * Applies idempotent schema initialization on application startup for columns
@@ -96,8 +99,47 @@ public class DatabaseMigrationConfig {
                 // Ignored if is_admin column does not exist
             }
 
+            syncIdentitySequences(conn);
+
         } catch (Exception e) {
             log.warn("Database schema migration notice: {}", e.getMessage());
+        }
+    }
+
+    private void syncIdentitySequences(Connection conn) {
+        String product = "";
+        try {
+            product = conn.getMetaData().getDatabaseProductName().toLowerCase(Locale.ROOT);
+        } catch (Exception _) {
+            return;
+        }
+        boolean isH2 = product.contains("h2");
+        boolean isPostgres = product.contains("postgres");
+        if (!isH2 && !isPostgres) {
+            return;
+        }
+        List<String> tables = List.of(
+                "users", "categories", "expenses", "incomes", "budget",
+                "savings_goals", "loan_adjustments", "recurring_expense",
+                "app_notifications", "notification_preferences", "device_tokens",
+                "ml_feedback", "monthly_report_logs", "user_appearance",
+                "webauthn_credentials", "password_reset_otp", "admin_audit_logs"
+        );
+        for (String table : tables) {
+            try (Statement s = conn.createStatement()) {
+                if (isH2) {
+                    try (ResultSet rs = s.executeQuery("SELECT COALESCE(MAX(id), 0) + 1 FROM " + table)) {
+                        if (rs.next()) {
+                            long nextId = Math.max(1L, rs.getLong(1));
+                            s.execute("ALTER TABLE " + table + " ALTER COLUMN id RESTART WITH " + nextId);
+                        }
+                    }
+                } else {
+                    s.execute("SELECT setval(pg_get_serial_sequence('" + table + "', 'id'), COALESCE((SELECT MAX(id) FROM " + table + "), 1), (SELECT MAX(id) IS NOT NULL FROM " + table + "))");
+                }
+            } catch (Exception e) {
+                log.debug("Sequence sync skipped for {}: {}", table, e.getMessage());
+            }
         }
     }
 }

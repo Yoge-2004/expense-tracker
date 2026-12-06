@@ -1,0 +1,177 @@
+/* ==========================================================================
+   spatial/ring-3d.js — Exact 100% Outflow 3D Allocation Ring (Largest Remainder)
+   ========================================================================== */
+import * as THREE from "../vendor/three.module.min.js";
+import { esc, formatMoney } from "../core/formatters.js";
+
+export class AllocationRing3D {
+  constructor(bus) {
+    this._bus = bus;
+    this._canvas = document.getElementById("ringCanvas");
+    this._legend = document.getElementById("ringLegend");
+    this._activeCat = "ALL";
+    this._segs = [];
+    this._lastExpenses = [];
+    this._currency = "INR";
+
+    if (!this._canvas) return;
+    try {
+      this._renderer = new THREE.WebGLRenderer({ canvas: this._canvas, antialias: true, alpha: true });
+    } catch { return; }
+
+    this._renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    this._scene = new THREE.Scene();
+    this._camera = new THREE.PerspectiveCamera(36, 1.8, 0.1, 100);
+    this._camera.position.set(0, 2.85, 4.35);
+    this._camera.lookAt(0, -0.08, 0);
+
+    this._scene.add(new THREE.AmbientLight(0xffffff, 1.0));
+    const sun = new THREE.DirectionalLight(0xffffff, 2.0);
+    sun.position.set(4, 7, 5);
+    this._scene.add(sun);
+
+    this._group = new THREE.Group();
+    this._scene.add(this._group);
+    this._halo = new THREE.Mesh(
+      new THREE.TorusGeometry(1.32, 0.016, 16, 96),
+      new THREE.MeshStandardMaterial({ color: 0xc8a26c, metalness: 0.85, roughness: 0.25, transparent: true, opacity: 0.55 })
+    );
+    this._halo.rotation.x = Math.PI / 2;
+    this._scene.add(this._halo);
+
+    let drag = false, px = 0;
+    this._rotY = 0;
+    this._canvas.addEventListener("pointerdown", e => { drag = true; px = e.clientX; });
+    window.addEventListener("pointerup", () => { drag = false; });
+    window.addEventListener("pointermove", e => { if (drag) { this._rotY += (e.clientX - px) * 0.01; px = e.clientX; } }, { passive: true });
+    window.addEventListener("resize", () => this.resize());
+
+    this._legend?.addEventListener("click", e => {
+      const catLabel = e.target.closest('[data-idx]')?.querySelector('span:nth-child(2)')?.textContent?.trim(); if (catLabel) this._bus?.emit('spatial:filter-category', { category: catLabel });
+      const btn = e.target.closest("[data-ring-cat]");
+      if (!btn) return;
+      const next = this._activeCat === btn.dataset.ringCat ? "ALL" : btn.dataset.ringCat;
+      this.setActiveCategory(next);
+      this._bus?.emit("ring:filter", next === "OTHER" ? "ALL" : next);
+    });
+
+    let _rt = 0; this._bus?.on("theme:changed", () => { clearTimeout(_rt); _rt = setTimeout(() => this.render(this._lastExpenses, this._currency), 130); });
+    this.resize();
+
+    this._visible = true;
+    if ("IntersectionObserver" in window) {
+      new IntersectionObserver(([entry]) => { this._visible = entry.isIntersecting; }, { threshold: 0.01 }).observe(this._canvas);
+    }
+    this._clock = new THREE.Clock();
+    this._loop();
+  }
+
+  resize() {
+    if (!this._renderer || !this._canvas) return;
+    const w = this._canvas.clientWidth || 420;
+    const h = this._canvas.clientHeight || 220;
+    this._renderer.setSize(w, h, false);
+    this._camera.aspect = w / h;
+    this._camera.updateProjectionMatrix();
+  }
+
+  setActiveCategory(cat) {
+    this._activeCat = cat || "ALL";
+    this._legend?.querySelectorAll("[data-ring-cat]").forEach(b => b.classList.toggle("active", b.dataset.ringCat === this._activeCat));
+  }
+
+  render(expenses = [], currency = this._currency) {
+    const _totHud = (expenses || []).reduce((s, x) => s + Number(x.amount || 0), 0);
+    const _hudV = document.getElementById("ringHudVal");
+    const _hudS = document.getElementById("ringHudSub");
+    if (_hudV) _hudV.textContent = formatMoney(_totHud, currency);
+    if (_hudS) {
+      const _byC = {};
+      (expenses || []).forEach(x => { const c = (x.categoryName || x.category || "OTHER").toUpperCase(); _byC[c] = (_byC[c] || 0) + Number(x.amount || 0); });
+      const _top = Object.entries(_byC).sort((a,b) => b[1] - a[1])[0];
+      _hudS.textContent = _top && _totHud > 0 ? `${_top[0]} · ${Math.round((_top[1]/_totHud)*100)}%` : "Drag to orbit";
+    }
+    this._lastExpenses = expenses;
+    this._currency = currency || "INR";
+    if (!this._group) return;
+
+    while (this._group.children.length) {
+      const m = this._group.children.pop();
+      m.geometry?.dispose(); m.material?.dispose();
+    }
+    this._segs = [];
+
+    const byCat = {};
+    let grandTotal = 0;
+    expenses.forEach(x => {
+      const amt = Math.max(0, Number(x.amount || 0));
+      if (!amt) return;
+      const c = (x.categoryName || x.category || "GENERAL").toUpperCase();
+      byCat[c] = (byCat[c] || 0) + amt;
+      grandTotal += amt;
+    });
+
+    const sorted = Object.entries(byCat).sort((a, b) => b[1] - a[1]);
+    let grouped = sorted;
+    if (sorted.length > 5) {
+      const top4 = sorted.slice(0, 4);
+      const otherSum = sorted.slice(4).reduce((s, [, v]) => s + v, 0);
+      grouped = [...top4, ["OTHER", otherSum]];
+    }
+
+    // Exact 100% integer percentages using Largest Remainder Method
+    let items;
+    if (!grouped.length || grandTotal <= 0) {
+      items = [{ key: "NO DATA", amt: 0, pct: 100, share: 1 }];
+    } else {
+      const raw = grouped.map(([key, amt]) => {
+        const exact = (amt / grandTotal) * 100;
+        return { key, amt, floor: Math.floor(exact), rem: exact - Math.floor(exact), share: amt / grandTotal };
+      });
+      let remUnits = 100 - raw.reduce((s, x) => s + x.floor, 0);
+      [...raw].sort((a, b) => b.rem - a.rem).forEach(x => {
+        if (remUnits > 0) { x.floor += 1; remUnits--; }
+      });
+      items = raw.map(x => ({ key: x.key, amt: x.amt, pct: x.floor, share: x.share }));
+    }
+
+    const cs = getComputedStyle(document.documentElement);
+    const cols = [1, 2, 3, 4, 5].map(i => cs.getPropertyValue(`--c${i}`).trim() || "#4b9aab");
+
+    const gap = items.length > 1 ? 0.055 : 0;
+    const totalArc = Math.PI * 2 - gap * items.length;
+    let acc = 0;
+
+    items.forEach((it, i) => {
+      const arc = Math.max(0.06, it.share * totalArc);
+      const mesh = new THREE.Mesh(
+        new THREE.TorusGeometry(1.68, 0.19, 32, 72, arc),
+        new THREE.MeshPhysicalMaterial({ color: cols[i % cols.length], roughness: 0.44, metalness: 0.32, clearcoat: 0.22 })
+      );
+      mesh.rotation.x = Math.PI / 2;
+      mesh.rotation.z = acc;
+      acc += arc + gap;
+      this._group.add(mesh);
+      this._segs.push({ mesh, ...it, color: cols[i % cols.length] });
+    });
+
+    if (this._legend) {
+      this._legend.innerHTML = this._segs.map(s => `
+        <button type="button" class="leg-btn ${this._activeCat === s.key ? "active" : ""}" data-ring-cat="${esc(s.key)}" title="${esc(s.key)}: ${esc(formatMoney(s.amt, this._currency))} (${s.pct}%)">
+          <span class="leg-dot" style="background:${s.color}"></span>${esc(s.key)} ${s.pct}%
+        </button>`).join("");
+    }
+  }
+
+  _loop() {
+    requestAnimationFrame(() => this._loop());
+    if (!this._renderer || !this._visible || document.hidden) return;
+    this._group.rotation.y = this._clock.getElapsedTime() * 0.24 + this._rotY;
+    this._segs.forEach(s => {
+      const targetY = this._activeCat === s.key ? 0.3 : 0;
+      s.mesh.position.y += (targetY - s.mesh.position.y) * 0.12;
+    });
+    this._camera.lookAt(0, 0, 0);
+    this._renderer.render(this._scene, this._camera);
+  }
+}

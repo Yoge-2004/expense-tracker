@@ -136,10 +136,10 @@ class GlobalExceptionHandlerTest {
         var response = handler.handleGeneric(new RuntimeException("internal secret details"), request);
 
         assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getStatusCode());
-        assertNotNull(response.getBody());
-        assertEquals(500, response.getBody().status());
-        assertEquals("Unexpected error occurred", response.getBody().message());
-        assertFalse(response.getBody().message().contains("internal secret details"));
+        ErrorResponse body = assertInstanceOf(ErrorResponse.class, response.getBody());
+        assertEquals(500, body.status());
+        assertEquals("Unexpected error occurred", body.message());
+        assertFalse(body.message().contains("internal secret details"));
     }
 
     @Test
@@ -147,9 +147,9 @@ class GlobalExceptionHandlerTest {
         var response = handler.handleAccessDenied(new AccessDeniedException("insufficient permission"), request);
 
         assertEquals(HttpStatus.FORBIDDEN, response.getStatusCode());
-        assertNotNull(response.getBody());
-        assertEquals(403, response.getBody().status());
-        assertEquals("Access is denied: insufficient permission", response.getBody().message());
+        ErrorResponse body = assertInstanceOf(ErrorResponse.class, response.getBody());
+        assertEquals(403, body.status());
+        assertEquals("Access is denied: insufficient permission", body.message());
     }
 
     @Test
@@ -207,8 +207,8 @@ class GlobalExceptionHandlerTest {
 
         var response = handler.handleGeneric(new RuntimeException("boom"), otherRequest);
 
-        assertNotNull(response.getBody());
-        assertEquals("/api/auth/login", response.getBody().path());
+        ErrorResponse body = assertInstanceOf(ErrorResponse.class, response.getBody());
+        assertEquals("/api/auth/login", body.path());
     }
 
     private static HttpServletRequest request(String uri) {

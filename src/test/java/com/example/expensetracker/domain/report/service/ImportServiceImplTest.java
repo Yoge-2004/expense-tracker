@@ -1,5 +1,7 @@
 package com.example.expensetracker.domain.report.service;
 
+
+import com.example.expensetracker.domain.report.service.transfer.ImportServiceImpl;
 import java.util.Collections;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
@@ -25,7 +27,7 @@ import com.example.expensetracker.domain.expense.dto.ExpenseDto;
 import com.example.expensetracker.domain.expense.model.Category;
 import com.example.expensetracker.domain.expense.model.Expense;
 import com.example.expensetracker.domain.expense.repository.CategoryRepository;
-import com.example.expensetracker.domain.expense.service.ExpenseService;
+import com.example.expensetracker.domain.expense.service.core.ExpenseService;
 import com.example.expensetracker.domain.income.dto.IncomeDto;
 import com.example.expensetracker.domain.income.service.IncomeService;
 import com.example.expensetracker.domain.user.model.User;

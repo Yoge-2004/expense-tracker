@@ -8,7 +8,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, StyleSheet, View, Animated, useWindowDimensions, Image, AppState } from 'react-native';
 import { useOptionalPreferences, BackgroundAssetConfig } from '../context/PreferencesContext';
-import { Colors, ThemeColors, withAlpha } from '../constants/theme';
+import { Colors, ThemeColors } from '../constants/theme';
 
 interface AmbientAuraProps {
   /** Optional touch pass-through configuration (defaults to 'none'). */
@@ -35,16 +35,10 @@ export const AmbientAura: React.FC<AmbientAuraProps> = React.memo(({
   const { width, height } = useWindowDimensions();
   const isLight = theme === 'light';
   const [reduceMotion, setReduceMotion] = useState(false);
-  const [wallpaperLoadFailed, setWallpaperLoadFailed] = useState(false);
-
-  useEffect(() => {
-    setWallpaperLoadFailed(false);
-  }, [backgroundAsset.uri, backgroundAsset.type]);
 
   // The orbs only exist over a preset background. With a custom wallpaper or none they are not drawn, so
   // their drift loops must not run either; they also stop while the app is in the background.
-  const hasCustomBg = backgroundAsset.type === 'custom' && !!backgroundAsset.uri && !wallpaperLoadFailed;
-  const orbsVisible = backgroundAsset.type === 'preset' || (backgroundAsset.type === 'custom' && wallpaperLoadFailed);
+  const orbsVisible = backgroundAsset.type === 'preset';
   const [appActive, setAppActive] = useState(AppState.currentState !== 'background');
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (state) => setAppActive(state === 'active'));
@@ -148,9 +142,10 @@ export const AmbientAura: React.FC<AmbientAuraProps> = React.memo(({
   });
 
   // Dynamic orb colors derived from the active theme or auto-extracted palette
-  const orb1Color = withAlpha(themeColors.primary, isLight ? 0.16 : 0.12);
-  const orb2Color = withAlpha(themeColors.accent, 0.13);
-  const orb3Color = withAlpha(themeColors.highlight, 0.13);
+  const orb1Color = themeColors.primary + (isLight ? '28' : '1E');
+  const orb2Color = themeColors.accent + (isLight ? '22' : '22');
+  const orb3Color = themeColors.highlight + (isLight ? '22' : '20');
+  const hasCustomBg = backgroundAsset.type === 'custom' && !!backgroundAsset.uri;
   const showAmbientOrbs = orbsVisible;
 
   return (
@@ -162,7 +157,6 @@ export const AmbientAura: React.FC<AmbientAuraProps> = React.memo(({
             source={{ uri: backgroundAsset.uri }}
             style={StyleSheet.absoluteFill}
             resizeMode="cover"
-            onError={() => setWallpaperLoadFailed(true)}
           />
           <View
             style={[

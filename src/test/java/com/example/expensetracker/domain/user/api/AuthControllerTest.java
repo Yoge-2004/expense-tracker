@@ -20,8 +20,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.example.expensetracker.domain.user.model.User;
 import com.example.expensetracker.domain.user.repository.UserRepository;
-import com.example.expensetracker.domain.user.service.PasswordResetService;
-import com.example.expensetracker.domain.user.service.UserService;
+import com.example.expensetracker.domain.user.service.recovery.PasswordResetService;
+import com.example.expensetracker.domain.user.service.profile.UserService;
 import com.example.expensetracker.infrastructure.exception.RateLimitExceededException;
 import com.example.expensetracker.domain.user.security.CustomUserDetails;
 import com.example.expensetracker.domain.user.security.CustomUserDetailsService;

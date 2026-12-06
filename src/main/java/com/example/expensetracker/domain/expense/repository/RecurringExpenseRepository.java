@@ -19,7 +19,7 @@ import com.example.expensetracker.domain.user.model.User;
  *
  * <p>Used by:</p>
  * <ul>
- *   <li>{@link com.example.expensetracker.domain.expense.service.RecurringExpenseScheduler} —
+ *   <li>{@link com.example.expensetracker.domain.expense.service.recurring.RecurringExpenseScheduler} —
  *       to find and process all due recurring expenses each day.</li>
  *   <li>{@link com.example.expensetracker.domain.expense.api.ExpenseController} —
  *       to list, add, update, and cancel user subscriptions.</li>
@@ -36,7 +36,7 @@ public interface RecurringExpenseRepository extends JpaRepository<RecurringExpen
      * the specified date.
      * Uses LEFT JOIN FETCH to eagerly load category and user.
      *
-     * <p>Called daily by the {@link com.example.expensetracker.domain.expense.service.RecurringExpenseScheduler}
+     * <p>Called daily by the {@link com.example.expensetracker.domain.expense.service.recurring.RecurringExpenseScheduler}
      * with today's date to find any subscriptions that are due to generate a new
      * {@link com.example.expensetracker.domain.expense.model.Expense} record.</p>
      *

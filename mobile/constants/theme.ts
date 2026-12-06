@@ -154,20 +154,10 @@ export const Colors: Record<ThemeName, ThemeColors> = {
 };
 
 function rgbFromColor(color: string): [number, number, number] {
-  const s = (color || '').trim();
-  const hex6 = s.match(/^#([0-9a-f]{6})(?:[0-9a-f]{2})?$/i)?.[1];
-  if (hex6) return [parseInt(hex6.slice(0, 2), 16), parseInt(hex6.slice(2, 4), 16), parseInt(hex6.slice(4, 6), 16)];
-  const hex3 = s.match(/^#([0-9a-f]{3})$/i)?.[1];
-  if (hex3) return [parseInt(hex3[0] + hex3[0], 16), parseInt(hex3[1] + hex3[1], 16), parseInt(hex3[2] + hex3[2], 16)];
-  const rgb = s.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/i);
+  const hex = color.match(/^#([0-9a-f]{6})$/i)?.[1];
+  if (hex) return [parseInt(hex.slice(0, 2), 16), parseInt(hex.slice(2, 4), 16), parseInt(hex.slice(4, 6), 16)];
+  const rgb = color.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/i);
   return rgb ? [Number(rgb[1]), Number(rgb[2]), Number(rgb[3])] : [23, 26, 20];
-}
-
-/** Converts any valid CSS hex (#RGB, #RRGGBB, #RRGGBBAA) or rgb/rgba color to rgba(r, g, b, alpha). */
-export function withAlpha(color: string, alpha: number): string {
-  const [r, g, b] = rgbFromColor(color);
-  const clamped = Math.max(0, Math.min(1, alpha));
-  return `rgba(${r}, ${g}, ${b}, ${Number(clamped.toFixed(3))})`;
 }
 
 function luminance(color: string): number {

@@ -1,5 +1,10 @@
 package com.example.expensetracker.domain.admin.service;
 
+
+import com.example.expensetracker.domain.admin.service.audit.AdminAuditService;
+import com.example.expensetracker.domain.admin.service.audit.AdminMetricsService;
+import com.example.expensetracker.domain.admin.service.users.AdminAuthorizationPolicy;
+import com.example.expensetracker.domain.admin.service.users.AdminUserServiceImpl;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -32,7 +37,7 @@ import com.example.expensetracker.domain.user.model.User;
 import com.example.expensetracker.domain.user.repository.UserRepository;
 import com.example.expensetracker.infrastructure.exception.BadRequestException;
 import com.example.expensetracker.infrastructure.exception.ForbiddenException;
-import com.example.expensetracker.domain.user.service.UserService;
+import com.example.expensetracker.domain.user.service.profile.UserService;
 import com.example.expensetracker.domain.user.security.StepUpPinVerifier;
 
 

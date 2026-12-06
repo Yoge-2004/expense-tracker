@@ -31,13 +31,13 @@ public class JwtServiceImpl implements JwtService {
     /**
      * Base64 encoded secret key from application.properties.
      */
-    @Value("${jwt.secret}")
+    @Value("${jwt.secret:}")
     private String secretKey;
 
     /**
      * Token expiration duration in milliseconds.
      */
-    @Value("${jwt.expiration}")
+    @Value("#{T(org.springframework.util.StringUtils).hasText('${jwt.expiration:}') ? T(Long).parseLong('${jwt.expiration:}'.trim()) : 2592000000L}")
     private long jwtExpiration;
 
     @Value("${spring.profiles.active:}")

@@ -1,0 +1,537 @@
+/* ==========================================================================
+   02-glass-primitives.css — Tactile 3D Natural-Material Cards, Buttons & Modals
+   ========================================================================== */
+.card {
+  position: relative;
+  background: var(--surface);
+  background: var(--surface-solid);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  padding: 20px 22px;
+  box-shadow: inset 0 1px 0 var(--rim), var(--shadow);
+  transform-style: preserve-3d;
+  transition: transform 0.24s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.24s ease, box-shadow 0.24s ease;
+  overflow: hidden;
+}
+.card::before {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  background: radial-gradient(380px circle at var(--mx, 50%) var(--my, 10%), rgba(var(--c1-rgb), 0.16), transparent 60%);
+  opacity: 0; transition: opacity 0.28s ease;
+}
+.card:hover {
+  border-color: rgba(var(--c1-rgb), 0.45);
+  box-shadow: inset 0 1px 0 var(--rim), 0 28px 56px -22px rgba(0,0,0,0.45);
+}
+.card:hover::before { opacity: 1; }
+
+.card-accent-inflow  { border-top: 3px solid var(--c2); }
+.card-accent-outflow { border-top: 3px solid var(--c3); }
+.card-accent-sec     { border-top: 3px solid var(--c1); }
+.card-accent-warn    { border-top: 3px solid var(--c4); }
+.card-accent-fig     { border-top: 3px solid var(--c5); }
+
+.eyebrow {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: 0.66rem; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: var(--muted);
+}
+.sec-head {
+  display: flex; align-items: flex-end; justify-content: space-between;
+  gap: 12px; flex-wrap: wrap; margin-bottom: 14px;
+}
+.sec-head h2, .sec-head h3 {
+  margin: 2px 0 0; font-family: var(--font-display); font-size: 1.5rem; font-weight: 700; line-height: 1.1; color: var(--ink);
+}
+
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  padding: 8px 14px; border-radius: 10px; border: 1px solid var(--line);
+  background: var(--surface); color: var(--ink); font-size: 0.81rem; font-weight: 600;
+  cursor: pointer; white-space: nowrap;
+  transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
+}
+.btn:hover { transform: translateY(-2px); border-color: var(--c1); }
+.btn:active { transform: translateY(0.5px) scale(0.97); }
+.btn-primary {
+  background: var(--c1); color: var(--btn-ink); border-color: var(--c1); font-weight: 700;
+  box-shadow: 0 10px 24px -10px rgba(var(--c1-rgb), 0.72);
+}
+.btn-primary:hover { filter: brightness(1.07); }
+.btn-danger { color: #ff6b7a !important; border-color: rgba(255, 107, 122, 0.42) !important; background: rgba(255, 107, 122, 0.11) !important; }
+.btn-danger:hover { background: rgba(255, 107, 122, 0.22) !important; border-color: #ff6b7a !important; }
+.btn-sm { padding: 5px 11px; font-size: 0.75rem; border-radius: 8px; }
+.btn-xs { padding: 4px 8px; font-size: 0.72rem; border-radius: 7px; }
+.btn-block { width: 100%; }
+.btn-icon { width: 36px; height: 36px; padding: 0; border-radius: 10px; }
+
+.badge {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 3px 9px; border-radius: 7px; font-size: 0.68rem; font-weight: 700;
+  background: rgba(var(--c1-rgb), 0.14); color: var(--c1); border: 1px solid rgba(var(--c1-rgb), 0.28); white-space: nowrap;
+}
+.badge-inflow  { background: rgba(var(--c2-rgb), 0.15); color: var(--c2); border-color: rgba(var(--c2-rgb), 0.32); }
+.badge-outflow { background: rgba(var(--c3-rgb), 0.15); color: var(--c3); border-color: rgba(var(--c3-rgb), 0.32); }
+.badge-warn    { background: rgba(var(--c4-rgb), 0.16); color: var(--c4); border-color: rgba(var(--c4-rgb), 0.34); }
+.badge-sec     { background: rgba(var(--c5-rgb), 0.16); color: var(--c5); border-color: rgba(var(--c5-rgb), 0.34); }
+
+.field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
+.field label { font-size: 0.75rem; font-weight: 600; color: var(--ink-2); }
+.input, .select, .textarea {
+  width: 100%; padding: 10px 13px; border-radius: 10px;
+  border: 1px solid var(--line); background: var(--bg-input); color: var(--ink); font-size: 0.86rem;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+.input:focus, .select:focus, .textarea:focus {
+  outline: none; border-color: var(--c1); box-shadow: 0 0 0 3px rgba(var(--c1-rgb), 0.2);
+}
+.field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+.progress-track { width: 100%; height: 7px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
+.progress-fill {
+  height: 100%; border-radius: inherit;
+  background: linear-gradient(90deg, var(--c1), var(--c2), var(--c1));
+  background-size: 200% 100%;
+  transition: width 0.7s cubic-bezier(0.16, 1, 0.3, 1);
+  
+}
+.progress-fill.over { background: var(--c3); animation: none; }
+
+.modal-backdrop {
+  position: fixed; inset: 0; z-index: 200; display: flex; align-items: center; justify-content: center; padding: 16px;
+  background: rgba(6, 10, 12, 0.68); backdrop-filter: blur(12px);
+  opacity: 0; pointer-events: none; transition: opacity 0.22s ease;
+}
+.modal-backdrop.open { opacity: 1; pointer-events: auto; }
+.modal-box {
+  width: 100%; max-width: 500px; max-height: 90vh; overflow-y: auto;
+  background: var(--surface-solid); border: 1px solid var(--line); border-radius: var(--radius-xl); padding: 24px;
+  box-shadow: var(--shadow); transform: translateY(16px) scale(0.96);
+  transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.modal-backdrop.open .modal-box { transform: translateY(0) scale(1); }
+.modal-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+.modal-head h3 { margin: 0; font-family: var(--font-display); font-size: 1.5rem; }
+.modal-foot { display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px; }
+
+.toast-stack { position: fixed; bottom: 22px; right: 22px; z-index: 300; display: flex; flex-direction: column; gap: 8px; max-width: min(360px, calc(100vw - 32px)); }
+.toast {
+  padding: 11px 16px; border-radius: 12px; background: var(--surface-solid);
+  border: 1px solid var(--c1); color: var(--ink); font-size: 0.82rem; font-weight: 600;
+  box-shadow: var(--shadow); animation: springReveal 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.toast.error { border-color: var(--c3); color: var(--c3); }
+
+.table-wrap { width: 100%; overflow-x: auto; }
+.data-table { width: 100%; border-collapse: collapse; font-size: 0.84rem; }
+.data-table th, .data-table td { text-align: left; padding: 11px 12px; border-bottom: 1px solid var(--line-soft); white-space: nowrap; }
+.data-table th { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted); }
+
+.luxe-vault {
+  background: linear-gradient(135deg, rgba(var(--c4-rgb), 0.14) 0%, var(--surface) 46%, rgba(var(--c1-rgb), 0.14) 100%);
+  border: 1px solid rgba(var(--c4-rgb), 0.42);
+  box-shadow: inset 0 1px 0 rgba(255, 244, 218, 0.28), 0 28px 60px -22px rgba(0, 0, 0, 0.58);
+}
+.nav-btn-label { display: inline-flex; align-items: center; gap: 9px; }
+
+/* Bespoke Tactile Textboxes, Custom Dropdowns & Animated Toggle Switches (Zero HTML Defaults) */
+.input, .select, .textarea {
+  padding: 11px 14px;
+  border-radius: 11px;
+  border: 1px solid var(--line);
+  background-color: var(--bg-input);
+  color: var(--ink);
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.14), 0 1px 0 var(--rim);
+  transition: border-color 0.22s ease, box-shadow 0.22s ease, background-color 0.22s ease, transform 0.18s ease;
+}
+.input::placeholder, .textarea::placeholder { color: var(--muted); opacity: 0.78; }
+.input:hover, .select:hover, .textarea:hover { border-color: rgba(var(--c1-rgb), 0.55); }
+.input:focus, .select:focus, .textarea:focus {
+  border-color: var(--c1);
+  box-shadow: inset 0 1px 2px rgba(0,0,0,0.08), 0 0 0 3.5px rgba(var(--c1-rgb), 0.22);
+  transform: translateY(-1px);
+}
+
+/* Custom Styled <select> with crisp SVG chevron */
+.select {
+  appearance: none;
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  padding-right: 36px;
+  cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2394a3a8' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 11px center;
+  background-size: 15px 15px;
+}
+.select option {
+  background-color: var(--surface-solid);
+  color: var(--ink);
+  padding: 8px;
+}
+
+/* Custom Animated Pill Toggle Switch for Checkboxes */
+input[type="checkbox"] {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 36px; height: 20px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  position: relative;
+  cursor: pointer;
+  transition: background 0.24s ease, border-color 0.24s ease;
+  flex-shrink: 0;
+}
+input[type="checkbox"]::after {
+  content: "";
+  position: absolute;
+  top: 2px; left: 2px;
+  width: 14px; height: 14px;
+  border-radius: 50%;
+  background: var(--muted);
+  transition: transform 0.24s cubic-bezier(0.22, 1.25, 0.36, 1), background 0.24s ease;
+}
+input[type="checkbox"]:checked {
+  background: var(--c1);
+  border-color: var(--c1);
+}
+input[type="checkbox"]:checked::after {
+  transform: translateX(16px);
+  background: var(--btn-ink);
+}
+
+/* Bespoke Luxury Modal Crown & Spring Open */
+.modal-box {
+  position: relative;
+  border: 1px solid rgba(var(--c4-rgb), 0.38);
+  box-shadow: inset 0 1px 0 rgba(255, 246, 224, 0.26), 0 34px 80px -18px rgba(0, 0, 0, 0.78);
+}
+.modal-box::before {
+  content: "";
+  position: absolute;
+  top: 0; left: 18px; right: 18px; height: 2px;
+  background: linear-gradient(90deg, transparent, var(--c4), var(--c1), transparent);
+  opacity: 0.85;
+}
+.modal-backdrop.open .modal-box {
+  animation: modalSpring 0.36s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+.modal-head button[data-close-modal] {
+  width: 30px; height: 30px; border-radius: 9px;
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease;
+}
+.modal-head button[data-close-modal]:hover {
+  transform: rotate(90deg);
+  border-color: var(--c3);
+  color: var(--c3);
+}
+
+/* Hide native OS calendar icon & render crisp theme-adaptive SVG calendar trigger */
+input[type="date"]::-webkit-calendar-picker-indicator,
+input[type="month"]::-webkit-calendar-picker-indicator {
+  opacity: 0;
+  width: 28px;
+  height: 100%;
+  cursor: pointer;
+}
+input[type="date"].input {
+  cursor: pointer;
+  padding-right: 36px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23c8a26c' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect width='18' height='18' x='3' y='4' rx='2'/%3E%3Cpath d='M16 2v4M8 2v4M3 10h18'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 11px center;
+  background-size: 15px 15px;
+}
+
+input[type="time"]::-webkit-calendar-picker-indicator { opacity: 0; width: 28px; height: 100%; cursor: pointer; }
+input[type="time"].input {
+  cursor: pointer; padding-right: 36px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23c8a26c' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpolyline points='12 6 12 12 16 14'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 11px center; background-size: 15px 15px;
+}
+input[type="month"].input {
+  cursor: pointer; padding-right: 36px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23c8a26c' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect width='18' height='18' x='3' y='4' rx='2'/%3E%3Cpath d='M16 2v4M8 2v4M3 10h18'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 11px center; background-size: 15px 15px;
+}
+
+/* Custom Theme-Adaptive Radio Buttons */
+input[type="radio"] {
+  appearance: none; -webkit-appearance: none;
+  width: 18px; height: 18px; border-radius: 50%;
+  border: 1.5px solid var(--line); background: var(--surface-2);
+  display: inline-grid; place-items: center; cursor: pointer; flex-shrink: 0;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+input[type="radio"]::after {
+  content: ""; width: 8px; height: 8px; border-radius: 50%;
+  background: var(--c1); transform: scale(0);
+  transition: transform 0.22s cubic-bezier(0.22, 1.35, 0.36, 1);
+}
+input[type="radio"]:checked { border-color: var(--c1); box-shadow: 0 0 0 3px rgba(var(--c1-rgb), 0.18); }
+input[type="radio"]:checked::after { transform: scale(1); }
+
+
+/* v35: Tactile Specular Micro-Interactions & Spring Physics */
+.card {
+  background: color-mix(in srgb, var(--surface-solid) 86%, transparent);
+  transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1),
+              border-color 0.28s ease,
+              box-shadow 0.32s cubic-bezier(0.16, 1, 0.3, 1),
+              background-color 0.32s ease;
+}
+.card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(var(--c1-rgb), 0.52);
+  box-shadow: inset 0 1px 0 var(--rim), 0 28px 58px -20px rgba(0, 0, 0, 0.52), 0 0 0 1px rgba(var(--c1-rgb), 0.14);
+}
+[data-theme="light"] .card {
+  background: color-mix(in srgb, var(--surface-solid) 90%, transparent);
+}
+[data-theme="light"] .card:hover {
+  box-shadow: inset 0 1px 0 var(--rim), 0 24px 48px -18px rgba(27, 36, 39, 0.18), 0 0 0 1px rgba(var(--c1-rgb), 0.18);
+}
+
+/* Primary Button Specular Sweep */
+.btn-primary {
+  position: relative;
+  overflow: hidden;
+}
+.btn-primary::after {
+  content: "";
+  position: absolute; top: 0; left: -120%; width: 70%; height: 100%;
+  background: linear-gradient(105deg, transparent 20%, rgba(255, 255, 255, 0.36) 50%, transparent 80%);
+  transform: skewX(-18deg);
+  transition: left 0.58s cubic-bezier(0.16, 1, 0.3, 1);
+  pointer-events: none;
+}
+.btn-primary:hover::after { left: 150%; }
+.btn-primary:hover {
+  box-shadow: 0 14px 30px -10px rgba(var(--c1-rgb), 0.85);
+}
+
+/* Tactile Icon Micro-Motion */
+.btn-icon svg {
+  transition: transform 0.32s cubic-bezier(0.22, 1.4, 0.36, 1);
+}
+.btn-icon:hover svg { transform: scale(1.14) rotate(-8deg); }
+[data-toggle-theme]:hover svg { transform: rotate(45deg) scale(1.14); }
+#notifBellBtn:hover svg { transform: rotate(14deg) scale(1.12); }
+
+/* Animated Shimmer on Progress Fill */
+.progress-fill {
+  animation: barShimmer 3.2s linear infinite;
+}
+
+/* Modal Spring-Overshoot Physics */
+.modal-backdrop {
+  transition: opacity 0.26s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.modal-box {
+  transform: translateY(24px) scale(0.93);
+  transition: transform 0.38s cubic-bezier(0.22, 1.16, 0.36, 1), opacity 0.24s ease;
+}
+.modal-backdrop.open .modal-box {
+  transform: translateY(0) scale(1);
+}
+
+/* Badge & Slicer Pill Spring Pop */
+.badge, .slicer-pill, .tab-btn {
+  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1),
+              background-color 0.22s ease,
+              border-color 0.22s ease,
+              color 0.22s ease,
+              box-shadow 0.22s ease;
+}
+.slicer-pill:hover, .tab-btn:hover { transform: translateY(-1.5px); }
+.slicer-pill:active, .tab-btn:active { transform: scale(0.96); }
+
+
+/* v39: Zero-Friction Luxury Modals & Calendar */
+.modal-backdrop {
+  background: rgba(6, 10, 13, 0.72) !important;
+  backdrop-filter: none !important;
+}
+.modal-box {
+  background:
+    linear-gradient(168deg, rgba(255, 250, 240, 0.055) 0%, rgba(14, 21, 25, 0.94) 55%) !important;
+  border: 1px solid rgba(var(--c4-rgb), 0.28) !important;
+  border-radius: 24px !important;
+  padding: 26px 28px !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 248, 232, 0.18),
+    0 34px 80px -24px rgba(0, 0, 0, 0.85) !important;
+}
+[data-theme="light"] .modal-box {
+  background: linear-gradient(168deg, #ffffff 0%, #f7f3ea 100%) !important;
+  border-color: rgba(var(--c1-rgb), 0.22) !important;
+  box-shadow: inset 0 1px 0 #fff, 0 28px 64px -22px rgba(27, 36, 39, 0.26) !important;
+}
+.modal-head {
+  padding-bottom: 12px;
+  border-bottom: 1px solid rgba(var(--c4-rgb), 0.14);
+}
+.modal-head h3 {
+  font-family: var(--font-display) !important;
+  font-size: 1.68rem !important;
+  font-weight: 600 !important;
+  letter-spacing: -0.015em;
+}
+.modal-foot {
+  padding-top: 14px;
+  border-top: 1px solid rgba(var(--c4-rgb), 0.12);
+}
+
+/* 1-Line Natural-Language Smart Entry Bar */
+.smart-entry-bar {
+  display: flex; align-items: center; gap: 8px;
+  padding: 6px 8px 6px 12px; margin-bottom: 14px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, rgba(var(--c4-rgb), 0.12), rgba(var(--c1-rgb), 0.08));
+  border: 1px solid rgba(var(--c4-rgb), 0.34);
+  box-shadow: inset 0 1px 0 rgba(255, 248, 232, 0.14);
+}
+.smart-entry-icon { color: var(--c4); font-size: 0.9rem; }
+.smart-entry-input {
+  flex: 1; min-width: 0; border: none; background: transparent;
+  color: var(--ink); font-size: 0.82rem; outline: none;
+}
+.smart-entry-input::placeholder { color: var(--muted); }
+
+/* 1-Tap Quick Chips */
+.quick-chips-row {
+  display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px;
+}
+.quick-chip {
+  padding: 4px 10px; border-radius: 999px;
+  border: 1px solid rgba(var(--c4-rgb), 0.24);
+  background: rgba(var(--c1-rgb), 0.06);
+  color: var(--ink-2); font-size: 0.71rem; font-weight: 600;
+  cursor: pointer;
+  transition: transform 0.16s cubic-bezier(0.16,1,0.3,1), border-color 0.2s ease, background-color 0.2s ease, color 0.2s ease;
+}
+.quick-chip:hover {
+  transform: translateY(-1px);
+  border-color: var(--c4);
+  color: var(--ink);
+  background: rgba(var(--c4-rgb), 0.16);
+}
+.quick-chip.active {
+  background: linear-gradient(135deg, rgba(var(--c4-rgb), 0.26), rgba(var(--c1-rgb), 0.18));
+  border-color: var(--c4);
+  color: var(--ink);
+}
+.quick-chip-muted { opacity: 0.68; }
+
+/* Tactile Segmented Pill Toggles */
+.seg-toggle {
+  display: flex; gap: 4px; padding: 4px; border-radius: 12px;
+  background: var(--bg-input);
+  border: 1px solid rgba(var(--c4-rgb), 0.2);
+}
+.seg-btn {
+  flex: 1; padding: 7px 8px; border-radius: 9px; border: 1px solid transparent;
+  background: transparent; color: var(--muted);
+  font-size: 0.76rem; font-weight: 600; cursor: pointer; white-space: nowrap;
+  transition: all 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.seg-btn:hover { color: var(--ink); }
+.seg-btn.active {
+  background: linear-gradient(135deg, rgba(var(--c4-rgb), 0.24), rgba(var(--c1-rgb), 0.16));
+  border-color: rgba(var(--c4-rgb), 0.45);
+  color: var(--ink);
+  box-shadow: inset 0 1px 0 rgba(255, 248, 232, 0.2), 0 6px 14px -8px rgba(0, 0, 0, 0.55);
+}
+
+/* Luxury Calendar Picker Modal */
+.cal-luxe-box { max-width: 380px !important; padding: 22px !important; }
+.cal-presets { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.cal-nav-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+.cal-mode-btn {
+  flex: 1; padding: 7px 12px; border-radius: 10px;
+  border: 1px solid rgba(var(--c4-rgb), 0.22);
+  background: rgba(var(--c1-rgb), 0.06);
+  color: var(--ink); font-family: var(--font-display); font-size: 1.12rem; font-weight: 600;
+  cursor: pointer; transition: border-color 0.2s ease, background 0.2s ease;
+}
+.cal-mode-btn:hover { border-color: var(--c4); background: rgba(var(--c4-rgb), 0.12); }
+.cal-weekdays {
+  display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px;
+  text-align: center; font-size: 0.68rem; font-weight: 700; letter-spacing: 0.1em;
+  text-transform: uppercase; color: rgba(var(--c4-rgb), 0.8); margin-bottom: 6px;
+}
+.cal-body-grid { display: grid; gap: 5px; }
+.cal-grid-7 { grid-template-columns: repeat(7, 1fr); }
+.cal-grid-3 { grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.cal-day-btn, .cal-cell-btn {
+  padding: 8px 0; border-radius: 10px; border: 1px solid transparent;
+  background: rgba(var(--c1-rgb), 0.04); color: var(--ink-2);
+  font-size: 0.8rem; font-weight: 600; cursor: pointer;
+  transition: transform 0.16s cubic-bezier(0.16,1,0.3,1), background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+}
+.cal-cell-btn { padding: 12px 0; font-size: 0.84rem; }
+.cal-day-btn:hover, .cal-cell-btn:hover {
+  transform: scale(1.06);
+  background: rgba(var(--c4-rgb), 0.16);
+  border-color: rgba(var(--c4-rgb), 0.4);
+  color: var(--ink);
+}
+.cal-day-btn.is-today {
+  border-color: rgba(var(--c4-rgb), 0.65);
+  color: var(--c4);
+}
+.cal-day-btn.is-selected, .cal-cell-btn.is-selected {
+  background: linear-gradient(135deg, var(--c4), color-mix(in srgb, var(--c4) 76%, var(--c1))) !important;
+  color: #111618 !important;
+  border-color: rgba(255, 245, 220, 0.5) !important;
+  font-weight: 700;
+  box-shadow: 0 8px 18px -6px rgba(var(--c4-rgb), 0.65);
+}
+.cal-foot {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  margin-top: 14px; padding-top: 12px; border-top: 1px solid rgba(var(--c4-rgb), 0.14);
+}
+
+/* v39b: Zero-Scroll Record Modal Proportions */
+#expenseModal .modal-box, #incomeModal .modal-box, #loanModal .modal-box, #goalModal .modal-box {
+  max-width: 560px !important;
+  padding: 22px 26px !important;
+}
+#expenseModal .ocr-box {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;
+  padding: 9px 12px !important; margin-bottom: 12px !important;
+}
+#expenseModal .ocr-box > div:first-child { margin-bottom: 0 !important; font-size: 0.72rem !important; color: var(--muted); }
+#expenseModal .field { margin-bottom: 10px !important; }
+
+/* v92-solid-modal-box */
+.modal-box {
+  background: #11181c !important;
+  box-shadow: 0 32px 72px -18px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
+}
+html[data-theme="light"] .modal-box {
+  background: #fbf9f4 !important;
+  box-shadow: 0 28px 64px -18px rgba(20, 30, 36, 0.28) !important;
+}
+
+/* v111: Keep modal scrollbars strictly inside rounded corners on both ends */
+.modal-box {
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  clip-path: inset(0 round var(--radius-xl));
+  scrollbar-width: thin;
+  scrollbar-color: rgba(var(--c4-rgb), 0.38) transparent;
+}
+.modal-box::-webkit-scrollbar {
+  width: 6px;
+}
+.modal-box::-webkit-scrollbar-track {
+  background: transparent;
+  margin-block: 18px;
+}
+.modal-box::-webkit-scrollbar-thumb {
+  background: rgba(var(--c4-rgb), 0.36);
+  border-radius: 999px;
+}
+.modal-box::-webkit-scrollbar-thumb:hover {
+  background: rgba(var(--c4-rgb), 0.62);
+}

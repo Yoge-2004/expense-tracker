@@ -23,7 +23,7 @@ import org.springframework.web.multipart.MultipartFile;
 import com.example.expensetracker.domain.income.service.IncomeExportService;
 import com.example.expensetracker.domain.income.service.IncomeImportService;
 import com.example.expensetracker.domain.user.model.User;
-import com.example.expensetracker.domain.user.service.UserProfileService;
+import com.example.expensetracker.domain.user.service.profile.UserProfileService;
 import com.example.expensetracker.domain.user.security.UserSecurity;
 
 /**

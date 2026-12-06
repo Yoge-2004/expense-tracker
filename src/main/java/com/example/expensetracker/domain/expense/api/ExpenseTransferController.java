@@ -14,11 +14,11 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 import java.util.Map;
 
-import com.example.expensetracker.domain.expense.service.BankStatementReconciler;
-import com.example.expensetracker.domain.expense.service.ExpenseExportService;
-import com.example.expensetracker.domain.expense.service.ExpenseImportService;
+import com.example.expensetracker.domain.expense.service.core.BankStatementReconciler;
+import com.example.expensetracker.domain.expense.service.transfer.ExpenseExportService;
+import com.example.expensetracker.domain.expense.service.transfer.ExpenseImportService;
 import com.example.expensetracker.domain.user.model.User;
-import com.example.expensetracker.domain.user.service.UserProfileService;
+import com.example.expensetracker.domain.user.service.profile.UserProfileService;
 import com.example.expensetracker.domain.user.security.UserSecurity;
 
 /**

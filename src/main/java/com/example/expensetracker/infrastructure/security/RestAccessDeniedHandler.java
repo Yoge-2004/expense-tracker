@@ -13,6 +13,7 @@ import java.io.IOException;
 import java.time.LocalDateTime;
 
 import com.example.expensetracker.common.ErrorResponse;
+import com.example.expensetracker.infrastructure.web.BrowserErrorPageController;
 
 /**
  * Handles requests Spring Security's filter chain rejects as forbidden (403).
@@ -43,6 +44,13 @@ public class RestAccessDeniedHandler implements AccessDeniedHandler {
                         AccessDeniedException accessDeniedException) throws IOException {
         log.warn("Access denied for request at URI '{}': {}",
                 request.getRequestURI(), accessDeniedException.getMessage());
+        if (BrowserErrorPageController.isBrowserHtmlRequest(request)) {
+            response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+            response.setContentType(MediaType.TEXT_HTML_VALUE);
+            response.setCharacterEncoding("UTF-8");
+            response.getWriter().write(BrowserErrorPageController.loadErrorPageHtml(HttpServletResponse.SC_FORBIDDEN));
+            return;
+        }
         response.setStatus(HttpServletResponse.SC_FORBIDDEN);
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
 

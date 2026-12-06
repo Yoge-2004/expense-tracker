@@ -330,10 +330,17 @@ export function localDateString(ms?: number): string {
 }
 
 const DEDUPLICATION_WINDOW_MS = 5 * 60 * 1000; // 5-minute sliding window
-const CACHED_CAPTURE_CATEGORIES_KEY = 'notifCapture.categories.v1';
 
-function transactionFingerprint(parsed: ParsedTransaction): string {
-  return [
+function isDebitDuplicate(parsed: ParsedTransaction): boolean {
+  const now = Date.now();
+  // Evict entries older than deduplication window
+  for (const [key, timestamp] of PROCESSED_DEBITS_CACHE.entries()) {
+    if (now - timestamp > DEDUPLICATION_WINDOW_MS) {
+      PROCESSED_DEBITS_CACHE.delete(key);
+    }
+  }
+
+  const fingerprint = [
     parsed.direction,
     parsed.amount,
     parsed.currency,
@@ -341,26 +348,13 @@ function transactionFingerprint(parsed: ParsedTransaction): string {
     parsed.accountTail || '',
     parsed.referenceNumber || '',
   ].join(':');
-}
 
-function evictExpiredDebits(now: number): void {
-  for (const [key, timestamp] of PROCESSED_DEBITS_CACHE.entries()) {
-    if (now - timestamp > DEDUPLICATION_WINDOW_MS) {
-      PROCESSED_DEBITS_CACHE.delete(key);
-    }
+  if (PROCESSED_DEBITS_CACHE.has(fingerprint)) {
+    return true;
   }
-}
 
-function hasRecentTransaction(parsed: ParsedTransaction): boolean {
-  const now = Date.now();
-  evictExpiredDebits(now);
-  return PROCESSED_DEBITS_CACHE.has(transactionFingerprint(parsed));
-}
-
-function markTransactionProcessed(parsed: ParsedTransaction): void {
-  const now = Date.now();
-  evictExpiredDebits(now);
-  PROCESSED_DEBITS_CACHE.set(transactionFingerprint(parsed), now);
+  PROCESSED_DEBITS_CACHE.set(fingerprint, now);
+  return false;
 }
 
 /**
@@ -448,8 +442,8 @@ export async function detectAndAddExpenseFromMessage(
     return null;
   }
 
-  // Deduplication check: ignore if this exact transaction was already recorded in the window
-  if (hasRecentTransaction(parsed)) {
+  // Deduplication check: ignore if this exact transaction was already processed in the window
+  if (isDebitDuplicate(parsed)) {
     console.log('[Notifications] Duplicate debit alert suppressed:', parsed.amount, parsed.merchant);
     return { ...parsed, addedToExpense: false, duplicate: true };
   }
@@ -463,26 +457,17 @@ export async function detectAndAddExpenseFromMessage(
     }
 
     if (uid) {
-      // Find suitable category based on merchant text or cached categories
+      // Find suitable category based on merchant text or use default
       let matchedCategoryId: number | null = null;
       try {
         const [globalCats, userCats] = await Promise.allSettled([
           apiRequest('/categories/global'),
           apiRequest(`/categories/user/${uid}`),
         ]);
-        let allCats: NotificationCategory[] = [
+        const allCats: NotificationCategory[] = [
           ...(globalCats.status === 'fulfilled' && Array.isArray(globalCats.value) ? (globalCats.value as NotificationCategory[]) : []),
           ...(userCats.status === 'fulfilled' && Array.isArray(userCats.value) ? (userCats.value as NotificationCategory[]) : []),
         ];
-        if (allCats.length > 0) {
-          void AsyncStorage.setItem(CACHED_CAPTURE_CATEGORIES_KEY, JSON.stringify(allCats)).catch(() => {});
-        } else {
-          try {
-            const cachedRaw = await AsyncStorage.getItem(CACHED_CAPTURE_CATEGORIES_KEY);
-            const cached = cachedRaw ? JSON.parse(cachedRaw) : [];
-            if (Array.isArray(cached)) allCats = cached as NotificationCategory[];
-          } catch {}
-        }
 
         const merchantLower = (parsed.merchant || '').toLowerCase();
         const queryText = parsed.merchant || rawText;
@@ -538,7 +523,6 @@ export async function detectAndAddExpenseFromMessage(
         body: JSON.stringify(payload),
       });
 
-      markTransactionProcessed(parsed);
       invalidateApiCache();
       added = true;
     }
@@ -546,9 +530,7 @@ export async function detectAndAddExpenseFromMessage(
     console.warn('[Notifications] Failed to auto-record debit to backend:', err);
   }
 
-  if (added || !options?.capturedAt) {
-    await notifyInstantDebit(parsed, added);
-  }
+  await notifyInstantDebit(parsed, added);
   return { ...parsed, addedToExpense: added };
 }
 
@@ -574,8 +556,8 @@ export async function detectAndAddCreditFromMessage(
     return null;
   }
 
-  // Deduplication check: ignore if this exact transaction was already recorded in the window
-  if (hasRecentTransaction(parsed)) {
+  // Deduplication check: ignore if this exact transaction was already processed in the window
+  if (isDebitDuplicate(parsed)) {
     console.log('[Notifications] Duplicate credit alert suppressed:', parsed.amount, parsed.merchant);
     return { ...parsed, addedToIncome: false, duplicate: true };
   }
@@ -607,7 +589,6 @@ export async function detectAndAddCreditFromMessage(
         body: JSON.stringify(payload),
       });
 
-      markTransactionProcessed(parsed);
       invalidateApiCache();
       added = true;
     }
@@ -615,13 +596,11 @@ export async function detectAndAddCreditFromMessage(
     console.warn('[Notifications] Failed to auto-record credit to backend:', err);
   }
 
-  if (added || !options?.capturedAt) {
-    await notifySalaryCredit(
-      parsed.amount,
-      parsed.currency === 'INR' ? '₹' : parsed.currency,
-      parsed.merchant || 'Inflow'
-    );
-  }
+  await notifySalaryCredit(
+    parsed.amount,
+    parsed.currency === 'INR' ? '₹' : parsed.currency,
+    parsed.merchant || 'Inflow'
+  );
   return { ...parsed, addedToIncome: added };
 }
 

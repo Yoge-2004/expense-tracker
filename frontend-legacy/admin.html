@@ -1,0 +1,1508 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <!-- Unified Theme-Adaptive Brand Favicons -->
+    <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+    <link rel="icon" type="image/x-icon" href="favicon.ico">
+    <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png">
+    <link rel="apple-touch-icon" href="assets/icon-192.png">
+    <title>Admin Command Center | Expense Tracker Pro</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,300;9..144,500;9..144,600&family=Hanken+Grotesk:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+    <link rel="stylesheet" href="css/style.css">
+    <link rel="stylesheet" href="css/motion-extended.css">
+    <link rel="stylesheet" href="css/ai-intelligence.css">
+    <link rel="stylesheet" href="css/admin.css">
+    <link rel="stylesheet" href="css/web-studio.css">
+    <link rel="stylesheet" href="css/design-system.css">
+    <link rel="stylesheet" href="css/feature-phone.css">
+    <link rel="stylesheet" href="css/performance.css">
+    <script src="js/perf-guard.js"></script>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
+    <meta name="theme-color" content="#10120E">
+    <script src="js/theme-init.js"></script>
+    <meta name="description" content="ExpenseTracker Pro Executive Admin Command Center. High-governance financial telemetry, live application logs, and multi-cloud database administration.">
+    <meta name="robots" content="noindex, nofollow">
+    <link rel="manifest" href="manifest.json">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.1/dist/chart.umd.min.js" defer></script>
+</head>
+
+<body>
+    <!-- Fluid Aurora Ambient Mesh Canvas Container -->
+    <div class="hero-bg"></div>
+
+    <main class="dashboard-container">
+        <!-- TOP COMMAND HEADER -->
+        <header class="top-bar animate-cascade delay-1 admin-topbar-root">
+            <div class="dashboard-heading admin-heading-root">
+                <div class="brand-badge admin-brand-badge">
+                    <h1 class="brand-title admin-brand-title">ExpenseTracker <span class="pro-tag">PRO</span> <span class="admin-badge-indicator">ADMIN</span> <span class="live-pulse" title="System Connected" aria-label="System Connected"></span></h1>
+                </div>
+                <p class="text-muted admin-welcome-subtitle" id="userWelcomeText">Admin Command Center &bull; Executive Governance</p>
+            </div>
+
+            <div class="top-bar-actions admin-top-actions">
+                <!-- Direct Link back to User Dashboard -->
+                <a href="dashboard.html" class="btn-secondary admin-workspace-btn" id="adminUserWorkspaceBtn" title="Switch to Personal Financial Workspace">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <line x1="19" y1="12" x2="5" y2="12"></line>
+                        <polyline points="12 19 5 12 12 5"></polyline>
+                    </svg>
+                    <span>User Workspace</span>
+                </a>
+
+                <!-- Live Auto-Refresh Interval Selector -->
+                <div class="admin-top-select-wrapper">
+                    <select id="autoRefreshSelector" class="form-select admin-poll-select" aria-label="Telemetry polling frequency" title="Telemetry polling frequency">
+                        <option value="15000">Poll: 15s</option>
+                        <option value="30000" selected>Poll: 30s</option>
+                        <option value="60000">Poll: 60s</option>
+                        <option value="0">Poll: Off</option>
+                    </select>
+                </div>
+
+                <div class="top-bar-utility-group">
+                    <!-- Web Studio & Appearance Trigger -->
+                    <button type="button" id="themeStudioBtn" class="btn-icon studio-toggle-btn" title="Studio & Appearance (Alt+T)" aria-label="Studio & Appearance">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <circle cx="13.5" cy="6.5" r=".5" fill="currentColor"></circle>
+                            <circle cx="17.5" cy="10.5" r=".5" fill="currentColor"></circle>
+                            <circle cx="8.5" cy="7.5" r=".5" fill="currentColor"></circle>
+                            <circle cx="6.5" cy="12.5" r=".5" fill="currentColor"></circle>
+                            <path d="M12 2C6.49 2 2 6.49 2 12s4.49 10 10 10c1.38 0 2.5-1.12 2.5-2.5 0-.61-.23-1.2-.64-1.67-.08-.1-.13-.21-.13-.33 0-.28.22-.5.5-.5H16c3.31 0 6-2.69 6-6 0-4.96-4.49-9-10-9z"></path>
+                        </svg>
+                    </button>
+
+                    <!-- Global Theme Switcher (Dark / Light Theme) -->
+                    <button type="button" id="themeToggle" class="btn-icon theme-toggle-btn" title="Switch Theme" aria-label="Switch Theme">
+                        <svg class="sun-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <circle cx="12" cy="12" r="5"></circle>
+                            <line x1="12" y1="1" x2="12" y2="3"></line>
+                            <line x1="12" y1="21" x2="12" y2="23"></line>
+                            <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+                            <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+                            <line x1="1" y1="12" x2="3" y2="12"></line>
+                            <line x1="21" y1="12" x2="23" y2="12"></line>
+                            <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+                            <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+                        </svg>
+                        <svg class="moon-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+                        </svg>
+                    </button>
+
+                    <!-- Operator Profile Avatar & Dropdown Menu -->
+                    <div class="user-profile" id="adminProfileTrigger" role="button" tabindex="0" aria-haspopup="true" aria-expanded="false" aria-label="Account menu">
+                        <div class="avatar" id="sidebarAvatar">A</div>
+                        <div class="profile-menu" id="adminProfileMenu" role="menu" aria-label="Account menu">
+                            <div class="profile-menu-header">
+                                <span class="profile-menu-title" id="sidebarOperatorRole">ROLE_SUPER_ADMIN</span>
+                                <button type="button" class="modal-close" id="closeAdminProfileMenuBtn" aria-label="Close account menu" title="Close account menu">
+                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                                        <line x1="18" y1="6" x2="6" y2="18"></line>
+                                        <line x1="6" y1="6" x2="18" y2="18"></line>
+                                    </svg>
+                                </button>
+                            </div>
+                            <div class="admin-adm-18">
+                                <div class="admin-adm-19"  id="sidebarOperatorName">Super Admin</div>
+                                <div class="admin-adm-20">Enterprise Governance Mode</div>
+                            </div>
+                            <a href="dashboard.html">
+                                <svg class="menu-svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg>
+                                <span>Return to Workspace</span>
+                            </a>
+                            <a class="admin-adm-21" href="#" id="sidebarLogoutBtn">
+                                <svg class="menu-svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>
+                                <span>Sign Out</span>
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <!-- SUB-HEADING BREADCRUMB / TAB TITLE & SYSTEM HEALTH STATUS -->
+        <div class="admin-tab-header animate-cascade delay-1 admin-flex-between">
+            <div>
+                <h2 class="admin-title-2" id="topbarTitle">Mission Control</h2>
+                <p id="topbarSubtitle" class="text-muted admin-adm-22">Platform KPIs, live telemetry, and cash flow velocity</p>
+            </div>
+            <div class="admin-flex-7">
+                <span id="heartbeatPill" class="status-badge badge-success admin-flex-badge-1">
+                    <span class="pulse-dot admin-table-3"></span>
+                    <span id="heartbeatText">Telemetry Online</span>
+                </span>
+                <button type="button" id="quickPurgeCacheBtn" class="btn-secondary admin-flex-btn-2" title="Purge pre-computed cache">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
+                    <span>Purge Cache</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- STREAM SELECTION TABS (HORIZONTALLY SCROLLABLE WITH CHEVRONS & WHEEL SUPPORT) -->
+        <div class="admin-stream-tabs-wrapper animate-cascade delay-1">
+            <button type="button" id="adminNavScrollLeft" class="admin-nav-scroll-btn" title="Scroll tabs left" aria-label="Scroll tabs left" disabled>
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>
+            </button>
+            <nav class="ledger-stream-tabs admin-nav-stream" id="adminStreamTabs">
+                <button type="button" class="stream-pill-btn admin-nav-item active" data-tab="overviewTab">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9"></rect><rect x="14" y="3" width="7" height="5"></rect><rect x="14" y="12" width="7" height="9"></rect><rect x="3" y="16" width="7" height="5"></rect></svg>
+                    <span>Mission Control</span>
+                </button>
+                <button type="button" class="stream-pill-btn admin-nav-item" data-tab="usersTab">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
+                    <span>User Intelligence</span>
+                    <span class="stream-badge-count admin-badge-1" id="navUsersCount">0</span>
+                </button>
+                <button type="button" class="stream-pill-btn admin-nav-item" data-tab="logsTab">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 17 10 11 4 5"></polyline><line x1="12" y1="19" x2="20" y2="19"></line></svg>
+                    <span>Application Logs</span>
+                </button>
+                <button type="button" class="stream-pill-btn admin-nav-item" data-tab="mlTab">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><polygon points="12 6 12 12 16 14"></polygon></svg>
+                    <span>AI & ML Governance</span>
+                </button>
+                <button type="button" class="stream-pill-btn admin-nav-item" data-tab="broadcastTab">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
+                    <span>Broadcast Studio</span>
+                </button>
+                <button type="button" class="stream-pill-btn admin-nav-item" data-tab="resilienceTab">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg>
+                    <span>Resilience & Ops</span>
+                </button>
+                <button type="button" class="stream-pill-btn admin-nav-item" data-tab="databaseTab">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2C6.48 2 2 4.02 2 6.5v11C2 19.98 6.48 22 12 22s10-2.02 10-4.5v-11C22 4.02 17.52 2 12 2z"></path><ellipse cx="12" cy="6.5" rx="10" ry="4.5"></ellipse><path d="M2 12c0 2.48 4.48 4.5 10 4.5s10-2.02 10-4.5"></path></svg>
+                    <span>Platform Database</span>
+                </button>
+                <button type="button" class="stream-pill-btn admin-nav-item" data-tab="auditTab">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
+                    <span>Compliance Audit</span>
+                </button>
+            </nav>
+            <button type="button" id="adminNavScrollRight" class="admin-nav-scroll-btn" title="Scroll tabs right" aria-label="Scroll tabs right">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>
+            </button>
+        </div>
+
+        <!-- ── TAB 1: MISSION CONTROL ─────────────────────────────────── -->
+        <section id="overviewTab" class="admin-content-view active" role="tabpanel">
+            <!-- 4-METRICS RESPONSIVE KPI GRID -->
+            <section class="grid-4-metrics animate-cascade delay-2">
+                <!-- Card 1: Registered Users -->
+                <div class="metric-card metric-card-inflow" id="metricCardTotalUsers">
+                    <div class="metric-header">
+                        <span class="card-label">Registered Accounts</span>
+                        <span class="status-badge badge-success" id="metricActiveUsersSub">-- Active</span>
+                    </div>
+                    <div class="metric-value-row">
+                        <span class="metric-value" id="metricTotalUsers">--</span>
+                    </div>
+                    <div class="metric-footer">
+                        <span class="text-muted">Total platform user base</span>
+                    </div>
+                </div>
+
+                <!-- Card 2: Platform Total Outflow (Expenses) -->
+                <div class="metric-card metric-card-outflow" id="metricCardExpense">
+                    <div class="metric-header">
+                        <span class="card-label">Platform Outflow</span>
+                        <span class="status-badge badge-danger" id="metricExpenseCountSub">-- Txns</span>
+                    </div>
+                    <div class="metric-value-row">
+                        <span class="metric-value" id="metricExpenseAmount">--</span>
+                    </div>
+                    <div class="metric-footer">
+                        <span class="text-muted">Total verified debits logged</span>
+                    </div>
+                </div>
+
+                <!-- Card 3: Platform Total Inflow (Income) -->
+                <div class="metric-card metric-card-netflow" id="metricCardIncome">
+                    <div class="metric-header">
+                        <span class="card-label">Platform Inflow</span>
+                        <span class="status-badge badge-netflow">Verified</span>
+                    </div>
+                    <div class="metric-value-row">
+                        <span class="metric-value" id="metricIncomeAmount">--</span>
+                    </div>
+                    <div class="metric-footer">
+                        <span class="text-muted">Total recorded liquidity</span>
+                    </div>
+                </div>
+
+                <!-- Card 4: Platform Security & Moderation State -->
+                <div class="metric-card metric-card-savings" id="metricCardLocked">
+                    <div class="metric-header">
+                        <span class="card-label">Security & Moderation</span>
+                        <span class="status-badge badge-warning">Zero-Tolerance</span>
+                    </div>
+                    <div class="metric-value-row">
+                        <span class="metric-value admin-adm-23" id="metricLockedUsers">--</span>
+                    </div>
+                    <div class="metric-footer">
+                        <span class="text-muted">Locked / rate-limited accounts</span>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ANALYTICS & SYSTEM TELEMETRY GRID -->
+            <section class="grid-analytics animate-cascade delay-3 admin-adm-2">
+                <!-- Volume Trend Chart Card -->
+                <div class="card insight-card">
+                    <div class="section-heading admin-flex-between">
+                        <div>
+                            <span class="card-label">Flow Velocity</span>
+                            <h3 class="section-title">30-Day Platform Financial Volume</h3>
+                        </div>
+                        <span class="section-meta">Pre-Aggregated Rollup</span>
+                    </div>
+                    <div class="chart-wrapper admin-table-4">
+                        <canvas id="adminFlowChart"></canvas>
+                    </div>
+                </div>
+
+                <!-- Real-Time Full Resource Telemetry Card (RAM, CPU, Pool, Disk, Concurrency) -->
+                <div class="card trend-card">
+                    <div class="section-heading admin-flex-between">
+                        <div>
+                            <span class="card-label">Infrastructure Saturation</span>
+                            <h3 class="section-title">Host & JVM Telemetry</h3>
+                        </div>
+                        <span class="status-badge badge-netflow" id="hudUptime">Uptime: --</span>
+                    </div>
+
+                    <div class="admin-flex-8">
+                        <!-- Process & System CPU -->
+                        <div class="admin-hud-item">
+                            <div class="admin-flex-between">
+                                <span class="admin-meter-label-caps">CPU Utilization</span>
+                                <span class="admin-meter-stat-text"><span id="hudCpuProcess">--%</span> app &bull; <span id="hudCpuSystem">--%</span> sys</span>
+                            </div>
+                            <div class="admin-meter-track admin-meter-track-h7">
+                                <div class="admin-meter-fill admin-meter-fill-custom" id="hudCpuBar"></div>
+                            </div>
+                        </div>
+
+                        <!-- System Physical RAM -->
+                        <div class="admin-hud-item">
+                            <div class="admin-flex-between">
+                                <span class="admin-meter-label-caps">System Physical RAM</span>
+                                <span class="admin-meter-stat-text"><span id="hudRamUsed">--</span> / <span id="hudRamTotal">--</span> MB</span>
+                            </div>
+                            <div class="admin-meter-track admin-meter-track-h7">
+                                <div class="admin-meter-fill admin-meter-fill-custom" id="hudRamBar"></div>
+                            </div>
+                        </div>
+
+                        <!-- JVM Heap Allocation -->
+                        <div class="admin-hud-item">
+                            <div class="admin-flex-between">
+                                <span class="admin-meter-label-caps">JVM Heap Allocation</span>
+                                <span class="admin-meter-stat-text"><span id="hudHeapUsed">--</span> / <span id="hudHeapMax">--</span> MB</span>
+                            </div>
+                            <div class="admin-meter-track admin-meter-track-h7">
+                                <div class="admin-meter-fill admin-meter-fill-custom" id="hudHeapBar"></div>
+                            </div>
+                        </div>
+
+                        <!-- Disk Storage Capacity -->
+                        <div class="admin-hud-item">
+                            <div class="admin-flex-between">
+                                <span class="admin-meter-label-caps">Disk Space</span>
+                                <span class="admin-meter-stat-text"><span id="hudDiskUsed">--</span> / <span id="hudDiskTotal">--</span> GB (<span id="hudDiskFree">--</span> GB free)</span>
+                            </div>
+                            <div class="admin-meter-track admin-meter-track-h7">
+                                <div class="admin-meter-fill admin-meter-fill-custom" id="hudDiskBar"></div>
+                            </div>
+                        </div>
+
+                        <!-- HikariCP Pool Saturation -->
+                        <div class="admin-hud-item">
+                            <div class="admin-flex-between">
+                                <span class="admin-meter-label-caps">HikariCP Saturation</span>
+                                <span class="admin-meter-stat-text"><span id="hudActiveConns">--</span> Active / <span id="hudTotalConns">--</span> Pool (<span id="hudMaxPool">--</span> max)</span>
+                            </div>
+                            <div class="admin-meter-track admin-meter-track-h7">
+                                <div class="admin-meter-fill admin-meter-fill-custom" id="hudHikariBar"></div>
+                            </div>
+                        </div>
+
+                        <!-- Engine details footer -->
+                        <div class="admin-grid-1">
+                            <div>
+                                <span class="admin-sub-text-xs">Concurrency Mode</span>
+                                <strong class="admin-adm-10"  id="hudVirtualThreads">Virtual Threads</strong>
+                                <span class="admin-adm-11"  id="hudThreadsDetail">-- live threads</span>
+                            </div>
+                            <div>
+                                <span class="admin-sub-text-xs">Database Product</span>
+                                <strong class="admin-adm-10"  id="hudDbProduct">PostgreSQL</strong>
+                                <span class="admin-adm-11"  id="hudOsName">Linux</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </section>
+
+        <!-- ── TAB 2: USER DIRECTORY & SECOPS ─────────────────────────── -->
+        <section id="usersTab" class="admin-content-view d-none" role="tabpanel">
+            <div class="card animate-cascade delay-2">
+                <!-- Search & Filters Toolbar -->
+                <div class="admin-flex-between">
+                    <div class="command-search-wrapper admin-flex-table-1">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <circle cx="11" cy="11" r="8"></circle>
+                            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                        </svg>
+                        <input type="text" id="userDirectorySearch" placeholder="Search by name, @handle, or email..." aria-label="Search user directory" class="command-search-input">
+                    </div>
+
+                    <div class="admin-flex-3">
+                        <select id="userRoleFilterSelect" class="form-select admin-input-2" aria-label="Filter users by role">
+                            <option value="">All Privilege Levels</option>
+                            <option value="ROLE_USER">Regular Users</option>
+                            <option value="ROLE_SUPPORT">Support Staff</option>
+                            <option value="ROLE_ADMIN">Administrators</option>
+                            <option value="ROLE_SUPER_ADMIN">Super Administrators</option>
+                        </select>
+
+                        <button type="button" id="refreshUserTableBtn" class="btn-secondary admin-flex-btn-1" title="Refresh Registry">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
+                            <span>Refresh</span>
+                        </button>
+
+                        <button type="button" id="openCreateUserModalBtn" class="btn-primary admin-flex-btn-1" title="Provision New Account">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+                            <span>Provision User</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- User Table -->
+                <div class="table-scroll-hint-mobile">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="7 13 12 18 17 13"></polyline><polyline points="7 6 12 11 17 6"></polyline></svg>
+                    <span>Swipe horizontally to view all columns</span>
+                    <span class="scroll-arrow">⇄</span>
+                </div>
+                <div class="table-wrapper admin-table-scroll-wrapper">
+                    <table class="data-table admin-table-collapse">
+                        <thead>
+                            <tr>
+                                <th scope="col">User ID</th>
+                                <th scope="col">Account Name</th>
+                                <th scope="col">Email Address</th>
+                                <th scope="col">Privilege Tier</th>
+                                <th scope="col">Security State</th>
+                                <th scope="col">Expenses</th>
+                                <th scope="col">Registered</th>
+                                <th scope="col" class="admin-table-5">Actions & Moderation</th>
+                            </tr>
+                        </thead>
+                        <tbody id="userTableBody">
+                            <tr><td class="admin-empty-cell-padded" colspan="8">Loading user records…</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- Pagination Footer -->
+                <div class="admin-flex-between">
+                    <span id="userPaginationLabel">Showing page 1</span>
+                    <div class="admin-flex-1">
+                        <button type="button" id="userPrevBtn" class="btn-secondary admin-btn-pill-sm" disabled>Previous</button>
+                        <button type="button" id="userNextBtn" class="btn-secondary admin-btn-pill-sm">Next</button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ── TAB 3: APPLICATION LOGS & OBSERVABILITY ────────────────── -->
+        <section id="logsTab" class="admin-content-view d-none" role="tabpanel">
+            <div class="card animate-cascade delay-2">
+                <!-- Log Filters & Stream Toolbar -->
+                <div class="admin-flex-between">
+                    <div class="command-search-wrapper admin-flex-table-1">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <circle cx="11" cy="11" r="8"></circle>
+                            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                        </svg>
+                        <input type="text" id="logFilterSearch" placeholder="Filter logs by keyword, exception, logger..." aria-label="Filter system logs" class="command-search-input">
+                    </div>
+
+                    <div class="admin-flex-3">
+                        <select id="logLevelSelect" class="form-select admin-input-2" aria-label="Filter logs by level">
+                            <option value="ALL" selected>All Levels</option>
+                            <option value="ERROR">ERROR Only</option>
+                            <option value="WARN">WARN & Above</option>
+                            <option value="INFO">INFO & Above</option>
+                            <option value="DEBUG">DEBUG Logs</option>
+                        </select>
+
+                        <select id="logLinesSelect" class="form-select admin-input-2" aria-label="Maximum log lines to display">
+                            <option value="50">50 Lines</option>
+                            <option value="150" selected>150 Lines</option>
+                            <option value="300">300 Lines</option>
+                            <option value="500">500 Lines</option>
+                        </select>
+
+                        <label class="admin-flex-input-1">
+                            <input class="admin-input-5" type="checkbox" id="logAutoScrollCheck" checked aria-label="Auto-scroll logs">
+                            <span>Auto-Scroll</span>
+                        </label>
+
+                        <button type="button" id="refreshLogsBtn" class="btn-secondary admin-flex-btn-1" title="Fetch latest logs">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
+                            <span>Refresh</span>
+                        </button>
+
+                        <button type="button" id="copyLogsBtn" class="btn-secondary admin-flex-btn-1" title="Copy logs to clipboard">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+                            <span>Copy</span>
+                        </button>
+
+                        <button type="button" id="clearLogsViewBtn" class="btn-secondary admin-flex-btn-1" title="Clear console view">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
+                            <span>Clear</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Terminal-Grade Viewport -->
+                <div class="logs-terminal-window">
+                    <div class="logs-terminal-header">
+                        <div class="admin-flex-9">
+                            <span class="admin-table-6"></span>
+                            <span class="admin-table-7"></span>
+                            <span class="admin-table-8"></span>
+                            <span class="admin-adm-24">application.log &bull; In-Memory Kernel Ring Buffer</span>
+                        </div>
+                        <span class="admin-sub-text-xs" id="logEntriesCount">0 events</span>
+                    </div>
+                    <div id="logsTerminalViewport" class="logs-terminal-viewport">
+                        <div class="admin-adm-25">Listening for application runtime events…</div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ── TAB 4: ML & AI GOVERNANCE ──────────────────────────────── -->
+        <section id="mlTab" class="admin-content-view d-none" role="tabpanel">
+            <!-- ML Production Models Matrix (All 5 Active Models) -->
+            <div class="section-heading admin-adm-3">
+                <span class="card-label">Machine Learning Operations (MLOps)</span>
+                <h3 class="section-title">Production Model Fleet & Automation Status</h3>
+            </div>
+
+            <section class="grid-4-metrics animate-cascade delay-2 admin-grid-2">
+                <div class="metric-card metric-card-netflow ml-model-fleet-card" data-model-idx="1">
+                    <div class="metric-header">
+                        <span class="card-label">1. Category Classifier</span>
+                        <span class="status-badge badge-secondary" id="mlModel1_status">● CHECKING</span>
+                    </div>
+                    <div class="metric-value-row">
+                        <span class="metric-value admin-adm-1" id="mlActiveModel">Dual-Gram TF-IDF</span>
+                    </div>
+                    <div class="metric-footer admin-flex-between">
+                        <span class="text-muted" id="mlModel1_meta">Checking telemetry...</span>
+                        <span class="text-xs text-primary font-bold">Inspect Specs ➔</span>
+                    </div>
+                </div>
+
+                <div class="metric-card metric-card-netflow ml-model-fleet-card" data-model-idx="2">
+                    <div class="metric-header">
+                        <span class="card-label">2. Merchant Matcher</span>
+                        <span class="status-badge badge-secondary" id="mlModel2_status">● CHECKING</span>
+                    </div>
+                    <div class="metric-value-row">
+                        <span class="metric-value admin-adm-1" id="mlModel2_name">N-Gram Token Matcher</span>
+                    </div>
+                    <div class="metric-footer admin-flex-between">
+                        <span class="text-muted" id="mlModel2_meta">Checking telemetry...</span>
+                        <span class="text-xs text-primary font-bold">Inspect Specs ➔</span>
+                    </div>
+                </div>
+
+                <div class="metric-card metric-card-netflow ml-model-fleet-card" data-model-idx="3">
+                    <div class="metric-header">
+                        <span class="card-label">3. Duplicate Detector</span>
+                        <span class="status-badge badge-secondary" id="mlModel3_status">● CHECKING</span>
+                    </div>
+                    <div class="metric-value-row">
+                        <span class="metric-value admin-adm-1" id="mlModel3_name">Cosine Vector Sim</span>
+                    </div>
+                    <div class="metric-footer admin-flex-between">
+                        <span class="text-muted" id="mlModel3_meta">Checking telemetry...</span>
+                        <span class="text-xs text-primary font-bold">Inspect Specs ➔</span>
+                    </div>
+                </div>
+
+                <div class="metric-card metric-card-netflow ml-model-fleet-card" data-model-idx="4">
+                    <div class="metric-header">
+                        <span class="card-label">4. Anomaly Scorer</span>
+                        <span class="status-badge badge-secondary" id="mlModel4_status">● CHECKING</span>
+                    </div>
+                    <div class="metric-value-row">
+                        <span class="metric-value admin-adm-1" id="mlModel4_name">Dynamic Z-Score Filter</span>
+                    </div>
+                    <div class="metric-footer admin-flex-between">
+                        <span class="text-muted" id="mlModel4_meta">Checking telemetry...</span>
+                        <span class="text-xs text-primary font-bold">Inspect Specs ➔</span>
+                    </div>
+                </div>
+
+                <div class="metric-card metric-card-netflow ml-model-fleet-card" data-model-idx="5">
+                    <div class="metric-header">
+                        <span class="card-label">5. Spending Forecaster</span>
+                        <span class="status-badge badge-secondary" id="mlModel5_status">● CHECKING</span>
+                    </div>
+                    <div class="metric-value-row">
+                        <span class="metric-value admin-adm-1" id="mlModel5_name">Holt-Winters Forecaster</span>
+                    </div>
+                    <div class="metric-footer admin-flex-between">
+                        <span class="text-muted" id="mlModel5_meta">Checking telemetry...</span>
+                        <span class="text-xs text-primary font-bold">Inspect Specs ➔</span>
+                    </div>
+                </div>
+
+                <div class="metric-card metric-card-savings">
+                    <div class="metric-header">
+                        <span class="card-label">User Feedback Pipeline</span>
+                        <span class="status-badge badge-warning" id="mlPendingFeedback">0 Pending Review</span>
+                    </div>
+                    <div class="metric-value-row">
+                        <span class="metric-value" id="mlTotalFeedback">0</span>
+                    </div>
+                    <div class="metric-footer">
+                        <span class="text-muted" id="mlReviewedFeedback">0 reviewed corrections</span>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ── RETRAINING ENGINE & EXECUTION LOGS ────────────────────────────── -->
+            <div class="card admin-adm-2">
+                <div class="admin-flex-between">
+                    <div>
+                        <div class="section-heading admin-adm-26">
+                            <span class="card-label">Continuous Learning & Auto-Retraining</span>
+                            <h3 class="section-title">Automated Retraining Engine & Logs</h3>
+                        </div>
+                        <p class="admin-adm-27">
+                            Unattended retraining job scheduled on Hugging Face (<code>0 2 * * *</code>). Automatically triggers when approved feedback reaches 500 samples.
+                        </p>
+                    </div>
+                    <div class="retrain-actions-wrapper admin-flex-table-2">
+                        <button type="button" id="refreshRetrainLogsBtn" class="btn-secondary admin-flex-btn-3">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
+                            <span>Refresh Logs</span>
+                        </button>
+                        <button type="button" id="triggerManualRetrainBtn" class="btn-primary admin-flex-btn-4">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" stroke="none"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+                            <span>Evaluate Retraining</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Retraining Metadata Badges -->
+                <div class="admin-metrics-grid-auto">
+                    <div>
+                        <span class="admin-adm-4">Cron Schedule</span>
+                        <div class="admin-adm-12">Daily @ 02:00 UTC (0 2 * * *)</div>
+                    </div>
+                    <div>
+                        <span class="admin-adm-4">Trigger Condition</span>
+                        <div class="admin-adm-12">Threshold: 500 Approved Corrections</div>
+                    </div>
+                    <div>
+                        <span class="admin-adm-4">Quality Gate</span>
+                        <div class="admin-adm-28">Macro F1 &ge; 0.85 &amp; Acc &ge; 0.90</div>
+                    </div>
+                    <div>
+                        <span class="admin-adm-4">Model Repository</span>
+                        <div class="admin-adm-29">hf://Yoge-2004/expense-intelligence-model</div>
+                    </div>
+                </div>
+
+                <!-- Retraining Feedback Threshold Progress -->
+                <div class="retrain-progress-container">
+                    <div class="admin-flex-between retrain-progress-header">
+                        <span class="text-xs retrain-progress-title">Continuous Training Dataset Accumulation</span>
+                        <span class="text-xs font-mono font-bold" id="mlRetrainProgressLabel">0 / 500 Approved Samples (0%)</span>
+                    </div>
+                    <div class="sandbox-bar-track retrain-progress-track">
+                        <div id="mlRetrainProgressBar" class="sandbox-bar-fill retrain-progress-fill"></div>
+                    </div>
+                </div>
+
+                <!-- Retraining Runs History Table -->
+                <div class="admin-adm-30">
+                    <div class="admin-adm-31">Retraining Execution History</div>
+                    <div class="table-scroll-hint-mobile">
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="7 13 12 18 17 13"></polyline><polyline points="7 6 12 11 17 6"></polyline></svg>
+                        <span>Swipe horizontally to view all columns</span>
+                        <span class="scroll-arrow">⇄</span>
+                    </div>
+                    <div class="table-wrapper admin-table-scroll-wrapper">
+                        <table class="admin-table data-table admin-table-collapse">
+                            <thead>
+                                <tr>
+                                    <th scope="col" class="admin-table-1">Run ID</th>
+                                    <th scope="col" class="admin-table-9">Timestamp</th>
+                                    <th scope="col" class="admin-table-1">Trigger</th>
+                                    <th scope="col" class="admin-table-10">Status</th>
+                                    <th scope="col" class="admin-table-11">Feedback Consumed</th>
+                                    <th scope="col" class="admin-table-12">Details / Metrics</th>
+                                </tr>
+                            </thead>
+                            <tbody id="retrainingRunsTbody">
+                                <tr>
+                                    <td class="admin-table-2" colspan="6">Loading retraining runs…</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Retraining Terminal Logs View -->
+                <div>
+                    <div class="admin-flex-between">
+                        <span class="admin-adm-32">Automation Execution Logs</span>
+                        <button type="button" id="copyRetrainLogsBtn" class="btn-secondary admin-btn-4">Copy Logs</button>
+                    </div>
+                    <div class="admin-adm-33" id="retrainTerminalLogs">
+                        Listening for retraining automation logs…
+                    </div>
+                </div>
+            </div>
+
+            <!-- Inference Sandbox & Feedback Moderation Grid -->
+            <div class="admin-grid-2col admin-ml-grid admin-grid-3">
+                <!-- Interactive Multi-Model Evaluation Console -->
+                <div class="card" id="mlEvaluationSection">
+                    <div class="section-heading admin-adm-3">
+                        <span class="card-label">Interactive AI Evaluation Console</span>
+                        <h3 class="section-title">Live Model Fleet Testing Utilities</h3>
+                    </div>
+                    <p class="admin-adm-6">
+                        Inspect live model behaviors, verify predictions, match merchant tokens, evaluate duplicate vectors, and run anomaly detections against production models.
+                    </p>
+
+                    <!-- Utility Tabs Selector -->
+                    <div class="admin-flex-17 mb-3 ml-util-tabs">
+                        <button type="button" class="btn-secondary active admin-btn-pill-sm ml-util-tab-btn" data-target="utilTabClassifier">1. Classifier</button>
+                        <button type="button" class="btn-secondary admin-btn-pill-sm ml-util-tab-btn" data-target="utilTabMerchant">2. Merchant Matcher</button>
+                        <button type="button" class="btn-secondary admin-btn-pill-sm ml-util-tab-btn" data-target="utilTabDuplicates">3. Duplicate Detector</button>
+                        <button type="button" class="btn-secondary admin-btn-pill-sm ml-util-tab-btn" data-target="utilTabAnomaly">4. Anomaly Scorer</button>
+                        <button type="button" class="btn-secondary admin-btn-pill-sm ml-util-tab-btn" data-target="utilTabForecast">5. Forecaster</button>
+                    </div>
+
+                    <!-- Utility 1: Category Classifier -->
+                    <div id="utilTabClassifier" class="ml-util-panel">
+                        <div class="admin-flex-10">
+                            <label class="admin-adm-5" for="sandboxTextInput">Sample Transaction Description:</label>
+                            <input type="text" id="sandboxTextInput" class="command-search-input admin-input-3" placeholder="e.g. Starbucks cold brew & blueberry muffin">
+                        </div>
+                        <button type="button" id="runSandboxInferenceBtn" class="btn-primary admin-flex-btn-5 mt-2">
+                            <span>Run Category Classification</span>
+                        </button>
+                        <div class="admin-input-6 ml-output-stage" id="sandboxOutputStage">
+                            <div class="admin-flex-between">
+                                <strong class="admin-adm-34" id="sandboxTopCategory">--</strong>
+                                <span class="admin-adm-35" id="sandboxTopScore">--</span>
+                            </div>
+                            <div class="admin-flex-5" id="sandboxCandidateBars"></div>
+                        </div>
+                    </div>
+
+                    <!-- Utility 2: Merchant Matcher -->
+                    <div id="utilTabMerchant" class="ml-util-panel d-none">
+                        <div class="admin-flex-10">
+                            <label class="admin-adm-5" for="merchantTestInput">Raw Bank Narration / Merchant String:</label>
+                            <input type="text" id="merchantTestInput" class="command-search-input admin-input-3" placeholder="e.g. POS 4921 UBER *TRIP AID82 SAN FRANCISCO CA">
+                        </div>
+                        <button type="button" id="runMerchantMatcherBtn" class="btn-primary admin-flex-btn-5 mt-2">
+                            <span>Resolve Merchant Entity</span>
+                        </button>
+                        <div id="merchantOutputStage" class="admin-input-6 ml-output-stage">
+                            <div class="admin-flex-between">
+                                <strong class="admin-adm-34" id="merchantResolvedName">--</strong>
+                                <span class="admin-adm-35" id="merchantMatchScore">--</span>
+                            </div>
+                            <p class="text-xs text-muted mt-1" id="merchantCleanDetails">Awaiting merchant resolution...</p>
+                        </div>
+                    </div>
+
+                    <!-- Utility 3: Duplicate Detector -->
+                    <div id="utilTabDuplicates" class="ml-util-panel d-none">
+                        <div class="admin-grid-1 ml-util-grid-flush">
+                            <div>
+                                <label class="admin-adm-5" for="dupAmount1">Transaction 1:</label>
+                                <input type="number" id="dupAmount1" class="command-search-input admin-input-3 mb-1" placeholder="Amount (e.g. 450.00)">
+                                <input type="text" id="dupDesc1" class="command-search-input admin-input-3" placeholder="Description (e.g. Dining)">
+                            </div>
+                            <div>
+                                <label class="admin-adm-5" for="dupAmount2">Transaction 2:</label>
+                                <input type="number" id="dupAmount2" class="command-search-input admin-input-3 mb-1" placeholder="Amount (e.g. 450.00)">
+                                <input type="text" id="dupDesc2" class="command-search-input admin-input-3" placeholder="Description (e.g. Dining)">
+                            </div>
+                        </div>
+                        <button type="button" id="runDuplicateCheckBtn" class="btn-primary admin-flex-btn-5 mt-2">
+                            <span>Check Vector & Temporal Similarity</span>
+                        </button>
+                        <div id="duplicateOutputStage" class="admin-input-6 ml-output-stage">
+                            <div class="admin-flex-between">
+                                <strong class="admin-adm-34" id="duplicateResultBadge">--</strong>
+                                <span class="admin-adm-35" id="duplicateScore">--</span>
+                            </div>
+                            <p class="text-xs text-muted mt-1" id="duplicateExplanation">Awaiting duplicate detection analysis...</p>
+                        </div>
+                    </div>
+
+                    <!-- Utility 4: Anomaly Scorer -->
+                    <div id="utilTabAnomaly" class="ml-util-panel d-none">
+                        <div class="admin-grid-1 ml-util-grid-flush">
+                            <div>
+                                <label class="admin-adm-5" for="anomalyCategory">Expense Category:</label>
+                                <input type="text" id="anomalyCategory" class="command-search-input admin-input-3" placeholder="Category (e.g. Food & Dining)">
+                            </div>
+                            <div>
+                                <label class="admin-adm-5" for="anomalyAmount">Expense Amount (₹):</label>
+                                <input type="number" id="anomalyAmount" class="command-search-input admin-input-3" placeholder="Amount (e.g. 7500)">
+                            </div>
+                        </div>
+                        <button type="button" id="runAnomalyScoreBtn" class="btn-primary admin-flex-btn-5 mt-2">
+                            <span>Score Transaction Anomaly</span>
+                        </button>
+                        <div id="anomalyOutputStage" class="admin-input-6 ml-output-stage">
+                            <div class="admin-flex-between">
+                                <strong class="admin-adm-34" id="anomalyTierBadge">--</strong>
+                                <span class="admin-adm-35" id="anomalyScoreVal">--</span>
+                            </div>
+                            <p class="text-xs text-muted mt-1" id="anomalyDetails">Awaiting anomaly analysis...</p>
+                        </div>
+                    </div>
+
+                    <!-- Utility 5: Spending Forecaster -->
+                    <div id="utilTabForecast" class="ml-util-panel d-none">
+                        <div class="admin-grid-1 ml-util-grid-flush">
+                            <div>
+                                <label class="admin-adm-5" for="forecastHorizon">Forecast Window:</label>
+                                <select id="forecastHorizon" class="form-select admin-input-11">
+                                    <option value="7">7 Days Ahead</option>
+                                    <option value="14">14 Days Ahead</option>
+                                    <option value="30" selected>30 Days Ahead (Monthly Outlook)</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="admin-adm-5" for="forecastBase">Historical Monthly Run-Rate (₹):</label>
+                                <input type="number" id="forecastBase" class="command-search-input admin-input-3" placeholder="e.g. 45000">
+                            </div>
+                        </div>
+                        <button type="button" id="runForecastBtn" class="btn-primary admin-flex-btn-5 mt-2">
+                            <span>Generate Trend Forecast</span>
+                        </button>
+                        <div id="forecastOutputStage" class="admin-input-6 ml-output-stage">
+                            <div class="admin-flex-between">
+                                <strong class="admin-adm-34" id="forecastProjectedTotal">--</strong>
+                                <span class="admin-adm-35" id="forecastTrendDir">--</span>
+                            </div>
+                            <p class="text-xs text-muted mt-1" id="forecastConfidence">Awaiting trend forecast generation...</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Feedback Moderation Queue -->
+                <div class="card">
+                    <div class="section-heading admin-adm-3">
+                        <span class="card-label">Human-in-the-Loop</span>
+                        <h3 class="section-title">User Correction Queue</h3>
+                    </div>
+                    <p class="admin-adm-6">
+                        When users re-categorize an expense, their correction enters this governance review stage.
+                    </p>
+                    <div class="admin-flex-11" id="feedbackQueueList">
+                        <div class="admin-adm-36">Loading feedback queue…</div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ── TAB 5: BROADCAST STUDIO ────────────────────────────────── -->
+        <section id="broadcastTab" class="admin-content-view d-none" role="tabpanel">
+            <div class="admin-grid-2col admin-broadcast-grid admin-grid-4">
+                <!-- Announcement Form -->
+                <div class="card">
+                    <div class="section-heading admin-adm-3">
+                        <span class="card-label">Platform Communications</span>
+                        <h3 class="section-title">Compose System Broadcast</h3>
+                    </div>
+                    <p class="admin-adm-37">
+                        Dispatches instant high-priority push alerts to registered mobile devices and drops persistent announcements into user inboxes.
+                    </p>
+
+                    <div class="admin-flex-12">
+                        <div class="admin-flex-2">
+                            <label class="admin-adm-5" for="broadcastAudience">Target Audience</label>
+                            <select id="broadcastAudience" class="form-select admin-input-7">
+                                <option value="ALL">All Registered Users (Global Broadcast)</option>
+                                <option value="ACTIVE">Active Users Only</option>
+                                <option value="ADMINS">Administrators & Operators</option>
+                            </select>
+                        </div>
+
+                        <div class="admin-flex-2">
+                            <label class="admin-adm-5" for="broadcastTitle">Announcement Headline</label>
+                            <input type="text" id="broadcastTitle" class="command-search-input admin-input-3" placeholder="e.g. Scheduled Infrastructure Maintenance Tonight">
+                        </div>
+
+                        <div class="admin-flex-2">
+                            <label class="admin-adm-5" for="broadcastBody">Message Body</label>
+                            <textarea id="broadcastBody" rows="4" class="command-search-input admin-input-8" placeholder="Write a clear, concise notice for users…"></textarea>
+                        </div>
+
+                        <div class="admin-flex-2">
+                            <label class="admin-adm-38" for="broadcastPin">Operator Step-Up Security PIN</label>
+                            <input autocomplete="one-time-code" type="password" id="broadcastPin" maxlength="6" inputmode="numeric" class="command-search-input admin-input-9" placeholder="••••••">
+                        </div>
+
+                        <button type="button" id="sendBroadcastBtn" class="btn-primary admin-flex-btn-6">
+                            Dispatch Broadcast Announcement
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Smartphone Live Preview -->
+                <div class="admin-flex-13">
+                    <span class="admin-meter-label-caps">Live Mobile Push Preview</span>
+                    <div class="admin-phone-mockup">
+                        <div class="admin-phone-notch"></div>
+                        <div class="admin-phone-clock" id="phoneMockupClock">09:41</div>
+
+                        <div class="admin-phone-banner">
+                            <div class="admin-phone-banner-head">
+                                <span class="admin-adm-39">XP</span>
+                                <strong class="admin-adm-40">EXPENSE TRACKER</strong>
+                                <span class="admin-adm-41">now</span>
+                            </div>
+                            <div class="admin-phone-banner-title admin-adm-42" id="previewTitle">System Notice Headline</div>
+                            <div class="admin-phone-banner-body admin-sub-text-xs" id="previewBody">Announcement message text will update in real time as you compose.</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ── TAB 6: RESILIENCE & OPS ────────────────────────────────── -->
+        <section id="resilienceTab" class="admin-content-view d-none" role="tabpanel">
+            <!-- Top Metric Cards -->
+            <section class="grid-4-metrics animate-cascade delay-2 admin-grid-5">
+                <div class="metric-card metric-card-netflow">
+                    <div class="metric-header">
+                        <span class="card-label">Hugging Face Failover Status</span>
+                        <span class="status-badge badge-success" id="hfSyncBadgePill">Standby</span>
+                    </div>
+                    <div class="metric-value-row">
+                        <span class="metric-value admin-adm-13" id="hfStatusBadge">ONLINE & READY</span>
+                    </div>
+                    <div class="metric-footer">
+                        <span class="text-muted" id="hfSpaceNameSub">Space: Yoge-2004/expense-tracker-backend</span>
+                    </div>
+                </div>
+
+                <div class="metric-card metric-card-savings">
+                    <div class="metric-header">
+                        <span class="card-label">Snapshot Cipher Envelope</span>
+                        <span class="status-badge badge-warning">AES-256-GCM</span>
+                    </div>
+                    <div class="metric-value-row">
+                        <span class="metric-value admin-adm-13">Encrypted</span>
+                    </div>
+                    <div class="metric-footer">
+                        <span class="text-muted">Client-side encrypted SQLite backup</span>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 3-Tier Multi-Cloud Database Topology Card -->
+            <div class="card admin-adm-2">
+                <div class="section-heading admin-flex-between">
+                    <div>
+                        <span class="card-label">Multi-Cloud Storage State</span>
+                        <h3 class="section-title">3-Tier Distributed Database Cluster</h3>
+                    </div>
+                    <button type="button" id="btnProbeTopology" class="btn-secondary admin-flex-btn-7">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
+                        <span>Probe Cluster Health & Latency</span>
+                    </button>
+                </div>
+                <p class="admin-adm-6">
+                    Real-time operational topology tracking primary server engine, Neon serverless PostgreSQL, and Hugging Face failover spaces.
+                </p>
+
+                <div class="admin-grid-6"  id="databaseTopologyGrid">
+                    <!-- Tier 1: Local / Server Engine -->
+                    <div class="card admin-status-panel-box">
+                        <div class="admin-flex-between">
+                            <strong class="admin-adm-7">1. Server Primary Database</strong>
+                            <span class="status-badge badge-netflow" id="dbServerStatus">PROBING...</span>
+                        </div>
+                        <div class="admin-flex-4">
+                            <div class="admin-flex-between">
+                                <span class="text-muted">Vendor & Engine:</span>
+                                <span class="admin-mono-main"  id="dbServerVendor">--</span>
+                            </div>
+                            <div class="admin-flex-between">
+                                <span class="text-muted">Round-Trip Latency:</span>
+                                <span class="admin-adm-8"  id="dbServerLatency">-- ms</span>
+                            </div>
+                            <div class="admin-flex-between">
+                                <span class="text-muted">Hikari Connections:</span>
+                                <span class="admin-mono-main"  id="dbServerConns">-- / -- pool</span>
+                            </div>
+                            <div class="admin-flex-between">
+                                <span class="text-muted">Catalog Name:</span>
+                                <span class="admin-adm-9"  id="dbServerCatalog">--</span>
+                            </div>
+                            <div class="admin-sub-text-xs"  id="dbServerNotes">
+                                Primary high-throughput transactional engine
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Tier 2: Neon Cloud PostgreSQL -->
+                    <div class="card admin-status-panel-box">
+                        <div class="admin-flex-between">
+                            <strong class="admin-adm-7">2. Neon Cloud PostgreSQL</strong>
+                            <span class="status-badge badge-netflow" id="dbNeonStatus">PROBING...</span>
+                        </div>
+                        <div class="admin-flex-4">
+                            <div class="admin-flex-between">
+                                <span class="text-muted">Cloud Architecture:</span>
+                                <span class="admin-mono-main"  id="dbNeonVendor">--</span>
+                            </div>
+                            <div class="admin-flex-between">
+                                <span class="text-muted">Cloud Ping Latency:</span>
+                                <span class="admin-adm-8"  id="dbNeonLatency">-- ms</span>
+                            </div>
+                            <div class="admin-flex-between">
+                                <span class="text-muted">Dedicated Conns:</span>
+                                <span class="admin-mono-main"  id="dbNeonConns">-- / -- active</span>
+                            </div>
+                            <div class="admin-flex-between">
+                                <span class="text-muted">Database Scope:</span>
+                                <span class="admin-adm-9"  id="dbNeonCatalog">--</span>
+                            </div>
+                            <div class="admin-sub-text-xs"  id="dbNeonNotes">
+                                Cloud serverless tier configured for multi-zone durability and autoscaling
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Tier 3: Hugging Face Spaces Failover -->
+                    <div class="card admin-status-panel-box">
+                        <div class="admin-flex-between">
+                            <strong class="admin-adm-7">3. Hugging Face Spaces</strong>
+                            <span class="status-badge badge-netflow" id="dbHfStatus">PROBING...</span>
+                        </div>
+                        <div class="admin-flex-4">
+                            <div class="admin-flex-between">
+                                <span class="text-muted">Storage Format:</span>
+                                <span class="admin-mono-main"  id="dbHfVendor">--</span>
+                            </div>
+                            <div class="admin-flex-between">
+                                <span class="text-muted">Sync Round-Trip:</span>
+                                <span class="admin-adm-8"  id="dbHfLatency">-- ms</span>
+                            </div>
+                            <div class="admin-flex-between">
+                                <span class="text-muted">Failover Replica:</span>
+                                <span class="admin-mono-main"  id="dbHfConns">--</span>
+                            </div>
+                            <div class="admin-flex-between">
+                                <span class="text-muted">HF Repository:</span>
+                                <span class="admin-adm-9"  id="dbHfCatalog">--</span>
+                            </div>
+                            <div class="admin-sub-text-xs"  id="dbHfNotes">
+                                Secondary failover replica with AES-256-GCM snapshot sync
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Encrypted Cloud Snapshot Failover Card -->
+            <div class="card admin-adm-2">
+                <div class="section-heading admin-flex-between">
+                    <div>
+                        <span class="card-label">Zero-Data-Loss Resilience</span>
+                        <h3 class="section-title">Encrypted Cloud Snapshot Failover</h3>
+                    </div>
+                    <button type="button" id="triggerFailoverSnapshotBtn" class="btn-primary admin-flex-btn-8">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
+                        <span>Dispatch Failover Snapshot</span>
+                    </button>
+                </div>
+                <p class="admin-adm-43">
+                    Performs an in-memory transactional snapshot of the current state, encrypts with the platform master key, and securely commits it to the secondary Hugging Face Space repository.
+                </p>
+
+                <!-- Console Stream -->
+                <div class="admin-input-10" id="resilienceConsoleOutput">
+                    System ready. Click "Dispatch Failover Snapshot" to test cross-cloud replication.
+                </div>
+            </div>
+        </section>
+
+        <!-- ── TAB 7: COMPLIANCE AUDIT TRAIL ──────────────────────────── -->
+        <section id="auditTab" class="admin-content-view d-none" role="tabpanel">
+            <div class="card animate-cascade delay-2">
+                <!-- Audit Filter Toolbar -->
+                <div class="admin-flex-between">
+                    <div class="command-search-wrapper admin-flex-table-1">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <circle cx="11" cy="11" r="8"></circle>
+                            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                        </svg>
+                        <input type="text" id="auditLogSearch" placeholder="Filter by actor email, action, or resource..." aria-label="Filter audit logs" class="command-search-input">
+                    </div>
+
+                    <div class="admin-flex-3">
+                        <button type="button" id="refreshAuditTableBtn" class="btn-secondary admin-flex-btn-1">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
+                            <span>Refresh</span>
+                        </button>
+                        <button type="button" id="exportAuditCsvBtn" class="btn-primary admin-flex-btn-1">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                            <span>Export CSV</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Audit Log Table -->
+                <div class="table-scroll-hint-mobile">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="7 13 12 18 17 13"></polyline><polyline points="7 6 12 11 17 6"></polyline></svg>
+                    <span>Swipe horizontally to view all columns</span>
+                    <span class="scroll-arrow">⇄</span>
+                </div>
+                <div class="table-wrapper admin-table-scroll-wrapper">
+                    <table class="data-table admin-table-collapse">
+                        <thead>
+                            <tr>
+                                <th scope="col">Timestamp</th>
+                                <th scope="col">Actor Email</th>
+                                <th scope="col">Action</th>
+                                <th scope="col">Target Resource</th>
+                                <th scope="col">Target ID</th>
+                                <th scope="col">Client IP</th>
+                                <th scope="col">Audit Diff / Reason</th>
+                            </tr>
+                        </thead>
+                        <tbody id="auditTableBody">
+                            <tr><td class="admin-empty-cell-padded" colspan="7">Loading audit trail…</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- Pagination Footer -->
+                <div class="admin-flex-between">
+                    <span id="auditPaginationLabel">Showing page 1</span>
+                    <div class="admin-flex-1">
+                        <button type="button" id="auditPrevBtn" class="btn-secondary admin-btn-pill-sm" disabled>Previous</button>
+                        <button type="button" id="auditNextBtn" class="btn-secondary admin-btn-pill-sm">Next</button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ── TAB: PLATFORM DATABASE & USER FINANCIAL LEDGERS ──────── -->
+        <section id="databaseTab" class="admin-content-view d-none" role="tabpanel">
+            <div class="card animate-cascade delay-2">
+                <!-- Filters & Controls Toolbar -->
+                <div class="admin-db-toolbar">
+                    <div class="admin-db-filters">
+                        <select id="dbStreamTypeSelect" class="form-select admin-db-select" aria-label="Database stream type">
+                            <option value="expenses" selected>Platform Expenses (Debits)</option>
+                            <option value="incomes">Platform Incomes (Credits)</option>
+                        </select>
+
+                        <select id="dbUserFilterSelect" class="form-select admin-db-select" aria-label="Filter database by user">
+                            <option value="">All Platform Users</option>
+                        </select>
+
+                        <button type="button" id="refreshDatabaseBtn" class="btn-secondary admin-db-btn" title="Refresh Database Table">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
+                            <span>Refresh</span>
+                        </button>
+                    </div>
+
+                    <div class="admin-db-actions">
+                        <button type="button" id="exportLedgerJsonBtn" class="btn-secondary admin-db-btn" title="Export entire multi-tenant ledger as JSON">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                            <span>Export Full Ledger (JSON)</span>
+                        </button>
+
+                        <button type="button" id="downloadSnapshotSqliteBtn" class="btn-primary admin-db-btn" title="Download complete SQLite database snapshot">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2C6.48 2 2 4.02 2 6.5v11C2 19.98 6.48 22 12 22s10-2.02 10-4.5v-11C22 4.02 17.52 2 12 2z"></path><ellipse cx="12" cy="6.5" rx="10" ry="4.5"></ellipse><path d="M2 12c0 2.48 4.48 4.5 10 4.5s10-2.02 10-4.5"></path></svg>
+                            <span>Download SQLite (.db)</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Database Records Table -->
+                <div class="table-scroll-hint-mobile">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="7 13 12 18 17 13"></polyline><polyline points="7 6 12 11 17 6"></polyline></svg>
+                    <span>Swipe horizontally to view all columns</span>
+                    <span class="scroll-arrow">⇄</span>
+                </div>
+                <div class="table-wrapper admin-table-scroll-wrapper">
+                    <table class="data-table admin-table-collapse">
+                        <thead>
+                            <tr>
+                                <th scope="col">Txn ID</th>
+                                <th scope="col">User</th>
+                                <th scope="col">Date</th>
+                                <th scope="col">Category / Source</th>
+                                <th scope="col">Amount</th>
+                                <th scope="col">Description / Note</th>
+                                <th scope="col">Method / Type</th>
+                            </tr>
+                        </thead>
+                        <tbody id="databaseTableBody">
+                            <tr><td class="admin-empty-cell-padded" colspan="7">Querying platform database…</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- Pagination Footer -->
+                <div class="admin-flex-between">
+                    <span id="dbPaginationLabel">Showing page 1</span>
+                    <div class="admin-flex-1">
+                        <button type="button" id="dbPrevBtn" class="btn-secondary admin-btn-pill-sm" disabled>Previous</button>
+                        <button type="button" id="dbNextBtn" class="btn-secondary admin-btn-pill-sm">Next</button>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- ── SLIDE-OVER USER INSPECTOR DRAWER ───────────────────────────── -->
+    <div id="drawerOverlay" class="admin-drawer-overlay"></div>
+    <aside id="userDrawer" class="admin-drawer">
+        <div class="admin-drawer-header admin-flex-between">
+            <span class="admin-adm-44">Account Deep Inspector</span>
+            <button type="button" id="closeDrawerBtn" class="modal-close admin-btn-5" aria-label="Close Inspector">✕</button>
+        </div>
+
+        <div class="admin-flex-14">
+            <div class="admin-flex-15">
+                <div id="drawerAvatar" class="avatar admin-table-13">-</div>
+                <div>
+                    <h3 class="admin-title-3" id="drawerName">--</h3>
+                    <p class="admin-adm-45" id="drawerEmail">--</p>
+                    <div class="admin-flex-16">
+                        <span id="drawerRoleBadge" class="status-badge badge-netflow">ROLE_USER</span>
+                        <span id="drawerStatusBadge" class="status-badge badge-success">Active</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Security & PIN Controls -->
+            <div class="card admin-card-1">
+                <span class="admin-adm-14">Security State & PIN Oversight</span>
+                <div class="admin-grid-7">
+                    <div>
+                        <span class="admin-sub-text-xs">Security PIN</span>
+                        <strong class="admin-adm-46"  id="drawerHasPin">Configured</strong>
+                    </div>
+                    <div>
+                        <span class="admin-sub-text-xs">Failed PIN Attempts</span>
+                        <strong class="admin-adm-47"  id="drawerFailedPin">0 / 5</strong>
+                    </div>
+                </div>
+                <div class="admin-drawer-actions-row">
+                    <button type="button" id="drawerResetPinLockoutBtn" class="btn-secondary admin-drawer-btn">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="mr-1"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 9.9-1"></path></svg>
+                        <span>Unlock PIN</span>
+                    </button>
+                    <button type="button" id="drawerToggleLockBtn" class="btn-danger admin-drawer-btn">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="mr-1"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
+                        <span>Lock Account</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Financial Footprint -->
+            <div class="card admin-card-1">
+                <span class="admin-adm-14">Platform Financial Footprint</span>
+                <div class="admin-grid-8">
+                    <div>
+                        <span class="admin-sub-text-xs">Expenses Logged</span>
+                        <strong class="admin-adm-15"  id="drawerExpenseCount">0</strong>
+                    </div>
+                    <div>
+                        <span class="admin-sub-text-xs">Total Outflow</span>
+                        <strong class="admin-adm-48"  id="drawerExpenseSum">₹0.00</strong>
+                    </div>
+                    <div>
+                        <span class="admin-sub-text-xs">Incomes Logged</span>
+                        <strong class="admin-adm-15"  id="drawerIncomeCount">0</strong>
+                    </div>
+                    <div>
+                        <span class="admin-sub-text-xs">Total Inflow</span>
+                        <strong class="admin-adm-49"  id="drawerIncomeSum">₹0.00</strong>
+                    </div>
+                </div>
+            </div>
+
+            <!-- User Database Transactions Ledger -->
+            <div class="card admin-card-1">
+                <div class="admin-flex-between">
+                    <span class="admin-adm-50">User Transaction Ledger</span>
+                    <div class="admin-flex-17">
+                        <button id="drawerTabExpensesBtn" type="button" class="btn-secondary active admin-btn-2">Expenses</button>
+                        <button id="drawerTabIncomesBtn" type="button" class="btn-secondary admin-btn-2">Incomes</button>
+                    </div>
+                </div>
+                <div class="admin-adm-51">
+                    <table class="data-table admin-table-collapse">
+                        <thead>
+                            <tr>
+                                <th scope="col">Date</th>
+                                <th scope="col">Category</th>
+                                <th scope="col">Amount</th>
+                                <th scope="col">Description</th>
+                            </tr>
+                        </thead>
+                        <tbody id="drawerLedgerTableBody">
+                            <tr><td class="admin-table-2" colspan="4">Loading user transactions…</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Privilege & Session Controls -->
+            <div class="card admin-card-1" id="drawerSuperAdminSection">
+                <span class="admin-adm-52">Privilege Tier & Session Controls</span>
+                <div class="admin-flex-5" id="drawerRoleChangeGroup">
+                    <label class="admin-adm-53" for="drawerRoleSelect">Change Assigned Role:</label>
+                    <select id="drawerRoleSelect" class="form-select admin-input-11">
+                        <option value="ROLE_USER">ROLE_USER (Standard)</option>
+                        <option value="ROLE_SUPPORT">ROLE_SUPPORT (Support Staff)</option>
+                        <option value="ROLE_ADMIN">ROLE_ADMIN (Platform Administrator)</option>
+                        <option value="ROLE_SUPER_ADMIN">ROLE_SUPER_ADMIN (Super Administrator)</option>
+                    </select>
+                    <button type="button" id="drawerApplyRoleBtn" class="btn-primary admin-btn-6">
+                        Elevate / Update Role
+                    </button>
+                </div>
+                <button type="button" id="drawerRevokeSessionsBtn" class="btn-secondary admin-btn-7">
+                    Invalidate Active JWT Sessions
+                </button>
+                <button type="button" id="drawerDeleteUserBtn" class="btn-danger admin-btn-8">
+                    Permanently Delete User Account
+                </button>
+            </div>
+        </div>
+    </aside>
+
+    <!-- ── PROVISION USER MODAL ────────────────────────────────────────── -->
+    <div id="createUserModal" class="modal-overlay">
+        <div class="modal modal-card modal-wide">
+            <div class="modal-header admin-flex-between">
+                <div>
+                    <h3 class="admin-title-1">Provision Platform Account</h3>
+                    <p class="admin-adm-16">Create a new user with cryptographic credentials and privileges</p>
+                </div>
+                <button type="button" class="modal-close" id="closeCreateUserModalBtn" aria-label="Close modal">&times;</button>
+            </div>
+            <form id="createUserForm" autocomplete="off">
+                <div class="admin-metrics-grid-auto">
+                    <div>
+                        <label class="admin-form-label-bold" for="createUserName">Full Name *</label>
+                        <input type="text" id="createUserName" class="command-search-input admin-input-card-bg" required placeholder="e.g. Jane Doe">
+                    </div>
+                    <div>
+                        <label class="admin-form-label-bold" for="createUserUsername">Username (@handle) *</label>
+                        <input type="text" id="createUserUsername" class="command-search-input admin-input-card-bg" required minlength="3" maxlength="50" placeholder="e.g. janedoe">
+                    </div>
+                </div>
+
+                <div class="admin-metrics-grid-auto">
+                    <div>
+                        <label class="admin-form-label-bold" for="createUserEmail">Email Address *</label>
+                        <input type="email" id="createUserEmail" class="command-search-input admin-input-card-bg" required placeholder="jane@example.com">
+                    </div>
+                    <div>
+                        <label class="admin-form-label-bold" for="createUserPassword">Initial Password *</label>
+                        <input autocomplete="new-password" type="password" id="createUserPassword" class="command-search-input admin-input-card-bg" required placeholder="Minimum 8 characters" minlength="8">
+                    </div>
+                </div>
+
+                <div class="admin-metrics-grid-auto">
+                    <div>
+                        <label class="admin-form-label-bold" for="createUserRole">Privilege Tier *</label>
+                        <select id="createUserRole" class="form-select admin-input-1">
+                            <option value="ROLE_USER" selected>ROLE_USER (Standard Consumer)</option>
+                            <option value="ROLE_SUPPORT">ROLE_SUPPORT (Customer Support)</option>
+                            <option value="ROLE_ADMIN">ROLE_ADMIN (Platform Administrator)</option>
+                            <option value="ROLE_SUPER_ADMIN">ROLE_SUPER_ADMIN (Super Administrator)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="admin-form-label-bold" for="createUserStatus">Account Status</label>
+                        <select id="createUserStatus" class="form-select admin-input-1">
+                            <option value="ACTIVE" selected>Active / Unlocked</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="admin-metrics-grid-auto">
+                    <div>
+                        <label class="admin-form-label-bold" for="createUserPin">User Security PIN (Optional)</label>
+                        <input autocomplete="new-password" class="admin-input-card-bg" type="password" id="createUserPin" maxlength="6" inputmode="numeric" placeholder="Optional 6-digit PIN">
+                    </div>
+                    <div>
+                        <label class="admin-adm-17" for="createUserAdminPin">Your Step-Up Admin PIN *</label>
+                        <input autocomplete="one-time-code" class="admin-input-4" type="password" id="createUserAdminPin" maxlength="6" inputmode="numeric" required placeholder="6-digit PIN">
+                    </div>
+                </div>
+
+                <div class="modal-footer admin-flex-6">
+                    <button type="button" class="btn-secondary admin-btn-1" id="cancelCreateUserBtn">Cancel</button>
+                    <button type="submit" class="btn-primary admin-btn-3" id="submitCreateUserBtn">Provision User</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ── EDIT USER MODAL ────────────────────────────────────────────── -->
+    <div id="editUserModal" class="modal-overlay">
+        <div class="modal modal-card modal-wide">
+            <div class="modal-header admin-flex-between">
+                <div>
+                    <h3 class="admin-title-1">Edit User Account & Credentials</h3>
+                    <p class="admin-adm-16"  id="editUserSubtitle">Updating record for #--</p>
+                </div>
+                <button type="button" class="modal-close" id="closeEditUserModalBtn" aria-label="Close modal">&times;</button>
+            </div>
+            <form id="editUserForm" autocomplete="off">
+                <input type="hidden" id="editUserId">
+
+                <div class="admin-metrics-grid-auto">
+                    <div>
+                        <label class="admin-form-label-bold" for="editUserName">Full Name *</label>
+                        <input type="text" id="editUserName" class="command-search-input admin-input-card-bg" required>
+                    </div>
+                    <div>
+                        <label class="admin-form-label-bold" for="editUserUsername">Username (@handle) *</label>
+                        <input type="text" id="editUserUsername" class="command-search-input admin-input-card-bg" required minlength="3" maxlength="50">
+                    </div>
+                </div>
+
+                <div class="admin-metrics-grid-auto">
+                    <div>
+                        <label class="admin-form-label-bold" for="editUserEmail">Email Address *</label>
+                        <input type="email" id="editUserEmail" class="command-search-input admin-input-card-bg" required>
+                    </div>
+                    <div>
+                        <label class="admin-form-label-bold" for="editUserPassword">Reset Password (Optional)</label>
+                        <input autocomplete="new-password" type="password" id="editUserPassword" class="command-search-input admin-input-card-bg" placeholder="Minimum 8 chars (leave empty to keep)" minlength="8">
+                    </div>
+                </div>
+
+                <div class="admin-metrics-grid-auto">
+                    <div>
+                        <label class="admin-form-label-bold" for="editUserRole">Privilege Tier</label>
+                        <select id="editUserRole" class="form-select admin-input-1">
+                            <option value="ROLE_USER">ROLE_USER (Standard Consumer)</option>
+                            <option value="ROLE_SUPPORT">ROLE_SUPPORT (Customer Support)</option>
+                            <option value="ROLE_ADMIN">ROLE_ADMIN (Platform Administrator)</option>
+                            <option value="ROLE_SUPER_ADMIN">ROLE_SUPER_ADMIN (Super Administrator)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="admin-form-label-bold" for="editUserStatus">Account Status</label>
+                        <select id="editUserStatus" class="form-select admin-input-1">
+                            <option value="ACTIVE">Active / Unlocked</option>
+                            <option value="LOCKED">Suspended / Locked</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="admin-metrics-grid-auto">
+                    <div>
+                        <label class="admin-form-label-bold" for="editUserPin">Reset User Security PIN (Optional)</label>
+                        <input autocomplete="new-password" class="admin-input-card-bg" type="password" id="editUserPin" maxlength="6" inputmode="numeric" placeholder="Leave empty to keep unchanged">
+                    </div>
+                    <div>
+                        <label class="admin-adm-17" for="editUserAdminPin">Your Step-Up Admin PIN *</label>
+                        <input autocomplete="one-time-code" class="admin-input-4" type="password" id="editUserAdminPin" maxlength="6" inputmode="numeric" required placeholder="6-digit PIN">
+                    </div>
+                </div>
+
+                <div class="modal-footer admin-flex-6">
+                    <button type="button" class="btn-secondary admin-btn-1" id="cancelEditUserBtn">Cancel</button>
+                    <button type="submit" class="btn-primary admin-btn-3" id="submitEditUserBtn">Save Changes</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ── STEP-UP VERIFICATION MODAL ─────────────────────────────────────── -->
+    <div id="stepUpModal" class="modal-overlay">
+        <div class="modal modal-card admin-table-14">
+            <div class="modal-header">
+                <h3 class="admin-title-1" id="stepUpModalTitle">Step-Up Security Verification</h3>
+                <button type="button" id="stepUpCancelBtn" class="modal-close" aria-label="Close modal">✕</button>
+            </div>
+            <div class="modal-body admin-adm-54">
+                <p class="admin-adm-55" id="stepUpModalDesc">
+                    This administrative operation requires your 6-digit Security PIN to verify non-repudiation.
+                </p>
+                <div class="admin-flex-18">
+                    <input autocomplete="one-time-code" type="password" id="stepUpModalPinInput" maxlength="6" inputmode="numeric" aria-label="Step-up security PIN" class="command-search-input admin-input-12" placeholder="••••••">
+                </div>
+            </div>
+            <div class="modal-footer admin-flex-19">
+                <button type="button" id="stepUpCancelBtn2" class="btn-secondary admin-btn-1">Cancel</button>
+                <button type="button" id="stepUpConfirmBtn" class="btn-primary admin-btn-9">Verify & Execute</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ── MODEL SPECIFICATIONS & ML TELEMETRY MODAL ─────────────────── -->
+    <div id="modelSpecsModal" class="modal-overlay">
+        <div class="modal modal-card admin-table-14 ml-specs-modal-card">
+            <div class="modal-header">
+                <div>
+                    <span class="card-label" id="modelSpecCategory">Machine Learning Operations</span>
+                    <h3 class="admin-title-1" id="modelSpecTitle">Model Specifications</h3>
+                </div>
+                <button type="button" id="closeModelSpecsBtn" class="modal-close" aria-label="Close modal">✕</button>
+            </div>
+            <div class="modal-body admin-adm-54 ml-specs-modal-body" id="modelSpecBody">
+                <!-- Dynamically populated by admin.js showModelSpecsModal(index) -->
+            </div>
+            <div class="modal-footer admin-flex-19">
+                <button type="button" id="modelSpecCloseBtn2" class="btn-secondary admin-btn-1">Close</button>
+                <button type="button" id="modelSpecTestInSandboxBtn" class="btn-primary admin-btn-9">Open in Evaluation Sandbox ➔</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Scripts -->
+    <script src="js/browser-session.js"></script>
+    <script src="js/api.js"></script>
+    <script src="js/modules/currency-service.js"></script>
+    <script src="js/modules/ui-feedback.js"></script>
+    <script src="js/modules/accessible-dialog.js"></script>
+    <script src="js/theme-performance.js"></script>
+    <script src="js/custom-controls.js"></script>
+    <script src="js/admin.js"></script>
+    <script src="js/modules/web-studio.js"></script>
+    <script src="js/feature-phone.js"></script>
+</body>
+
+</html>
