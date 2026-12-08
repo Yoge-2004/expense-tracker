@@ -5,6 +5,7 @@
 export function initSpatialMotion() {
   const hairline = document.querySelector(".scroll-hairline");
   let scrolling = false, scrollTimer = 0, scrollRaf = 0;
+  const isCoarseOrMobile = window.innerWidth <= 900 || window.matchMedia?.("(pointer: coarse)").matches;
 
   window.addEventListener("scroll", () => {
     scrolling = true;
@@ -22,46 +23,48 @@ export function initSpatialMotion() {
   const prefersReduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   let moveRaf = 0, lastEvent = null;
 
-  document.addEventListener("pointermove", (e) => {
-    if (scrolling) return;
-    lastEvent = e;
-    if (moveRaf) return;
-    moveRaf = requestAnimationFrame(() => {
-      moveRaf = 0;
-      const ev = lastEvent;
-      if (!ev || scrolling) return;
-      const card = ev.target.closest?.(".card");
-      if (!card) return;
-      const r = card.getBoundingClientRect();
-      const x = ev.clientX - r.left;
-      const y = ev.clientY - r.top;
-      card.style.setProperty("--mx", `${x}px`);
-      card.style.setProperty("--my", `${y}px`);
-      if (!prefersReduced && card.classList.contains("tilt-3d") && window.innerWidth > 900) {
-        const rx = ((y / r.height) - 0.5) * -4.8;
-        const ry = ((x / r.width) - 0.5) * 4.8;
-        card.style.transform = `perspective(1100px) rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg) translateZ(6px)`;
-      }
-    });
-  }, { passive: true });
+  if (!isCoarseOrMobile) {
+    document.addEventListener("pointermove", (e) => {
+      if (scrolling || e.pointerType === "touch") return;
+      lastEvent = e;
+      if (moveRaf) return;
+      moveRaf = requestAnimationFrame(() => {
+        moveRaf = 0;
+        const ev = lastEvent;
+        if (!ev || scrolling) return;
+        const card = ev.target.closest?.(".card");
+        if (!card) return;
+        const r = card.getBoundingClientRect();
+        const x = ev.clientX - r.left;
+        const y = ev.clientY - r.top;
+        card.style.setProperty("--mx", `${x}px`);
+        card.style.setProperty("--my", `${y}px`);
+        if (!prefersReduced && card.classList.contains("tilt-3d") && window.innerWidth > 900) {
+          const rx = ((y / r.height) - 0.5) * -4.8;
+          const ry = ((x / r.width) - 0.5) * 4.8;
+          card.style.transform = `perspective(1100px) rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg) translateZ(6px)`;
+        }
+      });
+    }, { passive: true });
 
-  document.addEventListener("pointerout", (e) => {
-    const card = e.target.closest?.(".tilt-3d");
-    if (card && !card.contains(e.relatedTarget)) card.style.transform = "";
-  }, { passive: true });
+    document.addEventListener("pointerout", (e) => {
+      const card = e.target.closest?.(".tilt-3d");
+      if (card && !card.contains(e.relatedTarget)) card.style.transform = "";
+    }, { passive: true });
+  }
 
-  // Zero-click macOS-style spring proximity magnification on topbar & rail controls
-  if (!prefersReduced) {
+  // Zero-click macOS-style spring proximity magnification on desktop topbar & rail controls
+  if (!prefersReduced && !isCoarseOrMobile) {
     initDockMagnification(".topbar-right", ".btn-icon, .avatar-btn", 110, 0.16);
     initDockMagnification(".rail-nav", ".rail-item", 96, 0.055);
     initMagneticButtons(".btn-primary, .btn-accent, #addExpBtn, #addIncBtn");
   }
 
-  // Touch-first tactile spring press, champagne ripple & finger tilt (all pages)
+  // Touch-first tactile press feedback on buttons without injecting ripples or rotating whole cards during scroll
   if (!prefersReduced) initTouchAnimations();
 
   // Choreographed Scroll-Triggered Reveals for all below-the-fold sections & cards
-  initScrollReveals(prefersReduced);
+  initScrollReveals(prefersReduced || isCoarseOrMobile);
 }
 
 function initDockMagnification(containerSel, itemSel, radius = 110, maxBoost = 0.16) {
@@ -154,7 +157,7 @@ export function initScrollReveals(prefersReduced = false) {
 }
 
 function initTouchAnimations() {
-  const interactiveSel = ".btn, .nav-btn, .slicer-pill, .quick-chip, .kpi-tile, .preset-btn, .card.tilt-3d";
+  const interactiveSel = ".btn, .nav-btn, .slicer-pill, .quick-chip, .preset-btn";
   let pressedEl = null;
 
   document.addEventListener("pointerdown", (e) => {
@@ -164,12 +167,6 @@ function initTouchAnimations() {
       pressedEl = target;
       target.classList.add("is-touch-pressed");
     }
-    const ripple = document.createElement("span");
-    ripple.className = "et-touch-ripple";
-    ripple.style.left = `${e.clientX}px`;
-    ripple.style.top = `${e.clientY}px`;
-    document.body.appendChild(ripple);
-    setTimeout(() => ripple.remove(), 480);
   }, { passive: true });
 
   const release = () => {
@@ -180,21 +177,4 @@ function initTouchAnimations() {
   };
   document.addEventListener("pointerup", release, { passive: true });
   document.addEventListener("pointercancel", release, { passive: true });
-
-  // Subtle finger-glide 3D tilt on cards for touch devices
-  document.addEventListener("touchmove", (e) => {
-    const t = e.touches?.[0];
-    if (!t) return;
-    const card = e.target.closest?.(".card.tilt-3d");
-    if (!card) return;
-    const r = card.getBoundingClientRect();
-    const rx = (((t.clientY - r.top) / Math.max(1, r.height)) - 0.5) * -3.5;
-    const ry = (((t.clientX - r.left) / Math.max(1, r.width)) - 0.5) * 3.5;
-    card.style.transform = `perspective(900px) rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg)`;
-  }, { passive: true });
-
-  document.addEventListener("touchend", (e) => {
-    const card = e.target.closest?.(".card.tilt-3d");
-    if (card) card.style.transform = "";
-  }, { passive: true });
 }

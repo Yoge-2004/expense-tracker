@@ -115,7 +115,24 @@ function build({ manifest, title }) {
 const check = process.argv.includes('--check');
 let stale = false;
 
-for (const target of TARGETS) {
+const activeTargets = TARGETS.filter((target) => fs.existsSync(path.join(CSS_DIR, target.manifest)));
+if (!activeTargets.length) {
+  const files = fs.readdirSync(CSS_DIR).filter((f) => f.endsWith('.css')).sort();
+  if (!files.length) throw new Error(`No CSS stylesheets found in ${CSS_DIR}`);
+  for (const file of files) {
+    const css = fs.readFileSync(path.join(CSS_DIR, file), 'utf8');
+    let depth = 0;
+    for (let i = 0; i < css.length; i++) {
+      if (css[i] === '{') depth++;
+      else if (css[i] === '}' && --depth < 0) throw new Error(`${file}: unexpected closing brace`);
+    }
+    if (depth !== 0) throw new Error(`${file}: unclosed brace balance (${depth})`);
+  }
+  console.log(`Modular CSS verified (${files.length} files): ${files.join(', ')}`);
+  process.exit(0);
+}
+
+for (const target of activeTargets) {
   const outFile = path.join(CSS_DIR, target.output);
   const next = build(target);
   const current = fs.existsSync(outFile) ? fs.readFileSync(outFile, 'utf8').replace(/\r\n/g, '\n') : null;

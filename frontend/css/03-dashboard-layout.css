@@ -1627,3 +1627,213 @@ html[data-theme="light"] .tx-row:hover {
   .main-area { margin-left: 426px !important; }
   .shell, body.admin-page .shell, .main-area .topbar, body.admin-page .topbar { max-width: 3120px !important; }
 }
+
+/* ==========================================================================
+   Calm Architectural Workspace Refinement — Unify Plinths & Eliminate Card-in-Card Clutter
+   ========================================================================== */
+.workspace-tabs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 2px 0;
+  -webkit-overflow-scrolling: touch;
+}
+.workspace-tabs::-webkit-scrollbar { display: none; }
+.workspace-tabs .slicer-pill { flex-shrink: 0; }
+
+/* Remove constant animated border beam so hero vault stays calm & legible */
+.luxe-vault {
+  animation: none !important;
+  border: 1px solid rgba(var(--c4-rgb), 0.24) !important;
+  background: var(--surface) !important;
+}
+[data-theme="light"] .luxe-vault {
+  background: rgba(252, 249, 243, 0.96) !important;
+  border-color: rgba(var(--c1-rgb), 0.2) !important;
+}
+
+/* Unified Architectural KPI Plinth across all viewports (no 4/6 separate boxed tiles) */
+.kpi-4 {
+  display: grid !important;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  gap: 0 !important;
+  padding: 0 !important;
+  border-radius: 20px !important;
+  overflow: hidden;
+}
+.kpi-4.admin-kpi-6 {
+  grid-template-columns: repeat(6, minmax(0, 1fr)) !important;
+}
+.kpi-4 > .kpi-tile {
+  background: transparent !important;
+  border: 0 !important;
+  border-right: 1px solid var(--line-soft) !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  padding: 18px 20px !important;
+  min-width: 0;
+}
+.kpi-4 > .kpi-tile:last-child { border-right: 0 !important; }
+.kpi-4 > .kpi-tile:hover {
+  transform: none !important;
+  background: rgba(var(--c4-rgb), 0.04) !important;
+}
+@media (max-width: 1080px) {
+  .kpi-4.admin-kpi-6 { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
+  .kpi-4.admin-kpi-6 > .kpi-tile:nth-child(3n) { border-right: 0 !important; }
+  .kpi-4.admin-kpi-6 > .kpi-tile:nth-child(-n+3) { border-bottom: 1px solid var(--line-soft) !important; }
+}
+@media (max-width: 960px) {
+  .kpi-4 { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 0 !important; }
+  .kpi-4 > .kpi-tile { padding: 14px 16px !important; border-right: 1px solid var(--line-soft) !important; }
+  .kpi-4 > .kpi-tile:nth-child(2n) { border-right: 0 !important; }
+  .kpi-4 > .kpi-tile:nth-child(-n+2) { border-bottom: 1px solid var(--line-soft) !important; }
+  .kpi-4.admin-kpi-6 { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+  .kpi-4.admin-kpi-6 > .kpi-tile { border-right: 1px solid var(--line-soft) !important; border-bottom: 1px solid var(--line-soft) !important; }
+  .kpi-4.admin-kpi-6 > .kpi-tile:nth-child(2n) { border-right: 0 !important; }
+  .kpi-4.admin-kpi-6 > .kpi-tile:nth-last-child(-n+2) { border-bottom: 0 !important; }
+}
+
+/* Calm hairline metric strip inside Vault even on narrow phones */
+@media (max-width: 600px) {
+  .tray-3 {
+    display: grid !important;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 0 !important;
+    padding-top: 12px !important;
+    border-top: 1px solid var(--line-soft) !important;
+  }
+  .tray-3 > .tray-box {
+    background: transparent !important;
+    border: 0 !important;
+    border-right: 1px solid var(--line-soft) !important;
+    border-bottom: 0 !important;
+    border-radius: 0 !important;
+    padding: 2px 8px !important;
+  }
+  .tray-3 > .tray-box:first-child { padding-left: 0 !important; }
+  .tray-3 > .tray-box:last-child { border-right: 0 !important; grid-column: auto !important; }
+}
+
+/* Unified Split Mosaic + Insights Panel (removes inner box borders) */
+.mosaic-insights-bento {
+  display: grid;
+  grid-template-columns: 1.35fr 1fr;
+  gap: 0;
+  padding: 0 !important;
+  overflow: hidden;
+}
+.mosaic-insights-bento > .split-pane {
+  padding: 20px 22px;
+  min-width: 0;
+}
+.mosaic-insights-bento > .split-pane:first-child {
+  border-right: 1px solid var(--line-soft);
+}
+@media (max-width: 960px) {
+  .mosaic-insights-bento { grid-template-columns: 1fr; }
+  .mosaic-insights-bento > .split-pane { padding: 16px; }
+  .mosaic-insights-bento > .split-pane:first-child {
+    border-right: 0;
+    border-bottom: 1px solid var(--line-soft);
+  }
+}
+.insights-strip .insight-card {
+  background: transparent !important;
+  border: 0 !important;
+  border-left: 3px solid var(--c1) !important;
+  border-bottom: 1px solid var(--line-soft) !important;
+  border-radius: 0 !important;
+  padding: 8px 12px !important;
+}
+.insights-strip .insight-card:last-child { border-bottom: 0 !important; }
+
+/* Money Flow flat hairline metric columns */
+.mf-grid { gap: 0 !important; border-bottom: 1px solid var(--line-soft); padding-bottom: 10px; }
+.mf-box {
+  background: transparent !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  border-right: 1px solid var(--line-soft) !important;
+  padding: 4px 12px !important;
+}
+.mf-box:first-child { padding-left: 0 !important; }
+.mf-box:last-child { border-right: 0 !important; }
+
+/* Unified 5-Chart Analytics Suite (Hairline Grid instead of 5 Separate Cards) */
+.charts-suite { padding: 0 !important; overflow: hidden; }
+.charts-suite > .charts-grid { gap: 0 !important; }
+.charts-suite .chart-cell {
+  padding: 20px 22px;
+  border-bottom: 1px solid var(--line-soft);
+  border-right: 1px solid var(--line-soft);
+  min-width: 0;
+}
+.charts-suite .chart-cell:nth-child(2n),
+.charts-suite .chart-cell.grid-span-all { border-right: 0; }
+.charts-suite .chart-cell:last-child { border-bottom: 0; }
+@media (max-width: 1080px) {
+  .charts-suite .chart-cell { border-right: 0; padding: 16px; }
+}
+
+/* Flat Editorial Ledger Rows (No 3-deep Box-in-Box-in-Card) */
+#ledgerSection .ledger-col {
+  background: transparent !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  padding: 0 !important;
+  box-shadow: none !important;
+}
+@media (min-width: 1081px) {
+  #ledgerSection .ledger-dual:not(.single-col) #colExpenses {
+    padding-right: 18px !important;
+    border-right: 1px solid var(--line-soft) !important;
+  }
+  #ledgerSection .ledger-dual:not(.single-col) #colIncomes {
+    padding-left: 6px !important;
+  }
+}
+#ledgerSection .tx-row {
+  background: transparent !important;
+  border: 0 !important;
+  border-left: 2px solid transparent !important;
+  border-bottom: 1px solid var(--line-soft) !important;
+  border-radius: 8px !important;
+  padding: 11px 10px !important;
+  min-height: 64px;
+  box-shadow: none !important;
+}
+#ledgerSection .tx-row:hover {
+  transform: none !important;
+  background: var(--surface-2) !important;
+  border-left-color: var(--c4) !important;
+  box-shadow: none !important;
+}
+
+/* Smooth Mobile Performance & Ergonomic Touch Targets across Dashboard & Admin */
+@media (max-width: 960px), (pointer: coarse) {
+  .topbar, .mobile-drawer, .drawer-scrim, .card, .rail {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+  .ring-dial-svg {
+    animation: none !important;
+  }
+  .btn-sm, .slicer-pill, .leg-btn, .ws-collapse-btn, .menu-panel button, #mfPrev, #mfNext {
+    min-height: 36px;
+    min-width: 36px;
+  }
+  .quick-chip {
+    min-height: 32px;
+    padding: 4px 10px;
+  }
+  .slicer-pills {
+    max-width: 100%;
+    flex-wrap: wrap;
+  }
+  .eyebrow {
+    font-size: max(0.6875rem, 11px);
+  }
+}

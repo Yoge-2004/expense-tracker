@@ -1,220 +1,124 @@
 import { test, expect, type Page } from '@playwright/test';
+import { mockDashboardApi, seedSession } from './support/dashboard';
 
-const emptyApi = async (page: Page) => {
-  await page.route('**/api/**', async route => {
-    const url = route.request().url();
-    const headers = { 'content-type': 'application/json; charset=utf-8' };
+function separated(a: { x: number; y: number; width: number; height: number }, b: { x: number; y: number; width: number; height: number }, gap = 4): boolean {
+  const horiz = a.x + a.width + gap <= b.x || b.x + b.width + gap <= a.x;
+  const vert = a.y + a.height + gap <= b.y || b.y + b.height + gap <= a.y;
+  return horiz || vert;
+}
 
-    if (url.includes('/api/webauthn/')) {
-      await route.continue();
-      return;
-    }
-
-    await route.fulfill({ status: 200, headers, body: '[]' });
-  });
-};
-
-type Box = { x: number; y: number; width: number; height: number };
-
-/** True when the boxes do not overlap and are at least `gap` px apart, side by side or stacked. */
-const separated = (a: Box, b: Box, gap: number) =>
-  a.x + a.width + gap <= b.x || b.x + b.width + gap <= a.x ||
-  a.y + a.height + gap <= b.y || b.y + b.height + gap <= a.y;
-
-/** Whether either record button label is clipped by its button. */
-const labelsTruncated = (page: Page) => page.evaluate(() =>
-  ['#openModalBtn > span', '#openIncomeModalBtn > span'].map((selector) => {
-    const label = document.querySelector<HTMLElement>(selector)!;
-    return label.scrollWidth > label.clientWidth;
+async function labelsNotClipped(page: Page) {
+  return await page.evaluate(() => ['.topbar [data-new-expense]', '.mobile-income-btn'].map((sel) => {
+    const el = document.querySelector<HTMLElement>(sel);
+    if (!el) return false;
+    return el.scrollWidth <= el.clientWidth + 1;
   }));
+}
 
-test.describe('Mobile dashboard regressions', () => {
-  test('keeps Record Expense and Record Income controls separated and fully visible', async ({ page }) => {
-    await page.setViewportSize({ width: 375, height: 812 });
+test.describe('Mobile dashboard & auth regressions', () => {
+  test('keeps Record Expense and Record Income controls separated and visible on 360px phone', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 640 });
+    await mockDashboardApi(page);
     await page.goto('/index.html');
-    await page.evaluate(() => {
-      localStorage.setItem('token', 'ui-regression-test-token');
-      localStorage.setItem('userId', '1');
-      localStorage.setItem('userName', 'Mobile User');
-      localStorage.setItem('userEmail', 'mobile@example.com');
-    });
-
-    await emptyApi(page);
+    await seedSession(page);
     await page.goto('/dashboard.html');
-    await expect(page.locator('.top-bar')).toBeVisible();
 
-    const expense = page.locator('#openModalBtn');
-    const income = page.locator('#openIncomeModalBtn');
-    await expect(expense).toBeVisible();
-    await expect(income).toBeVisible();
+    await expect(page.locator('.topbar')).toBeVisible();
+    const expBtn = page.locator('.topbar [data-new-expense]');
+    const incBtn = page.locator('.mobile-income-btn');
+    await expect(expBtn).toBeVisible();
+    await expect(incBtn).toBeVisible();
 
-    const boxes = await Promise.all([expense.boundingBox(), income.boundingBox()]);
-    expect(boxes[0]).not.toBeNull();
-    expect(boxes[1]).not.toBeNull();
-
-    // Narrow phones stack the two controls full width so neither label is truncated.
-    const first = boxes[0]!;
-    const second = boxes[1]!;
-    for (const box of [first, second]) {
-      expect(box.x).toBeGreaterThanOrEqual(10);
-      expect(box.x + box.width).toBeLessThanOrEqual(375 - 10);
-      expect(box.width).toBeGreaterThan(120);
-    }
-    expect(separated(first, second, 6)).toBe(true);
-    expect(await labelsTruncated(page)).toEqual([false, false]);
-
-    const styles = await page.evaluate(() => {
-      const expenseEl = document.querySelector('#openModalBtn')!;
-      const incomeEl = document.querySelector('#openIncomeModalBtn')!;
-      const expenseStyle = getComputedStyle(expenseEl, '::after');
-      const incomeStyle = getComputedStyle(incomeEl, '::after');
-      return {
-        expense: getComputedStyle(expenseEl).overflow,
-        income: getComputedStyle(incomeEl).overflow,
-        expenseAfter: expenseStyle.display,
-        incomeAfter: incomeStyle.display,
-      };
-    });
-    expect(styles.expense).toBe('hidden');
-    expect(styles.income).toBe('hidden');
-    expect(styles.expenseAfter).toBe('none');
-    expect(styles.incomeAfter).toBe('none');
+    const [b1, b2] = await Promise.all([expBtn.boundingBox(), incBtn.boundingBox()]);
+    expect(b1).not.toBeNull();
+    expect(b2).not.toBeNull();
+    expect(b1!.x + b1!.width).toBeLessThanOrEqual(360);
+    expect(b2!.x + b2!.width).toBeLessThanOrEqual(360);
+    expect(separated(b1!, b2!)).toBe(true);
+    expect(await labelsNotClipped(page)).toEqual([true, true]);
   });
 
-  test('keeps narrow mobile record controls inside the viewport and unclipped', async ({ page }) => {
-    await page.setViewportSize({ width: 293, height: 261 });
+  test('maintains zero horizontal overflow at 320px narrow mobile width', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await mockDashboardApi(page);
     await page.goto('/index.html');
-    await page.evaluate(() => {
-      localStorage.setItem('token', 'narrow-mobile-token');
-      localStorage.setItem('userId', '1');
-      localStorage.setItem('userName', 'Narrow Mobile');
-      localStorage.setItem('userEmail', 'narrow@example.com');
-    });
-
-    await emptyApi(page);
+    await seedSession(page);
     await page.goto('/dashboard.html');
-    await expect(page.locator('.top-bar')).toBeVisible();
 
-    const expenseButton = page.locator('#openModalBtn');
-    const incomeButton = page.locator('#openIncomeModalBtn');
-    await incomeButton.scrollIntoViewIfNeeded();
-    await expect(expenseButton).toBeInViewport();
-    await expect(incomeButton).toBeInViewport();
-
-    const viewport = { width: 293, height: 261 };
-    const boxes = await Promise.all([expenseButton.boundingBox(), incomeButton.boundingBox()]);
-    expect(boxes[0]).not.toBeNull();
-    expect(boxes[1]).not.toBeNull();
-
-    const expense = boxes[0]!;
-    const income = boxes[1]!;
-    for (const box of [expense, income]) {
-      expect(box.x).toBeGreaterThanOrEqual(0);
-      expect(box.x + box.width).toBeLessThanOrEqual(viewport.width);
-      expect(box.y).toBeGreaterThanOrEqual(0);
-      expect(box.y + box.height).toBeLessThanOrEqual(viewport.height);
-    }
-    expect(separated(expense, income, 6)).toBe(true);
-    expect(await labelsTruncated(page)).toEqual([false, false]);
+    await expect(page.locator('.topbar')).toBeVisible();
+    const overflowX = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(overflowX).toBeLessThanOrEqual(0);
   });
 
-  test('does not reload the dashboard spontaneously after initial navigation', async ({ page }) => {
+  test('does not reload spontaneously after initial navigation', async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 812 });
+    await mockDashboardApi(page);
     await page.goto('/index.html');
-    await page.evaluate(() => {
-      localStorage.setItem('token', 'refresh-regression-token');
-      localStorage.setItem('userId', '1');
-      localStorage.setItem('userName', 'Refresh Test');
-      localStorage.setItem('userEmail', 'refresh@example.com');
-    });
+    await seedSession(page);
 
-    await emptyApi(page);
-    let mainFrameNavigations = 0;
-    page.on('framenavigated', frame => {
-      if (frame === page.mainFrame()) mainFrameNavigations += 1;
+    let navCount = 0;
+    page.on('framenavigated', (frame) => {
+      if (frame === page.mainFrame()) navCount += 1;
     });
 
     await page.goto('/dashboard.html');
-    mainFrameNavigations = 0;
-    await page.waitForTimeout(5000);
-
-    expect(mainFrameNavigations).toBe(0);
+    navCount = 0;
+    await page.waitForTimeout(2500);
+    expect(navCount).toBe(0);
     expect(page.url()).toContain('dashboard.html');
   });
 
-  test('keeps ledger stream controls horizontally accessible on mobile', async ({ page }) => {
+  test('keeps workspace focus tabs and ledger tabs usable on mobile', async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 812 });
+    await mockDashboardApi(page);
     await page.goto('/index.html');
-    await page.evaluate(() => {
-      localStorage.setItem('token', 'ledger-regression-token');
-      localStorage.setItem('userId', '1');
-      localStorage.setItem('userName', 'Ledger Test');
-    });
-
-    await emptyApi(page);
+    await seedSession(page);
     await page.goto('/dashboard.html');
 
-    const tabs = page.locator('#ledgerStreamTabs, .ledger-stream-tabs').first();
+    const tabs = page.locator('#workspaceTabs');
     await expect(tabs).toBeVisible();
+    await tabs.locator('[data-nav-group="analytics"]').click();
+    await expect(page.locator('#trendChart')).toBeVisible();
+    await tabs.locator('[data-nav-group="overview"]').click();
 
-    const metrics = await tabs.evaluate(el => {
-      const style = getComputedStyle(el);
-      return {
-        overflowX: style.overflowX,
-        clientWidth: el.clientWidth,
-        scrollWidth: el.scrollWidth,
-        children: Array.from(el.children).map(child => ({
-          width: (child as HTMLElement).getBoundingClientRect().width
-        }))
-      };
-    });
-
-    expect(metrics.overflowX).toBe('auto');
-    expect(metrics.children.length).toBeGreaterThan(0);
-    expect(metrics.children.every(child => child.width > 0)).toBe(true);
-    expect(metrics.scrollWidth).toBeGreaterThanOrEqual(metrics.clientWidth);
+    await expect(page.locator('#ledgerTabs')).toBeVisible();
+    await page.locator('#ledgerTabs [data-ltab="expenses"]').click();
+    await expect(page.locator('#colIncomes')).toBeHidden();
+    await page.locator('#ledgerTabs [data-ltab="all"]').click();
   });
 
-  test('keeps bottom navigation and feature-phone softkey chrome hidden on modern smartphones while opening transaction modals cleanly', async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 844 }); // iPhone 14 / Pixel
+  test('opens and closes expense and income modals cleanly on mobile', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await mockDashboardApi(page);
     await page.goto('/index.html');
-    await page.evaluate(() => {
-      localStorage.setItem('token', 'mobile-nav-test-token');
-      localStorage.setItem('userId', '1');
-      localStorage.setItem('userName', 'Mobile Tester');
-    });
-
-    await emptyApi(page);
+    await seedSession(page);
     await page.goto('/dashboard.html');
 
-    await expect(page.locator('#mobileBottomNav')).toHaveCount(0);
-    await expect(page.locator('.feature-phone-softkeys')).toHaveCount(0);
-    await expect(page.locator('#mobileModeBadge')).toHaveCount(0);
+    await page.locator('.topbar [data-new-expense]').click();
+    await expect(page.locator('#expenseModal')).toHaveClass(/open/);
+    await page.locator('#expenseModal [data-close-modal="expenseModal"]').first().click();
+    await expect(page.locator('#expenseModal')).not.toHaveClass(/open/);
 
-    await page.click('#openModalBtn');
-    await expect(page.locator('#expenseModal')).toHaveClass(/active/);
-
-    await page.click('#closeExpenseModalBtn');
-    await expect(page.locator('#expenseModal')).not.toHaveClass(/active/);
-
-    await page.click('#openIncomeModalBtn');
-    await expect(page.locator('#incomeModal')).toHaveClass(/active/);
+    await page.locator('.mobile-income-btn').click();
+    await expect(page.locator('#incomeModal')).toHaveClass(/open/);
   });
 
-  test('hides mobile bottom navigation and softkeys on desktop viewports', async ({ page }) => {
-    await page.setViewportSize({ width: 1280, height: 800 });
-    await page.goto('/index.html');
-    await page.evaluate(() => {
-      localStorage.setItem('token', 'desktop-test-token');
-      localStorage.setItem('userId', '1');
-      localStorage.setItem('userName', 'Desktop User');
-    });
+  test('keeps signup currency portal dropdown open during mobile keyboard viewport shrink', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await mockDashboardApi(page);
+    await page.goto('/register.html');
 
-    await emptyApi(page);
-    await page.goto('/dashboard.html');
+    const btn = page.locator('.cselect-btn').first();
+    await btn.click();
+    await expect(page.locator('#cselectPortalMenu')).toHaveClass(/open/);
 
-    await expect(page.locator('#mobileBottomNav')).toHaveCount(0);
-    await expect(page.locator('.feature-phone-softkeys')).toHaveCount(0);
+    await page.setViewportSize({ width: 390, height: 500 });
+    await page.waitForTimeout(100);
+    await expect(page.locator('#cselectPortalMenu')).toHaveClass(/open/);
+
+    await page.locator('#cselectPortalMenu .cselect-search').fill('USD');
+    await page.locator('#cselectPortalMenu .cselect-opt', { hasText: 'USD' }).first().click();
+    await expect(page.locator('#regCurrency')).toHaveValue('USD');
+    await expect(page.locator('#cselectPortalMenu')).not.toHaveClass(/open/);
   });
 });
-

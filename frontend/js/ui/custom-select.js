@@ -27,7 +27,7 @@ export function initCustomSelects() {
     .cselect-chev { flex-shrink: 0; transition: transform 0.22s cubic-bezier(0.16,1,0.3,1); color: var(--muted); }
     .cselect-wrap.open .cselect-chev { transform: rotate(180deg); color: var(--c1); }
     .cselect-portal-menu {
-      position: fixed; z-index: 440; max-height: 290px; overflow-y: auto; overscroll-behavior: contain;
+      position: fixed; z-index: 440; max-height: min(290px, calc(100dvh - 32px)); overflow-y: auto; overscroll-behavior: contain;
       padding: 6px; border-radius: 14px;
       background: var(--surface-solid); border: 1px solid rgba(var(--c4-rgb), 0.44);
       box-shadow: 0 26px 60px -14px rgba(0, 0, 0, 0.82), inset 0 1px 0 var(--rim);
@@ -65,24 +65,62 @@ export function initCustomSelects() {
 
   let activeWrap = null;
   let activeSel = null;
+  let activeBtn = null;
   let activeSync = null;
+  let openScrollY = 0;
+
+  const isCoarsePointer = () => window.matchMedia?.("(pointer: coarse)").matches;
+
+  const positionPortal = (btn, optionCount, needsSearch) => {
+    if (!btn) return;
+    const vv = window.visualViewport;
+    const vw = vv?.width || window.innerWidth;
+    const vh = vv?.height || window.innerHeight;
+    const offsetTop = vv?.offsetTop || 0;
+    const r = btn.getBoundingClientRect();
+    const maxH = Math.max(160, Math.min(290, vh - 24));
+    portal.style.maxHeight = `${maxH}px`;
+    const estH = Math.min(maxH, optionCount * 36 + (needsSearch ? 52 : 16));
+    const spaceBelow = (offsetTop + vh) - r.bottom - 12;
+    const spaceAbove = r.top - offsetTop - 12;
+    const openUp = spaceBelow < estH && spaceAbove > spaceBelow;
+    const w = Math.min(Math.max(r.width, needsSearch ? 220 : 160), vw - 20);
+    portal.style.width = `${w}px`;
+    portal.style.left = `${Math.max(10, Math.min(r.left, vw - w - 10))}px`;
+    portal.style.top = openUp
+      ? `${Math.max(offsetTop + 8, r.top - estH - 6)}px`
+      : `${Math.min(offsetTop + vh - estH - 8, r.bottom + 6)}px`;
+  };
 
   const closePortal = () => {
     portal.classList.remove("open");
     activeWrap?.classList.remove("open");
-    activeWrap = activeSel = activeSync = null;
+    activeWrap = activeSel = activeBtn = activeSync = null;
   };
 
   document.addEventListener("click", (e) => {
-    if (!e.target.closest(".cselect-wrap") && !e.target.closest("#cselectPortalMenu")) closePortal();
+    if (!e.target?.closest?.(".cselect-wrap") && !e.target?.closest?.("#cselectPortalMenu")) closePortal();
   });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") closePortal(); });
-  // Only close on EXTERNAL page scrolls — NEVER when scrolling inside the dropdown menu itself!
+  // Only close on external user scroll (never self-scroll or soft-keyboard scroll shifts while search is focused)
   window.addEventListener("scroll", (e) => {
     if (e.target === portal || portal.contains(e.target)) return;
+    if (portal.contains(document.activeElement)) return;
+    if (Math.abs(window.scrollY - openScrollY) < 6) return;
     closePortal();
   }, { passive: true, capture: true });
-  window.addEventListener("resize", closePortal);
+  window.addEventListener("resize", () => {
+    if (!portal.classList.contains("open")) return;
+    // Mobile soft keyboards trigger resize events when tapping the search input: keep portal open and reposition it.
+    if (isCoarsePointer() || portal.contains(document.activeElement)) {
+      if (activeBtn && activeSel) {
+        const opts = Array.from(activeSel.options);
+        positionPortal(activeBtn, opts.length, opts.length > 8);
+      }
+      return;
+    }
+    closePortal();
+  });
 
   portal.addEventListener("click", (e) => {
     const opt = e.target.closest(".cselect-opt");
@@ -137,7 +175,8 @@ export function initCustomSelects() {
       e.stopPropagation();
       if (activeWrap === wrap) { closePortal(); return; }
       closePortal();
-      activeWrap = wrap; activeSel = sel; activeSync = sync;
+      activeWrap = wrap; activeSel = sel; activeBtn = btn; activeSync = sync;
+      openScrollY = window.scrollY;
       wrap.classList.add("open");
 
       const opts = Array.from(sel.options);
@@ -151,18 +190,15 @@ export function initCustomSelects() {
         const sInp = portal.querySelector(".cselect-search");
         sInp.addEventListener("input", () => renderOptions(sel, sInp.value));
         sInp.addEventListener("click", (ev) => ev.stopPropagation());
+        sInp.addEventListener("touchend", (ev) => ev.stopPropagation());
       }
 
-      const r = btn.getBoundingClientRect();
-      const estH = Math.min(290, opts.length * 36 + (needsSearch ? 52 : 16));
-      const openUp = (r.bottom + estH + 12 > window.innerHeight) && (r.top > estH + 12);
-      const w = Math.max(r.width, needsSearch ? 220 : 160);
-      portal.style.width = `${Math.min(w, window.innerWidth - 20)}px`;
-      portal.style.left = `${Math.max(10, Math.min(r.left, window.innerWidth - Math.min(w, window.innerWidth - 20) - 10))}px`;
-      portal.style.top = openUp ? `${Math.max(8, r.top - estH - 6)}px` : `${r.bottom + 6}px`;
+      positionPortal(btn, opts.length, needsSearch);
       portal.scrollTop = 0;
       portal.classList.add("open");
-      if (needsSearch) setTimeout(() => portal.querySelector(".cselect-search")?.focus(), 20);
+      if (needsSearch && !isCoarsePointer()) {
+        setTimeout(() => portal.querySelector(".cselect-search")?.focus({ preventScroll: true }), 20);
+      }
     });
 
     sel.addEventListener("change", sync);

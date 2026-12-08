@@ -270,6 +270,11 @@ body.has-wallpaper:not(.spatial-inspect) #spatialCanvas {
   .reveal-ready { opacity: 1 !important; transform: none !important; transition: none !important; }
 }
 
+@media (max-width: 900px), (pointer: coarse) {
+  .ambient-orb { animation: none !important; will-change: auto !important; }
+  .ambient-beam, .ambient-motes, .ambient-grain { display: none !important; }
+}
+
 
 /* v41: Full-Bleed Looping Video Wallpaper Layer */
 body.has-video-wallpaper::before { display: none !important; }

@@ -68,6 +68,21 @@ function topLevelNames(code) {
   return names;
 }
 
+/** Exported bindings of an ES module; internal module constants are safely minifiable. */
+function exportedNames(code) {
+  const names = new Set();
+  for (const match of code.matchAll(/^export\s+(?:default\s+)?(?:async\s+)?(?:function\*?|class|const|let|var)\s+([A-Za-z_$][\w$]*)/gm)) {
+    names.add(match[1]);
+  }
+  for (const match of code.matchAll(/^export\s*\{([^}]+)\}/gm)) {
+    for (const part of match[1].split(',')) {
+      const cleaned = part.trim().split(/\s+as\s+/).pop()?.trim();
+      if (cleaned && /^[A-Za-z_$][\w$]*$/.test(cleaned)) names.add(cleaned);
+    }
+  }
+  return names;
+}
+
 const gz = (text) => zlib.gzipSync(text, { level: 6 }).length;
 const totals = { files: 0, raw: 0, min: 0, gzRaw: 0, gzMin: 0, kept: 0 };
 const problems = [];
@@ -78,14 +93,17 @@ for (const file of walk(out)) {
   const rel = path.relative(out, file);
   const code = fs.readFileSync(file, 'utf8');
   try {
+    const isModule = ext === '.js' && /^\s*(?:import|export)\b/m.test(code);
     const result = esbuild.transformSync(code, {
       loader: ext === '.js' ? 'js' : 'css',
+      ...(isModule ? { format: 'esm' } : {}),
       minify: true,
       legalComments: 'inline',
       logLevel: 'silent',
     });
     if (ext === '.js') {
-      const lost = [...topLevelNames(code)].filter((name) => !result.code.includes(name));
+      const required = isModule ? exportedNames(code) : topLevelNames(code);
+      const lost = [...required].filter((name) => !result.code.includes(name));
       if (lost.length) throw new Error(`top-level names missing after minify: ${lost.join(', ')}`);
     }
     fs.writeFileSync(file, result.code);

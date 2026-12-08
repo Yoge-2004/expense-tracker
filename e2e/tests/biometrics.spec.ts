@@ -1,135 +1,120 @@
 import { test, expect } from '@playwright/test';
 import { installVirtualAuthenticator } from './support/webauthn';
+import { mockDashboardApi, openProfileModal, seedSession } from './support/dashboard';
 
-const base64Url = (value: string) => Buffer.from(value, 'utf8').toString('base64url');
+function base64Url(input: string): string {
+  return Buffer.from(input, 'utf8')
+    .toString('base64')
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '');
+}
 
-test.describe('WebAuthn biometrics', () => {
-  test('diagnoses WebAuthn capability without requiring a registered credential', async ({ page }) => {
+test.describe('WebAuthn passkeys & biometrics', () => {
+  test('supports PublicKeyCredential and platform authenticator checks in browser context', async ({ page, context }) => {
+    await installVirtualAuthenticator(context, page);
+    await page.route('**/api/**', route => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ emailVerificationRequired: false, emailConfigured: false, googleOAuthEnabled: false }),
+    }));
+
     await page.goto('/index.html');
+    const support = await page.evaluate(async () => ({
+      hasPublicKeyCredential: typeof window.PublicKeyCredential === 'function',
+      platformAvailable: await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable(),
+      hasPasskeyBtn: !!document.getElementById('passkeyLoginBtn'),
+    }));
 
-    const diagnostics = await page.evaluate(async () => {
-      if (!window.WebBiometrics?.getDiagnostics) throw new Error('WebBiometrics diagnostics are not loaded');
-      return await window.WebBiometrics.getDiagnostics();
-    });
-
-    expect(diagnostics.webAuthnApi).toBe(true);
-    expect(diagnostics.secureContext).toBe(true);
-    expect(typeof diagnostics.reason).toBe('string');
-    expect(diagnostics.origin).toMatch(/^https?:\/\//);
+    expect(support.hasPublicKeyCredential).toBe(true);
+    expect(support.platformAvailable).toBe(true);
+    expect(support.hasPasskeyBtn).toBe(true);
   });
 
-  test('completes register and authenticate ceremonies with a virtual platform authenticator', async ({ page, context }) => {
-    await page.goto('/index.html');
-    await page.evaluate(() => {
-      localStorage.setItem('token', 'webauthn-e2e-token');
-      localStorage.setItem('userId', '7');
-      localStorage.setItem('userName', 'WebAuthn Test');
-      localStorage.setItem('userEmail', 'webauthn@example.com');
-    });
-
+  test('completes passkey registration and login ceremonies with virtual authenticator', async ({ page, context }) => {
     await installVirtualAuthenticator(context, page);
+    await mockDashboardApi(page);
 
-    const registerFinish = new Promise<{ transactionId: string; credential: any }>(resolve => {
-      page.route('**/api/webauthn/register/options', async route => {
-        await route.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          body: JSON.stringify({
-            transactionId: 'register-tx',
-            publicKey: {
-              rp: { id: 'localhost', name: 'Expense Tracker Pro' },
-              user: {
-                id: base64Url('user-7'),
-                name: 'webauthn@example.com',
-                displayName: 'WebAuthn Test',
-              },
-              challenge: base64Url('register-challenge'),
-              pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
-              timeout: 60000,
-              authenticatorSelection: {
-                authenticatorAttachment: 'platform',
-                residentKey: 'required',
-                userVerification: 'required',
-              },
-              attestation: 'none',
-            },
-          }),
-        });
-      });
+    await page.goto('/index.html');
+    await seedSession(page);
 
-      page.route('**/api/webauthn/register/finish', async route => {
-        const body = JSON.parse(route.request().postData() || '{}');
-        const credential = JSON.parse(body.credential || '{}');
-        resolve({ transactionId: body.transactionId, credential });
-        await route.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          body: JSON.stringify({ message: 'Biometric sign-in is now enabled on this device.' }),
-        });
+    let registrationBody: { transactionId?: string; credential?: string } | null = null;
+    await page.route('**/api/webauthn/register/options', async route => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          transactionId: 'reg-tx-1',
+          publicKey: {
+            rp: { name: 'ExpenseTracker', id: 'localhost' },
+            user: { id: base64Url('user-1'), name: 'test@example.com', displayName: 'Test User' },
+            challenge: base64Url('register-challenge-1'),
+            pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
+            timeout: 60000,
+            authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required' },
+          },
+        }),
       });
     });
 
-    const biometrics = await page.evaluate(() => window.WebBiometrics);
-    if (!biometrics) throw new Error('WebBiometrics is not loaded');
-
-    const enrollResult = await page.evaluate(async () => {
-      const api = window.WebBiometrics;
-      if (!api) throw new Error('WebBiometrics is not loaded');
-      return await api.enroll('webauthn@example.com', 'webauthn-e2e-token');
+    await page.route('**/api/webauthn/register/finish', async route => {
+      registrationBody = JSON.parse(route.request().postData() || '{}');
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ verified: true }),
+      });
     });
 
-    const registered = await registerFinish;
-    expect(enrollResult.message).toContain('Biometric sign-in');
-    expect(registered.transactionId).toBe('register-tx');
-    expect(registered.credential.id).toBeTruthy();
-    expect(registered.credential.rawId).toBeTruthy();
-    expect(registered.credential.response.clientDataJSON).toBeTruthy();
-    expect(registered.credential.response.attestationObject).toBeTruthy();
+    await page.goto('/dashboard.html');
+    await openProfileModal(page);
+    await page.locator('#profileTabs [data-prof-tab="security"]').click();
+    await page.locator('#regPasskeyBtn').click();
 
-    const credentialId = registered.credential.rawId;
+    await expect.poll(() => registrationBody).not.toBeNull();
+    expect(registrationBody!.transactionId).toBe('reg-tx-1');
+    const regCred = JSON.parse(registrationBody!.credential || '{}');
+    expect(regCred.id).toBeTruthy();
+    expect(regCred.response?.clientDataJSON).toBeTruthy();
+    expect(regCred.response?.attestationObject).toBeTruthy();
 
-    let authenticationFinish: any = null;
+    let authFinishBody: { transactionId?: string; credential?: string } | null = null;
     await page.route('**/api/webauthn/login/options', async route => {
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
         body: JSON.stringify({
-          transactionId: 'login-tx',
+          transactionId: 'login-tx-1',
           publicKey: {
             rpId: 'localhost',
-            challenge: base64Url('login-challenge'),
+            challenge: base64Url('login-challenge-1'),
             timeout: 60000,
             userVerification: 'required',
-            allowCredentials: [{ type: 'public-key', id: credentialId }],
+            allowCredentials: [{ type: 'public-key', id: regCred.rawId }],
           },
         }),
       });
     });
 
     await page.route('**/api/webauthn/login/finish', async route => {
-      const body = JSON.parse(route.request().postData() || '{}');
-      authenticationFinish = {
-        transactionId: body.transactionId,
-        credential: JSON.parse(body.credential || '{}'),
-      };
+      authFinishBody = JSON.parse(route.request().postData() || '{}');
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify({ token: 'verified-jwt', userId: 7, name: 'WebAuthn Test', email: 'webauthn@example.com' }),
+        body: JSON.stringify({ token: 'verified-jwt', userId: 7, name: 'WebAuthn User', email: 'test@example.com' }),
       });
     });
 
-    const authResult = await page.evaluate(async () => {
-      const api = window.WebBiometrics;
-      if (!api) throw new Error('WebBiometrics is not loaded');
-      return await api.authenticate();
-    });
+    await page.goto('/index.html');
+    await page.locator('#loginEmail').fill('test@example.com');
+    await page.locator('#passkeyLoginBtn').click();
 
-    expect(authResult.token).toBe('verified-jwt');
-    expect(authResult.userId).toBe(7);
-    expect(authenticationFinish.transactionId).toBe('login-tx');
-    expect(authenticationFinish.credential.response.clientDataJSON).toBeTruthy();
-    expect(authenticationFinish.credential.response.authenticatorData).toBeTruthy();
-    expect(authenticationFinish.credential.response.signature).toBeTruthy();
+    await expect(page).toHaveURL(/dashboard\.html/);
+    expect(authFinishBody).not.toBeNull();
+    expect(authFinishBody!.transactionId).toBe('login-tx-1');
+    const authCred = JSON.parse(authFinishBody!.credential || '{}');
+    expect(authCred.response?.clientDataJSON).toBeTruthy();
+    expect(authCred.response?.authenticatorData).toBeTruthy();
+    expect(authCred.response?.signature).toBeTruthy();
   });
 });

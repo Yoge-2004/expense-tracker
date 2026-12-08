@@ -203,15 +203,18 @@ if (quickPal) {
 }
 bus.on("theme:changed", ({ preset } = {}) => { if (preset && quickPal) quickPal.value = preset; });
 
-// Left Rail Gliding Spring Indicator + Section Filter
+// Left Rail Gliding Spring Indicator + Workspace Segmented Switcher
 const glider = document.getElementById("navGlider");
-document.getElementById("railNav")?.addEventListener("click", (e) => {
-  const btn = e.target.closest("[data-nav-group]");
-  if (!btn) return;
-  const idx = Number(btn.dataset.idx || 0);
+function applyNavGroup(g = "overview") {
+  const activeRailBtn = document.querySelector(`#railNav [data-nav-group="${g}"]`);
+  const idx = Number(activeRailBtn?.dataset.idx || 0);
   if (glider) glider.style.transform = `translateY(${idx * 44}px)`;
-  const g = btn.dataset.navGroup;
-  document.querySelectorAll("#railNav [data-nav-group]").forEach(b => b.classList.toggle("active", b === btn));
+  document.querySelectorAll("#railNav [data-nav-group]").forEach(b => b.classList.toggle("active", b.dataset.navGroup === g));
+  document.querySelectorAll("#workspaceTabs [data-nav-group]").forEach(b => {
+    const on = b.dataset.navGroup === g;
+    b.classList.toggle("active", on);
+    b.setAttribute("aria-selected", on ? "true" : "false");
+  });
   let visIdx = 0;
   document.querySelectorAll("[data-group]").forEach(sec => {
     const show = (g === "all" || sec.dataset.group === g);
@@ -227,7 +230,17 @@ document.getElementById("railNav")?.addEventListener("click", (e) => {
     }
   });
   if (g === "all" || g === "overview") setTimeout(() => ring3D.resize(), 60);
+  if (g === "all" || g === "analytics") setTimeout(() => window.dispatchEvent(new Event("resize")), 60);
+}
+document.getElementById("railNav")?.addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-nav-group]");
+  if (btn) applyNavGroup(btn.dataset.navGroup);
 });
+document.getElementById("workspaceTabs")?.addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-nav-group]");
+  if (btn) applyNavGroup(btn.dataset.navGroup);
+});
+applyNavGroup("overview");
 
 // 3D Ring Click -> Cross-Filters Ledger Category Dropdown
 bus.on("ring:filter", (cat) => {

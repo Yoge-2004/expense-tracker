@@ -535,3 +535,12 @@ html[data-theme="light"] .modal-box {
 .modal-box::-webkit-scrollbar-thumb:hover {
   background: rgba(var(--c4-rgb), 0.62);
 }
+
+@media (max-width: 900px), (hover: none), (pointer: coarse) {
+  .card {
+    transform-style: flat !important;
+    transition: border-color 0.2s ease, background-color 0.2s ease !important;
+  }
+  .card::before, .card:hover::before { display: none !important; }
+  .card:hover { transform: none !important; }
+}

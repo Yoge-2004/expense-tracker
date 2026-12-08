@@ -11,8 +11,11 @@ export function initAmbientBackdrop() {
   stage.className = "ambient-stage";
   stage.setAttribute("aria-hidden", "true");
 
-  // 14 subtle GPU-composited floating mineral motes
-  const motes = Array.from({ length: 14 }, (_, i) => {
+  const isCoarseOrSmall = window.innerWidth <= 900 || window.matchMedia?.("(pointer: coarse)").matches;
+  const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+
+  // Keep mobile backdrop lightweight: render soft static radial orbs only, skip motes & SVG noise
+  const motes = (isCoarseOrSmall || reducedMotion) ? "" : Array.from({ length: 14 }, (_, i) => {
     const left = (6 + ((i * 7.1 + (i % 3) * 4) % 88)).toFixed(1);
     const delay = (-i * 1.9).toFixed(1);
     const dur = (15 + (i % 5) * 3.8).toFixed(1);
@@ -21,20 +24,22 @@ export function initAmbientBackdrop() {
     return `<span class="ambient-mote" style="left:${left}%;width:${size}px;height:${size}px;background:${tone};animation-duration:${dur}s;animation-delay:${delay}s;"></span>`;
   }).join("");
 
-  stage.innerHTML = `
-    <div class="ambient-orb ambient-orb-1"></div>
-    <div class="ambient-orb ambient-orb-2"></div>
-    <div class="ambient-orb ambient-orb-3"></div>
-    <div class="ambient-beam"></div>
-    <div class="ambient-grid"></div>
-    <div class="ambient-motes">${motes}</div>
-    <div class="ambient-grain"></div>
-  `;
+  stage.innerHTML = (isCoarseOrSmall || reducedMotion)
+    ? `<div class="ambient-orb ambient-orb-1"></div><div class="ambient-orb ambient-orb-2"></div>`
+    : `
+      <div class="ambient-orb ambient-orb-1"></div>
+      <div class="ambient-orb ambient-orb-2"></div>
+      <div class="ambient-orb ambient-orb-3"></div>
+      <div class="ambient-beam"></div>
+      <div class="ambient-grid"></div>
+      <div class="ambient-motes">${motes}</div>
+      <div class="ambient-grain"></div>
+    `;
 
   document.body.prepend(stage);
 
   // Subtle GPU parallax on the grid/orbs (paused during scroll and reduced-motion)
-  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches || window.matchMedia("(pointer: coarse)").matches) {
+  if (reducedMotion || isCoarseOrSmall) {
     return;
   }
 

@@ -176,10 +176,8 @@ document.getElementById("resetForm")?.addEventListener("submit", async (e) => {
   } catch (err) { toast.error(err.message); }
 });
 
+populateCurrencySelect(document.getElementById("regCurrency"), "INR", false);
 initCustomSelects();
-
-initAmbientBackdrop();
-initLuxuryCursor();
 
 
 // v50: Zero-Friction Auth UX (Password Reveal Toggle, Strength Meter, OTP Countdown & Step Sync)
@@ -254,8 +252,6 @@ initLuxuryCursor();
     });
   });
 })();
-
-populateCurrencySelect(document.getElementById("regCurrency"), "INR", false);
 
 
 // v69: Non-Blocking Inline + Submit-Capture Validation (Never silently disables Submit buttons)

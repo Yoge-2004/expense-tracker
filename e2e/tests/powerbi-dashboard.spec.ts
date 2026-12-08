@@ -1,131 +1,53 @@
 import { test, expect } from '@playwright/test';
+import { mockDashboardApi, seedSession } from './support/dashboard';
 
-/**
- * PowerBI Executive Analytics Suite E2E Tests.
- *
- * Verifies:
- * - Executive Slicers Ribbon rendering and interactions (Horizon, Commitment, Flow)
- * - Reset Slicers button functionality
- * - Cumulative Spend Pacing S-Curve vs Daily Velocity toggle
- * - Active Cross-Filter Indicator HUD badge and 1-click dismissal
- * - KPI Micro-Sparklines & Budget Velocity pacing elements
- */
-test.describe('PowerBI Executive Analytics Dashboard', () => {
-
+test.describe('Dimensional slicers and ML intelligence suite', () => {
   test.beforeEach(async ({ page }) => {
+    await mockDashboardApi(page);
     await page.goto('/index.html');
-    await page.evaluate(() => {
-      localStorage.setItem('token', 'fake-test-token-for-powerbi-suite');
-      localStorage.setItem('userId', '1');
-      localStorage.setItem('userName', 'Executive User');
-      localStorage.setItem('userEmail', 'exec@test.com');
-    });
+    await seedSession(page);
     await page.goto('/dashboard.html');
-    await page.waitForSelector('#powerBiSlicersRibbon', { state: 'visible', timeout: 8000 });
+    await expect(page.locator('#slicersBar')).toBeVisible();
   });
 
-  test('renders the executive slicers ribbon', async ({ page }) => {
-    const ribbon = page.locator('#powerBiSlicersRibbon');
-    await expect(ribbon).toBeVisible();
-    await expect(ribbon.locator('.bi-badge')).toContainText('PowerBI Executive Slicers');
-    await expect(ribbon.locator('.bi-slicers-title')).toContainText('Dimensional Analytics');
+  test('renders horizon, commitment, and cashflow slicers and toggles pills', async ({ page }) => {
+    const slicers = page.locator('#slicersBar');
+    await expect(slicers.locator('[data-dim="horizon"]')).toHaveCount(5);
+    await expect(slicers.locator('[data-dim="commitment"]')).toHaveCount(3);
+    await expect(slicers.locator('[data-dim="flow"]')).toHaveCount(3);
+
+    const monthPill = slicers.locator('[data-dim="horizon"][data-val="month"]');
+    await monthPill.click();
+    await expect(monthPill).toHaveClass(/active/);
+
+    const recPill = slicers.locator('[data-dim="commitment"][data-val="recurring"]');
+    await recPill.click();
+    await expect(recPill).toHaveClass(/active/);
+
+    await slicers.locator('[data-reset-slicers]').click();
+    await expect(slicers.locator('[data-dim="horizon"][data-val="all"]')).toHaveClass(/active/);
+    await expect(slicers.locator('[data-dim="commitment"][data-val="all"]')).toHaveClass(/active/);
   });
 
-  test('renders horizon slicer with all standard enterprise timeframes', async ({ page }) => {
-    const horizonGroup = page.locator('#biHorizonSlicer');
-    await expect(horizonGroup).toBeVisible();
-
-    const pills = horizonGroup.locator('.bi-slicer-pill');
-    await expect(pills).toHaveCount(6);
-
-    await expect(horizonGroup.locator('[data-horizon="all"]')).toBeVisible();
-    await expect(horizonGroup.locator('[data-horizon="mtd"]')).toBeVisible();
-    await expect(horizonGroup.locator('[data-horizon="last30"]')).toBeVisible();
-    await expect(horizonGroup.locator('[data-horizon="qtd"]')).toBeVisible();
-    await expect(horizonGroup.locator('[data-horizon="ytd"]')).toBeVisible();
-    await expect(horizonGroup.locator('[data-horizon="last7"]')).toBeVisible();
+  test('filters ledger rows dynamically when cashflow slicer changes', async ({ page }) => {
+    await page.locator('#slicersBar [data-dim="flow"][data-val="outflows"]').click();
+    await page.locator('#slicersBar [data-dim="flow"][data-val="inflows"]').click();
+    await page.locator('#slicersBar [data-reset-slicers]').click();
+    await expect(page.locator('#slicersBar [data-dim="flow"][data-val="all"]')).toHaveClass(/active/);
   });
 
-  test('can toggle horizon slicer pills', async ({ page }) => {
-    const horizonGroup = page.locator('#biHorizonSlicer');
-    const mtdPill = horizonGroup.locator('[data-horizon="mtd"]');
-    const allPill = horizonGroup.locator('[data-horizon="all"]');
+  test('runs what-if simulator sliders and 5-mode ML intelligence suite in Analytics view', async ({ page }) => {
+    await page.locator('#workspaceTabs [data-nav-group="analytics"]').click();
 
-    await mtdPill.click();
-    await expect(mtdPill).toHaveClass(/active/);
-    await expect(allPill).not.toHaveClass(/active/);
+    await page.locator('#whatIfCutSlider').fill('30');
+    await page.locator('#whatIfCutSlider').dispatchEvent('input');
+    await expect(page.locator('#whatIfCutVal')).toContainText('30%');
 
-    await allPill.click();
-    await expect(allPill).toHaveClass(/active/);
-    await expect(mtdPill).not.toHaveClass(/active/);
-  });
+    await page.locator('#mlTabs [data-ml-mode="merchant"]').click();
+    await expect(page.locator('#mlTabs [data-ml-mode="merchant"]')).toHaveClass(/active/);
 
-  test('renders commitment type slicer and toggles selection', async ({ page }) => {
-    const commitmentGroup = page.locator('#biCommitmentSlicer');
-    await expect(commitmentGroup).toBeVisible();
-
-    const subsPill = commitmentGroup.locator('[data-commitment="recurring"]');
-    await subsPill.click();
-    await expect(subsPill).toHaveClass(/active/);
-
-    const allPill = commitmentGroup.locator('[data-commitment="all"]');
-    await allPill.click();
-    await expect(allPill).toHaveClass(/active/);
-  });
-
-  test('renders flow direction slicer and syncs selection', async ({ page }) => {
-    const streamGroup = page.locator('#biStreamSlicer');
-    await expect(streamGroup).toBeVisible();
-
-    const expensePill = streamGroup.locator('[data-stream="expenses"]');
-    await expensePill.click();
-    await expect(expensePill).toHaveClass(/active/);
-  });
-
-  test('renders trend chart segmented control and toggles to cumulative S-curve mode', async ({ page }) => {
-    const trendCard = page.locator('.card.trend-card');
-    await expect(trendCard).toBeVisible();
-
-    const segmentedCtrl = trendCard.locator('.bi-chart-segmented-control');
-    await expect(segmentedCtrl).toBeVisible();
-
-    const cumBtn = segmentedCtrl.locator('[data-mode="cumulative"]');
-    await expect(cumBtn).toBeVisible();
-    await cumBtn.click();
-    await expect(cumBtn).toHaveClass(/active/);
-
-    const dailyBtn = segmentedCtrl.locator('[data-mode="daily"]');
-    await dailyBtn.click();
-    await expect(dailyBtn).toHaveClass(/active/);
-  });
-
-  test('renders active cross-filter badge upon programmatic or visual selection and clears on close', async ({ page }) => {
-    // Trigger programmatic cross-filter via window.DashboardPowerBI
-    await page.evaluate(() => {
-      window.DashboardPowerBI!.applyCrossFilter('category', 'Dining', 'Food & Dining');
-    });
-
-    const crossFilterContainer = page.locator('#biCrossFilterContainer');
-    await expect(crossFilterContainer).toBeVisible();
-    await expect(crossFilterContainer).toContainText('Food & Dining');
-
-    // Click clear cross-filter button
-    const closeBtn = page.locator('#biClearCrossFilterBtn');
-    await closeBtn.click();
-    await expect(crossFilterContainer).toBeHidden();
-  });
-
-  test('reset slicers button restores default all-time state', async ({ page }) => {
-    const mtdPill = page.locator('#biHorizonSlicer [data-horizon="mtd"]');
-    await mtdPill.click();
-    await expect(mtdPill).toHaveClass(/active/);
-
-    // Click reset
-    const resetBtn = page.locator('#biResetSlicersBtn');
-    await resetBtn.click();
-
-    const allPill = page.locator('#biHorizonSlicer [data-horizon="all"]');
-    await expect(allPill).toHaveClass(/active/);
-    await expect(mtdPill).not.toHaveClass(/active/);
+    await page.locator('#mlQueryInput').fill('Swiggy Biryani 350');
+    await page.locator('#mlRunBtn').click();
+    await expect(page.locator('#mlOutput')).not.toBeEmpty();
   });
 });

@@ -52,10 +52,10 @@
 
       <nav class="rail-nav" id="railNav">
         <div class="nav-glider" id="navGlider"></div>
-        <button type="button" class="nav-btn active" data-nav-group="all" data-idx="0"><span class="nav-btn-label"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg> All Sections</span><span class="nav-cnt" id="railExpCnt">0</span></button>
-        <button type="button" class="nav-btn" data-nav-group="overview" data-idx="1"><span class="nav-btn-label"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg> Overview &amp; Ledger</span><span class="nav-cnt">3D</span></button>
-        <button type="button" class="nav-btn" data-nav-group="analytics" data-idx="2"><span class="nav-btn-label"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg> Analytics &amp; ML</span><span class="nav-cnt">5</span></button>
-        <button type="button" class="nav-btn" data-nav-group="planning" data-idx="3"><span class="nav-btn-label"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg> Budgets &amp; Goals</span><span class="nav-cnt">Plan</span></button>
+        <button type="button" class="nav-btn active" data-nav-group="overview" data-idx="0"><span class="nav-btn-label"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg> Overview &amp; Ledger</span><span class="nav-cnt" id="railExpCnt">0</span></button>
+        <button type="button" class="nav-btn" data-nav-group="analytics" data-idx="1"><span class="nav-btn-label"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg> Analytics &amp; ML</span><span class="nav-cnt">5</span></button>
+        <button type="button" class="nav-btn" data-nav-group="planning" data-idx="2"><span class="nav-btn-label"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg> Budgets &amp; Goals</span><span class="nav-cnt">Plan</span></button>
+        <button type="button" class="nav-btn" data-nav-group="all" data-idx="3"><span class="nav-btn-label"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg> All Sections</span><span class="nav-cnt">All</span></button>
       </nav>
 
       <button type="button" id="railCatsBtn" class="btn btn-sm btn-block" data-open-modal="categoriesModal" style="justify-content:space-between;margin-top:6px;"><span>Manage Categories</span><span class="nav-cnt">+</span></button>
@@ -118,33 +118,30 @@
       </header>
 
       <main class="shell">
+        <div id="workspaceTabs" class="workspace-tabs" role="tablist" aria-label="Workspace Sections">
+          <button type="button" class="slicer-pill active" role="tab" aria-selected="true" data-nav-group="overview" data-idx="0">Overview &amp; Ledger</button>
+          <button type="button" class="slicer-pill" role="tab" aria-selected="false" data-nav-group="analytics" data-idx="1">Analytics &amp; ML</button>
+          <button type="button" class="slicer-pill" role="tab" aria-selected="false" data-nav-group="planning" data-idx="2">Budgets &amp; Goals</button>
+          <button type="button" class="slicer-pill" role="tab" aria-selected="false" data-nav-group="all" data-idx="3">All Sections</button>
+        </div>
+
         <section class="hero-bento" data-group="overview">
-          <article class="card tilt-3d luxe-vault anim-in" style="--i:0;display:flex;flex-direction:column;justify-content:space-between;">
+          <article class="card luxe-vault anim-in" style="--i:0;display:flex;flex-direction:column;justify-content:space-between;">
             <div>
-              <div style="display:flex;justify-content:space-between;align-items:center;">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
                 <span class="eyebrow">Net Liquidity Reserve</span>
-                <span id="netStatusBadge" class="badge badge-inflow">Surplus</span>
-              </div>
-              <div class="metal-card">
-                <div class="metal-card-top">
-                  <svg width="34" height="24" viewBox="0 0 36 26" fill="none" aria-hidden="true">
-                    <rect x="1" y="1" width="34" height="24" rx="5" fill="rgba(212,174,109,0.22)" stroke="#d4ae6d" stroke-width="1.3"/>
-                    <path d="M12 1v24M24 1v24M1 9h11M24 9h11M1 17h11M24 17h11" stroke="#d4ae6d" stroke-width="1" opacity="0.7"/>
-                  </svg>
-                  <span id="vaultTierBadge" class="badge badge-warn">OBSIDIAN RESERVE</span>
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--c4)" stroke-width="1.8" aria-hidden="true"><path d="M2 8.82a15 15 0 0 1 20 0"/><path d="M5 12.859a10 10 0 0 1 14 0"/><path d="M8.5 16.429a5 5 0 0 1 7 0"/></svg>
-                </div>
-                <div id="netLiquidityVal" class="vault-figure mono stealth-val" style="margin:4px 0 8px;">+₹0.00</div>
-                <div class="cashflow-ribbon" aria-label="Cashflow Allocation">
-                  <span id="ribSaved" style="width:45%;background:var(--c2);" title="Net Savings"></span>
-                  <span id="ribDisc" style="width:35%;background:var(--c3);" title="Discretionary Spend"></span>
-                  <span id="ribRec" style="width:20%;background:var(--c4);" title="Recurring Mandates"></span>
-                </div>
-                <div class="metal-card-bot">
-                  <span id="metalCardHolder">PRIVATE WEALTH VAULT</span>
-                  <span class="mono">•••• 2026</span>
+                <div style="display:flex;align-items:center;gap:6px;">
+                  <span id="vaultTierBadge" class="badge badge-warn">RESERVE</span>
+                  <span id="netStatusBadge" class="badge badge-inflow">Surplus</span>
                 </div>
               </div>
+              <div id="netLiquidityVal" class="vault-figure mono stealth-val" style="margin:10px 0 10px;">+₹0.00</div>
+              <div class="cashflow-ribbon" aria-label="Cashflow Allocation">
+                <span id="ribSaved" style="width:45%;background:var(--c2);" title="Net Savings"></span>
+                <span id="ribDisc" style="width:35%;background:var(--c3);" title="Discretionary Spend"></span>
+                <span id="ribRec" style="width:20%;background:var(--c4);" title="Recurring Mandates"></span>
+              </div>
+              <div id="metalCardHolder" style="font-size:0.7rem;letter-spacing:0.12em;text-transform:uppercase;color:var(--muted);margin:8px 0 4px;">PRIVATE WEALTH VAULT</div>
               <div class="tray-3">
                 <div class="tray-box"><span class="eyebrow">Safe Daily</span><strong id="safeDailyVal" class="mono stealth-val" style="color:var(--c2)">₹0/day</strong></div>
                 <div class="tray-box"><span class="eyebrow">Daily Burn</span><strong id="dailyBurnVal" class="mono stealth-val" style="color:var(--c3)">₹0/day</strong></div>
@@ -168,52 +165,51 @@
             <div id="ringLegend" class="ring-legend"></div>
           </article>
         </section>
-        <section class="kpi-4" data-group="overview">
-          <article class="card tilt-3d kpi-tile card-accent-inflow anim-in" style="--i:2;">
+        <section class="kpi-4 card" data-group="overview">
+          <article class="kpi-tile card-accent-inflow">
             <div style="display:flex;justify-content:space-between;align-items:center;"><span class="eyebrow">Total Inflow</span><span id="inflowCountBadge" class="badge badge-inflow">0 streams</span></div>
             <div id="totalInflowVal" class="kpi-val mono stealth-val" style="color:var(--c2)">₹0.00</div>
             <div id="inflowSub" class="kpi-sub">No inflows yet</div>
             <svg class="spark" viewBox="0 0 120 28"><path class="spark-path" d="M2 22 Q 28 18, 45 14 T 88 8 T 118 4" fill="none" stroke="var(--c2)" stroke-width="2.2" stroke-linecap="round"/></svg>
           </article>
 
-          <article class="card tilt-3d kpi-tile card-accent-outflow anim-in" style="--i:3;">
+          <article class="kpi-tile card-accent-outflow">
             <div style="display:flex;justify-content:space-between;align-items:center;"><span class="eyebrow">Total Outflow</span><span id="outflowCountBadge" class="badge badge-outflow">0 items</span></div>
             <div id="totalOutflowVal" class="kpi-val mono stealth-val" style="color:var(--c3)">₹0.00</div>
             <div id="outflowSub" class="kpi-sub">No outflows yet</div>
             <svg class="spark" viewBox="0 0 120 28"><path class="spark-path" d="M2 16 Q 24 24, 48 12 T 86 19 T 118 11" fill="none" stroke="var(--c3)" stroke-width="2.2" stroke-linecap="round"/></svg>
           </article>
 
-          <article class="card tilt-3d kpi-tile card-accent-sec anim-in" style="--i:4;">
+          <article class="kpi-tile card-accent-sec">
             <div style="display:flex;justify-content:space-between;align-items:center;"><span class="eyebrow">Savings Rate</span><span id="goalsCountBadge" class="badge">0 goals</span></div>
             <div id="savingsRateVal" class="kpi-val mono stealth-val" style="color:var(--c1)">0.0%</div>
             <div id="savingsSub" class="kpi-sub">Saved: ₹0.00</div>
             <svg class="spark" viewBox="0 0 120 28"><path class="spark-path" d="M2 24 L 30 20 L 60 14 L 90 9 L 118 4" fill="none" stroke="var(--c1)" stroke-width="2.2" stroke-linecap="round"/></svg>
           </article>
 
-          <article class="card tilt-3d kpi-tile card-accent-warn anim-in" style="--i:5;">
+          <article class="kpi-tile card-accent-warn">
             <div style="display:flex;justify-content:space-between;align-items:center;"><span class="eyebrow">Monthly Flow</span><span class="badge badge-warn">Live</span></div>
             <div id="mfQuickNet" class="kpi-val mono stealth-val" style="color:var(--c4)">₹0.00</div>
             <div class="kpi-sub">Active period balance</div>
             <svg class="spark" viewBox="0 0 120 28"><path class="spark-path" d="M2 18 Q 34 8, 64 16 T 118 9" fill="none" stroke="var(--c4)" stroke-width="2.2" stroke-linecap="round"/></svg>
           </article>
         </section>
-        <div class="mosaic-insights-bento" data-group="overview">
-          <section class="card" data-group="overview">
-          <div class="sec-head" style="margin-bottom:10px;">
-            <div><span class="eyebrow">Spending Cadence</span><h2>12-Week Activity Mosaic</h2></div>
-            <span id="heatmapSummary" class="badge">Last 12 weeks</span>
+        <section class="card mosaic-insights-bento" data-group="overview">
+          <div class="split-pane">
+            <div class="sec-head" style="margin-bottom:10px;">
+              <div><span class="eyebrow">Spending Cadence</span><h2>12-Week Activity Mosaic</h2></div>
+              <span id="heatmapSummary" class="badge">Last 12 weeks</span>
+            </div>
+            <div id="spendHeatmapGrid" class="hm-grid"></div>
           </div>
-          <div id="spendHeatmapGrid" class="hm-grid"></div>
-        </section>
-          <section class="card anim-in" style="--i:6;" data-group="overview">
-          <div class="sec-head" style="margin-bottom:10px;">
-            <div><span class="eyebrow">Automated Telemetry</span><h2>Actionable Insights</h2></div>
+          <div class="split-pane">
+            <div class="sec-head" style="margin-bottom:10px;">
+              <div><span class="eyebrow">Automated Telemetry</span><h2>Actionable Insights</h2></div>
+            </div>
+            <div id="insightsStrip" class="insights-strip"></div>
           </div>
-          <div id="insightsStrip" class="insights-strip"></div>
         </section>
-        </div>
-        <div class="editorial-split-bento" data-group="overview">
-          <section class="card anim-in" style="--i:7;" data-group="overview">
+        <section class="card anim-in" style="--i:7;" data-group="overview">
           <div class="sec-head">
             <div><span class="eyebrow">Monthly Cash Balance</span><h2>Money Flow</h2></div>
             <div class="mf-nav">
@@ -224,7 +220,7 @@
           </div>
           <div id="mfBody"></div>
         </section>
-          <section class="card" data-group="analytics">
+        <section class="card" data-group="analytics">
           <div class="sec-head">
             <div><span class="eyebrow">Scenario Modeling</span><h2>What-If Cashflow Simulator</h2></div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
@@ -243,7 +239,6 @@
             </div>
           </div>
         </section>
-        </div>
         <section id="slicersBar" class="card anim-in" style="--i:8;" data-group="overview">
           <div class="sec-head">
             <div><span class="eyebrow">Executive Cross-Filtering</span><h2>Dimensional Slicers</h2></div>
@@ -300,13 +295,15 @@
           <div id="mlOutput" class="ml-output"></div>
         </section>
 
-        <!-- ALL 5 THEME-REACTIVE CHARTS -->
-        <section class="charts-grid" data-group="analytics">
-          <div class="card"><div class="sec-head"><div><span class="eyebrow">Category Breakdown</span><h2>Outflow Distribution</h2></div></div><div class="chart-box"><canvas id="categoryChart"></canvas></div></div>
-          <div class="card"><div class="sec-head"><div><span class="eyebrow">Cashflow Velocity</span><h2>Spending Trend</h2></div></div><div class="chart-box"><canvas id="trendChart"></canvas></div></div>
-          <div class="card"><div class="sec-head"><div><span class="eyebrow">Spend Composition</span><h2>Recurring vs. One-Time</h2></div></div><div class="chart-box"><canvas id="recurringChart"></canvas></div></div>
-          <div class="card"><div class="sec-head"><div><span class="eyebrow">Weekly Rhythm</span><h2>By Day of Week</h2></div></div><div class="chart-box"><canvas id="dayOfWeekChart"></canvas></div></div>
-          <div class="card grid-span-all"><div class="sec-head"><div><span class="eyebrow">Governance</span><h2>Budget vs. Actual</h2></div></div><div class="chart-box" style="height:235px;"><canvas id="budgetVsActualChart"></canvas></div></div>
+        <!-- ALL 5 THEME-REACTIVE CHARTS (UNIFIED SURFACE PANEL) -->
+        <section class="card charts-suite" data-group="analytics">
+          <div class="charts-grid">
+            <article class="chart-cell"><div class="sec-head"><div><span class="eyebrow">Category Breakdown</span><h2>Outflow Distribution</h2></div></div><div class="chart-box"><canvas id="categoryChart"></canvas></div></article>
+            <article class="chart-cell"><div class="sec-head"><div><span class="eyebrow">Cashflow Velocity</span><h2>Spending Trend</h2></div></div><div class="chart-box"><canvas id="trendChart"></canvas></div></article>
+            <article class="chart-cell"><div class="sec-head"><div><span class="eyebrow">Spend Composition</span><h2>Recurring vs. One-Time</h2></div></div><div class="chart-box"><canvas id="recurringChart"></canvas></div></article>
+            <article class="chart-cell"><div class="sec-head"><div><span class="eyebrow">Weekly Rhythm</span><h2>By Day of Week</h2></div></div><div class="chart-box"><canvas id="dayOfWeekChart"></canvas></div></article>
+            <article class="chart-cell grid-span-all"><div class="sec-head"><div><span class="eyebrow">Governance</span><h2>Budget vs. Actual</h2></div></div><div class="chart-box" style="height:235px;"><canvas id="budgetVsActualChart"></canvas></div></article>
+          </div>
         </section>
 
         <!-- DUAL NON-CLIPPING LEDGER -->

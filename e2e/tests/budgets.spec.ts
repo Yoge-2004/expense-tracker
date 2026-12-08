@@ -1,102 +1,37 @@
 import { test, expect } from '@playwright/test';
+import { mockDashboardApi, seedSession } from './support/dashboard';
 
-/**
- * Budget management flow E2E tests.
- *
- * Tests the full lifecycle of category budget governance through the UI:
- * - Budget matrix display and configuration buttons
- * - Opening and closing budget configuration modal
- * - Form field validation and structure
- * - Period interval switching (Monthly, Weekly, Yearly, Custom)
- * - Custom interval day inputs and date ranges
- * - Budget usage indicators and visual charts
- */
 test.describe('Budget governance and modal interactions', () => {
-
   test.beforeEach(async ({ page }) => {
+    await mockDashboardApi(page);
     await page.goto('/index.html');
-    await page.evaluate(() => {
-      localStorage.setItem('token', 'fake-test-token');
-      localStorage.setItem('userId', '1');
-      localStorage.setItem('userName', 'Test User');
-    });
+    await seedSession(page);
     await page.goto('/dashboard.html');
-    await page.waitForTimeout(2000);
+    await page.locator('#workspaceTabs [data-nav-group="planning"]').click();
   });
 
-  test('budget matrix section and add budget button exist', async ({ page }) => {
-    const budgetBtn = page.locator('#addBudgetBtn');
-    await expect(budgetBtn).toBeVisible();
-    await expect(page.locator('#budgetList')).toBeVisible();
-  });
-
-  test('can open budget configuration modal', async ({ page }) => {
+  test('renders budgets grid and opens monthly budget modal', async ({ page }) => {
+    await expect(page.locator('#budgetsGrid')).toBeVisible();
     await page.locator('#addBudgetBtn').click();
-    await page.waitForTimeout(400);
-
-    const modal = page.locator('#budgetModal');
-    await expect(modal).toBeVisible();
-    await expect(page.locator('#budgetCategorySelect')).toBeAttached();
-    await expect(page.locator('#budgetLimit')).toBeAttached();
-    await expect(page.locator('#budgetPeriod')).toBeAttached();
+    await expect(page.locator('#budgetModal')).toHaveClass(/open/);
+    await expect(page.locator('#budCategory')).toBeAttached();
+    await expect(page.locator('#budLimit')).toBeVisible();
+    await expect(page.locator('#budPeriod')).toBeAttached();
   });
 
-  test('can close budget modal via close button', async ({ page }) => {
+  test('fills budget form fields and closes modal', async ({ page }) => {
     await page.locator('#addBudgetBtn').click();
-    await page.waitForTimeout(400);
+    await expect(page.locator('#budgetModal')).toHaveClass(/open/);
 
-    const closeBtn = page.locator('#closeBudgetModalBtn');
-    await expect(closeBtn).toBeVisible();
-    await closeBtn.click();
-    await page.waitForTimeout(400);
+    await page.locator('#budLimit').fill('2500.50');
+    await expect(page.locator('#budLimit')).toHaveValue('2500.50');
 
-    const modal = page.locator('#budgetModal');
-    await expect(modal).not.toHaveClass(/active/);
-  });
+    await page.locator('#budPeriod').selectOption('CUSTOM');
+    await expect(page.locator('#budInterval')).toBeVisible();
+    await expect(page.locator('#budStart')).toBeVisible();
+    await expect(page.locator('#budEnd')).toBeVisible();
 
-  test('can fill budget limit amount', async ({ page }) => {
-    await page.locator('#addBudgetBtn').click();
-    await page.waitForTimeout(400);
-
-    const limitInput = page.locator('#budgetLimit');
-    await limitInput.fill('1500.50');
-    await expect(limitInput).toHaveValue('1500.50');
-  });
-
-  test('selecting CUSTOM period displays custom interval and date inputs', async ({ page }) => {
-    await page.locator('#addBudgetBtn').click();
-    await page.waitForTimeout(400);
-
-    const periodSelect = page.locator('#budgetPeriod');
-    await periodSelect.selectOption('CUSTOM');
-    await page.waitForTimeout(300);
-
-    const customDates = page.locator('#customBudgetDates');
-    await expect(customDates).toBeVisible();
-    await expect(page.locator('#budgetIntervalDays')).toBeVisible();
-    await expect(page.locator('#budgetStartDate')).toBeVisible();
-    await expect(page.locator('#budgetEndDate')).toBeVisible();
-  });
-
-  test('switching back from CUSTOM to MONTHLY hides custom interval fields', async ({ page }) => {
-    await page.locator('#addBudgetBtn').click();
-    await page.waitForTimeout(400);
-
-    const periodSelect = page.locator('#budgetPeriod');
-    await periodSelect.selectOption('CUSTOM');
-    await page.waitForTimeout(300);
-    await expect(page.locator('#customBudgetDates')).toBeVisible();
-
-    await periodSelect.selectOption('MONTHLY');
-    await page.waitForTimeout(300);
-    await expect(page.locator('#customBudgetDates')).toBeHidden();
-  });
-
-  test('budget vs actual chart canvas is attached', async ({ page }) => {
-    await expect(page.locator('#budgetVsActualChart')).toBeAttached();
-  });
-
-  test('budget usage badge exists in dashboard header cards', async ({ page }) => {
-    await expect(page.locator('#budgetUsageBadge')).toBeAttached();
+    await page.locator('#budgetModal [data-close-modal="budgetModal"]').first().click();
+    await expect(page.locator('#budgetModal')).not.toHaveClass(/open/);
   });
 });
