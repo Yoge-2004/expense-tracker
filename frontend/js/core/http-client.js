@@ -26,7 +26,17 @@ export class HttpClient {
     const target = buildApiUrl(url);
     const opts = { method, credentials: "include", headers: { ...this._headers(!isForm, method), ...headers } };
     if (body !== undefined) opts.body = isForm ? body : JSON.stringify(body);
-    const res = await fetch(target, opts);
+    let res;
+    try {
+      res = await fetch(target, opts);
+    } catch (networkError) {
+      // fetch only rejects when no HTTP response arrived at all (server asleep or unreachable, offline, blocked).
+      const err = new Error("Cannot reach the server. It may still be waking up - please try again in a moment.");
+      err.status = 0;
+      err.network = true;
+      err.cause = networkError;
+      throw err;
+    }
     if (!res.ok) {
       if (res.status === 401 && !String(url).startsWith("/api/auth/") && !window.__AUTH_REDIRECTING__) {
         const onAuthPage = /(?:^|\/)(?:index|register|forgot-password)\.html$/i.test(location.pathname);

@@ -18,7 +18,13 @@ export function resolveApiBase() {
   if (protocol === "file:" || hostname === "localhost" || hostname === "127.0.0.1") {
     return LOCAL_BACKEND;
   }
-  // Hosted on any static domain (GitHub Pages, Vercel, Netlify)
+  // Hosted on Netlify: netlify.toml proxies /api/* to the backend, so call it same-origin. Calling the Space
+  // directly turns every request into a cross-site one, which depends on the Space's CORS settings and shows up as
+  // a bare "Failed to fetch" whenever the Space is still waking up (its loading page carries no CORS headers).
+  if (hostname.endsWith(".netlify.app") || hostname.endsWith(".netlify.live")) {
+    return "";
+  }
+  // Any other static host (GitHub Pages, Vercel) has no proxy, so it has to talk to the backend directly.
   return CLOUD_FALLBACK;
 }
 
