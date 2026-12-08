@@ -1,4 +1,4 @@
-package com.example.expensetracker.infrastructure.web;
+package com.example.expensetracker.infrastructure.lite;
 
 import org.springframework.stereotype.Component;
 import org.springframework.web.util.HtmlUtils;

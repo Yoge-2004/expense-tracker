@@ -12,7 +12,6 @@ just ``GET /health`` publicly; every other route is reached by the backend over
 
 from __future__ import annotations
 
-from contextlib import asynccontextmanager
 import hmac
 import logging
 import os
@@ -20,6 +19,7 @@ import re
 import sys
 import threading
 import time
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from typing import Any
 

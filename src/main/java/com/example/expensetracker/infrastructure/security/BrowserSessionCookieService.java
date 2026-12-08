@@ -17,6 +17,7 @@ import javax.crypto.spec.SecretKeySpec;
 @Component
 public class BrowserSessionCookieService {
     public static final String SESSION_COOKIE = "ET_SESSION";
+    public static final String LITE_SESSION_COOKIE = "ET_LITE_SESSION";
     public static final String CSRF_COOKIE = "ET_CSRF";
     public static final String BROWSER_HEADER = "X-Browser-Session";
     public static final String CSRF_HEADER = "X-XSRF-TOKEN";

@@ -1,5 +1,6 @@
 /* services/finance-service.js — 100% Spring Boot /api/* Gateway (Strict SRP) */
 import { buildApiUrl } from "../core/api-config.js";
+import { b64uToBytes, bytesToB64u } from "../core/formatters.js";
 
 export class FinanceService {
   constructor(http, session) { this._http = http; this._session = session; }
@@ -161,10 +162,41 @@ export class FinanceService {
   avatarUrl() { return buildApiUrl(`/api/users/${this.uid}/avatar`); }
   webauthnStatus() { return this._http.get("/api/webauthn/status"); }
   async registerPasskey() {
+    if (!window.PublicKeyCredential || !navigator.credentials?.create) {
+      throw new Error("Passkeys are not supported on this browser");
+    }
     const opts = await this._http.post("/api/webauthn/register/options", {});
-    if (!window.PublicKeyCredential) throw new Error("Passkeys not supported on this browser");
-    const cred = await navigator.credentials.create({ publicKey: opts.publicKey || opts });
-    return this._http.post("/api/webauthn/register/finish", { credentialId: cred.id });
+    const rawOpts = typeof opts?.optionsJson === "string"
+      ? JSON.parse(opts.optionsJson)
+      : (typeof opts?.publicKey === "string" ? JSON.parse(opts.publicKey) : (opts?.publicKey || opts));
+    const pub = { ...(rawOpts?.publicKey || rawOpts) };
+    if (typeof pub.challenge === "string") pub.challenge = b64uToBytes(pub.challenge);
+    if (pub.user && typeof pub.user.id === "string") {
+      pub.user = { ...pub.user, id: b64uToBytes(pub.user.id) };
+    }
+    if (Array.isArray(pub.excludeCredentials)) {
+      pub.excludeCredentials = pub.excludeCredentials.map(c => ({
+        ...c,
+        id: typeof c.id === "string" ? b64uToBytes(c.id) : c.id
+      }));
+    }
+    const cred = await navigator.credentials.create({ publicKey: pub });
+    if (!cred) throw new Error("Passkey registration was cancelled");
+    const credentialJson = JSON.stringify({
+      id: cred.id,
+      rawId: bytesToB64u(cred.rawId),
+      type: cred.type,
+      response: {
+        clientDataJSON: bytesToB64u(cred.response.clientDataJSON),
+        attestationObject: bytesToB64u(cred.response.attestationObject),
+        ...(typeof cred.response.getTransports === "function" ? { transports: cred.response.getTransports() } : {})
+      },
+      clientExtensionResults: typeof cred.getClientExtensionResults === "function" ? cred.getClientExtensionResults() : {}
+    });
+    return this._http.post("/api/webauthn/register/finish", {
+      transactionId: opts?.transactionId || "",
+      credential: credentialJson
+    });
   }
   webauthnDelete() { return this._http.del("/api/webauthn/credentials"); }
   deleteAccount(creds = {}) { return this._http.del(`/api/users/${this.uid}`, creds); }
@@ -193,7 +225,7 @@ export class FinanceService {
   adminTestPrediction(description) { return this._http.post("/api/admin/ml/test-prediction", { description, topN: 3 }); }
   adminRetrainLogs() { return this._http.get("/api/admin/ml/retrain/logs"); }
   adminSystemLogs() { return this._http.get("/api/admin/system/logs"); }
-  adminExportJson() { return this._http.post("/api/admin/database/export/json", {}); }
+  adminExportJson(stepUpPin = "") { return this._http.post("/api/admin/database/export/json", stepUpPin ? { stepUpPin } : {}); }
   adminUserDetails(userId) { return this._http.get(`/api/admin/users/${userId}/details`); }
   syncHfStatus() { return this._http.get("/api/sync/hf-status"); }
   syncPushHf() { return this._http.post("/api/sync/push-to-hf", {}); }

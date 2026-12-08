@@ -62,7 +62,7 @@ public class SecurityConfig {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/users/*/avatar").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/users/*/avatar", "/api/users/check-username").permitAll()
                         .requestMatchers(
                                 "/",
                                 "/*.html",

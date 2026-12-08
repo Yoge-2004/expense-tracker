@@ -167,10 +167,14 @@ export async function processCapturedNotifications(userId?: string | null): Prom
 
     const stillFailing: RetryEntry[] = [];
     const attempt = async (text: string, at: number) => {
-      const res = await processIncomingFinancialMessage(text, userId, { capturedAt: at || undefined });
-      if (!res) return; // not a recognizable transaction
-      if (res.addedToExpense || res.addedToIncome) recorded++;
-      else if (!res.duplicate) stillFailing.push({ text, at: at || now });
+      try {
+        const res = await processIncomingFinancialMessage(text, userId, { capturedAt: at || undefined });
+        if (!res) return; // not a recognizable transaction
+        if (res.addedToExpense || res.addedToIncome) recorded++;
+        else if (!res.duplicate) stillFailing.push({ text, at: at || now });
+      } catch {
+        stillFailing.push({ text, at: at || now });
+      }
     };
 
     for (const entry of retries) await attempt(entry.text, entry.at);

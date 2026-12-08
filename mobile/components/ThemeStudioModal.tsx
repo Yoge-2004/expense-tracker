@@ -41,6 +41,13 @@ import {
 import { ThemedScrollView } from './ThemedScrollbar';
 import { safeStorageGet, safeStorageSet } from '../services/api';
 
+function buildWallpaperDestUri(documentDirectory: string, pickedUri: string): string {
+  const cleanUri = pickedUri.split('?')[0].split('#')[0];
+  const rawExt = cleanUri.includes('.') ? cleanUri.split('.').pop()?.toLowerCase() : 'jpg';
+  const ext = rawExt && /^[a-z0-9]{2,5}$/.test(rawExt) ? rawExt : 'jpg';
+  return `${documentDirectory}appearance-wallpaper-${Date.now()}.${ext}`;
+}
+
 interface ThemeStudioModalProps {
   visible: boolean;
   onClose: () => void;
@@ -195,10 +202,7 @@ export const ThemeStudioModal: React.FC<ThemeStudioModalProps> = ({ visible, onC
 
       if (FileSystem.documentDirectory) {
         try {
-          const cleanUri = picked.uri.split('?')[0].split('#')[0];
-          const rawExt = cleanUri.includes('.') ? cleanUri.split('.').pop()?.toLowerCase() : 'jpg';
-          const ext = rawExt && /^[a-z0-9]{2,5}$/.test(rawExt) ? rawExt : 'jpg';
-          const destUri = `${FileSystem.documentDirectory}appearance-wallpaper-${Date.now()}.${ext}`;
+          const destUri = buildWallpaperDestUri(FileSystem.documentDirectory, picked.uri);
 
           const existing = await FileSystem.readDirectoryAsync(FileSystem.documentDirectory).catch(() => []);
           await Promise.all(

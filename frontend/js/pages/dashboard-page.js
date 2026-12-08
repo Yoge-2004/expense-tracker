@@ -310,14 +310,22 @@ function syncCategorySelects() {
 }
 
 function applyOcrResult(r = {}) {
-  if (r.description) document.getElementById("expDesc").value = r.description;
+  const desc = String(r.description || r.merchant || r.vendor || "").trim();
+  const descEl = document.getElementById("expDesc");
+  if (desc && descEl) {
+    descEl.value = desc;
+    descEl.dispatchEvent(new Event("input", { bubbles: true }));
+  }
   if (r.amount != null) document.getElementById("expAmount").value = String(r.amount);
   if (r.date) document.getElementById("expDate").value = String(r.date).slice(0, 10);
   if (r.category) {
     const sel = document.getElementById("expCategory");
     const want = String(r.category).toUpperCase();
     const opt = Array.from(sel?.options || []).find(o => o.dataset.name === want || o.textContent.toUpperCase() === want);
-    if (opt) sel.value = opt.value;
+    if (opt && sel) {
+      sel.value = opt.value;
+      sel.dispatchEvent(new Event("change", { bubbles: true }));
+    }
   }
 }
 document.getElementById("expenseForm")?.addEventListener("submit", async (e) => {

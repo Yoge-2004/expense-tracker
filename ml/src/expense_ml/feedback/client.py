@@ -84,6 +84,8 @@ def fetch_training_feedback(
     after_cursor: str | None = None,
     limit: int = 1000,
     timeout: float = 30.0,
+    resolve_conflicts: bool = False,
+    check_conflicts: bool = False,
 ) -> tuple[list[FeedbackRecord], str | None]:
     """Fetch one validated page of training-eligible feedback from Spring Boot."""
     if not base_url.strip():
@@ -106,10 +108,15 @@ def fetch_training_feedback(
         raise FeedbackClientError("Feedback endpoint 'records' must be a JSON array")
 
     records = [FeedbackRecord.from_mapping(item) for item in raw_records]
-    validated = eligible_feedback(records)
-    next_cursor = payload.get("next_cursor")
-    if next_cursor is not None:
-        next_cursor = str(next_cursor)
+    validated = eligible_feedback(
+        records,
+        resolve_conflicts=resolve_conflicts,
+        check_conflicts=check_conflicts,
+    )
+    raw_cursor = payload.get("nextCursor")
+    if raw_cursor is None:
+        raw_cursor = payload.get("next_cursor")
+    next_cursor = str(raw_cursor) if raw_cursor is not None and str(raw_cursor).strip() else None
     return validated, next_cursor
 
 
@@ -127,7 +134,7 @@ def mark_feedback_consumed(
         f"{base_url.rstrip('/')}/api/internal/ml/feedback/consume",
         token,
         method="POST",
-        payload={"feedback_ids": feedback_ids},
+        payload={"feedbackIds": feedback_ids},
         timeout=timeout,
     )
     if not isinstance(payload, Mapping) or payload.get("status") != "ok":

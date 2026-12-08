@@ -177,15 +177,15 @@ class PasswordResetServiceImplSecurityTest {
         }
 
         @Test
-        @DisplayName("password length boundary: 5 characters is rejected, 6 proceeds to the account lookup")
+        @DisplayName("password length boundary: 7 characters is rejected, 8 proceeds to the account lookup")
         void passwordLengthBoundary() {
             assertThrows(IllegalArgumentException.class,
-                    () -> service.resetPassword("ghost@example.com", "123456", "12345"));
+                    () -> service.resetPassword("ghost@example.com", "123456", "1234567"));
             verifyNoInteractions(userRepository);
 
             when(userRepository.findByEmailIgnoreCase("ghost@example.com")).thenReturn(Optional.empty());
             assertThrows(BadCredentialsException.class,
-                    () -> service.resetPassword("ghost@example.com", "123456", "123456"));
+                    () -> service.resetPassword("ghost@example.com", "123456", "12345678"));
             verify(userRepository).findByEmailIgnoreCase("ghost@example.com");
         }
 

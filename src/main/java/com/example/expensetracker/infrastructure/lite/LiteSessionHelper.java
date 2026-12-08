@@ -1,4 +1,4 @@
-package com.example.expensetracker.infrastructure.web;
+package com.example.expensetracker.infrastructure.lite;
 
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
@@ -14,6 +14,7 @@ import java.util.Optional;
 import com.example.expensetracker.domain.user.model.User;
 import com.example.expensetracker.domain.user.security.CustomUserDetails;
 import com.example.expensetracker.domain.user.service.profile.UserProfileService;
+import com.example.expensetracker.infrastructure.security.BrowserSessionCookieService;
 import com.example.expensetracker.infrastructure.security.JwtService;
 
 /**
@@ -24,7 +25,7 @@ import com.example.expensetracker.infrastructure.security.JwtService;
 @RequiredArgsConstructor
 public class LiteSessionHelper {
 
-    public static final String LITE_COOKIE = "ET_LITE_SESSION";
+    public static final String LITE_COOKIE = BrowserSessionCookieService.LITE_SESSION_COOKIE;
 
     private final JwtService jwtService;
     private final UserProfileService userProfileService;

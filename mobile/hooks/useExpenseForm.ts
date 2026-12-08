@@ -483,6 +483,8 @@ export function useExpenseForm({
     [currSymbol, errors.description, showAlert]
   );
 
+  const [submitError, setSubmitError] = useState<string | null>(null);
+
   const resetForm = useCallback(() => {
     setDescription('');
     setAmount('');
@@ -495,8 +497,6 @@ export function useExpenseForm({
     setErrors({});
     setSubmitError(null);
   }, []);
-
-  const [submitError, setSubmitError] = useState<string | null>(null);
 
   const handleSaveExpense = useCallback(async () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});

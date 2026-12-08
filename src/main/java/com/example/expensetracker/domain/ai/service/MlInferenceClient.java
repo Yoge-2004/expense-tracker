@@ -5,12 +5,14 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.MediaType;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
-import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.util.UriComponentsBuilder;
+import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -32,32 +34,42 @@ public class MlInferenceClient {
     private final RestClient client;
     private final String internalToken;
 
+    @Autowired
+    public MlInferenceClient(
+            @Value("${ml.inference.url:http://127.0.0.1:8000}") String baseUrl,
+            @Value("${ml.inference.token:}") String internalToken) {
+        this(null, baseUrl, internalToken);
+    }
+
     public MlInferenceClient(
             RestClient.Builder builder,
             String baseUrl) {
         this(builder, baseUrl, "");
     }
 
-    @Autowired
     public MlInferenceClient(
-            @Autowired(required = false) RestClient.Builder builder,
-            @Value("${ml.inference.url:http://127.0.0.1:8000}") String baseUrl,
-            @Value("${ml.inference.token:}") String internalToken) {
-        RestClient.Builder effectiveBuilder = builder != null ? builder : RestClient.builder();
-        if (true) { // Always enforce connect & 25s read timeout for ML inference
-            java.net.http.HttpClient httpClient = java.net.http.HttpClient.newBuilder()
-                    .version(java.net.http.HttpClient.Version.HTTP_1_1)
-                    .connectTimeout(CONNECT_TIMEOUT)
-                    .build();
-            org.springframework.http.client.JdkClientHttpRequestFactory requestFactory =
-                    new org.springframework.http.client.JdkClientHttpRequestFactory(httpClient);
-            requestFactory.setReadTimeout(READ_TIMEOUT);
-            effectiveBuilder.requestFactory(requestFactory);
-        }
+            RestClient.Builder builder,
+            String baseUrl,
+            String internalToken) {
+        // Respect caller-supplied builders (such as MockRestServiceServer in tests) and only
+        // install the default HTTP/1.1 + timeout factory when building a standalone client.
+        RestClient.Builder effectiveBuilder = builder != null
+                ? builder
+                : RestClient.builder().requestFactory(defaultRequestFactory());
         this.internalToken = internalToken != null ? internalToken.strip() : "";
         this.client = effectiveBuilder
                 .baseUrl(baseUrl)
                 .build();
+    }
+
+    private static JdkClientHttpRequestFactory defaultRequestFactory() {
+        HttpClient httpClient = HttpClient.newBuilder()
+                .version(HttpClient.Version.HTTP_1_1)
+                .connectTimeout(CONNECT_TIMEOUT)
+                .build();
+        JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(httpClient);
+        requestFactory.setReadTimeout(READ_TIMEOUT);
+        return requestFactory;
     }
 
     public MlClassificationResponse classify(MlClassificationRequest request) {

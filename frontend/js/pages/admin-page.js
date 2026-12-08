@@ -328,11 +328,7 @@ async function loadResilience() {
       </div>` : `<p class="plan-sub">No Spring Boot system logs available.</p>`}`;
 }
 
-document.getElementById("adminRefreshBtn")?.addEventListener("click", () => { async function initAdminConsole() {
-  const ok = await loadAdmin();
-  if (ok) await loadExtendedAdminUtilities();
-}
-initAdminConsole(); toast.show("Admin telemetry refreshed"); });
+document.getElementById("adminRefreshBtn")?.addEventListener("click", async () => { await initAdminConsole(); toast.show("Admin telemetry refreshed"); });
 document.getElementById("purgeCacheBtn")?.addEventListener("click", async () => { try { await finance.adminPurgeCache(); toast.show("Backend cache purged"); } catch (err) { toast.error(err.message); } });
 document.getElementById("exportAuditBtn")?.addEventListener("click", async () => { try { const b = await finance.adminExportAuditLogs(); const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = "audit-logs.csv"; a.click(); toast.show("Audit logs exported"); } catch (err) { toast.error(err.message); } });
 
@@ -350,7 +346,7 @@ async function askStepUpPin(actionLabel, danger = false) {
 }
 document.getElementById("triggerRetrainBtn")?.addEventListener("click", async () => { try { const pin = await askStepUpPin("trigger ML retraining"); if (pin === null) return; await finance.adminMlRetrain(pin); toast.show("ML retraining triggered"); } catch (err) { toast.error(err.message); } });
 document.getElementById("hfBackupBtn")?.addEventListener("click", async () => { try { const pin = await askStepUpPin("trigger HF cloud backup"); if (pin === null) return; await finance.adminHfBackup(pin); toast.show("HF cloud backup triggered"); } catch (err) { toast.error(err.message); } });
-document.getElementById("dbSnapshotBtn")?.addEventListener("click", async () => { try { const pin = await askStepUpPin("download DB snapshot"); if (pin === null) return; const b = await finance.adminDbSnapshot(pin); const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = "db-snapshot.zip"; a.click(); toast.show("DB snapshot downloaded"); } catch (err) { toast.error(err.message); } });
+document.getElementById("dbSnapshotBtn")?.addEventListener("click", async () => { try { const pin = await askStepUpPin("download DB snapshot"); if (pin === null) return; const b = await finance.adminDbSnapshot(pin); const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = "expense_tracker_snapshot.sqlite"; a.click(); toast.show("DB snapshot downloaded"); } catch (err) { toast.error(err.message); } });
 
 document.getElementById("bcTemplates")?.addEventListener("click", (e) => {
   const b = e.target.closest("[data-bct]");
@@ -368,27 +364,15 @@ document.getElementById("broadcastForm")?.addEventListener("submit", async (e) =
 
 document.getElementById("adminUsersBody")?.addEventListener("click", async (e) => {
   const tog = e.target.closest("[data-toggle-user]");
-  if (tog) { try { await finance.adminSetUserStatus(tog.dataset.toggleUser, tog.dataset.next === "true"); toast.show("Status updated"); await async function initAdminConsole() {
-  const ok = await loadAdmin();
-  if (ok) await loadExtendedAdminUtilities();
-}
-initAdminConsole(); } catch (err) { toast.error(err.message); } return; }
+  if (tog) { try { await finance.adminSetUserStatus(tog.dataset.toggleUser, tog.dataset.next === "true"); toast.show("Status updated"); await loadAdmin(); } catch (err) { toast.error(err.message); } return; }
   const role = e.target.closest("[data-role-user]");
-  if (role) { try { await finance.adminSetRole(role.dataset.roleUser, role.dataset.nextRole); toast.show("Role updated"); await async function initAdminConsole() {
-  const ok = await loadAdmin();
-  if (ok) await loadExtendedAdminUtilities();
-}
-initAdminConsole(); } catch (err) { toast.error(err.message); } return; }
+  if (role) { try { const pin = await askStepUpPin("update this user's role"); if (pin === null) return; await finance.adminSetRole(role.dataset.roleUser, role.dataset.nextRole, pin.trim()); toast.show("Role updated"); await loadAdmin(); } catch (err) { toast.error(err.message); } return; }
   const rst = e.target.closest("[data-reset-pin]");
   if (rst) { try { await finance.adminResetPinLockout(rst.dataset.resetPin); toast.show("PIN lockout cleared"); } catch (err) { toast.error(err.message); } return; }
   const rev = e.target.closest("[data-revoke-sess]");
   if (rev) { try { await finance.adminRevokeSessions(rev.dataset.revokeSess); toast.show("User sessions revoked"); } catch (err) { toast.error(err.message); } return; }
   const del = e.target.closest("[data-del-user]");
-  if (del) { try { const pin = await askStepUpPin("permanently delete this user", true); if (pin === null) return; await finance.adminDeleteUser(del.dataset.delUser, pin); toast.show("User deleted"); await async function initAdminConsole() {
-  const ok = await loadAdmin();
-  if (ok) await loadExtendedAdminUtilities();
-}
-initAdminConsole(); } catch (err) { toast.error(err.message); } }
+  if (del) { try { const pin = await askStepUpPin("permanently delete this user", true); if (pin === null) return; await finance.adminDeleteUser(del.dataset.delUser, pin); toast.show("User deleted"); await loadAdmin(); } catch (err) { toast.error(err.message); } }
 });
 
 async function initAdminConsole() {
@@ -604,8 +588,10 @@ document.getElementById("refreshSysLogsBtn")?.addEventListener("click", loadExte
 document.getElementById("adminRefreshBtn")?.addEventListener("click", initAdminConsole);
 
 document.getElementById("exportLedgerJsonBtn")?.addEventListener("click", async () => {
+  const pin = await askStepUpPin("export the full platform JSON ledger");
+  if (pin === null) return;
   try {
-    const data = await finance.adminExportJson();
+    const data = await finance.adminExportJson(pin.trim());
     const blob = new Blob([typeof data === "string" ? data : JSON.stringify(data, null, 2)], { type: "application/json" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);

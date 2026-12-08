@@ -35,6 +35,7 @@ def validate_feedback_rows(
     records: Iterable[FeedbackRecord],
     *,
     resolve_conflicts: bool = False,
+    check_conflicts: bool = True,
 ) -> list[FeedbackRecord]:
     """Validate and deterministically filter feedback eligible for training."""
     values = list(records)
@@ -72,7 +73,7 @@ def validate_feedback_rows(
         valid.append(record)
 
     conflicting_texts = {text for text, labels in conflicts.items() if len(labels) > 1}
-    if conflicting_texts:
+    if conflicting_texts and (resolve_conflicts or check_conflicts):
         if not resolve_conflicts:
             examples = sorted(conflicting_texts)[:10]
             raise ValueError(f"Conflicting eligible feedback corrections for normalized text: {examples}")
@@ -95,7 +96,12 @@ def eligible_feedback(
     records: Iterable[FeedbackRecord],
     *,
     resolve_conflicts: bool = False,
+    check_conflicts: bool = True,
 ) -> list[FeedbackRecord]:
     """Return validated records explicitly marked eligible or approved for training."""
-    validated = validate_feedback_rows(records, resolve_conflicts=resolve_conflicts)
+    validated = validate_feedback_rows(
+        records,
+        resolve_conflicts=resolve_conflicts,
+        check_conflicts=check_conflicts,
+    )
     return [record for record in validated if record.training_status in _TRAINABLE_STATUSES]

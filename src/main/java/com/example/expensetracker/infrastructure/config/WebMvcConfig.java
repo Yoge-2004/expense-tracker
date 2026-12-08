@@ -73,10 +73,14 @@ public class WebMvcConfig implements WebMvcConfigurer {
      */
     @Override
     public void addResourceHandlers(@NonNull ResourceHandlerRegistry registry) {
-        CacheControl staticCache = CacheControl
-                .maxAge(staticMaxAgeSeconds, TimeUnit.SECONDS)
-                .cachePublic()
-                .mustRevalidate();
+        CacheControl staticCache = staticMaxAgeSeconds <= 0
+                ? CacheControl.noCache().mustRevalidate()
+                : CacheControl.maxAge(staticMaxAgeSeconds, TimeUnit.SECONDS)
+                        .cachePublic()
+                        .mustRevalidate();
+
+        // Unversioned JS/CSS bundles must revalidate with ETag so deployments take effect immediately
+        CacheControl unversionedCodeCache = CacheControl.noCache().mustRevalidate();
 
         // Classpath static resources (default Spring Boot location)
         registry.addResourceHandler("/static/**")
@@ -89,16 +93,16 @@ public class WebMvcConfig implements WebMvcConfigurer {
                         "file:frontend/",
                         "classpath:/frontend/"
                 )
-                .setCacheControl(staticCache);
+                .setCacheControl(unversionedCodeCache);
 
         // Direct root-relative assets (/css/**, /js/**, /assets/**, /images/**, /favicon.ico)
         registry.addResourceHandler("/css/**")
                 .addResourceLocations("file:frontend/css/", "classpath:/frontend/css/")
-                .setCacheControl(staticCache);
+                .setCacheControl(unversionedCodeCache);
 
         registry.addResourceHandler("/js/**")
                 .addResourceLocations("file:frontend/js/", "classpath:/frontend/js/")
-                .setCacheControl(staticCache);
+                .setCacheControl(unversionedCodeCache);
 
         registry.addResourceHandler("/assets/**")
                 .addResourceLocations("file:frontend/assets/", "classpath:/frontend/assets/")
@@ -121,11 +125,8 @@ public class WebMvcConfig implements WebMvcConfigurer {
                 .addResourceLocations("file:frontend/", "classpath:/frontend/", "classpath:/static/")
                 .setCacheControl(CacheControl.noCache().mustRevalidate());
 
-        // Shorter cache for HTML pages themselves — allow revalidation
-        CacheControl htmlCache = CacheControl
-                .maxAge(300, TimeUnit.SECONDS)
-                .cachePublic()
-                .mustRevalidate();
+        // Always revalidate HTML entrypoints & error templates so module references stay in sync
+        CacheControl htmlCache = unversionedCodeCache;
 
         registry.addResourceHandler("/*.html")
                 .addResourceLocations(

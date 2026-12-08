@@ -80,6 +80,8 @@ public class UserController {
         @ApiResponse(responseCode = "200", description = "Availability status returned"),
         @ApiResponse(responseCode = "400", description = "Username query parameter is empty")
     })
+    @RateLimited(key = "user-check-username", maxRequests = 30, windowSeconds = 60,
+                 message = "Too many username checks. Please try again in %d seconds.")
     @GetMapping("/check-username")
     public ResponseEntity<UsernameAvailabilityDto> checkUsername(
             @RequestParam(required = false) String username) {

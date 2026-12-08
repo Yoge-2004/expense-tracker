@@ -67,10 +67,11 @@ public class MlRetrainingProcessRunnerImpl implements MlRetrainingProcessRunner 
             Map<String, String> environment = processBuilder.environment();
             String hfToken = environment.get("HF_TOKEN");
             if (hfToken == null || hfToken.isBlank()) {
-                if (properties.hfToken().isBlank()) {
-                    return configurationFailure(executionLogs, "HF_TOKEN is not configured.");
+                if (!properties.hfToken().isBlank()) {
+                    environment.put("HF_TOKEN", properties.hfToken());
+                } else {
+                    environment.remove("HF_TOKEN");
                 }
-                environment.put("HF_TOKEN", properties.hfToken());
             }
             environment.put("EXPENSE_ML_FEEDBACK_URL", "http://127.0.0.1:" + serverPort);
             environment.put("EXPENSE_ML_FEEDBACK_TOKEN", trainingToken);

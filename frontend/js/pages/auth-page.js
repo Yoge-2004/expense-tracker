@@ -484,12 +484,7 @@ populateCurrencySelect(document.getElementById("regCurrency"), "INR", false);
   chips.className = "quick-chips-row";
   userInp.closest(".field")?.appendChild(chips);
 
-  const statusEl = document.createElement("span");
-  statusEl.id = "usernameAvailMsg";
-  statusEl.style.cssText = "font-size:0.7rem;display:block;margin-top:3px;";
-  userInp.closest(".field")?.appendChild(statusEl);
-
-  let sTimer = 0, cTimer = 0;
+  let sTimer = 0;
   nameInp?.addEventListener("input", () => {
     clearTimeout(sTimer);
     const v = nameInp.value.trim();
@@ -510,21 +505,6 @@ populateCurrencySelect(document.getElementById("regCurrency"), "INR", false);
     if (!b) return;
     userInp.value = b.dataset.pickU;
     userInp.dispatchEvent(new Event("input", { bubbles: true }));
-  });
-
-  userInp.addEventListener("input", () => {
-    clearTimeout(cTimer);
-    const u = userInp.value.trim();
-    if (u.length < 3) { statusEl.textContent = ""; return; }
-    cTimer = setTimeout(async () => {
-      try {
-        const r = await fetch(`${base}/api/users/check-username?username=${encodeURIComponent(u)}`);
-        if (!r.ok) return;
-        const d = await r.json();
-        statusEl.textContent = d.available ? "✓ Username available" : (d.message || "✗ Username already taken");
-        statusEl.style.color = d.available ? "var(--c2)" : "var(--c3)";
-      } catch {}
-    }, 320);
   });
 })();
 

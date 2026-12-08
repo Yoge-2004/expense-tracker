@@ -4,6 +4,7 @@ from fastapi.testclient import TestClient
 
 from expense_ml.api.logging_buffer import RingBufferLogHandler
 from expense_ml.api.main import app
+from expense_ml.data.taxonomy import CANONICAL_CATEGORIES
 
 client = TestClient(app)
 
@@ -113,6 +114,46 @@ def test_classify_rejects_empty_description():
 def test_classify_accepts_top_n_range_validation():
     response = client.post("/api/v1/classify", json={"description": "coffee", "top_n": 0})
     assert response.status_code == 422
+
+
+def test_classify_rejects_whitespace_only_description():
+    response = client.post("/api/v1/classify", json={"description": "   "})
+    assert response.status_code == 422
+
+
+def test_classify_endpoint_returns_ranked_canonical_predictions():
+    response = client.post(
+        "/api/v1/classify",
+        json={"description": "  SWIGGY FOOD ORDER 48213 BANGALORE  ", "top_n": 3},
+    )
+    assert response.status_code == 200
+    data = response.json()
+    assert data["category"] in CANONICAL_CATEGORIES
+    assert 0.0 <= data["confidence"] <= 1.0
+    assert len(data["top_k"]) == 3
+    assert data["top_k"][0]["category"] == data["category"]
+    assert data["top_k"][0]["confidence"] == data["confidence"]
+    confidences = [item["confidence"] for item in data["top_k"]]
+    assert confidences == sorted(confidences, reverse=True)
+    assert all(item["category"] in CANONICAL_CATEGORIES for item in data["top_k"])
+    assert isinstance(data["model_revision"], str) and data["model_revision"]
+    assert isinstance(data["model_type"], str) and data["model_type"]
+
+
+def test_analyze_endpoint_returns_classification_and_analysis_summary():
+    response = client.post(
+        "/api/v1/analyze",
+        json={"description": "Uber ride to airport", "top_n": 2},
+    )
+    assert response.status_code == 200
+    data = response.json()
+    assert data["category"] in CANONICAL_CATEGORIES
+    assert 0.0 <= data["confidence"] <= 1.0
+    assert len(data["top_k"]) == 2
+    assert data["analysis"] == {
+        "classification": data["category"],
+        "confidence": data["confidence"],
+    }
 
 
 def test_merchants_match_endpoint():

@@ -111,6 +111,7 @@ def run_automated_retraining() -> dict:
                 feedback_url,
                 feedback_token,
                 after_cursor=cursor,
+                check_conflicts=False,
             )
             records.extend(page)
             if not cursor:

@@ -29,7 +29,7 @@ jest.mock('react-native', () => ({
 
 jest.mock('../services/appUpdate', () => ({
   APP_UPDATE_ROUTE: '/app-update',
-  CURRENT_APP_VERSION: '1.0.13',
+  CURRENT_APP_VERSION: '1.1.0',
 }));
 
 jest.mock('expo-notifications', () => ({

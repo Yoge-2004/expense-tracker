@@ -16,6 +16,7 @@ import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
 
@@ -33,11 +34,19 @@ public class MlBackendProcessManager implements SmartLifecycle {
 
     private static final Logger log = LoggerFactory.getLogger(MlBackendProcessManager.class);
 
-    @Value("${ml.inference.url:http://127.0.0.1:8000}")
-    private String mlInferenceUrl;
+    private final String mlInferenceUrl;
+    private final String mlInferenceToken;
 
     private Process mlProcess;
     private volatile boolean isRunning = false;
+
+    public MlBackendProcessManager(
+            @Value("${ml.inference.url:http://127.0.0.1:8000}") String mlInferenceUrl,
+            @Value("${ml.inference.token:}") String mlInferenceToken
+    ) {
+        this.mlInferenceUrl = mlInferenceUrl;
+        this.mlInferenceToken = mlInferenceToken;
+    }
 
     @Override
     public void start() {
@@ -64,6 +73,7 @@ public class MlBackendProcessManager implements SmartLifecycle {
 
             ProcessBuilder pb = new ProcessBuilder(command);
             pb.directory(mlDir);
+            configureProcessEnvironment(pb.environment());
             pb.redirectErrorStream(true);
 
             mlProcess = pb.start();
@@ -164,6 +174,12 @@ public class MlBackendProcessManager implements SmartLifecycle {
             }
         }
         return isMlServiceHealthy();
+    }
+
+    void configureProcessEnvironment(Map<String, String> environment) {
+        if (mlInferenceToken != null && !mlInferenceToken.isBlank()) {
+            environment.put("EXPENSE_ML_INTERNAL_TOKEN", mlInferenceToken);
+        }
     }
 
     private File resolveMlDirectory() {

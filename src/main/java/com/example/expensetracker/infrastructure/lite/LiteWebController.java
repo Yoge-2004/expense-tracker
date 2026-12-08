@@ -1,4 +1,4 @@
-package com.example.expensetracker.infrastructure.web;
+package com.example.expensetracker.infrastructure.lite;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;

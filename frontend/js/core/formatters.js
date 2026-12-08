@@ -23,3 +23,18 @@ export function esc(str) {
 export function todayISO() {
   return new Date().toISOString().slice(0, 10);
 }
+
+/** Decodes a Base64URL string into a Uint8Array for WebAuthn challenges and credential IDs. */
+export function b64uToBytes(str) {
+  const b64 = String(str || "").replace(/-/g, "+").replace(/_/g, "/");
+  const pad = b64.length % 4 ? "=".repeat(4 - (b64.length % 4)) : "";
+  return Uint8Array.from(atob(b64 + pad), c => c.charCodeAt(0));
+}
+
+/** Encodes an ArrayBuffer or Uint8Array as an unpadded Base64URL string. */
+export function bytesToB64u(buf) {
+  return btoa(String.fromCharCode(...new Uint8Array(buf)))
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "");
+}

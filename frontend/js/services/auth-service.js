@@ -1,4 +1,6 @@
 /* services/auth-service.js — Full Auth, Google OAuth, Passkey WebAuthn & Recovery */
+import { b64uToBytes, bytesToB64u } from "../core/formatters.js";
+
 export class AuthService {
   constructor(http, session) { this._http = http; this._session = session; }
 
@@ -18,15 +20,8 @@ export class AuthService {
     return res;
   }
 
-  _b64uToBytes(str) {
-    const b64 = String(str || "").replace(/-/g, "+").replace(/_/g, "/");
-    const pad = b64.length % 4 ? "=".repeat(4 - (b64.length % 4)) : "";
-    return Uint8Array.from(atob(b64 + pad), c => c.charCodeAt(0));
-  }
-
-  _bytesToB64u(buf) {
-    return btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-  }
+  _b64uToBytes(str) { return b64uToBytes(str); }
+  _bytesToB64u(buf) { return bytesToB64u(buf); }
 
   async passkeyLogin(identifier) {
     if (!window.PublicKeyCredential) throw new Error("Passkeys are not supported on this browser");
