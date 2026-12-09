@@ -369,18 +369,46 @@ body {
   background: radial-gradient(circle at 50% 52%, rgba(var(--c1-rgb), 0.18), rgba(var(--c4-rgb), 0.08) 45%, transparent 72%);
 }
 
-/* 12-Week Daily Spend Activity Heatmap Mosaic */
+/* 12-Week Daily Spend Activity Heatmap Mosaic (21x4 on desktop/tablet, 12x7 on phone) */
 .hm-grid {
   display: grid;
   grid-template-columns: repeat(21, minmax(0, 1fr));
-  gap: 5px;
+  gap: 6px;
+  width: 100%;
+  max-width: 720px;
 }
 .hm-cell {
   aspect-ratio: 1;
-  border-radius: 4px;
+  width: 100%;
+  border-radius: 5px;
   background: var(--surface-2);
   border: 1px solid var(--line-soft);
   transition: transform 0.15s ease;
+}
+.hm-legend {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px;
+  margin-top: 10px;
+  font-size: 0.68rem;
+  color: var(--muted);
+  max-width: 720px;
+  width: 100%;
+}
+.hm-legend .hm-cell {
+  width: 11px;
+  height: 11px;
+  border-radius: 3px;
+  flex-shrink: 0;
+}
+.hm-foot-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: auto;
+  padding-top: 14px;
+  border-top: 1px solid var(--line-soft);
 }
 .hm-cell:hover { transform: scale(1.28); z-index: 2; }
 .hm-l1 { background: rgba(var(--c2-rgb), 0.45); border-color: rgba(var(--c2-rgb), 0.5); }
@@ -510,15 +538,7 @@ html[data-theme="light"] .metal-card {
 .tray-box:first-child { padding-left: 2px !important; }
 .tray-box:last-child { border-right: 0 !important; }
 
-/* Jewel-Like Compact 12-Week Activity Mosaic (No Giant Empty Squares!) */
-.hm-grid {
-  grid-template-columns: repeat(28, minmax(0, 1fr)) !important;
-  gap: 4px !important;
-}
-.hm-cell {
-  border-radius: 3px !important;
-  max-height: 18px;
-}
+/* 12-Week Activity Mosaic Sizing (Responsive crisp squares across all desktop widths) */
 
 /* Quieter, More Refined Badges & KPI Cards */
 .kpi-tile {
@@ -555,7 +575,7 @@ html[data-theme="light"] input#globalSearch { -webkit-appearance: none; appearan
   .tray-3 { gap: 12px !important; padding-top: 14px !important; }
   .tray-box { border-right: 0 !important; border-bottom: 1px solid var(--line-soft) !important; padding: 0 0 10px !important; }
   .tray-box:last-child { border-bottom: 0 !important; padding-bottom: 0 !important; }
-  .hm-grid { grid-template-columns: repeat(12, minmax(0, 1fr)) !important; gap: 5px !important; }
+  .hm-grid { grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 5px; }
   .topbar { gap: 10px !important; padding: 12px 14px !important; }
 }
 
@@ -1724,10 +1744,16 @@ html[data-theme="light"] .tx-row:hover {
   gap: 0;
   padding: 0 !important;
   overflow: hidden;
+  align-items: stretch;
 }
 .mosaic-insights-bento > .split-pane {
   padding: 20px 22px;
   min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.mosaic-insights-bento > .split-pane:first-child .hm-legend {
+  margin-bottom: 14px;
 }
 .mosaic-insights-bento > .split-pane:first-child {
   border-right: 1px solid var(--line-soft);

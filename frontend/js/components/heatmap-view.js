@@ -57,15 +57,32 @@ export class HeatmapView {
     }
     grid.dataset.defaultSummary = defaultSummary;
 
-    // Populate 3-stat cadence footer so card balances cleanly with Insights
-    const card = grid.closest(".card");
-    if (card) {
-      let foot = card.querySelector("#heatmapFootStats");
+    // Populate intensity legend + 3-stat cadence footer inside the same Mosaic pane
+    const pane = grid.closest(".split-pane") || grid.closest(".card");
+    if (pane) {
+      let legend = pane.querySelector("#heatmapLegend");
+      if (!legend) {
+        legend = document.createElement("div");
+        legend.id = "heatmapLegend";
+        legend.className = "hm-legend";
+        legend.innerHTML = `
+          <span>Less</span>
+          <span class="hm-cell hm-l0" aria-hidden="true"></span>
+          <span class="hm-cell hm-l1" aria-hidden="true"></span>
+          <span class="hm-cell hm-l2" aria-hidden="true"></span>
+          <span class="hm-cell hm-l3" aria-hidden="true"></span>
+          <span class="hm-cell hm-l4" aria-hidden="true"></span>
+          <span>More</span>
+        `;
+        grid.after(legend);
+      }
+
+      let foot = pane.querySelector("#heatmapFootStats");
       if (!foot) {
         foot = document.createElement("div");
         foot.id = "heatmapFootStats";
-        foot.style.cssText = "display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:16px;padding-top:14px;border-top:1px solid var(--border);";
-        card.appendChild(foot);
+        foot.className = "hm-foot-stats";
+        pane.appendChild(foot);
       }
       const avgActive = activeDays > 0 ? total12w / activeDays : 0;
       foot.innerHTML = `

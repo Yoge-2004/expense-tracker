@@ -139,4 +139,23 @@ test.describe('Critical UI regressions', () => {
     const borderRadius = await quickInput.evaluate(el => parseFloat(getComputedStyle(el).borderRadius));
     expect(borderRadius).toBeGreaterThanOrEqual(8);
   });
+
+  test('renders 12-Week Activity Mosaic with square cells and footer inside its split-pane on large displays', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await seedSession(page);
+    await mockDashboardApi(page);
+    await page.goto('/dashboard.html');
+
+    const bento = page.locator('.mosaic-insights-bento');
+    await expect(bento).toBeVisible();
+    await expect(bento.locator(':scope > .split-pane')).toHaveCount(2);
+    await expect(bento.locator(':scope > #heatmapFootStats')).toHaveCount(0);
+    await expect(bento.locator(':scope > .split-pane').first().locator('#heatmapFootStats')).toBeVisible();
+    await expect(bento.locator(':scope > .split-pane').first().locator('#heatmapLegend')).toBeVisible();
+
+    const firstCellRect = await page.locator('#spendHeatmapGrid .hm-cell').first().boundingBox();
+    expect(firstCellRect).not.toBeNull();
+    expect(Math.abs((firstCellRect?.width || 0) - (firstCellRect?.height || 0))).toBeLessThanOrEqual(1.5);
+    expect(firstCellRect?.width || 0).toBeGreaterThanOrEqual(16);
+  });
 });
