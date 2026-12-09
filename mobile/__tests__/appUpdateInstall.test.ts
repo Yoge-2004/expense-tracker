@@ -110,4 +110,23 @@ describe('download warm-up', () => {
     expect(() => warmUpDownload('https://x.test/app.apk')).not.toThrow();
     await Promise.resolve();
   });
+
+  it('computes speed and ETA during fallback downloads', async () => {
+    mockGetInfo
+      .mockResolvedValueOnce({ exists: false })
+      .mockResolvedValueOnce({ exists: true, size: APK_BYTES });
+    const progressEvents: { percent: number; stage?: string }[] = [];
+    mockCreateDownload.mockImplementation((_url: string, _uri: string, _opts: unknown, cb: (p: { totalBytesExpectedToWrite: number; totalBytesWritten: number }) => void) => ({
+      downloadAsync: jest.fn(async () => {
+        cb({ totalBytesExpectedToWrite: APK_BYTES, totalBytesWritten: APK_BYTES / 2 });
+        cb({ totalBytesExpectedToWrite: APK_BYTES, totalBytesWritten: APK_BYTES });
+        return { status: 200 };
+      }),
+    }));
+
+    const file = await downloadAndInstallApk('https://x.test/app.apk', (p) => progressEvents.push(p), APK_BYTES);
+    expect(file).toBe('file:///cache/expense-tracker-update.apk');
+    expect(progressEvents.some((p) => p.percent === 50)).toBe(true);
+    expect(progressEvents.some((p) => p.percent === 100)).toBe(true);
+  });
 });

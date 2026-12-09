@@ -1,0 +1,787 @@
+package expo.modules.notificationcapture
+
+import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.net.Uri
+import android.os.Build
+import android.os.SystemClock
+import android.provider.Settings
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import org.json.JSONObject
+import java.io.BufferedInputStream
+import java.io.File
+import java.io.FileOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+
+/**
+ * Native Android APK updater featuring:
+ * - Pre-resolved GitHub CDN redirect caching for instant download starts
+ * - Resumable Range downloads with automatic retries on a daemon thread
+ * - Smoothed download speed (B/s) and ETA telemetry
+ * - Branded system notification progress bar + direct Install / Settings action button
+ * - Periodic background daemon thread for automatic update check & download
+ */
+object ApkUpdaterHelper {
+  private const val RELEASES_API_URL = "https://api.github.com/repos/Yoge-2004/expense-tracker/releases/latest"
+  private const val APK_FILENAME = "expense-tracker-update.apk"
+  private const val PART_FILENAME = "expense-tracker-update.apk.part"
+  private const val MIN_APK_BYTES = 1_000_000L
+
+  private const val CHANNEL_PROGRESS = "et_app_update_progress"
+  private const val CHANNEL_READY = "et_app_update_ready"
+  private const val NOTIF_PROGRESS_ID = 49101
+  private const val NOTIF_READY_ID = 49102
+
+  private const val PREFS_NAME = "et_auto_update_prefs"
+  private const val KEY_AUTO_ENABLED = "auto_enabled"
+  private const val KEY_WIFI_ONLY = "wifi_only"
+  private const val KEY_INTERVAL_MIN = "interval_min"
+  private const val KEY_CURRENT_VERSION = "current_version"
+  private const val KEY_LAST_ETAG = "last_etag"
+  private const val KEY_LAST_CACHED_JSON = "last_json"
+  private const val GOLD_ACCENT = 0xFFD4AF37.toInt()
+
+  data class ProgressSnapshot(
+    val downloadedBytes: Long,
+    val totalBytes: Long,
+    val percent: Int,
+    val bytesPerSecond: Double,
+    val etaSeconds: Int?,
+    val stage: String,
+    val versionLabel: String
+  )
+
+  private data class CachedUrl(val resolvedUrl: String, val resolvedAtMs: Long)
+
+  interface Listener {
+    fun onProgress(snapshot: ProgressSnapshot)
+    fun onComplete(fileUri: String, versionLabel: String, totalBytes: Long)
+    fun onError(message: String, versionLabel: String)
+    fun onAutoUpdateFound(releaseJson: String)
+  }
+
+  @Volatile
+  private var listener: Listener? = null
+
+  private val resolvedUrls = ConcurrentHashMap<String, CachedUrl>()
+  private val downloadRunning = AtomicBoolean(false)
+  private val downloadCancelled = AtomicBoolean(false)
+  private val daemonGeneration = AtomicInteger(0)
+  @Volatile
+  private var daemonThread: Thread? = null
+
+  fun setListener(next: Listener?) {
+    listener = next
+  }
+
+  fun canRequestPackageInstalls(context: Context): Boolean {
+    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+      try {
+        context.packageManager.canRequestPackageInstalls()
+      } catch (_: Exception) {
+        false
+      }
+    } else {
+      true
+    }
+  }
+
+  fun openInstallPermissionSettings(context: Context): Boolean {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return true
+    return try {
+      val intent = Intent(
+        Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+        Uri.parse("package:${context.packageName}")
+      ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      context.startActivity(intent)
+      true
+    } catch (_: Exception) {
+      try {
+        val fallback = Intent(
+          Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+          Uri.parse("package:${context.packageName}")
+        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        context.startActivity(fallback)
+        true
+      } catch (_: Exception) {
+        false
+      }
+    }
+  }
+
+  fun getCachedApkFile(context: Context): File = File(context.cacheDir, APK_FILENAME)
+
+  fun isCompleteApk(file: File, expectedBytes: Long): Boolean {
+    if (!file.exists()) return false
+    val len = file.length()
+    if (len < MIN_APK_BYTES) return false
+    if (expectedBytes > 0L && len != expectedBytes) return false
+    return true
+  }
+
+  fun checkExistingCompleteApk(context: Context, expectedBytes: Long): String? {
+    val file = getCachedApkFile(context)
+    return if (isCompleteApk(file, expectedBytes)) Uri.fromFile(file).toString() else null
+  }
+
+  fun launchApkInstaller(context: Context, fileUriOrPath: String?, expectedBytes: Long): String {
+    val targetFile = resolveTargetApkFile(context, fileUriOrPath)
+    if (!isCompleteApk(targetFile, expectedBytes)) {
+      throw IllegalStateException("The downloaded update file is incomplete. Please try again.")
+    }
+    if (!canRequestPackageInstalls(context)) {
+      openInstallPermissionSettings(context)
+      return "permission_required"
+    }
+    val intent = buildDirectApkInstallIntent(context, targetFile)
+    context.startActivity(intent)
+    return "launched"
+  }
+
+  fun warmUpDownloadUrl(rawUrl: String) {
+    if (rawUrl.isBlank()) return
+    val existing = resolvedUrls[rawUrl]
+    if (existing != null && SystemClock.elapsedRealtime() - existing.resolvedAtMs < 10 * 60 * 1000L) {
+      return
+    }
+    Thread({
+      try {
+        resolveFinalRedirectUrl(rawUrl, connectTimeoutMs = 6000, readTimeoutMs = 6000)
+      } catch (_: Exception) {
+        // Best-effort connection warm-up.
+      }
+    }, "et-apk-warmup-daemon").apply {
+      isDaemon = true
+      priority = Thread.MIN_PRIORITY
+      start()
+    }
+  }
+
+  fun isDownloading(): Boolean = downloadRunning.get()
+
+  fun cancelActiveDownload(context: Context) {
+    downloadCancelled.set(true)
+    NotificationManagerCompat.from(context).cancel(NOTIF_PROGRESS_ID)
+  }
+
+  fun refreshReadyNotificationIfPresent(context: Context, versionLabel: String, expectedBytes: Long) {
+    val file = getCachedApkFile(context)
+    if (isCompleteApk(file, expectedBytes)) {
+      showReadyNotification(context.applicationContext, versionLabel, file, file.length())
+    }
+  }
+
+  fun startApkDownload(
+    context: Context,
+    rawUrl: String,
+    expectedBytes: Long,
+    versionLabel: String
+  ): Boolean {
+    val appCtx = context.applicationContext
+    val cleanLabel = versionLabel.ifBlank { "Latest" }
+    val existing = getCachedApkFile(appCtx)
+    if (isCompleteApk(existing, expectedBytes)) {
+      val len = existing.length()
+      listener?.onProgress(
+        ProgressSnapshot(len, len, 100, 0.0, 0, "ready", cleanLabel)
+      )
+      showReadyNotification(appCtx, cleanLabel, existing, len)
+      listener?.onComplete(Uri.fromFile(existing).toString(), cleanLabel, len)
+      return true
+    }
+
+    if (!downloadRunning.compareAndSet(false, true)) {
+      return true
+    }
+    downloadCancelled.set(false)
+
+    Thread({
+      try {
+        ensureChannels(appCtx)
+        val apkFile = executeResumableDownload(appCtx, rawUrl, expectedBytes, cleanLabel)
+        if (apkFile != null && !downloadCancelled.get()) {
+          NotificationManagerCompat.from(appCtx).cancel(NOTIF_PROGRESS_ID)
+          showReadyNotification(appCtx, cleanLabel, apkFile, apkFile.length())
+          listener?.onComplete(Uri.fromFile(apkFile).toString(), cleanLabel, apkFile.length())
+        }
+      } catch (ex: Exception) {
+        NotificationManagerCompat.from(appCtx).cancel(NOTIF_PROGRESS_ID)
+        if (!downloadCancelled.get()) {
+          listener?.onError(ex.message ?: "Download did not finish. Please try again.", cleanLabel)
+        }
+      } finally {
+        downloadRunning.set(false)
+      }
+    }, "et-apk-download-daemon").apply {
+      isDaemon = true
+      start()
+    }
+    return true
+  }
+
+  fun setAutoUpdateConfig(
+    context: Context,
+    enabled: Boolean,
+    wifiOnly: Boolean,
+    intervalMinutes: Int,
+    currentVersion: String
+  ) {
+    val appCtx = context.applicationContext
+    appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
+      .putBoolean(KEY_AUTO_ENABLED, enabled)
+      .putBoolean(KEY_WIFI_ONLY, wifiOnly)
+      .putInt(KEY_INTERVAL_MIN, intervalMinutes.coerceIn(5, 720))
+      .putString(KEY_CURRENT_VERSION, currentVersion.ifBlank { "1.1.0" })
+      .apply()
+
+    if (enabled) {
+      startOrWakeDaemon(appCtx)
+    } else {
+      daemonGeneration.incrementAndGet()
+      daemonThread?.interrupt()
+      daemonThread = null
+    }
+  }
+
+  fun startOrWakeDaemon(context: Context) {
+    val appCtx = context.applicationContext
+    val prefs = appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    if (!prefs.getBoolean(KEY_AUTO_ENABLED, false)) return
+
+    val currentThread = daemonThread
+    if (currentThread != null && currentThread.isAlive) {
+      currentThread.interrupt()
+      return
+    }
+
+    val gen = daemonGeneration.incrementAndGet()
+    val t = Thread({
+      while (daemonGeneration.get() == gen) {
+        val currentPrefs = appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        if (!currentPrefs.getBoolean(KEY_AUTO_ENABLED, false)) break
+        val intervalMs = currentPrefs.getInt(KEY_INTERVAL_MIN, 30).coerceIn(5, 720) * 60_000L
+        val wifiOnly = currentPrefs.getBoolean(KEY_WIFI_ONLY, false)
+        val currentVersion = currentPrefs.getString(KEY_CURRENT_VERSION, "1.1.0") ?: "1.1.0"
+
+        try {
+          if (hasSuitableNetwork(appCtx, wifiOnly)) {
+            runAutoCheckAndDownloadCycle(appCtx, currentVersion)
+          }
+        } catch (_: InterruptedException) {
+          if (daemonGeneration.get() != gen) break
+        } catch (_: Exception) {
+          // Transient errors wait cleanly until the next cycle.
+        }
+
+        try {
+          Thread.sleep(intervalMs)
+        } catch (_: InterruptedException) {
+          if (daemonGeneration.get() != gen) break
+        }
+      }
+    }, "et-auto-update-daemon").apply {
+      isDaemon = true
+      priority = Thread.MIN_PRIORITY
+      start()
+    }
+    daemonThread = t
+  }
+
+  private fun runAutoCheckAndDownloadCycle(context: Context, currentVersion: String) {
+    val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    val etag = prefs.getString(KEY_LAST_ETAG, null)
+    val url = URL(RELEASES_API_URL)
+    val conn = (url.openConnection() as HttpURLConnection).apply {
+      requestMethod = "GET"
+      connectTimeout = 6000
+      readTimeout = 8000
+      setRequestProperty("Accept", "application/vnd.github.v3+json")
+      setRequestProperty("User-Agent", "ExpenseTrackerAndroidUpdater")
+      if (!etag.isNullOrBlank()) {
+        setRequestProperty("If-None-Match", etag)
+      }
+    }
+    val jsonStr: String? = try {
+      val code = conn.responseCode
+      if (code == HttpURLConnection.HTTP_NOT_MODIFIED) {
+        prefs.getString(KEY_LAST_CACHED_JSON, null)
+      } else if (code in 200..299) {
+        val body = conn.inputStream.bufferedReader().use { it.readText() }
+        val newEtag = conn.getHeaderField("ETag")
+        val editor = prefs.edit().putString(KEY_LAST_CACHED_JSON, body)
+        if (!newEtag.isNullOrBlank()) {
+          editor.putString(KEY_LAST_ETAG, newEtag)
+        }
+        editor.apply()
+        body
+      } else {
+        null
+      }
+    } finally {
+      conn.disconnect()
+    }
+
+    if (jsonStr.isNullOrBlank()) return
+    val json = JSONObject(jsonStr)
+    if (json.optBoolean("draft", false) || json.optBoolean("prerelease", false)) return
+    val tag = json.optString("tag_name", "")
+    if (tag.isBlank() || !isNewerSemanticVersion(currentVersion, tag)) return
+
+    listener?.onAutoUpdateFound(jsonStr)
+
+    val assets = json.optJSONArray("assets") ?: return
+    var apkUrl: String? = null
+    var apkSize = 0L
+    for (i in 0 until assets.length()) {
+      val asset = assets.optJSONObject(i) ?: continue
+      val name = asset.optString("name", "")
+      if (name.endsWith(".apk")) {
+        apkUrl = asset.optString("browser_download_url", "")
+        apkSize = asset.optLong("size", 0L)
+        break
+      }
+    }
+    if (apkUrl.isNullOrBlank()) return
+
+    warmUpDownloadUrl(apkUrl)
+    val existing = getCachedApkFile(context)
+    if (!isCompleteApk(existing, apkSize) && !downloadRunning.get()) {
+      startApkDownload(context, apkUrl, apkSize, tag)
+    } else if (isCompleteApk(existing, apkSize)) {
+      showReadyNotification(context, tag, existing, existing.length())
+      listener?.onComplete(Uri.fromFile(existing).toString(), tag, existing.length())
+    }
+  }
+
+  private fun executeResumableDownload(
+    context: Context,
+    rawUrl: String,
+    expectedBytes: Long,
+    versionLabel: String
+  ): File? {
+    val partFile = File(context.cacheDir, PART_FILENAME)
+    val finalFile = getCachedApkFile(context)
+    val maxAttempts = 4
+    var lastError: Exception? = null
+
+    for (attempt in 1..maxAttempts) {
+      if (downloadCancelled.get()) return null
+
+      var resolvedTarget = rawUrl
+      try {
+        emitAndNotifyProgress(
+          context,
+          ProgressSnapshot(
+            partFile.length(),
+            expectedBytes,
+            if (expectedBytes > 0) ((partFile.length() * 100L) / expectedBytes).toInt() else 0,
+            0.0,
+            null,
+            if (attempt == 1) "connecting" else "retrying_${attempt}",
+            versionLabel
+          )
+        )
+        resolvedTarget = resolveFinalRedirectUrl(rawUrl, connectTimeoutMs = 7000, readTimeoutMs = 10000)
+      } catch (_: Exception) {
+        // Fall back to direct raw URL if pre-resolve hit a transient hiccup.
+      }
+
+      var conn: HttpURLConnection? = null
+      try {
+        val existingOffset = if (partFile.exists()) partFile.length() else 0L
+        val resumeOffset = if (existingOffset > 0L && (expectedBytes <= 0L || existingOffset < expectedBytes)) {
+          existingOffset
+        } else {
+          0L
+        }
+
+        conn = (URL(resolvedTarget).openConnection() as HttpURLConnection).apply {
+          requestMethod = "GET"
+          instanceFollowRedirects = true
+          connectTimeout = 8000
+          readTimeout = 20000
+          useCaches = false
+          setRequestProperty("Accept-Encoding", "identity")
+          setRequestProperty("User-Agent", "ExpenseTrackerAndroidUpdater")
+          if (resumeOffset > 0L) {
+            setRequestProperty("Range", "bytes=$resumeOffset-")
+          }
+        }
+
+        val status = conn.responseCode
+        if (status == 416) {
+          partFile.delete()
+          continue
+        }
+        if (status != HttpURLConnection.HTTP_OK && status != HttpURLConnection.HTTP_PARTIAL) {
+          throw IllegalStateException("GitHub download returned HTTP $status")
+        }
+
+        val isPartial = status == HttpURLConnection.HTTP_PARTIAL && resumeOffset > 0L
+        val baseBytes = if (isPartial) resumeOffset else 0L
+        val contentLength = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) conn.contentLengthLong else conn.contentLength.toLong()
+        val totalBytes = when {
+          expectedBytes > 0L -> expectedBytes
+          contentLength > 0L -> baseBytes + contentLength
+          else -> 0L
+        }
+
+        var written = baseBytes
+        var emaBps = 0.0
+        var lastEmitAtMs = SystemClock.elapsedRealtime()
+        var lastSampleAtMs = lastEmitAtMs
+        var lastSampleBytes = written
+
+        BufferedInputStream(conn.inputStream, 65536).use { input ->
+          FileOutputStream(partFile, isPartial).use { output ->
+            val buf = ByteArray(65536)
+            while (true) {
+              if (downloadCancelled.get()) {
+                return null
+              }
+              val read = input.read(buf)
+              if (read == -1) break
+              output.write(buf, 0, read)
+              written += read
+
+              val nowMs = SystemClock.elapsedRealtime()
+              val dtSampleMs = nowMs - lastSampleAtMs
+              if (dtSampleMs >= 250L) {
+                val instantBps = ((written - lastSampleBytes) * 1000.0) / dtSampleMs.toDouble()
+                emaBps = if (emaBps <= 0.0) instantBps else (0.35 * instantBps + 0.65 * emaBps)
+                lastSampleAtMs = nowMs
+                lastSampleBytes = written
+              }
+
+              if (nowMs - lastEmitAtMs >= 250L || (totalBytes > 0L && written >= totalBytes)) {
+                val pct = if (totalBytes > 0L) ((written * 100L) / totalBytes).toInt().coerceIn(0, 100) else 0
+                val eta = if (totalBytes > written && emaBps > 512.0) {
+                  ((totalBytes - written) / emaBps).toInt().coerceAtLeast(1)
+                } else {
+                  null
+                }
+                emitAndNotifyProgress(
+                  context,
+                  ProgressSnapshot(written, totalBytes, pct, emaBps, eta, "downloading", versionLabel)
+                )
+                lastEmitAtMs = nowMs
+              }
+            }
+            output.flush()
+          }
+        }
+
+        if (!isCompleteApk(partFile, expectedBytes)) {
+          val actual = partFile.length()
+          if (actual < MIN_APK_BYTES) {
+            partFile.delete()
+            throw IllegalStateException("The downloaded update file is incomplete. Please try again.")
+          }
+          if (expectedBytes > 0L && actual != expectedBytes) {
+            throw IllegalStateException("The download was interrupted ($actual / $expectedBytes bytes).")
+          }
+        }
+
+        if (finalFile.exists()) finalFile.delete()
+        if (!partFile.renameTo(finalFile)) {
+          partFile.copyTo(finalFile, overwrite = true)
+          partFile.delete()
+        }
+        return finalFile
+      } catch (ex: Exception) {
+        lastError = ex
+        resolvedUrls.remove(rawUrl)
+        if (attempt < maxAttempts && !downloadCancelled.get()) {
+          val backoffMs = when (attempt) {
+            1 -> 600L
+            2 -> 1400L
+            else -> 2800L
+          }
+          try {
+            Thread.sleep(backoffMs)
+          } catch (_: InterruptedException) {
+            return null
+          }
+        }
+      } finally {
+        conn?.disconnect()
+      }
+    }
+
+    throw lastError ?: IllegalStateException("Failed to download APK from GitHub.")
+  }
+
+  private fun resolveFinalRedirectUrl(rawUrl: String, connectTimeoutMs: Int, readTimeoutMs: Int): String {
+    val cached = resolvedUrls[rawUrl]
+    if (cached != null && SystemClock.elapsedRealtime() - cached.resolvedAtMs < 10 * 60 * 1000L) {
+      return cached.resolvedUrl
+    }
+    var current = rawUrl
+    for (hop in 0 until 6) {
+      val conn = (URL(current).openConnection() as HttpURLConnection).apply {
+        requestMethod = "HEAD"
+        instanceFollowRedirects = false
+        connectTimeout = connectTimeoutMs
+        readTimeout = readTimeoutMs
+        setRequestProperty("User-Agent", "ExpenseTrackerAndroidUpdater")
+      }
+      val code: Int
+      val location: String?
+      try {
+        code = conn.responseCode
+        location = conn.getHeaderField("Location")
+      } finally {
+        conn.disconnect()
+      }
+      if (code in listOf(301, 302, 303, 307, 308) && !location.isNullOrBlank()) {
+        current = URL(URL(current), location).toString()
+      } else {
+        break
+      }
+    }
+    resolvedUrls[rawUrl] = CachedUrl(current, SystemClock.elapsedRealtime())
+    return current
+  }
+
+  private fun emitAndNotifyProgress(context: Context, snapshot: ProgressSnapshot) {
+    listener?.onProgress(snapshot)
+    showProgressNotification(context, snapshot)
+  }
+
+  private fun canPostNotifications(context: Context): Boolean {
+    return Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+      ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+  }
+
+  private fun ensureChannels(context: Context) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+    val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+    if (nm.getNotificationChannel(CHANNEL_PROGRESS) == null) {
+      nm.createNotificationChannel(
+        NotificationChannel(CHANNEL_PROGRESS, "App Update Downloads", NotificationManager.IMPORTANCE_LOW).apply {
+          description = "Shows live download speed, ETA, and progress for app updates"
+          setShowBadge(false)
+        }
+      )
+    }
+    if (nm.getNotificationChannel(CHANNEL_READY) == null) {
+      nm.createNotificationChannel(
+        NotificationChannel(CHANNEL_READY, "Ready App Updates", NotificationManager.IMPORTANCE_HIGH).apply {
+          description = "Notifies when an update APK is downloaded and ready to install"
+          enableLights(true)
+          lightColor = GOLD_ACCENT
+        }
+      )
+    }
+  }
+
+  private fun resolveNotificationIcon(context: Context): Int {
+    val resId = context.resources.getIdentifier("notification_icon", "drawable", context.packageName)
+    if (resId != 0) return resId
+    if (context.applicationInfo.icon != 0) return context.applicationInfo.icon
+    return android.R.drawable.stat_sys_download
+  }
+
+  private fun showProgressNotification(context: Context, s: ProgressSnapshot) {
+    if (!canPostNotifications(context)) return
+    ensureChannels(context)
+
+    val launchIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)?.apply {
+      flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+    }
+    val contentPi = launchIntent?.let {
+      PendingIntent.getActivity(
+        context,
+        101,
+        it,
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+      )
+    }
+
+    val cancelIntent = Intent(context, ApkUpdateCancelReceiver::class.java).apply {
+      action = ApkUpdateCancelReceiver.ACTION_CANCEL_DOWNLOAD
+    }
+    val cancelPi = PendingIntent.getBroadcast(
+      context,
+      102,
+      cancelIntent,
+      PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+    )
+
+    val speedStr = formatSpeed(s.bytesPerSecond)
+    val etaStr = formatEta(s.etaSeconds)
+    val sizeProgress = if (s.totalBytes > 0L) {
+      "${formatMb(s.downloadedBytes)} / ${formatMb(s.totalBytes)}"
+    } else {
+      formatMb(s.downloadedBytes)
+    }
+
+    val compactStatus = when {
+      s.stage.startsWith("retrying") -> "Reconnecting cleanly… (${s.percent}%)"
+      s.stage == "connecting" && s.downloadedBytes == 0L -> "Connecting to GitHub CDN…"
+      else -> buildList {
+        add("${s.percent}%")
+        if (speedStr.isNotEmpty()) add(speedStr)
+        if (etaStr.isNotEmpty()) add(etaStr)
+      }.joinToString(" · ")
+    }
+
+    val expandedText = buildString {
+      append(sizeProgress)
+      if (speedStr.isNotEmpty()) append("  ·  ").append(speedStr)
+      if (etaStr.isNotEmpty()) append("\n").append(etaStr)
+    }
+
+    val indeterminate = s.totalBytes <= 0L || (s.stage == "connecting" && s.downloadedBytes == 0L)
+    val builder = NotificationCompat.Builder(context, CHANNEL_PROGRESS)
+      .setSmallIcon(resolveNotificationIcon(context))
+      .setColor(GOLD_ACCENT)
+      .setSubText("Auto Updater")
+      .setContentTitle("Downloading Expense Tracker ${s.versionLabel}")
+      .setContentText(compactStatus)
+      .setStyle(NotificationCompat.BigTextStyle().bigText(expandedText))
+      .setProgress(100, s.percent.coerceIn(0, 100), indeterminate)
+      .setOngoing(true)
+      .setOnlyAlertOnce(true)
+      .setSilent(true)
+      .setCategory(NotificationCompat.CATEGORY_PROGRESS)
+      .addAction(0, "Cancel", cancelPi)
+    if (contentPi != null) builder.setContentIntent(contentPi)
+
+    try {
+      NotificationManagerCompat.from(context).notify(NOTIF_PROGRESS_ID, builder.build())
+    } catch (_: SecurityException) {
+      // Permission revoked concurrently.
+    }
+  }
+
+  private fun showReadyNotification(context: Context, versionLabel: String, apkFile: File, sizeBytes: Long) {
+    if (!canPostNotifications(context)) return
+    ensureChannels(context)
+
+    val permitted = canRequestPackageInstalls(context)
+    val actionIntent = if (permitted) {
+      buildDirectApkInstallIntent(context, apkFile)
+    } else {
+      Intent(
+        Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+        Uri.parse("package:${context.packageName}")
+      ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+
+    val actionPi = PendingIntent.getActivity(
+      context,
+      201,
+      actionIntent,
+      PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+    )
+
+    val ctaLabel = if (permitted) "Install Update" else "Allow & Install"
+    val bodyText = if (permitted) {
+      "${formatMb(sizeBytes)} verified. Tap Install Update (choose Scan app if Play Protect asks)."
+    } else {
+      "${formatMb(sizeBytes)} downloaded. Enable 'Install unknown apps' to finish updating."
+    }
+
+    val builder = NotificationCompat.Builder(context, CHANNEL_READY)
+      .setSmallIcon(resolveNotificationIcon(context))
+      .setColor(GOLD_ACCENT)
+      .setSubText("Update Verified")
+      .setContentTitle("Expense Tracker $versionLabel Ready")
+      .setContentText(bodyText)
+      .setStyle(NotificationCompat.BigTextStyle().bigText(bodyText))
+      .setPriority(NotificationCompat.PRIORITY_HIGH)
+      .setAutoCancel(true)
+      .setContentIntent(actionPi)
+      .addAction(0, ctaLabel, actionPi)
+
+    try {
+      NotificationManagerCompat.from(context).notify(NOTIF_READY_ID, builder.build())
+    } catch (_: SecurityException) {
+      // Ignore if revoked.
+    }
+  }
+
+  private fun buildDirectApkInstallIntent(context: Context, apkFile: File): Intent {
+    val contentUri = FileProvider.getUriForFile(
+      context,
+      "${context.packageName}.FileSystemFileProvider",
+      apkFile
+    )
+    return Intent(Intent.ACTION_VIEW).apply {
+      setDataAndType(contentUri, "application/vnd.android.package-archive")
+      flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION
+    }
+  }
+
+  private fun resolveTargetApkFile(context: Context, fileUriOrPath: String?): File {
+    if (!fileUriOrPath.isNullOrBlank()) {
+      val parsed = Uri.parse(fileUriOrPath)
+      val path = if (parsed.scheme == "file") parsed.path else fileUriOrPath
+      if (!path.isNullOrBlank()) {
+        return File(path)
+      }
+    }
+    return getCachedApkFile(context)
+  }
+
+  private fun hasSuitableNetwork(context: Context, wifiOnly: Boolean): Boolean {
+    val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return true
+    val active = cm.activeNetwork ?: return false
+    val caps = cm.getNetworkCapabilities(active) ?: return false
+    if (!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) return false
+    if (wifiOnly && !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)) return false
+    return true
+  }
+
+  private fun isNewerSemanticVersion(current: String, candidate: String): Boolean {
+    val parse = { v: String ->
+      v.replaceFirst(Regex("^[vV]"), "").split(".").map { it.toIntOrNull() ?: 0 }
+    }
+    val cur = parse(current)
+    val cand = parse(candidate)
+    for (i in 0 until 3) {
+      val c = cur.getOrElse(i) { 0 }
+      val t = cand.getOrElse(i) { 0 }
+      if (t > c) return true
+      if (t < c) return false
+    }
+    return false
+  }
+
+  private fun formatMb(bytes: Long): String {
+    if (bytes <= 0L) return "0.0 MB"
+    return String.format(Locale.US, "%.1f MB", bytes / (1024.0 * 1024.0))
+  }
+
+  private fun formatSpeed(bps: Double): String {
+    if (bps <= 0.0) return ""
+    return when {
+      bps >= 1024.0 * 1024.0 -> String.format(Locale.US, "%.1f MB/s", bps / (1024.0 * 1024.0))
+      bps >= 1024.0 -> String.format(Locale.US, "%.0f KB/s", bps / 1024.0)
+      else -> String.format(Locale.US, "%.0f B/s", bps)
+    }
+  }
+
+  private fun formatEta(seconds: Int?): String {
+    if (seconds == null || seconds <= 0) return ""
+    val m = seconds / 60
+    val s = seconds % 60
+    return if (m > 0) "${m}m ${s}s left" else "${s}s left"
+  }
+}

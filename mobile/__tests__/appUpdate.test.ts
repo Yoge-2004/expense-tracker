@@ -14,10 +14,15 @@ jest.mock('@react-native-async-storage/async-storage', () => {
 
 import {
   APP_UPDATE_ROUTE,
+  DEFAULT_AUTO_UPDATE_CONFIG,
+  formatDownloadEta,
+  formatDownloadSpeed,
+  getAutoUpdateConfig,
   isNewerVersion,
   loadCachedUpdate,
   releaseInfoFromGitHub,
   saveCachedUpdate,
+  setAutoUpdateConfig,
   summariseReleaseNotes,
   formatReleaseNotes,
   softWrapLongWords,
@@ -131,5 +136,26 @@ describe('release notes layout', () => {
   it('keeps every line of the notes so the popup can scroll', () => {
     const many = Array.from({ length: 20 }, (_, i) => `- change ${i + 1}`).join('\n');
     expect(formatReleaseNotes(many).split('\n')).toHaveLength(20);
+  });
+});
+
+describe('speed, ETA & auto-update daemon config', () => {
+  it('formats download speeds and ETAs cleanly', () => {
+    expect(formatDownloadSpeed(0)).toBe('');
+    expect(formatDownloadSpeed(512 * 1024)).toBe('512 KB/s');
+    expect(formatDownloadSpeed(3.5 * 1024 * 1024)).toBe('3.5 MB/s');
+    expect(formatDownloadEta(0)).toBe('');
+    expect(formatDownloadEta(9)).toBe('~9s left');
+    expect(formatDownloadEta(75)).toBe('~1m 15s left');
+  });
+
+  it('persists auto-update daemon config with sensible defaults', async () => {
+    const initial = await getAutoUpdateConfig();
+    expect(initial).toEqual(DEFAULT_AUTO_UPDATE_CONFIG);
+
+    const updated = await setAutoUpdateConfig({ enabled: false, wifiOnly: true });
+    expect(updated.enabled).toBe(false);
+    expect(updated.wifiOnly).toBe(true);
+    expect(await getAutoUpdateConfig()).toEqual(updated);
   });
 });

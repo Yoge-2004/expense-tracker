@@ -9,6 +9,7 @@ import Constants from 'expo-constants';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as IntentLauncher from 'expo-intent-launcher';
 import { Platform, Linking } from 'react-native';
+import native from '../modules/notification-capture';
 
 export interface AppReleaseInfo {
   hasUpdate: boolean;
@@ -29,12 +30,48 @@ export interface AppReleaseInfo {
 export const APP_UPDATE_ROUTE = 'app-update';
 
 const UPDATE_CACHE_KEY = '@expense_tracker/app_update_cache';
+const UPDATE_ETAG_KEY = '@expense_tracker/app_update_etag';
+const AUTO_UPDATE_CONFIG_KEY = '@expense_tracker/auto_update_config_v1';
+const INSTALL_ONBOARDING_KEY = '@expense_tracker/install_perm_onboarding_v1';
 const FALLBACK_RELEASES_URL = 'https://github.com/Yoge-2004/expense-tracker/releases';
+
+export const PLAY_PROTECT_GUIDANCE =
+  'If Google Play Protect asks to scan this app before installing, choose "Scan app" or "Install anyway" — releases are built and signed directly from our GitHub pipeline.';
 
 export interface DownloadProgress {
   totalBytes: number;
   downloadedBytes: number;
   percent: number;
+  bytesPerSecond?: number | null;
+  etaSeconds?: number | null;
+  stage?: string;
+}
+
+export interface AutoUpdateConfig {
+  enabled: boolean;
+  wifiOnly: boolean;
+  intervalMinutes: number;
+}
+
+export const DEFAULT_AUTO_UPDATE_CONFIG: AutoUpdateConfig = {
+  enabled: true,
+  wifiOnly: false,
+  intervalMinutes: 30,
+};
+
+export function formatDownloadSpeed(bps?: number | null): string {
+  if (!bps || !Number.isFinite(bps) || bps <= 0) return '';
+  if (bps >= 1024 * 1024) return `${(bps / (1024 * 1024)).toFixed(1)} MB/s`;
+  if (bps >= 1024) return `${Math.round(bps / 1024)} KB/s`;
+  return `${Math.round(bps)} B/s`;
+}
+
+export function formatDownloadEta(seconds?: number | null): string {
+  if (seconds == null || !Number.isFinite(seconds) || seconds <= 0) return '';
+  const whole = Math.ceil(seconds);
+  const mins = Math.floor(whole / 60);
+  const secs = whole % 60;
+  return mins > 0 ? `~${mins}m ${secs}s left` : `~${secs}s left`;
 }
 
 export const CURRENT_APP_VERSION = Constants.expoConfig?.version || '1.1.0';
@@ -106,22 +143,52 @@ export function withCurrentVersion(info: AppReleaseInfo, currentVersion: string)
 }
 
 export async function checkForAppUpdate(): Promise<AppReleaseInfo> {
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = setTimeout(() => controller?.abort(), 8500);
   try {
+    let etag: string | null = null;
+    try {
+      etag = await AsyncStorage.getItem(UPDATE_ETAG_KEY);
+    } catch {
+      etag = null;
+    }
+
+    const headers: Record<string, string> = {
+      Accept: 'application/vnd.github.v3+json',
+      'User-Agent': 'ExpenseTrackerMobileApp',
+    };
+    if (etag) {
+      headers['If-None-Match'] = etag;
+    }
+
     const response = await fetch(
       'https://api.github.com/repos/Yoge-2004/expense-tracker/releases/latest',
-      {
-        headers: {
-          'Accept': 'application/vnd.github.v3+json',
-          'User-Agent': 'ExpenseTrackerMobileApp',
-        },
-      }
+      { headers, signal: controller?.signal }
     );
+
+    if (response.status === 304) {
+      const cached = await loadCachedUpdate();
+      if (cached) {
+        const rebased = withCurrentVersion(cached, CURRENT_APP_VERSION);
+        if (rebased.hasUpdate && rebased.apkDownloadUrl) warmUpDownload(rebased.apkDownloadUrl);
+        return rebased;
+      }
+    }
 
     if (!response.ok) {
       throw new Error(`GitHub releases returned HTTP ${response.status}`);
     }
 
-    return releaseInfoFromGitHub(await response.json(), CURRENT_APP_VERSION);
+    const newEtag = typeof response.headers?.get === 'function' ? response.headers.get('etag') : null;
+    if (newEtag) {
+      await AsyncStorage.setItem(UPDATE_ETAG_KEY, newEtag).catch(() => undefined);
+    }
+
+    const info = releaseInfoFromGitHub(await response.json(), CURRENT_APP_VERSION);
+    if (info.hasUpdate && info.apkDownloadUrl && Platform.OS === 'android') {
+      warmUpDownload(info.apkDownloadUrl);
+    }
+    return info;
   } catch {
     return {
       hasUpdate: false,
@@ -136,6 +203,8 @@ export async function checkForAppUpdate(): Promise<AppReleaseInfo> {
       publishedAt: '',
       checkFailed: true,
     };
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -215,11 +284,176 @@ async function assertDownloadedApk(localFileUri: string, expectedBytes?: number 
  * starts sooner when the person taps "Update now". Fetches a single byte and never throws.
  */
 export function warmUpDownload(url: string): void {
+  if (!url) return;
+  if (Platform.OS === 'android' && typeof native?.warmUpUpdateDownload === 'function') {
+    try {
+      native.warmUpUpdateDownload(url);
+      return;
+    } catch {
+      // Fallback to JS warm-up below.
+    }
+  }
   const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
   const timer = setTimeout(() => controller?.abort(), 8000);
   fetch(url, { method: 'GET', headers: { Range: 'bytes=0-0' }, signal: controller?.signal })
     .catch(() => undefined)
     .finally(() => clearTimeout(timer));
+}
+
+/** True on Android once "Install unknown apps" is allowed for Expense Tracker (or below Android 8). */
+export function canRequestPackageInstalls(): boolean {
+  if (Platform.OS !== 'android') return true;
+  if (typeof native?.canRequestPackageInstalls === 'function') {
+    try {
+      return Boolean(native.canRequestPackageInstalls());
+    } catch {
+      return true;
+    }
+  }
+  return true;
+}
+
+export async function getInitialInstallOnboardingDone(): Promise<boolean> {
+  try {
+    return (await AsyncStorage.getItem(INSTALL_ONBOARDING_KEY)) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+export async function setInitialInstallOnboardingDone(done = true): Promise<void> {
+  try {
+    await AsyncStorage.setItem(INSTALL_ONBOARDING_KEY, done ? 'true' : 'false');
+  } catch {
+    // non-fatal
+  }
+}
+
+export async function getAutoUpdateConfig(): Promise<AutoUpdateConfig> {
+  try {
+    const raw = await AsyncStorage.getItem(AUTO_UPDATE_CONFIG_KEY);
+    if (!raw) return DEFAULT_AUTO_UPDATE_CONFIG;
+    const parsed = JSON.parse(raw) as Partial<AutoUpdateConfig>;
+    return {
+      enabled: typeof parsed.enabled === 'boolean' ? parsed.enabled : DEFAULT_AUTO_UPDATE_CONFIG.enabled,
+      wifiOnly: typeof parsed.wifiOnly === 'boolean' ? parsed.wifiOnly : DEFAULT_AUTO_UPDATE_CONFIG.wifiOnly,
+      intervalMinutes:
+        typeof parsed.intervalMinutes === 'number' && parsed.intervalMinutes >= 5
+          ? parsed.intervalMinutes
+          : DEFAULT_AUTO_UPDATE_CONFIG.intervalMinutes,
+    };
+  } catch {
+    return DEFAULT_AUTO_UPDATE_CONFIG;
+  }
+}
+
+export function syncNativeAutoUpdateDaemon(config: AutoUpdateConfig): void {
+  if (Platform.OS !== 'android') return;
+  if (typeof native?.setAutoUpdateConfig === 'function') {
+    try {
+      native.setAutoUpdateConfig(
+        config.enabled,
+        config.wifiOnly,
+        config.intervalMinutes,
+        CURRENT_APP_VERSION
+      );
+    } catch {
+      // non-fatal outside native build
+    }
+  }
+}
+
+export async function setAutoUpdateConfig(next: Partial<AutoUpdateConfig>): Promise<AutoUpdateConfig> {
+  const current = await getAutoUpdateConfig();
+  const merged: AutoUpdateConfig = { ...current, ...next };
+  await AsyncStorage.setItem(AUTO_UPDATE_CONFIG_KEY, JSON.stringify(merged)).catch(() => undefined);
+  syncNativeAutoUpdateDaemon(merged);
+  return merged;
+}
+
+export function refreshReadyInstallNotification(versionLabel: string, expectedBytes?: number | null): void {
+  if (Platform.OS !== 'android') return;
+  if (typeof native?.refreshReadyNotification === 'function') {
+    try {
+      native.refreshReadyNotification(versionLabel || 'Latest', expectedBytes || 0);
+    } catch {
+      // non-fatal
+    }
+  }
+}
+
+export function cancelActiveUpdateDownload(): void {
+  if (Platform.OS === 'android' && typeof native?.cancelApkDownload === 'function') {
+    try {
+      native.cancelApkDownload();
+    } catch {
+      // non-fatal
+    }
+  }
+}
+
+export function subscribeNativeAutoUpdateEvents(handlers: {
+  onProgress?: (progress: DownloadProgress) => void;
+  onComplete?: (fileUri: string, versionLabel: string) => void;
+  onError?: (message: string) => void;
+  onAutoUpdateFound?: (info: AppReleaseInfo) => void;
+}): () => void {
+  if (Platform.OS !== 'android' || typeof native?.addListener !== 'function') {
+    return () => undefined;
+  }
+  const subs: { remove: () => void }[] = [];
+  if (handlers.onProgress) {
+    const fn = handlers.onProgress;
+    subs.push(
+      native.addListener('onUpdateDownloadProgress', (ev) => {
+        fn({
+          downloadedBytes: Number(ev.downloadedBytes || 0),
+          totalBytes: Number(ev.totalBytes || 0),
+          percent: Number(ev.percent || 0),
+          bytesPerSecond: typeof ev.bytesPerSecond === 'number' ? ev.bytesPerSecond : null,
+          etaSeconds: typeof ev.etaSeconds === 'number' && ev.etaSeconds >= 0 ? ev.etaSeconds : null,
+          stage: typeof ev.stage === 'string' ? ev.stage : undefined,
+        });
+      })
+    );
+  }
+  if (handlers.onComplete) {
+    const fn = handlers.onComplete;
+    subs.push(
+      native.addListener('onUpdateDownloadComplete', (ev) => {
+        if (typeof ev.fileUri === 'string') {
+          fn(ev.fileUri, String(ev.versionLabel || ''));
+        }
+      })
+    );
+  }
+  if (handlers.onError) {
+    const fn = handlers.onError;
+    subs.push(
+      native.addListener('onUpdateDownloadError', (ev) => {
+        fn(String(ev.message || 'Download did not finish.'));
+      })
+    );
+  }
+  if (handlers.onAutoUpdateFound) {
+    const fn = handlers.onAutoUpdateFound;
+    subs.push(
+      native.addListener('onAutoUpdateFound', (ev) => {
+        if (typeof ev.releaseJson === 'string') {
+          try {
+            const parsed = JSON.parse(ev.releaseJson) as GitHubReleaseResponse;
+            const info = releaseInfoFromGitHub(parsed, CURRENT_APP_VERSION);
+            if (info.hasUpdate) fn(info);
+          } catch {
+            // ignore malformed JSON
+          }
+        }
+      })
+    );
+  }
+  return () => {
+    subs.forEach((s) => s.remove());
+  };
 }
 
 /** Opens Android's package installer for a file that is already downloaded. */
@@ -234,8 +468,16 @@ export async function launchApkInstaller(localFileUri: string): Promise<void> {
 
 /** Opens the system screen where the user allows this app to install updates ("Install unknown apps"). */
 export async function openInstallPermissionSettings(): Promise<void> {
+  if (Platform.OS !== 'android') return;
+  if (typeof native?.openInstallPermissionSettings === 'function') {
+    try {
+      if (native.openInstallPermissionSettings()) return;
+    } catch {
+      // Fall back to IntentLauncher below.
+    }
+  }
   const packageName = Constants.expoConfig?.android?.package;
-  if (Platform.OS !== 'android' || !packageName) return;
+  if (!packageName) return;
   await IntentLauncher.startActivityAsync('android.settings.MANAGE_UNKNOWN_APP_SOURCES', {
     data: `package:${packageName}`,
   });
@@ -251,6 +493,13 @@ export function addDownloadProgressListener(listener: (progress: DownloadProgres
 }
 
 export function isUpdateDownloadActive(url?: string): boolean {
+  if (Platform.OS === 'android' && typeof native?.isApkDownloadActive === 'function') {
+    try {
+      if (native.isApkDownloadActive()) return true;
+    } catch {
+      // fall through
+    }
+  }
   if (!activeDownloadPromise) return false;
   if (url && activeDownloadUrl !== url) return false;
   return true;
@@ -260,6 +509,14 @@ export function isUpdateDownloadActive(url?: string): boolean {
  * Checks if a verified, complete update APK already exists on local storage.
  */
 export async function checkExistingCompleteApk(expectedBytes?: number | null): Promise<string | null> {
+  if (Platform.OS === 'android' && typeof native?.checkExistingApk === 'function') {
+    try {
+      const hit = native.checkExistingApk(expectedBytes || 0);
+      if (hit) return hit;
+    } catch {
+      // fall through to FileSystem check
+    }
+  }
   const targetDir = FileSystem.cacheDirectory || FileSystem.documentDirectory || '';
   const localFileUri = `${targetDir}expense-tracker-update.apk`;
   try {
@@ -279,13 +536,14 @@ export async function checkExistingCompleteApk(expectedBytes?: number | null): P
 }
 
 /**
- * Downloads the update APK in the background. Reuses active downloads and does not wipe out
- * an already completed APK.
+ * Downloads the update APK on a resilient background daemon thread (native Android) or
+ * with rolling speed/ETA and retries (JS fallback).
  */
 export async function downloadUpdateApk(
   downloadUrl: string,
   onProgress?: (progress: DownloadProgress) => void,
-  expectedBytes?: number | null
+  expectedBytes?: number | null,
+  versionLabel: string = 'Latest'
 ): Promise<string> {
   if (onProgress) {
     progressListeners.add(onProgress);
@@ -295,7 +553,14 @@ export async function downloadUpdateApk(
   const existing = await checkExistingCompleteApk(expectedBytes);
   if (existing) {
     const total = expectedBytes || 1;
-    const p: DownloadProgress = { totalBytes: total, downloadedBytes: total, percent: 100 };
+    const p: DownloadProgress = {
+      totalBytes: total,
+      downloadedBytes: total,
+      percent: 100,
+      bytesPerSecond: null,
+      etaSeconds: 0,
+      stage: 'ready',
+    };
     for (const listener of progressListeners) {
       listener(p);
     }
@@ -315,36 +580,126 @@ export async function downloadUpdateApk(
     }
   }
 
+  // Native Android daemon downloader with Range resume, fast redirect caching & notification progress
+  if (
+    Platform.OS === 'android' &&
+    typeof native?.startApkDownload === 'function' &&
+    typeof native?.addListener === 'function'
+  ) {
+    activeDownloadUrl = downloadUrl;
+    activeDownloadPromise = new Promise<string>((resolve, reject) => {
+      const subs: { remove: () => void }[] = [];
+      const cleanup = () => subs.forEach((s) => s.remove());
+      subs.push(
+        native!.addListener!('onUpdateDownloadProgress', (ev) => {
+          const p: DownloadProgress = {
+            downloadedBytes: Number(ev.downloadedBytes || 0),
+            totalBytes: Number(ev.totalBytes || expectedBytes || 0),
+            percent: Number(ev.percent || 0),
+            bytesPerSecond: typeof ev.bytesPerSecond === 'number' ? ev.bytesPerSecond : null,
+            etaSeconds: typeof ev.etaSeconds === 'number' && ev.etaSeconds >= 0 ? ev.etaSeconds : null,
+            stage: typeof ev.stage === 'string' ? ev.stage : 'downloading',
+          };
+          for (const listener of progressListeners) {
+            listener(p);
+          }
+        })
+      );
+      subs.push(
+        native!.addListener!('onUpdateDownloadComplete', (ev) => {
+          cleanup();
+          resolve(String(ev.fileUri || ''));
+        })
+      );
+      subs.push(
+        native!.addListener!('onUpdateDownloadError', (ev) => {
+          cleanup();
+          reject(new Error(String(ev.message || 'The download did not finish. Please try again.')));
+        })
+      );
+      try {
+        native!.startApkDownload!(downloadUrl, expectedBytes || 0, versionLabel);
+      } catch (err) {
+        cleanup();
+        reject(err);
+      }
+    }).finally(() => {
+      activeDownloadPromise = null;
+      activeDownloadUrl = null;
+    });
+
+    try {
+      const result = await activeDownloadPromise;
+      if (onProgress) progressListeners.delete(onProgress);
+      return result;
+    } catch (e) {
+      if (onProgress) progressListeners.delete(onProgress);
+      throw e;
+    }
+  }
+
   const targetDir = FileSystem.cacheDirectory || FileSystem.documentDirectory || '';
   const localFileUri = `${targetDir}expense-tracker-update.apk`;
 
   activeDownloadUrl = downloadUrl;
   activeDownloadPromise = (async () => {
     try {
-      const downloadResumable = FileSystem.createDownloadResumable(
-        downloadUrl,
-        localFileUri,
-        {},
-        (downloadProgress) => {
-          const total = downloadProgress.totalBytesExpectedToWrite;
-          const written = downloadProgress.totalBytesWritten;
-          const percent = total > 0 ? Math.round((written / total) * 100) : 0;
-          const p: DownloadProgress = {
-            totalBytes: total,
-            downloadedBytes: written,
-            percent,
-          };
-          for (const listener of progressListeners) {
-            listener(p);
+      const maxAttempts = 3;
+      for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+        try {
+          let lastSampleAt = Date.now();
+          let lastSampleBytes = 0;
+          let emaBps = 0;
+
+          const downloadResumable = FileSystem.createDownloadResumable(
+            downloadUrl,
+            localFileUri,
+            {},
+            (downloadProgress) => {
+              const total = downloadProgress.totalBytesExpectedToWrite;
+              const written = downloadProgress.totalBytesWritten;
+              const now = Date.now();
+              const dt = now - lastSampleAt;
+              if (dt >= 250 && written > lastSampleBytes) {
+                const instantBps = ((written - lastSampleBytes) * 1000) / dt;
+                emaBps = emaBps <= 0 ? instantBps : 0.35 * instantBps + 0.65 * emaBps;
+                lastSampleAt = now;
+                lastSampleBytes = written;
+              }
+              const percent = total > 0 ? Math.round((written / total) * 100) : 0;
+              const etaSeconds =
+                total > written && emaBps > 512 ? Math.max(1, Math.round((total - written) / emaBps)) : null;
+              const p: DownloadProgress = {
+                totalBytes: total,
+                downloadedBytes: written,
+                percent,
+                bytesPerSecond: emaBps > 0 ? emaBps : null,
+                etaSeconds,
+                stage: attempt > 1 ? `retrying_${attempt}` : 'downloading',
+              };
+              for (const listener of progressListeners) {
+                listener(p);
+              }
+            }
+          );
+
+          const result = await downloadResumable.downloadAsync();
+          if (!result || result.status !== 200) {
+            const statusCode = result?.status || 500;
+            const err = new Error(`Failed to download APK. Server returned HTTP ${statusCode}`);
+            if (statusCode >= 400 && statusCode < 500) {
+              throw Object.assign(err, { fatal: true });
+            }
+            throw err;
           }
+          break;
+        } catch (err) {
+          if ((err as { fatal?: boolean })?.fatal || attempt >= maxAttempts) {
+            throw err;
+          }
+          await new Promise((r) => setTimeout(r, attempt * 600));
         }
-      );
-
-      const result = await downloadResumable.downloadAsync();
-      if (!result || result.status !== 200) {
-        throw new Error(`Failed to download APK. Server returned HTTP ${result?.status || 500}`);
       }
-
       if (Platform.OS === 'android') {
         await assertDownloadedApk(localFileUri, expectedBytes);
       }
@@ -366,11 +721,24 @@ export async function downloadUpdateApk(
 }
 
 /** Installs an already downloaded and verified APK. */
-export async function installDownloadedApk(localFileUri: string, expectedBytes?: number | null): Promise<void> {
+export async function installDownloadedApk(
+  localFileUri: string,
+  expectedBytes?: number | null
+): Promise<'launched' | 'permission_required'> {
   if (Platform.OS === 'android') {
+    if (typeof native?.installApk === 'function') {
+      const outcome = native.installApk(localFileUri, expectedBytes || 0);
+      if (outcome === 'permission_required') {
+        throw new Error(
+          'Please enable "Allow from this source" in Install unknown apps, then return and tap Install Now.'
+        );
+      }
+      return outcome;
+    }
     await assertDownloadedApk(localFileUri, expectedBytes);
     await launchApkInstaller(localFileUri);
   }
+  return 'launched';
 }
 
 /**

@@ -22,7 +22,7 @@ import {
   Platform,
   Image,
 } from 'react-native';
-import { ThemedTextInput as TextInput , ThemedText as Text } from '../../components/ThemedText';
+import { ThemedTextInput as TextInput, ThemedText as Text } from '../../components/ThemedText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../../context/AuthContext';
 import { useAlert } from '../../context/AlertContext';
@@ -52,6 +52,7 @@ import { AvatarEditModal } from '../../components/profile/AvatarEditModal';
 import { DeleteAccountModal } from '../../components/profile/DeleteAccountModal';
 import { NotificationCaptureCard } from '../../components/profile/NotificationCaptureCard';
 import { checkForAppUpdate, AppReleaseInfo, DISPLAY_VERSION } from '../../services/appUpdate';
+import { useUpdate } from '../../context/UpdateContext';
 import {
   enableSmartReminders,
   disableSmartReminders,
@@ -84,6 +85,12 @@ export default function ProfileScreen() {
     refreshUserProfile,
     themeColors,
   } = useAuth();
+  const {
+    canInstallPackages,
+    autoUpdateConfig,
+    setAutoUpdateEnabled,
+    openUnknownAppsSettings,
+  } = useUpdate();
   const { showAlert } = useAlert();
   const insets = useSafeAreaInsets();
   const isLight = theme === 'light';
@@ -118,7 +125,7 @@ export default function ProfileScreen() {
       const healthy = await checkServerHealth();
       setIsOffline(!healthy);
       if (healthy) {
-        void checkForAppUpdate().then((info) => setUpdateInfo(info)).catch(() => {});
+        void checkForAppUpdate().then((info) => setUpdateInfo(info)).catch(() => { });
       }
     } finally {
       setRetryingProfile(false);
@@ -138,14 +145,14 @@ export default function ProfileScreen() {
       .then((info) => {
         if (active) setUpdateInfo(info);
       })
-      .catch(() => {});
+      .catch(() => { });
     return () => {
       active = false;
     };
   }, []);
 
   const handleCheckUpdate = async () => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => { });
     setCheckingUpdate(true);
     try {
       const info = await checkForAppUpdate();
@@ -187,14 +194,14 @@ export default function ProfileScreen() {
   const [showSmsTools, setShowSmsTools] = useState(false);
 
   React.useEffect(() => {
-    void getDailyRemindersEnabled().then((enabled) => setRemindersEnabled(enabled)).catch(() => {});
-    void getSmartRemindersEnabled().then((enabled) => setSmartRemindersEnabled(enabled)).catch(() => {});
-    void getTransactionAlertsEnabled().then((enabled) => setTransactionAlertsOn(enabled)).catch(() => {});
-    void getInstantDebitAlertsEnabled().then((enabled) => setInstantDebitEnabled(enabled)).catch(() => {});
+    void getDailyRemindersEnabled().then((enabled) => setRemindersEnabled(enabled)).catch(() => { });
+    void getSmartRemindersEnabled().then((enabled) => setSmartRemindersEnabled(enabled)).catch(() => { });
+    void getTransactionAlertsEnabled().then((enabled) => setTransactionAlertsOn(enabled)).catch(() => { });
+    void getInstantDebitAlertsEnabled().then((enabled) => setInstantDebitEnabled(enabled)).catch(() => { });
   }, []);
 
   const handleToggleTransactionAlerts = async () => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => { });
     const next = !transactionAlertsEnabled;
     await setTransactionAlertsEnabled(next);
     setTransactionAlertsOn(next);
@@ -209,7 +216,7 @@ export default function ProfileScreen() {
   };
 
   const handleToggleSmartReminders = async () => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => { });
     if (smartRemindersEnabled) {
       await disableSmartReminders();
       setSmartRemindersEnabled(false);
@@ -241,7 +248,7 @@ export default function ProfileScreen() {
   };
 
   const handleToggleInstantDebit = async () => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => { });
     const next = !instantDebitEnabled;
     await setInstantDebitAlertsEnabled(next);
     setInstantDebitEnabled(next);
@@ -256,7 +263,7 @@ export default function ProfileScreen() {
   };
 
   const handleSimulateDebit = async () => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => { });
     const sampleSms =
       'Alert: Your A/c ending 4589 debited by INR 350.00 on 24-Sep-26 at Starbucks Coffee ref txn882910.';
     const result = await detectAndAddExpenseFromMessage(sampleSms, userId);
@@ -287,7 +294,7 @@ export default function ProfileScreen() {
   };
 
   const handlePasteAndIngestSms = async () => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => { });
     try {
       const hasStr = await Clipboard.hasStringAsync();
       if (!hasStr) {
@@ -341,7 +348,7 @@ export default function ProfileScreen() {
   };
 
   const handleOpenNotificationAccess = async () => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => { });
     if (Platform.OS === 'android') {
       try {
         await IntentLauncher.startActivityAsync(IntentLauncher.ActivityAction.NOTIFICATION_LISTENER_SETTINGS);
@@ -360,7 +367,7 @@ export default function ProfileScreen() {
   };
 
   const handleToggleReminders = async () => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => { });
     if (remindersEnabled) {
       await cancelDailyExpenseReminders();
       setRemindersEnabled(false);
@@ -427,10 +434,10 @@ export default function ProfileScreen() {
                 setFingerprintResetEnabled(!!saved && saved === String(u.email).trim().toLowerCase());
               }
             })
-            .catch(() => {});
+            .catch(() => { });
         }
       })
-      .catch(() => {});
+      .catch(() => { });
     return () => {
       active = false;
     };
@@ -449,7 +456,7 @@ export default function ProfileScreen() {
       });
       setHasSecurityPin(true);
       setShowPinModal(false);
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => { });
 
       let fingerprintNote = '';
       if ((fingerprintResetEnabled || enableFingerprintOnSave) && accountEmail) {
@@ -473,7 +480,7 @@ export default function ProfileScreen() {
     }
   };
 
-    // Avatar Management
+  // Avatar Management
   const handleOpenAvatarModal = () => {
     setShowAvatarModal(true);
   };
@@ -514,7 +521,7 @@ export default function ProfileScreen() {
       );
       await refreshUserProfile();
       setShowAvatarModal(false);
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => { });
       showAlert(
         "Profile Picture Updated",
         "Your profile picture has been updated from your device and synced.",
@@ -548,7 +555,7 @@ export default function ProfileScreen() {
       await updateUserProfile({ profilePictureUrl: cleanUrl });
       await refreshUserProfile();
       setShowAvatarModal(false);
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => { });
       showAlert(
         "Profile Picture Updated",
         cleanUrl
@@ -579,7 +586,7 @@ export default function ProfileScreen() {
       }
       await refreshUserProfile();
       setShowAvatarModal(false);
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => { });
       showAlert(
         "Avatar Removed",
         "Your profile picture has been reset to the default monogram.",
@@ -774,7 +781,7 @@ export default function ProfileScreen() {
             <TouchableOpacity
               activeOpacity={0.8}
               onPress={() => {
-                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => { });
                 void toggleTheme();
               }}
               style={[styles.menuRow, { borderBottomColor: c.border }]}
@@ -801,7 +808,7 @@ export default function ProfileScreen() {
             <TouchableOpacity
               activeOpacity={0.8}
               onPress={() => {
-                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => { });
                 setShowThemeStudioModal(true);
               }}
               style={[styles.menuRow, { borderBottomColor: c.border }]}
@@ -830,7 +837,7 @@ export default function ProfileScreen() {
             <TouchableOpacity
               activeOpacity={0.8}
               onPress={() => {
-                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => { });
                 setShowCurrencyModal(true);
               }}
               style={[styles.menuRow, { borderBottomColor: c.border }]}
@@ -856,7 +863,7 @@ export default function ProfileScreen() {
             <TouchableOpacity
               activeOpacity={0.8}
               onPress={() => {
-                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => { });
                 setShowCategoryModal(true);
               }}
               style={[styles.menuRow, { borderBottomColor: c.border }]}
@@ -880,7 +887,7 @@ export default function ProfileScreen() {
             <TouchableOpacity
               activeOpacity={0.8}
               onPress={() => {
-                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => { });
                 setShowReportModal(true);
               }}
               style={styles.menuRow}
@@ -986,7 +993,7 @@ export default function ProfileScreen() {
             <TouchableOpacity
               activeOpacity={0.8}
               onPress={() => {
-                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => { });
                 setShowSmsTools((prev) => !prev);
               }}
               style={[styles.menuRow, showSmsTools && { borderBottomColor: c.border }]}
@@ -1090,7 +1097,7 @@ export default function ProfileScreen() {
             <TouchableOpacity
               activeOpacity={0.8}
               onPress={() => {
-                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => { });
                 setShowHelpModal(true);
               }}
               style={[styles.menuRow, { borderBottomColor: c.border }]}
@@ -1128,8 +1135,8 @@ export default function ProfileScreen() {
                     {checkingUpdate
                       ? 'Checking GitHub releases...'
                       : updateInfo?.hasUpdate
-                      ? 'New release available (' + updateInfo.latestVersion + ')'
-                      : 'Version ' + DISPLAY_VERSION + ' • Latest'}
+                        ? 'New release available (' + updateInfo.latestVersion + ')'
+                        : 'Version ' + DISPLAY_VERSION + ' • Latest'}
                   </Text>
                 </View>
               </View>
@@ -1144,10 +1151,78 @@ export default function ProfileScreen() {
               )}
             </TouchableOpacity>
 
+            {Platform.OS === 'android' && (
+              <>
+                <View
+                  style={[
+                    styles.menuRow,
+                    { borderBottomColor: c.border, justifyContent: 'space-between' },
+                  ]}
+                >
+                  <View style={styles.menuRowLeft}>
+                    <View style={[styles.menuIconBox, { backgroundColor: c.primary + '18' }]}>
+                      <Ionicons name="sync-outline" size={18} color={c.primary} />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={[styles.menuRowTitle, { color: c.text }]}>Auto-Update Daemon</Text>
+                      <Text style={[styles.menuRowSub, { color: c.textMuted }]}>
+                        {autoUpdateConfig.enabled
+                          ? 'Background daemon checks, downloads & readies APK updates'
+                          : 'Manual update checks only'}
+                      </Text>
+                    </View>
+                  </View>
+                  <Switch
+                    value={autoUpdateConfig.enabled}
+                    onValueChange={(val) => {
+                      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+                      void setAutoUpdateEnabled(val);
+                    }}
+                    trackColor={{ false: c.border, true: c.primary }}
+                  />
+                </View>
+
+                <TouchableOpacity
+                  activeOpacity={0.8}
+                  onPress={() => {
+                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+                    void openUnknownAppsSettings();
+                  }}
+                  style={[styles.menuRow, { borderBottomColor: c.border }]}
+                  accessibilityRole="button"
+                  accessibilityLabel="Install Unknown Apps Permission"
+                >
+                  <View style={styles.menuRowLeft}>
+                    <View
+                      style={[
+                        styles.menuIconBox,
+                        { backgroundColor: (canInstallPackages ? c.teal : c.accent) + '18' },
+                      ]}
+                    >
+                      <Ionicons
+                        name={canInstallPackages ? 'shield-checkmark-outline' : 'lock-open-outline'}
+                        size={18}
+                        color={canInstallPackages ? c.teal : c.accent}
+                      />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={[styles.menuRowTitle, { color: c.text }]}>Install Unknown Apps</Text>
+                      <Text style={[styles.menuRowSub, { color: c.textMuted }]}>
+                        {canInstallPackages
+                          ? 'Allowed • Ready for direct APK installs (Scan app on Play Protect prompt)'
+                          : 'Action needed • Tap to allow installs from Expense Tracker'}
+                      </Text>
+                    </View>
+                  </View>
+                  <Ionicons name="chevron-forward" size={18} color={c.textMuted} />
+                </TouchableOpacity>
+              </>
+            )}
+
             <TouchableOpacity
               activeOpacity={0.8}
               onPress={() => {
-                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => { });
                 setShowAboutModal(true);
               }}
               style={styles.menuRow}
@@ -1197,7 +1272,7 @@ export default function ProfileScreen() {
                 <Switch
                   value={isBiometricEnabled}
                   onValueChange={async (val) => {
-                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => { });
                     const ok = await toggleBiometrics(val);
                     if (!ok) showAlert('Biometrics', 'Biometric authentication failed or was cancelled.');
                   }}
@@ -1227,7 +1302,7 @@ export default function ProfileScreen() {
                 <Switch
                   value={fingerprintResetEnabled}
                   onValueChange={async (on) => {
-                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => { });
                     if (on) {
                       setEnableFingerprintOnSave(true);
                       setShowPinModal(true);
@@ -1244,7 +1319,7 @@ export default function ProfileScreen() {
             <TouchableOpacity
               activeOpacity={0.8}
               onPress={() => {
-                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => { });
                 setShowPinModal(true);
               }}
               style={[styles.menuRow, { borderBottomColor: c.border }]}
@@ -1369,7 +1444,7 @@ export default function ProfileScreen() {
       <ManageCategoriesModal
         visible={showCategoryModal}
         onClose={() => setShowCategoryModal(false)}
-        onCategoriesUpdated={() => {}}
+        onCategoriesUpdated={() => { }}
       />
       <HelpGuideModal visible={showHelpModal} onClose={() => setShowHelpModal(false)} />
       <AboutModal visible={showAboutModal} onClose={() => setShowAboutModal(false)} />

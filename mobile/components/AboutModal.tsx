@@ -31,6 +31,8 @@ import {
   DISPLAY_VERSION,
   downloadAndInstallApk,
   DownloadProgress,
+  formatDownloadEta,
+  formatDownloadSpeed,
 } from '../services/appUpdate';
 
 interface AboutModalProps {
@@ -263,9 +265,15 @@ export const AboutModal: React.FC<AboutModalProps> = ({ visible, onClose }) => {
                         />
                       </View>
                       <Text style={[styles.downloadBytesText, { color: c.textMuted }]}>
-                        {downloadProgress?.totalBytes
-                          ? `${(downloadProgress.downloadedBytes / (1024 * 1024)).toFixed(1)} MB / ${(downloadProgress.totalBytes / (1024 * 1024)).toFixed(1)} MB`
-                          : `${((downloadProgress?.downloadedBytes || 0) / (1024 * 1024)).toFixed(1)} MB downloaded`}
+                        {[
+                          downloadProgress?.totalBytes
+                            ? `${(downloadProgress.downloadedBytes / (1024 * 1024)).toFixed(1)} MB / ${(downloadProgress.totalBytes / (1024 * 1024)).toFixed(1)} MB`
+                            : `${((downloadProgress?.downloadedBytes || 0) / (1024 * 1024)).toFixed(1)} MB downloaded`,
+                          formatDownloadSpeed(downloadProgress?.bytesPerSecond),
+                          formatDownloadEta(downloadProgress?.etaSeconds),
+                        ]
+                          .filter(Boolean)
+                          .join('  ·  ')}
                       </Text>
                     </View>
                   ) : null}

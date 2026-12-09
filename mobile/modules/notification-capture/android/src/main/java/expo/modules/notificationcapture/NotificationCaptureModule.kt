@@ -20,7 +20,13 @@ class NotificationCaptureModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("NotificationCapture")
 
-    Events("onTransactionCaptured")
+    Events(
+      "onTransactionCaptured",
+      "onUpdateDownloadProgress",
+      "onUpdateDownloadComplete",
+      "onUpdateDownloadError",
+      "onAutoUpdateFound"
+    )
 
     OnCreate {
       CaptureStore.setListener { queueSize ->
@@ -30,10 +36,61 @@ class NotificationCaptureModule : Module() {
           // Best-effort wakeup when React context is tearing down.
         }
       }
+      ApkUpdaterHelper.setListener(object : ApkUpdaterHelper.Listener {
+        override fun onProgress(snapshot: ApkUpdaterHelper.ProgressSnapshot) {
+          try {
+            sendEvent(
+              "onUpdateDownloadProgress",
+              mapOf(
+                "downloadedBytes" to snapshot.downloadedBytes,
+                "totalBytes" to snapshot.totalBytes,
+                "percent" to snapshot.percent,
+                "bytesPerSecond" to snapshot.bytesPerSecond,
+                "etaSeconds" to (snapshot.etaSeconds ?: -1),
+                "stage" to snapshot.stage,
+                "versionLabel" to snapshot.versionLabel
+              )
+            )
+          } catch (_: Exception) {
+            // Best-effort while UI mounts/unmounts.
+          }
+        }
+
+        override fun onComplete(fileUri: String, versionLabel: String, totalBytes: Long) {
+          try {
+            sendEvent(
+              "onUpdateDownloadComplete",
+              mapOf("fileUri" to fileUri, "versionLabel" to versionLabel, "totalBytes" to totalBytes)
+            )
+          } catch (_: Exception) {
+            // Notification still offers Install button even if JS is inactive.
+          }
+        }
+
+        override fun onError(message: String, versionLabel: String) {
+          try {
+            sendEvent(
+              "onUpdateDownloadError",
+              mapOf("message" to message, "versionLabel" to versionLabel)
+            )
+          } catch (_: Exception) {
+            // Ignore when React context is inactive.
+          }
+        }
+
+        override fun onAutoUpdateFound(releaseJson: String) {
+          try {
+            sendEvent("onAutoUpdateFound", mapOf("releaseJson" to releaseJson))
+          } catch (_: Exception) {
+            // Ignore when React context is inactive.
+          }
+        }
+      })
     }
 
     OnDestroy {
       CaptureStore.setListener(null)
+      ApkUpdaterHelper.setListener(null)
     }
 
     /** True once the user has switched on Notification access for this app. */
@@ -90,6 +147,54 @@ class NotificationCaptureModule : Module() {
 
     /** Returns the captured texts as a JSON array string and empties the queue. */
     Function("drainQueue") { CaptureStore.drain(context) }
+
+    /** True once Android allows this app to install APK packages ("Install unknown apps"). */
+    Function("canRequestPackageInstalls") {
+      ApkUpdaterHelper.canRequestPackageInstalls(context)
+    }
+
+    /** Opens Android's "Install unknown apps" screen directly for this app. */
+    Function("openInstallPermissionSettings") {
+      ApkUpdaterHelper.openInstallPermissionSettings(context)
+    }
+
+    /** Resolves GitHub CDN redirect ahead of time so APK download starts quickly. */
+    Function("warmUpUpdateDownload") { url: String ->
+      ApkUpdaterHelper.warmUpDownloadUrl(url)
+    }
+
+    /** Checks if a verified APK already exists on disk. */
+    Function("checkExistingApk") { expectedBytes: Long ->
+      ApkUpdaterHelper.checkExistingCompleteApk(context, expectedBytes)
+    }
+
+    /** Starts resumable background APK download on a daemon thread with notification progress. */
+    Function("startApkDownload") { url: String, expectedBytes: Long, versionLabel: String ->
+      ApkUpdaterHelper.startApkDownload(context, url, expectedBytes, versionLabel)
+    }
+
+    Function("isApkDownloadActive") {
+      ApkUpdaterHelper.isDownloading()
+    }
+
+    Function("cancelApkDownload") {
+      ApkUpdaterHelper.cancelActiveDownload(context)
+    }
+
+    /** Installs an already-downloaded APK, or routes to Unknown Apps permission if missing. */
+    Function("installApk") { fileUri: String?, expectedBytes: Long ->
+      ApkUpdaterHelper.launchApkInstaller(context, fileUri, expectedBytes)
+    }
+
+    /** Refreshes the "Update Ready" notification CTA after permission changes. */
+    Function("refreshReadyNotification") { versionLabel: String, expectedBytes: Long ->
+      ApkUpdaterHelper.refreshReadyNotificationIfPresent(context, versionLabel, expectedBytes)
+    }
+
+    /** Configures and starts/stops the low-priority daemon thread for auto-updates. */
+    Function("setAutoUpdateConfig") { enabled: Boolean, wifiOnly: Boolean, intervalMinutes: Int, currentVersion: String ->
+      ApkUpdaterHelper.setAutoUpdateConfig(context, enabled, wifiOnly, intervalMinutes, currentVersion)
+    }
   }
 
   private fun startSettings(intent: Intent): Boolean {

@@ -1,6 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
   <uses-permission android:name="android.permission.RECEIVE_SMS" />
   <uses-permission android:name="android.permission.READ_SMS" />
+  <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+  <uses-permission android:name="android.permission.INTERNET" />
 
   <application>
     <!-- Reads bank/UPI transaction notifications so the app can record them. The user must switch it on
@@ -24,5 +26,10 @@
         <action android:name="android.provider.Telephony.SMS_RECEIVED" />
       </intent-filter>
     </receiver>
+
+    <!-- Handles cancelling an in-progress APK update download from the progress notification -->
+    <receiver
+      android:name="expo.modules.notificationcapture.ApkUpdateCancelReceiver"
+      android:exported="false" />
   </application>
 </manifest>

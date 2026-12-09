@@ -7,6 +7,16 @@ export interface SetupDiagnostics {
   restrictedSettingsPossible: boolean;
 }
 
+export interface NativeDownloadProgressEvent {
+  downloadedBytes: number;
+  totalBytes: number;
+  percent: number;
+  bytesPerSecond: number;
+  etaSeconds: number;
+  stage: string;
+  versionLabel: string;
+}
+
 /** The Android module in ./android. It is absent in Expo Go, on iOS and in builds made before it existed. */
 export interface NotificationCaptureNative {
   isAccessGranted(): boolean;
@@ -18,9 +28,24 @@ export interface NotificationCaptureNative {
   setPaused(paused: boolean): void;
   queueSize(): number;
   drainQueue(): string;
+  canRequestPackageInstalls?(): boolean;
+  openInstallPermissionSettings?(): boolean;
+  warmUpUpdateDownload?(url: string): void;
+  checkExistingApk?(expectedBytes: number): string | null;
+  startApkDownload?(url: string, expectedBytes: number, versionLabel: string): boolean;
+  isApkDownloadActive?(): boolean;
+  cancelApkDownload?(): void;
+  installApk?(fileUri: string | null, expectedBytes: number): 'launched' | 'permission_required';
+  refreshReadyNotification?(versionLabel: string, expectedBytes: number): void;
+  setAutoUpdateConfig?(enabled: boolean, wifiOnly: boolean, intervalMinutes: number, currentVersion: string): void;
   addListener?(
-    eventName: 'onTransactionCaptured',
-    listener: (event: { queueSize?: number }) => void
+    eventName:
+      | 'onTransactionCaptured'
+      | 'onUpdateDownloadProgress'
+      | 'onUpdateDownloadComplete'
+      | 'onUpdateDownloadError'
+      | 'onAutoUpdateFound',
+    listener: (event: Record<string, unknown>) => void
   ): { remove: () => void };
 }
 

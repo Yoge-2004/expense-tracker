@@ -12,6 +12,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useUpdate } from '../context/UpdateContext';
 import { usePreferences } from '../context/PreferencesContext';
 import { Colors, readableTextColor } from '../constants/theme';
+import { formatDownloadEta, formatDownloadSpeed } from '../services/appUpdate';
 
 export const UpdateBanner: React.FC = React.memo(() => {
   const { info, hasUpdate, openPrompt, isDownloading, downloadProgress, readyFileUri } = useUpdate();
@@ -26,6 +27,15 @@ export const UpdateBanner: React.FC = React.memo(() => {
   }
 
   const percent = downloadProgress?.percent || 0;
+  const speed = formatDownloadSpeed(downloadProgress?.bytesPerSecond);
+  const eta = formatDownloadEta(downloadProgress?.etaSeconds);
+  const downloadingText = [
+    `Downloading ${percent}%`,
+    speed || undefined,
+    eta || undefined,
+  ]
+    .filter(Boolean)
+    .join(' · ');
 
   return (
     <Pressable
@@ -56,7 +66,7 @@ export const UpdateBanner: React.FC = React.memo(() => {
           {readyFileUri
             ? `Update ready · v${info.latestVersion}`
             : isDownloading
-            ? `Downloading update… ${percent}%`
+            ? downloadingText
             : `Update available · v${info.latestVersion}`}
         </Text>
         <View style={[styles.cta, { backgroundColor: bannerInk }]}>
