@@ -106,7 +106,14 @@ export const ManageCategoriesModal: React.FC<ManageCategoriesModalProps> = ({
       const recurring = recurringRes.status === 'fulfilled' ? recurringRes.value : [];
       const budgets = budgetsRes.status === 'fulfilled' ? budgetsRes.value : [];
 
-      setCategories(Array.isArray(allCats) ? allCats : []);
+      const seenCats = new Set<string>();
+      const dedupedCats = (Array.isArray(allCats) ? allCats : []).filter((cat: Category) => {
+        const trimmed = cat?.name?.trim().toLowerCase();
+        if (!trimmed || seenCats.has(trimmed)) return false;
+        seenCats.add(trimmed);
+        return true;
+      });
+      setCategories(dedupedCats);
       const safeExp = Array.isArray(expenses) ? expenses : [];
       const safeRec = Array.isArray(recurring) ? recurring : [];
       const safeBud = Array.isArray(budgets) ? budgets : [];

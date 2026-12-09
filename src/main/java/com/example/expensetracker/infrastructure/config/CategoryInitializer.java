@@ -7,7 +7,10 @@ import org.springframework.context.event.EventListener;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 
 import com.example.expensetracker.domain.expense.model.Category;
 import com.example.expensetracker.domain.expense.repository.CategoryRepository;
@@ -48,9 +51,18 @@ public class CategoryInitializer {
                 "Housing", "Groceries", "Education", "Personal Care",
                 "Travel", "Insurance", "Investments", "General"
         );
+        // Load once so duplicate pre-existing global rows cannot trigger NonUniqueResultException
+        Set<String> existingNames = new HashSet<>();
+        for (Category existing : categoryRepository.findByUserIsNull()) {
+            if (existing != null && existing.getName() != null) {
+                existingNames.add(existing.getName().trim().toLowerCase(Locale.ROOT));
+            }
+        }
+
         for (String catName : defaultCategories) {
             try {
-                if (categoryRepository.findByUserIsNullAndNameIgnoreCase(catName).isEmpty()) {
+                String normalized = catName.trim().toLowerCase(Locale.ROOT);
+                if (existingNames.add(normalized)) {
                     Category cat = new Category();
                     cat.setName(catName);
                     cat.setUser(null); // Global category

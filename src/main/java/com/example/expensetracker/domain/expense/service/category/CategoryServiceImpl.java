@@ -7,8 +7,12 @@ import org.springframework.cache.annotation.Cacheable;
 import org.springframework.cache.annotation.Caching;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 
 import com.example.expensetracker.domain.expense.model.Category;
 import com.example.expensetracker.domain.expense.repository.CategoryRepository;
@@ -95,7 +99,8 @@ public class CategoryServiceImpl implements CategoryService {
 
         String trimmedName = name.trim();
         log.info("Creating category '{}' for userId={}", trimmedName, user.getId());
-        if (categoryRepository.existsByNameAndUser(trimmedName, user)) {
+        if (categoryRepository.existsByNameAndUser(trimmedName, user)
+                || categoryRepository.findByUserAndNameIgnoreCase(user, trimmedName).isPresent()) {
             log.warn("Duplicate category creation attempt: '{}' already exists for userId={}",
                     trimmedName, user.getId());
             throw new IllegalArgumentException(
@@ -132,7 +137,7 @@ public class CategoryServiceImpl implements CategoryService {
             throw new IllegalArgumentException("User must be specified");
         }
         log.debug("Loading categories for userId={}", user.getId());
-        List<Category> categories = categoryRepository.findByUser(user);
+        List<Category> categories = dedupeByName(categoryRepository.findByUser(user));
         log.debug("Loaded {} categories for userId={}", categories.size(), user.getId());
         return categories;
     }
@@ -150,9 +155,24 @@ public class CategoryServiceImpl implements CategoryService {
     @Cacheable(value = "globalCategories")
     public List<Category> getGlobalCategories() {
         log.debug("Loading global categories");
-        List<Category> globals = categoryRepository.findByUserIsNull();
+        List<Category> globals = dedupeByName(categoryRepository.findByUserIsNull());
         log.debug("Loaded {} global categories", globals.size());
         return globals;
+    }
+
+    private List<Category> dedupeByName(List<Category> categories) {
+        if (categories == null || categories.isEmpty()) {
+            return List.of();
+        }
+        Map<String, Category> unique = new LinkedHashMap<>();
+        for (Category category : categories) {
+            if (category == null || category.getName() == null) {
+                continue;
+            }
+            String key = category.getName().trim().toLowerCase(Locale.ROOT);
+            unique.putIfAbsent(key, category);
+        }
+        return new ArrayList<>(unique.values());
     }
 
     @Override

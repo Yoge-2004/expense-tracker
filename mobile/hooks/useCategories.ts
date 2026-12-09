@@ -65,9 +65,13 @@ export function useCategories(userId: string | number | null) {
       const seen = new Set<string>();
       const uniqueCats: Category[] = [];
       merged.forEach((cat) => {
-        if (cat && cat.name && !seen.has(cat.name.toLowerCase())) {
-          seen.add(cat.name.toLowerCase());
-          uniqueCats.push(cat);
+        const trimmedName = cat?.name?.trim();
+        if (trimmedName) {
+          const key = trimmedName.toLowerCase();
+          if (!seen.has(key)) {
+            seen.add(key);
+            uniqueCats.push({ ...cat, name: trimmedName });
+          }
         }
       });
 

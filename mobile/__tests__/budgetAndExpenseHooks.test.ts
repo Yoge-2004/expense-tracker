@@ -332,4 +332,78 @@ describe('Form Hooks Contract & Robustness', () => {
       isRecurring: true,
     });
   });
+
+  it('useExpenseForm runs AI categoriser in edit mode when description is edited', async () => {
+    jest.useFakeTimers();
+    const categories = [
+      { id: 1, name: 'Food' },
+      { id: 2, name: 'Shopping & Retail' },
+    ];
+    mockApiRequest.mockImplementation(async (endpoint: string) => {
+      if (endpoint === '/ml/classify') {
+        return { category: 'shopping_retail', confidence: 0.91 };
+      }
+      if (endpoint === '/ml/merchants/match') {
+        return { matches: [] };
+      }
+      return null;
+    });
+
+    const params = {
+      description: 'Lunch Box',
+      amount: '250',
+      categoryId: '1',
+      date: '2026-12-08',
+    };
+    beginRender();
+    const hook1 = useExpenseForm({
+      userId: 42,
+      currSymbol: '₹',
+      categories,
+      isEditMode: true,
+      editId: '77',
+      initialParams: params,
+      onSuccess: jest.fn(),
+      showAlert: jest.fn(),
+    });
+
+    hook1.handleSmsDetectionInDesc('Amazon Kindle Cover');
+    beginRender();
+    const hook2 = useExpenseForm({
+      userId: 42,
+      currSymbol: '₹',
+      categories,
+      isEditMode: true,
+      editId: '77',
+      initialParams: params,
+      onSuccess: jest.fn(),
+      showAlert: jest.fn(),
+    });
+
+    await jest.advanceTimersByTimeAsync(400);
+
+    expect(mockApiRequest).toHaveBeenCalledWith(
+      '/ml/classify',
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({ description: 'Amazon Kindle Cover', top_n: 3 }),
+      })
+    );
+
+    beginRender();
+    const hook3 = useExpenseForm({
+      userId: 42,
+      currSymbol: '₹',
+      categories,
+      isEditMode: true,
+      editId: '77',
+      initialParams: params,
+      onSuccess: jest.fn(),
+      showAlert: jest.fn(),
+    });
+
+    expect(hook3.categoryId).toBe(2);
+    expect(hook3.aiSuggestion?.matchedCatId).toBe(2);
+    expect(hook2.description).toBe('Amazon Kindle Cover');
+  });
 });

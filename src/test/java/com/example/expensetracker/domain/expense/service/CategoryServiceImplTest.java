@@ -111,18 +111,40 @@ class CategoryServiceImplTest {
     }
 
     @Test
-    @DisplayName("getUserCategories loads categories belonging to user")
+    @DisplayName("createCategory rejects case-insensitive duplicate category name for same user")
+    void createCategory_caseInsensitiveDuplicate_throwsIllegalArgumentException() {
+        Category existing = new Category();
+        existing.setId(7L);
+        existing.setName("Shopping");
+        existing.setUser(owner);
+        when(categoryRepository.existsByNameAndUser("shopping", owner)).thenReturn(false);
+        when(categoryRepository.findByUserAndNameIgnoreCase(owner, "shopping")).thenReturn(Optional.of(existing));
+
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () ->
+                service.createCategory(" shopping ", owner)
+        );
+        assertTrue(ex.getMessage().contains("shopping"));
+        verify(categoryRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("getUserCategories loads categories belonging to user and deduplicates by case-insensitive name")
     void getUserCategories_returnsCategories() {
         Category cat = new Category();
         cat.setId(1L);
         cat.setName("Food");
         cat.setUser(owner);
-        when(categoryRepository.findByUser(owner)).thenReturn(List.of(cat));
+        Category dupCat = new Category();
+        dupCat.setId(2L);
+        dupCat.setName(" FOOD ");
+        dupCat.setUser(owner);
+        when(categoryRepository.findByUser(owner)).thenReturn(List.of(cat, dupCat));
 
         List<Category> results = service.getUserCategories(owner);
 
         assertEquals(1, results.size());
         assertEquals("Food", results.get(0).getName());
+        assertEquals(1L, results.get(0).getId());
         verify(categoryRepository).findByUser(owner);
     }
 
@@ -134,18 +156,23 @@ class CategoryServiceImplTest {
     }
 
     @Test
-    @DisplayName("getGlobalCategories loads categories with null user")
+    @DisplayName("getGlobalCategories loads categories with null user and deduplicates case-insensitively")
     void getGlobalCategories_returnsGlobals() {
         Category globalCat = new Category();
         globalCat.setId(1L);
         globalCat.setName("General");
         globalCat.setUser(null);
-        when(categoryRepository.findByUserIsNull()).thenReturn(List.of(globalCat));
+        Category dupGlobal = new Category();
+        dupGlobal.setId(9L);
+        dupGlobal.setName("general");
+        dupGlobal.setUser(null);
+        when(categoryRepository.findByUserIsNull()).thenReturn(List.of(globalCat, dupGlobal));
 
         List<Category> results = service.getGlobalCategories();
 
         assertEquals(1, results.size());
         assertEquals("General", results.get(0).getName());
+        assertEquals(1L, results.get(0).getId());
         verify(categoryRepository).findByUserIsNull();
     }
 

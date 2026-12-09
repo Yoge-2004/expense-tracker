@@ -15,7 +15,15 @@ export class FinanceService {
       this._http.get(`/api/savings/goals/user/${u}`).catch(() => []),
       this._http.get(`/api/loans/user/${u}`).catch(() => []),
       this._http.get(`/api/expenses/recurring/user/${u}`).catch(() => []),
-      Promise.all([this._http.get(`/api/categories/user/${u}`).catch(() => []), this._http.get("/api/categories/global").catch(() => [])]).then(([uC, gC]) => { const m = new Map(); [...(Array.isArray(gC)?gC:[]), ...(Array.isArray(uC)?uC:[])].forEach(c => { if (c?.id != null) m.set(c.id, c); }); return [...m.values()]; }),
+      Promise.all([this._http.get(`/api/categories/user/${u}`).catch(() => []), this._http.get("/api/categories/global").catch(() => [])]).then(([uC, gC]) => {
+        const m = new Map();
+        [...(Array.isArray(gC) ? gC : []), ...(Array.isArray(uC) ? uC : [])].forEach(c => {
+          if (c?.id == null || !c?.name) return;
+          const key = String(c.name).trim().toLowerCase();
+          if (!m.has(key)) m.set(key, { ...c, name: String(c.name).trim() });
+        });
+        return [...m.values()];
+      }),
       this._http.get(`/api/notifications/user/${u}`).catch(() => []),
       this._http.get(`/api/loans/metrics/user/${u}`).catch(() => null),
     ]);

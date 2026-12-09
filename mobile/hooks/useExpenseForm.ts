@@ -92,6 +92,12 @@ export function useExpenseForm({
   } | null>(null);
   const [isAiClassifying, setIsAiClassifying] = useState(false);
   const userOverrodeCategory = useRef(false);
+  const hasEditedDescriptionRef = useRef(false);
+
+  const updateDescription = useCallback((next: string) => {
+    hasEditedDescriptionRef.current = true;
+    setDescription(next);
+  }, []);
 
   // Model 2: Merchant Matcher State
   const [merchantSuggestions, setMerchantSuggestions] = useState<{ merchant: string; similarity: number }[]>([]);
@@ -133,14 +139,14 @@ export function useExpenseForm({
     }
   }
 
-  // Reset manual override flag when route params change
+  // Reset manual override and edit-tracking flags when route params change
   useEffect(() => {
     userOverrodeCategory.current = false;
+    hasEditedDescriptionRef.current = false;
   }, [initialParams]);
 
   // Model 1: AI Classification Debounce
   useEffect(() => {
-    if (isEditMode) return;
     const cleanDesc = description.trim();
     let cancelled = false;
     const controller = new AbortController();
@@ -164,12 +170,32 @@ export function useExpenseForm({
         if (res && res.category) {
           const canonical = String(res.category);
           const conf = Number(res.confidence) || 0;
-          const normCanonical = canonical.toLowerCase().replace(/[_-]/g, ' ');
+          const normalizeLabel = (val: string) =>
+            val.trim().toLowerCase().replace(/[_&-]+/g, ' ').replace(/\s+/g, ' ');
+          const aliasMap: Record<string, string[]> = {
+            'food dining': ['food & dining', 'food', 'groceries'],
+            transportation: ['transportation', 'transport', 'travel'],
+            'shopping retail': ['shopping & retail', 'shopping'],
+            'entertainment recreation': ['entertainment & recreation', 'entertainment'],
+            'healthcare medical': ['healthcare & medical', 'health', 'personal care'],
+            'utilities services': ['utilities & services', 'utilities', 'bills', 'housing'],
+            'financial services': ['financial services', 'finance', 'insurance', 'loan', 'savings', 'investments'],
+            'government legal': ['government & legal', 'general'],
+            'charity donations': ['charity & donations', 'general'],
+          };
+          const normCanonical = normalizeLabel(canonical);
+          const candidates = [normCanonical, ...(aliasMap[normCanonical] || [])];
 
-          const matched = categories.find((cat) => {
-            const name = (cat.name || '').toLowerCase().replace(/[_-]/g, ' ');
-            return name === normCanonical || name.includes(normCanonical) || normCanonical.includes(name);
-          });
+          let matched: Category | undefined;
+          for (const candidate of candidates) {
+            const normCandidate = normalizeLabel(candidate);
+            matched = categories.find((cat) => normalizeLabel(cat.name || '') === normCandidate)
+              || categories.find((cat) => {
+                const name = normalizeLabel(cat.name || '');
+                return Boolean(name) && (name.includes(normCandidate) || normCandidate.includes(name));
+              });
+            if (matched) break;
+          }
 
           setAiSuggestion({
             category: canonical,
@@ -178,7 +204,7 @@ export function useExpenseForm({
             matchedCatName: matched?.name,
           });
 
-          if (!userOverrodeCategory.current && matched?.id && conf >= 0.65) {
+          if (!userOverrodeCategory.current && (!isEditMode || hasEditedDescriptionRef.current) && matched?.id && conf >= 0.65) {
             setCategoryId(matched.id);
             Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
           }
@@ -201,7 +227,7 @@ export function useExpenseForm({
 
   // Model 2: Merchant Vector Matcher Debounce
   useEffect(() => {
-    if (isEditMode) return;
+    if (isEditMode && !hasEditedDescriptionRef.current) return;
     const cleanDesc = description.trim();
     let cancelled = false;
     const controller = new AbortController();
@@ -334,6 +360,7 @@ export function useExpenseForm({
 
   const applyMerchantSuggestion = useCallback((chosen: string) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    hasEditedDescriptionRef.current = true;
     setDescription(chosen);
     setMerchantSuggestions([]);
   }, []);
@@ -345,6 +372,7 @@ export function useExpenseForm({
 
   const applyReceiptData = useCallback(
     (parsed: ParsedReceipt) => {
+      hasEditedDescriptionRef.current = true;
       if (parsed.merchant && parsed.merchant !== 'Receipt Purchase') {
         setDescription(parsed.merchant);
       } else if (!description) {
@@ -426,6 +454,7 @@ export function useExpenseForm({
               const desc = parsed.merchant
                 ? `${parsed.merchant}${parsed.accountTail ? ` (A/c xx${parsed.accountTail})` : ''}`
                 : `Bank Debit${parsed.accountTail ? ` (A/c xx${parsed.accountTail})` : ''}`;
+              hasEditedDescriptionRef.current = true;
               setDescription(desc);
               Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
               const formattedParsedAmt = formatNotificationAmount(parsed.amount, parsed.currency, 2);
@@ -464,6 +493,7 @@ export function useExpenseForm({
       ) {
         const parsed = parseFinancialMessage(v);
         if (parsed && parsed.amount != null && parsed.amount > 0) {
+          hasEditedDescriptionRef.current = true;
           setDescription(parsed.merchant || 'Expense');
           setAmount(String(parsed.amount));
           if (parsed.timestamp) {
@@ -479,6 +509,7 @@ export function useExpenseForm({
           return;
         }
       }
+      hasEditedDescriptionRef.current = true;
       setDescription(v);
       if (errors.description) setErrors((prev) => ({ ...prev, description: '' }));
     },
@@ -496,6 +527,7 @@ export function useExpenseForm({
     setMerchantSuggestions([]);
     setDuplicateMatch(null);
     userOverrodeCategory.current = false;
+    hasEditedDescriptionRef.current = false;
     setErrors({});
     setSubmitError(null);
   }, []);
@@ -692,7 +724,7 @@ export function useExpenseForm({
 
   return {
     description,
-    setDescription,
+    setDescription: updateDescription,
     amount,
     setAmount,
     categoryId,

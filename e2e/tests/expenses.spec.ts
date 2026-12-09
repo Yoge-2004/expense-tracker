@@ -68,4 +68,45 @@ test.describe('Expense & Ledger management flows', () => {
     await page.locator('#profileTabs [data-prof-tab="session"]').click();
     await expect(page.locator('#deleteAccBtn')).toBeVisible();
   });
+
+  test('deduplicates categories and runs AI categoriser while editing an expense', async ({ page }) => {
+    await page.route('**/api/categories/**', async (route) => {
+      const path = new URL(route.request().url()).pathname;
+      const body = path.includes('/global')
+        ? [
+            { id: 1, name: 'Food' },
+            { id: 10, name: 'Shopping & Retail' },
+            { id: 99, name: 'FOOD' },
+          ]
+        : [
+            { id: 100, name: ' food ' },
+            { id: 2, name: 'Transport' },
+          ];
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+    });
+
+    await page.route('**/api/ml/classify', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ category: 'shopping_retail', confidence: 0.93 }),
+      });
+    });
+
+    await page.goto('/dashboard.html');
+    await expect(page.locator('.topbar')).toBeVisible();
+
+    const optNames = await page.locator('#expCategory option').allTextContents();
+    expect(optNames.filter((n) => n.trim().toLowerCase() === 'food')).toHaveLength(1);
+    expect(optNames).toContain('Shopping & Retail');
+
+    await page.locator('[data-edit-exp="11"]').first().click();
+    await expect(page.locator('#expenseModal')).toHaveClass(/open/);
+    await expect(page.locator('#expCategory')).toHaveValue('1');
+
+    await page.locator('#expDesc').fill('Uniqlo Jacket');
+    await expect(page.locator('#autoCatBadge')).toContainText('Shopping & Retail');
+    await expect(page.locator('#expCategory')).toHaveValue('10');
+    await expect(page.locator('#expAiApplyCat')).toContainText('Shopping & Retail');
+  });
 });

@@ -333,6 +333,7 @@ function openNewExpense() {
   setFieldValue("expFrequency", "MONTHLY", true);
   setFieldValue("expInterval", "");
   document.getElementById("expenseModalTitle").textContent = "Record Expense";
+  bus.emit("expense:ai:reset");
   modal.open("expenseModal");
 }
 document.querySelectorAll("[data-new-expense]").forEach(b => b.addEventListener("click", openNewExpense));
@@ -353,10 +354,20 @@ document.getElementById("ocrParseSmsBtn")?.addEventListener("click", async () =>
   catch (err) { toast.error(err.message); }
 });
 
+function dedupeCategories(categories = []) {
+  const seen = new Map();
+  for (const c of categories) {
+    if (!c?.name) continue;
+    const key = String(c.name).trim().toLowerCase();
+    if (!seen.has(key)) seen.set(key, c);
+  }
+  return [...seen.values()];
+}
+
 function syncCategorySelects() {
-  const cats = rawSnapshot.categories || [];
+  const cats = dedupeCategories(rawSnapshot.categories || []);
   const opts = cats.length
-    ? cats.map(c => `<option value="${c.id}" data-name="${esc(String(c.name || '').toUpperCase())}">${esc(c.name)}</option>`).join("")
+    ? cats.map(c => `<option value="${c.id}" data-name="${esc(String(c.name || '').trim().toUpperCase())}">${esc(String(c.name).trim())}</option>`).join("")
     : `<option value="1" data-name="FOOD">FOOD</option>`;
   ["expCategory", "budCategory"].forEach(id => {
     const el = document.getElementById(id);
@@ -376,13 +387,8 @@ function applyOcrResult(r = {}) {
   if (r.amount != null) document.getElementById("expAmount").value = String(r.amount);
   if (r.date) document.getElementById("expDate").value = String(r.date).slice(0, 10);
   if (r.category) {
-    const sel = document.getElementById("expCategory");
-    const want = String(r.category).toUpperCase();
-    const opt = Array.from(sel?.options || []).find(o => o.dataset.name === want || o.textContent.toUpperCase() === want);
-    if (opt && sel) {
-      sel.value = opt.value;
-      sel.dispatchEvent(new Event("change", { bubbles: true }));
-    }
+    const opt = findExpenseCategoryOption([r.category]);
+    if (opt) applyAiCategoryOption(opt);
   }
 }
 document.getElementById("expenseForm")?.addEventListener("submit", async (e) => {
@@ -415,6 +421,7 @@ document.getElementById("expenseForm")?.addEventListener("submit", async (e) => 
     setFieldValue("expId", "");
     setFieldValue("expRecurring", "false", true);
     setFieldValue("expFrequency", "MONTHLY", true);
+    bus.emit("expense:ai:reset");
     modal.close("expenseModal"); burstConfetti(); soundFx.chime(); toast.show(id ? "Expense updated" : payload.isRecurring ? "Recurring commitment recorded" : "Expense recorded"); await finance.getAppearance().then(dto => theme.hydrateFromCloud(dto)).catch(() => {});
 refreshData();
   } catch (err) { toast.error(err.message); }
@@ -427,13 +434,18 @@ bus.on("expense:edit", (id) => {
   setFieldValue("expDate", String(item.expenseDate || item.date || todayISO()).slice(0, 10));
   const sel = document.getElementById("expCategory");
   if (sel) {
-    if (item.categoryId != null) sel.value = String(item.categoryId);
-    else {
-      const want = String(item.categoryName || item.category || "FOOD").toUpperCase();
-      const opt = Array.from(sel.options).find(o => o.dataset.name === want);
-      if (opt) sel.value = opt.value;
+    sel.dataset.aiResetting = "1";
+    try {
+      if (item.categoryId != null) sel.value = String(item.categoryId);
+      if (!sel.value) {
+        const want = String(item.categoryName || item.category || "FOOD").trim().toUpperCase();
+        const opt = Array.from(sel.options).find(o => (o.dataset.name || o.textContent.trim().toUpperCase()) === want);
+        if (opt) sel.value = opt.value;
+      }
+      sel.dispatchEvent(new Event("change", { bubbles: true }));
+    } finally {
+      delete sel.dataset.aiResetting;
     }
-    sel.dispatchEvent(new Event("change", { bubbles: true }));
   }
   const isRec = Boolean(item.recurring || item.isRecurring);
   setFieldValue("expRecurring", isRec ? "true" : "false", true);
@@ -441,6 +453,7 @@ bus.on("expense:edit", (id) => {
   setFieldValue("expInterval", item.intervalDays ? String(item.intervalDays) : "");
   if (item.paymentMethod) setFieldValue("expPayment", item.paymentMethod, true);
   document.getElementById("expenseModalTitle").textContent = "Edit Expense";
+  bus.emit("expense:ai:reset");
   modal.open("expenseModal");
 });
 bus.on("expense:delete", async (id) => { try { await finance.deleteExpense(id); toast.show("Expense deleted"); await finance.getAppearance().then(dto => theme.hydrateFromCloud(dto)).catch(() => {});
@@ -570,10 +583,28 @@ document.getElementById("subsList")?.addEventListener("click", async (e) => {
 
 function renderCategoriesModal() {
   const el = document.getElementById("categoriesList"); if (!el) return;
-  el.innerHTML = (rawSnapshot.categories || []).map(c => `<span class="badge" style="gap:8px;padding:6px 11px;">${esc(c.name)}<button type="button" style="background:none;border:0;color:inherit;cursor:pointer;padding:0;" data-del-cat="${c.id}">&times;</button></span>`).join("") || `<p class="plan-sub">Default categories active.</p>`;
+  const cats = dedupeCategories(rawSnapshot.categories || []);
+  el.innerHTML = cats.map(c => `<span class="badge" style="gap:8px;padding:6px 11px;">${esc(c.name)}<button type="button" style="background:none;border:0;color:inherit;cursor:pointer;padding:0;" data-del-cat="${c.id}">&times;</button></span>`).join("") || `<p class="plan-sub">Default categories active.</p>`;
 }
-document.getElementById("newCategoryForm")?.addEventListener("submit", async (e) => { e.preventDefault(); const nm = document.getElementById("newCatName").value.trim().toUpperCase(); if (!nm) return; try { await finance.createCategory(nm); document.getElementById("newCatName").value = ""; toast.show("Category added"); await finance.getAppearance().then(dto => theme.hydrateFromCloud(dto)).catch(() => {});
-refreshData(); } catch (err) { toast.error(err.message); } });
+document.getElementById("newCategoryForm")?.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const nm = document.getElementById("newCatName").value.trim();
+  if (!nm) return;
+  const alreadyExists = dedupeCategories(rawSnapshot.categories || []).some(
+    c => String(c.name || "").trim().toLowerCase() === nm.toLowerCase()
+  );
+  if (alreadyExists) {
+    toast.error(`Category "${nm}" already exists`);
+    return;
+  }
+  try {
+    await finance.createCategory(nm.toUpperCase());
+    document.getElementById("newCatName").value = "";
+    toast.show("Category added");
+    await finance.getAppearance().then(dto => theme.hydrateFromCloud(dto)).catch(() => {});
+    refreshData();
+  } catch (err) { toast.error(err.message); }
+});
 document.getElementById("categoriesList")?.addEventListener("click", async (e) => { const d = e.target.closest("[data-del-cat]"); if (d) { try { await finance.deleteCategory(d.dataset.delCat); toast.show("Deleted"); await finance.getAppearance().then(dto => theme.hydrateFromCloud(dto)).catch(() => {});
 refreshData(); } catch (err) { toast.error(err.message); } } });
 
@@ -972,75 +1003,8 @@ document.getElementById("mfNext")?.addEventListener("click", () => {
 });
 
 
-// v58: Deep AI/ML Integration into Record Expense Modal & Actionable Insights Strip
+// v58: Enrich Actionable Insights strip with live AI 30-Day Forecast & Anomaly Watch
 (function initIntegratedAiWorkflows() {
-  const descInp = document.getElementById("expDesc");
-  const catSel = document.getElementById("expCategory");
-  let aiTimer = 0;
-  let lastAiPred = null;
-  let userPickedCat = false;
-
-  if (descInp && !document.getElementById("expAiAssistBar")) {
-    const bar = document.createElement("div");
-    bar.id = "expAiAssistBar";
-    bar.className = "quick-chips-row";
-    bar.style.minHeight = "22px";
-    descInp.closest(".field")?.appendChild(bar);
-
-    catSel?.addEventListener("change", () => { userPickedCat = true; });
-    document.querySelectorAll("[data-new-expense]").forEach(b => b.addEventListener("click", () => {
-      userPickedCat = false; lastAiPred = null; window.__LAST_EXP_AI_PRED = null; bar.innerHTML = "";
-    }));
-
-    descInp.addEventListener("input", () => {
-      clearTimeout(aiTimer);
-      const q = descInp.value.trim();
-      if (q.length < 3) { bar.innerHTML = ""; lastAiPred = null; window.__LAST_EXP_AI_PRED = null; return; }
-      aiTimer = setTimeout(async () => {
-        try {
-          const [cls, dup] = await Promise.all([
-            finance.mlClassify(q).catch(() => null),
-            (rawSnapshot.expenses?.length
-              ? finance.mlCheckDuplicates({
-                  query: q,
-                  candidates: rawSnapshot.expenses.slice(0, 40).map(x => String(x.description || "")).filter(Boolean),
-                  threshold: 0.72,
-                  top_k: 3,
-                }).catch(() => null)
-              : Promise.resolve(null)),
-          ]);
-          const chips = [];
-          if (cls && (cls.category || cls.predictedCategory || cls.predicted_category)) {
-            const cat = String(cls.category || cls.predictedCategory || cls.predicted_category).toUpperCase();
-            const conf = Number(cls.confidence ?? 0.85);
-            lastAiPred = { text: q, cat, conf };
-            window.__LAST_EXP_AI_PRED = lastAiPred;
-            chips.push(`<button type="button" class="quick-chip active" id="expAiApplyCat">✦ AI: ${esc(cat)} (${Math.round(conf * 100)}%)</button>`);
-            if (!userPickedCat && catSel) {
-              const match = Array.from(catSel.options).find(o => o.textContent.toUpperCase() === cat || (o.dataset.name || "").toUpperCase() === cat);
-              if (match) {
-                catSel.value = match.value;
-                catSel.dispatchEvent(new Event("change", { bubbles: true }));
-                userPickedCat = false;
-              }
-            }
-          }
-          if (dup && dup.is_duplicate && Number(dup.similarity || 0) >= 0.72) {
-            chips.push(`<span class="badge badge-warn">⚠ Possible duplicate (${Math.round(Number(dup.similarity) * 100)}%)</span>`);
-          }
-          bar.innerHTML = chips.join(" ");
-          bar.querySelector("#expAiApplyCat")?.addEventListener("click", () => {
-            if (!lastAiPred || !catSel) return;
-            const match = Array.from(catSel.options).find(o => o.textContent.toUpperCase() === lastAiPred.cat || (o.dataset.name || "").toUpperCase() === lastAiPred.cat);
-            if (match) { catSel.value = match.value; catSel.dispatchEvent(new Event("change", { bubbles: true })); toast.show(`Applied AI category: ${lastAiPred.cat}`); }
-          });
-        } catch {}
-      }, 480);
-    });
-
-    // Correction feedback is persisted alongside numeric Expense ID inside expenseForm submit
-  }
-
   // Enrich Actionable Insights strip with live AI 30-Day Forecast & Anomaly Watch
   let _aiEnrichBusy = false;
   let _aiEnrichLastTs = 0;
@@ -1273,36 +1237,92 @@ document.getElementById("notifList")?.addEventListener("click", async (e) => {
   } catch (err) { toast.error(err.message || "Could not delete notification"); }
 });
 
-// 2. Instant Auto-Category Engine while typing in Expense Modal (local <1ms + live ML refinement)
+// 2. Unified Auto-Category Engine while typing/editing in Expense Modal (local <1ms + live ML refinement + duplicate check)
 const AUTO_CAT_RULES = [
-  [/swiggy|zomato|ubereats|dominos|pizza|burger|kfc|mcdonald|starbucks|cafe|coffee|tea|chai|restaurant|dinner|lunch|breakfast|biryani|bakery|food|snack|ice cream/i, ["FOOD", "DINING", "FOOD & DINING"]],
-  [/zepto|blinkit|instamart|bigbasket|dmart|grocery|groceries|supermarket|vegetables|fruits|milk|whole foods|kirana|mart/i, ["GROCERIES", "FOOD"]],
-  [/uber|ola|rapido|metro|auto|cab|taxi|petrol|diesel|fuel|shell|hpcl|bpcl|fastag|toll|parking|train|irctc|indigo|flight|bus|redbus|transport/i, ["TRANSPORT", "TRAVEL"]],
-  [/netflix|spotify|prime|hotstar|disney|youtube|bookmyshow|movie|cinema|concert|gaming|steam|playstation|xbox|entertainment/i, ["ENTERTAINMENT", "SUBSCRIPTIONS"]],
-  [/airtel|jio|vi |vodafone|bsnl|electricity|eb bill|water bill|gas bill|broadband|wifi|internet|act fibernet|recharge|utility|utilities|bill|aws|cloud|vercel|github/i, ["BILLS", "UTILITIES"]],
-  [/rent|maintenance|house|apartment|flat|furniture|ikea|urban company|plumber|electrician|housing/i, ["HOUSING", "RENT", "BILLS"]],
-  [/amazon|flipkart|myntra|ajio|meesho|nykaa|zara|h&m|nike|adidas|apple|croma|reliance digital|mall|shopping|clothes|shoes/i, ["SHOPPING"]],
-  [/apollo|pharmeasy|1mg|medplus|hospital|clinic|doctor|pharmacy|medicine|dental|lab|health|gym|cult|fitness/i, ["HEALTH", "HEALTHCARE", "MEDICAL"]],
+  [/swiggy|zomato|ubereats|dominos|pizza|burger|kfc|mcdonald|starbucks|cafe|coffee|tea|chai|restaurant|dinner|lunch|breakfast|biryani|bakery|food|snack|ice cream/i, ["FOOD & DINING", "FOOD", "DINING"]],
+  [/zepto|blinkit|instamart|bigbasket|dmart|grocery|groceries|supermarket|vegetables|fruits|milk|whole foods|kirana|mart/i, ["GROCERIES", "FOOD & DINING", "FOOD"]],
+  [/uber|ola|rapido|metro|auto|cab|taxi|petrol|diesel|fuel|shell|hpcl|bpcl|fastag|toll|parking|train|irctc|indigo|flight|bus|redbus|transport/i, ["TRANSPORTATION", "TRANSPORT", "TRAVEL"]],
+  [/netflix|spotify|prime|hotstar|disney|youtube|bookmyshow|movie|cinema|concert|gaming|steam|playstation|xbox|entertainment/i, ["ENTERTAINMENT & RECREATION", "ENTERTAINMENT", "SUBSCRIPTIONS"]],
+  [/airtel|jio|vi |vodafone|bsnl|electricity|eb bill|water bill|gas bill|broadband|wifi|internet|act fibernet|recharge|utility|utilities|bill|aws|cloud|vercel|github/i, ["UTILITIES & SERVICES", "UTILITIES", "BILLS"]],
+  [/rent|maintenance|house|apartment|flat|furniture|ikea|urban company|plumber|electrician|housing/i, ["HOUSING", "RENT", "BILLS", "UTILITIES"]],
+  [/amazon|flipkart|myntra|ajio|meesho|nykaa|zara|h&m|nike|adidas|apple|croma|reliance digital|mall|shopping|clothes|shoes/i, ["SHOPPING & RETAIL", "SHOPPING"]],
+  [/apollo|pharmeasy|1mg|medplus|hospital|clinic|doctor|pharmacy|medicine|dental|lab|health|gym|cult|fitness/i, ["HEALTHCARE & MEDICAL", "HEALTH", "HEALTHCARE", "MEDICAL"]],
   [/udemy|coursera|book|tuition|course|school|college|exam|education|fee|stationery/i, ["EDUCATION"]],
-  [/hotel|airbnb|oyo|makemytrip|goibibo|resort|trip|vacation|travel/i, ["TRAVEL", "TRANSPORT"]]
+  [/hotel|airbnb|oyo|makemytrip|goibibo|resort|trip|vacation|travel/i, ["TRAVEL", "TRANSPORTATION", "TRANSPORT"]]
 ];
 
-function selectExpenseCategoryByNames(candidates = []) {
+const ML_CATEGORY_ALIASES = {
+  food_dining: ["FOOD & DINING", "FOOD", "GROCERIES"],
+  transportation: ["TRANSPORTATION", "TRANSPORT", "TRAVEL"],
+  shopping_retail: ["SHOPPING & RETAIL", "SHOPPING"],
+  entertainment_recreation: ["ENTERTAINMENT & RECREATION", "ENTERTAINMENT"],
+  healthcare_medical: ["HEALTHCARE & MEDICAL", "HEALTH", "PERSONAL CARE"],
+  utilities_services: ["UTILITIES & SERVICES", "UTILITIES", "BILLS", "HOUSING"],
+  financial_services: ["FINANCIAL SERVICES", "FINANCE", "INSURANCE", "LOAN", "SAVINGS", "INVESTMENTS"],
+  government_legal: ["GOVERNMENT & LEGAL", "GENERAL"],
+  charity_donations: ["CHARITY & DONATIONS", "GENERAL"],
+  income: ["INCOME", "GENERAL"],
+};
+
+function normCatLabel(v) {
+  return String(v || "").trim().toUpperCase().replace(/[_&-]+/g, " ").replace(/\s+/g, " ");
+}
+
+function expandCategoryCandidates(candidates = []) {
+  const out = [];
+  for (const raw of candidates) {
+    const str = String(raw || "").trim();
+    if (!str) continue;
+    const snakeKey = str.toLowerCase().replace(/[\s&-]+/g, "_");
+    out.push(str);
+    if (ML_CATEGORY_ALIASES[snakeKey]) {
+      out.push(...ML_CATEGORY_ALIASES[snakeKey]);
+    }
+  }
+  return out;
+}
+
+function findExpenseCategoryOption(candidates = []) {
   const sel = document.getElementById("expCategory");
   if (!sel || !candidates.length) return null;
   const opts = Array.from(sel.options || []);
-  for (const want of candidates) {
-    const w = String(want).toUpperCase();
-    const hit = opts.find(o => o.textContent.trim().toUpperCase() === w || o.textContent.trim().toUpperCase().includes(w));
-    if (hit) {
-      if (sel.value !== hit.value) {
-        sel.value = hit.value;
-        sel.dispatchEvent(new Event("change", { bubbles: true }));
-      }
-      return hit.textContent.trim();
-    }
+  const expanded = expandCategoryCandidates(candidates);
+  for (const want of expanded) {
+    const nw = normCatLabel(want);
+    if (!nw) continue;
+    const exact = opts.find(o => normCatLabel(o.textContent) === nw || normCatLabel(o.dataset.name) === nw);
+    if (exact) return exact;
+  }
+  for (const want of expanded) {
+    const nw = normCatLabel(want);
+    if (!nw) continue;
+    const partial = opts.find(o => {
+      const no = normCatLabel(o.textContent);
+      return no && (no.includes(nw) || nw.includes(no));
+    });
+    if (partial) return partial;
   }
   return null;
+}
+
+function applyAiCategoryOption(opt) {
+  const sel = document.getElementById("expCategory");
+  if (!sel || !opt) return null;
+  if (sel.value !== opt.value) {
+    sel.dataset.aiResetting = "1";
+    try {
+      sel.value = opt.value;
+      sel.dispatchEvent(new Event("change", { bubbles: true }));
+    } finally {
+      delete sel.dataset.aiResetting;
+    }
+  }
+  return opt.textContent.trim();
+}
+
+function selectExpenseCategoryByNames(candidates = []) {
+  const hit = findExpenseCategoryOption(candidates);
+  return hit ? applyAiCategoryOption(hit) : null;
 }
 
 (function initExpenseAutoCategoryAndOcr() {
@@ -1311,54 +1331,121 @@ function selectExpenseCategoryByNames(candidates = []) {
   const catSel = document.getElementById("expCategory");
   if (!form || !descInp || !catSel) return;
 
-  // Live auto-category indicator pill right below description
+  const fieldWrap = descInp.closest(".field");
   let badge = document.getElementById("autoCatBadge");
   if (!badge) {
     badge = document.createElement("div");
     badge.id = "autoCatBadge";
     badge.style.cssText = "font-size:0.72rem;color:var(--c4);margin-top:4px;min-height:16px;font-weight:600;";
-    descInp.closest(".field")?.appendChild(badge);
+    fieldWrap?.appendChild(badge);
+  }
+  let bar = document.getElementById("expAiAssistBar");
+  if (!bar) {
+    bar = document.createElement("div");
+    bar.id = "expAiAssistBar";
+    bar.className = "quick-chips-row";
+    bar.style.minHeight = "22px";
+    fieldWrap?.appendChild(bar);
   }
 
   let userManuallyPicked = false;
-  catSel.addEventListener("change", (e) => {
-    if (e.isTrusted) { userManuallyPicked = true; badge.textContent = ""; }
-  });
-  document.addEventListener("click", (e) => {
-    if (e.target.closest("[data-new-expense]")) { userManuallyPicked = false; badge.textContent = ""; }
+  let lastAiPred = null;
+  let mlTimer = 0;
+
+  const resetAiAssist = () => {
+    clearTimeout(mlTimer);
+    userManuallyPicked = false;
+    lastAiPred = null;
+    window.__LAST_EXP_AI_PRED = null;
+    badge.textContent = "";
+    bar.innerHTML = "";
+  };
+
+  bus.on("expense:ai:reset", resetAiAssist);
+
+  catSel.addEventListener("change", () => {
+    if (catSel.dataset.aiResetting === "1") return;
+    userManuallyPicked = true;
+    badge.textContent = "";
   });
 
-  let mlTimer = 0;
+  const renderAiBar = (chips) => {
+    bar.innerHTML = chips.join(" ");
+    bar.querySelector("#expAiApplyCat")?.addEventListener("click", () => {
+      if (!lastAiPred) return;
+      const opt = findExpenseCategoryOption([lastAiPred.cat]);
+      const picked = opt ? applyAiCategoryOption(opt) : null;
+      if (picked) {
+        userManuallyPicked = false;
+        badge.textContent = `✦ AI-selected: ${picked}`;
+        toast.show(`Applied AI category: ${picked}`);
+      }
+    });
+  };
+
   const runAutoCat = () => {
-    if (userManuallyPicked) return;
     const text = (descInp.value || "").trim();
-    if (text.length < 2) { badge.textContent = ""; return; }
+    clearTimeout(mlTimer);
+    if (text.length < 2) {
+      badge.textContent = "";
+      bar.innerHTML = "";
+      lastAiPred = null;
+      window.__LAST_EXP_AI_PRED = null;
+      return;
+    }
 
     // 1. Instant <1ms keyword match
-    for (const [rx, cats] of AUTO_CAT_RULES) {
-      if (rx.test(text)) {
-        const picked = selectExpenseCategoryByNames(cats);
-        if (picked) {
-          badge.textContent = `✦ Auto-selected: ${picked}`;
-          return;
+    let matchedLocal = false;
+    if (!userManuallyPicked) {
+      for (const [rx, cats] of AUTO_CAT_RULES) {
+        if (rx.test(text)) {
+          const picked = selectExpenseCategoryByNames(cats);
+          if (picked) {
+            badge.textContent = `✦ Auto-selected: ${picked}`;
+            matchedLocal = true;
+            break;
+          }
         }
       }
     }
 
-    // 2. Live FastAPI ML refinement if no instant local rule matched
-    clearTimeout(mlTimer);
-    if (text.length >= 4) {
+    // 2. Live FastAPI ML classification + duplicate check (works on both add & edit)
+    if (text.length >= 3) {
+      const isEditing = Boolean(document.getElementById("expId")?.value);
       mlTimer = setTimeout(async () => {
-        if (userManuallyPicked) return;
         try {
-          const r = await finance.mlClassify(text, 1);
-          const top = r?.predictedCategory || r?.category || r?.predictions?.[0]?.category;
+          const [cls, dup] = await Promise.all([
+            finance.mlClassify(text, 3).catch(() => null),
+            (!isEditing && rawSnapshot.expenses?.length
+              ? finance.mlCheckDuplicates({
+                  query: text,
+                  candidates: rawSnapshot.expenses.slice(0, 40).map(x => String(x.description || "")).filter(Boolean),
+                  threshold: 0.72,
+                  top_k: 3,
+                }).catch(() => null)
+              : Promise.resolve(null)),
+          ]);
+          const chips = [];
+          const top = cls?.predictedCategory || cls?.predicted_category || cls?.category || cls?.predictions?.[0]?.category || cls?.topK?.[0]?.category;
           if (top) {
-            const picked = selectExpenseCategoryByNames([top]);
-            if (picked) badge.textContent = `✦ AI-selected: ${picked}`;
+            const rawCat = String(top).toUpperCase();
+            const conf = Number(cls?.confidence ?? 0.85);
+            const opt = findExpenseCategoryOption([rawCat]);
+            const displayCat = opt ? opt.textContent.trim() : rawCat.replaceAll("_", " ");
+            lastAiPred = { text, cat: rawCat, conf };
+            window.__LAST_EXP_AI_PRED = lastAiPred;
+            chips.push(`<button type="button" class="quick-chip active" id="expAiApplyCat">✦ AI: ${esc(displayCat)} (${Math.round(conf * 100)}%)</button>`);
+            if (!userManuallyPicked && opt && (!matchedLocal || conf >= 0.6)) {
+              const picked = applyAiCategoryOption(opt);
+              if (picked) badge.textContent = `✦ AI-selected: ${picked}`;
+            }
           }
+          if (dup && dup.is_duplicate && Number(dup.similarity || 0) >= 0.72) {
+            chips.push(`<span class="badge badge-warn">⚠ Possible duplicate (${Math.round(Number(dup.similarity) * 100)}%)</span>`);
+          }
+          renderAiBar(chips);
         } catch {}
-      }, 420);
+      }, 360);
     }
   };
 
