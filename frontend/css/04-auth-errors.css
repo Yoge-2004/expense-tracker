@@ -438,6 +438,39 @@ html[data-theme="light"] .auth-alt-btn:hover {
   background: #f8f6f1 !important;
 }
 
+.auth-alt-grid.has-gsi-fallback {
+  grid-template-columns: 1fr;
+}
+.auth-alt-grid.has-gsi-fallback #googleLoginBtn {
+  display: none !important;
+}
+.google-gsi-fallback {
+  margin-top: 10px;
+  display: flex;
+  justify-content: center;
+  width: 100%;
+}
+.google-gsi-shell {
+  width: 100%;
+  max-width: 400px;
+  min-height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  overflow: hidden;
+  /* Prevent dark ancestor color-scheme from forcing an opaque white canvas on the cross-origin GSI iframe */
+  color-scheme: light;
+  background: transparent;
+}
+.google-gsi-shell iframe {
+  display: block !important;
+  color-scheme: light !important;
+  background: transparent !important;
+  border-radius: 999px !important;
+  margin: 0 !important;
+}
+
 @media (max-width: 900px), (pointer: coarse) {
   .pw-eye-btn {
     min-width: 34px;

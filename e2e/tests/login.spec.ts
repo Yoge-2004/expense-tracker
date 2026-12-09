@@ -59,6 +59,38 @@ test.describe('Login page', () => {
     await expect.poll(async () => page.evaluate(() => (window as unknown as { __gsiClientId?: string }).__gsiClientId || '')).toBe('test-client-id.apps.googleusercontent.com');
   });
 
+  test('renders sleek pill-shaped full-width Google fallback without duplicate button or white frame artifacts', async ({ page }) => {
+    await page.evaluate(() => {
+      (window as unknown as { google: unknown }).google = {
+        accounts: {
+          id: {
+            initialize() {},
+            prompt(cb?: (n: { isNotDisplayed: () => boolean }) => void) {
+              cb?.({ isNotDisplayed: () => true });
+            },
+            renderButton(el: HTMLElement, opts: Record<string, unknown>) {
+              (window as unknown as { __gsiRenderOpts: Record<string, unknown> }).__gsiRenderOpts = opts;
+              el.innerHTML = '<div style="height:40px;border-radius:20px;">Continue as Test</div>';
+            },
+          },
+        },
+      };
+    });
+
+    await page.locator('#googleLoginBtn').click();
+
+    await expect(page.locator('#googleGsiFallback .google-gsi-shell')).toBeVisible();
+    await expect(page.locator('#googleLoginBtn')).toBeHidden();
+
+    const opts = await page.evaluate(() => (window as unknown as { __gsiRenderOpts?: Record<string, unknown> }).__gsiRenderOpts);
+    expect(opts?.shape).toBe('pill');
+    expect(opts?.theme).toBe('filled_black');
+    expect(Number(opts?.width)).toBeGreaterThanOrEqual(220);
+
+    const colorScheme = await page.locator('#googleGsiFallback .google-gsi-shell').evaluate((el) => getComputedStyle(el).colorScheme);
+    expect(colorScheme).toBe('light');
+  });
+
   test('exposes passkey sign-in when platform authenticator is available', async ({ page, context }) => {
     await installVirtualAuthenticator(context, page);
     await page.reload();

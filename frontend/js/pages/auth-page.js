@@ -78,6 +78,37 @@ async function loadGoogleGsiScript() {
   });
 }
 
+function renderGoogleFallbackButton() {
+  const grid = document.getElementById("googleLoginBtn")?.closest(".auth-alt-grid");
+  if (!grid || !window.google?.accounts?.id?.renderButton) return;
+  grid.classList.add("has-gsi-fallback");
+
+  let host = document.getElementById("googleGsiFallback");
+  if (!host) {
+    host = document.createElement("div");
+    host.id = "googleGsiFallback";
+    host.className = "google-gsi-fallback";
+    grid.after(host);
+  }
+  host.innerHTML = "";
+  const shell = document.createElement("div");
+  shell.className = "google-gsi-shell";
+  host.appendChild(shell);
+
+  const isLight = document.documentElement.getAttribute("data-theme") === "light";
+  const measuredWidth = Math.floor(grid.getBoundingClientRect().width || 320);
+  const targetWidth = Math.min(400, Math.max(220, measuredWidth));
+
+  window.google.accounts.id.renderButton(shell, {
+    theme: isLight ? "outline" : "filled_black",
+    size: "large",
+    shape: "pill",
+    width: targetWidth,
+    text: "continue_with",
+    logo_alignment: "left",
+  });
+}
+
 document.getElementById("googleLoginBtn")?.addEventListener("click", async () => {
   try {
     const cfg = await auth.getConfig();
@@ -97,20 +128,17 @@ document.getElementById("googleLoginBtn")?.addEventListener("click", async () =>
     });
     window.google.accounts.id.prompt((notification) => {
       if (notification?.isNotDisplayed?.() || notification?.isSkippedMoment?.()) {
-        // Fallback: render an interactive Google button container inside the card if One-Tap was suppressed
-        let host = document.getElementById("googleGsiFallback");
-        if (!host) {
-          host = document.createElement("div");
-          host.id = "googleGsiFallback";
-          host.style.cssText = "margin-top:10px;display:flex;justify-content:center;";
-          document.getElementById("googleLoginBtn")?.closest(".auth-alt-grid")?.after(host);
-        }
-        host.innerHTML = "";
-        window.google.accounts.id.renderButton(host, { theme: "filled_black", size: "large", width: 280, text: "continue_with" });
+        renderGoogleFallbackButton();
         toast.show("Tap the Google button below to continue");
       }
     });
   } catch (err) { toast.error(err.message || "Google Sign-In failed"); }
+});
+
+document.addEventListener("click", (e) => {
+  if (e.target?.closest?.("[data-toggle-theme]") && document.getElementById("googleGsiFallback")) {
+    requestAnimationFrame(() => renderGoogleFallbackButton());
+  }
 });
 
 // Live Username Availability Check
