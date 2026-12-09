@@ -55,6 +55,7 @@ export interface UseExpenseFormOptions {
     amount?: string;
     categoryId?: string;
     date?: string;
+    isRecurring?: boolean;
   };
   onSuccess: () => void;
   showAlert: (title: string, message?: string, buttons?: AlertButton[], type?: AlertType) => void;
@@ -78,7 +79,7 @@ export function useExpenseForm({
   const [expenseDate, setExpenseDate] = useState(
     initialParams?.date || toLocalDateString()
   );
-  const [isRecurring, setIsRecurring] = useState(false);
+  const [isRecurring, setIsRecurring] = useState(initialParams?.isRecurring ?? false);
   const [frequency, setFrequency] = useState('MONTHLY');
   const [intervalDays, setIntervalDays] = useState('30');
 
@@ -128,6 +129,7 @@ export function useExpenseForm({
         setCategoryId(Number(initialParams.categoryId));
       }
       if (initialParams.date !== undefined) setExpenseDate(initialParams.date);
+      if (initialParams.isRecurring !== undefined) setIsRecurring(initialParams.isRecurring);
     }
   }
 
@@ -562,6 +564,7 @@ export function useExpenseForm({
           amount: numAmount,
           categoryId: categoryId || undefined,
           expenseDate: expenseDate.trim(),
+          isRecurring,
         });
 
         if (aiSuggestion && aiSuggestion.category) {
@@ -613,7 +616,9 @@ export function useExpenseForm({
           }
         }
 
-        const savedExpense = (await expenseRepository.create(userId, payload as ExpenseRequest)) as { id?: number | string } | null;
+        const savedExpense = isRecurring
+          ? ((await expenseRepository.createRecurring(userId, payload as ExpenseRequest)) as { id?: number | string } | null)
+          : ((await expenseRepository.create(userId, payload as ExpenseRequest)) as { id?: number | string } | null);
 
         if (aiSuggestion && aiSuggestion.category && savedExpense?.id) {
           const selectedCatName = categories.find((cat) => cat.id === categoryId)?.name || "";

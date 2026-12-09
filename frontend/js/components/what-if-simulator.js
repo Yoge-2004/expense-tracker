@@ -3,6 +3,7 @@
    With Live 12-Month Projected Wealth Trajectory SVG Curve (v70)
    ========================================================================== */
 import { formatMoney } from "../core/formatters.js";
+import { earnedTotal, netSpent } from "../core/finance-math.js";
 
 export class WhatIfSimulator {
   constructor() {
@@ -29,8 +30,8 @@ export class WhatIfSimulator {
     if (cutLbl) cutLbl.textContent = `${cutPct}%`;
     if (boostLbl) boostLbl.textContent = `+${boostPct}%`;
 
-    const inc = (this._snap.incomes || []).reduce((s, x) => s + Number(x.amount || 0), 0);
-    const exp = (this._snap.expenses || []).reduce((s, x) => s + Number(x.amount || 0), 0);
+    const inc = earnedTotal(this._snap.incomes || []);
+    const exp = netSpent(this._snap.expenses || [], this._snap.incomes || []);
     const baseNet = Math.max(0, inc - exp);
     const simInc = inc * (1 + boostPct / 100);
     const simExp = exp * (1 - cutPct / 100);

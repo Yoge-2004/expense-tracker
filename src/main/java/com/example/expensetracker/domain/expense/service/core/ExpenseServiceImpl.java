@@ -235,6 +235,9 @@ public class ExpenseServiceImpl implements ExpenseService {
                 existing.setCategory(null);
             }
         }
+        if (expenseUpdates.getRecurringUpdate() != null) {
+            existing.setRecurring(expenseUpdates.getRecurringUpdate());
+        }
 
         Expense updated = expenseRepository.save(existing);
         log.info("Expense id={} updated successfully for userId={}", updated.getId(), user.getId());

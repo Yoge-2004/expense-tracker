@@ -118,8 +118,14 @@ export default function AddExpenseScreen() {
         amount: params.editAmount || params.amount || '',
         categoryId: params.editCategoryId || params.categoryId,
         date: params.editDate,
+        isRecurring:
+          params.editIsRecurring === 'true' || params.editIsRecurring === '1'
+            ? true
+            : params.editIsRecurring === 'false' || params.editIsRecurring === '0'
+            ? false
+            : undefined,
       }),
-      [params.editDescription, params.description, params.merchant, params.editAmount, params.amount, params.editCategoryId, params.categoryId, params.editDate]
+      [params.editDescription, params.description, params.merchant, params.editAmount, params.amount, params.editCategoryId, params.categoryId, params.editDate, params.editIsRecurring]
     ),
     onSuccess: handleSuccessNavigate,
     showAlert,

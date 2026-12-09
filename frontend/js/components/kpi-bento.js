@@ -1,5 +1,6 @@
 /* components/kpi-bento.js — Spatial Net Liquidity Vault & Animated 2x2 KPI Bento */
 import { formatMoney } from "../core/formatters.js";
+import { earnedTotal, netSpent, resolveRecurringList, recurringMonthlyTotal } from "../core/finance-math.js";
 
 const _prevVals = new Map();
 const _rafIds = new Map();
@@ -38,8 +39,8 @@ function animateValue(id, target, formatter, duration = 620) {
 
 export class KpiBento {
   render({ expenses = [], incomes = [], goals = [], recurring = [] }, currency = "INR") {
-    const totalIn = incomes.reduce((s, x) => s + Number(x.amount || 0), 0);
-    const totalOut = expenses.reduce((s, x) => s + Number(x.amount || 0), 0);
+    const totalIn = earnedTotal(incomes);
+    const totalOut = netSpent(expenses, incomes);
     const net = totalIn - totalOut;
     const rate = totalIn > 0 ? Math.max(0, ((totalIn - totalOut) / totalIn) * 100) : 0;
 
@@ -53,8 +54,8 @@ export class KpiBento {
     expenses.forEach(x => { const c = x.categoryName || x.category || "General"; byCat[c] = (byCat[c] || 0) + Number(x.amount || 0); });
     const topCat = Object.entries(byCat).sort((a, b) => b[1] - a[1])[0];
 
-    const recList = recurring.length ? recurring : expenses.filter(x => x.recurring || x.isRecurring);
-    const recMonthly = recList.reduce((s, x) => s + Number(x.amount || 0), 0);
+    const recList = resolveRecurringList(recurring, expenses);
+    const recMonthly = recurringMonthlyTotal(recurring, expenses);
     const savedTotal = goals.reduce((s, g) => s + Number(g.currentAmount || 0), 0);
 
     const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };

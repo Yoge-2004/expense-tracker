@@ -1,16 +1,16 @@
 /* components/insights-view.js — Financial Health Gauge & Actionable Insights Engine */
 import { formatMoney, esc } from "../core/formatters.js";
+import { earnedTotal, netSpent, recurringMonthlyTotal } from "../core/finance-math.js";
 
 export class InsightsView {
   render({ expenses = [], incomes = [], budgets = [], recurring = [] }, currency = "INR") {
-    const totalIn  = incomes.reduce((s, x) => s + Number(x.amount || 0), 0);
-    const totalOut = expenses.reduce((s, x) => s + Number(x.amount || 0), 0);
+    const totalIn  = earnedTotal(incomes);
+    const totalOut = netSpent(expenses, incomes);
     const savingsRate = totalIn > 0 ? Math.max(0, ((totalIn - totalOut) / totalIn) * 100) : 0;
 
     // 1. Compute Financial Health Score (0-100)
     const overBudgets = budgets.filter(b => Number(b.spentAmount || b.spent || 0) > Number(b.monthlyLimit || b.limitAmount || 0));
-    const recList = recurring.length ? recurring : expenses.filter(x => x.recurring || x.isRecurring);
-    const recTotal = recList.reduce((s, x) => s + Number(x.amount || 0), 0);
+    const recTotal = recurringMonthlyTotal(recurring, expenses);
     const recRatio = totalIn > 0 ? (recTotal / totalIn) * 100 : 0;
 
     let score = 50 + Math.min(35, savingsRate * 0.65) - overBudgets.length * 9 - Math.max(0, recRatio - 25) * 0.5;

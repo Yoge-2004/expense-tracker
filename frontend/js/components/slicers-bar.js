@@ -5,6 +5,7 @@
    Payment Method, Sort Order, Weekend Only, Large Spends & With Notes.
    ========================================================================== */
 import { esc } from "../core/formatters.js";
+import { effectiveMonth } from "../core/finance-math.js";
 
 export class SlicersBar {
   constructor(bus) {
@@ -183,12 +184,33 @@ export class SlicersBar {
       return true;
     };
 
+    const currentYm = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
     let expenses = (snapshot.expenses || []).filter(x =>
       matchCommon(x.expenseDate || x.date, Number(x.amount || 0), x.categoryName || x.category, x.paymentMethod || "", x.description || x.notes, Boolean(x.recurring || x.isRecurring))
     );
-    let incomes = (snapshot.incomes || []).filter(x =>
-      matchCommon(x.incomeDate || x.date, Number(x.amount || 0), x.category || x.kind || "", "", x.description || x.source, Boolean(x.recurring || x.isRecurring))
-    );
+    let incomes = (snapshot.incomes || []).filter(x => {
+      const effYm = effectiveMonth(x);
+      if (st.horizon === "month" && x.countsTowardMonth) {
+        if (effYm !== currentYm) return false;
+        const origHorizon = st.horizon;
+        st.horizon = "all";
+        const ok = matchCommon(x.incomeDate || x.date, Number(x.amount || 0), x.category || x.kind || "", "", x.description || x.source, Boolean(x.recurring || x.isRecurring));
+        st.horizon = origHorizon;
+        return ok;
+      }
+      return matchCommon(x.incomeDate || x.date, Number(x.amount || 0), x.category || x.kind || "", "", x.description || x.source, Boolean(x.recurring || x.isRecurring));
+    });
+    let recurring = (snapshot.recurring || []).filter(x => {
+      if (st.commitment === "onetime" || st.flow === "inflows") return false;
+      const amt = Number(x.amount || 0);
+      if (minA !== null && !Number.isNaN(minA) && amt < minA) return false;
+      if (maxA !== null && !Number.isNaN(maxA) && amt > maxA) return false;
+      if (st.largeOnly && amt < 5000) return false;
+      if (st.withNotes && !String(x.description || "").trim()) return false;
+      const cat = String(x.categoryName || x.category || "").trim().toUpperCase();
+      if (st.category !== "ALL" && cat !== st.category) return false;
+      return true;
+    });
 
     if (st.flow === "outflows") incomes = [];
     if (st.flow === "inflows") expenses = [];
@@ -215,6 +237,6 @@ export class SlicersBar {
     const sumEl = document.getElementById("slicerMatchSummary");
     if (sumEl) sumEl.textContent = `Showing ${expenses.length} exp · ${incomes.length} inc`;
 
-    return { ...snapshot, expenses, incomes };
+    return { ...snapshot, expenses, incomes, recurring };
   }
 }

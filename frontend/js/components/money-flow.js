@@ -1,5 +1,6 @@
 /* components/money-flow.js — Monthly Cash Balance Navigator (v70) */
 import { formatMoney } from "../core/formatters.js";
+import { earnedTotal, effectiveMonth, netSpent } from "../core/finance-math.js";
 
 export class MoneyFlow {
   constructor() {
@@ -27,15 +28,17 @@ export class MoneyFlow {
     const lblEl = document.getElementById("mfMonthLabel");
     if (lblEl) lblEl.textContent = label;
 
-    const inc = (snapshot.incomes || []).filter(x => String(x.incomeDate || x.date || "").startsWith(ym)).reduce((s, x) => s + Number(x.amount || 0), 0);
-    const exp = (snapshot.expenses || []).filter(x => String(x.expenseDate || x.date || "").startsWith(ym)).reduce((s, x) => s + Number(x.amount || 0), 0);
+    const monthIncs = (snapshot.incomes || []).filter(x => effectiveMonth(x) === ym);
+    const monthExps = (snapshot.expenses || []).filter(x => String(x.expenseDate || x.date || "").startsWith(ym));
+    const inc = earnedTotal(monthIncs);
+    const exp = netSpent(monthExps, monthIncs);
     const left = inc - exp;
     const pct = inc > 0 ? Math.min(100, (exp / inc) * 100) : (exp > 0 ? 100 : 0);
     const savedPct = inc > 0 ? Math.max(0, Math.round(((inc - exp) / inc) * 100)) : 0;
 
     const body = document.getElementById("mfBody");
     if (!body) return;
-    if (inc === 0 && exp === 0) {
+    if (monthIncs.length === 0 && monthExps.length === 0) {
       body.innerHTML = `<p style="margin:0;color:var(--text-muted);font-size:0.84rem;">No inflows or outflows recorded for ${label}.</p>`;
       return;
     }

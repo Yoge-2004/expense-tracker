@@ -43,8 +43,10 @@ export interface ExpenseRequest {
   description: string;
   amount: number;
   expenseDate: string;
-  categoryId?: number | string;
+  categoryId?: number | string | null;
   isRecurring?: boolean;
+  frequency?: string;
+  intervalDays?: number;
   notes?: string;
 }
 

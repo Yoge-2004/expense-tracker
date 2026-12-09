@@ -262,6 +262,33 @@ class ExpenseServiceImplTest {
     }
 
     @Test
+    void updateExpenseUpdatesRecurringFlagOnlyWhenExplicitlySet() {
+        Expense existing = expense(500, LocalDate.of(2026, 9, 6));
+        existing.setId(81L);
+        existing.setUser(owner);
+        existing.setRecurring(true);
+
+        Expense implicitNullPatch = new Expense();
+        implicitNullPatch.setDescription("Renamed only");
+
+        when(expenseRepository.findById(81L)).thenReturn(Optional.of(existing));
+        when(expenseRepository.save(existing)).thenReturn(existing);
+
+        service.updateExpense(81L, implicitNullPatch, owner);
+        assertTrue(existing.isRecurring(), "Omitted isRecurring must preserve existing true state");
+
+        Expense toggleOff = new Expense();
+        toggleOff.setRecurring(false);
+        service.updateExpense(81L, toggleOff, owner);
+        assertFalse(existing.isRecurring(), "Explicit setRecurring(false) must turn off recurring");
+
+        Expense toggleOn = new Expense();
+        toggleOn.setRecurring(true);
+        service.updateExpense(81L, toggleOn, owner);
+        assertTrue(existing.isRecurring(), "Explicit setRecurring(true) must turn on recurring");
+    }
+
+    @Test
     @DisplayName("updateExpense throws IllegalArgumentException when expenseId is null")
     void updateExpense_nullId_throwsIllegalArgumentException() {
         assertThrows(IllegalArgumentException.class, () -> service.updateExpense(null, new Expense(), owner));

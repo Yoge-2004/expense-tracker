@@ -90,11 +90,19 @@ public class Expense extends BaseEntity {
     @Column(name = "is_recurring")
     private Boolean isRecurring = false;
 
+    /**
+     * Tracks whether {@link #setRecurring(boolean)} was explicitly invoked on a patch object,
+     * distinguishing an intentional toggle to {@code false} from an omitted field.
+     */
+    @Transient
+    private Boolean recurringUpdate;
+
     public boolean isRecurring() {
         return Boolean.TRUE.equals(isRecurring);
     }
 
     public void setRecurring(boolean recurring) {
         this.isRecurring = recurring;
+        this.recurringUpdate = recurring;
     }
 }

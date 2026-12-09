@@ -410,6 +410,7 @@ export default function DashboardScreen() {
           editAmount: String(tx.expenseRaw?.amount || tx.amount),
           editCategoryId: String(tx.expenseRaw?.categoryId || ""),
           editDate: tx.expenseRaw?.expenseDate || tx.date,
+          editIsRecurring: String(Boolean(tx.expenseRaw?.isRecurring || tx.expenseRaw?.recurring)),
         },
       });
     } else {

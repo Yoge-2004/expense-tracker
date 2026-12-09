@@ -7,6 +7,7 @@
    ========================================================================== */
 import * as THREE from "../vendor/three.module.min.js";
 import { formatMoney } from "../core/formatters.js";
+import { amountOf, effectiveMonth, isEarnedIncome, kindOfIncome } from "../core/finance-math.js";
 
 export class CashflowBars3D {
   constructor(bus) {
@@ -201,14 +202,22 @@ export class CashflowBars3D {
       const label = d.toLocaleDateString("en-US", { month: "short", year: "2-digit" });
       months.push({ ym, label, inc: 0, exp: 0 });
     }
-    const map = new Map(months.map(m => [m.ym, m]));
+    const map = new Map(months.map(m => [m.ym, { ...m, reimb: 0 }]));
     (snapshot.incomes || []).forEach(x => {
-      const k = String(x.incomeDate || x.date || "").slice(0, 7);
-      if (map.has(k)) map.get(k).inc += Math.max(0, Number(x.amount || 0));
+      const k = effectiveMonth(x);
+      if (!map.has(k)) return;
+      const bucket = map.get(k);
+      if (isEarnedIncome(x)) bucket.inc += amountOf(x.amount);
+      else if (kindOfIncome(x) === "REIMBURSEMENT") bucket.reimb += amountOf(x.amount);
     });
     (snapshot.expenses || []).forEach(x => {
       const k = String(x.expenseDate || x.date || "").slice(0, 7);
-      if (map.has(k)) map.get(k).exp += Math.max(0, Number(x.amount || 0));
+      if (map.has(k)) map.get(k).exp += amountOf(x.amount);
+    });
+    months.forEach((m) => {
+      const b = map.get(m.ym);
+      m.inc = b.inc;
+      m.exp = Math.max(0, b.exp - b.reimb);
     });
 
     this._months = months;

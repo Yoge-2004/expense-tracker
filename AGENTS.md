@@ -9,7 +9,7 @@ the idioms they saw most often, which are usually a few versions old. Check the 
 | Area | Version | Source of truth |
 |---|---|---|
 | Java | 27 (non-LTS: Oracle updates end March 2027; Java 25 is the current LTS) | `pom.xml` `java.version` |
-| Spring Boot | 4.1.x (Spring Framework 7, Jakarta EE 11) | `pom.xml` parent |
+| Spring Boot | 4.2.x (Spring Framework 7.1, Jakarta EE 11) | `pom.xml` parent |
 | Jackson | 3.x is Spring Boot's default. This project still uses Jackson 2 (`com.fasterxml.jackson.databind`) by hand | `pom.xml`, `JacksonConfig` |
 | Python (ML service) | 3.14 | `ml/pyproject.toml` |
 | TypeScript (mobile) | strict mode | `mobile/tsconfig.json` |

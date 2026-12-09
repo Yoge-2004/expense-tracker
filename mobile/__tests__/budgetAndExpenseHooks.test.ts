@@ -105,8 +105,9 @@ jest.mock('../services/repositories', () => ({
     deleteByUserAndCategory: jest.fn(),
   },
   expenseRepository: {
-    create: jest.fn(),
-    update: jest.fn(),
+    create: jest.fn().mockResolvedValue({ id: 91 }),
+    createRecurring: jest.fn().mockResolvedValue({ message: 'Recurring Expense Setup Successfully' }),
+    update: jest.fn().mockResolvedValue({ id: 92 }),
   },
 }));
 
@@ -120,11 +121,14 @@ jest.mock('../services/api', () => {
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { apiRequest } from '../services/api';
-import { budgetRepository } from '../services/repositories';
+import { budgetRepository, expenseRepository } from '../services/repositories';
 import { useBudgetForm } from '../hooks/useBudgetForm';
 import { useExpenseForm } from '../hooks/useExpenseForm';
 
 const mockSetBudget = budgetRepository.setBudget as jest.Mock;
+const mockCreateExpense = expenseRepository.create as jest.Mock;
+const mockCreateRecurringExpense = expenseRepository.createRecurring as jest.Mock;
+const mockUpdateExpense = expenseRepository.update as jest.Mock;
 const mockApiRequest = apiRequest as jest.Mock;
 
 describe('Form Hooks Contract & Robustness', () => {
@@ -247,5 +251,85 @@ describe('Form Hooks Contract & Robustness', () => {
 
     resetHookRuntime();
     expect(capturedDupSignal?.aborted).toBe(true);
+  });
+
+  it('useExpenseForm registers recurring commitments on create and preserves isRecurring on update', async () => {
+    const showAlert = jest.fn();
+    const onSuccess = jest.fn();
+    const categories = [{ id: 1, name: 'Entertainment' }];
+
+    beginRender();
+    const hookCreate = useExpenseForm({
+      userId: 10,
+      currSymbol: '₹',
+      categories,
+      isEditMode: false,
+      initialParams: {
+        description: 'Netflix 4K',
+        amount: '649',
+        categoryId: '1',
+        date: '2026-12-01',
+      },
+      onSuccess,
+      showAlert,
+    });
+    hookCreate.toggleRecurring(true);
+    beginRender();
+    const hookCreateRecurring = useExpenseForm({
+      userId: 10,
+      currSymbol: '₹',
+      categories,
+      isEditMode: false,
+      initialParams: {
+        description: 'Netflix 4K',
+        amount: '649',
+        categoryId: '1',
+        date: '2026-12-01',
+      },
+      onSuccess,
+      showAlert,
+    });
+
+    await hookCreateRecurring.handleSaveExpense();
+
+    expect(mockCreateRecurringExpense).toHaveBeenCalledWith(10, {
+      description: 'Netflix 4K',
+      amount: 649,
+      categoryId: 1,
+      expenseDate: '2026-12-01',
+      isRecurring: true,
+      frequency: 'MONTHLY',
+    });
+    expect(mockCreateExpense).not.toHaveBeenCalled();
+
+    resetHookRuntime();
+    jest.clearAllMocks();
+    beginRender();
+    const hookUpdate = useExpenseForm({
+      userId: 10,
+      currSymbol: '₹',
+      categories,
+      isEditMode: true,
+      editId: '55',
+      initialParams: {
+        description: 'Netflix 4K',
+        amount: '799',
+        categoryId: '1',
+        date: '2026-12-01',
+        isRecurring: true,
+      },
+      onSuccess,
+      showAlert,
+    });
+
+    await hookUpdate.handleSaveExpense();
+
+    expect(mockUpdateExpense).toHaveBeenCalledWith('55', 10, {
+      description: 'Netflix 4K',
+      amount: 799,
+      categoryId: 1,
+      expenseDate: '2026-12-01',
+      isRecurring: true,
+    });
   });
 });

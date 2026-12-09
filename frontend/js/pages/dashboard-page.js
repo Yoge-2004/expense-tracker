@@ -14,6 +14,7 @@ import { EventBus } from "../core/event-bus.js";
 import { SessionStore } from "../core/session-store.js";
 import { HttpClient } from "../core/http-client.js";
 import { formatMoney, todayISO, esc } from "../core/formatters.js";
+import { earnedTotal, netSpent } from "../core/finance-math.js";
 import { AuthService } from "../services/auth-service.js";
 import { FinanceService } from "../services/finance-service.js";
 import { ThemeEngine } from "../services/theme-engine.js";
@@ -142,8 +143,8 @@ function renderAll() {
   heatmap.render(rawSnapshot.expenses, cur);
   const holder = document.getElementById("metalCardHolder");
   if (holder) holder.textContent = session.userName.toUpperCase();
-  const totIn = filtered.incomes.reduce((s, x) => s + Number(x.amount || 0), 0);
-  const totOut = filtered.expenses.reduce((s, x) => s + Number(x.amount || 0), 0);
+  const totIn = earnedTotal(filtered.incomes);
+  const totOut = netSpent(filtered.expenses, filtered.incomes);
   const recOut = filtered.expenses.filter(x => x.recurring || x.isRecurring).reduce((s, x) => s + Number(x.amount || 0), 0);
   const discOut = Math.max(0, totOut - recOut);
   const savedAmt = Math.max(0, totIn - totOut);
@@ -163,8 +164,8 @@ function renderAll() {
 
   const railCnt = document.getElementById("railExpCnt");
   if (railCnt) railCnt.textContent = String(filtered.expenses.length);
-  const inc = filtered.incomes.reduce((s, x) => s + Number(x.amount || 0), 0);
-  const exp = filtered.expenses.reduce((s, x) => s + Number(x.amount || 0), 0);
+  const inc = earnedTotal(filtered.incomes);
+  const exp = netSpent(filtered.expenses, filtered.incomes);
   const mfQuick = document.getElementById("mfQuickNet");
   if (mfQuick) mfQuick.textContent = `${inc - exp >= 0 ? "+" : ""}${formatMoney(inc - exp, cur)}`;
 }
@@ -302,15 +303,40 @@ bus.on("calculator:use", (val) => {
   modal.open("expenseModal");
 });
 
+function setFieldValue(id, value, fireChange = false) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.value = value ?? "";
+  if (fireChange) el.dispatchEvent(new Event("change", { bubbles: true }));
+}
+
+function resetIncomeModal() {
+  document.getElementById("incomeForm")?.reset();
+  setFieldValue("incId", "");
+  setFieldValue("incDate", todayISO());
+  setFieldValue("incKind", "SALARY", true);
+  setFieldValue("incRecurring", "false", true);
+  setFieldValue("incFrequency", "", true);
+  setFieldValue("incInterval", "");
+  setFieldValue("incCountsMonth", "");
+  setFieldValue("incReimbCat", "", true);
+  const t = document.getElementById("incomeModalTitle");
+  if (t) t.textContent = "Record Income";
+}
+
 // Expense CRUD + OCR + Bank SMS
 function openNewExpense() {
   document.getElementById("expenseForm")?.reset();
-  document.getElementById("expId").value = "";
-  document.getElementById("expDate").value = todayISO();
+  setFieldValue("expId", "");
+  setFieldValue("expDate", todayISO());
+  setFieldValue("expRecurring", "false", true);
+  setFieldValue("expFrequency", "MONTHLY", true);
+  setFieldValue("expInterval", "");
   document.getElementById("expenseModalTitle").textContent = "Record Expense";
   modal.open("expenseModal");
 }
 document.querySelectorAll("[data-new-expense]").forEach(b => b.addEventListener("click", openNewExpense));
+document.querySelectorAll('[data-open-modal="incomeModal"]').forEach(b => b.addEventListener("click", resetIncomeModal));
 document.getElementById("ocrScanBtn")?.addEventListener("click", () => document.getElementById("ocrImageInput")?.click());
 document.getElementById("ocrImageInput")?.addEventListener("change", async (e) => {
   const f = e.target.files?.[0]; if (!f) return;
@@ -373,7 +399,11 @@ document.getElementById("expenseForm")?.addEventListener("submit", async (e) => 
     intervalDays: document.getElementById("expRecurring").value === "true" && document.getElementById("expFrequency")?.value === "CUSTOM" ? Number(document.getElementById("expInterval")?.value || 30) : null,
   };
   try {
-    const saved = id ? await finance.updateExpense(id, payload) : await finance.createExpense(payload);
+    const saved = id
+      ? await finance.updateExpense(id, payload)
+      : payload.isRecurring
+        ? await finance.createRecurring(payload)
+        : await finance.createExpense(payload);
     const pred = window.__LAST_EXP_AI_PRED;
     const chosenCat = (catSel.selectedOptions[0]?.dataset?.name || catSel.selectedOptions[0]?.textContent || "").toUpperCase();
     const savedId = saved?.id ?? (id ? Number(id) : null);
@@ -381,16 +411,20 @@ document.getElementById("expenseForm")?.addEventListener("submit", async (e) => 
       finance.mlSubmitFeedback(payload.description || pred.text, pred.cat, chosenCat, pred.conf, "v1", String(savedId)).catch(() => {});
     }
     window.__LAST_EXP_AI_PRED = null;
-    modal.close("expenseModal"); burstConfetti(); soundFx.chime(); toast.show(id ? "Expense updated" : "Expense recorded"); await finance.getAppearance().then(dto => theme.hydrateFromCloud(dto)).catch(() => {});
+    e.target.reset();
+    setFieldValue("expId", "");
+    setFieldValue("expRecurring", "false", true);
+    setFieldValue("expFrequency", "MONTHLY", true);
+    modal.close("expenseModal"); burstConfetti(); soundFx.chime(); toast.show(id ? "Expense updated" : payload.isRecurring ? "Recurring commitment recorded" : "Expense recorded"); await finance.getAppearance().then(dto => theme.hydrateFromCloud(dto)).catch(() => {});
 refreshData();
   } catch (err) { toast.error(err.message); }
 });
 bus.on("expense:edit", (id) => {
   const item = rawSnapshot.expenses.find(x => Number(x.id) === id); if (!item) return;
-  document.getElementById("expId").value = String(item.id);
-  document.getElementById("expDesc").value = item.description || "";
-  document.getElementById("expAmount").value = String(item.amount || "");
-  document.getElementById("expDate").value = String(item.expenseDate || item.date || todayISO()).slice(0, 10);
+  setFieldValue("expId", String(item.id));
+  setFieldValue("expDesc", item.description || "");
+  setFieldValue("expAmount", String(item.amount || ""));
+  setFieldValue("expDate", String(item.expenseDate || item.date || todayISO()).slice(0, 10));
   const sel = document.getElementById("expCategory");
   if (sel) {
     if (item.categoryId != null) sel.value = String(item.categoryId);
@@ -399,8 +433,13 @@ bus.on("expense:edit", (id) => {
       const opt = Array.from(sel.options).find(o => o.dataset.name === want);
       if (opt) sel.value = opt.value;
     }
+    sel.dispatchEvent(new Event("change", { bubbles: true }));
   }
-  document.getElementById("expRecurring").value = (item.recurring || item.isRecurring) ? "true" : "false";
+  const isRec = Boolean(item.recurring || item.isRecurring);
+  setFieldValue("expRecurring", isRec ? "true" : "false", true);
+  setFieldValue("expFrequency", item.frequency || "MONTHLY", true);
+  setFieldValue("expInterval", item.intervalDays ? String(item.intervalDays) : "");
+  if (item.paymentMethod) setFieldValue("expPayment", item.paymentMethod, true);
   document.getElementById("expenseModalTitle").textContent = "Edit Expense";
   modal.open("expenseModal");
 });
@@ -421,9 +460,30 @@ bus.on("expense:split", (id) => {
 document.getElementById("incomeForm")?.addEventListener("submit", async (e) => {
   e.preventDefault();
   try {
-    const incId = document.getElementById("incId")?.value; const incPayload = { source: document.getElementById("incSource").value.trim(), description: document.getElementById("incDesc")?.value.trim() || "", amount: Number(document.getElementById("incAmount").value), incomeDate: document.getElementById("incDate").value || todayISO(), isRecurring: document.getElementById("incRecurring")?.value === "true", frequency: document.getElementById("incFrequency")?.value || null, kind: document.getElementById("incKind")?.value || "SALARY", countsTowardMonth: document.getElementById("incCountsMonth")?.value || null, reimbursedCategoryId: document.getElementById("incReimbCat")?.value ? Number(document.getElementById("incReimbCat").value) : null }; if (incId) await finance.updateIncome(incId, incPayload); else await finance.createIncome(incPayload); if (document.getElementById("incId")) document.getElementById("incId").value = "";
-    modal.close("incomeModal"); e.target.reset(); burstConfetti(); soundFx.chime(); toast.show("Inflow recorded"); await finance.getAppearance().then(dto => theme.hydrateFromCloud(dto)).catch(() => {});
-refreshData();
+    const incId = document.getElementById("incId")?.value;
+    const kind = document.getElementById("incKind")?.value || "SALARY";
+    const isReimb = kind === "REIMBURSEMENT";
+    const isRec = !isReimb && document.getElementById("incRecurring")?.value === "true";
+    const freq = isRec ? (document.getElementById("incFrequency")?.value || "MONTHLY") : null;
+    const rawInt = Number(document.getElementById("incInterval")?.value || 0);
+    const incPayload = {
+      source: document.getElementById("incSource").value.trim(),
+      description: document.getElementById("incDesc")?.value.trim() || "",
+      amount: Number(document.getElementById("incAmount").value),
+      incomeDate: document.getElementById("incDate").value || todayISO(),
+      isRecurring: isRec,
+      frequency: freq,
+      intervalDays: isRec && freq === "CUSTOM" && rawInt > 0 ? rawInt : null,
+      kind,
+      countsTowardMonth: document.getElementById("incCountsMonth")?.value || null,
+      reimbursedCategoryId: isReimb && document.getElementById("incReimbCat")?.value ? Number(document.getElementById("incReimbCat").value) : null
+    };
+    if (incId) await finance.updateIncome(incId, incPayload);
+    else await finance.createIncome(incPayload);
+    modal.close("incomeModal");
+    resetIncomeModal();
+    burstConfetti(); soundFx.chime(); toast.show(incId ? "Inflow updated" : "Inflow recorded"); await finance.getAppearance().then(dto => theme.hydrateFromCloud(dto)).catch(() => {});
+    refreshData();
   } catch (err) { toast.error(err.message); }
 });
 bus.on("income:delete", async (id) => { try { await finance.deleteIncome(id); toast.show("Inflow deleted"); await finance.getAppearance().then(dto => theme.hydrateFromCloud(dto)).catch(() => {});
@@ -461,11 +521,52 @@ refreshData(); } catch (err) { toast.error(err.message); } });
 // Subscriptions, Categories, Notifications, Reports, Import/Export, Profile
 function renderSubscriptionsModal() {
   const el = document.getElementById("subsList"); if (!el) return;
-  const list = rawSnapshot.recurring.length ? rawSnapshot.recurring : rawSnapshot.expenses.filter(x => x.recurring || x.isRecurring);
-  el.innerHTML = list.length ? list.map(r => `<div class="tx-row" style="min-height:58px;"><div><strong>${esc(r.description || "Subscription")}</strong><div class="plan-sub">${esc(r.frequency || "MONTHLY")}</div></div><div style="display:flex;gap:8px;align-items:center;"><span class="mono">${esc(formatMoney(r.amount, session.currency))}</span><button type="button" class="btn btn-xs btn-danger" data-del-sub="${r.id}">&times;</button></div></div>`).join("") : `<p class="plan-sub">No active recurring subscriptions.</p>`;
+  const hasRealSubs = (rawSnapshot.recurring || []).length > 0;
+  const list = hasRealSubs ? rawSnapshot.recurring : rawSnapshot.expenses.filter(x => x.recurring || x.isRecurring);
+  el.innerHTML = list.length ? list.map(r => `
+    <div class="tx-row" style="min-height:58px;">
+      <div>
+        <strong>${esc(r.description || "Subscription")}</strong>
+        <div class="plan-sub">${esc(r.frequency || "MONTHLY")}${r.nextDueDate ? ` · Next ${esc(String(r.nextDueDate).slice(0, 10))}` : ""}</div>
+      </div>
+      <div style="display:flex;gap:6px;align-items:center;">
+        <span class="mono">${esc(formatMoney(r.amount, session.currency))}</span>
+        ${hasRealSubs
+          ? `<button type="button" class="btn btn-xs" data-edit-sub="${r.id}" title="Edit Subscription">&#9998;</button>
+             <button type="button" class="btn btn-xs btn-danger" data-del-sub="${r.id}" title="Cancel Subscription">&times;</button>`
+          : `<button type="button" class="btn btn-xs" data-edit-rec-exp="${r.id}" title="Edit Expense">&#9998;</button>`}
+      </div>
+    </div>`).join("") : `<p class="plan-sub">No active recurring subscriptions.</p>`;
 }
-document.getElementById("subsList")?.addEventListener("click", async (e) => { const d = e.target.closest("[data-del-sub]"); if (d) { try { await finance.deleteRecurring(d.dataset.delSub); toast.show("Removed"); await finance.getAppearance().then(dto => theme.hydrateFromCloud(dto)).catch(() => {});
-refreshData(); } catch (err) { toast.error(err.message); } } });
+document.getElementById("subsList")?.addEventListener("click", async (e) => {
+  const editSub = e.target.closest("[data-edit-sub]");
+  if (editSub) {
+    const item = (rawSnapshot.recurring || []).find(r => String(r.id) === editSub.dataset.editSub);
+    if (!item) return;
+    setFieldValue("subEditId", String(item.id));
+    setFieldValue("subDesc", item.description || "");
+    setFieldValue("subAmt", String(item.amount || ""));
+    setFieldValue("subFreq", (item.frequency || "MONTHLY").toUpperCase(), true);
+    const btn = document.getElementById("subSubmitBtn");
+    if (btn) btn.textContent = "Update";
+    return;
+  }
+  const editExp = e.target.closest("[data-edit-rec-exp]");
+  if (editExp) {
+    modal.close("subsModal");
+    bus.emit("expense:edit", Number(editExp.dataset.editRecExp));
+    return;
+  }
+  const d = e.target.closest("[data-del-sub]");
+  if (d) {
+    try {
+      await finance.deleteRecurring(d.dataset.delSub);
+      toast.show("Subscription cancelled");
+      await finance.getAppearance().then(dto => theme.hydrateFromCloud(dto)).catch(() => {});
+      refreshData();
+    } catch (err) { toast.error(err.message); }
+  }
+});
 
 function renderCategoriesModal() {
   const el = document.getElementById("categoriesList"); if (!el) return;
@@ -579,11 +680,19 @@ bus.on("theme:changed", () => {
 
 bus.on("income:edit", (id) => {
   const item = rawSnapshot.incomes.find(x => Number(x.id) === id); if (!item) return;
-  document.getElementById("incId").value = String(item.id);
-  document.getElementById("incSource").value = item.source || "";
-  document.getElementById("incAmount").value = String(item.amount || "");
-  document.getElementById("incDate").value = String(item.incomeDate || item.date || todayISO()).slice(0, 10);
-  if (document.getElementById("incCategory")) document.getElementById("incCategory").value = (item.category || "SALARY").toUpperCase();
+  setFieldValue("incId", String(item.id));
+  setFieldValue("incSource", item.source || "");
+  setFieldValue("incDesc", item.description || "");
+  setFieldValue("incAmount", String(item.amount || ""));
+  setFieldValue("incDate", String(item.incomeDate || item.date || todayISO()).slice(0, 10));
+  const guessedKind = String(item.kind || (/(salary)/i.test(item.source || "") ? "SALARY" : "OTHER")).toUpperCase();
+  setFieldValue("incKind", guessedKind, true);
+  const isRec = Boolean(item.recurring || item.isRecurring) && guessedKind !== "REIMBURSEMENT";
+  setFieldValue("incRecurring", isRec ? "true" : "false", true);
+  setFieldValue("incFrequency", isRec ? (item.frequency || "MONTHLY") : "", true);
+  setFieldValue("incInterval", item.intervalDays ? String(item.intervalDays) : "");
+  setFieldValue("incCountsMonth", item.countsTowardMonth || "");
+  setFieldValue("incReimbCat", item.reimbursedCategoryId ? String(item.reimbursedCategoryId) : "", true);
   const t = document.getElementById("incomeModalTitle"); if (t) t.textContent = "Edit Income";
   modal.open("incomeModal");
 });
@@ -613,9 +722,25 @@ bus.on("loan:edit", (id) => {
 document.getElementById("newSubForm")?.addEventListener("submit", async (e) => {
   e.preventDefault();
   try {
-    const firstCatId = rawSnapshot.categories?.[0]?.id || 1; await finance.createRecurring({ description: document.getElementById("subDesc").value.trim(), amount: Number(document.getElementById("subAmt").value), expenseDate: todayISO(), categoryId: firstCatId, frequency: "MONTHLY", isRecurring: true });
-    e.target.reset(); toast.show("Recurring subscription added"); await finance.getAppearance().then(dto => theme.hydrateFromCloud(dto)).catch(() => {});
-refreshData();
+    const editId = document.getElementById("subEditId")?.value;
+    const desc = document.getElementById("subDesc").value.trim();
+    const amt = Number(document.getElementById("subAmt").value);
+    const freq = document.getElementById("subFreq")?.value || "MONTHLY";
+    if (editId) {
+      await finance.updateRecurring(editId, { description: desc, amount: amt, frequency: freq });
+      toast.show("Subscription updated");
+    } else {
+      const firstCatId = rawSnapshot.categories?.[0]?.id || 1;
+      await finance.createRecurring({ description: desc, amount: amt, expenseDate: todayISO(), categoryId: firstCatId, frequency: freq, isRecurring: true });
+      toast.show("Recurring subscription added");
+    }
+    e.target.reset();
+    setFieldValue("subEditId", "");
+    setFieldValue("subFreq", "MONTHLY", true);
+    const btn = document.getElementById("subSubmitBtn");
+    if (btn) btn.textContent = "Add";
+    await finance.getAppearance().then(dto => theme.hydrateFromCloud(dto)).catch(() => {});
+    refreshData();
   } catch (err) { toast.error(err.message); }
 });
 

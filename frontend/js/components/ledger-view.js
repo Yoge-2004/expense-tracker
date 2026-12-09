@@ -135,7 +135,9 @@ export class LedgerView {
     const incEl = document.getElementById("incomeList");
     if (incEl) {
       incEl.innerHTML = incs.length ? incs.map((x, idx) => {
-        const meta = getCategoryMeta(x.category, x.source, true);
+        const meta = getCategoryMeta(x.category || x.kind, x.source, true);
+        const isRec = Boolean(x.recurring || x.isRecurring);
+        const kindTag = String(x.kind || x.category || "").toUpperCase();
         return `
         <div class="tx-row ${idx < 20 ? "tx-row-anim" : ""}" style="--idx:${Math.min(idx, 19)}">
           <div class="tx-left">
@@ -144,7 +146,9 @@ export class LedgerView {
               <div class="tx-title">${esc(x.source || x.category || "Income")}</div>
               <div class="tx-meta">
                 <span>${esc(formatDate(x.incomeDate || x.date))}</span>
-                ${x.category ? `<span class="badge" style="background:${meta.bg};color:${meta.color};border-color:${meta.color}44;">${esc(x.category)}</span>` : ""}
+                ${kindTag ? `<span class="badge" style="background:${meta.bg};color:${meta.color};border-color:${meta.color}44;">${esc(kindTag)}</span>` : ""}
+                ${x.countsTowardMonth ? `<span class="badge">Counts ${esc(x.countsTowardMonth)}</span>` : ""}
+                ${isRec ? `<span class="badge badge-warn">${UI_ICONS.repeat} ${esc(x.frequency || "RECURRING")}</span>` : ""}
               </div>
             </div>
           </div>

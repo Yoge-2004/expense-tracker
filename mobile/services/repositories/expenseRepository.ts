@@ -26,6 +26,16 @@ export const expenseRepository = {
   },
 
   /**
+   * Registers a recurring subscription AND records its initial expense occurrence.
+   */
+  async createRecurring(userId: number | string, data: ExpenseRequest): Promise<{ message?: string }> {
+    return apiRequest<{ message?: string }>(`/expenses/recurring/user/${userId}`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  },
+
+  /**
    * Updates an existing expense record.
    */
   async update(id: number | string, userId: number | string, data: ExpenseRequest): Promise<Expense> {

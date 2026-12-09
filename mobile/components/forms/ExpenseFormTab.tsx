@@ -593,41 +593,39 @@ backgroundColor: c.inputBg,
         </View>
 
         {/* Recurring Switch */}
-        {!isEditMode && (
-          <View style={[styles.recurringToggleRow, { backgroundColor: c.inputBg, borderColor: c.border }]}>
-            <View style={styles.recurringToggleLeft}>
-              <Ionicons name="repeat" size={20} color={isRecurring ? c.primary : c.textMuted} />
-              <View>
-                <Text style={[styles.recurringTitle, { color: c.text }]}>Recurring Commitment</Text>
-                <Text style={[styles.recurringSub, { color: c.textMuted }]}>Auto-generate subscription run-rate</Text>
-              </View>
+        <View style={[styles.recurringToggleRow, { backgroundColor: c.inputBg, borderColor: c.border }]}>
+          <View style={styles.recurringToggleLeft}>
+            <Ionicons name="repeat" size={20} color={isRecurring ? c.primary : c.textMuted} />
+            <View>
+              <Text style={[styles.recurringTitle, { color: c.text }]}>Recurring Commitment</Text>
+              <Text style={[styles.recurringSub, { color: c.textMuted }]}>Auto-generate subscription run-rate</Text>
             </View>
+          </View>
 
-            <TouchableOpacity
-              activeOpacity={0.8}
-              onPress={() => {
-                toggleRecurring(!isRecurring);
-              }}
+          <TouchableOpacity
+            activeOpacity={0.8}
+            onPress={() => {
+              toggleRecurring(!isRecurring);
+            }}
+            style={[
+              styles.togglePill,
+              {
+                backgroundColor: isRecurring ? c.primary : c.card,
+                borderColor: isRecurring ? c.primary : c.border,
+              },
+            ]}
+          >
+            <View
               style={[
-                styles.togglePill,
+                styles.toggleKnob,
                 {
-                  backgroundColor: isRecurring ? c.primary : c.card,
-                  borderColor: isRecurring ? c.primary : c.border,
+                  backgroundColor: isRecurring ? (c.onPrimary) : c.textMuted,
+                  transform: [{ translateX: isRecurring ? 18 : 2 }],
                 },
               ]}
-            >
-              <View
-                style={[
-                  styles.toggleKnob,
-                  {
-                    backgroundColor: isRecurring ? (c.onPrimary) : c.textMuted,
-                    transform: [{ translateX: isRecurring ? 18 : 2 }],
-                  },
-                ]}
-              />
-            </TouchableOpacity>
-          </View>
-        )}
+            />
+          </TouchableOpacity>
+        </View>
 
         {/* Recurring Interval Configuration Panel */}
         {isRecurring && !isEditMode && (
