@@ -1,6 +1,6 @@
 /* components/kpi-bento.js — Spatial Net Liquidity Vault & Animated 2x2 KPI Bento */
 import { formatMoney } from "../core/formatters.js";
-import { earnedTotal, netSpent, resolveRecurringList, recurringMonthlyTotal } from "../core/finance-math.js";
+import { earnedTotal, netSpent, resolveRecurringList, recurringMonthlyTotal, computeDailyBurnRate } from "../core/finance-math.js";
 
 const _prevVals = new Map();
 const _rafIds = new Map();
@@ -47,7 +47,7 @@ export class KpiBento {
     const today = new Date();
     const dayOfMonth = Math.max(1, today.getDate());
     const daysLeft = Math.max(1, new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate() - dayOfMonth + 1);
-    const dailyBurn = totalOut / dayOfMonth;
+    const dailyBurn = computeDailyBurnRate(expenses, totalOut, today);
     const safeDaily = Math.max(0, net) / daysLeft;
 
     const byCat = {};

@@ -167,4 +167,19 @@ test.describe('Critical UI regressions', () => {
       expect((cardBox.y + cardBox.height) - (footBox.y + footBox.height)).toBeGreaterThanOrEqual(16);
     }
   });
+
+  test('renders Cash Runway buffer/burn details and accurate Weekend Spend Rhythm copy', async ({ page }) => {
+    await seedSession(page);
+    await mockDashboardApi(page);
+    await page.goto('/dashboard.html');
+
+    const strip = page.locator('#insightsStrip');
+    await expect(strip).toBeVisible();
+    await expect(strip).toContainText('Cash Runway ·');
+    await expect(strip).toContainText('Buffer of');
+    await expect(strip).toContainText('/day burn');
+    await expect(strip).toContainText('Weekend Spend Rhythm');
+    await expect(strip).toContainText('Mon–Fri');
+    await expect(strip).not.toContainText('Exceeded cap by ₹0.00');
+  });
 });

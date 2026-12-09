@@ -1,5 +1,6 @@
 /* components/smart-pulse.js — Smart Financial Pulse & Natural-Language Quick-Add (SOLID SRP) */
 import { formatMoney } from "../core/formatters.js";
+import { computeDailyBurnRate } from "../core/finance-math.js";
 
 const NL_CAT_RULES = [
   { rx: /\b(swiggy|zomato|uber\s*eats|food|lunch|dinner|breakfast|coffee|cafe|starbucks|pizza|burger|restaurant|grocery|groceries|blinkit|zepto|bigbasket)\b/i, cat: "FOOD" },
@@ -183,9 +184,8 @@ export class SmartPulseBar {
 
     const total = expenses.reduce((s, e) => s + Number(e.amount || 0), 0);
     const today = new Date();
-    const dayOfMonth = Math.max(1, today.getDate());
     const daysInMonth = new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate();
-    const dailyBurn = total / dayOfMonth;
+    const dailyBurn = computeDailyBurnRate(expenses, total, today);
     const projected = dailyBurn * daysInMonth;
 
     this._burnEl.textContent = `Daily Burn: ${formatMoney(dailyBurn, currency)}/day`;

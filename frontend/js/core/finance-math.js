@@ -67,3 +67,36 @@ export function recurringMonthlyTotal(recurring = [], expenses = []) {
   return resolveRecurringList(recurring, expenses)
     .reduce((s, x) => s + toMonthlyRate(x.amount, x.frequency, x.intervalDays), 0);
 }
+
+export function parseIsoDay(raw) {
+  if (Array.isArray(raw) && raw.length >= 3) {
+    const [y, m, d] = raw;
+    return `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+  }
+  const s = String(raw || "").trim().slice(0, 10);
+  return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : "";
+}
+
+export function computeDailyBurnRate(expenses = [], totalOut = 0, today = new Date()) {
+  if (!(totalOut > 0) || !expenses.length) return 0;
+  let minMs = Infinity;
+  let maxMs = -Infinity;
+  const todayMidnight = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
+  for (const x of expenses) {
+    const iso = parseIsoDay(x.expenseDate || x.date);
+    if (!iso) continue;
+    const ms = new Date(`${iso}T00:00:00`).getTime();
+    if (Number.isNaN(ms)) continue;
+    if (ms < minMs) minMs = ms;
+    if (ms > maxMs) maxMs = ms;
+  }
+  if (!Number.isFinite(minMs)) {
+    return totalOut / Math.max(1, today.getDate());
+  }
+  const monthStart = new Date(today.getFullYear(), today.getMonth(), 1).getTime();
+  const refEnd = Math.max(todayMidnight, maxMs);
+  const spanDays = minMs >= monthStart
+    ? Math.max(1, today.getDate())
+    : Math.max(1, Math.min(730, Math.round((refEnd - minMs) / 86400000) + 1));
+  return totalOut / spanDays;
+}

@@ -1,15 +1,65 @@
 /* components/insights-view.js — Financial Health Gauge & Actionable Insights Engine */
 import { formatMoney, esc } from "../core/formatters.js";
-import { earnedTotal, netSpent, recurringMonthlyTotal } from "../core/finance-math.js";
+import { earnedTotal, netSpent, recurringMonthlyTotal, parseIsoDay, computeDailyBurnRate } from "../core/finance-math.js";
+
+function computeWeekendStats(expenses = [], today = new Date()) {
+  let wknd = 0;
+  let wkdy = 0;
+  let minMs = Infinity;
+  let maxMs = -Infinity;
+  for (const x of expenses) {
+    const iso = parseIsoDay(x.expenseDate || x.date);
+    if (!iso) continue;
+    const dt = new Date(`${iso}T00:00:00`);
+    const ms = dt.getTime();
+    if (Number.isNaN(ms)) continue;
+    if (ms < minMs) minMs = ms;
+    if (ms > maxMs) maxMs = ms;
+    const amt = Math.max(0, Number(x.amount || 0));
+    if (dt.getDay() === 0 || dt.getDay() === 6) wknd += amt;
+    else wkdy += amt;
+  }
+  if (!Number.isFinite(minMs)) {
+    return { hasData: false, wknd: 0, wkdy: 0, wkndDaily: 0, wkdyDaily: 0 };
+  }
+  const todayMid = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
+  const endMs = Math.max(maxMs, todayMid);
+  const spanDays = Math.max(1, Math.round((endMs - minMs) / 86400000) + 1);
+  let wkndCalendarDays = 0;
+  let wkdyCalendarDays = 0;
+  if (spanDays >= 7) {
+    const clampedSpan = Math.min(spanDays, 730);
+    const startDt = new Date(endMs - (clampedSpan - 1) * 86400000);
+    for (let i = 0; i < clampedSpan; i++) {
+      const dow = (startDt.getDay() + i) % 7;
+      if (dow === 0 || dow === 6) wkndCalendarDays++;
+      else wkdyCalendarDays++;
+    }
+  } else {
+    wkndCalendarDays = 2;
+    wkdyCalendarDays = 5;
+  }
+  return {
+    hasData: wknd > 0 || wkdy > 0,
+    wknd,
+    wkdy,
+    wkndDaily: wkndCalendarDays > 0 ? wknd / wkndCalendarDays : wknd,
+    wkdyDaily: wkdyCalendarDays > 0 ? wkdy / wkdyCalendarDays : wkdy,
+  };
+}
 
 export class InsightsView {
   render({ expenses = [], incomes = [], budgets = [], recurring = [] }, currency = "INR") {
-    const totalIn  = earnedTotal(incomes);
+    const totalIn = earnedTotal(incomes);
     const totalOut = netSpent(expenses, incomes);
     const savingsRate = totalIn > 0 ? Math.max(0, ((totalIn - totalOut) / totalIn) * 100) : 0;
 
     // 1. Compute Financial Health Score (0-100)
-    const overBudgets = budgets.filter(b => Number(b.spentAmount || b.spent || 0) > Number(b.monthlyLimit || b.limitAmount || 0));
+    const overBudgets = budgets.filter(b => {
+      const spent = Number(b.spentAmount ?? b.spent ?? 0);
+      const limit = Number(b.monthlyLimit ?? b.limitAmount ?? 0);
+      return spent - limit > 0.01;
+    });
     const recTotal = recurringMonthlyTotal(recurring, expenses);
     const recRatio = totalIn > 0 ? (recTotal / totalIn) * 100 : 0;
 
@@ -24,31 +74,63 @@ export class InsightsView {
     if (arcEl) arcEl.style.strokeDashoffset = String(126 - (126 * score) / 100);
 
     // 2. Weekend vs Weekday Spend Insight
-    let wknd = 0, wkdy = 0;
-    expenses.forEach(x => {
-      const dt = new Date(String(x.expenseDate || x.date || "").slice(0, 10) + "T00:00:00");
-      if (Number.isNaN(dt.getTime())) return;
-      if (dt.getDay() === 0 || dt.getDay() === 6) wknd += Number(x.amount || 0);
-      else wkdy += Number(x.amount || 0);
-    });
-    const wkndAvg = wknd / 2, wkdyAvg = wkdy / 5;
-    const ratio = wkdyAvg > 0 ? (wkndAvg / wkdyAvg).toFixed(1) : "1.0";
+    const wk = computeWeekendStats(expenses);
+    let weekendBody;
+    if (!wk.hasData) {
+      weekendBody = "Log dated expenses to compare Sat–Sun vs Mon–Fri spending pace.";
+    } else if (wk.wkdy <= 0) {
+      weekendBody = `100% of tracked spend (${formatMoney(wk.wknd, currency)}) fell on weekends (Sat–Sun) with ${formatMoney(0, currency)} on Mon–Fri.`;
+    } else if (wk.wknd <= 0) {
+      weekendBody = `Zero weekend spend — all ${formatMoney(wk.wkdy, currency)} was spent on weekdays (Mon–Fri).`;
+    } else {
+      const ratio = wk.wkndDaily / wk.wkdyDaily;
+      const pace = ratio >= 1.15
+        ? `${ratio.toFixed(1)}× higher than weekday daily pace`
+        : ratio <= 0.85
+          ? `${ratio.toFixed(1)}× of weekday daily pace`
+          : "balanced across weekdays & weekends";
+      weekendBody = `Sat–Sun ${formatMoney(wk.wknd, currency)} (${formatMoney(wk.wkndDaily, currency)}/day) vs Mon–Fri ${formatMoney(wk.wkdy, currency)} (${formatMoney(wk.wkdyDaily, currency)}/day) — ${pace}.`;
+    }
 
-    // 3. Runway Days
-    const dayOfMonth = Math.max(1, new Date().getDate());
-    const dailyBurn = totalOut / dayOfMonth;
-    const net = Math.max(0, totalIn - totalOut);
-    const runway = dailyBurn > 0 ? Math.round(net / dailyBurn) : 90;
+    // 3. Cash Runway & Daily Burn Insight
+    const dailyBurn = computeDailyBurnRate(expenses, totalOut);
+    const net = totalIn - totalOut;
+    let runwayTitle;
+    let runwayBody;
+    const recNote = recTotal > 0 ? ` · Recurring ${recRatio.toFixed(1)}% (${formatMoney(recTotal, currency)}/mo).` : ".";
+    if (totalIn <= 0 && totalOut <= 0) {
+      runwayTitle = "Cash Runway · Ready";
+      runwayBody = "Add income and expenses to project your liquidity buffer and daily burn.";
+    } else if (totalIn <= 0) {
+      runwayTitle = "Cash Runway · 0 Days";
+      runwayBody = `No inflows logged yet against ${formatMoney(totalOut, currency)} spend (${formatMoney(dailyBurn, currency)}/day burn)${recNote}`;
+    } else if (net <= 0) {
+      runwayTitle = "Cash Runway · Deficit";
+      runwayBody = `Outflows exceed inflows by ${formatMoney(Math.abs(net), currency)} at ${formatMoney(dailyBurn, currency)}/day burn${recNote}`;
+    } else if (dailyBurn <= 0) {
+      runwayTitle = "Cash Runway · 90+ Days";
+      runwayBody = `Buffer of ${formatMoney(net, currency)} with negligible daily burn${recNote}`;
+    } else {
+      const runwayDays = Math.round(net / dailyBurn);
+      runwayTitle = `Cash Runway · ${runwayDays} Day${runwayDays === 1 ? "" : "s"}`;
+      runwayBody = `Buffer of ${formatMoney(net, currency)} sustains ~${runwayDays} day${runwayDays === 1 ? "" : "s"} at ${formatMoney(dailyBurn, currency)}/day burn${recNote}`;
+    }
 
     const strip = document.getElementById("insightsStrip");
     if (!strip) return;
 
+    const topOver = overBudgets[0];
+    const overCat = topOver ? (topOver.categoryName || topOver.category || "Budget") : "";
+    const overAmt = topOver
+      ? Number(topOver.spentAmount ?? topOver.spent ?? 0) - Number(topOver.monthlyLimit ?? topOver.limitAmount ?? 0)
+      : 0;
+
     const cards = [
-      overBudgets.length
-        ? { color: "var(--c3)", title: `${overBudgets[0].category || "Budget"} Over Limit`, body: `Exceeded cap by ${formatMoney(Number(overBudgets[0].spentAmount || overBudgets[0].spent) - Number(overBudgets[0].monthlyLimit || overBudgets[0].limitAmount), currency)} — trim discretionary spend.` }
+      topOver
+        ? { color: "var(--c3)", title: `${overCat} Over Limit`, body: `Exceeded cap by ${formatMoney(overAmt, currency)} — trim discretionary spend.` }
         : { color: "var(--c2)", title: "All Budgets On Track", body: budgets.length ? `All ${budgets.length} monthly limits are within healthy thresholds.` : "Add a monthly category budget to enable auto-alerts." },
-      { color: "var(--c4)", title: "Weekend Spend Rhythm", body: `Weekend daily average is ${ratio}× your weekday spend (${formatMoney(wknd, currency)} on Sat–Sun).` },
-      { color: "var(--c1)", title: `Cash Runway · ${runway} Days`, body: `Recurring mandates use ${recRatio.toFixed(1)}% of inflows (${formatMoney(recTotal, currency)}/mo).` },
+      { color: "var(--c4)", title: "Weekend Spend Rhythm", body: weekendBody },
+      { color: "var(--c1)", title: runwayTitle, body: runwayBody },
     ];
 
     strip.innerHTML = cards.map(c => `
