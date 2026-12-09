@@ -2,12 +2,13 @@
 const K = { id: "userId", name: "userName", email: "userEmail", role: "userRole", cur: "userCurrency", tok: "authToken" };
 
 export class SessionStore {
-  get userId()   { return localStorage.getItem(K.id); }
-  get userName() { return localStorage.getItem(K.name) || "User"; }
-  get email()    { return localStorage.getItem(K.email) || ""; }
-  get role()     { return (localStorage.getItem(K.role) || "USER").toUpperCase(); }
-  get currency() { return localStorage.getItem(K.cur) || "INR"; }
-  get token()    { return localStorage.getItem(K.tok) || localStorage.getItem("jwtToken") || localStorage.getItem("token") || ""; }
+  _get(k)      { return sessionStorage.getItem(k) ?? localStorage.getItem(k); }
+  get userId()   { return this._get(K.id); }
+  get userName() { return this._get(K.name) || "User"; }
+  get email()    { return this._get(K.email) || ""; }
+  get role()     { return (this._get(K.role) || "USER").toUpperCase(); }
+  get currency() { return this._get(K.cur) || "INR"; }
+  get token()    { return this._get(K.tok) || sessionStorage.getItem("jwtToken") || localStorage.getItem("jwtToken") || sessionStorage.getItem("token") || localStorage.getItem("token") || ""; }
   get isAdmin()  { return this.role === "ADMIN" || this.role === "SUPER_ADMIN" || this.role === "ROLE_ADMIN" || this.role === "ROLE_SUPER_ADMIN"; }
 
   get isTokenExpired() {
@@ -33,23 +34,36 @@ export class SessionStore {
     return true;
   }
 
-  save(p = {}) {
-    const id = p.userId ?? p.id;
-    if (id != null) localStorage.setItem(K.id, String(id));
-    const nm = p.name || p.fullName || p.username;
-    if (nm) localStorage.setItem(K.name, nm);
-    if (p.email) localStorage.setItem(K.email, p.email);
-    if (p.role) localStorage.setItem(K.role, String(p.role).replace(/^ROLE_/i, "").toUpperCase());
-    if (p.currency) localStorage.setItem(K.cur, p.currency);
-    const tok = p.token || p.jwt || p.accessToken;
-    if (tok) localStorage.setItem(K.tok, tok);
+  _clearFrom(store) {
+    Object.values(K).forEach(k => store.removeItem(k));
+    store.removeItem("jwtToken");
+    store.removeItem("token");
   }
 
-  setCurrency(c) { localStorage.setItem(K.cur, c); }
+  save(p = {}, opts = {}) {
+    const rememberMe = opts?.rememberMe !== false;
+    const store = rememberMe ? localStorage : sessionStorage;
+    const other = rememberMe ? sessionStorage : localStorage;
+    this._clearFrom(other);
+    const id = p.userId ?? p.id;
+    if (id != null) store.setItem(K.id, String(id));
+    const nm = p.name || p.fullName || p.username;
+    if (nm) store.setItem(K.name, nm);
+    if (p.email) store.setItem(K.email, p.email);
+    if (p.role) store.setItem(K.role, String(p.role).replace(/^ROLE_/i, "").toUpperCase());
+    if (p.currency) store.setItem(K.cur, p.currency);
+    const tok = p.token || p.jwt || p.accessToken;
+    if (tok) store.setItem(K.tok, tok);
+  }
+
+  setCurrency(c) {
+    const store = (sessionStorage.getItem(K.id) != null && localStorage.getItem(K.id) == null)
+      ? sessionStorage : localStorage;
+    store.setItem(K.cur, c);
+  }
 
   clear() {
-    Object.values(K).forEach(k => localStorage.removeItem(k));
-    localStorage.removeItem("jwtToken");
-    localStorage.removeItem("token");
+    this._clearFrom(localStorage);
+    this._clearFrom(sessionStorage);
   }
 }

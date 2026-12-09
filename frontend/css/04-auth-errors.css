@@ -72,6 +72,57 @@
 .auth-links a { color: var(--primary); font-weight: 600; }
 .auth-links a:hover { text-decoration: underline; }
 
+.auth-remember-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 4px 0 6px;
+}
+
+.auth-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+  cursor: pointer;
+  user-select: none;
+}
+.auth-check input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--primary);
+  cursor: pointer;
+}
+.auth-check small {
+  color: var(--text-muted);
+  font-size: 0.74rem;
+}
+
+.passkey-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface-1);
+}
+.passkey-item-meta {
+  min-width: 0;
+}
+.passkey-item-meta strong {
+  display: block;
+  font-size: 0.82rem;
+  color: var(--text);
+}
+.passkey-item-meta small {
+  display: block;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
 /* Creative Interactive 3D Error Worlds (400, 403, 404, 500, 502, 503) */
 .error-stage {
   min-height: 100vh;

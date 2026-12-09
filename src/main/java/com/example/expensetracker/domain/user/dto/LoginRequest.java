@@ -15,5 +15,13 @@ public record LoginRequest(
         @Schema(description = "Account password (compared against BCrypt hash)",
                 example = "secret123", requiredMode = Schema.RequiredMode.REQUIRED)
         @NotBlank(message = "Password is required")
-        String password
-) {}
+        String password,
+
+        @Schema(description = "Whether to persist the browser/mobile session across restarts",
+                example = "true", defaultValue = "true")
+        Boolean rememberMe
+) {
+    public LoginRequest(String email, String password) {
+        this(email, password, null);
+    }
+}

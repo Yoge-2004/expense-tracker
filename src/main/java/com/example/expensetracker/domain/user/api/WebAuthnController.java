@@ -8,6 +8,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
+import java.util.List;
 import java.util.Map;
 
 import com.example.expensetracker.domain.user.dto.WebAuthnFinishRequest;
@@ -61,14 +62,28 @@ public class WebAuthnController {
     private final BrowserSessionCookieService browserSessionCookieService;
 
     @Operation(summary = "Passkey status",
-            description = "Tells whether the signed-in user has a passkey registered.")
-    @ApiResponse(responseCode = "200", description = "`enabled` flag and the user id")
+            description = "Tells whether the signed-in user has passkeys registered and lists them.")
+    @ApiResponse(responseCode = "200", description = "`enabled` flag, user id, count, and registered passkeys")
     @GetMapping("/status")
     public ResponseEntity<Map<String, Object>> status(Authentication authentication) {
         User user = currentUser(authentication);
-        boolean enabled = webAuthnService.isWebAuthnEnabled(user);
-        log.info("Checking WebAuthn status for userId={}, enabled={}", user.getId(), enabled);
-        return ResponseEntity.ok(Map.of("enabled", enabled, "userId", user.getId()));
+        List<Map<String, Object>> credentials = webAuthnService.listCredentials(user);
+        boolean enabled = !credentials.isEmpty() || webAuthnService.isWebAuthnEnabled(user);
+        log.info("Checking WebAuthn status for userId={}, enabled={}, count={}", user.getId(), enabled, credentials.size());
+        return ResponseEntity.ok(Map.of(
+                "enabled", enabled,
+                "userId", user.getId(),
+                "count", credentials.size(),
+                "credentials", credentials));
+    }
+
+    @Operation(summary = "List registered passkeys",
+            description = "Returns metadata for every passkey bound to the signed-in user.")
+    @ApiResponse(responseCode = "200", description = "Passkey list")
+    @GetMapping("/credentials")
+    public ResponseEntity<List<Map<String, Object>>> listCredentials(Authentication authentication) {
+        User user = currentUser(authentication);
+        return ResponseEntity.ok(webAuthnService.listCredentials(user));
     }
 
     @Operation(summary = "Start passkey registration",
@@ -94,8 +109,9 @@ public class WebAuthnController {
         User user = currentUser(authentication);
         String txId = request != null ? request.transactionId() : null;
         String cred = request != null ? request.credential() : null;
+        String label = request != null ? request.label() : null;
         log.info("Completing WebAuthn registration for userId={}, transactionId={}", user.getId(), txId);
-        webAuthnService.finishRegistration(user, txId, cred);
+        webAuthnService.finishRegistration(user, txId, cred, label);
         log.info("WebAuthn registration finished successfully for userId={}", user.getId());
         return ResponseEntity.ok(Map.of("message", "Biometric sign-in is now enabled on this device."));
     }
@@ -108,9 +124,23 @@ public class WebAuthnController {
     @RateLimited(key = "webauthn-login-options", maxRequests = 15, windowSeconds = 60,
             message = "Too many passkey sign-in attempts. Please wait %d seconds before trying again.")
     @PostMapping("/login/options")
-    public ResponseEntity<Map<String, String>> loginOptions() {
-        log.info("Initiating WebAuthn biometric login options");
-        return ResponseEntity.ok(webAuthnService.startAuthentication());
+    public ResponseEntity<Map<String, String>> loginOptions(
+            @RequestBody(required = false) Map<String, String> body) {
+        String identifier = null;
+        if (body != null) {
+            String candidate = body.get("identifier");
+            if (candidate == null || candidate.isBlank()) {
+                candidate = body.get("email");
+            }
+            if (candidate != null && !candidate.isBlank()) {
+                identifier = candidate.trim();
+            }
+        }
+        log.info("Initiating WebAuthn biometric login options (targeted={})", identifier != null);
+        Map<String, String> options = identifier != null
+                ? webAuthnService.startAuthentication(identifier)
+                : webAuthnService.startAuthentication();
+        return ResponseEntity.ok(options);
     }
 
     @Operation(summary = "Finish passkey sign-in",
@@ -132,14 +162,20 @@ public class WebAuthnController {
         log.info("Completing WebAuthn biometric login for transactionId={}", txId);
         Map<String, Object> result = new java.util.LinkedHashMap<>(webAuthnService.finishAuthentication(txId, cred));
         String token = (String) result.get("token");
-        if (token != null && browserSessionCookieService.issueIfBrowser(httpRequest, httpResponse, token)) {
-            result.remove("token");
+        boolean rememberMe = request == null || !Boolean.FALSE.equals(request.rememberMe());
+        if (token != null) {
+            boolean issued = rememberMe
+                    ? browserSessionCookieService.issueIfBrowser(httpRequest, httpResponse, token)
+                    : browserSessionCookieService.issueIfBrowser(httpRequest, httpResponse, token, false);
+            if (issued) {
+                result.remove("token");
+            }
         }
         log.info("WebAuthn biometric login successful for transactionId={}", txId);
         return ResponseEntity.ok(result);
     }
 
-    @Operation(summary = "Remove passkey",
+    @Operation(summary = "Remove all passkeys",
             description = "Disables passkey sign-in for the signed-in user.")
     @ApiResponse(responseCode = "204", description = "Passkey removed")
     @DeleteMapping("/credentials")
@@ -148,6 +184,18 @@ public class WebAuthnController {
         log.info("Disabling WebAuthn credentials for userId={}", user.getId());
         webAuthnService.disableForUser(user);
         log.info("WebAuthn credentials disabled successfully for userId={}", user.getId());
+        return ResponseEntity.noContent().build();
+    }
+
+    @Operation(summary = "Remove a specific passkey",
+            description = "Deletes one registered passkey credential belonging to the signed-in user.")
+    @ApiResponse(responseCode = "204", description = "Passkey removed")
+    @DeleteMapping("/credentials/{id}")
+    public ResponseEntity<Void> deleteCredential(
+            Authentication authentication,
+            @PathVariable("id") Long credentialId) {
+        User user = currentUser(authentication);
+        webAuthnService.deleteCredential(user, credentialId);
         return ResponseEntity.noContent().build();
     }
 

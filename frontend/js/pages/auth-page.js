@@ -48,11 +48,17 @@ if (apiSel) {
   });
 }
 
+const shouldRememberLogin = () => document.getElementById("loginRemember")?.checked !== false;
+
 // Login (Email or Username)
 document.getElementById("loginForm")?.addEventListener("submit", async (e) => {
   e.preventDefault();
   try {
-    await auth.login(document.getElementById("loginEmail").value.trim(), document.getElementById("loginPassword").value);
+    await auth.login(
+      document.getElementById("loginEmail").value.trim(),
+      document.getElementById("loginPassword").value,
+      shouldRememberLogin()
+    );
     toast.show("Welcome back — unlocking cockpit");
     setTimeout(() => { window.location.href = "dashboard.html"; }, 300);
   } catch (err) { toast.error(err.message || "Login failed"); }
@@ -60,7 +66,7 @@ document.getElementById("loginForm")?.addEventListener("submit", async (e) => {
 
 document.getElementById("passkeyLoginBtn")?.addEventListener("click", async () => {
   const id = document.getElementById("loginEmail")?.value.trim() || "";
-  try { await auth.passkeyLogin(id); window.location.href = "dashboard.html"; }
+  try { await auth.passkeyLogin(id, shouldRememberLogin()); window.location.href = "dashboard.html"; }
   catch (err) { toast.error(err.message); }
 });
 
@@ -120,7 +126,7 @@ document.getElementById("googleLoginBtn")?.addEventListener("click", async () =>
       callback: async (response) => {
         if (!response?.credential) return toast.error("Google did not return a valid credential");
         try {
-          await auth.googleOAuth(response.credential);
+          await auth.googleOAuth(response.credential, shouldRememberLogin());
           toast.show("Signed in with Google — unlocking cockpit");
           setTimeout(() => { window.location.href = "dashboard.html"; }, 250);
         } catch (err) { toast.error(err.message || "Google OAuth login failed"); }

@@ -1,5 +1,7 @@
 package com.example.expensetracker.domain.user.service.webauthn;
 
+import java.util.Collections;
+import java.util.List;
 import java.util.Map;
 
 import com.example.expensetracker.domain.user.model.User;
@@ -28,12 +30,20 @@ public interface WebAuthnService {
      */
     void finishRegistration(User user, String transactionId, String credentialJson);
 
+    default void finishRegistration(User user, String transactionId, String credentialJson, String label) {
+        finishRegistration(user, transactionId, credentialJson);
+    }
+
     /**
      * Generates a cryptographic WebAuthn assertion challenge and credential request options.
      *
      * @return map containing the transactionId and base64/JSON publicKey request options
      */
     Map<String, String> startAuthentication();
+
+    default Map<String, String> startAuthentication(String identifier) {
+        return startAuthentication();
+    }
 
     /**
      * Verifies the authenticator assertion signature and completes passkey login.
@@ -67,4 +77,12 @@ public interface WebAuthnService {
      * @return true if biometric passkey authentication is active for this user
      */
     boolean isWebAuthnEnabled(User user);
+
+    default List<Map<String, Object>> listCredentials(User user) {
+        return Collections.emptyList();
+    }
+
+    default void deleteCredential(User user, Long credentialId) {
+        throw new UnsupportedOperationException("Individual passkey removal is not implemented.");
+    }
 }

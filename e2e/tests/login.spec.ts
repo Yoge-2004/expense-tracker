@@ -114,6 +114,47 @@ test.describe('Login page', () => {
     await page.waitForTimeout(300);
     expect(page.url()).toContain('index.html');
   });
+
+  test('supports Keep me logged in checkbox to choose persistent vs session storage', async ({ page }) => {
+    const rememberBox = page.locator('#loginRemember');
+    await expect(rememberBox).toBeVisible();
+    await expect(rememberBox).toBeChecked();
+
+    const loginPayload: { rememberMe?: boolean } = {};
+    await page.route('**/api/auth/login', async (route) => {
+      Object.assign(loginPayload, JSON.parse(route.request().postData() || '{}'));
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          token: 'ephemeral-jwt-token',
+          userId: 7,
+          name: 'Session User',
+          email: 'session@example.com',
+          currency: 'INR',
+          role: 'USER',
+        }),
+      });
+    });
+
+    await rememberBox.uncheck();
+    await page.locator('#loginEmail').fill('session@example.com');
+    await page.locator('#loginPassword').fill('StrongPass123!');
+    await page.locator('#loginForm button[type="submit"]').click();
+
+    await expect(page).toHaveURL(/dashboard\.html/);
+    expect(loginPayload.rememberMe).toBe(false);
+    const storageState = await page.evaluate(() => ({
+      localUserId: localStorage.getItem('userId'),
+      sessionUserId: sessionStorage.getItem('userId'),
+      localToken: localStorage.getItem('authToken'),
+      sessionToken: sessionStorage.getItem('authToken'),
+    }));
+    expect(storageState.localUserId).toBeNull();
+    expect(storageState.localToken).toBeNull();
+    expect(storageState.sessionUserId).toBe('7');
+    expect(storageState.sessionToken).toBe('ephemeral-jwt-token');
+  });
 });
 
 test.describe('Registration & forgot password pages', () => {

@@ -316,4 +316,27 @@ class AuthControllerTest {
         verify(loginAttemptGuard).recordSuccess("jane@example.com");
         verify(loginAttemptGuard, never()).recordFailure(any());
     }
+
+    @Test
+    void loginWithRememberMeFalseRequestsNonPersistentBrowserCookie() throws Exception {
+        Authentication authentication = mock(Authentication.class);
+        CustomUserDetails principal = mock(CustomUserDetails.class);
+        when(authenticationManager.authenticate(any(UsernamePasswordAuthenticationToken.class)))
+                .thenReturn(authentication);
+        when(authentication.getPrincipal()).thenReturn(principal);
+        when(principal.getUser()).thenReturn(user);
+        when(jwtService.generateToken("jane@example.com")).thenReturn("signed.jwt.token");
+        when(browserSessionCookieService.issueIfBrowser(any(), any(), eq("signed.jwt.token"), eq(false)))
+                .thenReturn(true);
+
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType("application/json")
+                        .content("""
+                                {"email":"jane@example.com","password":"secret123","rememberMe":false}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.token").doesNotExist());
+
+        verify(browserSessionCookieService).issueIfBrowser(any(), any(), eq("signed.jwt.token"), eq(false));
+    }
 }

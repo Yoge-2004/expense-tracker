@@ -50,8 +50,17 @@ function isValidEmail(email: string): boolean {
 }
 
 export default function LoginScreen() {
-  const { login, loginWithGoogle, loginWithBiometrics, isBiometricsAvailable, theme, themeColors } = useAuth();
+  const {
+    login,
+    loginWithGoogle,
+    loginWithBiometrics,
+    isBiometricsAvailable,
+    isBiometricEnabled,
+    theme,
+    themeColors,
+  } = useAuth();
   const [isBioLoading, setIsBioLoading] = useState(false);
+  const [rememberMe, setRememberMe] = useState(true);
   const [deviceCopies, setDeviceCopies] = useState(0);
   useEffect(() => {
     void listDeviceUserIds().then((ids) => setDeviceCopies(ids.length));
@@ -105,7 +114,7 @@ export default function LoginScreen() {
       Haptics.selectionAsync().catch(() => {});
       const idToken = await performGoogleSignIn();
       if (idToken) {
-        await loginWithGoogle(idToken);
+        await loginWithGoogle(idToken, rememberMe);
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
       }
     } catch (err: unknown) {
@@ -132,7 +141,7 @@ export default function LoginScreen() {
 
     setIsLoading(true);
     try {
-      await login(cleanEmail, password);
+      await login(cleanEmail, password, rememberMe);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
     } catch (error: unknown) {
       const isApiErr = error instanceof ApiError;
@@ -240,7 +249,7 @@ export default function LoginScreen() {
           </StaggeredView>
 
           {/* Biometric Face ID / Fingerprint Unlock */}
-          {isBiometricsAvailable && (
+          {isBiometricsAvailable && isBiometricEnabled && (
             <StaggeredView delay={120} direction="up">
               <TouchableOpacity
                 activeOpacity={0.85}
@@ -348,6 +357,28 @@ export default function LoginScreen() {
                 </TouchableOpacity>
               </View>
             </View>
+
+            {/* Keep me logged in */}
+            <TouchableOpacity
+              activeOpacity={0.8}
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: rememberMe }}
+              onPress={() => {
+                Haptics.selectionAsync().catch(() => {});
+                setRememberMe((prev) => !prev);
+              }}
+              style={styles.rememberRow}
+            >
+              <Ionicons
+                name={rememberMe ? 'checkbox' : 'square-outline'}
+                size={19}
+                color={rememberMe ? c.primary : c.textMuted}
+              />
+              <Text style={[styles.rememberText, { color: c.text }]}>
+                Keep me logged in{' '}
+                <Text style={{ color: c.textMuted, fontSize: 11 }}>(on this device)</Text>
+              </Text>
+            </TouchableOpacity>
 
             {/* Offline safety copy: works even when the server cannot sign anyone in */}
             {deviceCopies > 0 && (
@@ -562,6 +593,17 @@ const styles = StyleSheet.create({
   },
   eyeBtn: {
     padding: 6,
+  },
+  rememberRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 4,
+    marginBottom: 8,
+  },
+  rememberText: {
+    fontSize: 13,
+    fontWeight: '500',
   },
   signInBtn: {
     height: 48,

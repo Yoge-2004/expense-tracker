@@ -35,14 +35,32 @@ public class BrowserSessionCookieService {
     }
 
     public boolean issueIfBrowser(HttpServletRequest request, HttpServletResponse response, String token) {
+        return issueIfBrowser(request, response, token, true);
+    }
+
+    public boolean issueIfBrowser(
+            HttpServletRequest request,
+            HttpServletResponse response,
+            String token,
+            boolean persistent) {
         if (!isBrowserRequest(request)) return false;
-        issue(request, response, token);
+        issue(request, response, token, persistent);
         return true;
     }
 
     public void issue(HttpServletRequest request, HttpServletResponse response, String token) {
+        issue(request, response, token, true);
+    }
+
+    public void issue(
+            HttpServletRequest request,
+            HttpServletResponse response,
+            String token,
+            boolean persistent) {
         boolean secure = secureCookies || isSecureRequest(request);
-        Duration maxAge = Duration.ofMillis(Math.max(jwtExpirationMillis, 1));
+        Duration maxAge = persistent
+                ? Duration.ofMillis(Math.max(jwtExpirationMillis, 1))
+                : Duration.ofSeconds(-1);
         response.addHeader("Set-Cookie", ResponseCookie.from(SESSION_COOKIE, token)
                 .httpOnly(true).secure(secure).sameSite("Lax").path("/api").maxAge(maxAge).build().toString());
         response.addHeader("Set-Cookie", ResponseCookie.from(CSRF_COOKIE, createCsrfToken(token))

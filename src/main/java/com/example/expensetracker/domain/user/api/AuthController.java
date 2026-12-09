@@ -50,11 +50,10 @@ import com.example.expensetracker.infrastructure.security.BrowserSessionCookieSe
 import com.example.expensetracker.infrastructure.security.RateLimited;
 
 /**
- * REST controller handling authentication, registration, password reset, and OAuth/session flows.
+ * REST controller handling authentication, registration, password reset, and
+ * OAuth/session flows.
  */
-@Tag(
-    name        = "Authentication",
-    description = """
+@Tag(name = "Authentication", description = """
         Handles all identity operations — registration, login, and password reset.
 
         These endpoints are **publicly accessible** (no JWT token required).
@@ -64,8 +63,7 @@ import com.example.expensetracker.infrastructure.security.RateLimited;
 
         1. Call `POST /api/auth/signup/send-otp` with name + email — a 6-digit code is emailed.
         2. Call `POST /api/auth/register` with all fields + the OTP — account is created.
-        """
-)
+        """)
 @Slf4j
 @RequiredArgsConstructor
 @RestController
@@ -101,8 +99,7 @@ public class AuthController {
         return userAccountManagementService.ensureAdminRole(user, adminEmail);
     }
 
-    @Operation(summary = "Get auth configuration",
-        description = "Returns public configuration flags like whether email OTP verification is required.")
+    @Operation(summary = "Get auth configuration", description = "Returns public configuration flags like whether email OTP verification is required.")
     @ApiResponse(responseCode = "200", description = "Authentication configuration returned")
     @SecurityRequirements
     @GetMapping("/config")
@@ -114,33 +111,21 @@ public class AuthController {
         return ResponseEntity.ok(Map.of(
                 "emailVerificationEnabled", emailVerificationEnabled,
                 "googleOAuthEnabled", googleEnabled,
-                "googleClientId", resolvedGoogleClientId
-        ));
+                "googleClientId", resolvedGoogleClientId));
     }
 
-    @Operation(summary = "Login with credentials",
-        description = """
+    @Operation(summary = "Login with credentials", description = """
             Authenticates a user by email/username and password.
             Returns a JWT Bearer token valid for 24 hours upon success.
             Rate limited to **10 requests per minute** per IP address.
             """)
     @ApiResponses({
-        @ApiResponse(responseCode = "200", description = "Authentication successful",
-            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
-                schema = @Schema(implementation = AuthResponse.class),
-                examples = @ExampleObject(name = "auth-login-200",
-                    value = """
-                        {"token": "eyJ...", "userId": 1, "name": "John Doe", "currency": "INR"}
-                        """))),
-        @ApiResponse(responseCode = "401", description = "Invalid email or password",
-            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
-                schema = @Schema(implementation = ErrorResponse.class))),
-        @ApiResponse(responseCode = "400", description = "Request body is missing required fields",
-            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
-                schema = @Schema(implementation = ErrorResponse.class))),
-        @ApiResponse(responseCode = "429", description = "Too many login attempts (rate limit exceeded)",
-            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
-                schema = @Schema(implementation = ErrorResponse.class)))
+            @ApiResponse(responseCode = "200", description = "Authentication successful", content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = AuthResponse.class), examples = @ExampleObject(name = "auth-login-200", value = """
+                    {"token": "eyJ...", "userId": 1, "name": "John Doe", "currency": "INR"}
+                    """))),
+            @ApiResponse(responseCode = "401", description = "Invalid email or password", content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ErrorResponse.class))),
+            @ApiResponse(responseCode = "400", description = "Request body is missing required fields", content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ErrorResponse.class))),
+            @ApiResponse(responseCode = "429", description = "Too many login attempts (rate limit exceeded)", content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ErrorResponse.class)))
     })
     @SecurityRequirements
     @PostMapping("/login")
@@ -191,7 +176,10 @@ public class AuthController {
         }
         user = ensureAdminRole(user);
         String token = jwtService.generateToken(user.getEmail());
-        boolean browserSession = browserSessionCookieService.issueIfBrowser(httpRequest, httpResponse, token);
+        boolean rememberMe = !Boolean.FALSE.equals(request.rememberMe());
+        boolean browserSession = rememberMe
+                ? browserSessionCookieService.issueIfBrowser(httpRequest, httpResponse, token)
+                : browserSessionCookieService.issueIfBrowser(httpRequest, httpResponse, token, false);
         log.info("User successfully authenticated; userId={}", user.getId());
         return ResponseEntity.ok(new AuthResponse(
                 browserSession ? null : token,
@@ -202,14 +190,13 @@ public class AuthController {
                 user.getCurrency(),
                 user.hasSecurityPin(),
                 user.getProfilePictureUrl(),
-                user.getRole().name()
-        ));
+                user.getRole().name()));
     }
 
     @Operation(summary = "Restore a browser session", description = "Returns the signed-in profile without exposing a JWT to browser JavaScript.")
     @ApiResponses({
-        @ApiResponse(responseCode = "200", description = "Browser session profile returned"),
-        @ApiResponse(responseCode = "401", description = "Not authenticated")
+            @ApiResponse(responseCode = "200", description = "Browser session profile returned"),
+            @ApiResponse(responseCode = "401", description = "Not authenticated")
     })
     @PreAuthorize("isAuthenticated()")
     @GetMapping("/session")
@@ -221,9 +208,9 @@ public class AuthController {
 
     @Operation(summary = "Exchange a legacy browser bearer token for an HttpOnly session cookie")
     @ApiResponses({
-        @ApiResponse(responseCode = "200", description = "Session cookie issued and profile returned"),
-        @ApiResponse(responseCode = "400", description = "Not called in browser session mode"),
-        @ApiResponse(responseCode = "401", description = "Not authenticated")
+            @ApiResponse(responseCode = "200", description = "Session cookie issued and profile returned"),
+            @ApiResponse(responseCode = "400", description = "Not called in browser session mode"),
+            @ApiResponse(responseCode = "401", description = "Not authenticated")
     })
     @PreAuthorize("isAuthenticated()")
     @PostMapping("/session")
@@ -248,51 +235,37 @@ public class AuthController {
         return ResponseEntity.noContent().build();
     }
 
-    @Operation(summary = "Send signup verification OTP",
-        description = """
+    @Operation(summary = "Send signup verification OTP", description = """
             Sends a 6-digit email verification code required before account creation.
             Returns a generic response whether or not the email is already registered.
             The code expires in 10 minutes. A new call invalidates any previous code.
             """)
     @ApiResponses({
-        @ApiResponse(responseCode = "200", description = "OTP request processed"),
-        @ApiResponse(responseCode = "429", description = "Too many OTP requests (rate limit exceeded)",
-            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
-                schema = @Schema(implementation = ErrorResponse.class)))
+            @ApiResponse(responseCode = "200", description = "OTP request processed"),
+            @ApiResponse(responseCode = "429", description = "Too many OTP requests (rate limit exceeded)", content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ErrorResponse.class)))
     })
     @SecurityRequirements
     @PostMapping("/signup/send-otp")
-    @RateLimited(key = "auth-signup-otp", maxRequests = 5, windowSeconds = 300,
-                 message = "Too many OTP requests. Please try again in %d seconds.")
+    @RateLimited(key = "auth-signup-otp", maxRequests = 5, windowSeconds = 300, message = "Too many OTP requests. Please try again in %d seconds.")
     public ResponseEntity<Map<String, String>> sendSignupOtp(
             @Valid @org.springframework.web.bind.annotation.RequestBody SignupOtpRequest request) {
         log.info("Request received to send signup OTP for email={}", LoggingUtils.maskEmail(request.email()));
         passwordResetService.sendSignupOtp(request.email(), request.name());
         return ResponseEntity.ok(Map.of(
-            "message", "If this email is eligible, a verification code has been dispatched.",
-            "emailVerificationEnabled", String.valueOf(emailVerificationEnabled)
-        ));
+                "message", "If this email is eligible, a verification code has been dispatched.",
+                "emailVerificationEnabled", String.valueOf(emailVerificationEnabled)));
     }
 
-    @Operation(summary = "Register",
-        description = """
+    @Operation(summary = "Register", description = """
             Creates a new user account. If email verification is enabled, verifies the OTP
             issued by `POST /api/auth/signup/send-otp`.
             Fields: name, email, password (min 6 chars), optional securityPin (6 digits), currency.
             """)
     @ApiResponses({
-        @ApiResponse(responseCode = "201", description = "Account created successfully",
-            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
-                schema = @Schema(implementation = UserDto.class))),
-        @ApiResponse(responseCode = "400", description = "Validation failed or email already registered",
-            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
-                schema = @Schema(implementation = ErrorResponse.class))),
-        @ApiResponse(responseCode = "401", description = "OTP is invalid, expired, or already used",
-            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
-                schema = @Schema(implementation = ErrorResponse.class))),
-        @ApiResponse(responseCode = "429", description = "Too many registration attempts (rate limit exceeded)",
-            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
-                schema = @Schema(implementation = ErrorResponse.class)))
+            @ApiResponse(responseCode = "201", description = "Account created successfully", content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = UserDto.class))),
+            @ApiResponse(responseCode = "400", description = "Validation failed or email already registered", content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ErrorResponse.class))),
+            @ApiResponse(responseCode = "401", description = "OTP is invalid, expired, or already used", content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ErrorResponse.class))),
+            @ApiResponse(responseCode = "429", description = "Too many registration attempts (rate limit exceeded)", content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ErrorResponse.class)))
     })
     @SecurityRequirements
     @PostMapping("/register")
@@ -303,7 +276,8 @@ public class AuthController {
             HttpServletResponse httpResponse) {
         log.info("Registration request received for email={}, username={}",
                 LoggingUtils.maskEmail(request.email()), request.username());
-        // SECURITY: the legacy "BYPASS" OTP backdoor constant is no longer special-cased.
+        // SECURITY: the legacy "BYPASS" OTP backdoor constant is no longer
+        // special-cased.
         // A submitted code is always verified like any other value (and rejected as
         // invalid unless it matches a real, unconsumed OTP record).
         boolean hasOtp = request.otp() != null && !request.otp().isBlank();
@@ -327,28 +301,28 @@ public class AuthController {
         return new ResponseEntity<>(UserMapper.toDto(registeredUser), HttpStatus.CREATED);
     }
 
-    @Operation(summary = "Request password reset",
-        description = "Initializes password recovery without revealing whether the email "
-                    + "exists or which recovery factors are configured.")
+    @Operation(summary = "Request password reset", description = "Initializes password recovery without revealing whether the email "
+            + "exists or which recovery factors are configured.")
     @ApiResponses({
-        @ApiResponse(responseCode = "200", description = "Reset request processed"),
-        @ApiResponse(responseCode = "429", description = "Too many password recovery requests (rate limit exceeded)",
-            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
-                schema = @Schema(implementation = ErrorResponse.class)))
+            @ApiResponse(responseCode = "200", description = "Reset request processed"),
+            @ApiResponse(responseCode = "429", description = "Too many password recovery requests (rate limit exceeded)", content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ErrorResponse.class)))
     })
     @SecurityRequirements
     @PostMapping("/forgot-password")
-    @RateLimited(key = "auth-forgot-password", maxRequests = 5, windowSeconds = 300,
-                 message = "Too many password recovery requests. Please try again in %d seconds.")
+    @RateLimited(key = "auth-forgot-password", maxRequests = 5, windowSeconds = 300, message = "Too many password recovery requests. Please try again in %d seconds.")
     public ResponseEntity<Map<String, Object>> forgotPassword(
             @Valid @org.springframework.web.bind.annotation.RequestBody ForgotPasswordRequest request) {
         String email = request.email().trim();
         log.info("Password reset request received for email={}", LoggingUtils.maskEmail(email));
-        // FIXED: previously caught Exception (everything), which masked DB outages as a 200 OK
-        // "instructions have been prepared" response — misleading the user into thinking the
+        // FIXED: previously caught Exception (everything), which masked DB outages as a
+        // 200 OK
+        // "instructions have been prepared" response — misleading the user into
+        // thinking the
         // reset email was sent when it wasn't. Now we only swallow expected exceptions
-        // (NoSuchElementException when the email doesn't exist — we don't want to leak that),
-        // and let infrastructure exceptions (DataAccessException, CannotCreateTransactionException)
+        // (NoSuchElementException when the email doesn't exist — we don't want to leak
+        // that),
+        // and let infrastructure exceptions (DataAccessException,
+        // CannotCreateTransactionException)
         // propagate so GlobalExceptionHandler returns 503 SERVICE_UNAVAILABLE.
         try {
             passwordResetService.requestReset(email);
@@ -356,29 +330,21 @@ public class AuthController {
             log.info("Password reset request for unknown account processed without exposing account state");
         }
         return ResponseEntity.ok(Map.of(
-            "message", "If an account exists for that email, recovery instructions have been prepared.",
-            "emailVerificationEnabled", emailVerificationEnabled
-        ));
+                "message", "If an account exists for that email, recovery instructions have been prepared.",
+                "emailVerificationEnabled", emailVerificationEnabled));
     }
 
-    @Operation(summary = "Reset password",
-        description = "Resets the password given a valid 6-digit Security PIN or email OTP.")
+    @Operation(summary = "Reset password", description = "Resets the password given a valid 6-digit Security PIN or email OTP.")
     @ApiResponses({
-        @ApiResponse(responseCode = "200", description = "Password reset successfully"),
-        @ApiResponse(responseCode = "401",
-            description = "Invalid, expired or already-used OTP/PIN. Also returned when no account exists for the "
-                        + "email — deliberately indistinguishable, so this endpoint cannot be used to discover "
-                        + "which addresses are registered",
-            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
-                schema = @Schema(implementation = ErrorResponse.class))),
-        @ApiResponse(responseCode = "429", description = "Too many password reset attempts (rate limit exceeded)",
-            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
-                schema = @Schema(implementation = ErrorResponse.class)))
+            @ApiResponse(responseCode = "200", description = "Password reset successfully"),
+            @ApiResponse(responseCode = "401", description = "Invalid, expired or already-used OTP/PIN. Also returned when no account exists for the "
+                    + "email — deliberately indistinguishable, so this endpoint cannot be used to discover "
+                    + "which addresses are registered", content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ErrorResponse.class))),
+            @ApiResponse(responseCode = "429", description = "Too many password reset attempts (rate limit exceeded)", content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ErrorResponse.class)))
     })
     @SecurityRequirements
     @PutMapping("/reset-password")
-    @RateLimited(key = "auth-reset-password", maxRequests = 5, windowSeconds = 600,
-                 message = "Too many password reset attempts. Please try again in %d seconds.")
+    @RateLimited(key = "auth-reset-password", maxRequests = 5, windowSeconds = 600, message = "Too many password reset attempts. Please try again in %d seconds.")
     public ResponseEntity<Void> resetPassword(
             @Valid @org.springframework.web.bind.annotation.RequestBody ResetPasswordRequest request) {
         log.info("Password reset execution requested for email={}", LoggingUtils.maskEmail(request.email()));
@@ -388,22 +354,16 @@ public class AuthController {
         return ResponseEntity.ok().build();
     }
 
-    @Operation(summary = "OAuth Login / Signup",
-        description = "Authenticates or registers a user via Google Sign-In. "
-                    + "Google OAuth users bypass the OTP signup flow.")
+    @Operation(summary = "OAuth Login / Signup", description = "Authenticates or registers a user via Google Sign-In. "
+            + "Google OAuth users bypass the OTP signup flow.")
     @ApiResponses({
-        @ApiResponse(responseCode = "200", description = "Google OAuth login successful"),
-        @ApiResponse(responseCode = "401", description = "Invalid Google ID token",
-            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
-                schema = @Schema(implementation = ErrorResponse.class))),
-        @ApiResponse(responseCode = "429", description = "Too many OAuth requests (rate limit exceeded)",
-            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
-                schema = @Schema(implementation = ErrorResponse.class)))
+            @ApiResponse(responseCode = "200", description = "Google OAuth login successful"),
+            @ApiResponse(responseCode = "401", description = "Invalid Google ID token", content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ErrorResponse.class))),
+            @ApiResponse(responseCode = "429", description = "Too many OAuth requests (rate limit exceeded)", content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ErrorResponse.class)))
     })
     @SecurityRequirements
     @PostMapping("/oauth/google")
-    @RateLimited(key = "auth-oauth", maxRequests = 15,
-                 message = "Too many OAuth login attempts. Please try again in %d seconds.")
+    @RateLimited(key = "auth-oauth", maxRequests = 15, message = "Too many OAuth login attempts. Please try again in %d seconds.")
     public ResponseEntity<AuthResponse> oauthLogin(
             @Valid @org.springframework.web.bind.annotation.RequestBody OAuthRequest request,
             HttpServletRequest httpRequest,
@@ -466,7 +426,10 @@ public class AuthController {
         }
 
         String token = jwtService.generateToken(user.getEmail());
-        boolean browserSession = browserSessionCookieService.issueIfBrowser(httpRequest, httpResponse, token);
+        boolean rememberMe = !Boolean.FALSE.equals(request.rememberMe());
+        boolean browserSession = rememberMe
+                ? browserSessionCookieService.issueIfBrowser(httpRequest, httpResponse, token)
+                : browserSessionCookieService.issueIfBrowser(httpRequest, httpResponse, token, false);
         log.info("Google OAuth login successful for userId={}", user.getId());
         return ResponseEntity.ok(new AuthResponse(
                 browserSession ? null : token,
@@ -477,8 +440,7 @@ public class AuthController {
                 user.getCurrency(),
                 user.hasSecurityPin(),
                 user.getProfilePictureUrl(),
-                user.getRole().name()
-        ));
+                user.getRole().name()));
     }
 
     private String generateUniqueOAuthUsername(String email, String name) {

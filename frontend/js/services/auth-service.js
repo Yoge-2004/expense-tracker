@@ -8,26 +8,27 @@ export class AuthService {
   getSession() { return this._http.get("/api/auth/session"); }
   checkUsername(username) { return this._http.get(`/api/users/check-username?username=${encodeURIComponent(username)}`); }
 
-  async login(identifier, password) {
-    const res = await this._http.post("/api/auth/login", { email: identifier, password });
-    this._session.save(res);
+  async login(identifier, password, rememberMe = true) {
+    const res = await this._http.post("/api/auth/login", { email: identifier, password, rememberMe });
+    this._session.save(res, { rememberMe });
     return res;
   }
 
-  async googleOAuth(credential) {
-    const res = await this._http.post("/api/auth/oauth/google", { credential, idToken: credential });
-    this._session.save(res);
+  async googleOAuth(credential, rememberMe = true) {
+    const res = await this._http.post("/api/auth/oauth/google", { credential, idToken: credential, rememberMe });
+    this._session.save(res, { rememberMe });
     return res;
   }
 
   _b64uToBytes(str) { return b64uToBytes(str); }
   _bytesToB64u(buf) { return bytesToB64u(buf); }
 
-  async passkeyLogin(identifier = "") {
+  async passkeyLogin(identifier = "", rememberMe = true) {
     if (!window.PublicKeyCredential || !navigator.credentials?.get) {
       throw new Error("Passkeys are not supported on this browser");
     }
-    const body = identifier ? { email: identifier, identifier } : {};
+    const cleanId = String(identifier || "").trim();
+    const body = cleanId ? { email: cleanId, identifier: cleanId } : {};
     const start = await this._http.post("/api/webauthn/login/options", body);
     const pub = parseWebAuthnOptions(start);
     let cred;
@@ -35,16 +36,24 @@ export class AuthService {
       cred = await navigator.credentials.get({ publicKey: pub });
     } catch (err) {
       if (err?.name === "NotAllowedError") {
-        throw new Error("Passkey sign-in cancelled or no passkey registered for this site yet (sign in and add one in Profile -> Security).");
+        throw new Error(
+          cleanId
+            ? "Passkey sign-in cancelled or no registered passkey matched this account on this device."
+            : "Passkey sign-in cancelled or no matching passkey found. Try entering your email first or add one in Profile -> Security."
+        );
+      }
+      if (err?.name === "SecurityError") {
+        throw new Error("Passkeys cannot verify on this domain or insecure origin.");
       }
       throw err;
     }
     if (!cred) throw new Error("Passkey verification was cancelled");
     const res = await this._http.post("/api/webauthn/login/finish", {
       transactionId: start.transactionId || "",
-      credential: serializeWebAuthnAssertion(cred)
+      credential: serializeWebAuthnAssertion(cred),
+      rememberMe
     });
-    this._session.save(res);
+    this._session.save(res, { rememberMe });
     return res;
   }
 

@@ -48,7 +48,8 @@ public class WebAuthnCredentialRepositoryAdapter implements CredentialRepository
 
     @Override
     public Optional<String> getUsernameForUserHandle(ByteArray userHandle) {
-        return credentials.findByUserHandle(userHandle.getBase64Url())
+        return credentials.findAllByUserHandle(userHandle.getBase64Url()).stream()
+            .findFirst()
             .map(c -> c.getUser().getEmail());
     }
 

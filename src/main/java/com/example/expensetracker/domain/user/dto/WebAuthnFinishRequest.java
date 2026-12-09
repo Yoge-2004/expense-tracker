@@ -14,5 +14,12 @@ public record WebAuthnFinishRequest(
         @Size(max = 100, message = "Transaction id is too long")
         String transactionId,
         @Size(max = 65_536, message = "Credential payload is too large")
-        String credential
-) {}
+        String credential,
+        @Size(max = 120, message = "Passkey label is too long")
+        String label,
+        Boolean rememberMe
+) {
+    public WebAuthnFinishRequest(String transactionId, String credential) {
+        this(transactionId, credential, null, null);
+    }
+}

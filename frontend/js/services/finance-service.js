@@ -189,7 +189,15 @@ export class FinanceService {
   deleteAvatar() { return this._http.del(`/api/users/${this.uid}/avatar`); }
   avatarUrl() { return buildApiUrl(`/api/users/${this.uid}/avatar`); }
   webauthnStatus() { return this._http.get("/api/webauthn/status"); }
-  async registerPasskey() {
+  _defaultPasskeyLabel() {
+    const ua = navigator.userAgent || "";
+    const os = /Android/i.test(ua) ? "Android" : /iPhone|iPad|iOS/i.test(ua) ? "Apple Device"
+      : /Mac OS/i.test(ua) ? "Mac" : /Windows/i.test(ua) ? "Windows PC" : "Linux";
+    const browser = /Edg/i.test(ua) ? "Edge" : /Chrome/i.test(ua) ? "Chrome"
+      : /Firefox/i.test(ua) ? "Firefox" : /Safari/i.test(ua) ? "Safari" : "Browser";
+    return `${os} (${browser})`;
+  }
+  async registerPasskey(label = "") {
     if (!window.PublicKeyCredential || !navigator.credentials?.create) {
       throw new Error("Passkeys are not supported on this browser");
     }
@@ -208,12 +216,15 @@ export class FinanceService {
       },
       clientExtensionResults: typeof cred.getClientExtensionResults === "function" ? cred.getClientExtensionResults() : {}
     });
+    const cleanLabel = String(label || "").trim() || this._defaultPasskeyLabel();
     return this._http.post("/api/webauthn/register/finish", {
       transactionId: opts?.transactionId || "",
-      credential: credentialJson
+      credential: credentialJson,
+      label: cleanLabel
     });
   }
   webauthnDelete() { return this._http.del("/api/webauthn/credentials"); }
+  webauthnDeleteOne(id) { return this._http.del(`/api/webauthn/credentials/${encodeURIComponent(id)}`); }
   deleteAccount(creds = {}) { return this._http.del(`/api/users/${this.uid}`, creds); }
 
   // Complete Admin Console

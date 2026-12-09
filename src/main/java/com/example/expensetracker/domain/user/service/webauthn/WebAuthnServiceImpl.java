@@ -8,8 +8,6 @@ import com.yubico.webauthn.RegistrationResult;
 import com.yubico.webauthn.RelyingParty;
 import com.yubico.webauthn.StartAssertionOptions;
 import com.yubico.webauthn.StartRegistrationOptions;
-import com.yubico.webauthn.data.AuthenticatorAttachment;
-import com.yubico.webauthn.data.AuthenticatorSelectionCriteria;
 import com.yubico.webauthn.data.ByteArray;
 import com.yubico.webauthn.data.PublicKeyCredential;
 import com.yubico.webauthn.data.PublicKeyCredentialCreationOptions;
@@ -28,10 +26,14 @@ import org.springframework.web.server.ResponseStatusException;
 import java.io.IOException;
 import java.security.SecureRandom;
 import java.time.LocalDateTime;
+import java.util.Arrays;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import com.example.expensetracker.domain.user.model.User;
 import com.example.expensetracker.domain.user.model.WebAuthnChallenge;
@@ -56,6 +58,7 @@ public class WebAuthnServiceImpl implements WebAuthnService {
     private final WebAuthnChallengeRepository challenges;
     private final WebAuthnCredentialRepository credentials;
     private final JwtService jwtService;
+    private final WebAuthnCredentialRepositoryAdapter credentialRepository;
     private final RelyingParty relyingParty;
     private final SecureRandom secureRandom = new SecureRandom();
 
@@ -70,10 +73,18 @@ public class WebAuthnServiceImpl implements WebAuthnService {
         this.challenges = challenges;
         this.credentials = credentials;
         this.jwtService = jwtService;
+        this.credentialRepository = credentialRepository;
+        Set<String> allowedOrigins = Arrays.stream((origin == null ? "" : origin).split(","))
+            .map(String::trim)
+            .filter(s -> !s.isBlank())
+            .collect(Collectors.toUnmodifiableSet());
+        if (allowedOrigins.isEmpty()) {
+            allowedOrigins = Set.of("https://cozy-narwhal-3099ad.netlify.app");
+        }
         this.relyingParty = RelyingParty.builder()
             .identity(RelyingPartyIdentity.builder().id(rpId).name("Expense Tracker Pro").build())
             .credentialRepository(credentialRepository)
-            .origins(Set.of(origin))
+            .origins(allowedOrigins)
             .allowUntrustedAttestation(true)
             .validateSignatureCounter(true)
             .build();
@@ -114,9 +125,8 @@ public class WebAuthnServiceImpl implements WebAuthnService {
             StartRegistrationOptions.builder()
                 .user(identity)
                 .authenticatorSelection(
-                    AuthenticatorSelectionCriteria.builder()
-                        .authenticatorAttachment(AuthenticatorAttachment.PLATFORM)
-                        .residentKey(ResidentKeyRequirement.REQUIRED)
+                    com.yubico.webauthn.data.AuthenticatorSelectionCriteria.builder()
+                        .residentKey(ResidentKeyRequirement.PREFERRED)
                         .userVerification(UserVerificationRequirement.REQUIRED)
                         .build()
                 )
@@ -138,10 +148,16 @@ public class WebAuthnServiceImpl implements WebAuthnService {
     }
 
     @Override
+    @Transactional(noRollbackFor = ResponseStatusException.class)
+    public void finishRegistration(User user, String transactionId, String credentialJson) {
+        finishRegistration(user, transactionId, credentialJson, null);
+    }
+
+    @Override
     // A failed ceremony still has to consume its challenge: the challenge is single-use, but the delete was
     // rolled back together with the ResponseStatusException, leaving it replayable until it expired.
     @Transactional(noRollbackFor = ResponseStatusException.class)
-    public void finishRegistration(User user, String transactionId, String credentialJson) {
+    public void finishRegistration(User user, String transactionId, String credentialJson, String label) {
         if (user == null || user.getId() == null) {
             throw new IllegalArgumentException("User and User ID cannot be null");
         }
@@ -170,12 +186,21 @@ public class WebAuthnServiceImpl implements WebAuthnService {
                         "Biometric verification was not completed.");
             }
 
+            List<WebAuthnCredential> existing = credentials.findByUserId(user.getId());
+            String resolvedLabel = (label != null && !label.isBlank())
+                    ? label.trim()
+                    : "Passkey #" + (existing.size() + 1);
+            if (resolvedLabel.length() > 120) {
+                resolvedLabel = resolvedLabel.substring(0, 120);
+            }
+
             WebAuthnCredential stored = new WebAuthnCredential();
             stored.setUser(user);
             stored.setCredentialId(result.getKeyId().getId().getBase64Url());
             stored.setPublicKeyCose(result.getPublicKeyCose().getBase64Url());
             stored.setUserHandle(request.getUser().getId().getBase64Url());
             stored.setSignatureCount(result.getSignatureCount());
+            stored.setLabel(resolvedLabel);
             stored.setCreatedAt(LocalDateTime.now());
             credentials.save(stored);
             log.info("WebAuthn credential registered successfully for userId={}, credentialId={}",
@@ -196,12 +221,22 @@ public class WebAuthnServiceImpl implements WebAuthnService {
     @Override
     @Transactional
     public Map<String, String> startAuthentication() {
+        return startAuthentication(null);
+    }
+
+    @Override
+    @Transactional
+    public Map<String, String> startAuthentication(String identifier) {
         cleanupExpiredChallenges();
-        AssertionRequest request = relyingParty.startAssertion(
-            StartAssertionOptions.builder()
-                .userVerification(UserVerificationRequirement.REQUIRED)
-                .build()
-        );
+        StartAssertionOptions.StartAssertionOptionsBuilder options = StartAssertionOptions.builder()
+            .userVerification(UserVerificationRequirement.REQUIRED);
+        if (identifier != null && !identifier.isBlank()) {
+            String cleanIdentifier = identifier.trim();
+            if (!credentialRepository.getCredentialIdsForUsername(cleanIdentifier).isEmpty()) {
+                options.username(cleanIdentifier);
+            }
+        }
+        AssertionRequest request = relyingParty.startAssertion(options.build());
 
         String transactionId = UUID.randomUUID().toString();
         try {
@@ -312,6 +347,38 @@ public class WebAuthnServiceImpl implements WebAuthnService {
             return false;
         }
         return !credentials.findByUserId(user.getId()).isEmpty();
+    }
+
+    @Override
+    public List<Map<String, Object>> listCredentials(User user) {
+        if (user == null || user.getId() == null) {
+            return List.of();
+        }
+        List<WebAuthnCredential> list = credentials.findByUserId(user.getId());
+        java.util.List<Map<String, Object>> out = new java.util.ArrayList<>(list.size());
+        for (int i = 0; i < list.size(); i++) {
+            WebAuthnCredential cred = list.get(i);
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("id", cred.getId());
+            String label = cred.getLabel();
+            item.put("label", (label != null && !label.isBlank()) ? label : "Passkey #" + (i + 1));
+            item.put("createdAt", cred.getCreatedAt());
+            item.put("lastUsedAt", cred.getLastUsedAt());
+            out.add(item);
+        }
+        return out;
+    }
+
+    @Override
+    @Transactional
+    public void deleteCredential(User user, Long credentialId) {
+        if (user == null || user.getId() == null || credentialId == null) {
+            throw new IllegalArgumentException("User and credential ID cannot be null");
+        }
+        WebAuthnCredential stored = credentials.findByIdAndUserId(credentialId, user.getId())
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Passkey not found."));
+        credentials.delete(stored);
+        log.info("Removed WebAuthn credential id={} for userId={}", credentialId, user.getId());
     }
 
     private void saveChallenge(String id, Long userId, String ceremony, String requestJson) {

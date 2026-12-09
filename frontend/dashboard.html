@@ -743,15 +743,21 @@
             <button type="button" id="verifyPinBtn" class="btn btn-sm">Verify</button>
           </div>
         </div>
-        <div style="padding:14px;border-radius:14px;border:1px solid var(--border);background:var(--surface-2);display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
-          <div>
-            <div class="eyebrow">Biometric Passkeys</div>
-            <div style="font-size:0.78rem;color:var(--muted);margin-top:2px;">Sign in with fingerprint or device key</div>
+        <div style="padding:14px;border-radius:14px;border:1px solid var(--border);background:var(--surface-2);">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+            <div>
+              <div class="eyebrow">Biometric Passkeys</div>
+              <div id="passkeySummaryText" style="font-size:0.78rem;color:var(--muted);margin-top:2px;">Sign in with fingerprint, face, phone, or security key</div>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center;">
+              <button type="button" id="regPasskeyBtn" class="btn btn-sm btn-primary">Add Passkey</button>
+              <button type="button" id="delPasskeyBtn" style="background:none;border:none;color:var(--muted);cursor:pointer;font:inherit;font-size:0.76rem;text-decoration:underline;" hidden>Clear All</button>
+            </div>
           </div>
-          <div style="display:flex;gap:8px;align-items:center;">
-            <button type="button" id="regPasskeyBtn" class="btn btn-sm">Add Passkey</button>
-            <button type="button" id="delPasskeyBtn" style="background:none;border:none;color:var(--muted);cursor:pointer;font:inherit;font-size:0.76rem;text-decoration:underline;">Clear</button>
+          <div style="display:flex;gap:8px;align-items:center;margin-top:10px;">
+            <input id="passkeyLabelInput" class="input" type="text" maxlength="120" placeholder="Optional label (e.g. Pixel 9, Work Laptop)" style="flex:1;" />
           </div>
+          <div id="passkeyList" style="display:grid;gap:8px;margin-top:10px;"></div>
         </div>
       </div>
 

@@ -276,9 +276,40 @@ export async function persistSavedTheme(theme: 'light' | 'dark'): Promise<void> 
   }
 }
 
-export async function saveSession(token: string, userId: string, name: string, photo?: string | null): Promise<void> {
+type StoredSession = {
+  token: string | null;
+  userId: string | null;
+  name: string | null;
+  photo: string | null;
+};
+
+let memorySession: StoredSession | null = null;
+
+export async function saveSession(
+  token: string,
+  userId: string,
+  name: string,
+  photo?: string | null,
+  persistent: boolean = true
+): Promise<void> {
   try {
     apiCache.clear();
+    if (!persistent) {
+      memorySession = {
+        token,
+        userId,
+        name: name || 'Tracker',
+        photo: photo || null,
+      };
+      await Promise.all([
+        rawStorageDelete(TOKEN_KEY),
+        rawStorageDelete(USER_ID_KEY),
+        rawStorageDelete(NAME_KEY),
+        rawStorageDelete(PHOTO_KEY),
+      ]);
+      return;
+    }
+    memorySession = null;
     await safeStorageSet(TOKEN_KEY, token);
     await safeStorageSet(USER_ID_KEY, userId);
     await safeStorageSet(NAME_KEY, name || 'Tracker');
@@ -301,6 +332,7 @@ export async function clearSession(): Promise<void> {
   if (clearSessionInFlight) return clearSessionInFlight;
   clearSessionInFlight = serializedStorageOp(async () => {
     try {
+      memorySession = null;
       apiCache.clear();
       await Promise.all([
         rawStorageDelete(TOKEN_KEY),
@@ -390,6 +422,15 @@ export async function getSession(): Promise<{
   name: string | null;
   photo: string | null;
 }> {
+  if (memorySession) {
+    if (memorySession.token && isJwtExpired(memorySession.token)) {
+      memorySession = null;
+      apiCache.clear();
+      notifySessionExpired();
+      return { token: null, userId: null, name: null, photo: null };
+    }
+    return { ...memorySession };
+  }
   const result = await serializedStorageOp(async () => {
     const [token, userId, name, photo] = await Promise.all([
       rawStorageGet(TOKEN_KEY),

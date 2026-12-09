@@ -18,7 +18,8 @@ import com.example.expensetracker.domain.user.model.WebAuthnCredential;
 public interface WebAuthnCredentialRepository extends JpaRepository<WebAuthnCredential, Long> {
     List<WebAuthnCredential> findByUserId(Long userId);
     Optional<WebAuthnCredential> findByCredentialId(String credentialId);
-    Optional<WebAuthnCredential> findByUserHandle(String userHandle);
+    List<WebAuthnCredential> findAllByUserHandle(String userHandle);
+    Optional<WebAuthnCredential> findByIdAndUserId(Long id, Long userId);
     Optional<WebAuthnCredential> findByCredentialIdAndUserHandle(String credentialId, String userHandle);
     boolean existsByCredentialId(String credentialId);
 

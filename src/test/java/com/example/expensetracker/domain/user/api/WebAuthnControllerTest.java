@@ -123,7 +123,7 @@ class WebAuthnControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.message").value("Biometric sign-in is now enabled on this device."));
 
-        verify(webAuthnService).finishRegistration(user, "tx-1", "cred-json");
+        verify(webAuthnService).finishRegistration(user, "tx-1", "cred-json", null);
     }
 
     @Test
@@ -138,7 +138,7 @@ class WebAuthnControllerTest {
                         .content("{}"))
                 .andExpect(status().isOk());
 
-        verify(webAuthnService).finishRegistration(user, null, null);
+        verify(webAuthnService).finishRegistration(user, null, null, null);
     }
 
     @Test
@@ -222,9 +222,52 @@ class WebAuthnControllerTest {
     }
 
     @Test
+    void loginOptionsWithIdentifierDelegatesToTargetedAuthentication() throws Exception {
+        when(webAuthnService.startAuthentication("jane@example.com"))
+                .thenReturn(Map.of("transactionId", "tx-id", "publicKey", "{}"));
+
+        mockMvc.perform(post("/api/webauthn/login/options")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"identifier\":\"  jane@example.com  \"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.transactionId").value("tx-id"));
+
+        verify(webAuthnService).startAuthentication("jane@example.com");
+    }
+
+    @Test
+    void deleteSingleCredentialDelegatesToService() throws Exception {
+        Authentication authentication = new UsernamePasswordAuthenticationToken(
+                "jane@example.com", null, java.util.List.of());
+        when(userService.findByIdentifier("jane@example.com")).thenReturn(Optional.of(user));
+
+        mockMvc.perform(delete("/api/webauthn/credentials/55").principal(authentication))
+                .andExpect(status().isNoContent());
+
+        verify(webAuthnService).deleteCredential(user, 55L);
+    }
+
+    @Test
+    void loginFinishWithRememberFalseRequestsEphemeralCookie() throws Exception {
+        when(webAuthnService.finishAuthentication("tx-eph", "cred-json"))
+                .thenReturn(Map.of("token", "ephemeral-jwt", "userId", 7));
+        when(browserSessionCookieService.issueIfBrowser(any(), any(), eq("ephemeral-jwt"), eq(false)))
+                .thenReturn(true);
+
+        mockMvc.perform(post("/api/webauthn/login/finish")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"transactionId\":\"tx-eph\",\"credential\":\"cred-json\",\"rememberMe\":false}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.userId").value(7))
+                .andExpect(jsonPath("$.token").doesNotExist());
+
+        verify(browserSessionCookieService).issueIfBrowser(any(), any(), eq("ephemeral-jwt"), eq(false));
+    }
+
+    @Test
     void publicLoginEndpointsDeclareExplicitRateLimits() throws NoSuchMethodException {
         var loginOptionsRateLimit = WebAuthnController.class
-                .getMethod("loginOptions")
+                .getMethod("loginOptions", java.util.Map.class)
                 .getAnnotation(com.example.expensetracker.infrastructure.security.RateLimited.class);
         var loginFinishRateLimit = WebAuthnController.class
                 .getMethod("loginFinish",

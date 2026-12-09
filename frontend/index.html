@@ -39,6 +39,12 @@
       <form id="loginForm">
         <div class="field"><label for="loginEmail">Email or Username</label><input id="loginEmail" class="input" type="text" required autocomplete="username" placeholder="you@domain.com or username" /></div>
         <div class="field"><label for="loginPassword">Password</label><input id="loginPassword" class="input" type="password" required minlength="8" autocomplete="current-password" placeholder="••••••••" /></div>
+        <div class="auth-remember-row">
+          <label class="auth-check" for="loginRemember">
+            <input id="loginRemember" type="checkbox" checked />
+            <span>Keep me logged in <small>(30 days)</small></span>
+          </label>
+        </div>
         <button type="submit" class="btn btn-primary btn-block" style="margin-top:8px;">Unlock Vault</button>
       </form>
 
