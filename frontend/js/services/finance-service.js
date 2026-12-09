@@ -2,6 +2,21 @@
 import { buildApiUrl } from "../core/api-config.js";
 import { bytesToB64u, parseWebAuthnOptions } from "../core/formatters.js";
 
+const CATEGORY_ALIASES = {
+  "food & dining": "food",
+  transportation: "transport",
+  "utilities & services": "utilities",
+  "entertainment & recreation": "entertainment",
+  "healthcare & medical": "health",
+  "shopping & retail": "shopping",
+  "financial services": "finance",
+};
+
+export function canonicalCategoryKey(name) {
+  const norm = String(name || "").trim().toLowerCase().replace(/\s+/g, " ");
+  return CATEGORY_ALIASES[norm] || norm;
+}
+
 export class FinanceService {
   constructor(http, session) { this._http = http; this._session = session; }
   get uid() { return this._session.userId; }
@@ -16,10 +31,15 @@ export class FinanceService {
       this._http.get(`/api/loans/user/${u}`).catch(() => []),
       this._http.get(`/api/expenses/recurring/user/${u}`).catch(() => []),
       Promise.all([this._http.get(`/api/categories/user/${u}`).catch(() => []), this._http.get("/api/categories/global").catch(() => [])]).then(([uC, gC]) => {
+        const merged = [...(Array.isArray(gC) ? gC : []), ...(Array.isArray(uC) ? uC : [])].sort((a, b) => {
+          const na = String(a?.name || "").trim().toLowerCase().replace(/\s+/g, " ");
+          const nb = String(b?.name || "").trim().toLowerCase().replace(/\s+/g, " ");
+          return (CATEGORY_ALIASES[na] ? 1 : 0) - (CATEGORY_ALIASES[nb] ? 1 : 0);
+        });
         const m = new Map();
-        [...(Array.isArray(gC) ? gC : []), ...(Array.isArray(uC) ? uC : [])].forEach(c => {
+        merged.forEach(c => {
           if (c?.id == null || !c?.name) return;
-          const key = String(c.name).trim().toLowerCase();
+          const key = canonicalCategoryKey(c.name);
           if (!m.has(key)) m.set(key, { ...c, name: String(c.name).trim() });
         });
         return [...m.values()];

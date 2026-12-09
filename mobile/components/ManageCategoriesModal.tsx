@@ -20,6 +20,7 @@ import { useAlert } from '../context/AlertContext';
 import { Colors, getCategoryIconName } from '../constants/theme';
 import { ThemedScrollView } from './ThemedScrollbar';
 import { apiRequest } from '../services/api';
+import { dedupeCategories } from '../utils/categories';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 
@@ -106,14 +107,7 @@ export const ManageCategoriesModal: React.FC<ManageCategoriesModalProps> = ({
       const recurring = recurringRes.status === 'fulfilled' ? recurringRes.value : [];
       const budgets = budgetsRes.status === 'fulfilled' ? budgetsRes.value : [];
 
-      const seenCats = new Set<string>();
-      const dedupedCats = (Array.isArray(allCats) ? allCats : []).filter((cat: Category) => {
-        const trimmed = cat?.name?.trim().toLowerCase();
-        if (!trimmed || seenCats.has(trimmed)) return false;
-        seenCats.add(trimmed);
-        return true;
-      });
-      setCategories(dedupedCats);
+      setCategories(dedupeCategories(Array.isArray(allCats) ? (allCats as Category[]) : []));
       const safeExp = Array.isArray(expenses) ? expenses : [];
       const safeRec = Array.isArray(recurring) ? recurring : [];
       const safeBud = Array.isArray(budgets) ? budgets : [];

@@ -16,7 +16,7 @@ import { HttpClient } from "../core/http-client.js";
 import { formatMoney, todayISO, esc } from "../core/formatters.js";
 import { earnedTotal, netSpent } from "../core/finance-math.js";
 import { AuthService } from "../services/auth-service.js";
-import { FinanceService } from "../services/finance-service.js";
+import { FinanceService, canonicalCategoryKey } from "../services/finance-service.js";
 import { ThemeEngine } from "../services/theme-engine.js";
 import { ToastService } from "../ui/toast.js";
 import { uiPrompt, uiConfirm } from "../ui/dialog.js";
@@ -355,10 +355,15 @@ document.getElementById("ocrParseSmsBtn")?.addEventListener("click", async () =>
 });
 
 function dedupeCategories(categories = []) {
+  const ordered = [...categories].sort((a, b) => {
+    const na = String(a?.name || "").trim().toLowerCase().replace(/\s+/g, " ");
+    const nb = String(b?.name || "").trim().toLowerCase().replace(/\s+/g, " ");
+    return (canonicalCategoryKey(na) !== na ? 1 : 0) - (canonicalCategoryKey(nb) !== nb ? 1 : 0);
+  });
   const seen = new Map();
-  for (const c of categories) {
+  for (const c of ordered) {
     if (!c?.name) continue;
-    const key = String(c.name).trim().toLowerCase();
+    const key = canonicalCategoryKey(c.name);
     if (!seen.has(key)) seen.set(key, c);
   }
   return [...seen.values()];
@@ -439,7 +444,8 @@ bus.on("expense:edit", (id) => {
       if (item.categoryId != null) sel.value = String(item.categoryId);
       if (!sel.value) {
         const want = String(item.categoryName || item.category || "FOOD").trim().toUpperCase();
-        const opt = Array.from(sel.options).find(o => (o.dataset.name || o.textContent.trim().toUpperCase()) === want);
+        const opt = findExpenseCategoryOption([want])
+          || Array.from(sel.options).find(o => (o.dataset.name || o.textContent.trim().toUpperCase()) === want);
         if (opt) sel.value = opt.value;
       }
       sel.dispatchEvent(new Event("change", { bubbles: true }));
@@ -591,7 +597,7 @@ document.getElementById("newCategoryForm")?.addEventListener("submit", async (e)
   const nm = document.getElementById("newCatName").value.trim();
   if (!nm) return;
   const alreadyExists = dedupeCategories(rawSnapshot.categories || []).some(
-    c => String(c.name || "").trim().toLowerCase() === nm.toLowerCase()
+    c => canonicalCategoryKey(c.name) === canonicalCategoryKey(nm)
   );
   if (alreadyExists) {
     toast.error(`Category "${nm}" already exists`);

@@ -3,6 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useFocusEffect } from 'expo-router';
 import { categoryRepository } from '../services/repositories';
 import { Category } from '../types/domain';
+import { dedupeCategories } from '../utils/categories';
 
 export type { Category } from '../types/domain';
 
@@ -40,7 +41,7 @@ export function useCategories(userId: string | number | null) {
           if (cachedRaw && isMountedRef.current) {
             const parsed = JSON.parse(cachedRaw);
             if (Array.isArray(parsed.categories) && parsed.categories.length > 0) {
-              setCategories(parsed.categories);
+              setCategories(dedupeCategories(parsed.categories));
             }
           }
         } catch (e) {
@@ -62,18 +63,7 @@ export function useCategories(userId: string | number | null) {
         ...(Array.isArray(userCats) ? userCats : []),
       ];
 
-      const seen = new Set<string>();
-      const uniqueCats: Category[] = [];
-      merged.forEach((cat) => {
-        const trimmedName = cat?.name?.trim();
-        if (trimmedName) {
-          const key = trimmedName.toLowerCase();
-          if (!seen.has(key)) {
-            seen.add(key);
-            uniqueCats.push({ ...cat, name: trimmedName });
-          }
-        }
-      });
+      const uniqueCats: Category[] = dedupeCategories(merged);
 
       if (uniqueCats.length > 0) {
         setCategories(uniqueCats);

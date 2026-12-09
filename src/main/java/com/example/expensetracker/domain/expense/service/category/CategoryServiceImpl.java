@@ -121,6 +121,16 @@ public class CategoryServiceImpl implements CategoryService {
         return saved;
     }
 
+    private static final Map<String, String> GLOBAL_CANONICAL_ALIASES = Map.of(
+            "food & dining", "food",
+            "transportation", "transport",
+            "utilities & services", "utilities",
+            "entertainment & recreation", "entertainment",
+            "healthcare & medical", "health",
+            "shopping & retail", "shopping",
+            "financial services", "finance"
+    );
+
     /**
      * {@inheritDoc}
      *
@@ -137,7 +147,7 @@ public class CategoryServiceImpl implements CategoryService {
             throw new IllegalArgumentException("User must be specified");
         }
         log.debug("Loading categories for userId={}", user.getId());
-        List<Category> categories = dedupeByName(categoryRepository.findByUser(user));
+        List<Category> categories = dedupeByName(categoryRepository.findByUser(user), false);
         log.debug("Loaded {} categories for userId={}", categories.size(), user.getId());
         return categories;
     }
@@ -155,21 +165,37 @@ public class CategoryServiceImpl implements CategoryService {
     @Cacheable(value = "globalCategories")
     public List<Category> getGlobalCategories() {
         log.debug("Loading global categories");
-        List<Category> globals = dedupeByName(categoryRepository.findByUserIsNull());
+        List<Category> globals = dedupeByName(categoryRepository.findByUserIsNull(), true);
         log.debug("Loaded {} global categories", globals.size());
         return globals;
     }
 
-    private List<Category> dedupeByName(List<Category> categories) {
+    private List<Category> dedupeByName(List<Category> categories, boolean collapseSemanticAliases) {
         if (categories == null || categories.isEmpty()) {
             return List.of();
         }
+        List<Category> ordered = new ArrayList<>(categories);
+        if (collapseSemanticAliases) {
+            ordered.sort((a, b) -> {
+                String na = a != null && a.getName() != null ? a.getName().trim().toLowerCase(Locale.ROOT) : "";
+                String nb = b != null && b.getName() != null ? b.getName().trim().toLowerCase(Locale.ROOT) : "";
+                int wa = GLOBAL_CANONICAL_ALIASES.containsKey(na) ? 1 : 0;
+                int wb = GLOBAL_CANONICAL_ALIASES.containsKey(nb) ? 1 : 0;
+                if (wa != wb) return Integer.compare(wa, wb);
+                Long ia = a != null && a.getId() != null ? a.getId() : Long.MAX_VALUE;
+                Long ib = b != null && b.getId() != null ? b.getId() : Long.MAX_VALUE;
+                return Long.compare(ia, ib);
+            });
+        }
         Map<String, Category> unique = new LinkedHashMap<>();
-        for (Category category : categories) {
+        for (Category category : ordered) {
             if (category == null || category.getName() == null) {
                 continue;
             }
-            String key = category.getName().trim().toLowerCase(Locale.ROOT);
+            String normalized = category.getName().trim().toLowerCase(Locale.ROOT);
+            String key = collapseSemanticAliases
+                    ? GLOBAL_CANONICAL_ALIASES.getOrDefault(normalized, normalized)
+                    : normalized;
             unique.putIfAbsent(key, category);
         }
         return new ArrayList<>(unique.values());

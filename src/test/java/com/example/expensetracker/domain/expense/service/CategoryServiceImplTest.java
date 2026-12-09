@@ -177,6 +177,31 @@ class CategoryServiceImplTest {
     }
 
     @Test
+    @DisplayName("getGlobalCategories collapses overlapping baseline and ML taxonomy pairs")
+    void getGlobalCategories_collapsesSemanticDuplicates() {
+        Category dining = new Category();
+        dining.setId(10L);
+        dining.setName("Food & Dining");
+        Category food = new Category();
+        food.setId(1L);
+        food.setName("Food");
+        Category transportLong = new Category();
+        transportLong.setId(11L);
+        transportLong.setName("Transportation");
+        Category transport = new Category();
+        transport.setId(2L);
+        transport.setName("Transport");
+
+        when(categoryRepository.findByUserIsNull()).thenReturn(List.of(dining, transportLong, food, transport));
+
+        List<Category> results = service.getGlobalCategories();
+
+        assertEquals(2, results.size());
+        assertEquals("Food", results.get(0).getName());
+        assertEquals("Transport", results.get(1).getName());
+    }
+
+    @Test
     @DisplayName("deleteCategory throws IllegalArgumentException when categoryId is null")
     void deleteCategory_nullCategoryId_throwsIllegalArgumentException() {
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () ->

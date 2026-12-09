@@ -33,6 +33,7 @@ import { getCurrencySymbol } from '../../services/currency';
 import { scheduleSmartReminders } from '../../services/notifications';
 import { CAPTURED_TRANSACTIONS_EVENT } from '../../services/notificationCapture';
 import { Colors } from '../../constants/theme';
+import { dedupeCategories } from '../../utils/categories';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useRouter, type Href } from 'expo-router';
 import * as Haptics from 'expo-haptics';
@@ -277,19 +278,12 @@ export default function DashboardScreen() {
       const safeBud = Array.isArray(budgetsData) ? budgetsData : [];
       const safeSub = Array.isArray(subsData) ? subsData : [];
 
-      // Merge global & custom user categories without duplicates
+      // Merge global & custom user categories without exact or semantic duplicates
       const mergedCats = [
         ...(Array.isArray(globalCats) ? globalCats : []),
         ...(Array.isArray(userCats) ? userCats : []),
       ];
-      const seenNames = new Set<string>();
-      const safeCat: Category[] = [];
-      mergedCats.forEach((cat) => {
-        if (cat && cat.name && !seenNames.has(cat.name.trim().toLowerCase())) {
-          seenNames.add(cat.name.trim().toLowerCase());
-          safeCat.push(cat);
-        }
-      });
+      const safeCat: Category[] = dedupeCategories(mergedCats);
 
       // Keep what we already had for any optional list whose request failed.
       const categoriesLoaded = Array.isArray(globalCats) || Array.isArray(userCats);

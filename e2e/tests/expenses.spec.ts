@@ -95,12 +95,15 @@ test.describe('Expense & Ledger management flows', () => {
       const body = path.includes('/global')
         ? [
             { id: 1, name: 'Food' },
-            { id: 10, name: 'Shopping & Retail' },
+            { id: 10, name: 'Food & Dining' },
+            { id: 6, name: 'Shopping' },
+            { id: 12, name: 'Shopping & Retail' },
             { id: 99, name: 'FOOD' },
           ]
         : [
             { id: 100, name: ' food ' },
             { id: 2, name: 'Transport' },
+            { id: 11, name: 'Transportation' },
           ];
       await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
     });
@@ -115,18 +118,22 @@ test.describe('Expense & Ledger management flows', () => {
 
     await page.goto('/dashboard.html');
     await expect(page.locator('.topbar')).toBeVisible();
+    await expect(page.locator('#expCategory option', { hasText: 'Shopping' })).toHaveCount(1);
 
     const optNames = await page.locator('#expCategory option').allTextContents();
-    expect(optNames.filter((n) => n.trim().toLowerCase() === 'food')).toHaveLength(1);
-    expect(optNames).toContain('Shopping & Retail');
+    expect(optNames.filter((n) => n.trim().toLowerCase().startsWith('food'))).toHaveLength(1);
+    expect(optNames.filter((n) => n.trim().toLowerCase().startsWith('shop'))).toHaveLength(1);
+    expect(optNames.filter((n) => n.trim().toLowerCase().startsWith('transport'))).toHaveLength(1);
 
-    await page.locator('[data-edit-exp="11"]').first().click();
+    const editBtn = page.locator('[data-edit-exp="11"]').first();
+    await editBtn.scrollIntoViewIfNeeded();
+    await editBtn.click();
     await expect(page.locator('#expenseModal')).toHaveClass(/open/);
     await expect(page.locator('#expCategory')).toHaveValue('1');
 
     await page.locator('#expDesc').fill('Uniqlo Jacket');
-    await expect(page.locator('#autoCatBadge')).toContainText('Shopping & Retail');
-    await expect(page.locator('#expCategory')).toHaveValue('10');
-    await expect(page.locator('#expAiApplyCat')).toContainText('Shopping & Retail');
+    await expect(page.locator('#autoCatBadge')).toContainText('Shopping');
+    await expect(page.locator('#expCategory')).toHaveValue('6');
+    await expect(page.locator('#expAiApplyCat')).toContainText('Shopping');
   });
 });
