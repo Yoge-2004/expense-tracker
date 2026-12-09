@@ -586,8 +586,16 @@ document.getElementById("markNotifReadBtn")?.addEventListener("click", async () 
 refreshData(); } catch (err) { toast.error(err.message); } });
 document.getElementById("clearNotifBtn")?.addEventListener("click", async () => { try { await finance.clearNotifications(); toast.show("Cleared"); await finance.getAppearance().then(dto => theme.hydrateFromCloud(dto)).catch(() => {});
 refreshData(); } catch (err) { toast.error(err.message); } });
-document.getElementById("sendTestNotifModalBtn")?.addEventListener("click", async () => { try { await finance.testNotification(); toast.show("Test alert sent"); await finance.getAppearance().then(dto => theme.hydrateFromCloud(dto)).catch(() => {});
-refreshData(); } catch (err) { toast.error(err.message); } });
+document.getElementById("sendTestNotifModalBtn")?.addEventListener("click", async () => {
+  try {
+    await finance.testNotification();
+    soundFx.notify();
+    toast.show("Test alert sent");
+    void showBrowserNotification("ExpenseTracker PRO", "Test alert from Notifications Inbox.");
+    await finance.getAppearance().then(dto => theme.hydrateFromCloud(dto)).catch(() => {});
+    refreshData();
+  } catch (err) { toast.error(err.message); }
+});
 
 document.getElementById("actImportExp")?.addEventListener("click", () => document.getElementById("importExpensesFile")?.click());
 document.getElementById("actImportInc")?.addEventListener("click", () => document.getElementById("importIncomesFile")?.click());
@@ -647,7 +655,15 @@ document.getElementById("saveProfBtn")?.addEventListener("click", async () => {
 document.getElementById("savePinBtn")?.addEventListener("click", async () => { const pin = document.getElementById("secPinInput").value.trim(); if (pin.length < 4) return toast.error("Enter 4–8 digits"); try { await finance.updateSecurityPin(pin); document.getElementById("secPinInput").value = ""; toast.show("Security PIN updated"); } catch (err) { toast.error(err.message); } });
 document.getElementById("avatarFile")?.addEventListener("change", async (e) => { const f = e.target.files?.[0]; if (!f) return; try { await finance.uploadAvatar(f); toast.show("Avatar updated"); } catch (err) { toast.error(err.message); } });
 document.getElementById("removeAvatarBtn")?.addEventListener("click", async () => { try { await finance.deleteAvatar(); toast.show("Avatar removed"); } catch (err) { toast.error(err.message); } });
-document.getElementById("testNotifBtn")?.addEventListener("click", async () => { try { await finance.testNotification(); toast.show("Test alert sent"); } catch (err) { toast.error(err.message); } });
+document.getElementById("testNotifBtn")?.addEventListener("click", async () => {
+  try {
+    await finance.testNotification();
+    soundFx.notify();
+    toast.show("Test alert sent");
+    void showBrowserNotification("ExpenseTracker PRO", "Test alert from Profile & Security.");
+    refreshData();
+  } catch (err) { toast.error(err.message); }
+});
 document.getElementById("deleteAccBtn")?.addEventListener("click", async () => { const ok = await uiConfirm({ eyebrow: "Danger Zone", title: "Delete Your Account?", message: "This permanently erases all expenses, incomes, budgets, and goals. This cannot be undone.", confirmText: "Continue", danger: true }); if (!ok) return; try { const conf = await uiPrompt({ eyebrow: "Final Verification", title: "Confirm Deletion", message: "Enter your account password or 6-digit Security PIN to permanently delete your account.", placeholder: "Password or 6-digit PIN", inputType: "password", confirmText: "Delete Permanently", danger: true }); if (!conf) return; const body = /^\d{6}$/.test(conf.trim()) ? { securityPin: conf.trim() } : { password: conf }; await finance.deleteAccount(body); session.clear(); window.location.replace("index.html"); } catch (err) { toast.error(err.message); } });
 document.querySelectorAll("[data-logout]").forEach(b => b.addEventListener("click", async () => { await auth.logout(); window.location.replace("index.html"); }));
 
@@ -767,9 +783,31 @@ document.getElementById("saveNotifPrefsBtn")?.addEventListener("click", async ()
 // Custom Luxury Cursor, Tactile Sound FX & Power-User Shortcuts (?, N, Alt+M)
 initLuxuryCursor();
 const soundFx = new SoundFx();
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("sw.js").catch(() => {});
+}
+
+function syncSoundControls() {
+  const pref = document.getElementById("prefSoundFx");
+  if (pref) pref.checked = soundFx.enabled;
+  const btn = document.getElementById("soundToggleBtn");
+  if (btn) {
+    btn.style.opacity = soundFx.enabled ? "1" : "0.52";
+    btn.title = soundFx.enabled ? "Sound FX On (Alt+M to mute)" : "Sound FX Muted (Alt+M to unmute)";
+  }
+}
+syncSoundControls();
+
+document.getElementById("prefSoundFx")?.addEventListener("change", (e) => {
+  const on = soundFx.setEnabled(e.target.checked);
+  if (on) soundFx.notify();
+  syncSoundControls();
+  toast.show(on ? "Alert & Sound FX enabled" : "Alert & Sound FX muted");
+});
 
 document.getElementById("soundToggleBtn")?.addEventListener("click", () => {
   const on = soundFx.toggle();
+  syncSoundControls();
   toast.show(on ? "Tactile Sound FX enabled" : "Tactile Sound FX muted");
 });
 document.addEventListener("click", (e) => {
@@ -777,7 +815,7 @@ document.addEventListener("click", (e) => {
 });
 document.addEventListener("keydown", (e) => {
   const typing = /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || "");
-  if (e.altKey && e.key.toLowerCase() === "m") { e.preventDefault(); const on = soundFx.toggle(); toast.show(on ? "Sound FX enabled" : "Sound FX muted"); }
+  if (e.altKey && e.key.toLowerCase() === "m") { e.preventDefault(); const on = soundFx.toggle(); syncSoundControls(); toast.show(on ? "Sound FX enabled" : "Sound FX muted"); }
   else if (!typing && e.key === "?") { e.preventDefault(); modal.open("shortcutsModal"); }
   else if (!typing && e.key.toLowerCase() === "n" && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); openNewExpense(); }
 });
@@ -1082,6 +1120,49 @@ function updateNotifBellBadge(list = []) {
   badge.style.display = unread > 0 ? "inline-flex" : "none";
 }
 
+async function showBrowserNotification(title, body = "") {
+  if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
+  const opts = {
+    body,
+    icon: "assets/icon-192.png",
+    badge: "assets/badge-72.png",
+    silent: !soundFx.enabled,
+  };
+  try {
+    if ("serviceWorker" in navigator) {
+      const reg = (await navigator.serviceWorker.getRegistration()) || (await navigator.serviceWorker.ready);
+      if (reg?.showNotification) {
+        await reg.showNotification(title, opts);
+        return;
+      }
+    }
+  } catch {}
+  try { new Notification(title, opts); } catch {}
+}
+
+function syncNotifPermissionUi() {
+  const btn = document.getElementById("notifEnableBrowserBtn");
+  if (!btn) return;
+  const canPrompt = typeof Notification !== "undefined" && Notification.permission === "default";
+  btn.hidden = !canPrompt;
+}
+
+document.getElementById("notifEnableBrowserBtn")?.addEventListener("click", async () => {
+  try {
+    const perm = await Notification.requestPermission();
+    syncNotifPermissionUi();
+    document.getElementById("notifPermBar")?.remove();
+    if (perm === "granted") {
+      soundFx.notify();
+      toast.show("Browser notifications enabled");
+      void showBrowserNotification("ExpenseTracker PRO", "Live financial & system alerts are now active.");
+    } else {
+      toast.show("Notifications blocked in browser settings");
+    }
+  } catch {}
+});
+syncNotifPermissionUi();
+
 function mountNotifPermissionBar() {
   if (typeof Notification === "undefined" || Notification.permission !== "default") return;
   if (localStorage.getItem("et_notif_prompt_dismissed") === "1") return;
@@ -1107,9 +1188,11 @@ function mountNotifPermissionBar() {
   bar.querySelector("#allowBrowserNotifBtn")?.addEventListener("click", async () => {
     try {
       const perm = await Notification.requestPermission();
+      syncNotifPermissionUi();
       if (perm === "granted") {
+        soundFx.notify();
         toast.show("Browser notifications enabled");
-        try { new Notification("ExpenseTracker PRO", { body: "Live financial & system alerts are now active.", icon: "assets/icon-192.png" }); } catch {}
+        void showBrowserNotification("ExpenseTracker PRO", "Live financial & system alerts are now active.");
       } else {
         toast.show("Notifications blocked in browser settings");
       }
@@ -1129,17 +1212,20 @@ function handleIncomingNotifications(list = []) {
     _notifInitDone = true;
     return;
   }
+  let playedSound = false;
   for (const n of list) {
     const id = String(n?.id ?? "");
     if (!id || _seenNotifIds.has(id)) continue;
     _seenNotifIds.add(id);
     if (!n.read && !n.isRead) {
+      if (!playedSound) {
+        soundFx.notify();
+        playedSound = true;
+      }
       const title = n.title || "New Alert";
       const body = n.message || n.body || "";
       toast.show(`${title}${body ? ": " + body : ""}`);
-      if (typeof Notification !== "undefined" && Notification.permission === "granted") {
-        try { new Notification(title, { body, icon: "assets/icon-192.png" }); } catch {}
-      }
+      void showBrowserNotification(title, body);
     }
   }
 }

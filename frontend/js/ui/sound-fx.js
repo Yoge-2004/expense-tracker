@@ -5,6 +5,18 @@ export class SoundFx {
   constructor() {
     this.enabled = localStorage.getItem("et_sound_fx") !== "off";
     this._ctx = null;
+    this._notifAudio = typeof Audio !== "undefined" ? new Audio("assets/custom_chime.wav") : null;
+    if (this._notifAudio) {
+      this._notifAudio.preload = "auto";
+      this._notifAudio.volume = 0.55;
+    }
+    const unlock = () => {
+      if (this._ctx?.state === "suspended") this._ctx.resume().catch(() => {});
+      window.removeEventListener("pointerdown", unlock);
+      window.removeEventListener("keydown", unlock);
+    };
+    window.addEventListener("pointerdown", unlock, { passive: true, once: true });
+    window.addEventListener("keydown", unlock, { passive: true, once: true });
   }
 
   _ensure() {
@@ -17,11 +29,31 @@ export class SoundFx {
     return this._ctx;
   }
 
-  toggle() {
-    this.enabled = !this.enabled;
+  setEnabled(next) {
+    this.enabled = Boolean(next);
     localStorage.setItem("et_sound_fx", this.enabled ? "on" : "off");
+    return this.enabled;
+  }
+
+  toggle() {
+    this.setEnabled(!this.enabled);
     if (this.enabled) this.click();
     return this.enabled;
+  }
+
+  notify() {
+    if (!this.enabled) return;
+    if (this._notifAudio) {
+      try {
+        this._notifAudio.currentTime = 0;
+        const p = this._notifAudio.play();
+        if (p && typeof p.catch === "function") p.catch(() => this.chime());
+        return;
+      } catch {
+        // fallback to Web Audio below
+      }
+    }
+    this.chime();
   }
 
   click() {

@@ -10,7 +10,12 @@ function stubAuthApi(page: import('@playwright/test').Page, emailVerificationEna
       body: JSON.stringify(body),
     });
     if (url.pathname.endsWith('/auth/config')) {
-      return json({ emailVerificationEnabled, emailVerificationRequired: emailVerificationEnabled, googleOAuthEnabled: true });
+      return json({
+        emailVerificationEnabled,
+        emailVerificationRequired: emailVerificationEnabled,
+        googleOAuthEnabled: true,
+        googleClientId: 'test-client-id.apps.googleusercontent.com',
+      });
     }
     if (url.pathname.endsWith('/users/check-username')) return json({ available: true });
     if (url.pathname.endsWith('/auth/login')) {
@@ -34,6 +39,24 @@ test.describe('Login page', () => {
     await expect(page.locator('#googleLoginBtn')).toBeVisible();
     await expect(page.locator('a[href*="register"]')).toBeVisible();
     await expect(page.locator('a[href*="forgot"]')).toBeVisible();
+  });
+
+  test('initializes Google Sign-In when backend /auth/config exposes googleClientId', async ({ page }) => {
+    await page.evaluate(() => {
+      (window as unknown as { google: unknown }).google = {
+        accounts: {
+          id: {
+            initialize(cfg: { client_id: string }) {
+              (window as unknown as { __gsiClientId: string }).__gsiClientId = cfg.client_id;
+            },
+            prompt() {},
+            renderButton() {},
+          },
+        },
+      };
+    });
+    await page.locator('#googleLoginBtn').click();
+    await expect.poll(async () => page.evaluate(() => (window as unknown as { __gsiClientId?: string }).__gsiClientId || '')).toBe('test-client-id.apps.googleusercontent.com');
   });
 
   test('exposes passkey sign-in when platform authenticator is available', async ({ page, context }) => {

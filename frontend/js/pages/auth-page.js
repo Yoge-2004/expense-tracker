@@ -1,4 +1,5 @@
 import { populateCurrencySelect } from "../core/currencies.js";
+import { parseWebAuthnOptions, serializeWebAuthnAssertion } from "../core/formatters.js";
 import { initAmbientBackdrop } from "../spatial/ambient-backdrop.js";
 import { initCustomSelects } from "../ui/custom-select.js";
 /* pages/auth-page.js — Auth Orchestrator Matching Exact Spring Boot Auth DTOs */
@@ -58,8 +59,7 @@ document.getElementById("loginForm")?.addEventListener("submit", async (e) => {
 });
 
 document.getElementById("passkeyLoginBtn")?.addEventListener("click", async () => {
-  const id = document.getElementById("loginEmail")?.value.trim();
-  if (!id) return toast.error("Enter email or username first");
+  const id = document.getElementById("loginEmail")?.value.trim() || "";
   try { await auth.passkeyLogin(id); window.location.href = "dashboard.html"; }
   catch (err) { toast.error(err.message); }
 });
@@ -107,6 +107,7 @@ document.getElementById("googleLoginBtn")?.addEventListener("click", async () =>
         }
         host.innerHTML = "";
         window.google.accounts.id.renderButton(host, { theme: "filled_black", size: "large", width: 280, text: "continue_with" });
+        toast.show("Tap the Google button below to continue");
       }
     });
   } catch (err) { toast.error(err.message || "Google Sign-In failed"); }
@@ -515,28 +516,10 @@ document.getElementById("passkeyRecoverBtn")?.addEventListener("click", async ()
   if (!window.PublicKeyCredential) return toast.error("Passkeys are not supported on this browser");
   try {
     const start = await auth.passkeyRecoveryStart();
-    const rawOpts = typeof start.optionsJson === "string" ? JSON.parse(start.optionsJson) : (start.publicKey || start);
-    const pub = { ...(rawOpts.publicKey || rawOpts) };
-    if (typeof pub.challenge === "string") pub.challenge = auth._b64uToBytes(pub.challenge);
-    if (Array.isArray(pub.allowCredentials)) {
-      pub.allowCredentials = pub.allowCredentials.map(c => ({
-        ...c,
-        id: typeof c.id === "string" ? auth._b64uToBytes(c.id) : c.id
-      }));
-    }
+    const pub = parseWebAuthnOptions(start);
     const cred = await navigator.credentials.get({ publicKey: pub });
     if (!cred) throw new Error("Passkey verification was cancelled");
-    const credJson = JSON.stringify({
-      id: cred.id,
-      rawId: auth._bytesToB64u(cred.rawId),
-      type: cred.type,
-      response: {
-        clientDataJSON: auth._bytesToB64u(cred.response.clientDataJSON),
-        authenticatorData: auth._bytesToB64u(cred.response.authenticatorData),
-        signature: auth._bytesToB64u(cred.response.signature),
-        userHandle: cred.response.userHandle ? auth._bytesToB64u(cred.response.userHandle) : null
-      }
-    });
+    const credJson = serializeWebAuthnAssertion(cred);
     await auth.passkeyRecoveryFinish(start.transactionId, credJson, newPw);
     toast.show("Password reset via Passkey — you can now sign in");
     setTimeout(() => { window.location.href = "index.html"; }, 900);

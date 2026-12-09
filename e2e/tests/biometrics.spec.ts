@@ -45,14 +45,16 @@ test.describe('WebAuthn passkeys & biometrics', () => {
         contentType: 'application/json',
         body: JSON.stringify({
           transactionId: 'reg-tx-1',
-          publicKey: {
-            rp: { name: 'ExpenseTracker', id: 'localhost' },
-            user: { id: base64Url('user-1'), name: 'test@example.com', displayName: 'Test User' },
-            challenge: base64Url('register-challenge-1'),
-            pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
-            timeout: 60000,
-            authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required' },
-          },
+          publicKey: JSON.stringify({
+            publicKey: {
+              rp: { name: 'ExpenseTracker', id: 'localhost' },
+              user: { id: base64Url('user-1'), name: 'test@example.com', displayName: 'Test User' },
+              challenge: base64Url('register-challenge-1'),
+              pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
+              timeout: 60000,
+              authenticatorSelection: { authenticatorAttachment: 'platform', residentKey: 'required', userVerification: 'required' },
+            },
+          }),
         }),
       });
     });
@@ -85,13 +87,14 @@ test.describe('WebAuthn passkeys & biometrics', () => {
         contentType: 'application/json',
         body: JSON.stringify({
           transactionId: 'login-tx-1',
-          publicKey: {
-            rpId: 'localhost',
-            challenge: base64Url('login-challenge-1'),
-            timeout: 60000,
-            userVerification: 'required',
-            allowCredentials: [{ type: 'public-key', id: regCred.rawId }],
-          },
+          publicKey: JSON.stringify({
+            publicKey: {
+              rpId: 'localhost',
+              challenge: base64Url('login-challenge-1'),
+              timeout: 60000,
+              userVerification: 'required',
+            },
+          }),
         }),
       });
     });
@@ -106,7 +109,7 @@ test.describe('WebAuthn passkeys & biometrics', () => {
     });
 
     await page.goto('/index.html');
-    await page.locator('#loginEmail').fill('test@example.com');
+    // Verify passkey login works directly without requiring an email/username
     await page.locator('#passkeyLoginBtn').click();
 
     await expect(page).toHaveURL(/dashboard\.html/);

@@ -116,7 +116,7 @@ public class WebAuthnServiceImpl implements WebAuthnService {
                 .authenticatorSelection(
                     AuthenticatorSelectionCriteria.builder()
                         .authenticatorAttachment(AuthenticatorAttachment.PLATFORM)
-                        .residentKey(ResidentKeyRequirement.PREFERRED)
+                        .residentKey(ResidentKeyRequirement.REQUIRED)
                         .userVerification(UserVerificationRequirement.REQUIRED)
                         .build()
                 )

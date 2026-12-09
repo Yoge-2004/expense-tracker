@@ -85,6 +85,9 @@ public class AuthController {
     @Value("${app.auth.email-verification-enabled:false}")
     private boolean emailVerificationEnabled;
 
+    @Value("${google.oauth.client-id:}")
+    private String googleClientId;
+
     @Value("${app.admin.bootstrap.email:${ADMIN_EMAIL:}}")
     private String adminEmail;
 
@@ -104,8 +107,15 @@ public class AuthController {
     @SecurityRequirements
     @GetMapping("/config")
     public ResponseEntity<Map<String, Object>> getAuthConfig() {
-        log.debug("Auth configuration requested: emailVerificationEnabled={}", emailVerificationEnabled);
-        return ResponseEntity.ok(Map.of("emailVerificationEnabled", emailVerificationEnabled));
+        String resolvedGoogleClientId = googleClientId != null ? googleClientId.trim() : "";
+        boolean googleEnabled = !resolvedGoogleClientId.isEmpty();
+        log.debug("Auth configuration requested: emailVerificationEnabled={}, googleOAuthEnabled={}",
+                emailVerificationEnabled, googleEnabled);
+        return ResponseEntity.ok(Map.of(
+                "emailVerificationEnabled", emailVerificationEnabled,
+                "googleOAuthEnabled", googleEnabled,
+                "googleClientId", resolvedGoogleClientId
+        ));
     }
 
     @Operation(summary = "Login with credentials",

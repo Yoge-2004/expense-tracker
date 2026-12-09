@@ -780,10 +780,12 @@
         <button type="button" id="markNotifReadBtn" class="btn btn-xs">Mark All Read</button>
         <button type="button" id="clearNotifBtn" class="btn btn-xs btn-danger">Clear All</button>
         <button type="button" id="sendTestNotifModalBtn" class="btn btn-xs">Send Test Alert</button>
+        <button type="button" id="notifEnableBrowserBtn" class="btn btn-xs btn-primary" hidden>Enable Browser Alerts</button>
       </div>
       <div style="padding:10px 12px;border-radius:10px;background:var(--surface-2);margin-bottom:12px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;font-size:0.78rem;">
         <label style="display:inline-flex;gap:6px;align-items:center;"><input type="checkbox" id="prefEmailAlerts" checked /> Email Alerts</label>
         <label style="display:inline-flex;gap:6px;align-items:center;"><input type="checkbox" id="prefWeeklyDigest" checked /> Weekly Digest</label>
+        <label style="display:inline-flex;gap:6px;align-items:center;"><input type="checkbox" id="prefSoundFx" checked /> Alert Sound</label>
         <button type="button" id="saveNotifPrefsBtn" class="btn btn-xs" style="margin-left:auto;">Save Prefs</button>
       </div>
       <div id="notifList" style="display:flex;flex-direction:column;gap:8px;max-height:280px;overflow-y:auto;"></div>

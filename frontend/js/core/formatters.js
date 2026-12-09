@@ -38,3 +38,54 @@ export function bytesToB64u(buf) {
     .replace(/\//g, "_")
     .replace(/=+$/, "");
 }
+
+/**
+ * Unwraps & decodes a WebAuthn ceremony payload returned by the backend
+ * (supports both parsed objects and Yubico stringified `publicKey` JSON).
+ */
+export function parseWebAuthnOptions(resp) {
+  const fromJson = (v) => {
+    if (typeof v !== "string") return v;
+    try { return JSON.parse(v); } catch { return null; }
+  };
+  const candidate = resp?.optionsJson != null
+    ? fromJson(resp.optionsJson)
+    : (resp?.publicKey != null ? fromJson(resp.publicKey) : resp);
+  const pub = { ...(candidate?.publicKey || candidate || {}) };
+  if (!pub.challenge) {
+    throw new Error("Passkey challenge is missing from the server response.");
+  }
+  if (typeof pub.challenge === "string") pub.challenge = b64uToBytes(pub.challenge);
+  if (pub.user && typeof pub.user.id === "string") {
+    pub.user = { ...pub.user, id: b64uToBytes(pub.user.id) };
+  }
+  if (Array.isArray(pub.allowCredentials)) {
+    pub.allowCredentials = pub.allowCredentials.map(c => ({
+      ...c,
+      id: typeof c.id === "string" ? b64uToBytes(c.id) : c.id
+    }));
+  }
+  if (Array.isArray(pub.excludeCredentials)) {
+    pub.excludeCredentials = pub.excludeCredentials.map(c => ({
+      ...c,
+      id: typeof c.id === "string" ? b64uToBytes(c.id) : c.id
+    }));
+  }
+  return pub;
+}
+
+/** Serializes a navigator.credentials.get() PublicKeyCredential into Yubico JSON format. */
+export function serializeWebAuthnAssertion(cred) {
+  return JSON.stringify({
+    id: cred.id,
+    rawId: bytesToB64u(cred.rawId),
+    type: cred.type,
+    response: {
+      clientDataJSON: bytesToB64u(cred.response.clientDataJSON),
+      authenticatorData: bytesToB64u(cred.response.authenticatorData),
+      signature: bytesToB64u(cred.response.signature),
+      userHandle: cred.response.userHandle ? bytesToB64u(cred.response.userHandle) : null
+    },
+    clientExtensionResults: typeof cred.getClientExtensionResults === "function" ? cred.getClientExtensionResults() : {}
+  });
+}

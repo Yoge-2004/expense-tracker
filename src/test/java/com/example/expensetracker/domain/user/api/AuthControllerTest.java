@@ -68,7 +68,9 @@ class AuthControllerTest {
     void authConfigReturnsPublicVerificationFlag() throws Exception {
         mockMvc.perform(get("/api/auth/config"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.emailVerificationEnabled").isBoolean());
+                .andExpect(jsonPath("$.emailVerificationEnabled").isBoolean())
+                .andExpect(jsonPath("$.googleOAuthEnabled").isBoolean())
+                .andExpect(jsonPath("$.googleClientId").exists());
     }
 
     @Test

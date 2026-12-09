@@ -1,6 +1,6 @@
 /* services/finance-service.js — 100% Spring Boot /api/* Gateway (Strict SRP) */
 import { buildApiUrl } from "../core/api-config.js";
-import { b64uToBytes, bytesToB64u } from "../core/formatters.js";
+import { bytesToB64u, parseWebAuthnOptions } from "../core/formatters.js";
 
 export class FinanceService {
   constructor(http, session) { this._http = http; this._session = session; }
@@ -166,20 +166,7 @@ export class FinanceService {
       throw new Error("Passkeys are not supported on this browser");
     }
     const opts = await this._http.post("/api/webauthn/register/options", {});
-    const rawOpts = typeof opts?.optionsJson === "string"
-      ? JSON.parse(opts.optionsJson)
-      : (typeof opts?.publicKey === "string" ? JSON.parse(opts.publicKey) : (opts?.publicKey || opts));
-    const pub = { ...(rawOpts?.publicKey || rawOpts) };
-    if (typeof pub.challenge === "string") pub.challenge = b64uToBytes(pub.challenge);
-    if (pub.user && typeof pub.user.id === "string") {
-      pub.user = { ...pub.user, id: b64uToBytes(pub.user.id) };
-    }
-    if (Array.isArray(pub.excludeCredentials)) {
-      pub.excludeCredentials = pub.excludeCredentials.map(c => ({
-        ...c,
-        id: typeof c.id === "string" ? b64uToBytes(c.id) : c.id
-      }));
-    }
+    const pub = parseWebAuthnOptions(opts);
     const cred = await navigator.credentials.create({ publicKey: pub });
     if (!cred) throw new Error("Passkey registration was cancelled");
     const credentialJson = JSON.stringify({

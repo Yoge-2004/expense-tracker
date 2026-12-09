@@ -1,5 +1,5 @@
 /* services/auth-service.js — Full Auth, Google OAuth, Passkey WebAuthn & Recovery */
-import { b64uToBytes, bytesToB64u } from "../core/formatters.js";
+import { b64uToBytes, bytesToB64u, parseWebAuthnOptions, serializeWebAuthnAssertion } from "../core/formatters.js";
 
 export class AuthService {
   constructor(http, session) { this._http = http; this._session = session; }
@@ -23,34 +23,26 @@ export class AuthService {
   _b64uToBytes(str) { return b64uToBytes(str); }
   _bytesToB64u(buf) { return bytesToB64u(buf); }
 
-  async passkeyLogin(identifier) {
-    if (!window.PublicKeyCredential) throw new Error("Passkeys are not supported on this browser");
-    const start = await this._http.post("/api/webauthn/login/options", { email: identifier, identifier });
-    const rawOpts = typeof start.optionsJson === "string" ? JSON.parse(start.optionsJson) : (start.publicKey || start);
-    const pub = { ...(rawOpts.publicKey || rawOpts) };
-    if (typeof pub.challenge === "string") pub.challenge = this._b64uToBytes(pub.challenge);
-    if (Array.isArray(pub.allowCredentials)) {
-      pub.allowCredentials = pub.allowCredentials.map(c => ({
-        ...c,
-        id: typeof c.id === "string" ? this._b64uToBytes(c.id) : c.id
-      }));
+  async passkeyLogin(identifier = "") {
+    if (!window.PublicKeyCredential || !navigator.credentials?.get) {
+      throw new Error("Passkeys are not supported on this browser");
     }
-    const cred = await navigator.credentials.get({ publicKey: pub });
-    if (!cred) throw new Error("Passkey verification was cancelled");
-    const credentialJson = JSON.stringify({
-      id: cred.id,
-      rawId: this._bytesToB64u(cred.rawId),
-      type: cred.type,
-      response: {
-        clientDataJSON: this._bytesToB64u(cred.response.clientDataJSON),
-        authenticatorData: this._bytesToB64u(cred.response.authenticatorData),
-        signature: this._bytesToB64u(cred.response.signature),
-        userHandle: cred.response.userHandle ? this._bytesToB64u(cred.response.userHandle) : null
+    const body = identifier ? { email: identifier, identifier } : {};
+    const start = await this._http.post("/api/webauthn/login/options", body);
+    const pub = parseWebAuthnOptions(start);
+    let cred;
+    try {
+      cred = await navigator.credentials.get({ publicKey: pub });
+    } catch (err) {
+      if (err?.name === "NotAllowedError") {
+        throw new Error("Passkey sign-in cancelled or no passkey registered for this site yet (sign in and add one in Profile -> Security).");
       }
-    });
+      throw err;
+    }
+    if (!cred) throw new Error("Passkey verification was cancelled");
     const res = await this._http.post("/api/webauthn/login/finish", {
       transactionId: start.transactionId || "",
-      credential: credentialJson
+      credential: serializeWebAuthnAssertion(cred)
     });
     this._session.save(res);
     return res;
