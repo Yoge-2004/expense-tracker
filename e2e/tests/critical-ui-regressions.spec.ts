@@ -182,4 +182,172 @@ test.describe('Critical UI regressions', () => {
     await expect(strip).toContainText('Mon–Fri');
     await expect(strip).not.toContainText('Exceeded cap by ₹0.00');
   });
+
+  test('renders multi-sheet .xlsx workbooks via workbook.xml.rels without mixing Expenses into Income Ledger', async ({ page }) => {
+    const zlib = await import('node:zlib');
+    const makeZip = (entries: Array<{ name: string; data: string }>) => {
+      const localParts: Buffer[] = [];
+      const cdParts: Buffer[] = [];
+      let offset = 0;
+      const crcTable = new Uint32Array(256).map((_, n) => {
+        let c = n;
+        for (let k = 0; k < 8; k++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+        return c >>> 0;
+      });
+      const crc32 = (buf: Buffer) => {
+        let c = 0xffffffff;
+        for (const b of buf) c = crcTable[(c ^ b) & 0xff] ^ (c >>> 8);
+        return (c ^ 0xffffffff) >>> 0;
+      };
+      for (const e of entries) {
+        const nameBuf = Buffer.from(e.name, 'utf8');
+        const raw = Buffer.from(e.data, 'utf8');
+        const comp = zlib.deflateRawSync(raw);
+        const crc = crc32(raw);
+
+        const lh = Buffer.alloc(30 + nameBuf.length);
+        lh.writeUInt32LE(0x04034b50, 0);
+        lh.writeUInt16LE(20, 4);
+        lh.writeUInt16LE(8, 8);
+        lh.writeUInt32LE(crc, 14);
+        lh.writeUInt32LE(comp.length, 18);
+        lh.writeUInt32LE(raw.length, 22);
+        lh.writeUInt16LE(nameBuf.length, 26);
+        nameBuf.copy(lh, 30);
+
+        const cd = Buffer.alloc(46 + nameBuf.length);
+        cd.writeUInt32LE(0x02014b50, 0);
+        cd.writeUInt16LE(20, 4);
+        cd.writeUInt16LE(20, 6);
+        cd.writeUInt16LE(8, 10);
+        cd.writeUInt32LE(crc, 16);
+        cd.writeUInt32LE(comp.length, 20);
+        cd.writeUInt32LE(raw.length, 24);
+        cd.writeUInt16LE(nameBuf.length, 28);
+        cd.writeUInt32LE(offset, 42);
+        nameBuf.copy(cd, 46);
+
+        localParts.push(lh, comp);
+        cdParts.push(cd);
+        offset += lh.length + comp.length;
+      }
+      const cdBuf = Buffer.concat(cdParts);
+      const eocd = Buffer.alloc(22);
+      eocd.writeUInt32LE(0x06054b50, 0);
+      eocd.writeUInt16LE(entries.length, 8);
+      eocd.writeUInt16LE(entries.length, 10);
+      eocd.writeUInt32LE(cdBuf.length, 12);
+      eocd.writeUInt32LE(offset, 16);
+      return Buffer.concat([...localParts, cdBuf, eocd]);
+    };
+
+    const xlsxBytes = makeZip([
+      {
+        name: 'xl/workbook.xml',
+        data: `<?xml version="1.0" encoding="UTF-8"?>
+          <workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+            <sheets>
+              <sheet name="Executive Dashboard" sheetId="1" r:id="rId1"/>
+              <sheet name="Advanced Analysis" sheetId="11" r:id="rId11"/>
+              <sheet name="Income Ledger" sheetId="2" r:id="rId2"/>
+              <sheet name="Expense Ledger" sheetId="3" r:id="rId3"/>
+            </sheets>
+          </workbook>`,
+      },
+      {
+        name: 'xl/_rels/workbook.xml.rels',
+        data: `<?xml version="1.0" encoding="UTF-8"?>
+          <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+            <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="/xl/worksheets/sheet1.xml"/>
+            <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="/xl/worksheets/sheet2.xml"/>
+            <Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="/xl/worksheets/sheet3.xml"/>
+            <Relationship Id="rId11" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="/xl/worksheets/sheet11.xml"/>
+          </Relationships>`,
+      },
+      {
+        name: 'xl/styles.xml',
+        data: `<?xml version="1.0" encoding="UTF-8"?>
+          <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+            <numFmts count="2">
+              <numFmt numFmtId="164" formatCode="&quot;Rs. &quot;#,##0.00"/>
+              <numFmt numFmtId="10" formatCode="0.0%"/>
+            </numFmts>
+            <fonts count="2">
+              <font><sz val="10"/><color rgb="FF0F172A"/></font>
+              <font><b/><sz val="12"/><color rgb="FFFFFFFF"/></font>
+            </fonts>
+            <fills count="2">
+              <fill><patternFill patternType="none"/></fill>
+              <fill><patternFill patternType="solid"><fgColor rgb="FF0F1E36"/></patternFill></fill>
+            </fills>
+            <borders count="1"><border/></borders>
+            <cellXfs count="3">
+              <xf numFmtId="0" fontId="0" fillId="0" borderId="0"/>
+              <xf numFmtId="0" fontId="1" fillId="1" borderId="0"/>
+              <xf numFmtId="164" fontId="0" fillId="0" borderId="0"/>
+            </cellXfs>
+          </styleSheet>`,
+      },
+      {
+        name: 'xl/worksheets/sheet1.xml',
+        data: `<?xml version="1.0" encoding="UTF-8"?>
+          <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+            <sheetData>
+              <row r="1"><c r="A1" t="inlineStr" s="1"><is><t>EXECUTIVE DASHBOARD</t></is></c></row>
+            </sheetData>
+            <mergeCells count="1"><mergeCell ref="A1:D1"/></mergeCells>
+          </worksheet>`,
+      },
+      {
+        name: 'xl/worksheets/sheet11.xml',
+        data: `<?xml version="1.0" encoding="UTF-8"?>
+          <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+            <sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>DIAGNOSTIC RATIO</t></is></c></row></sheetData>
+          </worksheet>`,
+      },
+      {
+        name: 'xl/worksheets/sheet2.xml',
+        data: `<?xml version="1.0" encoding="UTF-8"?>
+          <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+            <sheetData>
+              <row r="1"><c r="A1" t="inlineStr"><is><t>Source</t></is></c><c r="B1" t="inlineStr"><is><t>Amount</t></is></c></row>
+              <row r="2"><c r="A2" t="inlineStr"><is><t>Salary Payroll</t></is></c><c r="B2" s="2"><v>60000</v></c></row>
+            </sheetData>
+          </worksheet>`,
+      },
+      {
+        name: 'xl/worksheets/sheet3.xml',
+        data: `<?xml version="1.0" encoding="UTF-8"?>
+          <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+            <sheetData>
+              <row r="1"><c r="A1" t="inlineStr"><is><t>Category</t></is></c><c r="B1" t="inlineStr"><is><t>Description</t></is></c></row>
+              <row r="2"><c r="A2" t="inlineStr"><is><t>Food</t></is></c><c r="B2" t="inlineStr"><is><t>Filter Coffee Expense</t></is></c></row>
+            </sheetData>
+          </worksheet>`,
+      },
+    ]);
+
+    await seedSession(page);
+    await mockDashboardApi(page);
+    await page.route('**/api/reports/user/*/export/range/excel*', route => route.fulfill({
+      status: 200,
+      contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      body: xlsxBytes,
+    }));
+
+    await page.goto('/dashboard.html');
+    await page.locator('[data-toggle-menu="exportMenu"]').click();
+    await page.locator('#exportMenu [data-export="report:excel"]').click();
+
+    await expect(page.locator('#reportPreviewOverlay')).toHaveClass(/open/);
+    await expect(page.locator('#rpvXlsxScroll td[colspan="4"]')).toContainText('EXECUTIVE DASHBOARD');
+
+    await page.locator('#rpvXlsxTabs button', { hasText: 'Income Ledger' }).click();
+    await expect(page.locator('#rpvXlsxScroll')).toContainText('Salary Payroll');
+    await expect(page.locator('#rpvXlsxScroll')).toContainText('Rs. 60,000.00');
+    await expect(page.locator('#rpvXlsxScroll')).not.toContainText('Filter Coffee Expense');
+
+    await page.locator('#rpvXlsxTabs button', { hasText: 'Expense Ledger' }).click();
+    await expect(page.locator('#rpvXlsxScroll')).toContainText('Filter Coffee Expense');
+  });
 });
