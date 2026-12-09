@@ -1,0 +1,247 @@
+[
+  {
+    "page": "index.html",
+    "device": "pixel7",
+    "innerWidth": 412,
+    "screenWidth": 412,
+    "softkeyBarVisible": false,
+    "htmlFontSize": "16px",
+    "horizontalOverflow": false,
+    "textLength": 468
+  },
+  {
+    "page": "register.html",
+    "device": "pixel7",
+    "innerWidth": 412,
+    "screenWidth": 412,
+    "softkeyBarVisible": false,
+    "htmlFontSize": "16px",
+    "horizontalOverflow": false,
+    "textLength": 1656
+  },
+  {
+    "page": "index.html",
+    "device": "phone360",
+    "innerWidth": 360,
+    "screenWidth": 393,
+    "softkeyBarVisible": false,
+    "htmlFontSize": "16px",
+    "horizontalOverflow": false,
+    "textLength": 468
+  },
+  {
+    "page": "register.html",
+    "device": "phone360",
+    "innerWidth": 360,
+    "screenWidth": 393,
+    "softkeyBarVisible": false,
+    "htmlFontSize": "16px",
+    "horizontalOverflow": false,
+    "textLength": 1656
+  },
+  {
+    "page": "index.html",
+    "device": "landscape",
+    "innerWidth": 915,
+    "screenWidth": 412,
+    "softkeyBarVisible": false,
+    "htmlFontSize": "16px",
+    "horizontalOverflow": false,
+    "textLength": 468
+  },
+  {
+    "page": "register.html",
+    "device": "landscape",
+    "innerWidth": 915,
+    "screenWidth": 412,
+    "softkeyBarVisible": false,
+    "htmlFontSize": "16px",
+    "horizontalOverflow": false,
+    "textLength": 1656
+  },
+  {
+    "page": "index.html -> dashboard.html",
+    "scenario": "signed-in (mocked API)",
+    "pageErrors": [],
+    "accountText": "Asha",
+    "rows": 3,
+    "net": "+₹49,429.50",
+    "htmlInjected": 0,
+    "firstTitle": "",
+    "expenseCategories": [
+      "1:Food & Dining",
+      "2:Transport"
+    ]
+  },
+  {
+    "audit": "register-pixel7",
+    "errors": [
+      "console: Failed to load resource: net::ERR_CONNECTION_REFUSED"
+    ],
+    "errorCount": 1,
+    "failedRequests": [
+      "http://localhost:8080/api/auth/config"
+    ],
+    "coarse": true,
+    "smallTargets": [
+      "select.select#regCurrency 52x24 x1",
+      "a 57x20 x1"
+    ],
+    "fixedElements": [
+      "#ambientStage 0,0 412x839",
+      "#etGlassTooltip 1,1219 25x15"
+    ],
+    "url": "/register.html",
+    "overflowX": false,
+    "widest": [
+      ".ambient-orb"
+    ],
+    "tapTargetsUnder32px": 2,
+    "smallestFontPx": 10.88,
+    "textLength": 1656,
+    "height": 1215
+  },
+  {
+    "audit": "forgot-pixel7",
+    "errors": [
+      "console: Failed to load resource: net::ERR_CONNECTION_REFUSED"
+    ],
+    "errorCount": 1,
+    "failedRequests": [
+      "http://localhost:8080/api/auth/config"
+    ],
+    "coarse": true,
+    "smallTargets": [
+      "a 109x20 x1"
+    ],
+    "fixedElements": [
+      "#ambientStage 0,0 412x839",
+      "#etGlassTooltip 1,1080 25x15"
+    ],
+    "url": "/forgot-password.html",
+    "overflowX": false,
+    "widest": [
+      ".ambient-orb"
+    ],
+    "tapTargetsUnder32px": 1,
+    "smallestFontPx": 10.88,
+    "textLength": 405,
+    "height": 1075
+  },
+  {
+    "audit": "dashboard-pixel7",
+    "errors": [],
+    "errorCount": 0,
+    "failedRequests": [],
+    "coarse": true,
+    "smallTargets": [
+      "button.quick-chip 46x30 x48",
+      "input.date-seg-part 26x25 x37",
+      "button.btn 64x27 x24",
+      "button.cnum-btn 24x12 x20",
+      "button.seg-btn 145x32 x15",
+      "button.cal-open-btn 32x32 x11",
+      "button 6x15 x2",
+      "input.inp#spNlInput 250x30 x1",
+      "input.input#fltFromDate 2x2 x1",
+      "input.input#fltToDate 2x2 x1",
+      "select.select#fltCategory 22x14 x1",
+      "select.select#fltPayMethod 22x14 x1",
+      "select.select#fltSort 22x14 x1",
+      "select.select#categoryFilter 173x24 x1"
+    ],
+    "fixedElements": [
+      "#ambientStage 0,0 412x839",
+      "#exitSpatialBtn 111,764 190x74",
+      "#mobileDrawer -304,0 290x839",
+      "#calcFab 356,779 46x46",
+      "#expenseModal 0,0 412x839",
+      "#incomeModal 0,0 412x839",
+      "#budgetModal 0,0 412x839",
+      "#goalModal 0,0 412x839"
+    ],
+    "url": "/dashboard.html",
+    "overflowX": false,
+    "widest": [
+      ".ambient-orb",
+      ".slicer-pill"
+    ],
+    "tapTargetsUnder32px": 200,
+    "smallestFontPx": 8.96,
+    "textLength": 6946,
+    "height": 3696
+  },
+  {
+    "audit": "dashboard-phone360",
+    "errors": [],
+    "errorCount": 0,
+    "failedRequests": [],
+    "coarse": true,
+    "smallTargets": [
+      "button.quick-chip 46x30 x48",
+      "input.date-seg-part 26x25 x37",
+      "button.btn 31x35 x22",
+      "button.cnum-btn 24x12 x20",
+      "button.seg-btn 121x32 x15",
+      "button.cal-open-btn 32x32 x11",
+      "button 6x15 x2",
+      "input.inp#spNlInput 302x30 x1",
+      "input.input#fltFromDate 2x2 x1",
+      "input.input#fltToDate 2x2 x1",
+      "select.select#fltCategory 22x14 x1",
+      "select.select#fltPayMethod 22x14 x1",
+      "select.select#fltSort 22x14 x1",
+      "select.select#categoryFilter 147x24 x1"
+    ],
+    "fixedElements": [
+      "#ambientStage 0,0 360x780",
+      "#exitSpatialBtn 97,705 166x74",
+      "#mobileDrawer -304,0 290x780",
+      "#calcFab 304,720 46x46",
+      "#expenseModal 0,0 360x780",
+      "#incomeModal 0,0 360x780",
+      "#budgetModal 0,0 360x780",
+      "#goalModal 0,0 360x780"
+    ],
+    "url": "/dashboard.html",
+    "overflowX": false,
+    "widest": [
+      ".ambient-orb",
+      ".ambient-orb",
+      ".slicer-pill",
+      ".slicer-pill"
+    ],
+    "tapTargetsUnder32px": 190,
+    "smallestFontPx": 8.96,
+    "textLength": 6946,
+    "height": 4098
+  },
+  {
+    "audit": "admin-pixel7",
+    "errors": [],
+    "errorCount": 0,
+    "failedRequests": [],
+    "coarse": true,
+    "smallTargets": [
+      "select.select#cuRole 48x22 x1"
+    ],
+    "fixedElements": [
+      "#ambientStage 0,0 412x839",
+      "#createUserModal 0,0 412x839",
+      "#inspectUserModal 0,0 412x839",
+      "#etGlassTooltip 1,1302 25x15"
+    ],
+    "url": "/admin.html",
+    "overflowX": false,
+    "widest": [
+      ".ambient-orb",
+      ".slicer-pill",
+      ".slicer-pill",
+      ".slicer-pill"
+    ],
+    "tapTargetsUnder32px": 1,
+    "smallestFontPx": 10.08,
+    "textLength": 882,
+    "height": 1298
+  }
+]
