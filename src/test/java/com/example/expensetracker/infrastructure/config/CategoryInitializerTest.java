@@ -7,10 +7,9 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import java.util.Optional;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 
 import com.example.expensetracker.domain.expense.model.Category;
@@ -28,8 +27,7 @@ class CategoryInitializerTest {
     @Test
     @DisplayName("initGlobalCategories seeds all ML canonical and baseline categories when repository is empty")
     void initGlobalCategories_seedsAllCategories() {
-        when(categoryRepository.findByUserIsNullAndNameIgnoreCase(anyString()))
-                .thenReturn(Optional.empty());
+        when(categoryRepository.findByUserIsNull()).thenReturn(List.of());
 
         categoryInitializer.initGlobalCategories();
 
@@ -65,21 +63,23 @@ class CategoryInitializerTest {
     }
 
     @Test
-    @DisplayName("initGlobalCategories skips already existing global categories")
+    @DisplayName("initGlobalCategories skips already existing global categories even when duplicates exist")
     void initGlobalCategories_skipsExisting() {
         Category existingFood = new Category();
         existingFood.setId(1L);
         existingFood.setName("Food");
         existingFood.setUser(null);
 
-        when(categoryRepository.findByUserIsNullAndNameIgnoreCase("Food"))
-                .thenReturn(Optional.of(existingFood));
-        when(categoryRepository.findByUserIsNullAndNameIgnoreCase(argThat(s -> !"Food".equals(s))))
-                .thenReturn(Optional.empty());
+        Category dupFood = new Category();
+        dupFood.setId(99L);
+        dupFood.setName(" FOOD ");
+        dupFood.setUser(null);
+
+        when(categoryRepository.findByUserIsNull()).thenReturn(List.of(existingFood, dupFood));
 
         categoryInitializer.initGlobalCategories();
 
-        // 26 should be saved, 1 skipped
+        // 26 should be saved, Food skipped cleanly without NonUniqueResultException
         verify(categoryRepository, times(26)).save(any(Category.class));
     }
 }
