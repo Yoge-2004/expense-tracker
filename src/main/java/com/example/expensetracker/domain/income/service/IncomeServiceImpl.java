@@ -310,14 +310,12 @@ public class IncomeServiceImpl implements IncomeService {
         List<Expense> expenses = expenseRepository.findByUserAndExpenseDateBetween(user, startDate, endDate);
 
         BigDecimal totalReimbursed = incomes.stream()
-                .filter(i -> IncomeRules.effectiveKind(i)
-                        == IncomeKind.REIMBURSEMENT)
+                .filter(IncomeRules::offsetsExpenses)
                 .map(Income::getAmount)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
 
         BigDecimal totalIncome = incomes.stream()
-                .filter(i -> IncomeRules.effectiveKind(i)
-                        != IncomeKind.REIMBURSEMENT)
+                .filter(IncomeRules::countsTowardIncome)
                 .map(Income::getAmount)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
 

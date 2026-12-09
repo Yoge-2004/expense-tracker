@@ -302,6 +302,42 @@ class IncomeServiceImplTest {
     }
 
     @Test
+    @DisplayName("getCashFlowSummary excludes CUSTODY entries from both inflows and outflows")
+    void getCashFlowSummary_excludesCustodyFromInflowsAndOutflows() {
+        Income earned = new Income();
+        earned.setAmount(BigDecimal.valueOf(3000));
+        earned.setKind("SALARY");
+        earned.setIncomeDate(LocalDate.of(2026, 9, 5));
+
+        Income custody = new Income();
+        custody.setAmount(BigDecimal.valueOf(5000));
+        custody.setSource("Friend safekeeping");
+        custody.setKind("CUSTODY");
+        custody.setIncomeDate(LocalDate.of(2026, 9, 8));
+
+        Income reimb = new Income();
+        reimb.setAmount(BigDecimal.valueOf(400));
+        reimb.setKind("REIMBURSEMENT");
+        reimb.setIncomeDate(LocalDate.of(2026, 9, 12));
+
+        Expense exp = new Expense();
+        exp.setAmount(BigDecimal.valueOf(1400));
+        exp.setExpenseDate(LocalDate.of(2026, 9, 10));
+
+        when(incomeRepository.findByUserAndIncomeDateBetween(eq(user), any(LocalDate.class), any(LocalDate.class)))
+                .thenReturn(List.of(earned, custody, reimb));
+        when(expenseRepository.findByUserAndExpenseDateBetween(eq(user), any(LocalDate.class), any(LocalDate.class)))
+                .thenReturn(List.of(exp));
+
+        CashFlowSummaryDto summary = service.getCashFlowSummary(user, 2026, 9);
+
+        assertEquals(BigDecimal.valueOf(3000), summary.totalIncome());
+        assertEquals(BigDecimal.valueOf(1000), summary.totalExpense());
+        assertEquals(BigDecimal.valueOf(2000), summary.netSavings());
+        assertEquals(3, summary.incomeCount());
+    }
+
+    @Test
     @DisplayName("getCashFlowSummary throws IllegalArgumentException on invalid month or year or null user")
     void getCashFlowSummary_invalidParams_throwsException() {
         assertThrows(IllegalArgumentException.class, () -> service.getCashFlowSummary(null, 2026, 9));

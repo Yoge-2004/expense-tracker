@@ -753,7 +753,7 @@ public class ExecutiveExcelReportGenerator implements ReportExportStrategy {
                 put(cash, 0, c, fh[c], c > 0 ? tblHeaderRight : tblHeader);
             }
             Map<String, BigDecimal> im = d.incomes.stream()
-                    .filter(x -> x.getIncomeDate() != null)
+                    .filter(x -> x.getIncomeDate() != null && com.example.expensetracker.domain.income.mapper.IncomeRules.countsTowardIncome(x))
                     .collect(Collectors.groupingBy(x -> x.getIncomeDate().withDayOfMonth(1).toString(),
                             Collectors.mapping(x -> nz(x.getAmount()),
                                     Collectors.reducing(BigDecimal.ZERO, BigDecimal::add))));

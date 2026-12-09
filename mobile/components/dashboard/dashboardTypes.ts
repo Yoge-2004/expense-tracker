@@ -36,6 +36,7 @@ export interface UnifiedTxItem {
   amount: number;
   date: string;
   isRecurring: boolean;
+  incomeKind?: string | null;
   expenseRaw?: RawExpenseCandidate;
   incomeRaw?: RawIncomeCandidate;
 }

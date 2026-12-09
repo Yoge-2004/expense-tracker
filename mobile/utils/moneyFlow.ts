@@ -7,10 +7,12 @@
  *   salary credited on the 30th).
  * - A REIMBURSEMENT is money handed back for something already paid. It is not income:
  *   it reduces what was spent.
+ * - CUSTODY (safekeeping / non-accountable deposits, e.g. money held for family/friends)
+ *   stays logged in the ledger but is excluded from both inflows and outflows.
  * - BORROWED money and casual friend debt settlements are excluded from earned income.
  */
 
-export type IncomeKind = 'SALARY' | 'OTHER' | 'REIMBURSEMENT' | 'BORROWED' | 'SETTLEMENT';
+export type IncomeKind = 'SALARY' | 'OTHER' | 'REIMBURSEMENT' | 'CUSTODY' | 'BORROWED' | 'SETTLEMENT';
 
 export interface FlowIncome {
   amount?: number | string | null;
@@ -51,10 +53,20 @@ export function monthLabel(month: string): string {
   return new Date(y, m - 1, 1).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
 }
 
-/** SALARY, OTHER, REIMBURSEMENT, BORROWED or SETTLEMENT. Older records have no kind: "salary" in the source means salary. */
+/** SALARY, OTHER, REIMBURSEMENT, CUSTODY, BORROWED or SETTLEMENT. Older records have no kind: "salary" in the source means salary. */
 export function kindOf(income: FlowIncome): IncomeKind {
-  const raw = String(income.kind || '').toUpperCase();
-  if (raw === 'SALARY' || raw === 'OTHER' || raw === 'REIMBURSEMENT' || raw === 'BORROWED' || raw === 'SETTLEMENT') {
+  const raw = String(income.kind || '').trim().toUpperCase();
+  if (raw === 'NON_ACCOUNTABLE' || raw === 'NON-ACCOUNTABLE' || raw === 'SAFEKEEPING') {
+    return 'CUSTODY';
+  }
+  if (
+    raw === 'SALARY' ||
+    raw === 'OTHER' ||
+    raw === 'REIMBURSEMENT' ||
+    raw === 'CUSTODY' ||
+    raw === 'BORROWED' ||
+    raw === 'SETTLEMENT'
+  ) {
     return raw as IncomeKind;
   }
   return /salary/i.test(income.source || '') ? 'SALARY' : 'OTHER';
@@ -67,14 +79,25 @@ export function effectiveMonth(income: FlowIncome): string {
   return monthKey(income.incomeDate);
 }
 
-/** Total of everything that is real income (reimbursements and loans excluded). */
+/** True when an income counts as real inflow (excludes reimbursements, custody, loans, settlements). */
+export function isEarnedIncome(income: FlowIncome): boolean {
+  const k = kindOf(income);
+  return k === 'SALARY' || k === 'OTHER';
+}
+
+/** True when an income is held for safekeeping / non-accountable custody. */
+export function isCustodyIncome(income: FlowIncome): boolean {
+  return kindOf(income) === 'CUSTODY';
+}
+
+/** Total of everything that is real income (reimbursements, custody deposits and loans excluded). */
 export function earnedTotal(incomes: FlowIncome[]): number {
-  return incomes
-    .filter((i) => {
-      const k = kindOf(i);
-      return k !== 'REIMBURSEMENT' && k !== 'BORROWED' && k !== 'SETTLEMENT';
-    })
-    .reduce((sum, i) => sum + amountOf(i.amount), 0);
+  return incomes.filter(isEarnedIncome).reduce((sum, i) => sum + amountOf(i.amount), 0);
+}
+
+/** Total held as non-accountable / safekeeping custody (excluded from inflows and outflows). */
+export function custodyTotal(incomes: FlowIncome[]): number {
+  return incomes.filter(isCustodyIncome).reduce((sum, i) => sum + amountOf(i.amount), 0);
 }
 
 /** Total of money handed back. */

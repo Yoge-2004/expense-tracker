@@ -871,6 +871,7 @@ export default function DashboardScreen() {
             amount: Number(i.amount || 0),
             date: i.incomeDate || "",
             isRecurring: !!(i.isRecurring || i.recurring),
+            incomeKind: i.kind ?? null,
             incomeRaw: i as unknown as RawIncomeCandidate,
           }))
         : []),

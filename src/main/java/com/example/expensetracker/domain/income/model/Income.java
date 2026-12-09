@@ -96,7 +96,7 @@ public class Income extends BaseEntity {
     private User user;
 
     /**
-     * SALARY, OTHER or REIMBURSEMENT. Null on rows created before this existed; callers
+     * SALARY, OTHER, REIMBURSEMENT or CUSTODY. Null on rows created before this existed; callers
      * should use {@code IncomeRules.effectiveKind}, which infers it from the source.
      */
     @Column(name = "income_kind", length = 20)

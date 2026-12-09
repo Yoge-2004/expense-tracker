@@ -24,6 +24,8 @@
  *   3. No fabricated precision.
  */
 
+import { isEarnedIncome } from './moneyFlow';
+
 export interface ExpenseLike {
   amount: number | string;
   expenseDate: string;
@@ -36,6 +38,9 @@ export interface ExpenseLike {
 export interface IncomeLike {
   amount: number | string;
   incomeDate: string;
+  kind?: string | null;
+  source?: string | null;
+  countsTowardMonth?: string | null;
 }
 
 export interface GoalLike {
@@ -415,7 +420,7 @@ export function goalFeasibility(
   if (!goals?.length) return [];
 
   const exp = bucketByMonth(expenses, (t) => t.expenseDate).totals;
-  const inc = bucketByMonth(incomes, (t) => t.incomeDate).totals;
+  const inc = bucketByMonth(incomes.filter(isEarnedIncome), (t) => t.incomeDate).totals;
   const months = completedMonths(exp, now).filter((k) => inc.has(k));
   if (months.length < 2) return [];
 

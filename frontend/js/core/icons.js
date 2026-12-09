@@ -34,6 +34,7 @@ const CATEGORY_CATALOG = {
   SALARY:        { color: "#5fa36c", bg: "rgba(95, 163, 108, 0.16)",  icon: svg(`<rect width="20" height="14" x="2" y="7" rx="2" ry="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>`) },
   FREELANCE:     { color: "#3d9e9a", bg: "rgba(61, 158, 154, 0.16)",  icon: svg(`<polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/>`) },
   INVESTMENT:    { color: "#c9a66b", bg: "rgba(201, 166, 107, 0.18)", icon: svg(`<path d="M6 3h12l4 6-10 13L2 9Z"/><path d="M11 3 8 9l4 13 4-13-3-6"/><path d="M2 9h20"/>`) },
+  CUSTODY:       { color: "#d49b4b", bg: "rgba(212, 155, 75, 0.16)",  icon: svg(`<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>`) },
   INCOME:        { color: "#5fa36c", bg: "rgba(95, 163, 108, 0.16)",  icon: svg(`<rect width="20" height="12" x="2" y="6" rx="2"/><circle cx="12" cy="12" r="2"/><path d="M6 12h.01M18 12h.01"/>`) },
   GENERAL:       { color: "#8c9aa0", bg: "rgba(140, 154, 160, 0.16)", icon: svg(`<path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 17.5v-11"/>`) },
 };

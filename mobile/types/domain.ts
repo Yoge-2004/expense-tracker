@@ -64,7 +64,7 @@ export interface RecurringExpense {
 }
 
 // --- Income ---
-export type IncomeKind = 'SALARY' | 'FREELANCE' | 'INVESTMENT' | 'REIMBURSEMENT' | 'GIFT' | 'OTHER';
+export type IncomeKind = 'SALARY' | 'FREELANCE' | 'INVESTMENT' | 'REIMBURSEMENT' | 'CUSTODY' | 'GIFT' | 'OTHER';
 
 export interface Income {
   id: number;

@@ -23,8 +23,11 @@ export function toMonthlyRate(amount, frequency, intervalDays) {
 }
 
 export function kindOfIncome(income) {
-  const raw = String(income?.kind || "").toUpperCase();
-  if (raw === "SALARY" || raw === "OTHER" || raw === "REIMBURSEMENT" || raw === "BORROWED" || raw === "SETTLEMENT") {
+  const raw = String(income?.kind || "").trim().toUpperCase();
+  if (raw === "NON_ACCOUNTABLE" || raw === "NON-ACCOUNTABLE" || raw === "SAFEKEEPING") {
+    return "CUSTODY";
+  }
+  if (raw === "SALARY" || raw === "OTHER" || raw === "REIMBURSEMENT" || raw === "CUSTODY" || raw === "BORROWED" || raw === "SETTLEMENT") {
     return raw;
   }
   return /salary/i.test(income?.source || "") ? "SALARY" : "OTHER";
@@ -39,7 +42,15 @@ export function effectiveMonth(income) {
 
 export function isEarnedIncome(income) {
   const k = kindOfIncome(income);
-  return k !== "REIMBURSEMENT" && k !== "BORROWED" && k !== "SETTLEMENT";
+  return k === "SALARY" || k === "OTHER";
+}
+
+export function isCustodyIncome(income) {
+  return kindOfIncome(income) === "CUSTODY";
+}
+
+export function custodyTotal(incomes = []) {
+  return incomes.filter(isCustodyIncome).reduce((s, x) => s + amountOf(x.amount), 0);
 }
 
 export function earnedTotal(incomes = []) {

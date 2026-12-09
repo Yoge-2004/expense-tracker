@@ -41,8 +41,8 @@ public record IncomeRequest(
 
         @Schema(description = "Interval in days when frequency is CUSTOM", example = "14")
         Integer intervalDays,
-        @Schema(description = "SALARY, OTHER or REIMBURSEMENT. Omit to leave unchanged (inferred from the source "
-                + "for new records); blank clears it.", example = "SALARY")
+        @Schema(description = "SALARY, OTHER, REIMBURSEMENT or CUSTODY (safekeeping / non-accountable). Omit to leave unchanged "
+                + "(inferred from the source for new records); blank clears it.", example = "SALARY")
         String kind,
         @Schema(description = "Month this money counts toward as YYYY-MM when it differs from the credit date "
                 + "(e.g. next month's salary credited early). Omit to leave unchanged; blank clears it.",

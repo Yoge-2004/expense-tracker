@@ -177,25 +177,33 @@ export const IncomeFormTab = memo(function IncomeFormTab(props: IncomeFormTabPro
               { value: 'SALARY', label: 'Salary' },
               { value: 'OTHER', label: 'Other income' },
               { value: 'REIMBURSEMENT', label: 'Money back' },
+              { value: 'CUSTODY', label: 'Safekeeping' },
             ]}
             value={incomeKind}
             onChange={(next) => {
               setIncomeKind(next as '' | IncomeKind);
-              if (next === 'REIMBURSEMENT') setIncomeIsRecurring(false);
+              if (next === 'REIMBURSEMENT' || next === 'CUSTODY') setIncomeIsRecurring(false);
             }}
             colors={c}
           />
+          {incomeKind === 'CUSTODY' && (
+            <Text style={{ color: c.textMuted, fontSize: 11.5, marginTop: 6, lineHeight: 16 }}>
+              Safekeeping / Non-Accountable: Stays logged in your ledger, clearly badged, and excluded from Monthly and Total Inflows and Outflows.
+            </Text>
+          )}
         </View>
 
-        <View style={styles.fieldGroup}>
-          <Text style={[styles.fieldLabel, { color: c.textMuted }]}>Counts toward</Text>
-          <ChoiceChips
-            options={incomeMonthOptions}
-            value={incomeCountsToward}
-            onChange={setIncomeCountsToward}
-            colors={c}
-          />
-        </View>
+        {incomeKind !== 'CUSTODY' && (
+          <View style={styles.fieldGroup}>
+            <Text style={[styles.fieldLabel, { color: c.textMuted }]}>Counts toward</Text>
+            <ChoiceChips
+              options={incomeMonthOptions}
+              value={incomeCountsToward}
+              onChange={setIncomeCountsToward}
+              colors={c}
+            />
+          </View>
+        )}
 
         {incomeKind === 'REIMBURSEMENT' && categories.length > 0 && (
           <View style={styles.fieldGroup}>
@@ -212,7 +220,7 @@ export const IncomeFormTab = memo(function IncomeFormTab(props: IncomeFormTabPro
           </View>
         )}
 
-        <View style={[styles.fieldGroup, incomeKind === 'REIMBURSEMENT' && styles.hiddenGroup]}>
+        <View style={[styles.fieldGroup, (incomeKind === 'REIMBURSEMENT' || incomeKind === 'CUSTODY') && styles.hiddenGroup]}>
           <TouchableOpacity
             activeOpacity={0.85}
             onPress={() => setIncomeIsRecurring(!incomeIsRecurring)}
@@ -229,7 +237,7 @@ export const IncomeFormTab = memo(function IncomeFormTab(props: IncomeFormTabPro
           </TouchableOpacity>
         </View>
 
-        {incomeIsRecurring && incomeKind !== 'REIMBURSEMENT' && (
+        {incomeIsRecurring && incomeKind !== 'REIMBURSEMENT' && incomeKind !== 'CUSTODY' && (
           <View style={[styles.recurringBox, { backgroundColor: c.inputBg, borderColor: c.success + '4D' }]}>
             <Text style={[styles.recurringBoxLabel, { color: c.success }]}>PAYMENT CADENCE</Text>
             <View style={styles.freqRow}>

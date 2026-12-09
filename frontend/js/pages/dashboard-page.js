@@ -14,7 +14,7 @@ import { EventBus } from "../core/event-bus.js";
 import { SessionStore } from "../core/session-store.js";
 import { HttpClient } from "../core/http-client.js";
 import { formatMoney, todayISO, esc } from "../core/formatters.js";
-import { earnedTotal, netSpent } from "../core/finance-math.js";
+import { earnedTotal, kindOfIncome, netSpent } from "../core/finance-math.js";
 import { AuthService } from "../services/auth-service.js";
 import { FinanceService, canonicalCategoryKey } from "../services/finance-service.js";
 import { ThemeEngine } from "../services/theme-engine.js";
@@ -482,7 +482,8 @@ document.getElementById("incomeForm")?.addEventListener("submit", async (e) => {
     const incId = document.getElementById("incId")?.value;
     const kind = document.getElementById("incKind")?.value || "SALARY";
     const isReimb = kind === "REIMBURSEMENT";
-    const isRec = !isReimb && document.getElementById("incRecurring")?.value === "true";
+    const isCustody = kind === "CUSTODY";
+    const isRec = !isReimb && !isCustody && document.getElementById("incRecurring")?.value === "true";
     const freq = isRec ? (document.getElementById("incFrequency")?.value || "MONTHLY") : null;
     const rawInt = Number(document.getElementById("incInterval")?.value || 0);
     const incPayload = {
@@ -494,7 +495,7 @@ document.getElementById("incomeForm")?.addEventListener("submit", async (e) => {
       frequency: freq,
       intervalDays: isRec && freq === "CUSTOM" && rawInt > 0 ? rawInt : null,
       kind,
-      countsTowardMonth: document.getElementById("incCountsMonth")?.value || null,
+      countsTowardMonth: isCustody ? null : (document.getElementById("incCountsMonth")?.value || null),
       reimbursedCategoryId: isReimb && document.getElementById("incReimbCat")?.value ? Number(document.getElementById("incReimbCat").value) : null
     };
     if (incId) await finance.updateIncome(incId, incPayload);
@@ -738,9 +739,9 @@ bus.on("income:edit", (id) => {
   setFieldValue("incDesc", item.description || "");
   setFieldValue("incAmount", String(item.amount || ""));
   setFieldValue("incDate", String(item.incomeDate || item.date || todayISO()).slice(0, 10));
-  const guessedKind = String(item.kind || (/(salary)/i.test(item.source || "") ? "SALARY" : "OTHER")).toUpperCase();
+  const guessedKind = kindOfIncome(item);
   setFieldValue("incKind", guessedKind, true);
-  const isRec = Boolean(item.recurring || item.isRecurring) && guessedKind !== "REIMBURSEMENT";
+  const isRec = Boolean(item.recurring || item.isRecurring) && guessedKind !== "REIMBURSEMENT" && guessedKind !== "CUSTODY";
   setFieldValue("incRecurring", isRec ? "true" : "false", true);
   setFieldValue("incFrequency", isRec ? (item.frequency || "MONTHLY") : "", true);
   setFieldValue("incInterval", item.intervalDays ? String(item.intervalDays) : "");

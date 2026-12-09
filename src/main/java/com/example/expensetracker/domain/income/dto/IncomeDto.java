@@ -41,7 +41,7 @@ public record IncomeDto(
 
         @Schema(description = "Next scheduled recurrence date", example = "2026-09-01")
         LocalDate nextDueDate,
-        @Schema(description = "SALARY, OTHER or REIMBURSEMENT (inferred from the source for older records)",
+        @Schema(description = "SALARY, OTHER, REIMBURSEMENT or CUSTODY (inferred from the source for older records)",
                 example = "SALARY")
         String kind,
         @Schema(description = "Month this money counts toward, YYYY-MM. Equals the month of incomeDate unless "

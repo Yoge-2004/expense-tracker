@@ -1,5 +1,6 @@
 /* components/ledger-view.js — Dual Non-Clipping Ledger with Full Edit/Delete/Split & Payment Method Badges */
 import { formatMoney, formatDate, esc } from "../core/formatters.js";
+import { kindOfIncome } from "../core/finance-math.js";
 import { getCategoryMeta, UI_ICONS } from "../core/icons.js";
 
 export class LedgerView {
@@ -135,9 +136,16 @@ export class LedgerView {
     const incEl = document.getElementById("incomeList");
     if (incEl) {
       incEl.innerHTML = incs.length ? incs.map((x, idx) => {
-        const meta = getCategoryMeta(x.category || x.kind, x.source, true);
+        const resolvedKind = kindOfIncome(x);
+        const isCustody = resolvedKind === "CUSTODY";
+        const isReimb = resolvedKind === "REIMBURSEMENT";
+        const meta = getCategoryMeta(resolvedKind || x.category, x.source, true);
         const isRec = Boolean(x.recurring || x.isRecurring);
-        const kindTag = String(x.kind || x.category || "").toUpperCase();
+        const kindLabel = isCustody
+          ? "SAFEKEEPING · EXCLUDED"
+          : isReimb
+            ? "REIMBURSEMENT"
+            : String(x.kind || x.category || resolvedKind || "").toUpperCase();
         return `
         <div class="tx-row ${idx < 20 ? "tx-row-anim" : ""}" style="--idx:${Math.min(idx, 19)}">
           <div class="tx-left">
@@ -146,14 +154,14 @@ export class LedgerView {
               <div class="tx-title">${esc(x.source || x.category || "Income")}</div>
               <div class="tx-meta">
                 <span>${esc(formatDate(x.incomeDate || x.date))}</span>
-                ${kindTag ? `<span class="badge" style="background:${meta.bg};color:${meta.color};border-color:${meta.color}44;">${esc(kindTag)}</span>` : ""}
-                ${x.countsTowardMonth ? `<span class="badge">Counts ${esc(x.countsTowardMonth)}</span>` : ""}
-                ${isRec ? `<span class="badge badge-warn">${UI_ICONS.repeat} ${esc(x.frequency || "RECURRING")}</span>` : ""}
+                ${kindLabel ? `<span class="badge" style="background:${meta.bg};color:${meta.color};border-color:${meta.color}44;">${esc(kindLabel)}</span>` : ""}
+                ${!isCustody && x.countsTowardMonth ? `<span class="badge">Counts ${esc(x.countsTowardMonth)}</span>` : ""}
+                ${isRec && !isCustody && !isReimb ? `<span class="badge badge-warn">${UI_ICONS.repeat} ${esc(x.frequency || "RECURRING")}</span>` : ""}
               </div>
             </div>
           </div>
           <div class="tx-right">
-            <div class="tx-amt stealth-val" style="color:var(--c2)">+${esc(formatMoney(x.amount, this._cur))}</div>
+            <div class="tx-amt stealth-val" style="color:${isCustody ? "var(--muted)" : "var(--c2)"}">${isCustody ? "" : "+"}${esc(formatMoney(x.amount, this._cur))}</div>
             <div class="tx-actions">
               <button type="button" class="btn btn-xs" data-edit-inc="${x.id}" title="Edit Income">${UI_ICONS.edit}</button>
               <button type="button" class="btn btn-xs btn-danger" data-del-inc="${x.id}" title="Delete Income">${UI_ICONS.trash}</button>

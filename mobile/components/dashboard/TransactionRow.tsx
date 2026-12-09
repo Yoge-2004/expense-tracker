@@ -10,6 +10,7 @@ import { ThemedText as Text } from '../ThemedText';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { getCategoryColor, getCategoryIconName } from '../../constants/theme';
+import { kindOf } from '../../utils/moneyFlow';
 import { TransactionRowProps } from './dashboardTypes';
 
 function areRowPropsEqual(prev: TransactionRowProps, next: TransactionRowProps) {
@@ -20,6 +21,7 @@ function areRowPropsEqual(prev: TransactionRowProps, next: TransactionRowProps) 
     prev.tx.date === next.tx.date &&
     prev.tx.categoryOrSource === next.tx.categoryOrSource &&
     prev.tx.isRecurring === next.tx.isRecurring &&
+    prev.tx.incomeKind === next.tx.incomeKind &&
     prev.currSymbol === next.currSymbol &&
     prev.isStealth === next.isStealth &&
     prev.colors === next.colors &&
@@ -39,7 +41,14 @@ export const TransactionRow = memo(function TransactionRow({
   onDelete,
 }: TransactionRowProps) {
   const isIncome = tx.type === 'income';
-  const catColor = isIncome ? colors.success : getCategoryColor(tx.categoryOrSource || 'General', undefined, colors.paletteColors).color;
+  const resolvedKind = isIncome
+    ? kindOf({ kind: tx.incomeKind ?? tx.incomeRaw?.kind, source: tx.incomeRaw?.source ?? tx.categoryOrSource })
+    : null;
+  const isCustody = resolvedKind === 'CUSTODY';
+  const isReimbursement = resolvedKind === 'REIMBURSEMENT';
+  const catColor = isIncome
+    ? (isCustody ? colors.warning : isReimbursement ? colors.primary : colors.success)
+    : getCategoryColor(tx.categoryOrSource || 'General', undefined, colors.paletteColors).color;
   const [pan] = useState(() => new Animated.ValueXY({ x: 0, y: 0 }));
   const isSwiping = useRef(false);
 
@@ -162,7 +171,11 @@ export const TransactionRow = memo(function TransactionRow({
           <View style={styles.txLeft}>
             <View style={[styles.catIconWrap, { backgroundColor: catColor + '18' }]}>
               {isIncome ? (
-                <Ionicons name="arrow-down-circle" size={18} color={colors.success} />
+                <Ionicons
+                  name={isCustody ? 'shield-checkmark-outline' : 'arrow-down-circle'}
+                  size={18}
+                  color={catColor}
+                />
               ) : (
                 <Ionicons name={getCategoryIconName(tx.categoryOrSource || 'General')} size={17} color={catColor} />
               )}
@@ -173,11 +186,28 @@ export const TransactionRow = memo(function TransactionRow({
               </Text>
               <View style={styles.txSubRow}>
                 <Text style={[styles.txCatName, { color: catColor }]}>
-                  {isIncome ? `Inflow: ${tx.categoryOrSource}` : tx.categoryOrSource}
+                  {isIncome
+                    ? (isCustody ? `Safekeeping: ${tx.categoryOrSource}` : `Inflow: ${tx.categoryOrSource}`)
+                    : tx.categoryOrSource}
                 </Text>
                 <Text style={[styles.txDot, tStyles.mutedText]}>•</Text>
                 <Text style={[styles.txDate, tStyles.mutedText]}>{tx.date}</Text>
-                {tx.isRecurring && (
+                {isCustody && (
+                  <View style={[styles.recurringBadge, { backgroundColor: colors.warning + '1F' }]}>
+                    <Ionicons name="shield-outline" size={10} color={colors.warning} />
+                    <Text style={[styles.recurringBadgeText, { color: colors.warning }]}>
+                      Non-Accountable
+                    </Text>
+                  </View>
+                )}
+                {isReimbursement && (
+                  <View style={[styles.recurringBadge, { backgroundColor: colors.primary + '18' }]}>
+                    <Text style={[styles.recurringBadgeText, { color: colors.primary }]}>
+                      Reimbursement
+                    </Text>
+                  </View>
+                )}
+                {tx.isRecurring && !isCustody && !isReimbursement && (
                   <View style={[styles.recurringBadge, { backgroundColor: (isIncome ? colors.success : colors.primary) + '18' }]}>
                     <Ionicons name="repeat" size={10} color={isIncome ? colors.success : colors.primary} />
                     <Text style={[styles.recurringBadgeText, { color: isIncome ? colors.success : colors.primary }]}>
@@ -190,8 +220,8 @@ export const TransactionRow = memo(function TransactionRow({
           </View>
 
           <View style={styles.txRight}>
-            <Text style={[styles.txAmount, tStyles.amountText]}>
-              {isIncome ? '+' : '-'}
+            <Text style={[styles.txAmount, isCustody ? tStyles.mutedText : tStyles.amountText]}>
+              {isIncome ? (isCustody ? '' : '+') : '-'}
               {currSymbol}
               {isStealth ? '••••' : tx.amount.toLocaleString(undefined, { minimumFractionDigits: 2 })}
             </Text>

@@ -23,9 +23,9 @@ public record FinancialStatementTotals(
             if (income == null || income.getAmount() == null) {
                 continue;
             }
-            if (IncomeRules.effectiveKind(income) == IncomeKind.REIMBURSEMENT) {
+            if (IncomeRules.offsetsExpenses(income)) {
                 reimbursements = reimbursements.add(income.getAmount());
-            } else {
+            } else if (IncomeRules.countsTowardIncome(income)) {
                 earnedIncome = earnedIncome.add(income.getAmount());
             }
         }

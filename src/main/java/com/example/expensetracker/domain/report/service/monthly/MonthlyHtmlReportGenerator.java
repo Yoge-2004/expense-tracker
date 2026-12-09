@@ -154,6 +154,10 @@ public class MonthlyHtmlReportGenerator {
         StringBuilder incomeRows = new StringBuilder();
         if (report.incomes() != null && !report.incomes().isEmpty()) {
             for (IncomeDto inc : report.incomes()) {
+                boolean isCustody = "CUSTODY".equalsIgnoreCase(inc.kind());
+                String kindBadge = isCustody
+                        ? " <span style=\"display:inline-block;padding:1px 6px;border-radius:4px;background:rgba(245,158,11,0.16);color:#f59e0b;font-size:10px;font-weight:700;vertical-align:middle;\">SAFEKEEPING</span>"
+                        : "";
                 incomeRows.append("""
                     <tr class="report-row report-income-row">
                         <td class="report-cell report-date" style="padding: 10px 12px; border-bottom: 1px solid rgba(236,231,216,0.06);
@@ -161,15 +165,18 @@ public class MonthlyHtmlReportGenerator {
                         <td class="report-cell report-desc" style="padding: 10px 12px; border-bottom: 1px solid rgba(236,231,216,0.06);
                                    font-size: 13px; font-weight: 600; color: #ece7d8;">%s</td>
                         <td class="report-cell report-source" style="padding: 10px 12px; border-bottom: 1px solid rgba(236,231,216,0.06);
-                                   font-size: 12px; color: #10b981;">%s</td>
+                                   font-size: 12px; color: %s;">%s%s</td>
                         <td class="report-cell report-amount report-income-amount" style="padding: 10px 12px; border-bottom: 1px solid rgba(236,231,216,0.06);
-                                   text-align: right; font-weight: 700; color: #10b981;">+ %s %s</td>
+                                   text-align: right; font-weight: 700; color: %s;">+ %s %s</td>
                     </tr>
                     """.formatted(
                         inc.incomeDate() != null ? inc.incomeDate().toString() : "—",
                         escapeHtml(inc.description() != null && !inc.description().isBlank()
                             ? inc.description() : "Income Inflow"),
+                        isCustody ? "#a8a395" : "#10b981",
                         escapeHtml(inc.source() != null ? inc.source() : "General"),
+                        kindBadge,
+                        isCustody ? "#a8a395" : "#10b981",
                         currSymbol,
                         formatCurrencyAmount(inc.amount())
                     ));

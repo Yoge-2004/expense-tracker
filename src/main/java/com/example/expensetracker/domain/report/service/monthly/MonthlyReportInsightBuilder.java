@@ -63,10 +63,10 @@ public class MonthlyReportInsightBuilder {
         LocalDate startDate = LocalDate.of(year, month, 1);
 
         List<Income> reimbursements = incomes.stream()
-                .filter(i -> IncomeRules.effectiveKind(i) == IncomeKind.REIMBURSEMENT)
+                .filter(IncomeRules::offsetsExpenses)
                 .toList();
         List<Income> earned = incomes.stream()
-                .filter(i -> IncomeRules.effectiveKind(i) != IncomeKind.REIMBURSEMENT)
+                .filter(IncomeRules::countsTowardIncome)
                 .toList();
 
         BigDecimal grossOutflow = expenses.stream()
