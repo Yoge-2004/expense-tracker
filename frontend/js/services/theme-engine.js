@@ -552,14 +552,34 @@ export class ThemeEngine {
       btn.setAttribute("aria-label", label);
     });
 
+    const tabColors = {
+      siena: { dark: "#0f1619", light: "#f3efe6" },
+      byblos: { dark: "#0e191d", light: "#f2ede3" },
+      zanzibar: { dark: "#18100c", light: "#f5efe7" },
+      oaxaca: { dark: "#121720", light: "#f6efe4" },
+      nordic: { dark: "#141b20", light: "#f2f1ed" },
+      kyoto: { dark: "#111713", light: "#f3f1ea" },
+    };
+    const fallbackBg = tabColors[this.state.presetId]?.[isLight ? "light" : "dark"] || (isLight ? "#f3efe6" : "#0f1619");
+    let tabHex = fallbackBg;
+    try {
+      const cssBg = getComputedStyle(document.documentElement).getPropertyValue("--bg").trim();
+      if (/^#[0-9a-fA-F]{6}$/.test(cssBg)) tabHex = cssBg;
+    } catch {}
+
     document.documentElement.style.colorScheme = isLight ? "light" : "dark";
-    let meta = document.querySelector('meta[name="theme-color"]');
-    if (!meta) {
-      meta = document.createElement("meta");
+    const metas = Array.from(document.querySelectorAll('meta[name="theme-color"]'));
+    if (metas.length === 0) {
+      const meta = document.createElement("meta");
       meta.name = "theme-color";
+      meta.content = tabHex;
       document.head.appendChild(meta);
+    } else {
+      metas.forEach((m) => {
+        m.removeAttribute("media");
+        m.content = tabHex;
+      });
     }
-    meta.content = isLight ? "#f3efe6" : "#0f1619";
   }
 
   getSavedThemes() {
