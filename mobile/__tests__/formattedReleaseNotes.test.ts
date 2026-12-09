@@ -90,4 +90,32 @@ describe('FormattedReleaseNotes and parseReleaseNotes', () => {
       url: 'https://github.com/org/repo/compare/v1.0.11...v1.0.12',
     });
   });
+
+  it('parses GFM tables, horizontal dividers, and ordered lists cleanly', () => {
+    const markdown = [
+      '---',
+      '| Attribute | Details |',
+      '| :--- | ---: |',
+      '| **Release Version** | 1.1.0 |',
+      '| **Package ID** | `com.yoge.expensetracker` |',
+      '1. Download the APK asset.',
+      '2. Verify SHA-256 checksum.',
+    ].join('\n');
+
+    const blocks = parseReleaseNotes(markdown);
+    expect(blocks).toHaveLength(4);
+    expect(blocks[0]).toEqual({ type: 'divider', text: '' });
+    expect(blocks[1]).toEqual({
+      type: 'table',
+      text: '',
+      headers: ['Attribute', 'Details'],
+      rows: [
+        ['**Release Version**', '1.1.0'],
+        ['**Package ID**', '`com.yoge.expensetracker`'],
+      ],
+      alignments: ['left', 'right'],
+    });
+    expect(blocks[2]).toEqual({ type: 'ordered', index: '1', text: 'Download the APK asset.' });
+    expect(blocks[3]).toEqual({ type: 'ordered', index: '2', text: 'Verify SHA-256 checksum.' });
+  });
 });

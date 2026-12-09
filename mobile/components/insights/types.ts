@@ -138,6 +138,8 @@ export interface InsightMetrics {
   emergencyRunwayMonths: string;
 }
 
+export type InsightTab = 'ai' | 'wealth' | 'habits' | 'all';
+
 export interface InsightCardsProps {
   /** Array of expense transactions. */
   expenses: ExpenseItem[];
@@ -147,4 +149,8 @@ export interface InsightCardsProps {
   incomes?: IncomeItem[];
   /** Savings milestones and targets. */
   savingsGoals?: SavingsGoalItem[];
+  /** Optional controlled active tab so sibling charts follow the active Analytics tab. */
+  activeTab?: InsightTab;
+  /** Optional callback when the user switches Analytics tabs. */
+  onTabChange?: (tab: InsightTab) => void;
 }

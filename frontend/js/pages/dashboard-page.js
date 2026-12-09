@@ -727,7 +727,8 @@ mlSuite.run = () => origMlRun(rawSnapshot.expenses);
 
 // Payment Method on Expense + Edit Income / Goal / Loan + Add Subscription + Verify PIN + Passkeys + Notif Prefs + Cloud Appearance Sync
 let _saveAppTimer = 0;
-bus.on("theme:changed", () => {
+bus.on("theme:changed", (detail) => {
+  if (detail?.fromCloud) return;
   clearTimeout(_saveAppTimer);
   _saveAppTimer = setTimeout(() => finance.saveAppearance(theme.toAppearanceDto()).catch(() => {}), 450);
 });

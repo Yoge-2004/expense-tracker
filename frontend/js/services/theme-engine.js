@@ -16,6 +16,8 @@ const STORE_KEY = "et_appearance_v34";
 const IDB_NAME = "et_media_store_v1";
 const IDB_STORE = "wallpapers";
 const VIDEO_URL_RE = /\.(mp4|webm|ogg|ogv|mov|m4v)(\?|#|$)/i;
+const PORTABLE_WALLPAPER_RE = /^(https?:\/\/|data:image\/(png|jpe?g|webp|gif);base64,)/i;
+const MAX_CLOUD_WALLPAPER_CHARS = 2_800_000;
 
 function openMediaDb() {
   return new Promise((resolve, reject) => {
@@ -113,6 +115,7 @@ export class ThemeEngine {
       customFontData: "",
       wallpaperType: "NONE", // NONE | UPLOAD | URL | VIDEO_LOCAL | VIDEO_URL | IDB_IMAGE
       wallpaperUri: "",
+      cloudWallpaperUri: "",
       overlayOpacity: 0.34,
       blurIntensity: 2,
       extractedColors: null,
@@ -167,8 +170,9 @@ export class ThemeEngine {
     const fontMap = { editorial: "fraunces", modern: "grotesk", mono: "mono", custom: "custom" };
     const safeFont = fontMap[this.state.fontChoice] || "fraunces";
     const safeFamily = (this.state.customFontFamily || "").replace(/[^A-Za-z0-9 _.-]/g, "").slice(0, 100);
-    const uri = (!isLocalBlob && this.state.wallpaperUri && /^(https?:\/\/|data:image\/(png|jpe?g|webp|gif);base64,)/i.test(this.state.wallpaperUri) && this.state.wallpaperUri.length < 350000)
-      ? this.state.wallpaperUri
+    const candidateUri = isLocalBlob ? (this.state.cloudWallpaperUri || "") : (this.state.wallpaperUri || "");
+    const uri = (candidateUri && PORTABLE_WALLPAPER_RE.test(candidateUri) && candidateUri.length < MAX_CLOUD_WALLPAPER_CHARS)
+      ? candidateUri
       : null;
 
     return {
@@ -184,7 +188,7 @@ export class ThemeEngine {
       surface: this.state.mode === "light" ? "#f3efe6" : "#0f1619",
       borderAccent: this.state.mode === "light" ? "rgba(42, 111, 127, 0.22)" : "rgba(212, 174, 109, 0.28)",
       wallpaperType: uri ? "custom" : "none",
-      wallpaperUri: uri,
+      wallpaperUri: uri ?? "",
       overlayOpacity: Math.max(0, Math.min(1, Number(this.state.overlayOpacity ?? 0.34))),
       blurIntensity: Math.max(0, Math.min(50, Math.round(Number(this.state.blurIntensity ?? 2)))),
     };
@@ -192,30 +196,56 @@ export class ThemeEngine {
 
   hydrateFromCloud(dto) {
     if (!dto || typeof dto !== "object") return;
+    let basePreset = this.state.presetId;
     if (dto.presetId) {
       const m = String(dto.presetId).match(/^([a-z0-9-]+?)(?:_(light|dark))?$/i);
       if (m) {
-        if (PRESETS.some(p => p.id === m[1])) this.state.presetId = m[1];
-        if (m[2] === "light" || m[2] === "dark") this.state.mode = m[2];
+        basePreset = m[1].toLowerCase();
+        if (PRESETS.some(p => p.id === basePreset)) this.state.presetId = basePreset;
+        if (m[2]) this.state.mode = m[2].toLowerCase() === "light" ? "light" : "dark";
       }
-    } else if (dto.surface === "#f3efe6" || dto.surface === "light") {
-      this.state.mode = "light";
     }
+    if (!dto.presetId || !/_(light|dark)$/i.test(String(dto.presetId))) {
+      if (dto.surface === "#f3efe6" || dto.surface === "#FFFFFF" || dto.surface === "light") {
+        this.state.mode = "light";
+      } else if (dto.surface === "#171A14" || dto.surface === "#0f1619" || dto.surface === "dark") {
+        this.state.mode = "dark";
+      }
+    }
+
     const revFont = { fraunces: "editorial", grotesk: "modern", mono: "mono", custom: "custom" };
     if (dto.fontChoice && revFont[dto.fontChoice]) this.state.fontChoice = revFont[dto.fontChoice];
-    if (dto.customFontFamily) this.state.customFontFamily = dto.customFontFamily;
-    if (dto.customFontData) this.state.customFontData = dto.customFontData;
+    if (dto.customFontFamily !== undefined) this.state.customFontFamily = dto.customFontFamily || "";
+    if (dto.customFontData !== undefined) this.state.customFontData = dto.customFontData || "";
+
     if (dto.wallpaperType === "custom" && dto.wallpaperUri) {
       this.state.wallpaperUri = dto.wallpaperUri;
+      this.state.cloudWallpaperUri = dto.wallpaperUri;
       this.state.wallpaperType = VIDEO_URL_RE.test(dto.wallpaperUri) ? "VIDEO_URL" : "URL";
+      clearWallpaperBlob();
+    } else if (dto.wallpaperType === "none" || dto.wallpaperType === "preset") {
+      if (this.state.wallpaperType !== "VIDEO_LOCAL") {
+        clearWallpaperBlob();
+        if (this._objectUrl) { URL.revokeObjectURL(this._objectUrl); this._objectUrl = null; }
+        this.state.wallpaperType = "NONE";
+        this.state.wallpaperUri = "";
+        this.state.cloudWallpaperUri = "";
+      }
     }
+
     if (dto.overlayOpacity != null) this.state.overlayOpacity = Number(dto.overlayOpacity);
     if (dto.blurIntensity != null) this.state.blurIntensity = Number(dto.blurIntensity);
-    if (dto.primaryColor && dto.accentColor && dto.wallpaperType === "custom") {
+
+    const primaryLow = String(dto.primaryColor || "").toLowerCase();
+    const isMobileDefault = basePreset === "default" && (!primaryLow || primaryLow === "#c79a3e" || primaryLow === "#d4af37");
+    if (dto.primaryColor && dto.accentColor && (dto.wallpaperType === "custom" || (!PRESETS.some(p => p.id === basePreset) && !isMobileDefault))) {
       this.state.extractedColors = [dto.primaryColor, dto.primaryGradientEnd || dto.primaryColor, dto.accentColor, dto.highlightColor || dto.primaryColor, dto.primaryColor];
+    } else if (dto.wallpaperType === "none" || dto.wallpaperType === "preset") {
+      this.state.extractedColors = null;
     }
+
     this._persistLocal();
-    this._applyState(true);
+    this._applyState(true, { fromCloud: true });
   }
 
   get currentPreset() { return this.state.presetId; }
@@ -300,7 +330,7 @@ export class ThemeEngine {
     }
   }
 
-  _applyState(emit = true) {
+  _applyState(emit = true, meta = {}) {
     const root = document.documentElement;
     root.classList.add("theme-switching");
     root.setAttribute("data-theme", this.state.mode === "light" ? "light" : "dark");
@@ -333,7 +363,7 @@ export class ThemeEngine {
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
         root.classList.remove("theme-switching");
-        if (emit) this._bus?.emit("theme:changed", { ...this.state });
+        if (emit) this._bus?.emit("theme:changed", { ...this.state, fromCloud: Boolean(meta.fromCloud) });
       });
     });
   }
@@ -431,6 +461,23 @@ export class ThemeEngine {
     } catch { return null; }
   }
 
+  async _compressImageForCloud(src) {
+    try {
+      const img = new Image();
+      img.src = src;
+      await new Promise((res, rej) => { img.onload = res; img.onerror = rej; });
+      const maxDim = 1280;
+      const scale = Math.min(1, maxDim / Math.max(img.naturalWidth || maxDim, img.naturalHeight || maxDim));
+      const w = Math.max(1, Math.round((img.naturalWidth || maxDim) * scale));
+      const h = Math.max(1, Math.round((img.naturalHeight || maxDim) * scale));
+      const c = document.createElement("canvas");
+      c.width = w; c.height = h;
+      c.getContext("2d").drawImage(img, 0, 0, w, h);
+      const dataUrl = c.toDataURL("image/jpeg", 0.78);
+      return dataUrl && dataUrl.length < MAX_CLOUD_WALLPAPER_CHARS ? dataUrl : "";
+    } catch { return ""; }
+  }
+
   async applyWallpaper(file) {
     const isVideo = (file.type || "").startsWith("video/") || VIDEO_URL_RE.test(file.name || "");
     if (isVideo || file.size > 1_800_000) {
@@ -443,6 +490,7 @@ export class ThemeEngine {
         : await this._extractPaletteFromImage(this._objectUrl);
       this.state.wallpaperType = isVideo ? "VIDEO_LOCAL" : "IDB_IMAGE";
       this.state.wallpaperUri = this._objectUrl;
+      this.state.cloudWallpaperUri = isVideo ? "" : await this._compressImageForCloud(this._objectUrl);
       if (extracted) this.state.extractedColors = extracted;
       this._persistLocal();
       this._applyState(true);
@@ -456,6 +504,7 @@ export class ThemeEngine {
     const extracted = await this._extractPaletteFromImage(dataUrl);
     this.state.wallpaperType = "UPLOAD";
     this.state.wallpaperUri = dataUrl;
+    this.state.cloudWallpaperUri = dataUrl;
     if (extracted) this.state.extractedColors = extracted;
     this._persistLocal();
     this._applyState(true);
@@ -472,6 +521,7 @@ export class ThemeEngine {
       : await this._extractPaletteFromImage(clean);
     this.state.wallpaperType = isVideo ? "VIDEO_URL" : "URL";
     this.state.wallpaperUri = clean;
+    this.state.cloudWallpaperUri = clean;
     if (extracted) this.state.extractedColors = extracted;
     this._persistLocal();
     this._applyState(true);
@@ -483,6 +533,7 @@ export class ThemeEngine {
     if (this._objectUrl) { URL.revokeObjectURL(this._objectUrl); this._objectUrl = null; }
     this.state.wallpaperType = "NONE";
     this.state.wallpaperUri = "";
+    this.state.cloudWallpaperUri = "";
     this.state.extractedColors = null;
     this._persistLocal();
     this._applyState(true);

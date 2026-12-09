@@ -41,6 +41,7 @@ import * as Haptics from 'expo-haptics';
 import { AmbientAura } from '../../components/AmbientAura';
 import { StaggeredView } from '../../components/StaggeredView';
 import { InsightCards } from '../../components/InsightCards';
+import type { InsightTab } from '../../components/insights/types';
 import {
   CategoryDonutChart,
   SpendTrendChart,
@@ -185,6 +186,7 @@ export default function DashboardScreen() {
   /** Unread notifications, shown as a badge on the bell. */
   const [unreadNotifications, setUnreadNotifications] = useState(0);
   const [activeSegment, setActiveSegment] = useState<DashboardSegment>('overview');
+  const [analyticsTab, setAnalyticsTab] = useState<InsightTab>('ai');
 
   // Unread count for the bell, refreshed whenever this screen comes into focus.
   useFocusEffect(
@@ -1144,42 +1146,66 @@ export default function DashboardScreen() {
               budgets={budgets}
               incomes={incomes}
               savingsGoals={savingsGoals}
+              activeTab={analyticsTab}
+              onTabChange={setAnalyticsTab}
             />
 
             <StaggeredView delay={60} direction="up">
               <View style={styles.sectionHeader}>
                 <View>
-                  <Text style={[styles.sectionTitle, { color: c.text }]}>Visual Analytics</Text>
+                  <Text style={[styles.sectionTitle, { color: c.text }]}>
+                    {analyticsTab === 'ai'
+                      ? 'Spend Trajectory & Forecast Charts'
+                      : analyticsTab === 'wealth'
+                        ? 'Allocation & Wealth Charts'
+                        : analyticsTab === 'habits'
+                          ? 'Behavioral & Budget Charts'
+                          : 'Visual Analytics'}
+                  </Text>
                   <Text style={[styles.sectionSub, { color: c.textMuted }]}>
-                    Dynamic trend breakdown & category distributions
+                    {analyticsTab === 'ai'
+                      ? 'Daily spending pace paired with AI forecasting'
+                      : analyticsTab === 'wealth'
+                        ? 'Category outflow distribution supporting cash flow'
+                        : analyticsTab === 'habits'
+                          ? 'Recurring split, day-of-week cadence & budget caps'
+                          : 'Dynamic trend breakdown & category distributions'}
                   </Text>
                 </View>
               </View>
             </StaggeredView>
 
-            <StaggeredView delay={100} direction="up">
-              <CategoryDonutChart expenses={dashboardExpenses} />
-            </StaggeredView>
+            {(analyticsTab === 'wealth' || analyticsTab === 'all') && (
+              <StaggeredView delay={100} direction="up">
+                <CategoryDonutChart expenses={dashboardExpenses} />
+              </StaggeredView>
+            )}
 
-            <StaggeredView delay={140} direction="up">
-              <SpendTrendChart expenses={dashboardExpenses} />
-            </StaggeredView>
+            {(analyticsTab === 'ai' || analyticsTab === 'all') && (
+              <StaggeredView delay={120} direction="up">
+                <SpendTrendChart expenses={dashboardExpenses} />
+              </StaggeredView>
+            )}
 
-            <StaggeredView delay={180} direction="up">
-              <RecurringSplitChart expenses={dashboardExpenses} />
-            </StaggeredView>
+            {(analyticsTab === 'habits' || analyticsTab === 'all') && (
+              <>
+                <StaggeredView delay={140} direction="up">
+                  <RecurringSplitChart expenses={dashboardExpenses} />
+                </StaggeredView>
 
-            <StaggeredView delay={220} direction="up">
-              <DayOfWeekChart expenses={dashboardExpenses} />
-            </StaggeredView>
+                <StaggeredView delay={180} direction="up">
+                  <DayOfWeekChart expenses={dashboardExpenses} />
+                </StaggeredView>
 
-            <StaggeredView delay={260} direction="up">
-              <BudgetVsActualChart
-                budgets={budgets}
-                onEditBudget={handleBudgetEdit}
-                onDeleteBudget={handleBudgetDelete}
-              />
-            </StaggeredView>
+                <StaggeredView delay={220} direction="up">
+                  <BudgetVsActualChart
+                    budgets={budgets}
+                    onEditBudget={handleBudgetEdit}
+                    onDeleteBudget={handleBudgetDelete}
+                  />
+                </StaggeredView>
+              </>
+            )}
           </>
         )}
 

@@ -177,7 +177,14 @@ export default function UpdatePrompt({ visible, info, onClose }: UpdatePromptPro
                 accessibilityRole="button"
                 style={[styles.primaryButton, { backgroundColor: c.fillStrong, marginTop: 12 }]}
               >
-                <Text style={[styles.primaryText, { color: c.ink }]}>Run in Background</Text>
+                <Text
+                  style={[styles.primaryText, { color: c.ink }]}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.82}
+                >
+                  Run in Background
+                </Text>
               </Pressable>
             </View>
           ) : readyFileUri ? (
@@ -194,7 +201,9 @@ export default function UpdatePrompt({ visible, info, onClose }: UpdatePromptPro
                 accessibilityRole="button"
                 style={[styles.primaryButton, { backgroundColor: c.primary }]}
               >
-                <Text style={styles.primaryText}>Install Now</Text>
+                <Text style={styles.primaryText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.82}>
+                  Install Now
+                </Text>
               </Pressable>
 
               <Pressable
@@ -202,7 +211,12 @@ export default function UpdatePrompt({ visible, info, onClose }: UpdatePromptPro
                 accessibilityRole="button"
                 style={[styles.secondaryButton, { marginTop: 6 }]}
               >
-                <Text style={[styles.secondaryText, { color: c.primary, fontWeight: '800' }]}>
+                <Text
+                  style={[styles.secondaryText, { color: c.primary, fontWeight: '800' }]}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.82}
+                >
                   Install Later (on exit)
                 </Text>
               </Pressable>
@@ -221,7 +235,7 @@ export default function UpdatePrompt({ visible, info, onClose }: UpdatePromptPro
                 accessibilityRole="button"
                 style={[styles.primaryButton, { backgroundColor: c.primary }]}
               >
-                <Text style={styles.primaryText}>
+                <Text style={styles.primaryText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.82}>
                   {downloadError ? 'Try again' : canInstallInApp ? 'Download & Update' : 'Open Download Page'}
                 </Text>
               </Pressable>
@@ -302,6 +316,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
   },
   progress: {
+    width: '100%',
     alignItems: 'center',
     gap: 10,
     paddingVertical: 12,
@@ -309,6 +324,7 @@ const styles = StyleSheet.create({
   progressText: {
     fontSize: 13.5,
     fontWeight: '600',
+    textAlign: 'center',
   },
   bar: {
     alignSelf: 'stretch',
@@ -327,8 +343,12 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   primaryButton: {
+    alignSelf: 'stretch',
+    width: '100%',
+    minHeight: 48,
     borderRadius: 14,
     paddingVertical: 13,
+    paddingHorizontal: 18,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -336,14 +356,19 @@ const styles = StyleSheet.create({
     color: BUTTON_INK,
     fontSize: 15,
     fontWeight: '800',
+    textAlign: 'center',
   },
   secondaryButton: {
+    alignSelf: 'stretch',
     paddingVertical: 10,
+    paddingHorizontal: 16,
     alignItems: 'center',
+    justifyContent: 'center',
   },
   secondaryText: {
     fontSize: 14,
     fontWeight: '700',
+    textAlign: 'center',
   },
   linkButton: {
     paddingVertical: 6,

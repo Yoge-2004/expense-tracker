@@ -366,6 +366,7 @@ export function PreferencesProvider({
       customFont?: string | null;
       bg?: BackgroundAssetConfig;
       palette?: ExtractedPalette | null;
+      theme?: 'dark' | 'light';
     }) => {
       if (overrides) {
         if ('font' in overrides && overrides.font !== undefined) {
@@ -380,6 +381,9 @@ export function PreferencesProvider({
         if ('palette' in overrides) {
           latestAppearanceRef.current.customPalette = overrides.palette ?? null;
         }
+        if ('theme' in overrides && overrides.theme !== undefined) {
+          latestAppearanceRef.current.theme = overrides.theme;
+        }
       }
 
       const executeTask = async () => {
@@ -388,8 +392,11 @@ export function PreferencesProvider({
           if (!session || !session.userId) return;
 
           const snap = latestAppearanceRef.current;
+          const basePresetId = String(snap.backgroundAsset?.presetId || 'default')
+            .replace(/_(light|dark)$/i, '') || 'default';
+          const modeSuffix = snap.theme === 'light' ? 'light' : 'dark';
           const preset =
-            PRESET_BACKGROUNDS.find((p) => p.id === snap.backgroundAsset.presetId) ||
+            PRESET_BACKGROUNDS.find((p) => p.id === basePresetId) ||
             PRESET_BACKGROUNDS[0];
           const activePal =
             snap.customPalette ?? (snap.theme === 'light' ? preset.lightPalette : preset.darkPalette);
@@ -406,7 +413,7 @@ export function PreferencesProvider({
           const payload = {
             fontChoice: snap.fontChoice,
             customFontFamily: snap.customFontFamily,
-            presetId: snap.backgroundAsset?.presetId || 'default',
+            presetId: `${basePresetId}_${modeSuffix}`,
             primaryColor: activePal?.primary,
             primaryGradientEnd: activePal?.primaryGradientEnd,
             accentColor: activePal?.accent,
@@ -475,7 +482,7 @@ export function PreferencesProvider({
 
         const nextFontChoice =
           remote.fontChoice &&
-          ['grotesk', 'fraunces', 'mono', 'system', 'custom'].includes(remote.fontChoice)
+            ['grotesk', 'fraunces', 'mono', 'system', 'custom'].includes(remote.fontChoice)
             ? (remote.fontChoice as FontChoice)
             : 'grotesk';
 
@@ -484,30 +491,44 @@ export function PreferencesProvider({
           ['grotesk', 'fraunces', 'mono', 'system', 'custom'].includes(remote.fontChoice)
         ) {
           setFontChoiceState(nextFontChoice);
-          safeStorageSet('app_font_choice', nextFontChoice).catch(() => {});
+          safeStorageSet('app_font_choice', nextFontChoice).catch(() => { });
         }
         if (remote.customFontFamily) {
           setCustomFontFamilyState(remote.customFontFamily);
-          safeStorageSet('app_custom_font_family', remote.customFontFamily).catch(() => {});
+          safeStorageSet('app_custom_font_family', remote.customFontFamily).catch(() => { });
           if (remote.customFontData) {
             try {
               await Font.loadAsync({ [remote.customFontFamily]: remote.customFontData });
-              safeStorageSet('app_custom_font_uri', remote.customFontData).catch(() => {});
+              safeStorageSet('app_custom_font_uri', remote.customFontData).catch(() => { });
             } catch (fontErr) {
               console.warn('[PreferencesContext] Remote custom font load skipped:', fontErr);
             }
           }
         } else if ('customFontFamily' in remote && !remote.customFontFamily) {
           setCustomFontFamilyState(null);
-          safeStorageSet('app_custom_font_family', '').catch(() => {});
-          safeStorageSet('app_custom_font_uri', '').catch(() => {});
+          safeStorageSet('app_custom_font_family', '').catch(() => { });
+          safeStorageSet('app_custom_font_uri', '').catch(() => { });
+        }
+
+        const presetMatch = remote.presetId
+          ? String(remote.presetId).match(/^([a-z0-9-]+?)(?:_(light|dark))?$/i)
+          : null;
+        const remoteBasePreset = presetMatch?.[1] || 'default';
+        const remoteMode: 'light' | 'dark' | null =
+          presetMatch?.[2] === 'light' || presetMatch?.[2] === 'dark'
+            ? (presetMatch[2].toLowerCase() as 'light' | 'dark')
+            : (remote.surface === '#f3efe6' || remote.surface === '#FFFFFF' || remote.surface === 'light' ? 'light' : null);
+
+        if (remoteMode) {
+          setTheme((prev) => (prev === remoteMode ? prev : remoteMode));
+          persistSavedTheme(remoteMode).catch(() => {});
         }
 
         const remoteIsDefaultPalette =
-          (!remote.presetId || remote.presetId === 'default') &&
-          (!remote.primaryColor || String(remote.primaryColor).toLowerCase() === '#c79a3e') &&
-          (!remote.accentColor || String(remote.accentColor).toLowerCase() === '#a23e32') &&
-          (!remote.highlightColor || String(remote.highlightColor).toLowerCase() === '#4c7a78');
+          remoteBasePreset === 'default' &&
+          (!remote.primaryColor || ['#c79a3e', '#d4af37'].includes(String(remote.primaryColor).toLowerCase())) &&
+          (!remote.accentColor || ['#a23e32', '#e74c3c'].includes(String(remote.accentColor).toLowerCase())) &&
+          (!remote.highlightColor || ['#4c7a78', '#0ea5e9'].includes(String(remote.highlightColor).toLowerCase()));
 
         if (remote.primaryColor && !remoteIsDefaultPalette) {
           const pal: ExtractedPalette = {
@@ -520,10 +541,10 @@ export function PreferencesProvider({
             borderAccent: remote.borderAccent || 'rgba(199, 154, 62, 0.35)',
           };
           setCustomPaletteState(pal);
-          safeStorageSet('app_custom_palette', JSON.stringify(pal)).catch(() => {});
+          safeStorageSet('app_custom_palette', JSON.stringify(pal)).catch(() => { });
         } else if ('primaryColor' in remote && (!remote.primaryColor || remoteIsDefaultPalette)) {
           setCustomPaletteState(null);
-          safeStorageSet('app_custom_palette', '').catch(() => {});
+          safeStorageSet('app_custom_palette', '').catch(() => { });
         }
 
         let appliedCustomWallpaper = false;
@@ -537,7 +558,7 @@ export function PreferencesProvider({
             appliedCustomWallpaper = remoteType === 'custom' && !!localUri;
             const bg: BackgroundAssetConfig = {
               type: remoteType,
-              presetId: remote.presetId || 'default',
+              presetId: remoteBasePreset,
               uri: localUri,
               overlayOpacity:
                 typeof remote.overlayOpacity === 'number' ? remote.overlayOpacity : 0.35,
@@ -545,23 +566,23 @@ export function PreferencesProvider({
                 typeof remote.blurIntensity === 'number' ? remote.blurIntensity : 0,
             };
             setBackgroundAssetState(bg);
-            safeStorageSet('app_bg_asset', JSON.stringify(bg)).catch(() => {});
+            safeStorageSet('app_bg_asset', JSON.stringify(bg)).catch(() => { });
           }
         }
 
         const hasNonDefaultAppearance =
           appliedCustomWallpaper ||
           remoteType === 'none' ||
-          (!!remote.presetId && remote.presetId !== 'default') ||
+          remoteBasePreset !== 'default' ||
           !remoteIsDefaultPalette ||
           nextFontChoice !== 'grotesk';
 
         if (hasNonDefaultAppearance) {
           setIsCustomApplied(true);
-          safeStorageSet('app_custom_applied', 'true').catch(() => {});
-        } else if (remoteType === 'preset' && (remote.presetId || 'default') === 'default' && remoteIsDefaultPalette && nextFontChoice === 'grotesk') {
+          safeStorageSet('app_custom_applied', 'true').catch(() => { });
+        } else if (remoteType === 'preset' && remoteBasePreset === 'default' && remoteIsDefaultPalette && nextFontChoice === 'grotesk') {
           setIsCustomApplied(false);
-          safeStorageSet('app_custom_applied', 'false').catch(() => {});
+          safeStorageSet('app_custom_applied', 'false').catch(() => { });
         }
       } catch (e) {
         console.warn('[PreferencesContext] Cloud appearance pull skipped/failed:', e);
@@ -594,8 +615,8 @@ export function PreferencesProvider({
             customFontAvailable = true;
           } catch (e) {
             console.warn('[PreferencesContext] Saved custom font could not be restored:', e);
-            safeStorageSet('app_custom_font_family', '').catch(() => {});
-            safeStorageSet('app_custom_font_uri', '').catch(() => {});
+            safeStorageSet('app_custom_font_family', '').catch(() => { });
+            safeStorageSet('app_custom_font_uri', '').catch(() => { });
           }
         }
         if (!mounted) return;
@@ -659,10 +680,10 @@ export function PreferencesProvider({
         getSession()
           .then((session) => {
             if (mounted && session?.userId) {
-              syncAppearanceFromCloud(session.userId).catch(() => {});
+              syncAppearanceFromCloud(session.userId).catch(() => { });
             }
           })
-          .catch(() => {});
+          .catch(() => { });
       })
       .catch((e) => {
         console.warn('[PreferencesContext] Error hydrating preferences:', e);
@@ -685,9 +706,9 @@ export function PreferencesProvider({
       lastCloudPullRef.current = now;
       getSession()
         .then((session) => {
-          if (session?.userId) syncAppearanceFromCloud(session.userId).catch(() => {});
+          if (session?.userId) syncAppearanceFromCloud(session.userId).catch(() => { });
         })
-        .catch(() => {});
+        .catch(() => { });
     });
     return () => {
       subscription.remove();
@@ -709,24 +730,22 @@ export function PreferencesProvider({
     isTogglingRef.current = true;
     userToggledThemeRef.current = true;
 
-    // Preserve active custom theme, preset, palette, font, and wallpaper across Dark/Light mode switches.
-    setTheme((prevTheme) => {
-      const nextTheme = prevTheme === 'dark' ? 'light' : 'dark';
-      persistSavedTheme(nextTheme).catch((e) => {
-        console.warn('[PreferencesContext] Failed to persist theme preference:', e);
-      });
-      return nextTheme;
+    const nextTheme: 'dark' | 'light' = latestAppearanceRef.current.theme === 'dark' ? 'light' : 'dark';
+    setTheme(nextTheme);
+    persistSavedTheme(nextTheme).catch((e) => {
+      console.warn('[PreferencesContext] Failed to persist theme preference:', e);
     });
+    void pushAppearanceToCloud({ theme: nextTheme });
 
     requestAnimationFrame(() => {
       isTogglingRef.current = false;
     });
-  }, []);
+  }, [pushAppearanceToCloud]);
 
   const toggleStealthMode = useCallback(async (): Promise<void> => {
     setIsStealthMode((prev) => {
       const next = !prev;
-      safeStorageSet('app_stealth_mode', next ? 'true' : 'false').catch(() => {});
+      safeStorageSet('app_stealth_mode', next ? 'true' : 'false').catch(() => { });
       return next;
     });
   }, []);
