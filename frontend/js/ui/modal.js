@@ -17,7 +17,9 @@ export class ModalManager {
     if (!el) return;
     el.classList.add("open");
     el.setAttribute("aria-hidden", "false");
-    setTimeout(() => el.querySelector("input:not([type=hidden]),textarea,select")?.focus(), 60);
+    if (!window.matchMedia?.("(pointer: coarse)").matches) {
+      setTimeout(() => el.querySelector("input:not([type=hidden]):not(.date-native-hidden):not(.date-seg-part),textarea")?.focus(), 60);
+    }
   }
   close(id) {
     const el = document.getElementById(id);

@@ -24,7 +24,7 @@ export function initCustomSelects() {
     .cselect-label { overflow: hidden; text-overflow: ellipsis; }
     .cselect-btn:hover { border-color: var(--c1); }
     .cselect-wrap.open .cselect-btn { border-color: var(--c1); box-shadow: 0 0 0 3px rgba(var(--c1-rgb), 0.2); }
-    .cselect-chev { flex-shrink: 0; transition: transform 0.22s cubic-bezier(0.16,1,0.3,1); color: var(--muted); }
+    .cselect-chev { flex-shrink: 0; pointer-events: none; transition: transform 0.22s cubic-bezier(0.16,1,0.3,1); color: var(--muted); }
     .cselect-wrap.open .cselect-chev { transform: rotate(180deg); color: var(--c1); }
     .cselect-portal-menu {
       position: fixed; z-index: 440; max-height: min(290px, calc(100dvh - 32px)); overflow-y: auto; overscroll-behavior: contain;
@@ -68,6 +68,7 @@ export function initCustomSelects() {
   let activeBtn = null;
   let activeSync = null;
   let openScrollY = 0;
+  let openStamp = 0;
 
   const isCoarsePointer = () => window.matchMedia?.("(pointer: coarse)").matches;
 
@@ -104,15 +105,17 @@ export function initCustomSelects() {
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") closePortal(); });
   // Only close on external user scroll (never self-scroll or soft-keyboard scroll shifts while search is focused)
   window.addEventListener("scroll", (e) => {
+    if (!portal.classList.contains("open")) return;
+    if (performance.now() - openStamp < 260) return;
     if (e.target === portal || portal.contains(e.target)) return;
     if (portal.contains(document.activeElement)) return;
-    if (Math.abs(window.scrollY - openScrollY) < 6) return;
+    if (activeWrap && e.target instanceof Element && !e.target.contains(activeWrap) && e.target !== document) return;
+    if (e.target === document && Math.abs(window.scrollY - openScrollY) < 8) return;
     closePortal();
   }, { passive: true, capture: true });
   window.addEventListener("resize", () => {
     if (!portal.classList.contains("open")) return;
-    // Mobile soft keyboards trigger resize events when tapping the search input: keep portal open and reposition it.
-    if (isCoarsePointer() || portal.contains(document.activeElement)) {
+    if (performance.now() - openStamp < 260 || isCoarsePointer() || portal.contains(document.activeElement)) {
       if (activeBtn && activeSel) {
         const opts = Array.from(activeSel.options);
         positionPortal(activeBtn, opts.length, opts.length > 8);
@@ -177,6 +180,7 @@ export function initCustomSelects() {
       closePortal();
       activeWrap = wrap; activeSel = sel; activeBtn = btn; activeSync = sync;
       openScrollY = window.scrollY;
+      openStamp = performance.now();
       wrap.classList.add("open");
 
       const opts = Array.from(sel.options);
@@ -207,4 +211,14 @@ export function initCustomSelects() {
   };
 
   document.querySelectorAll("select.select").forEach(enhance);
+
+  new MutationObserver((muts) => {
+    for (const m of muts) {
+      for (const node of m.addedNodes) {
+        if (!(node instanceof Element)) continue;
+        if (node.matches("select.select")) enhance(node);
+        node.querySelectorAll?.("select.select").forEach(enhance);
+      }
+    }
+  }).observe(document.body, { childList: true, subtree: true });
 }

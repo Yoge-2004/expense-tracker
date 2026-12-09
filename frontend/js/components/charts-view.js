@@ -3,18 +3,36 @@ export class ChartsView {
   constructor(bus) {
     this._charts = {};
     this._lastSnapshot = { expenses: [], budgets: [] };
-    let _ct = 0; bus?.on("theme:changed", () => { clearTimeout(_ct); _ct = setTimeout(() => this.render(this._lastSnapshot), 70); });
+    this._themeDirty = false;
+    let _ct = 0;
+    bus?.on("theme:changed", () => {
+      clearTimeout(_ct);
+      const canvas = document.getElementById("categoryChart");
+      const visible = !!(canvas && canvas.offsetParent !== null);
+      if (!visible) { this._themeDirty = true; return; }
+      _ct = setTimeout(() => this.render(this._lastSnapshot, { animate: false }), 16);
+    });
   }
 
-  _draw(key, canvasId, config) {
+  refreshIfDirty() {
+    if (!this._themeDirty) return;
+    this._themeDirty = false;
+    this.render(this._lastSnapshot, { animate: false });
+  }
+
+  _draw(key, canvasId, config, animate = true) {
     const ctx = document.getElementById(canvasId);
     if (!ctx || typeof Chart === "undefined") return;
     this._charts[key]?.destroy();
+    if (!animate) {
+      config.options = { ...(config.options || {}), animation: false };
+    }
     this._charts[key] = new Chart(ctx, config);
   }
 
-  render(snapshot = { expenses: [], budgets: [] }) {
+  render(snapshot = { expenses: [], budgets: [] }, { animate = true } = {}) {
     this._lastSnapshot = snapshot;
+    this._themeDirty = false;
     if (typeof Chart === "undefined") return;
 
     const expenses = snapshot.expenses || [];
@@ -43,7 +61,7 @@ export class ChartsView {
         datasets: [{ data: Object.keys(byCat).length ? Object.values(byCat) : [1], backgroundColor: richPalette, borderWidth: 0 }],
       },
       options: { responsive: true, maintainAspectRatio: false, cutout: "76%", plugins: { legend: { position: "right", labels: { color: textColor, boxWidth: 11 } } } },
-    });
+    }, animate);
 
     // 2. Spending Trend (Champagne Brass & Petrol Area Line)
     const byDay = {};
@@ -56,7 +74,7 @@ export class ChartsView {
         datasets: [{ label: "Daily Spend", data: days.length ? days.map(d => byDay[d]) : [0], borderColor: c4, backgroundColor: `${c4}2e`, pointBackgroundColor: c1, fill: true, tension: 0.36 }],
       },
       options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: baseScales },
-    });
+    }, animate);
 
     // 3. Recurring vs One-Time (Petrol vs Terracotta)
     let recSum = 0, oneSum = 0;
@@ -68,7 +86,7 @@ export class ChartsView {
         datasets: [{ data: [oneSum, recSum], backgroundColor: [c1, c4], borderRadius: 10, maxBarThickness: 44, borderSkipped: false }],
       },
       options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: baseScales },
-    });
+    }, animate);
 
     // 4. Day of Week Rhythm (Multi-hue bars highlighting weekend vs weekday!)
     const dowLabels = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -84,7 +102,7 @@ export class ChartsView {
         datasets: [{ data: dowTotals, backgroundColor: [c3, c1, c1, c1, c1, c4, c3], borderRadius: 10, maxBarThickness: 44, borderSkipped: false }],
       },
       options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: baseScales },
-    });
+    }, animate);
 
     // 5. Budget vs Actual (Olive Limit vs Petrol/Terracotta Actual)
     const bLabels = budgets.length ? budgets.map(b => b.categoryName || b.category || "Category") : ["No budgets"];
@@ -100,6 +118,6 @@ export class ChartsView {
         ],
       },
       options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { labels: { color: textColor } } }, scales: baseScales },
-    });
+    }, animate);
   }
 }

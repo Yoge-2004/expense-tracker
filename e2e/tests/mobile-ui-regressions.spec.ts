@@ -81,8 +81,11 @@ test.describe('Mobile dashboard & auth regressions', () => {
     await expect(page.locator('#trendChart')).toBeVisible();
     await tabs.locator('[data-nav-group="overview"]').click();
 
-    await expect(page.locator('#ledgerTabs')).toBeVisible();
-    await page.locator('#ledgerTabs [data-ltab="expenses"]').click();
+    await expect(page.locator('#expenseList .tx-row')).toHaveCount(2);
+    const expTab = page.locator('#ledgerTabs [data-ltab="expenses"]');
+    await expTab.scrollIntoViewIfNeeded();
+    await expTab.click();
+    await expect(expTab).toHaveClass(/active/);
     await expect(page.locator('#colIncomes')).toBeHidden();
     await page.locator('#ledgerTabs [data-ltab="all"]').click();
   });
@@ -120,5 +123,45 @@ test.describe('Mobile dashboard & auth regressions', () => {
     await page.locator('#cselectPortalMenu .cselect-opt', { hasText: 'USD' }).first().click();
     await expect(page.locator('#regCurrency')).toHaveValue('USD');
     await expect(page.locator('#cselectPortalMenu')).not.toHaveClass(/open/);
+  });
+
+  test('segregated date inputs type DD/MM/YYYY cleanly and calendar trigger opens picker without focusing text inputs', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await mockDashboardApi(page);
+    await page.goto('/index.html');
+    await seedSession(page);
+    await page.goto('/dashboard.html');
+
+    await page.locator('.topbar [data-new-expense]').click();
+    const dateSeg = page.locator('#expenseForm .date-seg-group', { has: page.locator('#expDate') });
+    await dateSeg.locator('.is-dd').fill('14');
+    await dateSeg.locator('.is-mm').fill('02');
+    await dateSeg.locator('.is-yyyy').fill('2026');
+    await expect(page.locator('#expDate')).toHaveValue('2026-02-14');
+
+    await dateSeg.locator('.cal-open-btn').click();
+    await expect(page.locator('#customCalendarModal')).toHaveClass(/open/);
+    const focusedTag = await page.evaluate(() => document.activeElement?.tagName);
+    expect(focusedTag).not.toBe('INPUT');
+  });
+
+  test('keeps mobile dropdown menus inside viewport bounds and locks transitions during theme switch', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 780 });
+    await mockDashboardApi(page);
+    await page.goto('/index.html');
+    await seedSession(page);
+    await page.goto('/dashboard.html');
+
+    await page.locator('[data-toggle-menu="importMenu"]').click();
+    const box = await page.locator('#importMenu').boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.x).toBeGreaterThanOrEqual(8);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(352);
+
+    const hasLock = await page.evaluate(() => {
+      document.querySelector<HTMLElement>('[data-toggle-theme]')?.click();
+      return document.documentElement.classList.contains('theme-switching');
+    });
+    expect(hasLock).toBe(true);
   });
 });

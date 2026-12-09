@@ -83,20 +83,57 @@ function ensureViewerStyles() {
       font-family: "IBM Plex Mono", monospace; font-size: 0.72rem; text-align: center;
     }
     .rpv-xlsx-tbl td {
-      padding: 6px 11px; border: 1px solid rgba(255, 255, 255, 0.07);
-      white-space: nowrap; max-width: 340px; overflow: hidden; text-overflow: ellipsis;
+      padding: 8px 11px; border: 1px solid rgba(255, 255, 255, 0.08);
+      white-space: nowrap; max-width: 280px; overflow: hidden; text-overflow: ellipsis;
     }
+    .rpv-xlsx-tbl th:first-child,
     .rpv-xlsx-tbl td.rn {
+      position: sticky; left: 0; z-index: 3;
       background: #152026; color: #7e94a0; text-align: center;
-      font-family: "IBM Plex Mono", monospace; font-size: 0.7rem; width: 38px;
+      font-family: "IBM Plex Mono", monospace; font-size: 0.72rem; width: 42px;
+      border-right: 1px solid rgba(212, 174, 109, 0.25);
     }
+    .rpv-xlsx-tbl th:first-child { z-index: 4; background: #1c2a32; }
+    .rpv-xlsx-scroll { touch-action: pan-x pan-y; }
+    .rpv-xlsx-tabs .slicer-pill { min-height: 36px; flex-shrink: 0; }
+    .rpv-pdf-card {
+      width: min(440px, 100%);
+      margin: auto;
+      padding: 24px 20px;
+      border-radius: 18px;
+      background: #162026;
+      border: 1px solid rgba(212, 174, 109, 0.34);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: 12px;
+      color: #f3eee4;
+    }
+    .rpv-pdf-card[hidden] { display: none !important; }
+    .rpv-pdf-icon {
+      width: 56px; height: 56px; border-radius: 14px;
+      display: grid; place-items: center;
+      background: rgba(214, 123, 99, 0.16); color: #d67b63;
+      border: 1px solid rgba(214, 123, 99, 0.36);
+    }
+    .rpv-pdf-actions {
+      display: grid; grid-template-columns: 1fr; gap: 10px; width: 100%; margin-top: 6px;
+    }
+    .rpv-bar-head { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; }
+    .rpv-bar-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     .rpv-xlsx-tbl tr:nth-child(even) td:not(.rn) { background: rgba(255, 255, 255, 0.02); }
     .rpv-xlsx-tbl tr.r-hdr td:not(.rn) { background: rgba(75, 154, 171, 0.16); font-weight: 700; color: #f6f1e6; }
     .rpv-xlsx-tbl td.num { text-align: right; font-family: "IBM Plex Mono", monospace; }
     @media (max-width: 768px) {
-      #reportPreviewOverlay { padding: 0; }
-      .rpv-shell { width: 100vw; height: 100dvh; border-radius: 0; border: none; }
-      .rpv-stage { padding: 6px; }
+      #reportPreviewOverlay { padding: 0; backdrop-filter: none; background: #0b1114; }
+      .rpv-shell { width: 100vw; height: 100dvh; border-radius: 0; border: none; box-shadow: none; }
+      .rpv-bar { flex-direction: column; align-items: stretch; gap: 10px; padding: 10px 12px; }
+      .rpv-bar-actions { justify-content: space-between; width: 100%; }
+      .rpv-bar-actions .btn { flex: 1; min-height: 38px; justify-content: center; font-size: 0.78rem; padding: 7px 10px; }
+      #rpvPrintBtn { display: none; }
+      #rpvCloseBtn { width: 38px !important; height: 38px !important; flex: 0 0 38px !important; }
+      .rpv-stage { padding: 8px; }
       .rpv-vw-pills { display: none !important; }
     }
   `;
@@ -222,14 +259,24 @@ async function parseXlsxBlob(blob) {
 function enhanceHtmlForResponsivePreview(rawHtml) {
   const responsiveFix = `<meta name="viewport" content="width=device-width, initial-scale=1.0">
 <style>
-  html, body { max-width: 100% !important; overflow-x: hidden !important; box-sizing: border-box; }
-  *, *::before, *::after { box-sizing: border-box; }
+  html, body { max-width: 100% !important; width: 100% !important; margin: 0 !important; overflow-x: hidden !important; box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; line-height: 1.5; }
+  *, *::before, *::after { box-sizing: border-box; max-width: 100%; overflow-wrap: anywhere; }
   img, svg, canvas { max-width: 100% !important; height: auto !important; }
   table { width: 100% !important; max-width: 100% !important; border-collapse: collapse; display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; }
-  @media (max-width: 640px) {
-    body { padding: 12px !important; font-size: 13px !important; }
-    h1 { font-size: 1.35rem !important; }
-    h2 { font-size: 1.1rem !important; }
+  @media (max-width: 720px) {
+    body { padding: 14px 12px 32px !important; font-size: 14px !important; }
+    h1 { font-size: 1.3rem !important; line-height: 1.25 !important; }
+    h2 { font-size: 1.08rem !important; }
+    .container, .wrapper, .report-container, main, section, header, [style*="width:"] {
+      width: 100% !important; min-width: 0 !important; max-width: 100% !important;
+    }
+    .grid, .cards, .summary-grid, .stats-grid, [style*="grid-template-columns"] {
+      grid-template-columns: 1fr !important; gap: 10px !important;
+    }
+    .row, .flex, [style*="display:flex"], [style*="display: flex"] {
+      flex-wrap: wrap !important;
+    }
+    th, td { padding: 8px 9px !important; font-size: 12.5px !important; white-space: nowrap; }
   }
 </style>`;
   if (/<head[^>]*>/i.test(rawHtml)) return rawHtml.replace(/<head[^>]*>/i, (m) => `${m}\n${responsiveFix}`);
@@ -247,11 +294,14 @@ export async function openReportPreview({ title = "Financial Report", kind = "ht
     overlay.innerHTML = `
       <div class="rpv-shell" role="dialog" aria-modal="true" aria-labelledby="rpvTitle">
         <div class="rpv-bar">
-          <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+          <div class="rpv-bar-head">
             <span id="rpvBadge" class="badge badge-warn mono">HTML</span>
-            <strong id="rpvTitle" class="serif" style="font-size:1.15rem;color:#f3eee4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Report Preview</strong>
+            <strong id="rpvTitle" class="serif" style="font-size:1.12rem;color:#f3eee4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1;">Report Preview</strong>
+            <button type="button" id="rpvCloseBtn" class="btn btn-icon" aria-label="Close Preview" style="width:36px;height:36px;">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
           </div>
-          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <div class="rpv-bar-actions">
             <div class="slicer-pills rpv-vw-pills" id="rpvVwPills">
               <button type="button" class="slicer-pill active" data-rpv-vw="full">Full</button>
               <button type="button" class="slicer-pill" data-rpv-vw="tablet">Tablet</button>
@@ -260,13 +310,22 @@ export async function openReportPreview({ title = "Financial Report", kind = "ht
             <button type="button" id="rpvPrintBtn" class="btn btn-xs">Print</button>
             <button type="button" id="rpvNewTabBtn" class="btn btn-xs">New Tab</button>
             <button type="button" id="rpvDownloadBtn" class="btn btn-primary btn-xs">Download</button>
-            <button type="button" id="rpvCloseBtn" class="btn btn-icon" aria-label="Close Preview" style="width:32px;height:32px;">
-              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-            </button>
           </div>
         </div>
         <div id="rpvStage" class="rpv-stage" data-vw="full">
           <iframe id="rpvFrame" class="rpv-frame" title="Live Report Preview"></iframe>
+          <div id="rpvPdfFallback" class="rpv-pdf-card" hidden>
+            <div class="rpv-pdf-icon" aria-hidden="true">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
+            </div>
+            <strong id="rpvPdfTitle" style="font-size:1.05rem;">PDF Statement Ready</strong>
+            <div id="rpvPdfMeta" class="mono" style="font-size:0.78rem;color:#9eb0b8;">Ready to view or save</div>
+            <p style="margin:0;font-size:0.82rem;color:#c6c0b4;line-height:1.45;">Mobile browsers open PDF documents in the native viewer for sharp pinch-zoom and sharing.</p>
+            <div class="rpv-pdf-actions">
+              <button type="button" id="rpvPdfOpenBtn" class="btn btn-primary">Open PDF Viewer</button>
+              <button type="button" id="rpvPdfSaveBtn" class="btn">Download PDF</button>
+            </div>
+          </div>
           <div id="rpvXlsxWrap" class="rpv-xlsx-wrap" hidden>
             <div id="rpvXlsxTabs" class="rpv-xlsx-tabs"></div>
             <div id="rpvXlsxScroll" class="rpv-xlsx-scroll"></div>
@@ -297,6 +356,7 @@ export async function openReportPreview({ title = "Financial Report", kind = "ht
   const badge = overlay.querySelector("#rpvBadge");
   const titleEl = overlay.querySelector("#rpvTitle");
   const frame = overlay.querySelector("#rpvFrame");
+  const pdfCard = overlay.querySelector("#rpvPdfFallback");
   const xlsxWrap = overlay.querySelector("#rpvXlsxWrap");
   const xlsxTabs = overlay.querySelector("#rpvXlsxTabs");
   const xlsxScroll = overlay.querySelector("#rpvXlsxScroll");
@@ -309,6 +369,7 @@ export async function openReportPreview({ title = "Financial Report", kind = "ht
   if (titleEl) titleEl.textContent = title;
   if (vwPills) vwPills.style.display = kind === "html" ? "" : "none";
   if (newTabBtn) newTabBtn.style.display = ["xlsx", "csv", "json"].includes(kind) ? "none" : "";
+  if (pdfCard) pdfCard.hidden = true;
 
   let downloadBlob;
   if (kind === "html") {
@@ -321,13 +382,24 @@ export async function openReportPreview({ title = "Financial Report", kind = "ht
     frame.setAttribute("sandbox", "allow-same-origin allow-modals");
     frame.srcdoc = enhanced;
   } else if (kind === "pdf") {
-    frame.hidden = false;
     xlsxWrap.hidden = true;
     downloadBlob = content instanceof Blob ? content : new Blob([content], { type: "application/pdf" });
     _activeBlobUrl = URL.createObjectURL(downloadBlob);
-    frame.removeAttribute("srcdoc");
-    frame.removeAttribute("sandbox");
-    frame.src = `${_activeBlobUrl}#view=FitH`;
+    const isMobilePdf = window.matchMedia?.("(max-width: 768px), (pointer: coarse)").matches || navigator.pdfViewerEnabled === false;
+    if (isMobilePdf && pdfCard) {
+      frame.hidden = true;
+      pdfCard.hidden = false;
+      const kb = Math.max(1, Math.round(downloadBlob.size / 1024));
+      overlay.querySelector("#rpvPdfTitle").textContent = filename || title;
+      overlay.querySelector("#rpvPdfMeta").textContent = `PDF Document · ${kb} KB`;
+      overlay.querySelector("#rpvPdfOpenBtn").onclick = () => { if (_activeBlobUrl) window.open(_activeBlobUrl, "_blank", "noopener"); };
+      overlay.querySelector("#rpvPdfSaveBtn").onclick = () => dlBtn.click();
+    } else {
+      frame.hidden = false;
+      frame.removeAttribute("srcdoc");
+      frame.removeAttribute("sandbox");
+      frame.src = `${_activeBlobUrl}#view=FitH`;
+    }
   } else if (kind === "csv") {
     frame.hidden = true;
     xlsxWrap.hidden = false;

@@ -14,7 +14,10 @@ test.describe('Expense & Ledger management flows', () => {
     await openExpenseModal(page);
     await page.locator('#expDesc').fill('Airport Cab');
     await page.locator('#expAmount').fill('780.50');
-    await page.locator('#expDate').fill('2026-12-08');
+    const dateSeg = page.locator('#expenseForm .date-seg-group', { has: page.locator('#expDate') });
+    await dateSeg.locator('.is-dd').fill('08');
+    await dateSeg.locator('.is-mm').fill('12');
+    await dateSeg.locator('.is-yyyy').fill('2026');
     await expect(page.locator('#expDesc')).toHaveValue('Airport Cab');
     await expect(page.locator('#expAmount')).toHaveValue('780.50');
     await expect(page.locator('#expDate')).toHaveValue('2026-12-08');

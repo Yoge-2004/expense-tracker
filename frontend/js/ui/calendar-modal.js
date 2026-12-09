@@ -149,15 +149,169 @@ export class CalendarPickerModal {
   }
 
   _bindInputs() {
-    const intercept = (e) => {
-      const inp = e.target.closest('input[type="date"], input[type="month"]');
-      if (!inp) return;
-      e.preventDefault();
-      inp.blur();
-      this.openFor(inp);
+    document.querySelectorAll('input[type="date"], input[type="month"]').forEach(el => this._enhanceDateInput(el));
+    new MutationObserver((muts) => {
+      for (const m of muts) {
+        for (const node of m.addedNodes) {
+          if (!(node instanceof Element)) continue;
+          if (node.matches('input[type="date"], input[type="month"]')) this._enhanceDateInput(node);
+          node.querySelectorAll?.('input[type="date"], input[type="month"]').forEach(el => this._enhanceDateInput(el));
+        }
+      }
+    }).observe(document.body, { childList: true, subtree: true });
+  }
+
+  _enhanceDateInput(inp) {
+    if (!inp || inp.dataset.dateSegInit) return;
+    inp.dataset.dateSegInit = "1";
+    const isMonth = inp.type === "month";
+
+    const group = document.createElement("div");
+    group.className = "date-seg-group";
+    if (inp.style.flex) group.style.flex = inp.style.flex;
+    inp.parentNode.insertBefore(group, inp);
+    group.appendChild(inp);
+    inp.classList.add("date-native-hidden");
+    inp.tabIndex = -1;
+
+    const mkPart = (cls, ph, maxLen, maxVal, label) => {
+      const p = document.createElement("input");
+      p.type = "text";
+      p.inputMode = "numeric";
+      p.pattern = "[0-9]*";
+      p.autocomplete = "off";
+      p.maxLength = maxLen;
+      p.placeholder = ph;
+      p.className = `date-seg-part ${cls}`;
+      p.setAttribute("aria-label", label);
+      p.dataset.maxVal = String(maxVal);
+      return p;
     };
-    document.addEventListener("mousedown", intercept);
-    document.addEventListener("click", intercept);
+
+    const sep = () => {
+      const s = document.createElement("span");
+      s.className = "date-seg-sep";
+      s.setAttribute("aria-hidden", "true");
+      s.textContent = "/";
+      return s;
+    };
+
+    const dd = isMonth ? null : mkPart("is-dd", "DD", 2, 31, "Day (DD)");
+    const mm = mkPart("is-mm", "MM", 2, 12, "Month (MM)");
+    const yyyy = mkPart("is-yyyy", "YYYY", 4, 2100, "Year (YYYY)");
+    const parts = isMonth ? [mm, yyyy] : [dd, mm, yyyy];
+
+    const fieldsWrap = document.createElement("div");
+    fieldsWrap.className = "date-seg-fields";
+    if (dd) { fieldsWrap.appendChild(dd); fieldsWrap.appendChild(sep()); }
+    fieldsWrap.appendChild(mm);
+    fieldsWrap.appendChild(sep());
+    fieldsWrap.appendChild(yyyy);
+    group.appendChild(fieldsWrap);
+
+    const calBtn = document.createElement("button");
+    calBtn.type = "button";
+    calBtn.className = "cal-open-btn";
+    calBtn.tabIndex = -1;
+    calBtn.setAttribute("aria-label", isMonth ? "Pick month from calendar" : "Pick date from calendar");
+    calBtn.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>`;
+    group.appendChild(calBtn);
+
+    const protoDesc = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
+    const getNative = () => protoDesc?.get ? protoDesc.get.call(inp) : inp.value;
+    const setNative = (val) => {
+      if (protoDesc?.set) protoDesc.set.call(inp, val);
+      else inp.value = val;
+    };
+
+    const syncFromNative = () => {
+      const raw = String(getNative() || "").trim();
+      if (!raw) {
+        parts.forEach(p => { p.value = ""; });
+        return;
+      }
+      const m = raw.match(/^(\d{4})-(\d{2})(?:-(\d{2}))?/);
+      if (!m) return;
+      yyyy.value = m[1];
+      mm.value = m[2];
+      if (dd && m[3]) dd.value = m[3];
+    };
+
+    Object.defineProperty(inp, "value", {
+      configurable: true,
+      get() { return getNative(); },
+      set(val) {
+        setNative(val == null ? "" : String(val));
+        syncFromNative();
+      },
+    });
+
+    const syncToNative = (padOnBlur = false) => {
+      const yStr = yyyy.value.replace(/\D/g, "");
+      const mStr = mm.value.replace(/\D/g, "");
+      const dStr = dd ? dd.value.replace(/\D/g, "") : "01";
+
+      if (!yStr && !mStr && (!dd || !dStr)) {
+        if (getNative() !== "") {
+          setNative("");
+          inp.dispatchEvent(new Event("input", { bubbles: true }));
+          inp.dispatchEvent(new Event("change", { bubbles: true }));
+        }
+        return;
+      }
+
+      let mNum = parseInt(mStr, 10);
+      if (mStr.length >= 1 && mNum > 12) { mNum = 12; mm.value = "12"; }
+      if (padOnBlur && mStr && mNum >= 1) mm.value = String(mNum).padStart(2, "0");
+
+      let dNum = parseInt(dStr, 10);
+      if (dd) {
+        const yNumTmp = yStr.length === 4 ? parseInt(yStr, 10) : 2024;
+        const maxDays = (mNum >= 1 && mNum <= 12) ? new Date(yNumTmp, mNum, 0).getDate() : 31;
+        if (dStr.length >= 1 && dNum > maxDays) { dNum = maxDays; dd.value = String(maxDays).padStart(2, "0"); }
+        if (padOnBlur && dStr && dNum >= 1) dd.value = String(dNum).padStart(2, "0");
+      }
+
+      if (yStr.length === 4 && mStr.length >= 1 && mNum >= 1 && (!dd || (dStr.length >= 1 && dNum >= 1))) {
+        const iso = isMonth
+          ? `${yStr}-${String(mNum).padStart(2, "0")}`
+          : `${yStr}-${String(mNum).padStart(2, "0")}-${String(dNum).padStart(2, "0")}`;
+        if (getNative() !== iso) {
+          setNative(iso);
+          inp.dispatchEvent(new Event("input", { bubbles: true }));
+          inp.dispatchEvent(new Event("change", { bubbles: true }));
+        }
+      }
+    };
+
+    parts.forEach((part, idx) => {
+      part.addEventListener("input", () => {
+        const cleaned = part.value.replace(/\D/g, "").slice(0, part.maxLength);
+        if (part.value !== cleaned) part.value = cleaned;
+        syncToNative(false);
+        if (cleaned.length >= part.maxLength && idx < parts.length - 1) {
+          parts[idx + 1].focus();
+          parts[idx + 1].select?.();
+        }
+      });
+      part.addEventListener("blur", () => syncToNative(true));
+      part.addEventListener("keydown", (e) => {
+        if (e.key === "Backspace" && !part.value && idx > 0) {
+          parts[idx - 1].focus();
+        }
+      });
+    });
+
+    calBtn.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      this.openFor(inp);
+    });
+
+    inp.addEventListener("change", syncFromNative);
+    inp.form?.addEventListener("reset", () => setTimeout(syncFromNative, 0));
+    syncFromNative();
   }
 
   openFor(inputEl) {
@@ -201,7 +355,7 @@ export class CalendarPickerModal {
     preview.textContent = this._selectedISO || "No date set";
 
     if (this._mode === "days") {
-      header.textContent = `${MONTHS[this._viewMonth]} ${this._viewYear} ▾`;
+      header.textContent = `${MONTHS[this._viewMonth]} ${this._viewYear}`;
       weekdays.style.display = "grid";
       body.className = "cal-body-grid cal-grid-7";
       const firstDay = new Date(this._viewYear, this._viewMonth, 1).getDay();
@@ -217,7 +371,7 @@ export class CalendarPickerModal {
       }
       body.innerHTML = html;
     } else if (this._mode === "months") {
-      header.textContent = `${this._viewYear} ▾`;
+      header.textContent = `${this._viewYear}`;
       weekdays.style.display = "none";
       body.className = "cal-body-grid cal-grid-3";
       body.innerHTML = MONTHS_SHORT.map((m, idx) => {

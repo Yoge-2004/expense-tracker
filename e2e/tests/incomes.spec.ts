@@ -14,7 +14,10 @@ test.describe('Income management interactions', () => {
     await openIncomeModal(page);
     await page.locator('#incSource').fill('Consulting Retainer');
     await page.locator('#incAmount').fill('4500.00');
-    await page.locator('#incDate').fill('2026-12-10');
+    const dateSeg = page.locator('#incomeForm .date-seg-group', { has: page.locator('#incDate') });
+    await dateSeg.locator('.is-dd').fill('10');
+    await dateSeg.locator('.is-mm').fill('12');
+    await dateSeg.locator('.is-yyyy').fill('2026');
     await page.locator('#incDesc').fill('Q4 Advisory');
 
     await expect(page.locator('#incSource')).toHaveValue('Consulting Retainer');

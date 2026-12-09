@@ -1833,7 +1833,27 @@ html[data-theme="light"] .tx-row:hover {
     max-width: 100%;
     flex-wrap: wrap;
   }
+  [data-ltab], .slicer-pill, .nav-btn, input, select, .cselect-btn, .date-seg-group {
+    scroll-margin-top: 84px;
+  }
   .eyebrow {
     font-size: max(0.6875rem, 11px);
+  }
+  .menu-panel {
+    max-width: calc(100vw - 24px);
+    max-height: min(360px, 60dvh);
+    overflow-y: auto;
+  }
+  #reportModal .modal-box > div:nth-of-type(2) .btn,
+  #reportModal .modal-box > div:last-child > div:last-child .btn {
+    flex: 1 1 calc(50% - 4px);
+    justify-content: center;
+    min-height: 38px;
+  }
+  .month-grid-12 {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  }
+  .month-grid-12 .btn {
+    min-height: 36px;
   }
 }

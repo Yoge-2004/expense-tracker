@@ -28,8 +28,8 @@ test.describe('Budget governance and modal interactions', () => {
 
     await page.locator('#budPeriod').selectOption('CUSTOM');
     await expect(page.locator('#budInterval')).toBeVisible();
-    await expect(page.locator('#budStart')).toBeVisible();
-    await expect(page.locator('#budEnd')).toBeVisible();
+    await expect(page.locator('.date-seg-group', { has: page.locator('#budStart') })).toBeVisible();
+    await expect(page.locator('.date-seg-group', { has: page.locator('#budEnd') })).toBeVisible();
 
     await page.locator('#budgetModal [data-close-modal="budgetModal"]').first().click();
     await expect(page.locator('#budgetModal')).not.toHaveClass(/open/);

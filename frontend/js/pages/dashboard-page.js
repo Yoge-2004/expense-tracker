@@ -230,7 +230,10 @@ function applyNavGroup(g = "overview") {
     }
   });
   if (g === "all" || g === "overview") setTimeout(() => ring3D.resize(), 60);
-  if (g === "all" || g === "analytics") setTimeout(() => window.dispatchEvent(new Event("resize")), 60);
+  if (g === "all" || g === "analytics") {
+    charts.refreshIfDirty?.();
+    setTimeout(() => window.dispatchEvent(new Event("resize")), 60);
+  }
 }
 document.getElementById("railNav")?.addEventListener("click", (e) => {
   const btn = e.target.closest("[data-nav-group]");
@@ -270,7 +273,22 @@ document.addEventListener("click", (e) => {
   const toggle = e.target.closest("[data-toggle-menu]");
   if (toggle) {
     const id = toggle.dataset.toggleMenu;
-    document.querySelectorAll(".menu-panel").forEach(p => p.classList.toggle("open", p.id === id && !p.classList.contains("open")));
+    document.querySelectorAll(".menu-panel").forEach(p => {
+      const shouldOpen = p.id === id && !p.classList.contains("open");
+      p.classList.toggle("open", shouldOpen);
+      if (shouldOpen) {
+        p.style.left = "";
+        p.style.right = "0";
+        const r = p.getBoundingClientRect();
+        if (r.left < 10) {
+          p.style.right = "auto";
+          p.style.left = `${Math.max(-toggle.getBoundingClientRect().left + 10, 0)}px`;
+        } else if (r.right > window.innerWidth - 10) {
+          p.style.left = "auto";
+          p.style.right = "0";
+        }
+      }
+    });
     return;
   }
   if (!e.target.closest(".menu-wrap")) document.querySelectorAll(".menu-panel.open").forEach(p => p.classList.remove("open"));

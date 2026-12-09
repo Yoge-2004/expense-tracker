@@ -2,6 +2,9 @@
    01-base-spatial.css — Reset, Animated Background, Scroll Hairline & Motion
    ========================================================================== */
 *, *::before, *::after { box-sizing: border-box; }
+html.theme-switching *,
+html.theme-switching *::before,
+html.theme-switching *::after { transition: none !important; }
 html { font-size: 16px; scroll-behavior: smooth; background: var(--bg); color: var(--ink); overflow-x: clip; }
 body {
   margin: 0; min-height: 100vh;
@@ -260,6 +263,11 @@ body.has-wallpaper:not(.spatial-inspect) #spatialCanvas {
 }
 .tab-panel-enter {
   animation: sectionGlideIn 0.36s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@media (max-width: 960px), (pointer: coarse) {
+  .section-glide-in, .tab-panel-enter {
+    animation: none !important;
+  }
 }
 
 /* Silky Theme & Palette Switch Transition */

@@ -301,34 +301,41 @@ export class ThemeEngine {
   }
 
   _applyState(emit = true) {
-    document.documentElement.setAttribute("data-theme", this.state.mode === "light" ? "light" : "dark");
-    document.documentElement.setAttribute("data-palette", this.state.presetId);
+    const root = document.documentElement;
+    root.classList.add("theme-switching");
+    root.setAttribute("data-theme", this.state.mode === "light" ? "light" : "dark");
+    root.setAttribute("data-palette", this.state.presetId);
     this._syncThemeIconsAndBrowserChrome();
 
     if (this.state.extractedColors) this._applyExtractedColors(this.state.extractedColors);
     else this._clearCustomColorVars();
 
     const isVideo = this.state.wallpaperType === "VIDEO_LOCAL" || this.state.wallpaperType === "VIDEO_URL";
-    document.documentElement.style.setProperty("--wallpaper-opacity", String(this.state.overlayOpacity ?? 0.34));
-    document.documentElement.style.setProperty("--wallpaper-blur", `${this.state.blurIntensity ?? 2}px`);
+    root.style.setProperty("--wallpaper-opacity", String(this.state.overlayOpacity ?? 0.34));
+    root.style.setProperty("--wallpaper-blur", `${this.state.blurIntensity ?? 2}px`);
 
     if (this.state.wallpaperUri && isVideo) {
-      document.documentElement.style.removeProperty("--wallpaper-url");
+      root.style.removeProperty("--wallpaper-url");
       this._mountVideoWallpaper(this.state.wallpaperUri);
       document.body.classList.add("has-wallpaper", "has-video-wallpaper");
     } else if (this.state.wallpaperUri) {
       this._clearVideoWallpaper();
-      document.documentElement.style.setProperty("--wallpaper-url", `url("${this.state.wallpaperUri}")`);
+      root.style.setProperty("--wallpaper-url", `url("${this.state.wallpaperUri}")`);
       document.body.classList.add("has-wallpaper");
       document.body.classList.remove("has-video-wallpaper");
     } else {
       this._clearVideoWallpaper();
-      document.documentElement.style.removeProperty("--wallpaper-url");
+      root.style.removeProperty("--wallpaper-url");
       document.body.classList.remove("has-wallpaper", "has-video-wallpaper");
     }
 
     this._applyFont();
-    if (emit) this._bus?.emit("theme:changed", { ...this.state });
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        root.classList.remove("theme-switching");
+        if (emit) this._bus?.emit("theme:changed", { ...this.state });
+      });
+    });
   }
 
   toggleMode() {
