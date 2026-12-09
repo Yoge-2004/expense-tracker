@@ -5,13 +5,15 @@
  */
 
 import React, { memo, useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { AppState, Platform, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { ThemedText as Text } from '../ThemedText';
+import { CaptureGuideModal } from '../CaptureGuideModal';
 import { ThemeColors } from '../../constants/theme';
 import { useAlert } from '../../context/AlertContext';
 import {
   CaptureState,
+  getCaptureDiagnostics,
   getCaptureState,
   hasSmsPermission,
   isNotificationAccessGranted,
@@ -30,6 +32,8 @@ export const NotificationCaptureCard = memo(function NotificationCaptureCard({
   const [state, setState] = useState<CaptureState>(() => getCaptureState());
   const [hasSms, setHasSms] = useState(false);
   const [hasNotif, setHasNotif] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
+  const [returnedRestricted, setReturnedRestricted] = useState(false);
   const waitingForGrant = useRef(false);
   const mountedRef = useRef(true);
 
@@ -52,16 +56,9 @@ export const NotificationCaptureCard = memo(function NotificationCaptureCard({
   }, [refresh]);
 
   const showRestrictedHelp = useCallback(() => {
-    showAlert(
-      'Switch is greyed out?',
-      'Apps installed outside the Play Store are restricted by Android. Open App info, tap the three-dot menu, choose "Allow restricted settings", then try again.',
-      [
-        { text: 'Not now', style: 'cancel' },
-        { text: 'Open App info', onPress: () => { openCaptureAppInfo(); } },
-      ],
-      'info'
-    );
-  }, [showAlert]);
+    setReturnedRestricted(true);
+    setGuideOpen(true);
+  }, []);
 
   // On return from Settings: re-check
   useEffect(() => {
@@ -89,7 +86,15 @@ export const NotificationCaptureCard = memo(function NotificationCaptureCard({
   const enableAll = useCallback(async () => {
     setCapturePaused(false);
 
-    // 1. Request SMS permission only if not already granted
+    // 1. If Android 13+ sideload restrictions likely apply and notification access isn't enabled yet,
+    // launch the guided setup sheet directly so users see restricted settings steps upfront.
+    if (getCaptureDiagnostics().restrictedSettingsPossible && !isNotificationAccessGranted()) {
+      setReturnedRestricted(false);
+      setGuideOpen(true);
+      return;
+    }
+
+    // 2. Request SMS permission only if not already granted
     let smsOk = hasSms;
     let smsBlocked = false;
     if (!smsOk) {
@@ -145,6 +150,40 @@ export const NotificationCaptureCard = memo(function NotificationCaptureCard({
     void refresh();
   }, [state, refresh]);
 
+  if (Platform.OS === 'ios') {
+    return (
+      <View style={[styles.block, { backgroundColor: c.card, borderColor: c.border }]}>
+        <View style={styles.row}>
+          <View style={styles.left}>
+            <View style={[styles.iconBox, { backgroundColor: c.primary + '18' }]}>
+              <Ionicons name="phone-portrait-outline" size={20} color={c.primary} />
+            </View>
+            <View style={styles.texts}>
+              <Text style={[styles.title, { color: c.text }]}>iPhone transaction capture</Text>
+              <Text style={[styles.sub, { color: c.textMuted }]}>
+                Use Apple Shortcuts &amp; Clipboard detection (iOS blocks silent SMS/notification reading).
+              </Text>
+            </View>
+          </View>
+          <TouchableOpacity
+            activeOpacity={0.8}
+            onPress={() => setGuideOpen(true)}
+            accessibilityRole="button"
+            accessibilityLabel="Open iPhone transaction capture guide"
+            style={[styles.button, { backgroundColor: c.primary + '18', borderColor: c.primary + '55' }]}
+          >
+            <Text style={[styles.buttonText, { color: c.primary }]}>Setup</Text>
+          </TouchableOpacity>
+        </View>
+        <CaptureGuideModal
+          visible={guideOpen}
+          onClose={() => setGuideOpen(false)}
+          colors={c}
+        />
+      </View>
+    );
+  }
+
   if (state === 'unsupported') return null;
 
   const isFullyActive = state === 'active' && hasSms;
@@ -191,15 +230,43 @@ export const NotificationCaptureCard = memo(function NotificationCaptureCard({
             {!hasSms ? '• Bank SMS permission is missing' : '• UPI Notification access is missing'}
           </Text>
           <TouchableOpacity
-            onPress={() => { void enableAll(); }}
+            onPress={() => {
+              setReturnedRestricted(false);
+              setGuideOpen(true);
+            }}
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             accessibilityRole="button"
             accessibilityLabel="Complete transaction capture setup"
           >
-            <Text style={[styles.completeBtnText, { color: c.primary }]}>Complete Setup</Text>
+            <Text style={[styles.completeBtnText, { color: c.primary }]}>Setup Guide</Text>
           </TouchableOpacity>
         </View>
       )}
+      {!isPartiallyActive && (
+        <View style={[styles.secondaryRow, { borderTopColor: c.border }]}>
+          <Text style={[styles.partialNotice, { color: c.textMuted }]}>
+            Switch greyed out on Android 13+?
+          </Text>
+          <TouchableOpacity
+            onPress={() => {
+              setReturnedRestricted(true);
+              setGuideOpen(true);
+            }}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            accessibilityRole="button"
+            accessibilityLabel="View restricted settings help"
+          >
+            <Text style={[styles.completeBtnText, { color: c.primary }]}>Restricted Settings Guide</Text>
+          </TouchableOpacity>
+        </View>
+      )}
+      <CaptureGuideModal
+        visible={guideOpen}
+        onClose={() => setGuideOpen(false)}
+        onStatusChange={() => void refresh()}
+        colors={c}
+        initialReturnedRestricted={returnedRestricted}
+      />
     </View>
   );
 });

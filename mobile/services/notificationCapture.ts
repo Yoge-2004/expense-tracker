@@ -8,7 +8,7 @@
  */
 import { AppState, AppStateStatus, DeviceEventEmitter, PermissionsAndroid, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import native from '../modules/notification-capture';
+import native, { SetupDiagnostics } from '../modules/notification-capture';
 import { parseFinancialMessage } from './debitParser';
 import { getInstantDebitAlertsEnabled, processIncomingFinancialMessage } from './notifications';
 import {
@@ -112,6 +112,27 @@ export function openCaptureAppInfo(): boolean {
   }
 }
 
+/** Reports Android SDK level and whether restricted-settings unlock is likely needed for sideloaded APKs. */
+export function getCaptureDiagnostics(): SetupDiagnostics {
+  const androidVersion = typeof Platform.Version === 'number' ? Platform.Version : Number(Platform.Version) || 0;
+  if (!native || Platform.OS !== 'android') {
+    return { sdkInt: androidVersion, installerPackage: '', restrictedSettingsPossible: false };
+  }
+  try {
+    const diag = native.getSetupDiagnostics?.();
+    if (diag && typeof diag.sdkInt === 'number') {
+      return diag;
+    }
+  } catch {
+    /* fallback below for older native builds */
+  }
+  return {
+    sdkInt: androidVersion,
+    installerPackage: '',
+    restrictedSettingsPossible: androidVersion >= 33,
+  };
+}
+
 export function setCapturePaused(paused: boolean): void {
   try {
     native?.setPaused(paused);
@@ -200,7 +221,7 @@ export async function processCapturedNotifications(userId?: string | null): Prom
   return recorded;
 }
 
-/** Processes the queue now, whenever the app comes to the foreground, and about every 20 s while active. */
+/** Processes the queue now, immediately when native capture emits while alive, on foreground, and every 20 s while active. */
 export function startCapturePolling(userId?: string | null): () => void {
   if (!native) return () => {};
   const run = () => {
@@ -216,12 +237,17 @@ export function startCapturePolling(userId?: string | null): () => void {
     timer = null;
   };
   start();
+  const nativeSub =
+    typeof native.addListener === 'function'
+      ? native.addListener('onTransactionCaptured', run)
+      : null;
   const sub = AppState.addEventListener('change', (next: AppStateStatus) => {
     if (next === 'active') start();
     else stop();
   });
   return () => {
     stop();
+    nativeSub?.remove?.();
     sub.remove();
   };
 }

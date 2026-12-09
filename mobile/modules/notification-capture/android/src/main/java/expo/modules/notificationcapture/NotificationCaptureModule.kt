@@ -20,6 +20,22 @@ class NotificationCaptureModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("NotificationCapture")
 
+    Events("onTransactionCaptured")
+
+    OnCreate {
+      CaptureStore.setListener { queueSize ->
+        try {
+          sendEvent("onTransactionCaptured", mapOf("queueSize" to queueSize))
+        } catch (_: Exception) {
+          // Best-effort wakeup when React context is tearing down.
+        }
+      }
+    }
+
+    OnDestroy {
+      CaptureStore.setListener(null)
+    }
+
     /** True once the user has switched on Notification access for this app. */
     Function("isAccessGranted") {
       val enabled = Settings.Secure.getString(context.contentResolver, "enabled_notification_listeners")
@@ -45,6 +61,25 @@ class NotificationCaptureModule : Module() {
     /** Opens this app's App info page (where "Allow restricted settings" lives on sideloaded builds). */
     Function("openAppInfo") {
       startSettings(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + context.packageName)))
+    }
+
+    /** Reports Android API level and installer package so UI can guide around Android 13+ restricted settings. */
+    Function("getSetupDiagnostics") {
+      val sdk = android.os.Build.VERSION.SDK_INT
+      val installer = if (sdk >= 30) {
+        try {
+          context.packageManager.getInstallSourceInfo(context.packageName).installingPackageName
+        } catch (_: Exception) {
+          null
+        }
+      } else {
+        null
+      }
+      mapOf(
+        "sdkInt" to sdk,
+        "installerPackage" to (installer ?: ""),
+        "restrictedSettingsPossible" to (sdk >= 33 && installer != "com.android.vending")
+      )
     }
 
     Function("isPaused") { CaptureStore.isPaused(context) }

@@ -4,15 +4,17 @@
  * detection for Bank SMS and UPI apps (Google Pay, PhonePe, Paytm, CRED).
  */
 
-import React, { memo, useCallback, useEffect, useState } from 'react';
+import React, { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, DeviceEventEmitter, Platform, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ThemedText as Text } from '../ThemedText';
+import { CaptureGuideModal } from '../CaptureGuideModal';
 import { ThemeColors } from '../../constants/theme';
 import { useAlert } from '../../context/AlertContext';
 import {
   CAPTURE_STATUS_EVENT,
+  getCaptureDiagnostics,
   getCaptureState,
   hasSmsPermission,
   isNotificationAccessGranted,
@@ -35,6 +37,9 @@ export const CapturePermissionBanner = memo(function CapturePermissionBanner({
   const [visible, setVisible] = useState(false);
   const [hasSms, setHasSms] = useState(false);
   const [hasNotif, setHasNotif] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
+  const [returnedRestricted, setReturnedRestricted] = useState(false);
+  const waitingForAccess = useRef(false);
 
   const checkStatus = useCallback(async () => {
     if (Platform.OS !== 'android') {
@@ -59,6 +64,13 @@ export const CapturePermissionBanner = memo(function CapturePermissionBanner({
       setHasSms(sms);
       setHasNotif(notif);
       setVisible(!sms || !notif);
+      if (waitingForAccess.current) {
+        waitingForAccess.current = false;
+        if (!notif) {
+          setReturnedRestricted(true);
+          setGuideOpen(true);
+        }
+      }
     } catch {
       setVisible(false);
     }
@@ -90,6 +102,11 @@ export const CapturePermissionBanner = memo(function CapturePermissionBanner({
   }, []);
 
   const promptNotificationAccess = useCallback(() => {
+    if (getCaptureDiagnostics().restrictedSettingsPossible) {
+      setReturnedRestricted(false);
+      setGuideOpen(true);
+      return;
+    }
     showAlert(
       'Enable UPI Notification Reading',
       'To automatically capture payments from Google Pay, PhonePe, Paytm, and banking apps, switch on Notification Access for Expense Tracker in Android Settings.',
@@ -98,6 +115,7 @@ export const CapturePermissionBanner = memo(function CapturePermissionBanner({
         {
           text: 'Open Settings',
           onPress: () => {
+            waitingForAccess.current = true;
             openCaptureAccessSettings();
           },
         },
@@ -109,6 +127,13 @@ export const CapturePermissionBanner = memo(function CapturePermissionBanner({
   const handleEnable = useCallback(async () => {
     if (getCaptureState() === 'paused') {
       setCapturePaused(false);
+    }
+
+    const diag = getCaptureDiagnostics();
+    if (diag.restrictedSettingsPossible && !isNotificationAccessGranted()) {
+      setReturnedRestricted(false);
+      setGuideOpen(true);
+      return;
     }
 
     // 1. Request SMS permission first if not yet granted
@@ -207,6 +232,17 @@ export const CapturePermissionBanner = memo(function CapturePermissionBanner({
         </TouchableOpacity>
         <TouchableOpacity
           activeOpacity={0.7}
+          onPress={() => {
+            setReturnedRestricted(false);
+            setGuideOpen(true);
+          }}
+          style={styles.dismissBtn}
+          accessibilityRole="button"
+        >
+          <Text style={[styles.dismissText, { color: c.primary }]}>Setup Guide</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          activeOpacity={0.7}
           onPress={handleDismiss}
           style={styles.dismissBtn}
           accessibilityRole="button"
@@ -214,6 +250,13 @@ export const CapturePermissionBanner = memo(function CapturePermissionBanner({
           <Text style={[styles.dismissText, { color: c.textMuted }]}>Not Now</Text>
         </TouchableOpacity>
       </View>
+      <CaptureGuideModal
+        visible={guideOpen}
+        onClose={() => setGuideOpen(false)}
+        onStatusChange={() => void checkStatus()}
+        colors={c}
+        initialReturnedRestricted={returnedRestricted}
+      />
     </View>
   );
 });
