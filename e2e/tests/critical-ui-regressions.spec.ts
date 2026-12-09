@@ -157,5 +157,14 @@ test.describe('Critical UI regressions', () => {
     expect(firstCellRect).not.toBeNull();
     expect(Math.abs((firstCellRect?.width || 0) - (firstCellRect?.height || 0))).toBeLessThanOrEqual(1.5);
     expect(firstCellRect?.width || 0).toBeGreaterThanOrEqual(16);
+
+    const cardBox = await bento.boundingBox();
+    const footBox = await page.locator('#heatmapFootStats').boundingBox();
+    expect(cardBox).not.toBeNull();
+    expect(footBox).not.toBeNull();
+    if (cardBox && footBox) {
+      expect(footBox.x - cardBox.x).toBeGreaterThanOrEqual(18);
+      expect((cardBox.y + cardBox.height) - (footBox.y + footBox.height)).toBeGreaterThanOrEqual(16);
+    }
   });
 });
