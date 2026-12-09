@@ -128,4 +128,15 @@ test.describe('Critical UI regressions', () => {
     await expect(page.locator('#expDesc')).toHaveValue('Draft Espresso');
     await expect(page.locator('#expAmount')).toHaveValue('250');
   });
+
+  test('styles Smart Pulse quick-add textbox with standard .input token styling', async ({ page }) => {
+    await seedSession(page);
+    await mockDashboardApi(page);
+    await page.goto('/dashboard.html');
+    const quickInput = page.locator('#spNlInput');
+    await expect(quickInput).toBeVisible();
+    await expect(quickInput).toHaveClass(/\binput\b/);
+    const borderRadius = await quickInput.evaluate(el => parseFloat(getComputedStyle(el).borderRadius));
+    expect(borderRadius).toBeGreaterThanOrEqual(8);
+  });
 });
