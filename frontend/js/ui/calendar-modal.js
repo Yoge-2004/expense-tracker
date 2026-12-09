@@ -284,20 +284,100 @@ export class CalendarPickerModal {
       }
     };
 
+    const padSinglePart = (part) => {
+      const raw = part.value.replace(/\D/g, "");
+      if (!raw) return;
+      const num = parseInt(raw, 10);
+      if (part !== yyyy && raw.length === 1 && num >= 1) {
+        part.value = String(num).padStart(2, "0");
+      }
+    };
+
+    const moveFocusTo = (targetIdx) => {
+      const target = parts[targetIdx];
+      if (!target) return;
+      syncToNative(true);
+      target.focus();
+      target.select?.();
+    };
+
     parts.forEach((part, idx) => {
-      part.addEventListener("input", () => {
+      part.addEventListener("input", (e) => {
         const cleaned = part.value.replace(/\D/g, "").slice(0, part.maxLength);
         if (part.value !== cleaned) part.value = cleaned;
+
+        const isDeleting = Boolean(e?.inputType && String(e.inputType).startsWith("delete"));
+        const singleNum = cleaned.length === 1 ? parseInt(cleaned, 10) : 0;
+        const autoPadThreshold = part === dd ? 4 : (part === mm ? 2 : 99);
+        const shouldAutoPadAndAdvance = !isDeleting && cleaned.length === 1 && singleNum >= autoPadThreshold;
+
+        if (shouldAutoPadAndAdvance) {
+          part.value = String(singleNum).padStart(2, "0");
+          syncToNative(true);
+          if (idx < parts.length - 1) moveFocusTo(idx + 1);
+          return;
+        }
+
         syncToNative(false);
-        if (cleaned.length >= part.maxLength && idx < parts.length - 1) {
-          parts[idx + 1].focus();
-          parts[idx + 1].select?.();
+        if (!isDeleting && cleaned.length >= part.maxLength && idx < parts.length - 1) {
+          moveFocusTo(idx + 1);
         }
       });
-      part.addEventListener("blur", () => syncToNative(true));
+
+      part.addEventListener("blur", () => {
+        padSinglePart(part);
+        syncToNative(true);
+      });
+
       part.addEventListener("keydown", (e) => {
+        const selStart = part.selectionStart ?? 0;
+        const selEnd = part.selectionEnd ?? 0;
+        const allSelected = part.value.length > 0 && selStart === 0 && selEnd === part.value.length;
+
+        if (e.key === "ArrowRight") {
+          if (idx < parts.length - 1 && (!part.value || allSelected || selEnd >= part.value.length)) {
+            e.preventDefault();
+            padSinglePart(part);
+            moveFocusTo(idx + 1);
+          }
+          return;
+        }
+        if (e.key === "ArrowLeft") {
+          if (idx > 0 && (!part.value || allSelected || selStart === 0)) {
+            e.preventDefault();
+            padSinglePart(part);
+            moveFocusTo(idx - 1);
+          }
+          return;
+        }
+        if ((e.key === "/" || e.key === "-" || e.key === ".") && idx < parts.length - 1) {
+          e.preventDefault();
+          padSinglePart(part);
+          moveFocusTo(idx + 1);
+          return;
+        }
+        if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+          e.preventDefault();
+          const delta = e.key === "ArrowUp" ? 1 : -1;
+          const minVal = part === yyyy ? 1900 : 1;
+          let maxVal = part === yyyy ? 2100 : (part === mm ? 12 : 31);
+          if (part === dd) {
+            const yTmp = yyyy.value.length === 4 ? parseInt(yyyy.value, 10) : 2024;
+            const mTmp = mm.value ? parseInt(mm.value, 10) : 1;
+            maxVal = (mTmp >= 1 && mTmp <= 12) ? new Date(yTmp, mTmp, 0).getDate() : 31;
+          }
+          const cur = parseInt(part.value, 10);
+          const next = Number.isFinite(cur)
+            ? (cur + delta > maxVal ? minVal : (cur + delta < minVal ? maxVal : cur + delta))
+            : (part === yyyy ? new Date().getFullYear() : minVal);
+          part.value = part === yyyy ? String(next) : String(next).padStart(2, "0");
+          syncToNative(true);
+          part.select?.();
+          return;
+        }
         if (e.key === "Backspace" && !part.value && idx > 0) {
-          parts[idx - 1].focus();
+          e.preventDefault();
+          moveFocusTo(idx - 1);
         }
       });
     });

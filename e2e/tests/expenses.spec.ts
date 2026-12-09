@@ -22,6 +22,26 @@ test.describe('Expense & Ledger management flows', () => {
     await expect(page.locator('#expAmount')).toHaveValue('780.50');
     await expect(page.locator('#expDate')).toHaveValue('2026-12-08');
 
+    // Keyboard arrow navigation & automatic single-digit padding on segmented date inputs
+    await dateSeg.locator('.is-dd').fill('');
+    await dateSeg.locator('.is-mm').fill('');
+    await dateSeg.locator('.is-yyyy').fill('');
+    await dateSeg.locator('.is-dd').click();
+    await dateSeg.locator('.is-dd').pressSequentially('5');
+    await expect(dateSeg.locator('.is-dd')).toHaveValue('05');
+    await expect(dateSeg.locator('.is-mm')).toBeFocused();
+
+    await dateSeg.locator('.is-mm').pressSequentially('1');
+    await dateSeg.locator('.is-mm').press('ArrowRight');
+    await expect(dateSeg.locator('.is-mm')).toHaveValue('01');
+    await expect(dateSeg.locator('.is-yyyy')).toBeFocused();
+
+    await dateSeg.locator('.is-yyyy').press('ArrowLeft');
+    await expect(dateSeg.locator('.is-mm')).toBeFocused();
+    await dateSeg.locator('.is-mm').press('ArrowRight');
+    await dateSeg.locator('.is-yyyy').pressSequentially('2026');
+    await expect(page.locator('#expDate')).toHaveValue('2026-01-05');
+
     const recRow = page.locator('#expRecFreqRow');
     await expect(recRow).toBeHidden();
     await page.locator('#expenseForm .seg-btn[data-val="true"]').first().click();
