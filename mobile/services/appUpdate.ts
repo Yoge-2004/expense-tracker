@@ -74,7 +74,7 @@ export function formatDownloadEta(seconds?: number | null): string {
   return mins > 0 ? `~${mins}m ${secs}s left` : `~${secs}s left`;
 }
 
-export const CURRENT_APP_VERSION = Constants.expoConfig?.version || '1.1.0';
+export const CURRENT_APP_VERSION = Constants.expoConfig?.version || '1.1.1';
 export const DISPLAY_VERSION = `v${CURRENT_APP_VERSION}`;
 
 /**

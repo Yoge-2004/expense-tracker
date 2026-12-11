@@ -20,6 +20,27 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
+      # Publishing reuses the release named after expo.version, so running this without bumping the version
+      # silently replaced the APK of an existing release (and left its tag on an older commit). Fail early,
+      # before the long EAS build, instead.
+      - name: Refuse to re-publish an existing version or ship without notes
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          VERSION=$(node -p "require('./mobile/app.json').expo.version")
+          if gh release view "v${VERSION}" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::error title=Version already released::v${VERSION} already has a GitHub release. Bump expo.version and android.versionCode in mobile/app.json, add an entry to RELEASE_NOTES.md, then run again."
+            exit 1
+          fi
+          if ! grep -q "^## Version ${VERSION} " RELEASE_NOTES.md; then
+            echo "::error title=Release notes missing::RELEASE_NOTES.md has no '## Version ${VERSION}' entry."
+            exit 1
+          fi
+          echo "v${VERSION} is new and has release notes."
+
       - name: Setup Node.js
         uses: actions/setup-node@v7
         with:
