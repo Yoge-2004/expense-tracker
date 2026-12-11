@@ -1,5 +1,52 @@
 # Expense Tracker Release Notes
 
+## Version 1.1.1 (Android Version Code: 17, iOS Build: 13)
+
+An updates, sign-in and clean-up release for the mobile app, with matching server and web changes. It also replaces the earlier 1.1.0 download, which had been re-published from a newer commit than its tag.
+
+- **Automatic app updates**: a background updater with resumable downloads that show speed and time remaining, an Install action in the notification, and a guided first-time setup for installing from unknown apps.
+- **Keep me logged in**: stay signed in on a device you trust.
+- **More than one passkey**: register several passkeys on one account; biometric sign-in fixes.
+- **Google sign-in**: the server now provides the Google configuration, passkey data is read correctly, and the fallback button no longer shows a white frame.
+- **Custody income**: a new income kind, Custody (safekeeping), for money you hold for someone else. It is left out of both inflows and outflows.
+- **No duplicate categories**: exact and near-identical categories are merged across the server, website and app, and the AI categoriser now also works when you edit an expense.
+- **Corrected insights**: the Cash Runway projection, Weekend Spend Rhythm and daily burn rate calculations are fixed, and the AI analytics tabs are simpler.
+- **Easier notification capture**: guided steps for Android's restricted-settings switch and for the iPhone shortcut, with live capture events from the native module.
+- **Interface fixes**: export previews, theme-switch lag, dropdown menus, separate day, month and year date fields with automatic zero-padding and arrow-key navigation on desktop, release tables that render cleanly, the update button layout, wallpaper and theme sync, and alerts with a chime on mobile web.
+- **Reports**: Excel previews show the real cell styles and merged cells, and sheets are found through the workbook's own relationships.
+- **Recurring items**: recurring expenses and incomes sync correctly.
+- **Website**: on Netlify the site calls the API through its same-origin proxy again, which fixes sign-in showing "Failed to fetch" while the server is waking up.
+- **Under the hood**: React Native 0.88.2 aligned with the Expo SDK 58 table, and updated Java, ML and mobile dependencies.
+
+---
+
+## Version 1.1.0 (Android Version Code: 16, iOS Build: 12)
+
+A stability, security and design release covering everything since 1.0.13.
+
+- **Notification capture**: better capture reliability and transaction parsing from bank and UPI notifications.
+- **Navigation**: a dedicated bottom navigation bar, an action sheet and a device switcher.
+- **Adaptive layouts**: responsive from 180 px watches to 8K displays, plus a full-featured retro and feature-phone web version with sign-in, budgets, goals, reports and sync.
+- **Sessions and appearance**: expired sessions sign you out cleanly, theme and wallpaper choices persist, and error messages are clearer.
+- **Security (server)**: failed password-reset and one-time-code attempts now count and lock correctly, passkey challenges can no longer be replayed, a stored cross-site scripting hole in the HTML monthly report is closed, no account is ever created with a default admin password, full-database exports need a Super Admin and PIN and are audited, the rate limiter is memory-bounded, and client addresses in logs can no longer be forged.
+- **Money maths**: budget alerts subtract reimbursements like the budget screen, range reports place salary in the month it counts toward, Excel totals match the PDF, and the doubled percent sign in insights is fixed.
+- **Reliability**: backups run once instead of twice, snapshot encryption streams instead of loading whole files into memory, scheduled jobs no longer starve live requests of database connections, recurring items are processed one at a time and respect goal status and end dates, and the fallback database starts cleanly during a Neon outage.
+- **Admin**: clearer admin roles, correct platform totals, and disabled users are shown as disabled.
+- **Under the hood**: Expo SDK 58 alignment and dependency updates, plus hardening of the ML service.
+
+---
+
+## Version 1.0.13 (Android Version Code: 15, iOS Build: 11)
+
+A theming and polish release.
+
+- **Better palettes**: wallpaper colours are extracted across several hues instead of one, removing the monochrome look from cards, shadows and elements.
+- **Custom themes**: create, edit and delete your own themes, and the calculator follows the palette.
+- **Website clean-up**: layout, styling and behaviour separated into their own files, with fixes for contrast, search focus and theme-toggle behaviour.
+- **Security**: dependency vulnerabilities fixed in logback, json-smart, asm and android-json.
+
+---
+
 ## Version 1.0.12 (Android Version Code: 14, iOS Build: 10)
 
 A receipt-scanning release for the mobile app.

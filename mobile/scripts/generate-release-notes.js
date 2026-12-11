@@ -18,6 +18,27 @@ function getSha256(filePath, fallbackHashFile) {
   return 'Pending verification';
 }
 
+/**
+ * Returns the intro paragraph and bullet lines of "## Version <version> (...)" in RELEASE_NOTES.md.
+ * Throws when the version has no entry, so a release can never be published with another version's text.
+ */
+function readReleaseSection(file, version) {
+  if (!fs.existsSync(file)) throw new Error('RELEASE_NOTES.md not found at ' + file);
+  const lines = fs.readFileSync(file, 'utf8').split(/\r?\n/);
+  const heading = '## Version ' + version + ' ';
+  const start = lines.findIndex((l) => l.startsWith(heading));
+  if (start === -1) {
+    throw new Error('RELEASE_NOTES.md has no entry for version ' + version + '. Add "' + heading.trim() + ' (...)" before releasing.');
+  }
+  let end = lines.findIndex((l, i) => i > start && (l.startsWith('## ') || l.trim() === '---'));
+  if (end === -1) end = lines.length;
+  const body = lines.slice(start + 1, end).map((l) => l.trimEnd());
+  const bullets = body.filter((l) => /^\s*[-*] /.test(l));
+  const intro = body.find((l) => l.trim() && !/^\s*[-*] /.test(l)) || '';
+  if (!bullets.length) throw new Error('The RELEASE_NOTES.md entry for version ' + version + ' has no bullet points.');
+  return { intro, bullets };
+}
+
 function main() {
   const baseDir = path.resolve(__dirname, '..');
   const appJsonPath = path.join(baseDir, 'app.json');
@@ -27,8 +48,8 @@ function main() {
   const ipaShaPath = path.join(baseDir, 'expense-tracker.ipa.sha256');
   const outputPath = path.join(baseDir, 'release-notes.md');
 
-  let version = '1.1.0';
-  let versionCode = 16;
+  let version = '1.1.1';
+  let versionCode = 17;
   let packageId = 'com.yoge.expensetracker';
   let bundleId = 'com.yoge.expensetracker';
   if (fs.existsSync(appJsonPath)) {
@@ -62,24 +83,19 @@ function main() {
   if (hasApk) rows.push('| **Android APK Size** | ' + apkSize + ' |', '| **Android APK SHA-256** | ' + apkSha + ' |');
   if (hasIpa) rows.push('| **iOS IPA Size** | ' + ipaSize + ' |', '| **iOS IPA SHA-256** | ' + ipaSha + ' |');
 
+  // The text of a release lives in RELEASE_NOTES.md so it cannot drift from the version being published.
+  const notes = readReleaseSection(path.resolve(baseDir, '..', 'RELEASE_NOTES.md'), version);
+
   const lines = [
     '# Expense Tracker Mobile v' + version,
     '',
-    'A receipt-scanning release: **a failed scan now says what went wrong, and photos are prepared on the phone before upload**.',
+    notes.intro,
     '',
     '---',
     '',
     "## What's New in v" + version,
     '',
-    '### Receipt scanning',
-    '- A failed scan now tells you why (offline, timed out, session expired, file too large, nothing readable) instead of showing a sample receipt.',
-    '- Photos are resized to at most 1600 px wide and rotated correctly on the phone before upload, so scans start sooner.',
-    '- The scan waits up to 60 seconds for a slow server.',
-    '',
-    '### With the matching server update',
-    '- Large photos, profile pictures and file imports are accepted up to 60 MB; they were refused above 1 MB.',
-    '- Text recognition on the server runs faster.',
-    '- The data-safety tools from 1.0.10 (safety copy, compare and restore) are unchanged.',
+    notes.bullets.join('\n'),
     '',
     '---',
     '',

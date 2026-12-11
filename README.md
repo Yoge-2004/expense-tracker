@@ -21,7 +21,7 @@
     <img src="https://img.shields.io/badge/Hugging%20Face-Spaces%20Live-FFD21E?style=for-the-badge&logo=huggingface&logoColor=black&labelColor=141812" alt="Hugging Face Space" />
   </a>
   <a href="https://github.com/Yoge-2004/expense-tracker/releases/latest">
-    <img src="https://img.shields.io/github/v/release/Yoge-2004/expense-tracker?label=Release%20v1.1.0&style=for-the-badge&color=C79A3E&labelColor=141812" alt="Release" />
+    <img src="https://img.shields.io/github/v/release/Yoge-2004/expense-tracker?label=Release%20v1.1.1&style=for-the-badge&color=C79A3E&labelColor=141812" alt="Release" />
   </a>
   <a href="LICENSE">
     <img src="https://img.shields.io/badge/License-Apache_2.0-D22128?style=for-the-badge&logo=apache&labelColor=141812" alt="Apache 2.0 License" />
@@ -701,7 +701,7 @@ Customize every visual dimension of the platform directly from the browser:
 ### 14. Zero-Trust Security, WebAuthn Passkeys & Step-Up Admin PIN
 
 - **Stateless JJWT 0.13.0 Tokens**: High-entropy HMAC-SHA256 authenticated sessions.
-- **WebAuthn / FIDO2 Passkeys**: Cryptographic hardware-backed biometric sign-in (Touch ID, Face ID, Windows Hello).
+- **WebAuthn / FIDO2 Passkeys**: Cryptographic hardware-backed biometric sign-in (Touch ID, Face ID, Windows Hello). An account can hold several passkeys, and "Keep me logged in" keeps a trusted device signed in.
 - **6-Digit Security PIN Vault**: Instant account recovery without third-party email dependencies.
 - **Step-Up Admin Authorization**: Administrative operations (such as ML model retraining triggers and privilege adjustments) require 6-digit non-repudiation PIN verification.
 
@@ -745,9 +745,10 @@ Whether accessed on an ultrawide desktop monitor, laptop, iPad, or mobile browse
 The mobile companion application in `mobile/` is built on **React Native 0.88, React 19.3, and Expo Router 58**:
 - **Universal Appearance & Wallpaper Theme Engine**: Custom user wallpaper background assets with dynamic palette auto-extraction, 6 curated luxury atmosphere presets, and instant 0ms pre-warmed theme switching.
 - **Custom Typography Pipeline**: Complete support for user-imported custom font files (`.ttf` / `.otf`) across all headings, body text, and inputs with Android-safe typeface matching.
-- **Zero-Latency In-App Updates**: Background streaming APK download with warm-up cache, non-blocking notification banner, and deferred post-exit installer options.
+- **Automatic In-App Updates**: A background updater downloads the new APK with resume support and shows speed and time remaining. A notification offers an Install action, and a guided first-run setup covers Android's "install unknown apps" permission.
 - **Native Gesture Navigation**: Swipe right on ledger rows to edit, swipe left to delete with custom haptic feedback.
 - **SMS Debit & UPI Listener**: Ingests SMS notifications from banking and UPI apps (HDFC, ICICI, SBI, Google Pay, PhonePe, CRED) and auto-parses amounts and merchants.
+- **Custody Income**: A Custody (safekeeping) income kind for money held on someone else's behalf; it is excluded from both inflows and outflows.
 - **Biometric Unlock & Secure PIN Vault**: Integrated `expo-local-authentication` for fingerprint/Face ID plus offline encrypted 6-digit PIN fallback.
 - **Adaptive Screen Orientations**: Seamless portrait, tablet, and landscape layouts with dynamic container width parity.
 
@@ -1111,7 +1112,7 @@ This section is the working record for whoever picks the project up next. It con
 | Production | One Docker Space, `Yoge-2004/expense-tracker-backend`: nginx on :7860 in front of Spring Boot :8080 (and the Python ML service). The Space repository is **public**. |
 | Deploy | `.github/workflows/deploy-backend-hf.yml` builds the jar and uploads to the Space. It can run on push to `main` (paths: `src/**`, `pom.xml`, `Dockerfile`, `docker/**`, `ml/**`) and by manual dispatch. It does **not** wait for tests. It can be switched off in the Actions tab and was deliberately switched off at the time of writing: check its state before expecting a push to deploy. |
 | Side effects of a deploy | The container restarts. The workflow also frees old large LFS files and compacts the Space's git history (`super_squash_history`). Hugging Face rebuilds a Docker Space on **every** commit to its repo, so each snapshot backup commit also restarts the app. |
-| Android release | `.github/workflows/android-apk.yml` (manual) builds with EAS and publishes a GitHub release tagged from `mobile/app.json`. Phones on a build without the install permission must install the first new APK manually; in-app update works afterwards. |
+| Android release | `.github/workflows/android-apk.yml` (manual) builds with EAS and publishes a GitHub release tagged from `mobile/app.json`. It refuses to run if that version already has a release or if `RELEASE_NOTES.md` has no entry for it, so bump `expo.version` and `android.versionCode`, and add the notes, first. Phones on a build without the install permission must install the first new APK manually; in-app update works afterwards. |
 | CI | `ci.yml` (backend tests, web checks incl. mobile `tsc` + Jest, Playwright, hygiene) runs on PRs and `main`, and can be dispatched on any branch. A failing Maven step is turned into annotations by `.github/scripts/annotate_maven_failures.py`; job logs cannot be downloaded through the API, annotations can. |
 | Hugging Face from CI | Some networks (including the AI sandbox used to maintain this repo) cannot reach `huggingface.co`. `.github/workflows/hf-snapshot-recovery.yml` runs `scripts/recover_hf_snapshot.py` from GitHub (actions: `list`, `health`, `pause`, `restore-oid`, `cleanup`, `resume`). It needs a repository secret named `HF_RECOVERY_TOKEN`, which does not exist by default. |
 | Upload limits | nginx `client_max_body_size 60m`, matching Spring (`50MB` file / `60MB` request). nginx's default is 1 MB and silently rejected receipt photos, avatars, imports and theme saves with a wallpaper before this was set. nginx also gzips text and JSON responses. |
@@ -1191,7 +1192,7 @@ Wallpaper colour extraction produces a palette that is applied through CSS varia
 
 ## 📦 Releases & Installation
 
-- **Latest Android APK**: [**Download v1.1.0 (Build 16)**](https://github.com/Yoge-2004/expense-tracker/releases/latest)
+- **Latest Android APK**: [**Download v1.1.1 (Build 17)**](https://github.com/Yoge-2004/expense-tracker/releases/latest)
 - **Detailed Release Notes**: Read [RELEASE_NOTES.md](RELEASE_NOTES.md) for full change logs, security enhancements, and migration notes.
 
 ---
