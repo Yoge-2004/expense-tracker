@@ -19,6 +19,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 import java.io.IOException;
 
 import com.example.expensetracker.infrastructure.logging.CorrelationIdFilter;
+import com.example.expensetracker.infrastructure.logging.LoggingUtils;
 
 
 
@@ -41,21 +42,10 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     /** Service used to load user details from the database by email or username. */
     private final UserDetailsService userDetailsService;
 
-    private final BrowserSessionCookieService browserSessionCookieService;
-
     @Autowired
-    public JwtAuthenticationFilter(
-            JwtService jwtService,
-            UserDetailsService userDetailsService,
-            BrowserSessionCookieService browserSessionCookieService) {
+    public JwtAuthenticationFilter(JwtService jwtService, UserDetailsService userDetailsService) {
         this.jwtService = jwtService;
         this.userDetailsService = userDetailsService;
-        this.browserSessionCookieService = browserSessionCookieService;
-    }
-
-    /** Compatibility constructor for bearer-only filter consumers. */
-    public JwtAuthenticationFilter(JwtService jwtService, UserDetailsService userDetailsService) {
-        this(jwtService, userDetailsService, new BrowserSessionCookieService());
     }
 
     /**
@@ -74,7 +64,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         if (cookieJwt == null && request.getRequestURI() != null && request.getRequestURI().startsWith("/lite")) {
             cookieJwt = cookieValue(request, BrowserSessionCookieService.LITE_SESSION_COOKIE);
         }
-        final String jwt = bearerRequest ? authHeader.substring(7) : cookieJwt;
+        final String jwt = bearerRequest ? authHeader.substring(7).trim() : cookieJwt;
         final String userEmail;
 
         if (jwt == null || jwt.isBlank()) {
@@ -113,9 +103,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                     SecurityContextHolder.getContext().setAuthentication(authToken);
                     MDC.put(CorrelationIdFilter.USER_MDC_KEY, userEmail);
                     mdcUserSet = true;
-                    log.debug("Successfully authenticated user '{}' for path: {}", userEmail, request.getRequestURI());
+                    log.debug("Successfully authenticated user '{}' for path: {}",
+                            LoggingUtils.maskEmail(userEmail), request.getRequestURI());
                 } else {
-                    log.warn("JWT token invalid for user '{}' on path: {}", userEmail, request.getRequestURI());
+                    log.warn("JWT token invalid for user '{}' on path: {}",
+                            LoggingUtils.maskEmail(userEmail), request.getRequestURI());
                 }
             } catch (org.springframework.security.core.userdetails.UsernameNotFoundException exception) {
                 // Token subject no longer resolves to a user (account deleted after

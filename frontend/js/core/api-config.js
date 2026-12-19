@@ -10,8 +10,13 @@ const LOCAL_BACKEND  = "http://localhost:8080";
 const STORAGE_KEY    = "et_api_base_url";
 
 export function resolveApiBase() {
-  const custom = localStorage.getItem(STORAGE_KEY);
-  if (custom !== null && custom !== "") return custom.replace(/\/+$/, "");
+  try {
+    const custom = localStorage.getItem(STORAGE_KEY);
+    if (custom !== null && custom.trim() !== "") {
+      const clean = custom.trim().replace(/\/+$/, "");
+      if (/^https?:\/\//i.test(clean)) return clean;
+    }
+  } catch {}
 
   const { protocol, hostname, port } = window.location;
   // Already served directly by Spring Boot (:8080) or Hugging Face Space (:7860 / *.hf.space)
@@ -33,8 +38,11 @@ export function resolveApiBase() {
 }
 
 export function setApiBase(url) {
-  if (!url) localStorage.removeItem(STORAGE_KEY);
-  else localStorage.setItem(STORAGE_KEY, url.replace(/\/+$/, ""));
+  try {
+    const clean = String(url || "").trim().replace(/\/+$/, "");
+    if (!clean) localStorage.removeItem(STORAGE_KEY);
+    else if (/^https?:\/\//i.test(clean)) localStorage.setItem(STORAGE_KEY, clean);
+  } catch {}
 }
 
 export function buildApiUrl(path) {

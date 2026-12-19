@@ -30,6 +30,8 @@ export function toMonthlyRate(amount, frequency, intervalDays) {
   if (freq === "DAILY") return safeAmt * 30;
   if (freq === "WEEKLY") return safeAmt * 4.33;
   if (freq === "BI_WEEKLY" || freq === "BIWEEKLY") return safeAmt * 2.16;
+  if (freq === "QUARTERLY") return safeAmt / 3;
+  if (freq === "SEMI_ANNUALLY" || freq === "SEMIANNUALLY") return safeAmt / 6;
   if (freq === "YEARLY") return safeAmt / 12;
   if (freq === "CUSTOM" && Number(intervalDays) > 0) return (safeAmt / Number(intervalDays)) * 30;
   return safeAmt;
@@ -49,7 +51,7 @@ export function kindOfIncome(income) {
 export function effectiveMonth(income) {
   const stored = String(income?.countsTowardMonth || "").trim();
   if (MONTH_RE.test(stored)) return stored;
-  const iso = String(income?.incomeDate || income?.date || "").slice(0, 7);
+  const iso = parseIsoDay(income?.incomeDate || income?.date).slice(0, 7);
   return MONTH_RE.test(iso) ? iso : "";
 }
 

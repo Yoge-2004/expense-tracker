@@ -22,7 +22,8 @@ export class SessionStore {
       const parts = t.split(".");
       if (parts.length !== 3) return false;
       const b64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
-      const payload = JSON.parse(atob(b64));
+      const padded = b64.padEnd(Math.ceil(b64.length / 4) * 4, "=");
+      const payload = JSON.parse(atob(padded));
       return typeof payload.exp === "number" && Date.now() >= (payload.exp * 1000 - 15000);
     } catch {
       return false;
@@ -46,24 +47,30 @@ export class SessionStore {
 
   save(p = {}, opts = {}) {
     const rememberMe = opts?.rememberMe !== false;
+    const replace = opts?.replace === true;
     const store = rememberMe ? localStorage : sessionStorage;
     const other = rememberMe ? sessionStorage : localStorage;
-    this._clearFrom(other);
-    const id = p.userId ?? p.id;
-    if (id != null) store.setItem(K.id, String(id));
-    const nm = p.name || p.fullName || p.username;
-    if (nm) store.setItem(K.name, nm);
-    if (p.email) store.setItem(K.email, p.email);
-    if (p.role) store.setItem(K.role, String(p.role).replace(/^ROLE_/i, "").toUpperCase());
-    if (p.currency) store.setItem(K.cur, p.currency);
-    const tok = p.token || p.jwt || p.accessToken;
-    if (tok) store.setItem(K.tok, tok);
+    try {
+      this._clearFrom(other);
+      if (replace) this._clearFrom(store);
+      const id = p.userId ?? p.id;
+      if (id != null) store.setItem(K.id, String(id));
+      const nm = p.name || p.fullName || p.username;
+      if (nm) store.setItem(K.name, nm);
+      if (p.email) store.setItem(K.email, p.email);
+      if (p.role) store.setItem(K.role, String(p.role).replace(/^ROLE_/i, "").toUpperCase());
+      if (p.currency) store.setItem(K.cur, p.currency);
+      const tok = p.token || p.jwt || p.accessToken;
+      if (tok) store.setItem(K.tok, tok);
+    } catch {}
   }
 
   setCurrency(c) {
-    const store = (sessionStorage.getItem(K.id) != null && localStorage.getItem(K.id) == null)
-      ? sessionStorage : localStorage;
-    store.setItem(K.cur, c);
+    try {
+      const store = (sessionStorage.getItem(K.id) != null && localStorage.getItem(K.id) == null)
+        ? sessionStorage : localStorage;
+      store.setItem(K.cur, c);
+    } catch {}
   }
 
   clear() {

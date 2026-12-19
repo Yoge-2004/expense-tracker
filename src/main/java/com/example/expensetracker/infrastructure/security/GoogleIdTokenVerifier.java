@@ -99,8 +99,12 @@ public class GoogleIdTokenVerifier {
             throw new BadCredentialsException("Google sign-in failed: verification was interrupted.");
         }
 
-        // Confirms this token was issued for OUR app, not replayed from some
-        // other Google-authenticated client. This is the check the old code skipped.
+        // Confirms this token was issued by Google for OUR app, not replayed from
+        // another issuer or OAuth client.
+        String iss = payload.path("iss").asText("");
+        if (!"https://accounts.google.com".equals(iss) && !"accounts.google.com".equals(iss)) {
+            throw new BadCredentialsException("Google sign-in failed: invalid token issuer.");
+        }
         String aud = payload.path("aud").asText("");
         if (!expectedClientId.equals(aud)) {
             throw new BadCredentialsException("Google sign-in failed: token was not issued for this application.");

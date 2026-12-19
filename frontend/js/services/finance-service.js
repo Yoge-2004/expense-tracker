@@ -5,7 +5,7 @@
  * @exports FinanceService
  */
 import { buildApiUrl } from "../core/api-config.js";
-import { bytesToB64u, parseWebAuthnOptions } from "../core/formatters.js";
+import { bytesToB64u, parseWebAuthnOptions, todayISO } from "../core/formatters.js";
 
 const CATEGORY_ALIASES = {
   "food & dining": "food",
@@ -103,7 +103,7 @@ export class FinanceService {
   // Import / Reconcile / Export & Custom Range Reports
   importFile(kind, file) {
     const fd = new FormData(); fd.append("file", file);
-    const ext = (file.name.split(".").pop() || "csv").toLowerCase();
+    const ext = (String(file?.name || "").split(".").pop() || "csv").toLowerCase();
     if (kind === "statement") return this._http.upload(`/api/expenses/user/${this.uid}/import/statement`, fd);
     const base = kind === "incomes" ? "incomes" : "expenses";
     const fmt = ext === "xlsx" || ext === "xls" ? "xlsx" : (ext === "json" ? "json" : "csv");
@@ -111,8 +111,8 @@ export class FinanceService {
   }
   exportBlob(scope, fmt) {
     if (scope === "report" && (fmt === "excel" || fmt === "pdf")) {
-      const to = new Date().toISOString().slice(0, 10);
-      const from = `${new Date().getFullYear()}-01-01`;
+      const to = todayISO();
+      const from = `${to.slice(0, 4)}-01-01`;
       return this.exportRangeBlob(from, to, fmt);
     }
     const url = scope === "report"
@@ -162,19 +162,20 @@ export class FinanceService {
   mlSubmitFeedback(text, predictedCategory, correctedCategory, confidence = 0.85, modelVersion = "v1", transactionId = "") {
     const txId = String(transactionId || "").trim();
     if (!/^\d+$/.test(txId)) return Promise.resolve(null);
+    const confNum = Number(confidence);
     return this._http.post("/api/ml/feedback", {
       transactionId: txId,
       text: String(text || "").trim(),
       predictedCategory: this.canonicalMlCategory(predictedCategory),
       correctedCategory: this.canonicalMlCategory(correctedCategory),
-      confidence: Math.max(0, Math.min(1, Number(confidence) || 0.85)),
+      confidence: Number.isFinite(confNum) ? Math.max(0, Math.min(1, confNum)) : 0.85,
       modelVersion: String(modelVersion || "v1")
     });
   }
 
   // Notifications Inbox & Preferences
   getNotifications() { return this._http.get(`/api/notifications/user/${this.uid}`); }
-  deleteNotification(id) { return this._http.del(`/api/notifications/user/${this._session.userId}/${id}`); }
+  deleteNotification(id) { return this._http.del(`/api/notifications/user/${this.uid}/${id}`); }
   scanReceiptOcr(file) { const fd = new FormData(); fd.append("file", file); return this._http.upload("/api/receipts/ocr", fd); }
   parseReceiptText(text) { return this._http.post("/api/receipts/parse-text", { text }); }
   markNotificationsRead() { return this._http.post(`/api/notifications/user/${this.uid}/read`, {}); }

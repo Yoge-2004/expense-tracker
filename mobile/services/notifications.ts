@@ -1,10 +1,9 @@
 /**
  * @file notifications.ts
  * @description Local notification scheduling service for ExpenseTracker.
- * Schedules automated twice-daily expense reminder notifications:
- * 1. Midday Reminder (13:30 / 1:30 PM) - Lunch & morning transactions.
- * 2. Evening Wrap-up (20:30 / 8:30 PM) - Daily spending review & ledger balance.
- * 
+ * Schedules a rolling 7-day plan of organic, non-clockwork daily check-in reminders
+ * whose timing and conversational copy adapt to weekday vs weekend and user momentum.
+ *
  * Includes intelligent real-time bank SMS and push notification debit detection,
  * automatic ledger categorization, instant push confirmation, and loop/deduplication guards.
  */
@@ -87,7 +86,8 @@ export function formatNotificationAmount(
   const isAlphaCode = /^[A-Z]{3}$/.test(symbol);
   const minDecimals = fixedDecimals !== undefined ? fixedDecimals : (safeNum % 1 !== 0 ? 2 : 0);
   const maxDecimals = fixedDecimals !== undefined ? fixedDecimals : 2;
-  const formatted = safeNum.toLocaleString("en-IN", {
+  const locale = rawCurr.toUpperCase() === 'INR' || symbol === '₹' ? 'en-IN' : undefined;
+  const formatted = safeNum.toLocaleString(locale, {
     minimumFractionDigits: minDecimals,
     maximumFractionDigits: maxDecimals,
   });
@@ -329,8 +329,13 @@ export async function setInstantDebitAlertsEnabled(enabled: boolean): Promise<vo
   }
 }
 
-// In-memory deduplication cache: fingerprint -> list of recent timestamps (prevents failed posts from poisoning dedupe)
-const PROCESSED_DEBITS_CACHE = new Map<string, number[]>();
+// In-memory deduplication cache: fingerprint -> recent { eventTs, seenAt } entries
+// (pruning by seenAt ensures identical backlog items older than 5 min still dedupe within a batch)
+interface DebitCacheEntry {
+  eventTs: number;
+  seenAt: number;
+}
+const PROCESSED_DEBITS_CACHE = new Map<string, DebitCacheEntry[]>();
 /** Optional extras for recording a message: when it actually arrived (a captured notification can be recorded later). */
 export interface IncomingMessageOptions {
   capturedAt?: number;
@@ -419,11 +424,11 @@ function debitFingerprint(parsed: ParsedTransaction): string {
 }
 
 function pruneProcessedCache(now: number): void {
-  for (const [key, timestamps] of PROCESSED_DEBITS_CACHE.entries()) {
-    const fresh = timestamps.filter((ts) => now - ts <= DEDUPLICATION_WINDOW_MS);
+  for (const [key, entries] of PROCESSED_DEBITS_CACHE.entries()) {
+    const fresh = entries.filter((entry) => now - entry.seenAt <= DEDUPLICATION_WINDOW_MS);
     if (fresh.length === 0) {
       PROCESSED_DEBITS_CACHE.delete(key);
-    } else if (fresh.length !== timestamps.length) {
+    } else if (fresh.length !== entries.length) {
       PROCESSED_DEBITS_CACHE.set(key, fresh);
     }
   }
@@ -440,8 +445,8 @@ function isDebitDuplicate(parsed: ParsedTransaction, capturedAt?: number): boole
     ? capturedAt
     : now;
 
-  // Match only if another recorded copy occurred within the same 5-minute window
-  return entries.some((ts) => Math.abs(eventTs - ts) <= DEDUPLICATION_WINDOW_MS);
+  // Match only if another recorded copy occurred within the same 5-minute event window
+  return entries.some((entry) => Math.abs(eventTs - entry.eventTs) <= DEDUPLICATION_WINDOW_MS);
 }
 
 function markDebitProcessed(parsed: ParsedTransaction, capturedAt?: number): void {
@@ -452,7 +457,7 @@ function markDebitProcessed(parsed: ParsedTransaction, capturedAt?: number): voi
     ? capturedAt
     : now;
   const existing = PROCESSED_DEBITS_CACHE.get(key) || [];
-  existing.push(eventTs);
+  existing.push({ eventTs, seenAt: now });
   PROCESSED_DEBITS_CACHE.set(key, existing.slice(-10));
 }
 
@@ -492,7 +497,8 @@ export async function notifyInstantDebit(transaction: ParsedTransaction, autoAdd
     const suffix = autoAdded
       ? `Recorded to your expenses automatically. Tap to view ledger.`
       : `Tap to categorize or review now.`;
-    const body = `Spent ${formattedAmt}${merchantStr}${accStr}. ${suffix}`;
+    const verb = transaction.direction === "DEBIT" ? "Spent" : "Recorded";
+    const body = `${verb} ${formattedAmt}${merchantStr}${accStr}. ${suffix}`;
 
     await Notifications.scheduleNotificationAsync({
       content: {
@@ -613,11 +619,16 @@ export async function detectAndAddExpenseFromMessage(
               signal: mlController?.signal,
             });
             if (mlRes?.category && (typeof mlRes.confidence !== 'number' || mlRes.confidence >= 0.40)) {
-              const mlCatNormalized = String(mlRes.category).toLowerCase().replace(/[_-]/g, ' ');
-              const matched = allCats.find((c: NotificationCategory) => {
-                const name = (c.name || '').toLowerCase().replace(/[_-]/g, ' ');
-                return name === mlCatNormalized || name.includes(mlCatNormalized) || mlCatNormalized.includes(name);
-              });
+              const mlCatNormalized = String(mlRes.category).toLowerCase().replace(/[_-]/g, ' ').trim();
+              const matched = mlCatNormalized.length > 0
+                ? allCats.find((c: NotificationCategory) => {
+                    const name = (c.name || '').toLowerCase().replace(/[_-]/g, ' ').trim();
+                    if (!name) return false;
+                    if (name === mlCatNormalized) return true;
+                    return name.length >= 3 && mlCatNormalized.length >= 3 &&
+                      (name.includes(mlCatNormalized) || mlCatNormalized.includes(name));
+                  })
+                : undefined;
               if (matched?.id) {
                 matchedCategoryId = matched.id;
                 matchedCategoryName = matched.name || null;
@@ -644,9 +655,11 @@ export async function detectAndAddExpenseFromMessage(
         }
 
         if (!matchedCategoryId && allCats.length > 0) {
-          const other = allCats.find((c) => /other|misc|general/i.test(c.name || '')) ?? allCats[0];
-          matchedCategoryId = other.id;
-          matchedCategoryName = other.name || null;
+          const other = allCats.find((c) => /other|misc|general/i.test(c.name || ''));
+          if (other?.id) {
+            matchedCategoryId = other.id;
+            matchedCategoryName = other.name || null;
+          }
         }
       } catch (e) {
         console.debug('[Notifications] Category matching failed:', e);
@@ -768,7 +781,7 @@ export async function detectAndAddCreditFromMessage(
   if (!options?.suppressNotification && (added || options?.notifyOnFailure)) {
     await notifySalaryCredit(
       parsed.amount,
-      parsed.currency === 'INR' ? '₹' : parsed.currency,
+      parsed.currency,
       parsed.merchant || 'Inflow'
     );
   }
@@ -843,17 +856,21 @@ export function registerIncomingNotificationListener(userId?: string | null) {
       const body = notification?.request?.content?.body || '';
       const fullText = `${title} ${body}`.trim();
 
-      if (/Auto-Added Debit|ExpenseTracker|Midday Expense Check|Daily Ledger Wrap-up|Recorded to your expenses automatically|Allocate to savings goals/i.test(fullText)) {
+      if (/Auto-Added Debit|Debit recorded:|Credit recorded:|Synced \d+ Transactions?|Budget Warning:|Budget Exceeded:|Goal Accomplished:|Upcoming Renewal:|ExpenseTracker|Midday Expense Check|Daily Ledger Wrap-up|Recorded to your expenses automatically|Recorded to your ledger|Allocate to savings goals/i.test(fullText)) {
         return;
       }
 
       if (fullText) {
         const parsed = parseFinancialMessage(fullText);
         if (parsed.isFinancial) {
+          const rawDate = typeof notification.date === 'number' && Number.isFinite(notification.date) && notification.date > 0
+            ? (notification.date < 1e12 ? notification.date * 1000 : notification.date)
+            : undefined;
+          const opts = rawDate ? { capturedAt: rawDate } : undefined;
           if (parsed.direction === 'DEBIT') {
-            await detectAndAddExpenseFromMessage(fullText, userId);
+            await detectAndAddExpenseFromMessage(fullText, userId, opts);
           } else if (parsed.direction === 'CREDIT') {
-            await detectAndAddCreditFromMessage(fullText, userId);
+            await detectAndAddCreditFromMessage(fullText, userId, opts);
           }
         }
       }
@@ -866,11 +883,13 @@ export function registerIncomingNotificationListener(userId?: string | null) {
       }
     });
 
-    // Capture any bank notification tapped while app was closed or backgrounded
+    // Capture a recent bank notification tapped while app was closed or backgrounded (ignore stale taps > 10m old)
     Notifications.getLastNotificationResponseAsync?.().then((resp: NotificationsType.NotificationResponse | null) => {
-      if (resp?.notification) {
-        void handleNotification(resp.notification);
-      }
+      const notif = resp?.notification;
+      if (!notif) return;
+      const rawDate = typeof notif.date === 'number' ? (notif.date < 1e12 ? notif.date * 1000 : notif.date) : 0;
+      if (rawDate > 0 && Date.now() - rawDate > 10 * 60_000) return;
+      void handleNotification(notif);
     }).catch((e: unknown) => {
       console.debug('[Notifications] getLastNotificationResponse error:', e);
     });
@@ -1069,12 +1088,17 @@ async function scheduleSmart(id: string, title: string, body: string, screen: st
   });
 }
 
-async function cancelSmartMatching(keep: Set<string>): Promise<void> {
+async function cancelSmartMatching(keep: Set<string>, preserveLoans = false): Promise<void> {
   if (!Notifications) return;
+  const loanPrefix = `${REMINDER_ID_PREFIX}loan_`;
   const scheduled = await Notifications.getAllScheduledNotificationsAsync();
   await Promise.all(
     scheduled
-      .filter((n: NotificationsType.NotificationRequest) => typeof n.identifier === 'string' && n.identifier.startsWith(REMINDER_ID_PREFIX) && !keep.has(n.identifier))
+      .filter((n: NotificationsType.NotificationRequest) => {
+        if (typeof n.identifier !== 'string' || !n.identifier.startsWith(REMINDER_ID_PREFIX)) return false;
+        if (preserveLoans && n.identifier.startsWith(loanPrefix)) return false;
+        return !keep.has(n.identifier);
+      })
       .map((n: NotificationsType.NotificationRequest) => Notifications!.cancelScheduledNotificationAsync(n.identifier).catch(() => { }))
   );
 }
@@ -1095,7 +1119,7 @@ async function runSmartSchedule(sources?: ReminderSources): Promise<boolean> {
       ...fixed.map((f) => f.id),
       ...monthEnds.map((r) => r.id),
       ...dated.map((r) => r.id),
-    ]));
+    ]), true);
   }
   for (const f of fixed) {
     await scheduleSmart(f.id, f.title, f.body, '/(tabs)', f.trigger);
@@ -1248,6 +1272,7 @@ export async function registerPushToken(userId: string): Promise<boolean> {
     const easConfig = (Constants as unknown as { easConfig?: { projectId?: string } }).easConfig;
     const projectId = Constants.expoConfig?.extra?.eas?.projectId ?? easConfig?.projectId;
     const token = (await Notifications.getExpoPushTokenAsync(projectId ? { projectId } : undefined)).data;
+    if (!token || !token.trim()) return false;
     await apiRequest(`/notifications/user/${userId}/devices`, {
       method: 'POST',
       body: JSON.stringify({

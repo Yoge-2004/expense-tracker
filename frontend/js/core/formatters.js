@@ -13,7 +13,8 @@
 const SYM = { INR: "₹", USD: "$", EUR: "€", GBP: "£", AED: "AED ", SGD: "S$", CAD: "C$", AUD: "A$", JPY: "¥" };
 
 export function formatMoney(amount, currency = "INR") {
-  const n = Number(amount || 0);
+  const raw = Number(amount);
+  const n = Number.isFinite(raw) ? raw : 0;
   const abs = Math.abs(n);
   const locale = currency === "INR" ? "en-IN" : "en-US";
   const formatted = abs.toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -22,7 +23,10 @@ export function formatMoney(amount, currency = "INR") {
 
 export function formatDate(iso) {
   if (!iso) return "";
-  const d = new Date(String(iso).slice(0, 10) + "T00:00:00");
+  const raw = Array.isArray(iso) && iso.length >= 3
+    ? `${iso[0]}-${String(iso[1]).padStart(2, "0")}-${String(iso[2]).padStart(2, "0")}`
+    : String(iso).slice(0, 10);
+  const d = new Date(raw + "T00:00:00");
   if (Number.isNaN(d.getTime())) return String(iso);
   return d.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
 }
@@ -32,7 +36,8 @@ export function esc(str) {
 }
 
 export function todayISO() {
-  return new Date().toISOString().slice(0, 10);
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 }
 
 /** Decodes a Base64URL string into a Uint8Array for WebAuthn challenges and credential IDs. */
@@ -44,7 +49,12 @@ export function b64uToBytes(str) {
 
 /** Encodes an ArrayBuffer or Uint8Array as an unpadded Base64URL string. */
 export function bytesToB64u(buf) {
-  return btoa(String.fromCharCode(...new Uint8Array(buf)))
+  const bytes = new Uint8Array(buf);
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  }
+  return btoa(binary)
     .replace(/\+/g, "-")
     .replace(/\//g, "_")
     .replace(/=+$/, "");

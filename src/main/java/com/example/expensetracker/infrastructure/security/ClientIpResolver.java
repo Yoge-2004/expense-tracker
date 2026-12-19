@@ -82,6 +82,9 @@ public class ClientIpResolver {
                 return false;
             }
             int prefixLength = parts.length > 1 ? Integer.parseInt(parts[1]) : target.length * 8;
+            if (prefixLength < 0 || prefixLength > target.length * 8) {
+                return false;
+            }
             int fullBytes = prefixLength / 8;
             int remainingBits = prefixLength % 8;
             for (int i = 0; i < fullBytes; i++) {

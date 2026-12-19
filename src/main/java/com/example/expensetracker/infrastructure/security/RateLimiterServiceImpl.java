@@ -110,12 +110,13 @@ public class RateLimiterServiceImpl implements RateLimiterService {
     @Scheduled(fixedRate = 300000)
     public void cleanupExpiredBuckets() {
         long before = buckets.estimatedSize();
-        buckets.asMap().entrySet().removeIf(entry -> {
-            SlidingWindowBucket bucket = entry.getValue();
-            synchronized (bucket) {
-                return bucket.isExpired();
-            }
-        });
+        for (String key : buckets.asMap().keySet()) {
+            buckets.asMap().computeIfPresent(key, (_, bucket) -> {
+                synchronized (bucket) {
+                    return bucket.isExpired() ? null : bucket;
+                }
+            });
+        }
         buckets.cleanUp();
         long after = buckets.estimatedSize();
         if (before != after) {

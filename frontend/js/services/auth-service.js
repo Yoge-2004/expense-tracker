@@ -14,13 +14,13 @@ export class AuthService {
 
   async login(identifier, password, rememberMe = true) {
     const res = await this._http.post("/api/auth/login", { email: identifier, password, rememberMe });
-    this._session.save(res, { rememberMe });
+    this._session.save(res, { rememberMe, replace: true });
     return res;
   }
 
   async googleOAuth(credential, rememberMe = true) {
     const res = await this._http.post("/api/auth/oauth/google", { credential, idToken: credential, rememberMe });
-    this._session.save(res, { rememberMe });
+    this._session.save(res, { rememberMe, replace: true });
     return res;
   }
 
@@ -57,25 +57,27 @@ export class AuthService {
       credential: serializeWebAuthnAssertion(cred),
       rememberMe
     });
-    this._session.save(res, { rememberMe });
+    this._session.save(res, { rememberMe, replace: true });
     return res;
   }
 
-  async register(payload) {
+  async register(payload, rememberMe = true) {
     const res = await this._http.post("/api/auth/register", payload);
     if (!res?.token && !res?.jwt && !res?.accessToken) {
       const loginId = res?.email || payload?.email || payload?.username;
       if (loginId && payload?.password) {
-        return this.login(loginId, payload.password);
+        return this.login(loginId, payload.password, rememberMe);
       }
     }
-    if (res?.userId || res?.id) this._session.save(res);
+    if (res?.userId || res?.id) this._session.save(res, { rememberMe, replace: true });
     return res;
   }
 
   sendSignupOtp(email) { return this._http.post("/api/auth/signup/send-otp", { email }); }
   forgotPassword(email) { return this._http.post("/api/auth/forgot-password", { email }); }
-  resetPassword(token, newPassword) { return this._http.put("/api/auth/reset-password", { token, newPassword }); }
+  resetPassword({ email, otp, securityPin, newPassword }) {
+    return this._http.put("/api/auth/reset-password", { email, otp, securityPin, newPassword });
+  }
 
   passkeyRecoveryStart() { return this._http.post("/api/webauthn/recovery/options", {}); }
   passkeyRecoveryFinish(transactionId, credential, newPassword) {
