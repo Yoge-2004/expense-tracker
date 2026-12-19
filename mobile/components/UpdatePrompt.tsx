@@ -206,7 +206,7 @@ export default function UpdatePrompt({ visible, info, setupOnly = false, onClose
             <FormattedReleaseNotes
               rawNotes={info.releaseNotes}
               colors={c}
-              maxHeight={Math.max(130, Math.round(windowHeight * 0.28))}
+              maxHeight={Math.max(160, Math.round(windowHeight * 0.32))}
             />
           ) : null}
 

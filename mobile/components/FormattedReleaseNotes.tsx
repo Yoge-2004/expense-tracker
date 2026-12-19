@@ -1,24 +1,37 @@
 /**
  * @file FormattedReleaseNotes.tsx
  * @description Structured release notes and changelog viewer supporting GitHub Flavored Markdown:
- * headings, GFM tables, bullet/numbered lists, horizontal dividers, bold/italic/code spans,
- * Markdown links, #PR references, @mentions, and compare links.
+ * headings (H1-H6 & setext), GFM tables with smart scrolling & selectable cells, fenced code blocks,
+ * blockquotes & GitHub alerts, nested & task lists, horizontal rules, nested bold/italic/strikethrough/code,
+ * links, images, autolinks, #PR references, @mentions, HTML entities, and compare links.
  */
 
-import React, { memo } from 'react';
+import React, { memo, useMemo } from 'react';
 import {
-  View,
+  Linking,
   ScrollView,
+  StyleProp,
   StyleSheet,
   TouchableOpacity,
-  Linking,
-  StyleProp,
+  View,
   ViewStyle,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { ThemedText as Text } from './ThemedText';
-import { ThemeColors } from '../constants/theme';
+import { ThemeColors, ensureColorContrast } from '../constants/theme';
 import { softWrapLongWords } from '../services/appUpdate';
+import {
+  AlertType,
+  InlineToken,
+  MarkdownBlock,
+  TableAlignment,
+  isSafeUrl,
+  parseInlineTokens,
+  parseMarkdownBlocks,
+  plainTextFromMarkdown,
+} from '../utils/markdownParser';
+
+export type { TableAlignment, AlertType };
 
 export interface FormattedReleaseNotesProps {
   rawNotes: string;
@@ -28,272 +41,382 @@ export interface FormattedReleaseNotesProps {
   style?: StyleProp<ViewStyle>;
 }
 
-export type TableAlignment = 'left' | 'center' | 'right';
-
-export interface ParsedBlock {
-  type: 'heading' | 'bullet' | 'ordered' | 'table' | 'divider' | 'paragraph' | 'changelog-link';
-  text: string;
-  level?: number;
+export interface ParsedBlock extends MarkdownBlock {
   icon?: keyof typeof Ionicons.glyphMap;
-  url?: string;
-  index?: string;
-  headers?: string[];
-  rows?: string[][];
-  alignments?: TableAlignment[];
 }
 
-function splitTableCells(line: string): string[] {
-  const trimmed = line.trim().replace(/^\|/, '').replace(/\|$/, '');
-  return trimmed.split('|').map((cell) => cell.trim());
+interface InheritedTextStyle {
+  bold: boolean;
+  italic: boolean;
+  strike: boolean;
 }
 
-function isTableRow(line: string): boolean {
-  const t = line.trim();
-  return t.startsWith('|') && t.indexOf('|', 1) !== -1;
+const DEFAULT_INHERITED: InheritedTextStyle = {
+  bold: false,
+  italic: false,
+  strike: false,
+};
+
+function getHeadingIcon(plainHeadingText: string): keyof typeof Ionicons.glyphMap {
+  const lower = plainHeadingText.toLowerCase();
+  if (lower.includes('changed') || lower.includes('new') || lower.includes('feature') || lower.includes('highlight')) {
+    return 'sparkles-outline';
+  }
+  if (lower.includes('fix') || lower.includes('bug') || lower.includes('security')) {
+    return 'shield-checkmark-outline';
+  }
+  if (lower.includes('perf') || lower.includes('speed') || lower.includes('improv')) {
+    return 'flash-outline';
+  }
+  if (lower.includes('doc') || lower.includes('guide') || lower.includes('note')) {
+    return 'document-text-outline';
+  }
+  if (lower.includes('summary') || lower.includes('artifact') || lower.includes('spec')) {
+    return 'layers-outline';
+  }
+  if (lower.includes('install') || lower.includes('download')) {
+    return 'download-outline';
+  }
+  if (lower.includes('break') || lower.includes('warn') || lower.includes('deprecat')) {
+    return 'warning-outline';
+  }
+  return 'cube-outline';
 }
 
-function isTableSeparator(line: string): boolean {
-  if (!isTableRow(line)) return false;
-  const cells = splitTableCells(line);
-  return cells.length > 0 && cells.every((c) => /^:?-{2,}:?$/.test(c));
-}
-
-function parseTableAlignments(line: string): TableAlignment[] {
-  return splitTableCells(line).map((c) => {
-    if (c.startsWith(':') && c.endsWith(':')) return 'center';
-    if (c.endsWith(':')) return 'right';
-    return 'left';
+/**
+ * Parses raw Markdown release notes into structured presentation blocks with smart heading icons.
+ */
+export function parseReleaseNotes(notes: string): ParsedBlock[] {
+  return parseMarkdownBlocks(notes).map((block) => {
+    if (block.type === 'heading') {
+      return {
+        ...block,
+        icon: getHeadingIcon(plainTextFromMarkdown(block.text)),
+      };
+    }
+    return block;
   });
 }
 
-/**
- * Parses raw Markdown release notes into structured presentation blocks.
- */
-export function parseReleaseNotes(notes: string): ParsedBlock[] {
-  if (!notes || !notes.trim()) return [];
-
-  const lines = notes.split(/\r?\n/);
-  const blocks: ParsedBlock[] = [];
-
-  for (let i = 0; i < lines.length; i++) {
-    const trimmed = lines[i].trim();
-    if (!trimmed) continue;
-
-    // 1. Horizontal rule: --- / *** / ___
-    if (/^([-*_])\1{2,}$/.test(trimmed)) {
-      blocks.push({ type: 'divider', text: '' });
-      continue;
-    }
-
-    // 2. GFM Markdown table: header row followed by | :--- | :--- | separator row
-    if (i + 1 < lines.length && isTableRow(trimmed) && isTableSeparator(lines[i + 1])) {
-      const headers = splitTableCells(trimmed);
-      const alignments = parseTableAlignments(lines[i + 1]);
-      const rows: string[][] = [];
-      let j = i + 2;
-      while (j < lines.length && isTableRow(lines[j])) {
-        const rawCells = splitTableCells(lines[j]);
-        const normalized = headers.map((_, colIdx) => rawCells[colIdx] ?? '');
-        rows.push(normalized);
-        j++;
-      }
-      blocks.push({
-        type: 'table',
-        text: '',
-        headers,
-        rows,
-        alignments,
-      });
-      i = j - 1;
-      continue;
-    }
-
-    // 3. Heading check: # .. #### Heading
-    const headingMatch = trimmed.match(/^#{1,4}\s+(.+)$/);
-    if (headingMatch) {
-      const headingText = headingMatch[1].replace(/[*_`]/g, '').trim();
-      const lower = headingText.toLowerCase();
-
-      let icon: keyof typeof Ionicons.glyphMap = 'cube-outline';
-      if (lower.includes('changed') || lower.includes('new') || lower.includes('feature')) {
-        icon = 'sparkles-outline';
-      } else if (lower.includes('fix') || lower.includes('bug')) {
-        icon = 'shield-checkmark-outline';
-      } else if (lower.includes('perf') || lower.includes('speed') || lower.includes('improv')) {
-        icon = 'flash-outline';
-      } else if (lower.includes('doc') || lower.includes('guide')) {
-        icon = 'document-text-outline';
-      } else if (lower.includes('summary') || lower.includes('artifact')) {
-        icon = 'layers-outline';
-      } else if (lower.includes('install')) {
-        icon = 'download-outline';
-      }
-
-      blocks.push({
-        type: 'heading',
-        text: headingText,
-        level: trimmed.startsWith('###') ? 3 : 2,
-        icon,
-      });
-      continue;
-    }
-
-    // 4. Full changelog link: **Full Changelog**: https://... or [Full Changelog](https://...)
-    const changelogMatch = trimmed.match(
-      /(?:\*\*|\*|__|_)?(?:full changelog|compare)(?:\*\*|\*|__|_)?\s*[:：]?\s*(https?:\/\/[^\s)]+)/i
-    );
-    if (changelogMatch) {
-      blocks.push({
-        type: 'changelog-link',
-        text: 'View Full Commit Changelog',
-        url: changelogMatch[1],
-      });
-      continue;
-    }
-
-    // 5. Bullet points: * item or - item or + item
-    const bulletMatch = trimmed.match(/^[-*+]\s+(.+)$/);
-    if (bulletMatch) {
-      blocks.push({
-        type: 'bullet',
-        text: bulletMatch[1].trim(),
-      });
-      continue;
-    }
-
-    // 6. Ordered list items: 1. item
-    const orderedMatch = trimmed.match(/^(\d+)\.\s+(.+)$/);
-    if (orderedMatch) {
-      blocks.push({
-        type: 'ordered',
-        index: orderedMatch[1],
-        text: orderedMatch[2].trim(),
-      });
-      continue;
-    }
-
-    // 7. Fallback: regular paragraph
-    blocks.push({
-      type: 'paragraph',
-      text: trimmed,
-    });
+function getAlertMeta(
+  alertType: AlertType,
+  colors: ThemeColors
+): { label: string; icon: keyof typeof Ionicons.glyphMap; color: string } {
+  switch (alertType) {
+    case 'tip':
+      return { label: 'TIP', icon: 'bulb-outline', color: colors.success };
+    case 'important':
+      return { label: 'IMPORTANT', icon: 'alert-circle-outline', color: colors.primary };
+    case 'warning':
+      return { label: 'WARNING', icon: 'warning-outline', color: colors.warning };
+    case 'caution':
+      return { label: 'CAUTION', icon: 'flame-outline', color: colors.danger };
+    case 'note':
+    default:
+      return { label: 'NOTE', icon: 'information-circle-outline', color: colors.highlight };
   }
-
-  return blocks;
 }
 
-const INLINE_TOKEN_RE = /(\*\*[^*]+\*\*|__[^_]+__|`[^`]+`|\[[^\]]+\]\([^)]+\)|#\d+|@[\w.-]+|\*[^*]+\*)/g;
+function openExternalUrl(url: string): void {
+  if (isSafeUrl(url)) {
+    Linking.openURL(url).catch(() => {});
+  }
+}
 
-/**
- * Renders inline text with bold/italic, code spans, tappable Markdown links, #PRs, and @mentions.
- */
+function renderTextDecorations(inherited: InheritedTextStyle) {
+  return [
+    inherited.bold && styles.boldText,
+    inherited.italic && styles.italicText,
+    inherited.strike && styles.strikeText,
+  ];
+}
+
+function renderInlineTokens(
+  tokens: InlineToken[],
+  c: ThemeColors,
+  codeTextColor: string,
+  inherited: InheritedTextStyle,
+  allowSoftWrap: boolean,
+  keyPrefix: string
+): React.ReactNode[] {
+  return tokens.map((token, idx) => {
+    const key = `${keyPrefix}-${idx}`;
+
+    switch (token.type) {
+      case 'bold':
+        return (
+          <Text
+            key={key}
+            style={[
+              ...renderTextDecorations({ ...inherited, bold: true }),
+              { color: c.text },
+            ]}
+          >
+            {renderInlineTokens(
+              token.children,
+              c,
+              codeTextColor,
+              { ...inherited, bold: true },
+              allowSoftWrap,
+              key
+            )}
+          </Text>
+        );
+
+      case 'italic':
+        return (
+          <Text
+            key={key}
+            style={[
+              ...renderTextDecorations({ ...inherited, italic: true }),
+              { color: c.text },
+            ]}
+          >
+            {renderInlineTokens(
+              token.children,
+              c,
+              codeTextColor,
+              { ...inherited, italic: true },
+              allowSoftWrap,
+              key
+            )}
+          </Text>
+        );
+
+      case 'bold-italic':
+        return (
+          <Text
+            key={key}
+            style={[
+              ...renderTextDecorations({ ...inherited, bold: true, italic: true }),
+              { color: c.text },
+            ]}
+          >
+            {renderInlineTokens(
+              token.children,
+              c,
+              codeTextColor,
+              { ...inherited, bold: true, italic: true },
+              allowSoftWrap,
+              key
+            )}
+          </Text>
+        );
+
+      case 'strike':
+        return (
+          <Text
+            key={key}
+            style={[
+              ...renderTextDecorations({ ...inherited, strike: true }),
+              { color: c.textMuted },
+            ]}
+          >
+            {renderInlineTokens(
+              token.children,
+              c,
+              codeTextColor,
+              { ...inherited, strike: true },
+              allowSoftWrap,
+              key
+            )}
+          </Text>
+        );
+
+      case 'code': {
+        const displayCode = allowSoftWrap ? softWrapLongWords(token.value, 28) : token.value;
+        return (
+          <Text
+            key={key}
+            style={[
+              styles.codeSpan,
+              {
+                backgroundColor: c.fillStrong,
+                color: codeTextColor,
+              },
+            ]}
+          >
+            {` ${displayCode} `}
+          </Text>
+        );
+      }
+
+      case 'link':
+        return (
+          <Text
+            key={key}
+            accessibilityRole="link"
+            onPress={() => openExternalUrl(token.url)}
+            style={[
+              styles.inlineLink,
+              ...renderTextDecorations(inherited),
+              { color: c.primary },
+            ]}
+          >
+            {renderInlineTokens(token.label, c, codeTextColor, inherited, allowSoftWrap, key)}
+          </Text>
+        );
+
+      case 'autolink':
+        return (
+          <Text
+            key={key}
+            accessibilityRole="link"
+            onPress={() => openExternalUrl(token.url)}
+            style={[
+              styles.inlineLink,
+              ...renderTextDecorations(inherited),
+              { color: c.primary },
+            ]}
+          >
+            {allowSoftWrap ? softWrapLongWords(token.url, 28) : token.url}
+          </Text>
+        );
+
+      case 'image':
+        return (
+          <Text
+            key={key}
+            accessibilityRole="link"
+            onPress={() => openExternalUrl(token.url)}
+            style={[
+              styles.inlineLink,
+              ...renderTextDecorations(inherited),
+              { color: c.primary },
+            ]}
+          >
+            {`[${token.alt}]`}
+          </Text>
+        );
+
+      case 'pr':
+        return (
+          <Text
+            key={key}
+            style={[
+              styles.prBadge,
+              inherited.italic && styles.italicText,
+              inherited.strike && styles.strikeText,
+              { color: c.primary },
+            ]}
+          >
+            {token.value}
+          </Text>
+        );
+
+      case 'mention':
+        return (
+          <Text
+            key={key}
+            style={[
+              styles.mentionBadge,
+              inherited.italic && styles.italicText,
+              inherited.strike && styles.strikeText,
+              { color: c.primary },
+            ]}
+          >
+            {token.value}
+          </Text>
+        );
+
+      case 'text':
+      default:
+        return (
+          <Text
+            key={key}
+            style={[
+              ...renderTextDecorations(inherited),
+              { color: c.text },
+            ]}
+          >
+            {allowSoftWrap ? softWrapLongWords(token.value, 28) : token.value}
+          </Text>
+        );
+    }
+  });
+}
+
 function InlineFormattedText({
   text,
   colors: c,
   boldDefault = false,
   align = 'left',
+  allowSoftWrap = true,
+  selectable = false,
+  fontSize,
 }: {
   text: string;
   colors: ThemeColors;
   boldDefault?: boolean;
   align?: TableAlignment;
+  allowSoftWrap?: boolean;
+  selectable?: boolean;
+  fontSize?: number;
 }) {
-  const parts = text.split(INLINE_TOKEN_RE);
+  const tokens = useMemo(() => parseInlineTokens(text), [text]);
+  const codeTextColor = useMemo(
+    () => ensureColorContrast(c.primary, c.surface || c.bg, 4.5),
+    [c.primary, c.surface, c.bg]
+  );
+  const inherited: InheritedTextStyle = {
+    ...DEFAULT_INHERITED,
+    bold: boldDefault,
+  };
 
   return (
     <Text
+      selectable={selectable}
       style={[
         styles.inlineText,
         { color: c.text, textAlign: align },
+        fontSize !== undefined && { fontSize, lineHeight: Math.round(fontSize * 1.42) },
         boldDefault && styles.boldText,
       ]}
     >
-      {parts.map((part, index) => {
-        if (!part) return null;
-
-        // Bold: **text** or __text__
-        if (
-          ((part.startsWith('**') && part.endsWith('**')) ||
-            (part.startsWith('__') && part.endsWith('__'))) &&
-          part.length > 4
-        ) {
-          return (
-            <Text key={index} style={[styles.boldText, { color: c.text }]}>
-              {softWrapLongWords(part.slice(2, -2))}
-            </Text>
-          );
-        }
-
-        // Italic: *text*
-        if (part.startsWith('*') && part.endsWith('*') && part.length > 2) {
-          return (
-            <Text key={index} style={[styles.italicText, { color: c.text }]}>
-              {softWrapLongWords(part.slice(1, -1))}
-            </Text>
-          );
-        }
-
-        // Markdown link: [label](url)
-        const linkMatch = part.match(/^\[([^\]]+)\]\((https?:\/\/[^)]+)\)$/i);
-        if (linkMatch) {
-          const [, label, href] = linkMatch;
-          return (
-            <Text
-              key={index}
-              onPress={() => Linking.openURL(href).catch(() => {})}
-              style={[styles.inlineLink, { color: c.primary }]}
-            >
-              {label}
-            </Text>
-          );
-        }
-
-        // Code snippet: `code`
-        if (part.startsWith('`') && part.endsWith('`') && part.length > 2) {
-          const code = part.slice(1, -1);
-          return (
-            <Text
-              key={index}
-              style={[
-                styles.codeSpan,
-                {
-                  backgroundColor: c.inputBg,
-                  color: c.accent,
-                  borderColor: c.border,
-                },
-              ]}
-            >
-              {` ${code} `}
-            </Text>
-          );
-        }
-
-        // PR / Issue link: #123
-        if (/^#\d+$/.test(part)) {
-          return (
-            <Text key={index} style={[styles.prBadge, { color: c.primary }]}>
-              {part}
-            </Text>
-          );
-        }
-
-        // Contributor mention: @name
-        if (/^@[\w.-]+$/.test(part)) {
-          return (
-            <Text key={index} style={[styles.mentionBadge, { color: c.primary }]}>
-              {part}
-            </Text>
-          );
-        }
-
-        return (
-          <Text key={index} style={[{ color: c.text }, boldDefault && styles.boldText]}>
-            {softWrapLongWords(part)}
-          </Text>
-        );
-      })}
+      {renderInlineTokens(tokens, c, codeTextColor, inherited, allowSoftWrap, 'in')}
     </Text>
   );
+}
+
+interface TableLayoutPlan {
+  shouldScroll: boolean;
+  widths: number[];
+  flexes: number[];
+}
+
+function computeTableLayout(headers: string[], rows: string[][]): TableLayoutPlan {
+  const colCount = headers.length;
+  const maxLineLens = new Array<number>(colCount).fill(6);
+  const maxWordLens = new Array<number>(colCount).fill(0);
+
+  const inspect = (rawCell: string, colIdx: number) => {
+    const plain = plainTextFromMarkdown(rawCell);
+    for (const line of plain.split('\n')) {
+      if (line.length > maxLineLens[colIdx]) maxLineLens[colIdx] = line.length;
+      for (const word of line.split(/\s+/)) {
+        if (word.length > maxWordLens[colIdx]) maxWordLens[colIdx] = word.length;
+      }
+    }
+  };
+
+  headers.forEach(inspect);
+  for (const row of rows) {
+    row.forEach(inspect);
+  }
+
+  const widths = maxLineLens.map((len, idx) => {
+    const maxCap = colCount === 2 && idx === 0 ? 168 : 268;
+    return Math.round(Math.max(92, Math.min(maxCap, len * 7.2 + 24)));
+  });
+
+  const totalWidth = widths.reduce((sum, w) => sum + w, 0);
+  const hasLongToken = maxWordLens.some((len) => len > 20);
+  const shouldScroll = colCount > 2 || hasLongToken || totalWidth > 268;
+
+  const totalChars = maxLineLens.reduce((sum, len) => sum + Math.max(8, Math.min(32, len)), 0) || 1;
+  const flexes = maxLineLens.map((len) => Math.max(0.32, Math.min(32, Math.max(8, len)) / totalChars));
+
+  return { shouldScroll, widths, flexes };
 }
 
 function MarkdownTable({
@@ -307,40 +430,58 @@ function MarkdownTable({
   alignments: TableAlignment[];
   colors: ThemeColors;
 }) {
-  const isWide = headers.length > 2;
+  const layout = useMemo(() => computeTableLayout(headers, rows), [headers, rows]);
+  const borderColor = c.inputBorder || c.border;
+
   const colStyle = (colIdx: number): ViewStyle =>
-    isWide
-      ? { width: 132 }
-      : { flex: colIdx === 0 ? 0.9 : 1.1, minWidth: 0 };
+    layout.shouldScroll
+      ? { width: layout.widths[colIdx] }
+      : { flex: layout.flexes[colIdx], minWidth: 0 };
 
   const tableContent = (
-    <View style={[styles.tableBox, { backgroundColor: c.card, borderColor: c.border }]}>
-      <View style={[styles.tableRow, styles.tableHeaderRow, { backgroundColor: c.inputBg, borderBottomColor: c.border }]}>
+    <View style={[styles.tableBox, { backgroundColor: c.card, borderColor }]}>
+      <View
+        style={[
+          styles.tableRow,
+          styles.tableHeaderRow,
+          { backgroundColor: c.fillStrong, borderBottomColor: borderColor },
+        ]}
+      >
         {headers.map((header, colIdx) => (
           <View
             key={`th-${colIdx}`}
             style={[
               styles.tableCell,
               colStyle(colIdx),
-              colIdx < headers.length - 1 && { borderRightWidth: StyleSheet.hairlineWidth, borderRightColor: c.border },
+              colIdx < headers.length - 1 && {
+                borderRightWidth: StyleSheet.hairlineWidth,
+                borderRightColor: borderColor,
+              },
             ]}
           >
             <InlineFormattedText
               text={header}
               colors={c}
               boldDefault
+              fontSize={11.5}
               align={alignments[colIdx] || 'left'}
+              allowSoftWrap={!layout.shouldScroll}
+              selectable
             />
           </View>
         ))}
       </View>
+
       {rows.map((row, rowIdx) => (
         <View
           key={`tr-${rowIdx}`}
           style={[
             styles.tableRow,
-            rowIdx % 2 === 1 && { backgroundColor: c.inputBg },
-            rowIdx < rows.length - 1 && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.border },
+            rowIdx % 2 === 1 && { backgroundColor: c.fillSubtle },
+            rowIdx < rows.length - 1 && {
+              borderBottomWidth: StyleSheet.hairlineWidth,
+              borderBottomColor: borderColor,
+            },
           ]}
         >
           {row.map((cell, colIdx) => (
@@ -349,13 +490,19 @@ function MarkdownTable({
               style={[
                 styles.tableCell,
                 colStyle(colIdx),
-                colIdx < headers.length - 1 && { borderRightWidth: StyleSheet.hairlineWidth, borderRightColor: c.border },
+                colIdx < headers.length - 1 && {
+                  borderRightWidth: StyleSheet.hairlineWidth,
+                  borderRightColor: borderColor,
+                },
               ]}
             >
               <InlineFormattedText
                 text={cell}
                 colors={c}
+                fontSize={11.5}
                 align={alignments[colIdx] || 'left'}
+                allowSoftWrap={!layout.shouldScroll}
+                selectable
               />
             </View>
           ))}
@@ -364,16 +511,242 @@ function MarkdownTable({
     </View>
   );
 
-  if (isWide) {
+  if (layout.shouldScroll) {
     return (
-      <ScrollView horizontal nestedScrollEnabled showsHorizontalScrollIndicator>
-        {tableContent}
-      </ScrollView>
+      <View style={styles.tableScrollWrap}>
+        <ScrollView
+          horizontal
+          nestedScrollEnabled
+          showsHorizontalScrollIndicator
+          contentContainerStyle={styles.tableScrollContent}
+        >
+          {tableContent}
+        </ScrollView>
+        <View style={styles.scrollHintRow}>
+          <Ionicons name="swap-horizontal-outline" size={11} color={c.textMuted} />
+          <Text style={[styles.scrollHintText, { color: c.textMuted }]}>
+            Swipe table to view full values
+          </Text>
+        </View>
+      </View>
     );
   }
+
   return tableContent;
 }
 
+function CodeBlockView({
+  code,
+  language,
+  colors: c,
+}: {
+  code: string;
+  language?: string;
+  colors: ThemeColors;
+}) {
+  const borderColor = c.inputBorder || c.border;
+  return (
+    <View style={[styles.codeBlockBox, { backgroundColor: c.fillSubtle, borderColor }]}>
+      {language ? (
+        <View style={[styles.codeBlockHeader, { backgroundColor: c.fillStrong, borderBottomColor: borderColor }]}>
+          <Text style={[styles.codeBlockLang, { color: c.textMuted }]}>{language.toUpperCase()}</Text>
+        </View>
+      ) : null}
+      <ScrollView horizontal nestedScrollEnabled showsHorizontalScrollIndicator>
+        <Text selectable style={[styles.codeBlockText, { color: c.text }]}>
+          {code || ' '}
+        </Text>
+      </ScrollView>
+    </View>
+  );
+}
+
+function BlockquoteView({
+  block,
+  colors: c,
+}: {
+  block: ParsedBlock;
+  colors: ThemeColors;
+}) {
+  const indentPx = Math.min(3, block.depth || 0) * 14;
+  if (block.alertType) {
+    const meta = getAlertMeta(block.alertType, c);
+    return (
+      <View
+        style={[
+          styles.blockquoteBox,
+          indentPx > 0 && { marginLeft: indentPx },
+          {
+            backgroundColor: c.fillSubtle,
+            borderLeftColor: meta.color,
+            borderColor: c.inputBorder || c.border,
+          },
+        ]}
+      >
+        <View style={styles.alertHeader}>
+          <Ionicons name={meta.icon} size={13} color={meta.color} />
+          <Text style={[styles.alertLabel, { color: meta.color }]}>{meta.label}</Text>
+        </View>
+        {block.text ? <InlineFormattedText text={block.text} colors={c} fontSize={12} /> : null}
+      </View>
+    );
+  }
+
+  return (
+    <View
+      style={[
+        styles.blockquoteBox,
+        indentPx > 0 && { marginLeft: indentPx },
+        {
+          backgroundColor: c.fillSubtle,
+          borderLeftColor: c.primary,
+          borderColor: c.border,
+        },
+      ]}
+    >
+      <InlineFormattedText text={block.text} colors={c} fontSize={12} />
+    </View>
+  );
+}
+
+function ReleaseBlockView({
+  block,
+  index,
+  colors: c,
+}: {
+  block: ParsedBlock;
+  index: number;
+  colors: ThemeColors;
+}) {
+  if (block.type === 'divider') {
+    return <View style={[styles.divider, { backgroundColor: c.inputBorder || c.border }]} />;
+  }
+
+  if (block.type === 'table' && block.headers) {
+    return (
+      <MarkdownTable
+        headers={block.headers}
+        rows={block.rows || []}
+        alignments={block.alignments || []}
+        colors={c}
+      />
+    );
+  }
+
+  if (block.type === 'code-block') {
+    return <CodeBlockView code={block.text} language={block.language} colors={c} />;
+  }
+
+  if (block.type === 'blockquote') {
+    return <BlockquoteView block={block} colors={c} />;
+  }
+
+  if (block.type === 'heading') {
+    const level = block.level || 2;
+    const isTopHeading = level <= 2;
+    const headingFontSize = level === 1 ? 15 : level === 2 ? 13.5 : level === 3 ? 12.5 : 12;
+
+    return (
+      <View
+        style={[
+          styles.headingRow,
+          index > 0 && (isTopHeading ? styles.headingSpacing : styles.subheadingSpacing),
+          isTopHeading && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.inputBorder || c.border, paddingBottom: 6 },
+        ]}
+      >
+        {isTopHeading ? (
+          <View style={[styles.headingIconWrap, { backgroundColor: c.primary + '1F' }]}>
+            <Ionicons name={block.icon || 'cube-outline'} size={14} color={c.primary} />
+          </View>
+        ) : (
+          <View style={[styles.subheadingAccentBar, { backgroundColor: c.primary }]} />
+        )}
+        <View style={styles.bulletBody}>
+          <InlineFormattedText
+            text={block.text}
+            colors={c}
+            boldDefault
+            fontSize={headingFontSize}
+          />
+        </View>
+      </View>
+    );
+  }
+
+  if (block.type === 'bullet') {
+    const depth = Math.min(3, block.depth || 0);
+    const indentPx = depth * 14;
+    const isTask = block.checked !== undefined;
+
+    return (
+      <View style={[styles.bulletRow, indentPx > 0 && { marginLeft: indentPx }]}>
+        {isTask ? (
+          <Ionicons
+            name={block.checked ? 'checkbox' : 'square-outline'}
+            size={15}
+            color={block.checked ? c.success : c.textMuted}
+            style={styles.taskIcon}
+          />
+        ) : (
+          <View
+            style={[
+              styles.bulletDot,
+              depth === 0
+                ? { backgroundColor: c.primary }
+                : { borderWidth: 1.5, borderColor: c.primary, backgroundColor: 'transparent' },
+            ]}
+          />
+        )}
+        <View style={styles.bulletBody}>
+          <InlineFormattedText text={block.text} colors={c} />
+        </View>
+      </View>
+    );
+  }
+
+  if (block.type === 'ordered') {
+    const depth = Math.min(3, block.depth || 0);
+    const indentPx = depth * 14;
+    return (
+      <View style={[styles.bulletRow, indentPx > 0 && { marginLeft: indentPx }]}>
+        <Text style={[styles.orderedIndex, { color: c.primary }]}>{block.index}.</Text>
+        <View style={styles.bulletBody}>
+          <InlineFormattedText text={block.text} colors={c} />
+        </View>
+      </View>
+    );
+  }
+
+  if (block.type === 'changelog-link') {
+    return (
+      <TouchableOpacity
+        activeOpacity={0.75}
+        onPress={() => block.url && openExternalUrl(block.url)}
+        style={[
+          styles.changelogLinkBtn,
+          {
+            backgroundColor: c.card,
+            borderColor: c.borderAccent || c.border,
+          },
+        ]}
+      >
+        <Ionicons name="git-compare-outline" size={15} color={c.primary} />
+        <Text style={[styles.changelogLinkText, { color: c.primary }]}>{block.text}</Text>
+        <Ionicons name="open-outline" size={13} color={c.textMuted} />
+      </TouchableOpacity>
+    );
+  }
+
+  return (
+    <View style={styles.paragraphRow}>
+      <InlineFormattedText text={block.text} colors={c} />
+    </View>
+  );
+}
+
+/**
+ * Renders GFM release notes inside a themed, scrollable card container.
+ */
 export const FormattedReleaseNotes: React.FC<FormattedReleaseNotesProps> = memo(
   function FormattedReleaseNotes({
     rawNotes,
@@ -382,11 +755,11 @@ export const FormattedReleaseNotes: React.FC<FormattedReleaseNotesProps> = memo(
     compact = false,
     style,
   }) {
-    const blocks = parseReleaseNotes(rawNotes);
+    const blocks = useMemo(() => parseReleaseNotes(rawNotes), [rawNotes]);
 
     if (blocks.length === 0) {
       return (
-        <View style={[styles.emptyContainer, { borderColor: c.border }, style]}>
+        <View style={[styles.emptyContainer, { borderColor: c.inputBorder || c.border }, style]}>
           <Text style={[styles.emptyText, { color: c.textMuted }]}>
             No release notes provided for this version.
           </Text>
@@ -400,113 +773,27 @@ export const FormattedReleaseNotes: React.FC<FormattedReleaseNotesProps> = memo(
           styles.container,
           {
             backgroundColor: c.bg,
-            borderColor: c.border,
+            borderColor: c.inputBorder || c.border,
           },
           style,
         ]}
       >
         <ScrollView
-          style={{ maxHeight }}
+          style={[styles.scrollView, { maxHeight }]}
           contentContainerStyle={[styles.scrollContent, compact && styles.compactScroll]}
           nestedScrollEnabled
           persistentScrollbar
           showsVerticalScrollIndicator
           accessibilityLabel="Changelog and release notes"
         >
-          {blocks.map((block, index) => {
-            if (block.type === 'divider') {
-              return <View key={`div-${index}`} style={[styles.divider, { backgroundColor: c.border }]} />;
-            }
-
-            if (block.type === 'table' && block.headers) {
-              return (
-                <MarkdownTable
-                  key={`tbl-${index}`}
-                  headers={block.headers}
-                  rows={block.rows || []}
-                  alignments={block.alignments || []}
-                  colors={c}
-                />
-              );
-            }
-
-            if (block.type === 'heading') {
-              return (
-                <View
-                  key={`heading-${index}`}
-                  style={[
-                    styles.headingRow,
-                    index > 0 && styles.headingSpacing,
-                    { borderBottomColor: c.border },
-                  ]}
-                >
-                  <View style={[styles.headingIconWrap, { backgroundColor: c.primary + '18' }]}>
-                    <Ionicons name={block.icon || 'cube-outline'} size={14} color={c.primary} />
-                  </View>
-                  <Text
-                    style={[
-                      styles.headingText,
-                      block.level === 3 && styles.subheadingText,
-                      { color: c.text },
-                    ]}
-                  >
-                    {block.text}
-                  </Text>
-                </View>
-              );
-            }
-
-            if (block.type === 'bullet') {
-              return (
-                <View key={`bullet-${index}`} style={styles.bulletRow}>
-                  <View style={[styles.bulletDot, { backgroundColor: c.primary }]} />
-                  <View style={styles.bulletBody}>
-                    <InlineFormattedText text={block.text} colors={c} />
-                  </View>
-                </View>
-              );
-            }
-
-            if (block.type === 'ordered') {
-              return (
-                <View key={`ordered-${index}`} style={styles.bulletRow}>
-                  <Text style={[styles.orderedIndex, { color: c.primary }]}>{block.index}.</Text>
-                  <View style={styles.bulletBody}>
-                    <InlineFormattedText text={block.text} colors={c} />
-                  </View>
-                </View>
-              );
-            }
-
-            if (block.type === 'changelog-link') {
-              return (
-                <TouchableOpacity
-                  key={`link-${index}`}
-                  activeOpacity={0.75}
-                  onPress={() => block.url && Linking.openURL(block.url).catch(() => {})}
-                  style={[
-                    styles.changelogLinkBtn,
-                    {
-                      backgroundColor: c.card,
-                      borderColor: c.borderAccent || c.border,
-                    },
-                  ]}
-                >
-                  <Ionicons name="git-compare-outline" size={15} color={c.primary} />
-                  <Text style={[styles.changelogLinkText, { color: c.primary }]}>
-                    {block.text}
-                  </Text>
-                  <Ionicons name="open-outline" size={13} color={c.textMuted} />
-                </TouchableOpacity>
-              );
-            }
-
-            return (
-              <View key={`p-${index}`} style={styles.paragraphRow}>
-                <InlineFormattedText text={block.text} colors={c} />
-              </View>
-            );
-          })}
+          {blocks.map((block, index) => (
+            <ReleaseBlockView
+              key={`${block.type}-${index}`}
+              block={block}
+              index={index}
+              colors={c}
+            />
+          ))}
         </ScrollView>
       </View>
     );
@@ -521,6 +808,10 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     overflow: 'hidden',
     marginVertical: 10,
+    flexShrink: 1,
+  },
+  scrollView: {
+    flexShrink: 1,
   },
   scrollContent: {
     padding: 14,
@@ -538,12 +829,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    paddingBottom: 6,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    marginBottom: 4,
+    marginBottom: 2,
   },
   headingSpacing: {
-    marginTop: 8,
+    marginTop: 10,
+  },
+  subheadingSpacing: {
+    marginTop: 6,
   },
   headingIconWrap: {
     width: 24,
@@ -552,20 +844,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  headingText: {
-    fontSize: 13.5,
-    fontWeight: '700',
-    letterSpacing: 0.2,
-    flex: 1,
-  },
-  subheadingText: {
-    fontSize: 12.5,
+  subheadingAccentBar: {
+    width: 3,
+    height: 14,
+    borderRadius: 2,
   },
   bulletRow: {
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: 8,
-    paddingVertical: 2,
+    paddingVertical: 1.5,
   },
   bulletDot: {
     width: 5,
@@ -573,11 +861,15 @@ const styles = StyleSheet.create({
     borderRadius: 3,
     marginTop: 7,
   },
+  taskIcon: {
+    marginTop: 2,
+  },
   orderedIndex: {
     fontSize: 12.5,
     fontWeight: '700',
-    minWidth: 16,
+    minWidth: 18,
     lineHeight: 18,
+    fontVariant: ['tabular-nums'],
   },
   bulletBody: {
     flex: 1,
@@ -593,14 +885,15 @@ const styles = StyleSheet.create({
   italicText: {
     fontStyle: 'italic',
   },
+  strikeText: {
+    textDecorationLine: 'line-through',
+  },
   inlineLink: {
     textDecorationLine: 'underline',
     fontWeight: '600',
   },
   codeSpan: {
     fontSize: 11.5,
-    borderRadius: 4,
-    borderWidth: StyleSheet.hairlineWidth,
     fontFamily: 'IBMPlexMono_500Medium',
   },
   prBadge: {
@@ -611,11 +904,68 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     fontSize: 12,
   },
+  blockquoteBox: {
+    borderWidth: StyleSheet.hairlineWidth,
+    borderLeftWidth: 3,
+    borderRadius: 8,
+    paddingVertical: 8,
+    paddingHorizontal: 10,
+    gap: 4,
+  },
+  alertHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  alertLabel: {
+    fontSize: 10.5,
+    fontWeight: '800',
+    letterSpacing: 0.6,
+  },
+  codeBlockBox: {
+    borderWidth: 1,
+    borderRadius: 10,
+    overflow: 'hidden',
+    marginVertical: 2,
+  },
+  codeBlockHeader: {
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
+  codeBlockLang: {
+    fontSize: 10,
+    fontWeight: '700',
+    letterSpacing: 0.6,
+  },
+  codeBlockText: {
+    fontSize: 11,
+    lineHeight: 16,
+    fontFamily: 'IBMPlexMono_400Regular',
+    padding: 10,
+  },
+  tableScrollWrap: {
+    gap: 4,
+    marginVertical: 2,
+  },
+  tableScrollContent: {
+    paddingRight: 2,
+  },
+  scrollHintRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: 4,
+    opacity: 0.85,
+  },
+  scrollHintText: {
+    fontSize: 10,
+  },
   tableBox: {
     borderWidth: 1,
     borderRadius: 10,
     overflow: 'hidden',
-    marginVertical: 4,
+    marginVertical: 2,
   },
   tableRow: {
     flexDirection: 'row',
@@ -630,7 +980,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   paragraphRow: {
-    paddingVertical: 2,
+    paddingVertical: 1.5,
   },
   changelogLinkBtn: {
     flexDirection: 'row',
@@ -641,7 +991,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     borderRadius: 8,
     borderWidth: 1,
-    marginTop: 8,
+    marginTop: 6,
   },
   changelogLinkText: {
     fontSize: 12,
