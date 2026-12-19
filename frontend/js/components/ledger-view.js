@@ -154,7 +154,7 @@ export class LedgerView {
             <div class="tx-info">
               <div class="tx-title">${esc(x.source || x.category || "Income")}</div>
               <div class="tx-meta">
-                <span class="tx-flow-pill ${isCustody ? "tx-flow-hold" : "tx-flow-in"}">${isCustody ? "◎ SAFEKEEPING" : "↙ INCOME"}</span>
+                <span class="tx-flow-pill ${isCustody ? "tx-flow-hold" : "tx-flow-in"}">${isCustody ? "◎ SAFEKEEPING · EXCLUDED" : "↙ INCOME"}</span>
                 <span>${esc(formatDate(x.incomeDate || x.date))}</span>
                 ${kindLabel && !isCustody ? `<span class="badge" style="background:${meta.bg};color:${meta.color};border-color:${meta.color}44;">${esc(kindLabel)}</span>` : ""}
                 ${!isCustody && x.countsTowardMonth ? `<span class="badge">Counts ${esc(x.countsTowardMonth)}</span>` : ""}

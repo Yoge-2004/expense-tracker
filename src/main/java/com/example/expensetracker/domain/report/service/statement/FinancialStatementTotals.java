@@ -7,7 +7,6 @@ import java.util.Objects;
 import com.example.expensetracker.domain.expense.model.Expense;
 import com.example.expensetracker.domain.income.mapper.IncomeRules;
 import com.example.expensetracker.domain.income.model.Income;
-import com.example.expensetracker.domain.income.model.IncomeKind;
 
 /** Shared financial totals used by the spreadsheet and PDF statement renderers. */
 public record FinancialStatementTotals(

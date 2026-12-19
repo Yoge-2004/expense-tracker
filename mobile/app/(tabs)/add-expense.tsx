@@ -4,7 +4,8 @@
  * and setting category spending caps. Composes isolated, domain-focused form tabs.
  */
 
-import React, { useState, useCallback, useMemo } from 'react';
+import React, { useState, useCallback, useMemo, useEffect } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   View,
   TouchableOpacity,
@@ -36,6 +37,7 @@ import { useSavingsGoalForm } from '../../hooks/useSavingsGoalForm';
 import { useBudgetForm } from '../../hooks/useBudgetForm';
 
 import { ExpenseFormTab } from '../../components/forms/ExpenseFormTab';
+import { LoggingMomentum, computeLoggingMomentum } from '../../utils/loggingMomentum';
 import { IncomeFormTab } from '../../components/forms/IncomeFormTab';
 import { SavingsGoalFormTab } from '../../components/forms/SavingsGoalFormTab';
 import { BudgetFormTab } from '../../components/forms/BudgetFormTab';
@@ -97,6 +99,32 @@ export default function AddExpenseScreen() {
   const [showCategoryModal, setShowCategoryModal] = useState(false);
   const [showCalendarModal, setShowCalendarModal] = useState(false);
   const [calendarTarget, setCalendarTarget] = useState<'expense' | 'income' | 'savings'>('expense');
+  const [momentum, setMomentum] = useState<LoggingMomentum | null>(null);
+
+  useEffect(() => {
+    if (!userId) return;
+    let active = true;
+    void Promise.all([
+      AsyncStorage.getItem(`expense_cache_v4_${userId}`).catch(() => null),
+      AsyncStorage.getItem(`income_cache_v4_${userId}`).catch(() => null),
+    ]).then(([expRaw, incRaw]) => {
+      if (!active) return;
+      try {
+        const expList = expRaw ? (JSON.parse(expRaw) as { expenseDate?: string; date?: string }[]) : [];
+        const incList = incRaw ? (JSON.parse(incRaw) as { incomeDate?: string; date?: string }[]) : [];
+        const dates = [
+          ...(Array.isArray(expList) ? expList.map((e) => e.expenseDate || e.date) : []),
+          ...(Array.isArray(incList) ? incList.map((i) => i.incomeDate || i.date) : []),
+        ];
+        setMomentum(computeLoggingMomentum(dates));
+      } catch {
+        setMomentum(null);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [userId]);
 
   const currSymbol = getCurrencySymbol(currency);
   const c = themeColors || Colors[theme];
@@ -515,6 +543,7 @@ export default function AddExpenseScreen() {
             }}
             form={expenseForm}
             isEditMode={isEditMode}
+            momentum={momentum}
           />
         ) : (
           <BudgetFormTab

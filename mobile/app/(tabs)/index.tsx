@@ -30,7 +30,8 @@ import { useAuth } from '../../context/AuthContext';
 import { useAlert } from '../../context/AlertContext';
 import { apiRequest, ApiError } from '../../services/api';
 import { getCurrencySymbol } from '../../services/currency';
-import { scheduleSmartReminders } from '../../services/notifications';
+import { getDailyRemindersEnabled, scheduleDailyExpenseReminders, scheduleSmartReminders } from '../../services/notifications';
+import { computeLoggingMomentum } from '../../utils/loggingMomentum';
 import { CAPTURED_TRANSACTIONS_EVENT } from '../../services/notificationCapture';
 import { Colors } from '../../constants/theme';
 import { dedupeCategories } from '../../utils/categories';
@@ -379,11 +380,28 @@ export default function DashboardScreen() {
     return () => sub.remove();
   }, [userId]);
 
-  // Keep the on-device bill, salary and savings reminders in step with the data on screen.
+  // Keep the on-device bill, salary, savings, and natural check-in reminders in step with real activity.
   useEffect(() => {
     if (isLoading) return;
     scheduleSmartReminders({ currency: currSymbol, subscriptions, incomes, goals: savingsGoals }).catch(() => {});
-  }, [isLoading, subscriptions, incomes, savingsGoals, currSymbol]);
+    const dates = [
+      ...expenses.map((e) => e.expenseDate),
+      ...incomes.map((i) => i.incomeDate),
+    ];
+    const momentum = computeLoggingMomentum(dates);
+    void getDailyRemindersEnabled()
+      .then((enabled) => {
+        if (enabled) {
+          return scheduleDailyExpenseReminders({
+            entriesToday: momentum.entriesToday,
+            currentStreak: momentum.currentStreak,
+            activeDaysThisWeek: momentum.activeDaysThisWeek,
+          });
+        }
+        return false;
+      })
+      .catch(() => {});
+  }, [isLoading, subscriptions, incomes, expenses, savingsGoals, currSymbol]);
 
   const onRefresh = () => {
     setRefreshing(true);

@@ -14,6 +14,13 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 import type * as NotificationsType from 'expo-notifications';
 import { planDueReminders, planMonthEndReminders, ReminderSources, REMINDER_ID_PREFIX } from '../utils/reminderPlan';
+import {
+  NATURAL_DAILY_PREFIX,
+  ReminderMoodContext,
+  buildNaturalDailyPlan,
+  pickMorningCopy,
+  pickWeeklyReviewCopy,
+} from '../utils/naturalReminders';
 import { getCurrencySymbol } from './currency';
 import { apiRequest, getSession, invalidateApiCache } from './api';
 import nativeCapture from '../modules/notification-capture';
@@ -206,9 +213,10 @@ export async function requestNotificationPermissions(): Promise<boolean> {
 }
 
 /**
- * Schedules two daily recurring reminders (1:30 PM and 8:30 PM).
+ * Schedules a rolling 7-day plan of organic, non-clockwork check-in reminders
+ * whose timing and conversational copy adapt to weekday vs weekend and real user momentum.
  */
-export async function scheduleDailyExpenseReminders(): Promise<boolean> {
+export async function scheduleDailyExpenseReminders(context?: ReminderMoodContext): Promise<boolean> {
   if (isExpoGo || !Notifications) {
     return false;
   }
@@ -220,48 +228,32 @@ export async function scheduleDailyExpenseReminders(): Promise<boolean> {
 
     await cancelDailyExpenseReminders();
 
-    // 1. Midday reminder (13:30 = 1:30 PM)
-    await Notifications.scheduleNotificationAsync({
-      identifier: MIDDAY_NOTIFICATION_ID,
-      content: {
-        title: 'Midday Expense Check',
-        body: 'Did you grab lunch or make a morning purchase? Take 10 seconds to record it now!',
-        sound: await resolveNotificationSound(),
-        color: '#D4AF37',
-        data: { appInternal: true, screen: '/(tabs)/add-expense' },
-        ...(Platform.OS === 'android' ? { channelId: 'expense-reminders' } : {}),
-      },
-      trigger: {
-        type: Notifications.SchedulableTriggerInputTypes.DAILY,
-        hour: 13,
-        minute: 30,
-      },
-    });
+    const plan = buildNaturalDailyPlan(new Date(), context);
+    const sound = await resolveNotificationSound();
 
-    // 2. Evening reminder (20:30 = 8:30 PM)
-    await Notifications.scheduleNotificationAsync({
-      identifier: EVENING_NOTIFICATION_ID,
-      content: {
-        title: 'Daily Ledger Wrap-up',
-        body: "Wrap up today's ledger! Log any remaining transactions before heading to sleep.",
-        sound: await resolveNotificationSound(),
-        color: '#D4AF37',
-        data: { appInternal: true, screen: '/(tabs)/add-expense' },
-        ...(Platform.OS === 'android' ? { channelId: 'expense-reminders' } : {}),
-      },
-      trigger: {
-        type: Notifications.SchedulableTriggerInputTypes.DAILY,
-        hour: 20,
-        minute: 30,
-      },
-    });
+    for (const item of plan) {
+      await Notifications.scheduleNotificationAsync({
+        identifier: item.id,
+        content: {
+          title: item.title,
+          body: item.body,
+          sound,
+          color: '#D4AF37',
+          data: { appInternal: true, screen: item.screen },
+          ...(Platform.OS === 'android' ? { channelId: REMINDERS_CHANNEL_ID } : {}),
+        },
+        trigger: {
+          type: Notifications.SchedulableTriggerInputTypes.DATE,
+          date: item.date,
+        },
+      });
+    }
 
     await AsyncStorage.setItem(REMINDERS_STORAGE_KEY, 'true');
     return true;
   } catch (error) {
     if (Notifications) {
-      await Notifications.cancelScheduledNotificationAsync(MIDDAY_NOTIFICATION_ID).catch(() => { });
-      await Notifications.cancelScheduledNotificationAsync(EVENING_NOTIFICATION_ID).catch(() => { });
+      await cancelDailyExpenseReminders().catch(() => { });
     }
     await AsyncStorage.setItem(REMINDERS_STORAGE_KEY, 'false').catch(() => { });
     console.warn('[Notifications] Failed to schedule daily reminders:', error);
@@ -270,7 +262,7 @@ export async function scheduleDailyExpenseReminders(): Promise<boolean> {
 }
 
 /**
- * Cancels scheduled recurring daily reminders.
+ * Cancels scheduled daily check-in reminders (both legacy fixed IDs and organic natural IDs).
  */
 export async function cancelDailyExpenseReminders(): Promise<void> {
   if (isExpoGo || !Notifications) {
@@ -280,6 +272,14 @@ export async function cancelDailyExpenseReminders(): Promise<void> {
   try {
     await Notifications.cancelScheduledNotificationAsync(MIDDAY_NOTIFICATION_ID).catch(() => { });
     await Notifications.cancelScheduledNotificationAsync(EVENING_NOTIFICATION_ID).catch(() => { });
+    if (typeof Notifications.getAllScheduledNotificationsAsync === 'function') {
+      const scheduled = await Notifications.getAllScheduledNotificationsAsync().catch(() => []);
+      await Promise.all(
+        scheduled
+          .filter((n: NotificationsType.NotificationRequest) => typeof n.identifier === 'string' && n.identifier.startsWith(NATURAL_DAILY_PREFIX))
+          .map((n: NotificationsType.NotificationRequest) => Notifications!.cancelScheduledNotificationAsync(n.identifier).catch(() => { }))
+      );
+    }
     await AsyncStorage.setItem(REMINDERS_STORAGE_KEY, 'false');
   } catch (error) {
     console.warn('[Notifications] Failed to cancel scheduled reminders:', error);
@@ -822,7 +822,12 @@ export function registerIncomingNotificationListener(userId?: string | null) {
       if (data && typeof data === 'object' && 'appInternal' in data && data.appInternal) return;
 
       const identifier = notification?.request?.identifier;
-      if (typeof identifier === 'string' && (identifier.startsWith(REMINDER_ID_PREFIX) || identifier.startsWith('daily_'))) {
+      if (
+        typeof identifier === 'string' &&
+        (identifier.startsWith(REMINDER_ID_PREFIX) ||
+          identifier.startsWith('daily_') ||
+          identifier.startsWith(NATURAL_DAILY_PREFIX))
+      ) {
         return;
       }
 
@@ -1026,28 +1031,31 @@ const SMART_REMINDERS_KEY = 'expense_tracker_smart_reminders_enabled';
 /** Serialises scheduling runs so a launch-time run and a data-refresh run never cancel each other's work. */
 let smartQueue: Promise<unknown> = Promise.resolve();
 
-/** Repeating reminders at fixed times. Built on demand because `Notifications` may be unavailable (Expo Go). */
+/** Repeating reminders at natural, non-clockwork times with varied copy. */
 function fixedSmartReminders() {
   if (!Notifications) return [];
   const types = Notifications.SchedulableTriggerInputTypes;
+  const now = new Date();
+  const morning = pickMorningCopy(now);
+  const weekly = pickWeeklyReviewCopy(now);
   return [
     {
       id: `${REMINDER_ID_PREFIX}morning`,
-      title: 'Plan your day',
-      body: "Check your budgets and today's bills before you spend.",
-      trigger: { type: types.DAILY, hour: 9, minute: 0 },
+      title: morning.title,
+      body: morning.body,
+      trigger: { type: types.DAILY, hour: 9, minute: 17 },
     },
     {
       id: `${REMINDER_ID_PREFIX}weekly_review`,
-      title: 'Weekly review',
-      body: 'See how your week went: spending vs last week and your top categories.',
-      trigger: { type: types.WEEKLY, weekday: 1, hour: 19, minute: 0 }, // Sunday 7:00 PM
+      title: weekly.title,
+      body: weekly.body,
+      trigger: { type: types.WEEKLY, weekday: 1, hour: 19, minute: 22 }, // Sunday evening
     },
     {
       id: `${REMINDER_ID_PREFIX}month_start`,
-      title: 'New month, fresh start',
-      body: "Set this month's budgets and log your salary when it arrives.",
-      trigger: { type: types.MONTHLY, day: 1, hour: 9, minute: 0 },
+      title: 'New month, clean slate',
+      body: 'Tune your budgets for the month ahead and log income as it lands.',
+      trigger: { type: types.MONTHLY, day: 1, hour: 9, minute: 41 },
     },
   ];
 }

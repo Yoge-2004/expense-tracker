@@ -21,7 +21,6 @@ import com.example.expensetracker.domain.income.dto.IncomeRequest;
 import com.example.expensetracker.domain.income.mapper.IncomeMapper;
 import com.example.expensetracker.domain.income.mapper.IncomeRules;
 import com.example.expensetracker.domain.income.model.Income;
-import com.example.expensetracker.domain.income.model.IncomeKind;
 import com.example.expensetracker.domain.income.repository.IncomeRepository;
 import com.example.expensetracker.domain.user.model.User;
 
