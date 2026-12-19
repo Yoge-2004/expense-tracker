@@ -3,6 +3,8 @@
  * @description Living Spring-Wave Liquid Reserve Tank (v68) Zero-click ambient physics inside flagship cards across all pages: - Dashboard (.metal-card): liquid fill reflects live Savings Rate - Auth (.auth-card) & Admin (.admin-hero): subtle living mineral tide - Ripples naturally as your pointer glides across the card (no clicking) - Gently sloshes on scroll inertia or live financial updates
  * @exports LiquidVaultTank
  */
+import { earnedTotal, netSpent } from "../core/finance-math.js";
+
 export class LiquidVaultTank {
   constructor(bus, opts = {}) {
     this._bus = bus;
@@ -45,8 +47,8 @@ export class LiquidVaultTank {
     this._bindEvents();
 
     bus?.on("finance:updated", ({ expenses = [], incomes = [] } = {}) => {
-      const inc = incomes.reduce((s, x) => s + Number(x.amount || 0), 0);
-      const exp = expenses.reduce((s, x) => s + Number(x.amount || 0), 0);
+      const inc = earnedTotal(incomes);
+      const exp = netSpent(expenses, incomes);
       const rate = inc > 0 ? Math.max(0.14, Math.min(0.86, (inc - exp) / inc)) : 0.32;
       this._targetFill = rate;
       this._disturb(this._w * 0.5, 9);

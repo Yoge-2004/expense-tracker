@@ -3,6 +3,8 @@
  * @description Interactive Drag-to-Reorder, Hide/Show, Collapsible Sections & Live Density Customizer for Dashboard (v96) Persists user's custom cockpit layout cleanly in localStorage.
  * @exports initWorkspaceCustomizer
  */
+import { esc } from "../core/formatters.js";
+
 const LAYOUT_KEY = "et_workspace_layout_v96";
 
 export function initWorkspaceCustomizer(toast) {
@@ -160,7 +162,7 @@ export function initWorkspaceCustomizer(toast) {
     const order = Array.from(shell.querySelectorAll(":scope > section[data-ws-id]")).map(s => s.dataset.wsId);
     const hidden = Array.from(shell.querySelectorAll(":scope > section[data-ws-id].ws-section-hidden")).map(s => s.dataset.wsId);
     const density = document.documentElement.getAttribute("data-density") || "comfortable";
-    localStorage.setItem(LAYOUT_KEY, JSON.stringify({ order, hidden, density }));
+    try { localStorage.setItem(LAYOUT_KEY, JSON.stringify({ order, hidden, density })); } catch {}
   };
 
   const renderVisPills = () => {
@@ -168,7 +170,7 @@ export function initWorkspaceCustomizer(toast) {
     if (!host) return;
     host.innerHTML = Array.from(shell.querySelectorAll(":scope > section[data-ws-id]")).map(sec => {
       const hid = sec.classList.contains("ws-section-hidden");
-      return `<button type="button" class="quick-chip ${hid ? "" : "active"}" data-ws-toggle="${sec.dataset.wsId}" style="${hid ? "opacity:0.55;" : "border-color:var(--c4);color:var(--ink);"}">${hid ? "✕" : "✓"} ${sec.dataset.wsLabel}</button>`;
+      return `<button type="button" class="quick-chip ${hid ? "" : "active"}" data-ws-toggle="${esc(sec.dataset.wsId)}" style="${hid ? "opacity:0.55;" : "border-color:var(--c4);color:var(--ink);"}">${hid ? "✕" : "✓"} ${esc(sec.dataset.wsLabel)}</button>`;
     }).join("");
   };
 
@@ -178,15 +180,16 @@ export function initWorkspaceCustomizer(toast) {
     document.documentElement.setAttribute("data-density", saved.density);
     bar.querySelectorAll("[data-ws-dens]").forEach(b => b.classList.toggle("active", b.dataset.wsDens === saved.density));
   }
+  const findSectionById = (id) => Array.from(shell.children).find(el => el.tagName === "SECTION" && el.dataset.wsId === String(id));
   if (Array.isArray(saved.order)) {
     saved.order.forEach(id => {
-      const el = shell.querySelector(`:scope > section[data-ws-id="${id}"]`);
+      const el = findSectionById(id);
       if (el) shell.appendChild(el);
     });
   }
   if (Array.isArray(saved.hidden)) {
     saved.hidden.forEach(id => {
-      shell.querySelector(`:scope > section[data-ws-id="${id}"]`)?.classList.add("ws-section-hidden");
+      findSectionById(id)?.classList.add("ws-section-hidden");
     });
   }
   renderVisPills();
@@ -205,7 +208,7 @@ export function initWorkspaceCustomizer(toast) {
   bar.querySelector("#wsVisPills")?.addEventListener("click", (e) => {
     const b = e.target.closest("[data-ws-toggle]");
     if (!b) return;
-    const sec = shell.querySelector(`:scope > section[data-ws-id="${b.dataset.wsToggle}"]`);
+    const sec = findSectionById(b.dataset.wsToggle);
     if (sec) {
       runInstant(() => {
         const hid = sec.classList.toggle("ws-section-hidden");
@@ -227,7 +230,7 @@ export function initWorkspaceCustomizer(toast) {
   });
 
   bar.querySelector("#wsResetBtn")?.addEventListener("click", () => {
-    localStorage.removeItem(LAYOUT_KEY);
+    try { localStorage.removeItem(LAYOUT_KEY); } catch {}
     document.documentElement.removeAttribute("data-density");
     sections.forEach(sec => {
       sec.classList.remove("ws-section-hidden");

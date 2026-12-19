@@ -5,7 +5,7 @@
  */
 import * as THREE from "../vendor/three.module.min.js";
 import { formatMoney } from "../core/formatters.js";
-import { amountOf, effectiveMonth, isEarnedIncome, kindOfIncome } from "../core/finance-math.js";
+import { amountOf, effectiveMonth, isEarnedIncome, kindOfIncome, parseIsoDay } from "../core/finance-math.js";
 
 export class CashflowBars3D {
   constructor(bus) {
@@ -112,21 +112,22 @@ export class CashflowBars3D {
   }
 
   _bindInteractions() {
-    let dragging = false, lx = 0, ly = 0;
+    let dragging = false, moved = false, lx = 0, ly = 0;
 
     this._canvas.addEventListener("click", (e) => {
-      if (!this._raycaster || !this._camera || !this._pillars?.length) return;
+      if (moved || !this._raycaster || !this._camera || !this._pillars?.length) return;
       const rect = this._canvas.getBoundingClientRect();
       this._ndc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
       this._ndc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
       this._raycaster.setFromCamera(this._ndc, this._camera);
       const hits = this._raycaster.intersectObjects(this._pillars, false);
-      if (hits.length && hits[0].object?.userData?.key) {
-        this._bus?.emit("spatial:filter-month", { month: hits[0].object.userData.key, label: hits[0].object.userData.label || hits[0].object.userData.key });
+      if (hits.length && hits[0].object?.userData?.ym) {
+        this._bus?.emit("spatial:filter-month", { month: hits[0].object.userData.ym, label: hits[0].object.userData.label || hits[0].object.userData.ym });
       }
     });
     this._canvas.addEventListener("pointerdown", (e) => {
       dragging = true;
+      moved = false;
       lx = e.clientX;
       ly = e.clientY;
       this._canvas.style.cursor = "grabbing";
@@ -135,8 +136,11 @@ export class CashflowBars3D {
 
     this._canvas.addEventListener("pointermove", (e) => {
       if (dragging) {
-        this._targetYaw -= (e.clientX - lx) * 0.0085;
-        this._targetPitch = Math.max(0.18, Math.min(1.18, this._targetPitch + (e.clientY - ly) * 0.0065));
+        const dx = e.clientX - lx;
+        const dy = e.clientY - ly;
+        if (Math.abs(dx) > 2 || Math.abs(dy) > 2) moved = true;
+        this._targetYaw -= dx * 0.0085;
+        this._targetPitch = Math.max(0.18, Math.min(1.18, this._targetPitch + dy * 0.0065));
         lx = e.clientX;
         ly = e.clientY;
         this._kickAnim(16);
@@ -209,7 +213,7 @@ export class CashflowBars3D {
       else if (kindOfIncome(x) === "REIMBURSEMENT") bucket.reimb += amountOf(x.amount);
     });
     (snapshot.expenses || []).forEach(x => {
-      const k = String(x.expenseDate || x.date || "").slice(0, 7);
+      const k = parseIsoDay(x.expenseDate || x.date).slice(0, 7);
       if (map.has(k)) map.get(k).exp += amountOf(x.amount);
     });
     months.forEach((m) => {

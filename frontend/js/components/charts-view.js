@@ -3,6 +3,8 @@
  * @description Full 5-Chart Multi-Color Luxury Suite
  * @exports ChartsView
  */
+import { parseIsoDay } from "../core/finance-math.js";
+
 export class ChartsView {
   constructor(bus) {
     this._charts = {};
@@ -69,7 +71,7 @@ export class ChartsView {
 
     // 2. Spending Trend (Champagne Brass & Petrol Area Line)
     const byDay = {};
-    expenses.forEach(x => { const d = (x.expenseDate || x.date || "").slice(0, 10); if (d) byDay[d] = (byDay[d] || 0) + Number(x.amount || 0); });
+    expenses.forEach(x => { const d = parseIsoDay(x.expenseDate || x.date); if (d) byDay[d] = (byDay[d] || 0) + Number(x.amount || 0); });
     const days = Object.keys(byDay).sort().slice(-14);
     this._draw("trend", "trendChart", {
       type: "line",
@@ -96,7 +98,9 @@ export class ChartsView {
     const dowLabels = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
     const dowTotals = [0, 0, 0, 0, 0, 0, 0];
     expenses.forEach(x => {
-      const dt = new Date((x.expenseDate || x.date || "").slice(0, 10) + "T00:00:00");
+      const iso = parseIsoDay(x.expenseDate || x.date);
+      if (!iso) return;
+      const dt = new Date(`${iso}T00:00:00`);
       if (!Number.isNaN(dt.getTime())) dowTotals[dt.getDay()] += Number(x.amount || 0);
     });
     this._draw("dow", "dayOfWeekChart", {
@@ -110,15 +114,15 @@ export class ChartsView {
 
     // 5. Budget vs Actual (Olive Limit vs Petrol/Terracotta Actual)
     const bLabels = budgets.length ? budgets.map(b => b.categoryName || b.category || "Category") : ["No budgets"];
-    const bLimits = budgets.length ? budgets.map(b => Number(b.monthlyLimit || b.limitAmount || 0)) : [0];
-    const bSpent  = budgets.length ? budgets.map(b => Number(b.spentAmount || b.spent || 0)) : [0];
+    const bLimits = budgets.length ? budgets.map(b => Number(b.limit ?? b.monthlyLimit ?? b.limitAmount ?? 0)) : [0];
+    const bSpent  = budgets.length ? budgets.map(b => Number(b.spentAmount ?? b.spent ?? 0)) : [0];
     this._draw("bva", "budgetVsActualChart", {
       type: "bar",
       data: {
         labels: bLabels,
         datasets: [
           { label: "Limit", data: bLimits, backgroundColor: c2, borderRadius: 10, maxBarThickness: 44, borderSkipped: false },
-          { label: "Actual", data: bSpent, backgroundColor: bSpent.map((v, i) => v > bLimits[i] ? c3 : c4), borderRadius: 10, maxBarThickness: 44, borderSkipped: false },
+          { label: "Actual", data: bSpent, backgroundColor: bSpent.map((v, i) => (bLimits[i] > 0 && v - bLimits[i] > 0.01) ? c3 : c4), borderRadius: 10, maxBarThickness: 44, borderSkipped: false },
         ],
       },
       options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { labels: { color: textColor } } }, scales: baseScales },

@@ -159,25 +159,27 @@ async function unzipEntries(arrayBuffer) {
   }
   if (eocd < 0) throw new Error("Not a valid .xlsx archive");
   const cdOffset = view.getUint32(eocd + 16, true);
-  const cdCount = view.getUint16(eocd + 10, true);
+  const cdCount = Math.min(view.getUint16(eocd + 10, true), 256);
   const dec = new TextDecoder("utf-8");
 
   let pos = cdOffset;
   for (let n = 0; n < cdCount; n++) {
-    if (view.getUint32(pos, true) !== 0x02014b50) break;
+    if (pos + 46 > bytes.length || view.getUint32(pos, true) !== 0x02014b50) break;
     const method = view.getUint16(pos + 10, true);
     const compSize = view.getUint32(pos + 20, true);
     const nameLen = view.getUint16(pos + 28, true);
     const extraLen = view.getUint16(pos + 30, true);
     const commentLen = view.getUint16(pos + 32, true);
     const localOffset = view.getUint32(pos + 42, true);
+    if (pos + 46 + nameLen > bytes.length) break;
     const name = dec.decode(bytes.subarray(pos + 46, pos + 46 + nameLen));
     pos += 46 + nameLen + extraLen + commentLen;
 
-    if (!name.endsWith(".xml") && !name.endsWith(".rels")) continue;
+    if ((!name.endsWith(".xml") && !name.endsWith(".rels")) || localOffset + 30 > bytes.length) continue;
     const lNameLen = view.getUint16(localOffset + 26, true);
     const lExtraLen = view.getUint16(localOffset + 28, true);
     const dataStart = localOffset + 30 + lNameLen + lExtraLen;
+    if (dataStart + compSize > bytes.length) continue;
     const rawSlice = bytes.subarray(dataStart, dataStart + compSize);
 
     if (method === 0) {
@@ -260,12 +262,14 @@ function parseWorkbookStyles(xml) {
   const cellXfs = Array.from(doc.querySelectorAll("cellXfs > xf")).map(xf => {
     const al = xf.querySelector("alignment");
     const fmtId = Number(xf.getAttribute("numFmtId") || 0);
+    const rawAlign = String(al?.getAttribute("horizontal") || "").toLowerCase();
+    const safeAlign = /^(left|center|right|justify|start|end)$/.test(rawAlign) ? rawAlign : "";
     return {
       font: fonts[Number(xf.getAttribute("fontId") || 0)] || {},
       bg: fills[Number(xf.getAttribute("fillId") || 0)] || "",
       border: borders[Number(xf.getAttribute("borderId") || 0)] || {},
       numFmt: numFmts.get(fmtId) || "General",
-      align: al?.getAttribute("horizontal") || "",
+      align: safeAlign,
       wrap: al?.getAttribute("wrapText") === "1",
     };
   });
@@ -432,7 +436,7 @@ async function parseXlsxBlob(blob) {
       rowHeights,
       mergeOriginMap,
       mergedCovered,
-      maxCol: Math.max(1, maxCol),
+      maxCol: Math.max(1, Math.min(maxCol, 100)),
       rowCount: Math.max(0, maxRowIdx + 1),
     });
   }
@@ -558,7 +562,8 @@ export async function openReportPreview({ title = "Financial Report", kind = "ht
   if (kind === "html") {
     frame.hidden = false;
     xlsxWrap.hidden = true;
-    const enhanced = enhanceHtmlForResponsivePreview(typeof content === "string" ? content : "");
+    const rawHtml = content instanceof Blob ? await content.text() : (typeof content === "string" ? content : "");
+    const enhanced = enhanceHtmlForResponsivePreview(rawHtml);
     downloadBlob = new Blob([enhanced], { type: "text/html;charset=utf-8" });
     _activeBlobUrl = URL.createObjectURL(downloadBlob);
     frame.removeAttribute("src");
@@ -671,7 +676,8 @@ export async function openReportPreview({ title = "Financial Report", kind = "ht
             if (xf?.font?.bold) cssParts.push("font-weight:700");
             if (xf?.font?.italic) cssParts.push("font-style:italic");
             if (xf?.font?.size && xf.font.size !== 10) cssParts.push(`font-size:${Math.min(20, Math.max(11, Math.round(xf.font.size * 1.2)))}px`);
-            const align = xf?.align || (cell.isNum ? "right" : "");
+            const rawAl = xf?.align || (cell.isNum ? "right" : "");
+            const align = /^(left|center|right|justify|start|end)$/.test(rawAl) ? rawAl : "";
             if (align) cssParts.push(`text-align:${align}`);
             if (xf?.border?.hasSide) cssParts.push(`border-color:${xf.border.color}`);
             if (xf?.wrap || (merge && merge.colspan > 1)) cssParts.push("white-space:normal");

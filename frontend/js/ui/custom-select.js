@@ -3,6 +3,8 @@
  * @description Scrollable, Searchable Portal Custom Dropdown (v52) - Viewport-fixed portal (never clipped inside modals) - Allows smooth scrolling inside the menu (ignores self-scroll events!) - Auto-adds a live search box for long lists (> 8 options, e.g. 48 currencies)
  * @exports initCustomSelects
  */
+import { esc } from "../core/formatters.js";
+
 export function initCustomSelects() {
   if (document.getElementById("customSelectStyles")) return;
 
@@ -140,8 +142,8 @@ export function initCustomSelects() {
     if (!listEl) return;
     listEl.innerHTML = opts.length
       ? opts.map(o => `
-        <button type="button" class="cselect-opt ${o.value === sel.value ? "selected" : ""}" data-val="${o.value.replace(/"/g, "&quot;")}">
-          <span>${o.textContent}</span>
+        <button type="button" class="cselect-opt ${o.value === sel.value ? "selected" : ""}" data-val="${esc(o.value)}">
+          <span>${esc(o.textContent)}</span>
           ${o.value === sel.value ? `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M20 6 9 17l-5-5"/></svg>` : ""}
         </button>`).join("")
       : `<div style="padding:10px;font-size:0.78rem;color:var(--muted);text-align:center;">No matches</div>`;

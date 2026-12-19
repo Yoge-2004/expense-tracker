@@ -62,7 +62,7 @@ export class InsightsView {
     const overBudgets = budgets.filter(b => {
       const spent = Number(b.spentAmount ?? b.spent ?? 0);
       const limit = Number(b.monthlyLimit ?? b.limitAmount ?? 0);
-      return spent - limit > 0.01;
+      return limit > 0 && spent - limit > 0.01;
     });
     const recTotal = recurringMonthlyTotal(recurring, expenses);
     const recRatio = totalIn > 0 ? (recTotal / totalIn) * 100 : 0;

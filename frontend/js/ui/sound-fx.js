@@ -5,7 +5,9 @@
  */
 export class SoundFx {
   constructor() {
-    this.enabled = localStorage.getItem("et_sound_fx") !== "off";
+    let saved = null;
+    try { saved = localStorage.getItem("et_sound_fx"); } catch {}
+    this.enabled = saved !== "off";
     this._ctx = null;
     this._notifAudio = typeof Audio !== "undefined" ? new Audio("assets/custom_chime.wav") : null;
     if (this._notifAudio) {
@@ -33,7 +35,7 @@ export class SoundFx {
 
   setEnabled(next) {
     this.enabled = Boolean(next);
-    localStorage.setItem("et_sound_fx", this.enabled ? "on" : "off");
+    try { localStorage.setItem("et_sound_fx", this.enabled ? "on" : "off"); } catch {}
     return this.enabled;
   }
 

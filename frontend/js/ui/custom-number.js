@@ -49,7 +49,9 @@ export function initCustomNumberSteppers() {
       const delta = shift ? base * 10 : base;
       const cur = parseFloat(inp.value) || 0;
       const min = inp.min !== "" ? parseFloat(inp.min) : 0;
-      inp.value = String(Math.max(min, Number((cur + dir * delta).toFixed(2))));
+      const max = inp.max !== "" ? parseFloat(inp.max) : Infinity;
+      const next = Number((cur + dir * delta).toFixed(2));
+      inp.value = String(Math.min(max, Math.max(min, next)));
       inp.dispatchEvent(new Event("input", { bubbles: true }));
       inp.dispatchEvent(new Event("change", { bubbles: true }));
     };

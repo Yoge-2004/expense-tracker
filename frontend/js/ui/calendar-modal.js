@@ -234,7 +234,7 @@ export class CalendarPickerModal {
       if (!m) return;
       yyyy.value = m[1];
       mm.value = m[2];
-      if (dd && m[3]) dd.value = m[3];
+      if (dd) dd.value = m[3] || "";
     };
 
     Object.defineProperty(inp, "value", {

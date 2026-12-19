@@ -4,7 +4,7 @@
  * @exports parseNaturalExpense
  * @exports SmartPulseBar
  */
-import { formatMoney } from "../core/formatters.js";
+import { formatMoney, esc } from "../core/formatters.js";
 import { computeDailyBurnRate } from "../core/finance-math.js";
 
 const NL_CAT_RULES = [
@@ -62,8 +62,11 @@ export function parseNaturalExpense(raw, categories = []) {
     }
   }
   if (!categoryId && Array.isArray(categories) && categories.length) {
-    categoryId = categories[0].id;
-    matchedCatName = matchedCatName || categories[0].name;
+    const fallback = categories.find(c => /\b(other|misc|general)\b/i.test(String(c?.name || "")));
+    if (fallback) {
+      categoryId = fallback.id;
+      matchedCatName = matchedCatName || fallback.name;
+    }
   }
 
   const description = text
@@ -140,6 +143,9 @@ export class SmartPulseBar {
         await this._onQuickSave(parsed);
         this._input.value = "";
         this._preview.style.display = "none";
+      } catch (err) {
+        this._preview.style.display = "flex";
+        this._preview.innerHTML = `<span style="color:var(--c3);">${esc(err?.message || "Could not log expense.")}</span>`;
       } finally {
         btn.disabled = false;
       }
@@ -160,7 +166,7 @@ export class SmartPulseBar {
       return;
     }
     this._preview.style.display = "flex";
-    const chip = (k, v) => `<span style="padding:2px 8px;border-radius:999px;background:rgba(var(--c1-rgb),0.12);border:1px solid rgba(var(--c1-rgb),0.25);"><b>${k}:</b> ${v}</span>`;
+    const chip = (k, v) => `<span style="padding:2px 8px;border-radius:999px;background:rgba(var(--c1-rgb),0.12);border:1px solid rgba(var(--c1-rgb),0.25);"><b>${esc(k)}:</b> ${esc(v)}</span>`;
     this._preview.innerHTML = [
       chip("Amount", formatMoney(parsed.amount, this._currency)),
       chip("Item", parsed.description),
@@ -187,7 +193,7 @@ export class SmartPulseBar {
     this._currency = currency;
     if (!this._burnEl) return;
 
-    const total = expenses.reduce((s, e) => s + Number(e.amount || 0), 0);
+    const total = expenses.reduce((s, e) => s + Math.max(0, Number(e.amount || 0)), 0);
     const today = new Date();
     const daysInMonth = new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate();
     const dailyBurn = computeDailyBurnRate(expenses, total, today);

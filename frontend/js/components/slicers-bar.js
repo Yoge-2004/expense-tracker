@@ -4,7 +4,7 @@
  * @exports SlicersBar
  */
 import { esc } from "../core/formatters.js";
-import { effectiveMonth } from "../core/finance-math.js";
+import { effectiveMonth, parseIsoDay } from "../core/finance-math.js";
 
 export class SlicersBar {
   constructor(bus) {
@@ -143,8 +143,10 @@ export class SlicersBar {
     if (key === this._catListKey) return;
     this._catListKey = key;
     const cur = this.state.category || "ALL";
+    const nextVal = sorted.includes(cur) ? cur : "ALL";
     sel.innerHTML = `<option value="ALL">All Categories</option>` + sorted.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join("");
-    sel.value = sorted.includes(cur) ? cur : "ALL";
+    sel.value = nextVal;
+    this.state.category = nextVal;
   }
 
   apply(snapshot) {
@@ -154,9 +156,9 @@ export class SlicersBar {
     const minA = st.minAmt !== "" ? Number(st.minAmt) : null;
     const maxA = st.maxAmt !== "" ? Number(st.maxAmt) : null;
 
-    const matchCommon = (iso, amt, cat, pay, desc, isRec) => {
-      const ds = String(iso || "").slice(0, 10);
-      if (st.horizon !== "all" && ds) {
+    const matchCommon = (iso, amt, cat, pay, desc, isRec, skipHorizon = false) => {
+      const ds = parseIsoDay(iso);
+      if (!skipHorizon && st.horizon !== "all" && ds) {
         const d = new Date(ds + "T00:00:00");
         if (!Number.isNaN(d.getTime())) {
           const diffDays = (now - d) / 86400000;
@@ -177,7 +179,7 @@ export class SlicersBar {
       }
       if (st.withNotes && !String(desc || "").trim()) return false;
       if (st.category !== "ALL" && String(cat || "").trim().toUpperCase() !== st.category) return false;
-      if (st.payMethod !== "ALL" && pay && String(pay).toUpperCase().replace(/\s+/g, "_") !== st.payMethod) return false;
+      if (st.payMethod !== "ALL" && String(pay || "").toUpperCase().replace(/\s+/g, "_") !== st.payMethod) return false;
       if (st.commitment === "onetime" && isRec) return false;
       if (st.commitment === "recurring" && !isRec) return false;
       return true;
@@ -191,11 +193,7 @@ export class SlicersBar {
       const effYm = effectiveMonth(x);
       if (st.horizon === "month" && x.countsTowardMonth) {
         if (effYm !== currentYm) return false;
-        const origHorizon = st.horizon;
-        st.horizon = "all";
-        const ok = matchCommon(x.incomeDate || x.date, Number(x.amount || 0), x.category || x.kind || "", "", x.description || x.source, Boolean(x.recurring || x.isRecurring));
-        st.horizon = origHorizon;
-        return ok;
+        return matchCommon(x.incomeDate || x.date, Number(x.amount || 0), x.category || x.kind || "", "", x.description || x.source, Boolean(x.recurring || x.isRecurring), true);
       }
       return matchCommon(x.incomeDate || x.date, Number(x.amount || 0), x.category || x.kind || "", "", x.description || x.source, Boolean(x.recurring || x.isRecurring));
     });
@@ -217,8 +215,8 @@ export class SlicersBar {
     const sortList = (arr, dateKey, catKey) => {
       const copy = [...arr];
       copy.sort((a, b) => {
-        const da = String(a[dateKey] || a.date || "");
-        const db = String(b[dateKey] || b.date || "");
+        const da = parseIsoDay(a[dateKey] || a.date) || "";
+        const db = parseIsoDay(b[dateKey] || b.date) || "";
         const aa = Number(a.amount || 0);
         const ab = Number(b.amount || 0);
         if (st.sort === "date_asc") return da.localeCompare(db);

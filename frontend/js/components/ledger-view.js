@@ -4,7 +4,7 @@
  * @exports LedgerView
  */
 import { formatMoney, formatDate, esc } from "../core/formatters.js";
-import { kindOfIncome } from "../core/finance-math.js";
+import { kindOfIncome, parseIsoDay } from "../core/finance-math.js";
 import { getCategoryMeta, UI_ICONS } from "../core/icons.js";
 
 export class LedgerView {
@@ -65,9 +65,11 @@ export class LedgerView {
     if (catSel) {
       const cats = new Set(["ALL"]);
       (snapshot.expenses || []).forEach(x => cats.add((x.categoryName || x.category || "GENERAL").toUpperCase()));
-      const curVal = catSel.value || "ALL";
+      const curVal = this._category || catSel.value || "ALL";
       catSel.innerHTML = [...cats].map(c => `<option value="${esc(c)}">${c === "ALL" ? "All Categories" : esc(c)}</option>`).join("");
-      catSel.value = cats.has(curVal) ? curVal : "ALL";
+      const nextVal = cats.has(curVal) ? curVal : "ALL";
+      catSel.value = nextVal;
+      this._category = nextVal;
     }
     this._renderLists();
   }
@@ -85,7 +87,8 @@ export class LedgerView {
     const sortFn = (a, b) => {
       if (this._sort === "highest") return Number(b.amount || 0) - Number(a.amount || 0);
       if (this._sort === "lowest") return Number(a.amount || 0) - Number(b.amount || 0);
-      const da = String(a.expenseDate || a.incomeDate || a.date || ""), db = String(b.expenseDate || b.incomeDate || b.date || "");
+      const da = parseIsoDay(a.expenseDate || a.incomeDate || a.date) || "";
+      const db = parseIsoDay(b.expenseDate || b.incomeDate || b.date) || "";
       return this._sort === "oldest" ? da.localeCompare(db) : db.localeCompare(da);
     };
     exps.sort(sortFn);
@@ -129,9 +132,9 @@ export class LedgerView {
             <div class="tx-right">
               <div class="tx-amt stealth-val" style="color:var(--c3)">-${esc(formatMoney(x.amount, this._cur))}</div>
               <div class="tx-actions">
-                <button type="button" class="btn btn-xs" data-split-exp="${x.id}" title="Split to Loan">${UI_ICONS.split} Split</button>
-                <button type="button" class="btn btn-xs" data-edit-exp="${x.id}" title="Edit Expense">${UI_ICONS.edit}</button>
-                <button type="button" class="btn btn-xs btn-danger" data-del-exp="${x.id}" title="Delete Expense">${UI_ICONS.trash}</button>
+                <button type="button" class="btn btn-xs" data-split-exp="${esc(x.id)}" title="Split to Loan">${UI_ICONS.split} Split</button>
+                <button type="button" class="btn btn-xs" data-edit-exp="${esc(x.id)}" title="Edit Expense">${UI_ICONS.edit}</button>
+                <button type="button" class="btn btn-xs btn-danger" data-del-exp="${esc(x.id)}" title="Delete Expense">${UI_ICONS.trash}</button>
               </div>
             </div>
           </div>`;
@@ -169,8 +172,8 @@ export class LedgerView {
           <div class="tx-right">
             <div class="tx-amt stealth-val" style="color:${isCustody ? "var(--muted)" : "var(--c2)"}">${isCustody ? "" : "+"}${esc(formatMoney(x.amount, this._cur))}</div>
             <div class="tx-actions">
-              <button type="button" class="btn btn-xs" data-edit-inc="${x.id}" title="Edit Income">${UI_ICONS.edit}</button>
-              <button type="button" class="btn btn-xs btn-danger" data-del-inc="${x.id}" title="Delete Income">${UI_ICONS.trash}</button>
+              <button type="button" class="btn btn-xs" data-edit-inc="${esc(x.id)}" title="Edit Income">${UI_ICONS.edit}</button>
+              <button type="button" class="btn btn-xs btn-danger" data-del-inc="${esc(x.id)}" title="Delete Income">${UI_ICONS.trash}</button>
             </div>
           </div>
         </div>`;

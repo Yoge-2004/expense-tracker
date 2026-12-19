@@ -4,6 +4,7 @@
  * @exports MlSuite
  */
 import { esc, formatMoney } from "../core/formatters.js";
+import { parseIsoDay } from "../core/finance-math.js";
 
 export class MlSuite {
   constructor(finance, toast, getExpenses = () => []) {
@@ -74,7 +75,7 @@ export class MlSuite {
   _buildDailyHistory(expenses) {
     const byDay = new Map();
     for (const e of expenses) {
-      const d = String(e.expenseDate || e.date || "").slice(0, 10);
+      const d = parseIsoDay(e.expenseDate || e.date);
       if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) continue;
       byDay.set(d, (byDay.get(d) || 0) + Number(e.amount || 0));
     }
@@ -84,7 +85,8 @@ export class MlSuite {
   }
 
   async run(expenses = this._getExpenses()) {
-    const cur = localStorage.getItem("userCurrency") || "INR";
+    let cur = "INR";
+    try { cur = localStorage.getItem("userCurrency") || "INR"; } catch {}
     const q = document.getElementById("mlQueryInput")?.value.trim() || "Swiggy Order 350";
     this._lastQuery = q;
     const out = document.getElementById("mlOutput");
@@ -108,7 +110,7 @@ export class MlSuite {
         }
         const r = await this._finance.mlCheckDuplicates({ query: q, candidates, threshold: 0.70, top_k: 5 });
         const matches = Array.isArray(r.matches) ? r.matches.filter(m => Number(m.similarity || 0) >= 0.70) : [];
-        const topSim = Number(r.similarity ?? matches[0]?.similarity ?? 0);
+        const topSim = Number(r.similarity || matches[0]?.similarity || 0);
         out.innerHTML = `<span class="badge ${matches.length ? "badge-warn" : "badge-inflow"}">Duplicate Scan</span> <span>${
           matches.length
             ? `${matches.length} potential duplicate(s) flagged (top similarity ${(topSim * 100).toFixed(1)}%)`
