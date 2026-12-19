@@ -49,8 +49,8 @@ describe('theme tokens used by components', () => {
 
 describe('components do not bypass the theme with light/dark literals', () => {
   const root = path.resolve(__dirname, '..');
-  // Files that intentionally keep fixed colours (semantic destructive red, preview swatches, ambient overlay).
-  const allowed = new Set(['components/AmbientAura.tsx', 'components/ThemeStudioModal.tsx', 'components/SwipeableCard.tsx', 'components/dashboard/TransactionRow.tsx']);
+  // Files that intentionally keep fixed colours (semantic destructive red, wallpaper scrim overlay, ambient overlay).
+  const allowed = new Set(['components/AmbientAura.tsx', 'components/theme-studio/AtmosphereTab.tsx', 'components/SwipeableCard.tsx']);
   const walk = (dir: string): string[] =>
     fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
       e.isDirectory() ? walk(path.join(dir, e.name)) : e.name.endsWith('.tsx') ? [path.join(dir, e.name)] : []

@@ -259,7 +259,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({ visible, onClose }) => {
                             styles.progressFill,
                             {
                               width: `${Math.min(100, Math.max(5, downloadProgress?.percent || 0))}%`,
-                              backgroundColor: downloadProgress?.percent === 100 ? '#10B981' : c.primary,
+                              backgroundColor: downloadProgress?.percent === 100 ? c.success : c.primary,
                             },
                           ]}
                         />
@@ -280,8 +280,8 @@ export const AboutModal: React.FC<AboutModalProps> = ({ visible, onClose }) => {
 
                   {downloadError ? (
                     <View style={styles.errorBox}>
-                      <Ionicons name="alert-circle" size={16} color="#EF4444" />
-                      <Text style={styles.errorText}>{downloadError}</Text>
+                      <Ionicons name="alert-circle" size={16} color={c.danger} />
+                      <Text style={[styles.errorText, { color: c.danger }]}>{downloadError}</Text>
                     </View>
                   ) : null}
 
@@ -559,7 +559,6 @@ const styles = StyleSheet.create({
   },
   errorText: {
     fontSize: 11.5,
-    color: '#EF4444',
   },
   updateActionBtn: {
     flexDirection: 'row',
@@ -572,7 +571,6 @@ const styles = StyleSheet.create({
     marginTop: 10,
   },
   updateActionBtnText: {
-    color: '#10120E',
     fontSize: 13,
     fontWeight: '800',
   },

@@ -132,11 +132,10 @@ export const TransactionRow = memo(function TransactionRow({
   );
   const { bgOpacity, deleteOpacity, deleteScale, editOpacity, editScale } = animatedNodes;
 
-  const isLight = colors.text === '#0F172A';
   const tStyles = {
     trough: { backgroundColor: colors.surface, borderColor: colors.border },
     editAction: { backgroundColor: colors.primary },
-    deleteAction: { backgroundColor: isLight ? '#BE123C' : '#991B1B' },
+    deleteAction: { backgroundColor: colors.danger },
     card: { backgroundColor: colors.card, borderColor: colors.border },
     descText: { color: colors.text },
     mutedText: { color: colors.textMuted },
@@ -144,7 +143,7 @@ export const TransactionRow = memo(function TransactionRow({
     amountText: { color: isIncome ? colors.success : colors.danger },
   };
   const editColorHex = colors.onPrimary;
-  const deleteColorHex = '#FFFFFF';
+  const deleteColorHex = colors.onDanger;
 
   return (
     <View style={styles.swipeRowWrapper}>
@@ -352,12 +351,6 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '800',
     letterSpacing: -0.3,
-  },
-  incomeText: {
-    color: '#10B981',
-  },
-  expenseText: {
-    color: '#EF4444',
   },
   txActionsRow: {
     flexDirection: 'row',
