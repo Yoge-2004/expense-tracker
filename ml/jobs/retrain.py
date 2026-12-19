@@ -50,7 +50,7 @@ def _copy_selected_model(run_dir: Path, model_name: str, candidate_dir: Path) ->
     if not source.exists():
         raise FileNotFoundError(f"Selected model artifact does not exist: {source}")
     target = candidate_dir / "model"
-    shutil.copytree(source, target)
+    shutil.copytree(source, target, dirs_exist_ok=True)
 
     # Bundle all auxiliary fleet models trained in the run
     auxiliary_names = [
@@ -75,7 +75,10 @@ def run_automated_retraining() -> dict:
     output = Path(os.getenv("EXPENSE_ML_OUTPUT", "artifacts/automation-runs"))
     feedback_url = os.getenv("EXPENSE_ML_FEEDBACK_URL", "")
     feedback_token = os.getenv("EXPENSE_ML_FEEDBACK_TOKEN", "")
-    threshold = int(os.getenv("EXPENSE_ML_FEEDBACK_THRESHOLD", "500"))
+    raw_threshold = os.getenv("EXPENSE_ML_FEEDBACK_THRESHOLD", "500").strip() or "500"
+    threshold = int(raw_threshold)
+    if threshold < 1:
+        raise ValueError("EXPENSE_ML_FEEDBACK_THRESHOLD must be >= 1")
     scheduled = os.getenv("EXPENSE_ML_SCHEDULED", "1") == "1"
     force = os.getenv("EXPENSE_ML_FORCE_RETRAIN", "0") == "1"
     if not feedback_url and not force:
@@ -105,6 +108,7 @@ def run_automated_retraining() -> dict:
 
     records = []
     cursor = None
+    seen_cursors: set[str] = set()
     if feedback_url and feedback_token:
         while True:
             page, cursor = fetch_training_feedback(
@@ -114,8 +118,9 @@ def run_automated_retraining() -> dict:
                 check_conflicts=False,
             )
             records.extend(page)
-            if not cursor:
+            if not cursor or cursor in seen_cursors:
                 break
+            seen_cursors.add(cursor)
 
     from expense_ml.master_pipeline import load_input
 
@@ -207,11 +212,12 @@ def run_automated_retraining() -> dict:
         timeout_seconds=int(os.getenv("EXPENSE_ML_SPACE_HEALTH_TIMEOUT", "600")),
         interval_seconds=int(os.getenv("EXPENSE_ML_SPACE_HEALTH_INTERVAL", "10")),
     )
-    mark_feedback_consumed(
-        feedback_url,
-        feedback_token,
-        [record.feedback_id for record in records],
-    )
+    if records and feedback_url and feedback_token:
+        mark_feedback_consumed(
+            feedback_url,
+            feedback_token,
+            [record.feedback_id for record in records],
+        )
 
     summary = {
         "status": "promoted",

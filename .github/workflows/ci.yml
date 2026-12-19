@@ -281,11 +281,11 @@ jobs:
         with:
           node-version: '24'
           cache: npm
-          cache-dependency-path: e2e/package.json
+          cache-dependency-path: e2e/package-lock.json
       - name: Install Playwright dependencies
         working-directory: e2e
         run: |
-          npm install --no-audit --no-fund
+          npm ci --no-audit --no-fund
           npx playwright install --with-deps chromium
       - name: Check E2E TypeScript
         working-directory: e2e
@@ -324,7 +324,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          ! git ls-files | grep -E '(^|/)(\.env|.*\.keystore|.*\.db|.*\.mv\.db)$'
+          ! git ls-files | grep -E '(^|/)(\.env|.*\.(keystore|db|mv\.db|sqlite|sqlite3|pem|p12|jks))$'
           ! git ls-files | grep -E '(^|/)(node_modules|test-results|playwright-report)/'
           ! grep -R --line-number --exclude-dir=.git --exclude='package-lock.json' 'mock_jwt_token_123\|test_mock_auth=true' frontend mobile src
 

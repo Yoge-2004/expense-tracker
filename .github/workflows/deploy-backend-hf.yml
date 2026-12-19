@@ -15,6 +15,7 @@ on:
       - 'ml/src/**'
       - 'ml/api/**'
       - 'ml/pyproject.toml'
+      - 'ml/uv.lock'
       - 'ml/.python-version'
       - 'hf-space/README.md'
       - '.github/workflows/deploy-backend-hf.yml'

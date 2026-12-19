@@ -33,7 +33,12 @@ def main() -> None:
     checkout = workspace / "repo"
     try:
         urllib.request.urlretrieve(ARCHIVE_URL, archive)
+        workspace_root = workspace.resolve()
         with zipfile.ZipFile(archive) as archive_file:
+            for member in archive_file.infolist():
+                target = (workspace / member.filename).resolve()
+                if not target.is_relative_to(workspace_root):
+                    raise RuntimeError(f"Unsafe archive entry path: {member.filename}")
             archive_file.extractall(workspace)
         extracted = next(workspace.glob("expense-tracker-*"))
         extracted.rename(checkout)

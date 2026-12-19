@@ -307,18 +307,23 @@ app.add_middleware(RequestLoggingMiddleware)
 _registry_lock = threading.Lock()
 _registry: ModelRegistry | None = None
 _load_error: str | None = None
+_next_load_attempt = 0.0
+_LOAD_RETRY_BACKOFF_SECONDS = 30.0
 
 
 def _service() -> InferenceService:
-    global _registry, _load_error
+    global _registry, _load_error, _next_load_attempt
     if _registry is None:
         with _registry_lock:
-            if _registry is None:
+            now = time.monotonic()
+            if _registry is None and now >= _next_load_attempt:
                 try:
                     _registry = ModelRegistry.from_environment()
                     _load_error = None
+                    _next_load_attempt = 0.0
                 except Exception as exc:  # noqa: BLE001
-                    _load_error = f"{type(exc).__name__}: {exc}"
+                    _load_error = f"{type(exc).__name__}: model load failed"
+                    _next_load_attempt = now + _LOAD_RETRY_BACKOFF_SECONDS
                     logger.error("Failed to load model registry from environment: %s", exc)
     if _registry is None:
         raise HTTPException(status_code=503, detail="ML model is unavailable")
@@ -391,11 +396,12 @@ def reload_models() -> dict[str, Any]:
 
     `/reload` is a legacy alias of this route and is hidden from the schema.
     """
-    global _registry, _load_error
+    global _registry, _load_error, _next_load_attempt
     with _registry_lock:
         try:
             _registry = ModelRegistry.from_environment()
             _load_error = None
+            _next_load_attempt = 0.0
             logger.info(
                 "Successfully reloaded ModelRegistry: type=%s, revision=%s",
                 _registry.loaded.model_type,
@@ -407,7 +413,8 @@ def reload_models() -> dict[str, Any]:
                 "timestamp": datetime.now(UTC).isoformat(),
             }
         except Exception as exc:
-            _load_error = f"{type(exc).__name__}: {exc}"
+            _load_error = f"{type(exc).__name__}: model load failed"
+            _next_load_attempt = time.monotonic() + _LOAD_RETRY_BACKOFF_SECONDS
             logger.error("Failed to reload ModelRegistry: %s", exc)
             raise HTTPException(status_code=500, detail="Model reload failed") from exc
 

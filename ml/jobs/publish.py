@@ -138,5 +138,7 @@ def wait_for_space_revision(
                     last_error = f"health HTTP {response.status}"
         except (HTTPError, URLError, TimeoutError, json.JSONDecodeError) as exc:
             last_error = f"{type(exc).__name__}: {exc}"
-        time.sleep(interval_seconds)
+        remaining = deadline - time.monotonic()
+        if remaining > 0:
+            time.sleep(min(interval_seconds, remaining))
     raise RuntimeError(f"Space did not reach revision '{expected_revision}' within timeout: {last_error}")
