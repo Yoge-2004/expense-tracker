@@ -116,12 +116,13 @@ public class AuthController {
 
     @Operation(summary = "Login with credentials", description = """
             Authenticates a user by email/username and password.
-            Returns a JWT Bearer token valid for 24 hours upon success.
-            Rate limited to **10 requests per minute** per IP address.
+            Returns a signed JWT Bearer token (or sets an HttpOnly session cookie in browser mode).
+            Token lifetime defaults to 30 days unless overridden by `jwt.expiration`.
+            Rate limited per IP address and per account after repeated failures.
             """)
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Authentication successful", content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = AuthResponse.class), examples = @ExampleObject(name = "auth-login-200", value = """
-                    {"token": "eyJ...", "userId": 1, "name": "John Doe", "currency": "INR"}
+                    {"token": "eyJ...", "userId": 1, "name": "John Doe", "username": "johndoe", "email": "john@example.com", "currency": "INR", "hasSecurityPin": false, "profilePictureUrl": null, "role": "USER"}
                     """))),
             @ApiResponse(responseCode = "401", description = "Invalid email or password", content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ErrorResponse.class))),
             @ApiResponse(responseCode = "400", description = "Request body is missing required fields", content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ErrorResponse.class))),
@@ -223,12 +224,18 @@ public class AuthController {
         }
         User user = userProfileService.findByEmail(authentication.getName())
                 .orElseThrow(() -> new IllegalArgumentException("User not found"));
+        if (!user.isEnabled() || user.isAccountLocked()) {
+            log.warn("Legacy session exchange rejected for disabled/locked account userId={}", user.getId());
+            throw new org.springframework.security.authentication.BadCredentialsException(
+                    "Account is disabled or locked. Please contact support.");
+        }
         browserSessionCookieService.issue(request, response, jwtService.generateToken(user.getEmail()));
         return ResponseEntity.ok(BrowserProfileDto.from(user));
     }
 
     @Operation(summary = "Sign out of the browser session")
     @ApiResponse(responseCode = "204", description = "Browser session cookie cleared")
+    @SecurityRequirements
     @PostMapping("/logout")
     public ResponseEntity<Void> logout(HttpServletRequest request, HttpServletResponse response) {
         browserSessionCookieService.clear(request, response);
@@ -259,7 +266,7 @@ public class AuthController {
     @Operation(summary = "Register", description = """
             Creates a new user account. If email verification is enabled, verifies the OTP
             issued by `POST /api/auth/signup/send-otp`.
-            Fields: name, email, password (min 6 chars), optional securityPin (6 digits), currency.
+            Fields: name, username, email, password (min 8 chars), optional securityPin (6 digits), currency.
             """)
     @ApiResponses({
             @ApiResponse(responseCode = "201", description = "Account created successfully", content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = UserDto.class))),
@@ -373,6 +380,12 @@ public class AuthController {
         log.info("Google OAuth token verified for email={}", LoggingUtils.maskEmail(identity.email()));
 
         User user = userProfileService.findByEmail(identity.email()).map(existingUser -> {
+            if (!existingUser.isEnabled() || existingUser.isAccountLocked()) {
+                log.warn("Google OAuth login rejected for disabled/locked account email={}",
+                        LoggingUtils.maskEmail(identity.email()));
+                throw new org.springframework.security.authentication.BadCredentialsException(
+                        "Account is disabled or locked. Please contact support.");
+            }
             if (identity.picture() != null && !identity.picture().isBlank() &&
                     !identity.picture().equals(existingUser.getProfilePictureUrl())) {
                 userProfileService.updateProfilePicture(existingUser.getId(), identity.picture());
@@ -450,8 +463,10 @@ public class AuthController {
         } else if (name != null && !name.isBlank()) {
             base = name.trim().toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-zA-Z0-9._]", "_");
         }
-        if (base.length() < 3) {
-            base = (base + "user").substring(0, Math.min(base.length() + 4, 30));
+        if (base.isEmpty() || !base.matches(".*[a-zA-Z0-9].*")) {
+            base = "user";
+        } else if (base.length() < 3) {
+            base = base + "user";
         }
         if (base.length() > 24) {
             base = base.substring(0, 24);

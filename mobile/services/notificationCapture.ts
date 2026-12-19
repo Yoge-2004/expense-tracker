@@ -4,7 +4,8 @@
  * The native service (modules/notification-capture) queues only notifications that look like a money
  * transaction. This file drains that queue while the app is open and records each one through the same
  * pipeline as pasted messages. Nothing leaves the device except the expense / income the user's own
- * account records. While the app is closed the service only queues; recording happens at the next open.
+ * account records. When the Android Keystore session mirror is active, the native worker also records
+ * transactions while the app is closed; otherwise queued items sync on the next open.
  */
 import { AppState, AppStateStatus, DeviceEventEmitter, PermissionsAndroid, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -39,6 +40,8 @@ export const CAPTURE_STATUS_EVENT = 'expenseTracker:captureStatusChanged';
 const SEEN_KEY = 'notifCapture.seen.v1';
 const RETRY_KEY = 'notifCapture.retry.v1';
 const POLL_MS = 20_000;
+const ML_CIRCUIT_COOLDOWN_MS = 2 * 60_000;
+let mlCircuitOpenUntil = 0;
 
 export function isNotificationAccessGranted(): boolean {
   if (!native || Platform.OS !== 'android') return false;
@@ -103,8 +106,9 @@ export function getCaptureState(): CaptureState {
 
 /** Opens Android's Notification access screen. Returns which screen opened, or null when unsupported. */
 export function openCaptureAccessSettings(): 'detail' | 'list' | 'app' | null {
+  if (!native || Platform.OS !== 'android') return null;
   try {
-    return native ? native.openAccessSettings() : null;
+    return native.openAccessSettings();
   } catch {
     return null;
   }
@@ -112,8 +116,9 @@ export function openCaptureAccessSettings(): 'detail' | 'list' | 'app' | null {
 
 /** Opens this app's App info page (for "Allow restricted settings" on sideloaded builds). */
 export function openCaptureAppInfo(): boolean {
+  if (!native || Platform.OS !== 'android') return false;
   try {
-    return native ? native.openAppInfo() : false;
+    return native.openAppInfo();
   } catch {
     return false;
   }
@@ -141,8 +146,9 @@ export function getCaptureDiagnostics(): SetupDiagnostics {
 }
 
 export function setCapturePaused(paused: boolean): void {
+  if (!native || Platform.OS !== 'android') return;
   try {
-    native?.setPaused(paused);
+    native.setPaused(paused);
     DeviceEventEmitter.emit(CAPTURE_STATUS_EVENT, { paused });
   } catch {
     /* best effort */
@@ -241,7 +247,7 @@ export async function processCapturedNotifications(userId?: string | null): Prom
 
     const stillFailing: RetryEntry[] = [];
     const ackedKeys: string[] = [];
-    let mlCircuitOpen = false;
+    let mlCircuitOpen = Date.now() < mlCircuitOpenUntil;
     let consecutiveTransientFailures = 0;
     let abortBatch = false;
 
@@ -265,6 +271,7 @@ export async function processCapturedNotifications(userId?: string | null): Prom
         }
         if (res.mlFailed) {
           mlCircuitOpen = true;
+          mlCircuitOpenUntil = Date.now() + ML_CIRCUIT_COOLDOWN_MS;
         }
         if (res.addedToExpense || res.addedToIncome) {
           recorded++;
@@ -323,6 +330,11 @@ export async function processCapturedNotifications(userId?: string | null): Prom
       const fp = fingerprint(parsed.direction, parsed.amount ?? undefined);
       if (isDuplicate(seen, item, fp)) {
         ackedKeys.push(item.key);
+        try {
+          native.markQueueItemSeen?.(item.key, fp, item.pkg, item.at || now);
+        } catch {
+          // non-fatal outside native build
+        }
         continue;
       }
       const outcome = await attempt(item.text, item.at, item.key);
@@ -366,30 +378,31 @@ export function startCapturePolling(userId?: string | null): () => void {
     void processCapturedNotifications(userId).catch(() => {});
   };
   let timer: ReturnType<typeof setInterval> | null = null;
-  const syncPrefs = () => {
-    void Promise.all([
-      getInstantDebitAlertsEnabled(),
-      typeof getNotificationSoundEnabled === 'function' ? getNotificationSoundEnabled() : Promise.resolve(true),
-    ])
-      .then(([instant, sound]) => {
-        try {
-          native?.setCapturePreferences?.(instant, sound);
-        } catch {
-          // non-fatal outside native build
-        }
-      })
-      .catch(() => {});
+  let disposed = false;
+  const syncPrefs = async (): Promise<void> => {
+    try {
+      const [instant, sound] = await Promise.all([
+        getInstantDebitAlertsEnabled(),
+        typeof getNotificationSoundEnabled === 'function' ? getNotificationSoundEnabled() : Promise.resolve(true),
+      ]);
+      native?.setCapturePreferences?.(instant, sound);
+    } catch {
+      // non-fatal outside native build
+    }
   };
   const start = () => {
-    syncPrefs();
-    run();
+    void syncPrefs().then(() => {
+      if (!disposed) run();
+    });
     if (!timer) timer = setInterval(run, POLL_MS);
   };
   const stop = () => {
     if (timer) clearInterval(timer);
     timer = null;
   };
-  start();
+  if (AppState.currentState !== 'background' && AppState.currentState !== 'inactive') {
+    start();
+  }
   const nativeSub =
     typeof native.addListener === 'function'
       ? native.addListener('onTransactionCaptured', run)
@@ -409,6 +422,7 @@ export function startCapturePolling(userId?: string | null): () => void {
     else stop();
   });
   return () => {
+    disposed = true;
     stop();
     nativeSub?.remove?.();
     nativeSyncedSub?.remove?.();
