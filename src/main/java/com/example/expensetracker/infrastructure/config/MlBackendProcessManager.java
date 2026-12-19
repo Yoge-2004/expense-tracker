@@ -142,8 +142,9 @@ public class MlBackendProcessManager implements SmartLifecycle {
                 .version(HttpClient.Version.HTTP_2)
                 .connectTimeout(Duration.ofMillis(800))
                 .build()) {
+            String baseUrl = mlInferenceUrl == null ? "" : mlInferenceUrl.replaceAll("/+$", "");
             HttpRequest request = HttpRequest.newBuilder()
-                    .uri(URI.create(mlInferenceUrl + "/health"))
+                    .uri(URI.create(baseUrl + "/health"))
                     .timeout(Duration.ofMillis(800))
                     .GET()
                     .build();

@@ -53,12 +53,12 @@ public class GlobalExceptionHandler {
                     ? Optional.of("A report for this period has already been generated.") : Optional.empty(),
             msg -> (msg.contains("user_appearance") || msg.contains("uk_user_appearance"))
                     ? Optional.of("Appearance preferences are being updated concurrently; please retry.") : Optional.empty(),
-            msg -> msg.contains("email")
-                    ? Optional.of("An account with this email already exists.") : Optional.empty(),
             msg -> (msg.contains("foreign key") || msg.contains("fk_"))
                     ? Optional.of("Referenced entity does not exist or violates relational integrity.") : Optional.empty(),
             msg -> (msg.contains("not-null") || msg.contains("null value"))
                     ? Optional.of("Required data field is missing in request.") : Optional.empty(),
+            msg -> (msg.contains("email") && (msg.contains("unique") || msg.contains("duplicate") || msg.contains("uk_")))
+                    ? Optional.of("An account with this email already exists.") : Optional.empty(),
             msg -> msg.contains("primary key")
                     ? Optional.of("A record ID conflict occurred; please retry.") : Optional.empty()
     );

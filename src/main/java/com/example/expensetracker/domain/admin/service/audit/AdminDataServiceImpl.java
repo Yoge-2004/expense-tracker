@@ -15,6 +15,7 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.util.*;
@@ -157,7 +158,17 @@ public class AdminDataServiceImpl implements AdminDataService {
 
     @Override
     public Path createSqliteSnapshotFile() throws IOException, SQLException {
-        Path temp = Files.createTempFile("et_snapshot_", ".sqlite");
+        Path temp;
+        try {
+            temp = Files.createTempFile("et_snapshot_", ".sqlite",
+                    PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
+        } catch (UnsupportedOperationException _) {
+            temp = Files.createTempFile("et_snapshot_", ".sqlite");
+            temp.toFile().setReadable(false, false);
+            temp.toFile().setWritable(false, false);
+            temp.toFile().setReadable(true, true);
+            temp.toFile().setWritable(true, true);
+        }
         try {
             int rows = snapshotService.exportCurrentDatabase(temp);
             log.info("Administrative snapshot generated with {} rows at {}", rows, temp);

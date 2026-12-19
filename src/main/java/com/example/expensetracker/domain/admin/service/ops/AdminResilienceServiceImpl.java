@@ -22,6 +22,7 @@ import com.example.expensetracker.infrastructure.exception.ForbiddenException;
 import com.example.expensetracker.infrastructure.resilience.FallbackRecoveryCoordinator;
 import com.example.expensetracker.infrastructure.resilience.HuggingFaceDatabaseFailoverService;
 import com.example.expensetracker.domain.user.security.StepUpPinVerifier;
+import com.example.expensetracker.infrastructure.logging.LoggingUtils;
 
 
 
@@ -207,7 +208,8 @@ public class AdminResilienceServiceImpl implements AdminResilienceService {
         }
         stepUpPinVerifier.verify(actor, stepUpPin);
 
-        log.info("Admin actor={} triggered on-demand Hugging Face backup snapshot", actor.getEmail());
+        log.info("Admin actor={} triggered on-demand Hugging Face backup snapshot",
+                LoggingUtils.maskEmail(actor.getEmail()));
         boolean success = failoverService.forceBackupCurrentDatabase();
 
         auditService.recordAction(

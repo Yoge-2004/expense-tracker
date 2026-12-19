@@ -31,6 +31,7 @@ import com.example.expensetracker.infrastructure.exception.BadRequestException;
 import com.example.expensetracker.infrastructure.exception.ForbiddenException;
 import com.example.expensetracker.infrastructure.exception.ResourceNotFoundException;
 import com.example.expensetracker.domain.user.security.StepUpPinVerifier;
+import com.example.expensetracker.infrastructure.logging.LoggingUtils;
 
 /**
  * Implementation of {@link AdminUserService} with strict RBAC boundary checks,
@@ -209,7 +210,7 @@ public class AdminUserServiceImpl implements AdminUserService {
         metricsService.refreshMetrics();
 
         log.info("Admin actor={} successfully created new user id={}, email={}, role={}",
-                actor.getEmail(), saved.getId(), saved.getEmail(), saved.getRole());
+                LoggingUtils.maskEmail(actor.getEmail()), saved.getId(), LoggingUtils.maskEmail(saved.getEmail()), saved.getRole());
 
         return new AdminUserDto(
                 saved.getId(),
@@ -300,7 +301,8 @@ public class AdminUserServiceImpl implements AdminUserService {
         );
         metricsService.refreshMetrics();
 
-        log.info("Admin actor={} updated user id={}, email={}", actor.getEmail(), saved.getId(), saved.getEmail());
+        log.info("Admin actor={} updated user id={}, email={}",
+                LoggingUtils.maskEmail(actor.getEmail()), saved.getId(), LoggingUtils.maskEmail(saved.getEmail()));
 
         return new AdminUserDto(
                 saved.getId(),
@@ -355,7 +357,8 @@ public class AdminUserServiceImpl implements AdminUserService {
         );
         metricsService.refreshMetrics();
 
-        log.warn("Admin actor={} permanently deleted user id={}, email={}", actor.getEmail(), targetUserId, targetEmail);
+        log.warn("Admin actor={} permanently deleted user id={}, email={}",
+                LoggingUtils.maskEmail(actor.getEmail()), targetUserId, LoggingUtils.maskEmail(targetEmail));
     }
 
     @Override
@@ -409,7 +412,7 @@ public class AdminUserServiceImpl implements AdminUserService {
         metricsService.refreshMetrics();
 
         log.info("User id={} status updated: accountLocked={}, enabled={} by admin={}",
-                targetUserId, saved.isAccountLocked(), saved.isEnabled(), actor.getEmail());
+                targetUserId, saved.isAccountLocked(), saved.isEnabled(), LoggingUtils.maskEmail(actor.getEmail()));
 
         return new AdminUserDto(
                 saved.getId(),
@@ -462,7 +465,7 @@ public class AdminUserServiceImpl implements AdminUserService {
         );
 
         log.info("User id={} role changed from {} to {} by admin={}",
-                targetUserId, oldRole, request.role(), actor.getEmail());
+                targetUserId, oldRole, request.role(), LoggingUtils.maskEmail(actor.getEmail()));
 
         return new AdminUserDto(
                 saved.getId(),
@@ -505,7 +508,8 @@ public class AdminUserServiceImpl implements AdminUserService {
                 ipAddress,
                 userAgent
         );
-        log.info("Security PIN lockout reset for userId={} by admin={}", targetUserId, actor.getEmail());
+        log.info("Security PIN lockout reset for userId={} by admin={}",
+                targetUserId, LoggingUtils.maskEmail(actor.getEmail()));
     }
 
     @Override

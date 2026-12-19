@@ -15,6 +15,7 @@ import com.example.expensetracker.domain.user.dto.WebAuthnFinishRequest;
 import com.example.expensetracker.domain.user.model.User;
 import com.example.expensetracker.domain.user.service.profile.UserProfileService;
 import com.example.expensetracker.domain.user.service.webauthn.WebAuthnService;
+import com.example.expensetracker.infrastructure.logging.LoggingUtils;
 import com.example.expensetracker.infrastructure.security.BrowserSessionCookieService;
 import com.example.expensetracker.infrastructure.security.RateLimited;
 import io.swagger.v3.oas.annotations.Operation;
@@ -208,7 +209,7 @@ public class WebAuthnController {
         }
         return users.findByIdentifier(authentication.getName())
             .orElseThrow(() -> {
-                log.warn("WebAuthn principal '{}' not found in database", authentication.getName());
+                log.warn("WebAuthn principal '{}' not found in database", LoggingUtils.maskEmail(authentication.getName()));
                 return new org.springframework.web.server.ResponseStatusException(
                     org.springframework.http.HttpStatus.UNAUTHORIZED, "User account not found."
                 );

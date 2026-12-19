@@ -77,13 +77,19 @@ const moneyFlow = new MoneyFlow();
 const slicers = new SlicersBar(bus);
 const smartPulse = new SmartPulseBar(bus, {
   onQuickSave: async (parsed) => {
+    const fallbackCatId = parsed.categoryId
+      ?? rawSnapshot.categories?.find(c => /\b(other|misc|general)\b/i.test(String(c?.name || "")))?.id
+      ?? rawSnapshot.categories?.[0]?.id
+      ?? null;
+    if (fallbackCatId == null) {
+      throw new Error("Create a category first before using quick-add.");
+    }
     await finance.createExpense({
       description: parsed.description,
       amount: parsed.amount,
       expenseDate: parsed.expenseDate,
-      categoryId: parsed.categoryId,
-      paymentMethod: parsed.paymentMethod,
-      recurring: parsed.recurring
+      categoryId: fallbackCatId,
+      isRecurring: Boolean(parsed.recurring)
     });
     toast.show(`Logged ${parsed.description} (${parsed.categoryName || "Expense"})`);
     await refreshData();

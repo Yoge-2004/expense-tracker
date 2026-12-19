@@ -32,6 +32,8 @@ import com.example.expensetracker.domain.expense.service.category.CategoryServic
 import com.example.expensetracker.domain.expense.service.core.ExpenseService;
 import com.example.expensetracker.domain.income.dto.IncomeDto;
 import com.example.expensetracker.domain.income.dto.IncomeRequest;
+import com.example.expensetracker.domain.income.mapper.IncomeRules;
+import com.example.expensetracker.domain.income.model.IncomeKind;
 import com.example.expensetracker.domain.income.service.IncomeService;
 import com.example.expensetracker.domain.user.model.User;
 import com.example.expensetracker.domain.user.security.CustomUserDetails;
@@ -212,16 +214,37 @@ public class LiteWebController {
         incomes.sort(Comparator.comparing(IncomeDto::incomeDate, Comparator.nullsLast(Comparator.reverseOrder())));
 
         BigDecimal totalIn = incomes.stream()
+                .filter(i -> resolveLiteIncomeKind(i).countsTowardIncome())
                 .map(i -> i.amount() != null ? i.amount() : BigDecimal.ZERO)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
-        BigDecimal totalOut = expenses.stream()
+        BigDecimal totalReimbursed = incomes.stream()
+                .filter(i -> resolveLiteIncomeKind(i).offsetsExpenses())
+                .map(i -> i.amount() != null ? i.amount() : BigDecimal.ZERO)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal grossOut = expenses.stream()
                 .map(e -> e.getAmount() != null ? e.getAmount() : BigDecimal.ZERO)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal totalOut = grossOut.subtract(totalReimbursed).max(BigDecimal.ZERO);
 
         return templates.dashboardView(
                 user, cur, totalIn.subtract(totalOut), totalIn, totalOut,
                 LocalDate.now().toString(), loadAllCategories(user), expenses, incomes, msg, err
         );
+    }
+
+    private static IncomeKind resolveLiteIncomeKind(IncomeDto dto) {
+        if (dto == null) {
+            return IncomeKind.OTHER;
+        }
+        try {
+            IncomeKind parsed = IncomeRules.parseKind(dto.kind());
+            if (parsed != null) {
+                return parsed;
+            }
+        } catch (IllegalArgumentException _) {
+            // Fall back to inferring from source label.
+        }
+        return IncomeRules.inferKind(dto.source());
     }
 
     @PostMapping("/expenses")

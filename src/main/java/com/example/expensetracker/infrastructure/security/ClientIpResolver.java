@@ -76,6 +76,9 @@ public class ClientIpResolver {
     private boolean isInCidr(String ipStr, String cidr) {
         try {
             String[] parts = cidr.split("/", 2);
+            if (!isIpLiteral(ipStr) || !isIpLiteral(parts[0])) {
+                return false;
+            }
             byte[] target = InetAddress.getByName(ipStr).getAddress();
             byte[] network = InetAddress.getByName(parts[0]).getAddress();
             if (target.length != network.length) {
@@ -100,5 +103,9 @@ public class ClientIpResolver {
         } catch (UnknownHostException | NumberFormatException | ArrayIndexOutOfBoundsException e) {
             return false;
         }
+    }
+
+    private static boolean isIpLiteral(String candidate) {
+        return candidate != null && !candidate.isBlank() && candidate.matches("^[0-9a-fA-F.:]+$");
     }
 }
