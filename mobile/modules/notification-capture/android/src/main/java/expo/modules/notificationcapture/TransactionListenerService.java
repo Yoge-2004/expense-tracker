@@ -11,11 +11,9 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Listens for notifications once the user has granted Notification access, and
- * queues only the ones
- * that pass {@link CaptureFilter}. While the app is closed this only queues;
- * the app records the
- * transactions the next time it is opened.
+ * Listens for notifications once the user has granted Notification access,
+ * queues items that pass {@link CaptureFilter}, and triggers native background
+ * recording via {@link BackgroundTransactionSync} even while the app is closed.
  */
 public class TransactionListenerService extends NotificationListenerService {
 

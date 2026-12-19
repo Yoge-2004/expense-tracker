@@ -12,6 +12,7 @@ import * as FileSystem from 'expo-file-system/legacy';
 import { apiRequest, ApiError, invalidateApiCache } from './api';
 import { getLoans } from './loans';
 import { saveFileToDevice } from '../utils/fileDownloader';
+import { toLocalDateString } from '../utils/date';
 import {
   LedgerData, RestorePlan, bodies, buildRestorePlan, conflictTotal, isSuspiciousDrop, ledgerRichness, mergeLedgers, norm,
   planTotal, withConflictsIncluded,
@@ -85,7 +86,7 @@ export async function getDeviceLedger(
 export async function exportDeviceCopy(userId: string | number): Promise<{ ok: boolean; records: number }> {
   const device = await getDeviceLedger(userId);
   if (!device) return { ok: false, records: 0 };
-  const filename = `expense-tracker-device-copy-user${userId}-${new Date().toISOString().slice(0, 10)}.json`;
+  const filename = `expense-tracker-device-copy-user${userId}-${toLocalDateString()}.json`;
   const uri = `${FileSystem.cacheDirectory || FileSystem.documentDirectory}${filename}`;
   const payload = {
     format: 'expense-tracker-device-copy', version: 1, exportedAt: new Date().toISOString(),

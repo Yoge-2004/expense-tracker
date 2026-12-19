@@ -136,7 +136,7 @@ export function formatCurrencyAmount(
     return `${symbol}${formattedNum}`;
   } catch (error) {
     console.warn('[Currency] Error formatting currency amount:', error);
-    return `₹${amount || 0}`;
+    return `${getCurrencySymbol(currencyCode)}${amount || 0}`;
   }
 }
 
@@ -195,8 +195,12 @@ export async function getExchangeRate(fromCurrency: string, toCurrency = 'INR'):
   }
 
   // 2. Network fetch from open central-bank rate endpoint (open.er-api.com)
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timeoutId = setTimeout(() => controller?.abort(), 5000);
   try {
-    const res = await fetch('https://open.er-api.com/v6/latest/' + from);
+    const res = await fetch('https://open.er-api.com/v6/latest/' + encodeURIComponent(from), {
+      signal: controller?.signal,
+    });
     if (res.ok) {
       const data = await res.json();
       if (data && data.rates && data.rates[to]) {
@@ -215,6 +219,8 @@ export async function getExchangeRate(fromCurrency: string, toCurrency = 'INR'):
     }
   } catch (err) {
     console.warn('[Currency] Live rates fetch error, fallback to static:', err);
+  } finally {
+    clearTimeout(timeoutId);
   }
 
   // 3. Fallback matrix: cross rate using INR base

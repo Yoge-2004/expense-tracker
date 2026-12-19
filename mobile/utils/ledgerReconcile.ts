@@ -9,6 +9,8 @@
  *  - the plan only ever ADDS missing records; it never edits or deletes anything on the server.
  */
 
+import { toLocalDateString } from './date';
+
 export interface ReconcileExpense {
   id?: number | string;
   expenseDate?: string | number[] | null;
@@ -463,7 +465,7 @@ export const bodies = {
           amount: Number(s.amount), description: s.description ?? '',
           expenseDate: isoDate(s.nextDueDate)
             ? recurringStartDate(isoDate(s.nextDueDate), s.frequency, s.intervalDays)
-            : isoDate(s.expenseDate) || new Date().toISOString().slice(0, 10),
+            : isoDate(s.expenseDate) || toLocalDateString(),
           categoryId, frequency: String(s.frequency ?? 'MONTHLY').toUpperCase(), intervalDays: s.intervalDays,
         });
   },

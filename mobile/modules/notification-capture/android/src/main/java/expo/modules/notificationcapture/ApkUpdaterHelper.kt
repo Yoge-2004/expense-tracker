@@ -647,7 +647,11 @@ object ApkUpdaterHelper {
     var current = rawUrl
     var redirectCount = 0
     while (true) {
-      val conn = (URL(current).openConnection() as HttpURLConnection).apply {
+      val parsedUrl = URL(current)
+      if (!parsedUrl.protocol.equals("https", ignoreCase = true)) {
+        throw SecurityException("Refusing non-HTTPS APK download URL")
+      }
+      val conn = (parsedUrl.openConnection() as HttpURLConnection).apply {
         requestMethod = "GET"
         instanceFollowRedirects = false
         connectTimeout = connectTimeoutMs
@@ -842,11 +846,15 @@ object ApkUpdaterHelper {
   }
 
   private fun resolveTargetApkFile(context: Context, fileUriOrPath: String?): File {
+    val cacheRoot = context.cacheDir.canonicalFile
     if (!fileUriOrPath.isNullOrBlank()) {
       val parsed = Uri.parse(fileUriOrPath)
       val path = if (parsed.scheme == "file") parsed.path else fileUriOrPath
       if (!path.isNullOrBlank()) {
-        return File(path)
+        val candidate = File(path).canonicalFile
+        if (candidate.path.startsWith(cacheRoot.path + File.separator)) {
+          return candidate
+        }
       }
     }
     return getCachedApkFile(context)

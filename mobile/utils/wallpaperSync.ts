@@ -46,7 +46,23 @@ const dataUriByLocalUri = new Map<string, string>();
 
 function imageWidth(uri: string): Promise<number | null> {
   return new Promise((resolve) => {
-    Image.getSize(uri, (width) => resolve(width), () => resolve(null));
+    const timer = setTimeout(() => resolve(null), 3000);
+    try {
+      Image.getSize(
+        uri,
+        (width) => {
+          clearTimeout(timer);
+          resolve(width);
+        },
+        () => {
+          clearTimeout(timer);
+          resolve(null);
+        }
+      );
+    } catch {
+      clearTimeout(timer);
+      resolve(null);
+    }
   });
 }
 

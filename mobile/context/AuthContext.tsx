@@ -149,7 +149,10 @@ function AuthInnerProvider({
     }
   }, [userId, setCurrencyState]);
 
+  const initialLoadDoneRef = useRef(false);
   useEffect(() => {
+    if (initialLoadDoneRef.current) return;
+    initialLoadDoneRef.current = true;
     async function loadSession() {
       try {
         const session = await getSession();

@@ -281,8 +281,8 @@ object BackgroundTransactionSync {
           if (mlCat.isNotBlank() && confidence >= 0.40) {
             val norm = mlCat.lowercase(Locale.ROOT).replace(Regex("[_-]"), " ")
             val matched = categories.firstOrNull { c ->
-              val n = c.name.lowercase(Locale.ROOT).replace(Regex("[_-]"), " ")
-              n == norm || n.contains(norm) || norm.contains(n)
+              val n = c.name.lowercase(Locale.ROOT).replace(Regex("[_-]"), " ").trim()
+              n.length >= 3 && (n == norm || n.contains(norm) || norm.contains(n))
             }
             if (matched != null) return Pair(matched.id, matched.name)
           }
@@ -299,7 +299,7 @@ object BackgroundTransactionSync {
     val searchTarget = merchantLower.ifEmpty { rawText.lowercase(Locale.ROOT) }
     val keywordMatch = categories.firstOrNull { c ->
       val n = c.name.lowercase(Locale.ROOT).trim()
-      n.length >= 3 && (searchTarget.contains(n) || (merchantLower.isNotEmpty() && n.contains(merchantLower)))
+      n.length >= 3 && (searchTarget.contains(n) || (merchantLower.length >= 3 && n.contains(merchantLower)))
     }
     if (keywordMatch != null) return Pair(keywordMatch.id, keywordMatch.name)
 
@@ -405,13 +405,20 @@ object BackgroundTransactionSync {
 
   private fun formatAmount(amount: Double?, currency: String): String {
     val safe = amount ?: 0.0
-    val sym = when (currency.uppercase(Locale.ROOT)) {
+    val code = currency.uppercase(Locale.ROOT)
+    val sym = when (code) {
       "USD" -> "$"
       "EUR" -> "€"
       "GBP" -> "£"
       else -> "₹"
     }
-    val nf = NumberFormat.getNumberInstance(Locale("en", "IN")).apply {
+    val locale = when (code) {
+      "INR" -> Locale("en", "IN")
+      "EUR" -> Locale.GERMANY
+      "GBP" -> Locale.UK
+      else -> Locale.US
+    }
+    val nf = NumberFormat.getNumberInstance(locale).apply {
       minimumFractionDigits = if (safe % 1.0 != 0.0) 2 else 0
       maximumFractionDigits = 2
     }

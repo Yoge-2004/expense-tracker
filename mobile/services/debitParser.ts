@@ -292,7 +292,13 @@ export function parseFinancialMessage(text: string): ParsedTransaction {
     result.referenceNumber = refMatch[1];
   }
 
-  if (result.amount !== null && (result.direction === "DEBIT" || result.direction === "CREDIT")) {
+  if (
+    result.amount !== null &&
+    Number.isFinite(result.amount) &&
+    result.amount > 0 &&
+    result.amount <= 10_000_000 &&
+    (result.direction === "DEBIT" || result.direction === "CREDIT")
+  ) {
     result.isFinancial = true;
   }
 
