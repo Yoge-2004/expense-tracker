@@ -36,7 +36,7 @@ jobs:
         run: uv sync --all-extras --dev
 
       - name: Ruff
-        run: uv run ruff check src tests jobs --select E9,F
+        run: uv run ruff check src tests jobs --select E9,F,B,I,UP,SIM,C4,PIE,RET,PERF,PLR0915
 
       - name: Pytest
         run: uv run pytest -q

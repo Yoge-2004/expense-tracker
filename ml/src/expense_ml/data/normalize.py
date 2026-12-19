@@ -14,8 +14,7 @@ def normalize_text(text: object) -> str:
     if text is None or pd.isna(text):
         return ""
     value = unicodedata.normalize("NFKC", str(text)).strip().lower()
-    value = re.sub(r"\s+", " ", value)
-    return value
+    return re.sub(r"\s+", " ", value)
 
 
 def normalize_category(label: object) -> str:
@@ -128,8 +127,6 @@ def prepare_dataframe(
 
     result = pd.concat(chunks, ignore_index=True)
     dedupe_columns = ["text", "label", "source"]
-    for column in ("country", "currency", "language"):
-        if column in result.columns:
-            dedupe_columns.append(column)
+    dedupe_columns.extend(column for column in ("country", "currency", "language") if column in result.columns)
     result = result.drop_duplicates(subset=dedupe_columns, keep="first")
     return result.reset_index(drop=True)

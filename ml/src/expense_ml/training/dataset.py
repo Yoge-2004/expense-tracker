@@ -36,7 +36,7 @@ def training_data_fingerprint(frame: pd.DataFrame) -> str:
     sorted_frame = frame.loc[:, columns].fillna("").astype(str).sort_values(columns)
     hasher = hashlib.sha256()
     for row in sorted_frame.itertuples(index=False, name=None):
-        line = json.dumps(dict(zip(columns, row)), ensure_ascii=False, separators=(",", ":"))
+        line = json.dumps(dict(zip(columns, row, strict=True)), ensure_ascii=False, separators=(",", ":"))
         hasher.update(line.encode("utf-8"))
         hasher.update(b"\n")
     return hasher.hexdigest()
@@ -93,8 +93,7 @@ def build_training_frame(
         strict_taxonomy=False,
     )
     combined, _ = remove_conflicting_text_groups(combined)
-    combined = combined.drop_duplicates(
+    return combined.drop_duplicates(
         subset=["text", "label"],
         keep="first",
     ).reset_index(drop=True)
-    return combined

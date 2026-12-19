@@ -68,76 +68,48 @@ def _copy_selected_model(run_dir: Path, model_name: str, candidate_dir: Path) ->
     return target
 
 
-def run_automated_retraining() -> dict:
-    """Run feedback-driven training and publish only passing candidates."""
-    config = Path(os.getenv("EXPENSE_ML_CONFIG", "config/datasets.yaml"))
-    prepared = Path(os.getenv("EXPENSE_ML_PREPARED", "data/prepared/transactions.parquet"))
-    output = Path(os.getenv("EXPENSE_ML_OUTPUT", "artifacts/automation-runs"))
-    feedback_url = os.getenv("EXPENSE_ML_FEEDBACK_URL", "")
-    feedback_token = os.getenv("EXPENSE_ML_FEEDBACK_TOKEN", "")
+def _write_latest_summary(output: Path, summary: dict) -> dict:
+    output.mkdir(parents=True, exist_ok=True)
+    (output / "latest-summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
+    return summary
+
+
+def _collect_feedback_records(feedback_url: str, feedback_token: str) -> list:
+    records = []
+    cursor = None
+    seen_cursors: set[str] = set()
+    if not (feedback_url and feedback_token):
+        return records
+    while True:
+        page, cursor = fetch_training_feedback(
+            feedback_url,
+            feedback_token,
+            after_cursor=cursor,
+            check_conflicts=False,
+        )
+        records.extend(page)
+        if not cursor or cursor in seen_cursors:
+            break
+        seen_cursors.add(cursor)
+    return records
+
+
+def _parse_feedback_threshold() -> int:
     raw_threshold = os.getenv("EXPENSE_ML_FEEDBACK_THRESHOLD", "500").strip() or "500"
     threshold = int(raw_threshold)
     if threshold < 1:
         raise ValueError("EXPENSE_ML_FEEDBACK_THRESHOLD must be >= 1")
-    scheduled = os.getenv("EXPENSE_ML_SCHEDULED", "1") == "1"
-    force = os.getenv("EXPENSE_ML_FORCE_RETRAIN", "0") == "1"
-    if not feedback_url and not force:
-        raise RuntimeError("EXPENSE_ML_FEEDBACK_URL is required for automated retraining")
-    if not feedback_token and not force:
-        raise RuntimeError("EXPENSE_ML_FEEDBACK_TOKEN is required for automated retraining")
+    return threshold
 
-    feedback_count = 0
-    if feedback_url and feedback_token:
-        feedback_count = count_training_feedback(feedback_url, feedback_token)
 
-    if not should_retrain(feedback_count, threshold, scheduled, force=force):
-        summary = {
-            "status": "skipped",
-            "reason": "insufficient_new_feedback",
-            "feedback_count": feedback_count,
-            "threshold": threshold,
-        }
-        output.mkdir(parents=True, exist_ok=True)
-        (output / "latest-summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
-        return summary
-
-    repo_id = os.getenv("HF_MODEL_REPO", "").strip()
-    token = os.getenv("HF_TOKEN", "").strip()
-    if not repo_id or not token:
-        raise RuntimeError("HF_MODEL_REPO and HF_TOKEN are required before running retraining")
-
-    records = []
-    cursor = None
-    seen_cursors: set[str] = set()
-    if feedback_url and feedback_token:
-        while True:
-            page, cursor = fetch_training_feedback(
-                feedback_url,
-                feedback_token,
-                after_cursor=cursor,
-                check_conflicts=False,
-            )
-            records.extend(page)
-            if not cursor or cursor in seen_cursors:
-                break
-            seen_cursors.add(cursor)
-
-    from expense_ml.master_pipeline import load_input
-
-    base_frame, config_object, dataset_manifest = load_input(config, prepared)
-    training_frame = build_training_frame(base_frame, records)
-    augmented = output / "working" / "augmented-training.parquet"
-    augmented.parent.mkdir(parents=True, exist_ok=True)
-    training_frame.to_parquet(augmented, index=False)
-
-    manifest = run_training_job(
-        config,
-        augmented,
-        output,
-        include_transformer=os.getenv("EXPENSE_ML_NO_TRANSFORMER") != "1",
-        dataset_manifest=dataset_manifest,
-    )
-    run_dir = Path(manifest["run_directory"])
+def _evaluate_and_stage_candidate(
+    run_dir: Path,
+    manifest: dict,
+    training_frame,
+    config_object,
+    repo_id: str,
+    token: str,
+):
     selected = manifest["selected_model"]["name"]
     revision = f"v{run_dir.name}"
     candidate_dir = run_dir / "candidate"
@@ -150,10 +122,9 @@ def run_automated_retraining() -> dict:
         "test_accuracy": manifest["selected_model"]["test_accuracy"],
         "test_macro_f1": manifest["selected_model"]["test_macro_f1"],
     }
-    current = _load_current_metrics(repo_id, token)
     decision = evaluate_candidate(
         candidate_metrics,
-        current,
+        _load_current_metrics(repo_id, token),
         minimum_accuracy=config_object.minimum_accuracy,
         minimum_macro_f1=config_object.minimum_macro_f1,
     )
@@ -173,17 +144,66 @@ def run_automated_retraining() -> dict:
         artifact_directory=run_dir,
         project_root=Path(__file__).resolve().parents[1],
     )
+    return selected, revision, candidate_dir, decision
 
+
+def run_automated_retraining() -> dict:
+    """Run feedback-driven training and publish only passing candidates."""
+    config = Path(os.getenv("EXPENSE_ML_CONFIG", "config/datasets.yaml"))
+    prepared = Path(os.getenv("EXPENSE_ML_PREPARED", "data/prepared/transactions.parquet"))
+    output = Path(os.getenv("EXPENSE_ML_OUTPUT", "artifacts/automation-runs"))
+    feedback_url = os.getenv("EXPENSE_ML_FEEDBACK_URL", "")
+    feedback_token = os.getenv("EXPENSE_ML_FEEDBACK_TOKEN", "")
+    threshold = _parse_feedback_threshold()
+    scheduled = os.getenv("EXPENSE_ML_SCHEDULED", "1") == "1"
+    force = os.getenv("EXPENSE_ML_FORCE_RETRAIN", "0") == "1"
+    if not feedback_url and not force:
+        raise RuntimeError("EXPENSE_ML_FEEDBACK_URL is required for automated retraining")
+    if not feedback_token and not force:
+        raise RuntimeError("EXPENSE_ML_FEEDBACK_TOKEN is required for automated retraining")
+
+    feedback_count = count_training_feedback(feedback_url, feedback_token) if (feedback_url and feedback_token) else 0
+    if not should_retrain(feedback_count, threshold, scheduled, force=force):
+        return _write_latest_summary(output, {
+            "status": "skipped",
+            "reason": "insufficient_new_feedback",
+            "feedback_count": feedback_count,
+            "threshold": threshold,
+        })
+
+    repo_id = os.getenv("HF_MODEL_REPO", "").strip()
+    token = os.getenv("HF_TOKEN", "").strip()
+    if not repo_id or not token:
+        raise RuntimeError("HF_MODEL_REPO and HF_TOKEN are required before running retraining")
+
+    records = _collect_feedback_records(feedback_url, feedback_token)
+
+    from expense_ml.master_pipeline import load_input
+
+    base_frame, config_object, dataset_manifest = load_input(config, prepared)
+    training_frame = build_training_frame(base_frame, records)
+    augmented = output / "working" / "augmented-training.parquet"
+    augmented.parent.mkdir(parents=True, exist_ok=True)
+    training_frame.to_parquet(augmented, index=False)
+
+    manifest = run_training_job(
+        config,
+        augmented,
+        output,
+        include_transformer=os.getenv("EXPENSE_ML_NO_TRANSFORMER") != "1",
+        dataset_manifest=dataset_manifest,
+    )
+    run_dir = Path(manifest["run_directory"])
+    selected, revision, candidate_dir, decision = _evaluate_and_stage_candidate(
+        run_dir, manifest, training_frame, config_object, repo_id, token
+    )
     if not decision.promote:
-        summary = {
+        return _write_latest_summary(output, {
             "status": "rejected",
             "run_directory": str(run_dir),
             "candidate_revision": revision,
             "decision": decision.to_dict(),
-        }
-        output.mkdir(parents=True, exist_ok=True)
-        (output / "latest-summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
-        return summary
+        })
 
     try:
         from .publish import publish_candidate, wait_for_space_revision
@@ -191,9 +211,7 @@ def run_automated_retraining() -> dict:
         from publish import publish_candidate, wait_for_space_revision
 
     space_repo = os.getenv("HF_SPACE_REPO", "Yoge-2004/expense-tracker-backend")
-    space_url = os.getenv(
-        "HF_SPACE_URL", "https://yoge-2004-expense-tracker-backend.hf.space"
-    )
+    space_url = os.getenv("HF_SPACE_URL", "https://yoge-2004-expense-tracker-backend.hf.space")
     published = publish_candidate(
         candidate_dir,
         repo_id=repo_id,
@@ -213,11 +231,7 @@ def run_automated_retraining() -> dict:
         interval_seconds=int(os.getenv("EXPENSE_ML_SPACE_HEALTH_INTERVAL", "10")),
     )
     if records and feedback_url and feedback_token:
-        mark_feedback_consumed(
-            feedback_url,
-            feedback_token,
-            [record.feedback_id for record in records],
-        )
+        mark_feedback_consumed(feedback_url, feedback_token, [record.feedback_id for record in records])
 
     summary = {
         "status": "promoted",
@@ -227,12 +241,10 @@ def run_automated_retraining() -> dict:
         "decision": decision.to_dict(),
         "feedback_consumed": len(records),
     }
-    (run_dir / "candidate" / "promotion-summary.json").write_text(
+    (candidate_dir / "promotion-summary.json").write_text(
         json.dumps(summary, indent=2), encoding="utf-8"
     )
-    output.mkdir(parents=True, exist_ok=True)
-    (output / "latest-summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
-    return summary
+    return _write_latest_summary(output, summary)
 
 
 if __name__ == "__main__":

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import contextlib
 import os
 import platform
 from pathlib import Path
@@ -41,10 +42,8 @@ def configure_resources(
             elif getattr(torch.backends, "mps", None) is not None and torch.backends.mps.is_available():
                 device = "mps"
             torch.set_num_threads(torch_threads or threads)
-            try:
+            with contextlib.suppress(RuntimeError):
                 torch.set_num_interop_threads(max(1, min(threads, 8)))
-            except RuntimeError:
-                pass
             torch_configured = True
         except ImportError:
             pass
