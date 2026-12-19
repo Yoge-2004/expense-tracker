@@ -19,7 +19,7 @@ final class CaptureStore {
   private static final String PREFS = "notification_capture";
   private static final String KEY_QUEUE = "queue";
   private static final String KEY_PAUSED = "paused";
-  static final int MAX_ITEMS = 100;
+  static final int MAX_ITEMS = 200;
 
   private static final Object LOCK = new Object();
   private static volatile CaptureListener listener;
@@ -94,6 +94,50 @@ final class CaptureStore {
   static int size(Context context) {
     synchronized (LOCK) {
       return load(context).length();
+    }
+  }
+
+  /** Returns the queue as a JSON array string without removing items (safe peek-then-ack). */
+  static String peek(Context context) {
+    synchronized (LOCK) {
+      return load(context).toString();
+    }
+  }
+
+  /** Removes only the items whose dedupe keys were acknowledged as recorded, duplicate, or ignored. */
+  static void removeKeys(Context context, String keysJson) {
+    if (keysJson == null || keysJson.isEmpty()) return;
+    final JSONArray keys;
+    try {
+      keys = new JSONArray(keysJson);
+    } catch (JSONException e) {
+      return;
+    }
+    if (keys.length() == 0) return;
+
+    java.util.HashSet<String> toRemove = new java.util.HashSet<>(keys.length());
+    for (int i = 0; i < keys.length(); i++) {
+      String k = keys.optString(i, "");
+      if (!k.isEmpty()) toRemove.add(k);
+    }
+    if (toRemove.isEmpty()) return;
+
+    synchronized (LOCK) {
+      JSONArray current = load(context);
+      JSONArray kept = new JSONArray();
+      for (int i = 0; i < current.length(); i++) {
+        JSONObject item = current.optJSONObject(i);
+        if (item == null) continue;
+        String key = item.optString("k", "");
+        if (!toRemove.contains(key)) {
+          kept.put(item);
+        }
+      }
+      if (kept.length() == 0) {
+        prefs(context).edit().remove(KEY_QUEUE).apply();
+      } else {
+        prefs(context).edit().putString(KEY_QUEUE, kept.toString()).apply();
+      }
     }
   }
 

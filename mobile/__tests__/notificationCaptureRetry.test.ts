@@ -11,11 +11,20 @@ jest.mock('../modules/notification-capture', () => ({
     openAppInfo: jest.fn(() => true),
     setPaused: jest.fn(),
     queueSize: jest.fn(() => 0),
+    peekQueue: undefined as undefined | jest.Mock,
+    removeQueueKeys: undefined as undefined | jest.Mock,
   },
+}));
+
+jest.mock('../services/api', () => ({
+  getSession: jest.fn(async () => ({ token: 'tok', userId: 'user-1', name: 'Test', photo: null })),
+  invalidateApiCache: jest.fn(),
 }));
 
 jest.mock('../services/notifications', () => ({
   getInstantDebitAlertsEnabled: jest.fn(async () => true),
+  fetchNotificationCategories: jest.fn(async () => [{ id: 10, name: 'Food' }]),
+  notifyCapturedBatchSummary: jest.fn(async () => true),
   processIncomingFinancialMessage: jest.fn(),
 }));
 
@@ -30,8 +39,12 @@ const mockNative = native as unknown as {
   isAccessGranted: jest.Mock;
   isPaused: jest.Mock;
   drainQueue: jest.Mock;
+  peekQueue?: jest.Mock;
+  removeQueueKeys?: jest.Mock;
 };
 const mockGetInstantEnabled = notificationsSvc.getInstantDebitAlertsEnabled as jest.Mock;
+const mockFetchCategories = notificationsSvc.fetchNotificationCategories as jest.Mock;
+const mockNotifySummary = notificationsSvc.notifyCapturedBatchSummary as jest.Mock;
 const mockProcessIncoming = notificationsSvc.processIncomingFinancialMessage as jest.Mock;
 
 describe('notificationCapture retry & deduplication', () => {
@@ -42,6 +55,8 @@ describe('notificationCapture retry & deduplication', () => {
     Object.defineProperty(Platform, 'OS', { value: 'android', configurable: true });
     mockNative.isPaused.mockReturnValue(false);
     mockNative.drainQueue.mockReturnValue('[]');
+    mockNative.peekQueue = undefined;
+    mockNative.removeQueueKeys = undefined;
     mockGetInstantEnabled.mockResolvedValue(true);
     await AsyncStorage.clear();
   });
@@ -128,5 +143,37 @@ describe('notificationCapture retry & deduplication', () => {
     // Cross-source notification was suppressed client-side, and server duplicate was not queued for retry.
     expect(mockProcessIncoming).toHaveBeenCalledTimes(1);
     expect(JSON.parse((await AsyncStorage.getItem('notifCapture.retry.v1')) ?? '[]')).toEqual([]);
+  });
+
+  it('uses peekQueue/removeQueueKeys, fetches categories once, emits one summary for backlog, and aborts after consecutive failures', async () => {
+    const now = Date.now();
+    const peekQueue = jest.fn(() =>
+      JSON.stringify([
+        { k: 'k1', t: 'Rs 100 debited at Cafe 1', p: 'AD-HDFCBK', at: now - 300_000 },
+        { k: 'k2', t: 'Rs 200 debited at Cafe 2', p: 'AD-HDFCBK', at: now - 240_000 },
+        { k: 'k3', t: 'Rs 300 debited at Cafe 3', p: 'AD-HDFCBK', at: now - 180_000 },
+      ])
+    );
+    const removeQueueKeys = jest.fn();
+    mockNative.peekQueue = peekQueue;
+    mockNative.removeQueueKeys = removeQueueKeys;
+
+    mockProcessIncoming
+      .mockResolvedValueOnce({ isFinancial: true, direction: 'DEBIT', amount: 100, currency: 'INR', addedToExpense: true })
+      .mockResolvedValueOnce({ isFinancial: true, direction: 'DEBIT', amount: 200, currency: 'INR', addedToExpense: false, failureKind: 'network' })
+      .mockResolvedValueOnce({ isFinancial: true, direction: 'DEBIT', amount: 300, currency: 'INR', addedToExpense: false, failureKind: 'network' });
+
+    const recorded = await processCapturedNotifications('user-1');
+
+    expect(recorded).toBe(1);
+    expect(mockNative.drainQueue).not.toHaveBeenCalled();
+    expect(mockFetchCategories).toHaveBeenCalledTimes(1);
+    expect(removeQueueKeys).toHaveBeenCalledWith(JSON.stringify(['k1']));
+    expect(mockNotifySummary).toHaveBeenCalledWith(1, 0);
+    expect(mockProcessIncoming).toHaveBeenCalledWith(
+      'Rs 100 debited at Cafe 1',
+      'user-1',
+      expect.objectContaining({ suppressNotification: true, deferCacheInvalidation: true })
+    );
   });
 });

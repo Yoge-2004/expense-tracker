@@ -10,7 +10,13 @@ import { AppState, AppStateStatus, DeviceEventEmitter, PermissionsAndroid, Platf
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import native, { SetupDiagnostics } from '../modules/notification-capture';
 import { parseFinancialMessage } from './debitParser';
-import { getInstantDebitAlertsEnabled, processIncomingFinancialMessage } from './notifications';
+import { getSession, invalidateApiCache } from './api';
+import {
+  fetchNotificationCategories,
+  getInstantDebitAlertsEnabled,
+  notifyCapturedBatchSummary,
+  processIncomingFinancialMessage,
+} from './notifications';
 import {
   CapturedItem,
   RetryEntry,
@@ -163,8 +169,10 @@ async function writeList(key: string, list: unknown[]): Promise<void> {
 let running = false;
 
 /**
- * Drains the queue and records each captured transaction. Returns how many were recorded.
- * A transaction that could not be recorded (offline, server error) is kept and retried later.
+ * Processes the native captured queue safely using peek-then-ack (so killing/closing the app
+ * mid-sync never loses transactions), fetches categories once per batch, trips an ML circuit
+ * breaker on timeout/failure, aborts cleanly on auth or repeated network failures, and emits a
+ * single summary notification instead of flooding the shade on backlog catch-up.
  */
 export async function processCapturedNotifications(userId?: string | null): Promise<number> {
   if (running || !native) return 0;
@@ -177,40 +185,150 @@ export async function processCapturedNotifications(userId?: string | null): Prom
   if (!(await getInstantDebitAlertsEnabled())) {
     return 0;
   }
+
+  let uid = userId || null;
+  if (!uid) {
+    try {
+      const session = await getSession?.();
+      uid = session?.userId || null;
+    } catch {
+      uid = null;
+    }
+  }
+  if (!uid) {
+    // Do not drain or notify when signed out; keep items queued for next authenticated open.
+    return 0;
+  }
+
   running = true;
   let recorded = 0;
+  let expensesRecorded = 0;
+  let incomesRecorded = 0;
   try {
     const now = Date.now();
     let seen = pruneSeen(await readList<SeenEntry>(SEEN_KEY), now);
     const retries = pruneRetry(await readList<RetryEntry>(RETRY_KEY), now);
-    const fresh = parseQueue(native.drainQueue());
+
+    const canPeekAck =
+      typeof native.peekQueue === 'function' && typeof native.removeQueueKeys === 'function';
+    const rawQueue = canPeekAck ? native.peekQueue!() : native.drainQueue();
+    const fresh = parseQueue(rawQueue);
     if (fresh.length === 0 && retries.length === 0) return 0;
 
+    const totalPending = retries.length + fresh.length;
+    const isBacklog =
+      totalPending > 2 ||
+      retries.some((r) => r.at > 0 && now - r.at > 2 * 60_000) ||
+      fresh.some((item) => item.at > 0 && now - item.at > 2 * 60_000);
+
+    const cachedCategories =
+      typeof fetchNotificationCategories === 'function'
+        ? await fetchNotificationCategories(uid)
+        : undefined;
+
     const stillFailing: RetryEntry[] = [];
-    const attempt = async (text: string, at: number) => {
+    const ackedKeys: string[] = [];
+    let mlCircuitOpen = false;
+    let consecutiveTransientFailures = 0;
+    let abortBatch = false;
+
+    const attempt = async (
+      text: string,
+      at: number,
+      nativeKey?: string
+    ): Promise<'recorded' | 'duplicate' | 'ignored' | 'failed'> => {
       try {
-        const res = await processIncomingFinancialMessage(text, userId, { capturedAt: at || undefined });
-        if (!res) return; // not a recognizable transaction
-        if (res.addedToExpense || res.addedToIncome) recorded++;
-        else if (!res.duplicate) stillFailing.push({ text, at: at || now });
+        const res = await processIncomingFinancialMessage(text, uid, {
+          capturedAt: at || undefined,
+          cachedCategories,
+          skipMlClassify: mlCircuitOpen,
+          deferCacheInvalidation: true,
+          suppressNotification: isBacklog,
+          notifyOnFailure: false,
+        });
+        if (!res) {
+          if (nativeKey) ackedKeys.push(nativeKey);
+          return 'ignored';
+        }
+        if (res.mlFailed) {
+          mlCircuitOpen = true;
+        }
+        if (res.addedToExpense || res.addedToIncome) {
+          recorded++;
+          if (res.addedToExpense) expensesRecorded++;
+          if (res.addedToIncome) incomesRecorded++;
+          consecutiveTransientFailures = 0;
+          if (nativeKey) ackedKeys.push(nativeKey);
+          return 'recorded';
+        }
+        if (res.duplicate) {
+          if (nativeKey) ackedKeys.push(nativeKey);
+          return 'duplicate';
+        }
+        if (res.failureKind === 'auth') {
+          abortBatch = true;
+        } else if (res.failureKind === 'network' || res.failureKind === 'server') {
+          consecutiveTransientFailures++;
+          if (consecutiveTransientFailures >= 2) {
+            abortBatch = true;
+          }
+        }
+        if (!canPeekAck) {
+          stillFailing.push({ text, at: at || now });
+        }
+        return 'failed';
       } catch {
-        stillFailing.push({ text, at: at || now });
+        consecutiveTransientFailures++;
+        if (consecutiveTransientFailures >= 2) {
+          abortBatch = true;
+        }
+        if (!canPeekAck) {
+          stillFailing.push({ text, at: at || now });
+        }
+        return 'failed';
       }
     };
 
-    for (const entry of retries) await attempt(entry.text, entry.at);
+    for (let i = 0; i < retries.length; i++) {
+      const entry = retries[i];
+      if (abortBatch) {
+        stillFailing.push(entry);
+        continue;
+      }
+      const outcome = await attempt(entry.text, entry.at);
+      if (outcome === 'failed' && canPeekAck) {
+        stillFailing.push(entry);
+      }
+    }
 
     for (const item of fresh as CapturedItem[]) {
+      if (abortBatch) {
+        if (!canPeekAck) stillFailing.push({ text: item.text, at: item.at || now });
+        continue;
+      }
       const parsed = parseFinancialMessage(item.text);
       const fp = fingerprint(parsed.direction, parsed.amount ?? undefined);
-      if (isDuplicate(seen, item, fp)) continue;
-      seen = addSeen(seen, item, fp, now);
-      await attempt(item.text, item.at);
+      if (isDuplicate(seen, item, fp)) {
+        ackedKeys.push(item.key);
+        continue;
+      }
+      const outcome = await attempt(item.text, item.at, item.key);
+      if (outcome !== 'failed') {
+        seen = addSeen(seen, item, fp, now);
+      }
+    }
+
+    if (canPeekAck && ackedKeys.length > 0) {
+      native.removeQueueKeys!(JSON.stringify(ackedKeys));
     }
 
     await writeList(SEEN_KEY, seen);
     await writeList(RETRY_KEY, pruneRetry(stillFailing, now));
     if (recorded > 0) {
+      invalidateApiCache?.();
+      if (isBacklog && typeof notifyCapturedBatchSummary === 'function') {
+        await notifyCapturedBatchSummary(expensesRecorded, incomesRecorded);
+      }
       DeviceEventEmitter.emit(CAPTURED_TRANSACTIONS_EVENT, { count: recorded });
     }
   } catch (err) {

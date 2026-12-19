@@ -27,6 +27,8 @@ export interface NotificationCaptureNative {
   isPaused(): boolean;
   setPaused(paused: boolean): void;
   queueSize(): number;
+  peekQueue?(): string;
+  removeQueueKeys?(keysJson: string): void;
   drainQueue(): string;
   canRequestPackageInstalls?(): boolean;
   openInstallPermissionSettings?(): boolean;
@@ -37,6 +39,16 @@ export interface NotificationCaptureNative {
   cancelApkDownload?(): void;
   installApk?(fileUri: string | null, expectedBytes: number): 'launched' | 'permission_required';
   refreshReadyNotification?(versionLabel: string, expectedBytes: number): void;
+  showUpdateProgressNotification?(
+    downloadedBytes: number,
+    totalBytes: number,
+    percent: number,
+    bytesPerSecond: number,
+    etaSeconds: number,
+    stage: string,
+    versionLabel: string
+  ): void;
+  cancelUpdateProgressNotification?(): void;
   setAutoUpdateConfig?(enabled: boolean, wifiOnly: boolean, intervalMinutes: number, currentVersion: string): void;
   addListener?(
     eventName:

@@ -143,69 +143,77 @@ export function withCurrentVersion(info: AppReleaseInfo, currentVersion: string)
 }
 
 export async function checkForAppUpdate(): Promise<AppReleaseInfo> {
-  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-  const timer = setTimeout(() => controller?.abort(), 8500);
+  let etag: string | null = null;
   try {
-    let etag: string | null = null;
-    try {
-      etag = await AsyncStorage.getItem(UPDATE_ETAG_KEY);
-    } catch {
-      etag = null;
-    }
-
-    const headers: Record<string, string> = {
-      Accept: 'application/vnd.github.v3+json',
-      'User-Agent': 'ExpenseTrackerMobileApp',
-    };
-    if (etag) {
-      headers['If-None-Match'] = etag;
-    }
-
-    const response = await fetch(
-      'https://api.github.com/repos/Yoge-2004/expense-tracker/releases/latest',
-      { headers, signal: controller?.signal }
-    );
-
-    if (response.status === 304) {
-      const cached = await loadCachedUpdate();
-      if (cached) {
-        const rebased = withCurrentVersion(cached, CURRENT_APP_VERSION);
-        if (rebased.hasUpdate && rebased.apkDownloadUrl) warmUpDownload(rebased.apkDownloadUrl);
-        return rebased;
-      }
-    }
-
-    if (!response.ok) {
-      throw new Error(`GitHub releases returned HTTP ${response.status}`);
-    }
-
-    const newEtag = typeof response.headers?.get === 'function' ? response.headers.get('etag') : null;
-    if (newEtag) {
-      await AsyncStorage.setItem(UPDATE_ETAG_KEY, newEtag).catch(() => undefined);
-    }
-
-    const info = releaseInfoFromGitHub(await response.json(), CURRENT_APP_VERSION);
-    if (info.hasUpdate && info.apkDownloadUrl && Platform.OS === 'android') {
-      warmUpDownload(info.apkDownloadUrl);
-    }
-    return info;
+    etag = await AsyncStorage.getItem(UPDATE_ETAG_KEY);
   } catch {
-    return {
-      hasUpdate: false,
-      currentVersion: CURRENT_APP_VERSION,
-      latestVersion: CURRENT_APP_VERSION,
-      releaseName: 'Latest Release',
-      releaseUrl: FALLBACK_RELEASES_URL,
-      apkDownloadUrl: null,
-      apkSize: null,
-      apkName: null,
-      releaseNotes: '',
-      publishedAt: '',
-      checkFailed: true,
-    };
-  } finally {
-    clearTimeout(timer);
+    etag = null;
   }
+
+  const maxAttempts = 2;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = setTimeout(() => controller?.abort(), 12000);
+    try {
+      const headers: Record<string, string> = {
+        Accept: 'application/vnd.github.v3+json',
+        'User-Agent': 'ExpenseTrackerMobileApp',
+      };
+      if (etag && attempt === 1) {
+        headers['If-None-Match'] = etag;
+      }
+
+      const response = await fetch(
+        'https://api.github.com/repos/Yoge-2004/expense-tracker/releases/latest',
+        { headers, signal: controller?.signal }
+      );
+
+      if (response.status === 304) {
+        const cached = await loadCachedUpdate();
+        if (cached) {
+          const rebased = withCurrentVersion(cached, CURRENT_APP_VERSION);
+          if (rebased.hasUpdate && rebased.apkDownloadUrl) warmUpDownload(rebased.apkDownloadUrl);
+          return rebased;
+        }
+      }
+
+      if (!response.ok) {
+        throw new Error(`GitHub releases returned HTTP ${response.status}`);
+      }
+
+      const newEtag = typeof response.headers?.get === 'function' ? response.headers.get('etag') : null;
+      if (newEtag) {
+        await AsyncStorage.setItem(UPDATE_ETAG_KEY, newEtag).catch(() => undefined);
+      }
+
+      const info = releaseInfoFromGitHub(await response.json(), CURRENT_APP_VERSION);
+      if (info.hasUpdate && info.apkDownloadUrl && Platform.OS === 'android') {
+        warmUpDownload(info.apkDownloadUrl);
+      }
+      return info;
+    } catch {
+      if (attempt < maxAttempts) {
+        await new Promise((r) => setTimeout(r, 600));
+        continue;
+      }
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  return {
+    hasUpdate: false,
+    currentVersion: CURRENT_APP_VERSION,
+    latestVersion: CURRENT_APP_VERSION,
+    releaseName: 'Latest Release',
+    releaseUrl: FALLBACK_RELEASES_URL,
+    apkDownloadUrl: null,
+    apkSize: null,
+    apkName: null,
+    releaseNotes: '',
+    publishedAt: '',
+    checkFailed: true,
+  };
 }
 
 /** The last successful check, so a known update still shows when the phone is offline. */
@@ -644,39 +652,89 @@ export async function downloadUpdateApk(
   activeDownloadUrl = downloadUrl;
   activeDownloadPromise = (async () => {
     try {
-      const maxAttempts = 3;
+      const maxAttempts = 4;
       for (let attempt = 1; attempt <= maxAttempts; attempt++) {
         try {
-          let lastSampleAt = Date.now();
+          const startedAt = Date.now();
+          let lastSampleAt = startedAt;
           let lastSampleBytes = 0;
+          let lastNotifAt = 0;
+          let lastNotifPct = -1;
           let emaBps = 0;
+
+          const pushNotif = (
+            written: number,
+            total: number,
+            percent: number,
+            bps: number,
+            eta: number | null,
+            stage: string,
+            force = false
+          ) => {
+            if (Platform.OS !== 'android' || typeof native?.showUpdateProgressNotification !== 'function') {
+              return;
+            }
+            const now = Date.now();
+            if (!force && lastNotifAt > 0 && now - lastNotifAt < 700 && percent - lastNotifPct < 2) {
+              return;
+            }
+            lastNotifAt = now;
+            lastNotifPct = percent;
+            try {
+              native.showUpdateProgressNotification(
+                written,
+                total,
+                percent,
+                bps,
+                eta ?? -1,
+                stage,
+                versionLabel
+              );
+            } catch {
+              // Non-fatal if notification helper unavailable.
+            }
+          };
+
+          pushNotif(0, expectedBytes || 0, 0, 0, null, attempt > 1 ? `retrying_${attempt}` : 'connecting', true);
 
           const downloadResumable = FileSystem.createDownloadResumable(
             downloadUrl,
             localFileUri,
-            {},
+            { headers: { 'User-Agent': 'ExpenseTrackerMobileApp', Accept: 'application/octet-stream, */*' } },
             (downloadProgress) => {
-              const total = downloadProgress.totalBytesExpectedToWrite;
+              const rawTotal = downloadProgress.totalBytesExpectedToWrite;
+              const total = rawTotal > 0 ? rawTotal : (expectedBytes || 0);
               const written = downloadProgress.totalBytesWritten;
               const now = Date.now();
               const dt = now - lastSampleAt;
-              if (dt >= 250 && written > lastSampleBytes) {
-                const instantBps = ((written - lastSampleBytes) * 1000) / dt;
-                emaBps = emaBps <= 0 ? instantBps : 0.35 * instantBps + 0.65 * emaBps;
+              if (dt >= 250) {
+                const delta = written - lastSampleBytes;
+                const instantBps = delta > 0 ? (delta * 1000) / dt : 0;
+                emaBps =
+                  emaBps <= 0
+                    ? instantBps
+                    : delta <= 0 && dt >= 750
+                    ? emaBps * 0.5
+                    : 0.30 * instantBps + 0.70 * emaBps;
                 lastSampleAt = now;
                 lastSampleBytes = written;
               }
-              const percent = total > 0 ? Math.round((written / total) * 100) : 0;
+              const elapsedMs = Math.max(1, now - startedAt);
+              const overallBps = written > 0 ? (written * 1000) / elapsedMs : 0;
+              const displayBps = emaBps > 0 ? emaBps : overallBps;
+              const percent = total > 0 ? Math.min(100, Math.round((written / total) * 100)) : 0;
               const etaSeconds =
-                total > written && emaBps > 512 ? Math.max(1, Math.round((total - written) / emaBps)) : null;
+                total > written && displayBps > 256 ? Math.max(1, Math.round((total - written) / displayBps)) : null;
+              const stage = attempt > 1 ? `retrying_${attempt}` : 'downloading';
               const p: DownloadProgress = {
                 totalBytes: total,
                 downloadedBytes: written,
                 percent,
-                bytesPerSecond: emaBps > 0 ? emaBps : null,
+                bytesPerSecond: displayBps > 0 ? displayBps : null,
                 etaSeconds,
-                stage: attempt > 1 ? `retrying_${attempt}` : 'downloading',
+                stage,
               };
+              pushNotif(written, total, percent, displayBps, etaSeconds, stage, percent >= 100);
               for (const listener of progressListeners) {
                 listener(p);
               }
@@ -701,9 +759,23 @@ export async function downloadUpdateApk(
         }
       }
       if (Platform.OS === 'android') {
+        try {
+          native?.cancelUpdateProgressNotification?.();
+        } catch {
+          // non-fatal
+        }
         await assertDownloadedApk(localFileUri, expectedBytes);
       }
       return localFileUri;
+    } catch (err) {
+      if (Platform.OS === 'android') {
+        try {
+          native?.cancelUpdateProgressNotification?.();
+        } catch {
+          // non-fatal
+        }
+      }
+      throw err;
     } finally {
       activeDownloadPromise = null;
       activeDownloadUrl = null;

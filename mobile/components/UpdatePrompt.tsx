@@ -243,20 +243,20 @@ export default function UpdatePrompt({ visible, info, setupOnly = false, onClose
                   : ''}
               </Text>
 
-              {(speedText || etaText) ? (
+              {(speedText || etaText || bytesDone > 0) ? (
                 <View style={styles.telemetryRow}>
-                  {speedText ? (
-                    <View style={[styles.telemetryPill, { backgroundColor: c.primary + '18', borderColor: c.primary + '44' }]}>
-                      <Ionicons name="flash-outline" size={12} color={c.primary} />
-                      <Text style={[styles.telemetryText, { color: c.primary }]}>{speedText}</Text>
-                    </View>
-                  ) : null}
-                  {etaText ? (
-                    <View style={[styles.telemetryPill, { backgroundColor: c.inputBg, borderColor: c.border }]}>
-                      <Ionicons name="time-outline" size={12} color={c.inkDim} />
-                      <Text style={[styles.telemetryText, { color: c.inkDim }]}>{etaText}</Text>
-                    </View>
-                  ) : null}
+                  <View style={[styles.telemetryPill, { backgroundColor: c.primary + '18', borderColor: c.primary + '44' }]}>
+                    <Ionicons name="flash-outline" size={12} color={c.primary} />
+                    <Text style={[styles.telemetryText, { color: c.primary }]}>
+                      {speedText || 'Measuring…'}
+                    </Text>
+                  </View>
+                  <View style={[styles.telemetryPill, { backgroundColor: c.inputBg, borderColor: c.border }]}>
+                    <Ionicons name="time-outline" size={12} color={c.inkDim} />
+                    <Text style={[styles.telemetryText, { color: c.inkDim }]}>
+                      {etaText || (bytesTotal > bytesDone ? 'Calculating ETA…' : 'Finishing…')}
+                    </Text>
+                  </View>
                 </View>
               ) : null}
 

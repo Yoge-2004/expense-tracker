@@ -160,4 +160,31 @@ describe("DebitParser", () => {
     expect(usdMsg.currency).toBe("USD");
     expect(usdMsg.merchant).toBe("Netflix");
   });
+
+  test("extracts clean merchants from UPI slash/hyphen/VPA formats and rejects account/amount noise", () => {
+    const upiSlash = parseFinancialMessage("A/c XX1234 debited by Rs 450.00 on 19-Dec-26; Info: UPI/P2M/123456789/SWIGGY/YESB");
+    expect(upiSlash.isFinancial).toBe(true);
+    expect(upiSlash.merchant).toBe("SWIGGY");
+
+    const upiHyphen = parseFinancialMessage("Rs 280.00 debited via UPI-Zomato-zomato@icici from A/c XX4321");
+    expect(upiHyphen.isFinancial).toBe(true);
+    expect(upiHyphen.merchant).toBe("Zomato");
+
+    const vpaMerchant = parseFinancialMessage("Paid Rs 199.00 to VPA swiggy.pay@okicici using UPI");
+    expect(vpaMerchant.isFinancial).toBe(true);
+    expect(vpaMerchant.merchant).toBe("Swiggy Pay");
+
+    const phoneVpa = parseFinancialMessage("Sent Rs 500.00 from Kotak A/c X1234 to 9876543210@ybl");
+    expect(phoneVpa.isFinancial).toBe(true);
+    expect(phoneVpa.merchant).toBeNull();
+
+    const creditToAccount = parseFinancialMessage("INR 25,000.00 credited to your a/c XX9876. Avl bal INR 40,000.00");
+    expect(creditToAccount.isFinancial).toBe(true);
+    expect(creditToAccount.direction).toBe("CREDIT");
+    expect(creditToAccount.merchant).toBeNull();
+
+    const processorSuffix = parseFinancialMessage("Spent Rs 640.00 on Card xx8812 at SWIGGY*ORDER88 on 19-Dec-26");
+    expect(processorSuffix.isFinancial).toBe(true);
+    expect(processorSuffix.merchant).toBe("SWIGGY");
+  });
 });

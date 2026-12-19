@@ -145,6 +145,12 @@ class NotificationCaptureModule : Module() {
     /** Number of captured texts waiting for the app. */
     Function("queueSize") { CaptureStore.size(context) }
 
+    /** Returns the captured texts as a JSON array string without emptying the queue. */
+    Function("peekQueue") { CaptureStore.peek(context) }
+
+    /** Removes acknowledged item keys (JSON array string) after successful sync or deduplication. */
+    Function("removeQueueKeys") { keysJson: String -> CaptureStore.removeKeys(context, keysJson) }
+
     /** Returns the captured texts as a JSON array string and empties the queue. */
     Function("drainQueue") { CaptureStore.drain(context) }
 
@@ -189,6 +195,32 @@ class NotificationCaptureModule : Module() {
     /** Refreshes the "Update Ready" notification CTA after permission changes. */
     Function("refreshReadyNotification") { versionLabel: String, expectedBytes: Long ->
       ApkUpdaterHelper.refreshReadyNotificationIfPresent(context, versionLabel, expectedBytes)
+    }
+
+    /** Shows or updates the native download progress notification (also used by JS fallback downloader). */
+    Function("showUpdateProgressNotification") {
+      downloadedBytes: Long,
+      totalBytes: Long,
+      percent: Int,
+      bytesPerSecond: Double,
+      etaSeconds: Int,
+      stage: String,
+      versionLabel: String ->
+      ApkUpdaterHelper.showExternalProgressNotification(
+        context,
+        downloadedBytes,
+        totalBytes,
+        percent,
+        bytesPerSecond,
+        if (etaSeconds > 0) etaSeconds else null,
+        stage,
+        versionLabel
+      )
+    }
+
+    /** Dismisses the native download progress notification. */
+    Function("cancelUpdateProgressNotification") {
+      ApkUpdaterHelper.cancelProgressNotificationOnly(context)
     }
 
     /** Configures and starts/stops the low-priority daemon thread for auto-updates. */

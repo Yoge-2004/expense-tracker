@@ -129,4 +129,24 @@ describe('download warm-up', () => {
     expect(progressEvents.some((p) => p.percent === 50)).toBe(true);
     expect(progressEvents.some((p) => p.percent === 100)).toBe(true);
   });
+
+  it('uses expectedBytes for ETA and speed even when server omits Content-Length', async () => {
+    mockGetInfo
+      .mockResolvedValueOnce({ exists: false })
+      .mockResolvedValueOnce({ exists: true, size: APK_BYTES });
+    const progressEvents: { percent: number; bytesPerSecond?: number | null; etaSeconds?: number | null }[] = [];
+    mockCreateDownload.mockImplementation((_url: string, _uri: string, _opts: unknown, cb: (p: { totalBytesExpectedToWrite: number; totalBytesWritten: number }) => void) => ({
+      downloadAsync: jest.fn(async () => {
+        cb({ totalBytesExpectedToWrite: -1, totalBytesWritten: APK_BYTES / 4 });
+        cb({ totalBytesExpectedToWrite: -1, totalBytesWritten: APK_BYTES });
+        return { status: 200 };
+      }),
+    }));
+
+    await downloadAndInstallApk('https://x.test/app.apk', (p) => progressEvents.push(p), APK_BYTES);
+    const quarter = progressEvents.find((p) => p.percent === 25);
+    expect(quarter).toBeDefined();
+    expect(quarter?.bytesPerSecond).toBeGreaterThan(0);
+    expect(quarter?.etaSeconds).toBeGreaterThan(0);
+  });
 });

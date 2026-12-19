@@ -451,9 +451,7 @@ export function useExpenseForm({
           if (parsed.isFinancial && parsed.amount && parsed.amount > 0) {
             if (parsed.direction === 'DEBIT') {
               setAmount(String(parsed.amount));
-              const desc = parsed.merchant
-                ? `${parsed.merchant}${parsed.accountTail ? ` (A/c xx${parsed.accountTail})` : ''}`
-                : `Bank Debit${parsed.accountTail ? ` (A/c xx${parsed.accountTail})` : ''}`;
+              const desc = parsed.merchant || 'Bank Debit';
               hasEditedDescriptionRef.current = true;
               setDescription(desc);
               Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});

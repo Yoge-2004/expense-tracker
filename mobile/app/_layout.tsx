@@ -136,7 +136,7 @@ function RootLayoutNav() {
                       pathname: '/(tabs)/add-expense',
                       params: {
                         amount: String(amountVal),
-                        description: parsed.merchant ? `${parsed.merchant}${parsed.accountTail ? ` (A/c xx${parsed.accountTail})` : ''}` : `Bank Debit${parsed.accountTail ? ` xx${parsed.accountTail}` : ''}`,
+                        description: parsed.merchant || 'Bank Debit',
                         merchant: parsed.merchant || '',
                       },
                     });

@@ -156,12 +156,26 @@ object ApkUpdaterHelper {
   fun warmUpDownloadUrl(rawUrl: String) {
     if (rawUrl.isBlank()) return
     val existing = resolvedUrls[rawUrl]
-    if (existing != null && SystemClock.elapsedRealtime() - existing.resolvedAtMs < 10 * 60 * 1000L) {
+    if (existing != null && SystemClock.elapsedRealtime() - existing.resolvedAtMs < 3 * 60 * 1000L) {
       return
     }
     Thread({
       try {
-        resolveFinalRedirectUrl(rawUrl, connectTimeoutMs = 6000, readTimeoutMs = 6000)
+        val opened = openFollowingRedirects(
+          rawUrl = rawUrl,
+          connectTimeoutMs = 8000,
+          readTimeoutMs = 8000,
+          headers = mapOf("Range" to "bytes=0-0", "Accept" to "application/octet-stream, */*")
+        )
+        try {
+          // Consume at most 1 byte to prime DNS, TLS, and CDN routing.
+          opened.conn.inputStream.use { it.read() }
+        } finally {
+          opened.conn.disconnect()
+        }
+        if (opened.finalUrl.isNotBlank()) {
+          resolvedUrls[rawUrl] = CachedUrl(opened.finalUrl, SystemClock.elapsedRealtime())
+        }
       } catch (_: Exception) {
         // Best-effort connection warm-up.
       }
@@ -170,6 +184,34 @@ object ApkUpdaterHelper {
       priority = Thread.MIN_PRIORITY
       start()
     }
+  }
+
+  fun cancelProgressNotificationOnly(context: Context) {
+    NotificationManagerCompat.from(context).cancel(NOTIF_PROGRESS_ID)
+  }
+
+  fun showExternalProgressNotification(
+    context: Context,
+    downloadedBytes: Long,
+    totalBytes: Long,
+    percent: Int,
+    bytesPerSecond: Double,
+    etaSeconds: Int?,
+    stage: String,
+    versionLabel: String
+  ) {
+    showProgressNotification(
+      context.applicationContext,
+      ProgressSnapshot(
+        downloadedBytes = downloadedBytes,
+        totalBytes = totalBytes,
+        percent = percent,
+        bytesPerSecond = bytesPerSecond,
+        etaSeconds = etaSeconds,
+        stage = stage.ifBlank { "downloading" },
+        versionLabel = versionLabel.ifBlank { "Latest" }
+      )
+    )
   }
 
   fun isDownloading(): Boolean = downloadRunning.get()
@@ -368,6 +410,8 @@ object ApkUpdaterHelper {
     }
   }
 
+  private data class OpenedConnection(val conn: HttpURLConnection, val finalUrl: String, val status: Int)
+
   private fun executeResumableDownload(
     context: Context,
     rawUrl: String,
@@ -376,30 +420,11 @@ object ApkUpdaterHelper {
   ): File? {
     val partFile = File(context.cacheDir, PART_FILENAME)
     val finalFile = getCachedApkFile(context)
-    val maxAttempts = 4
+    val maxAttempts = 5
     var lastError: Exception? = null
 
     for (attempt in 1..maxAttempts) {
       if (downloadCancelled.get()) return null
-
-      var resolvedTarget = rawUrl
-      try {
-        emitAndNotifyProgress(
-          context,
-          ProgressSnapshot(
-            partFile.length(),
-            expectedBytes,
-            if (expectedBytes > 0) ((partFile.length() * 100L) / expectedBytes).toInt() else 0,
-            0.0,
-            null,
-            if (attempt == 1) "connecting" else "retrying_${attempt}",
-            versionLabel
-          )
-        )
-        resolvedTarget = resolveFinalRedirectUrl(rawUrl, connectTimeoutMs = 7000, readTimeoutMs = 10000)
-      } catch (_: Exception) {
-        // Fall back to direct raw URL if pre-resolve hit a transient hiccup.
-      }
 
       var conn: HttpURLConnection? = null
       try {
@@ -410,41 +435,103 @@ object ApkUpdaterHelper {
           0L
         }
 
-        conn = (URL(resolvedTarget).openConnection() as HttpURLConnection).apply {
-          requestMethod = "GET"
-          instanceFollowRedirects = true
-          connectTimeout = 8000
-          readTimeout = 20000
-          useCaches = false
-          setRequestProperty("Accept-Encoding", "identity")
-          setRequestProperty("User-Agent", "ExpenseTrackerAndroidUpdater")
-          if (resumeOffset > 0L) {
-            setRequestProperty("Range", "bytes=$resumeOffset-")
-          }
+        // Notify immediately on connecting/retrying so the progress bar shows up right away.
+        val initialPct = if (expectedBytes > 0L) ((resumeOffset * 100L) / expectedBytes).toInt().coerceIn(0, 99) else 0
+        val initSnapshot = ProgressSnapshot(
+          resumeOffset,
+          expectedBytes,
+          initialPct,
+          0.0,
+          null,
+          if (attempt == 1) "connecting" else "retrying_${attempt}",
+          versionLabel
+        )
+        listener?.onProgress(initSnapshot)
+        showProgressNotification(context, initSnapshot)
+
+        // Use a cached signed CDN URL when fresh (< 3 min), otherwise go straight to rawUrl via GET
+        // without wasting an extra HEAD round-trip that frequently stalls on mobile networks.
+        val cached = resolvedUrls[rawUrl]
+        val startUrl = if (
+          cached != null &&
+          SystemClock.elapsedRealtime() - cached.resolvedAtMs < 3 * 60 * 1000L
+        ) {
+          cached.resolvedUrl
+        } else {
+          rawUrl
         }
 
-        val status = conn.responseCode
+        val reqHeaders = mutableMapOf(
+          "Accept-Encoding" to "identity",
+          "Accept" to "application/octet-stream, */*",
+          "Connection" to "keep-alive",
+          "User-Agent" to "ExpenseTrackerAndroidUpdater"
+        )
+        if (resumeOffset > 0L) {
+          reqHeaders["Range"] = "bytes=$resumeOffset-"
+        }
+
+        var opened = openFollowingRedirects(
+          rawUrl = startUrl,
+          connectTimeoutMs = 10_000,
+          readTimeoutMs = 15_000,
+          headers = reqHeaders
+        )
+        conn = opened.conn
+
+        // If a cached signed CDN URL expired or rejected Range, clear cache and retry directly from rawUrl.
+        if (
+          startUrl != rawUrl &&
+          (opened.status == HttpURLConnection.HTTP_FORBIDDEN ||
+            opened.status == HttpURLConnection.HTTP_NOT_FOUND ||
+            opened.status == 410 ||
+            opened.status == 416)
+        ) {
+          conn.disconnect()
+          resolvedUrls.remove(rawUrl)
+          opened = openFollowingRedirects(
+            rawUrl = rawUrl,
+            connectTimeoutMs = 10_000,
+            readTimeoutMs = 15_000,
+            headers = reqHeaders
+          )
+          conn = opened.conn
+        }
+
+        val status = opened.status
         if (status == 416) {
           partFile.delete()
-          continue
+          throw IllegalStateException("Resume range expired; restarting download.")
         }
         if (status != HttpURLConnection.HTTP_OK && status != HttpURLConnection.HTTP_PARTIAL) {
           throw IllegalStateException("GitHub download returned HTTP $status")
         }
 
+        if (opened.finalUrl.isNotBlank()) {
+          resolvedUrls[rawUrl] = CachedUrl(opened.finalUrl, SystemClock.elapsedRealtime())
+        }
+
         val isPartial = status == HttpURLConnection.HTTP_PARTIAL && resumeOffset > 0L
         val baseBytes = if (isPartial) resumeOffset else 0L
         val contentLength = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) conn.contentLengthLong else conn.contentLength.toLong()
+        val contentRangeTotal = parseContentRangeTotal(conn.getHeaderField("Content-Range"))
+        val linkedSize = conn.getHeaderField("X-Linked-Size")?.toLongOrNull() ?: -1L
         val totalBytes = when {
           expectedBytes > 0L -> expectedBytes
+          contentRangeTotal > 0L -> contentRangeTotal
+          linkedSize > 0L -> linkedSize
           contentLength > 0L -> baseBytes + contentLength
           else -> 0L
         }
 
         var written = baseBytes
+        val streamStartMs = SystemClock.elapsedRealtime()
+        var sessionBytesRead = 0L
         var emaBps = 0.0
-        var lastEmitAtMs = SystemClock.elapsedRealtime()
-        var lastSampleAtMs = lastEmitAtMs
+        var lastEmitAtMs = streamStartMs
+        var lastNotifAtMs = 0L
+        var lastNotifPct = -1
+        var lastSampleAtMs = streamStartMs
         var lastSampleBytes = written
 
         BufferedInputStream(conn.inputStream, 65536).use { input ->
@@ -458,42 +545,59 @@ object ApkUpdaterHelper {
               if (read == -1) break
               output.write(buf, 0, read)
               written += read
+              sessionBytesRead += read
 
               val nowMs = SystemClock.elapsedRealtime()
               val dtSampleMs = nowMs - lastSampleAtMs
-              if (dtSampleMs >= 250L) {
-                val instantBps = ((written - lastSampleBytes) * 1000.0) / dtSampleMs.toDouble()
-                emaBps = if (emaBps <= 0.0) instantBps else (0.35 * instantBps + 0.65 * emaBps)
+              if (dtSampleMs >= 300L) {
+                val delta = written - lastSampleBytes
+                val instantBps = if (delta > 0L) (delta * 1000.0) / dtSampleMs.toDouble() else 0.0
+                emaBps = when {
+                  emaBps <= 0.0 -> instantBps
+                  delta <= 0L && dtSampleMs >= 750L -> emaBps * 0.5
+                  else -> 0.30 * instantBps + 0.70 * emaBps
+                }
                 lastSampleAtMs = nowMs
                 lastSampleBytes = written
               }
 
-              if (nowMs - lastEmitAtMs >= 250L || (totalBytes > 0L && written >= totalBytes)) {
+              val elapsedTotalMs = (nowMs - streamStartMs).coerceAtLeast(1L)
+              val overallBps = if (sessionBytesRead > 0L) (sessionBytesRead * 1000.0) / elapsedTotalMs.toDouble() else 0.0
+              val displayBps = if (emaBps > 0.0) emaBps else overallBps
+
+              val isDone = totalBytes > 0L && written >= totalBytes
+              if (nowMs - lastEmitAtMs >= 250L || isDone) {
                 val pct = if (totalBytes > 0L) ((written * 100L) / totalBytes).toInt().coerceIn(0, 100) else 0
-                val eta = if (totalBytes > written && emaBps > 512.0) {
-                  ((totalBytes - written) / emaBps).toInt().coerceAtLeast(1)
+                val eta = if (totalBytes > written && displayBps > 256.0) {
+                  ((totalBytes - written) / displayBps).toInt().coerceAtLeast(1)
                 } else {
                   null
                 }
-                emitAndNotifyProgress(
-                  context,
-                  ProgressSnapshot(written, totalBytes, pct, emaBps, eta, "downloading", versionLabel)
-                )
+                val snap = ProgressSnapshot(written, totalBytes, pct, displayBps, eta, "downloading", versionLabel)
+                listener?.onProgress(snap)
                 lastEmitAtMs = nowMs
+
+                // Throttle Android system notifications to <= ~1.4/sec so OEM notification managers never drop/freeze updates.
+                if (isDone || lastNotifAtMs == 0L || nowMs - lastNotifAtMs >= 700L || pct - lastNotifPct >= 2) {
+                  showProgressNotification(context, snap)
+                  lastNotifAtMs = nowMs
+                  lastNotifPct = pct
+                }
               }
             }
             output.flush()
           }
         }
 
-        if (!isCompleteApk(partFile, expectedBytes)) {
+        val targetExpected = if (expectedBytes > 0L) expectedBytes else totalBytes
+        if (!isCompleteApk(partFile, targetExpected)) {
           val actual = partFile.length()
           if (actual < MIN_APK_BYTES) {
             partFile.delete()
             throw IllegalStateException("The downloaded update file is incomplete. Please try again.")
           }
-          if (expectedBytes > 0L && actual != expectedBytes) {
-            throw IllegalStateException("The download was interrupted ($actual / $expectedBytes bytes).")
+          if (targetExpected > 0L && actual != targetExpected) {
+            throw IllegalStateException("The download was interrupted ($actual / $targetExpected bytes).")
           }
         }
 
@@ -508,9 +612,10 @@ object ApkUpdaterHelper {
         resolvedUrls.remove(rawUrl)
         if (attempt < maxAttempts && !downloadCancelled.get()) {
           val backoffMs = when (attempt) {
-            1 -> 600L
-            2 -> 1400L
-            else -> 2800L
+            1 -> 500L
+            2 -> 1200L
+            3 -> 2400L
+            else -> 4000L
           }
           try {
             Thread.sleep(backoffMs)
@@ -526,41 +631,44 @@ object ApkUpdaterHelper {
     throw lastError ?: IllegalStateException("Failed to download APK from GitHub.")
   }
 
-  private fun resolveFinalRedirectUrl(rawUrl: String, connectTimeoutMs: Int, readTimeoutMs: Int): String {
-    val cached = resolvedUrls[rawUrl]
-    if (cached != null && SystemClock.elapsedRealtime() - cached.resolvedAtMs < 10 * 60 * 1000L) {
-      return cached.resolvedUrl
-    }
+  private fun parseContentRangeTotal(header: String?): Long {
+    if (header.isNullOrBlank()) return -1L
+    val slash = header.lastIndexOf('/')
+    if (slash < 0 || slash == header.length - 1) return -1L
+    return header.substring(slash + 1).trim().toLongOrNull() ?: -1L
+  }
+
+  private fun openFollowingRedirects(
+    rawUrl: String,
+    connectTimeoutMs: Int,
+    readTimeoutMs: Int,
+    headers: Map<String, String>
+  ): OpenedConnection {
     var current = rawUrl
-    for (hop in 0 until 6) {
+    var redirectCount = 0
+    while (true) {
       val conn = (URL(current).openConnection() as HttpURLConnection).apply {
-        requestMethod = "HEAD"
+        requestMethod = "GET"
         instanceFollowRedirects = false
         connectTimeout = connectTimeoutMs
         readTimeout = readTimeoutMs
-        setRequestProperty("User-Agent", "ExpenseTrackerAndroidUpdater")
+        useCaches = false
+        for ((k, v) in headers) {
+          setRequestProperty(k, v)
+        }
       }
-      val code: Int
-      val location: String?
-      try {
-        code = conn.responseCode
-        location = conn.getHeaderField("Location")
-      } finally {
+      val status = conn.responseCode
+      if (status in listOf(301, 302, 303, 307, 308) && redirectCount < 6) {
+        val location = conn.getHeaderField("Location")
         conn.disconnect()
+        if (!location.isNullOrBlank()) {
+          current = URL(URL(current), location).toString()
+          redirectCount++
+          continue
+        }
       }
-      if (code in listOf(301, 302, 303, 307, 308) && !location.isNullOrBlank()) {
-        current = URL(URL(current), location).toString()
-      } else {
-        break
-      }
+      return OpenedConnection(conn, current, status)
     }
-    resolvedUrls[rawUrl] = CachedUrl(current, SystemClock.elapsedRealtime())
-    return current
-  }
-
-  private fun emitAndNotifyProgress(context: Context, snapshot: ProgressSnapshot) {
-    listener?.onProgress(snapshot)
-    showProgressNotification(context, snapshot)
   }
 
   private fun canPostNotifications(context: Context): Boolean {
@@ -593,7 +701,7 @@ object ApkUpdaterHelper {
   private fun resolveNotificationIcon(context: Context): Int {
     val resId = context.resources.getIdentifier("notification_icon", "drawable", context.packageName)
     if (resId != 0) return resId
-    if (context.applicationInfo.icon != 0) return context.applicationInfo.icon
+    // Never fall back to adaptive mipmap launcher icon, which some Android OEMs drop in the status bar.
     return android.R.drawable.stat_sys_download
   }
 
@@ -632,19 +740,21 @@ object ApkUpdaterHelper {
     }
 
     val compactStatus = when {
-      s.stage.startsWith("retrying") -> "Reconnecting cleanly… (${s.percent}%)"
-      s.stage == "connecting" && s.downloadedBytes == 0L -> "Connecting to GitHub CDN…"
+      s.stage.startsWith("retrying") -> "Reconnecting… ${if (s.percent > 0) "(${s.percent}%)" else ""}".trim()
+      s.stage == "connecting" && s.downloadedBytes == 0L -> "Connecting to GitHub…"
       else -> buildList {
-        add("${s.percent}%")
+        add(sizeProgress)
         if (speedStr.isNotEmpty()) add(speedStr)
         if (etaStr.isNotEmpty()) add(etaStr)
+        else if (s.totalBytes > s.downloadedBytes) add("Calculating ETA…")
       }.joinToString(" · ")
     }
 
-    val expandedText = buildString {
-      append(sizeProgress)
-      if (speedStr.isNotEmpty()) append("  ·  ").append(speedStr)
-      if (etaStr.isNotEmpty()) append("\n").append(etaStr)
+    val titleText = when {
+      s.stage.startsWith("retrying") -> "Reconnecting Update ${s.versionLabel}"
+      s.stage == "connecting" && s.downloadedBytes == 0L -> "Preparing Expense Tracker ${s.versionLabel}"
+      s.totalBytes > 0L -> "Updating Expense Tracker ${s.versionLabel} · ${s.percent}%"
+      else -> "Downloading Expense Tracker ${s.versionLabel}"
     }
 
     val indeterminate = s.totalBytes <= 0L || (s.stage == "connecting" && s.downloadedBytes == 0L)
@@ -652,12 +762,14 @@ object ApkUpdaterHelper {
       .setSmallIcon(resolveNotificationIcon(context))
       .setColor(GOLD_ACCENT)
       .setSubText("Auto Updater")
-      .setContentTitle("Downloading Expense Tracker ${s.versionLabel}")
+      .setContentTitle(titleText)
       .setContentText(compactStatus)
-      .setStyle(NotificationCompat.BigTextStyle().bigText(expandedText))
+      .setStyle(NotificationCompat.BigTextStyle().bigText(compactStatus))
       .setProgress(100, s.percent.coerceIn(0, 100), indeterminate)
+      .setPriority(NotificationCompat.PRIORITY_LOW)
       .setOngoing(true)
       .setOnlyAlertOnce(true)
+      .setLocalOnly(true)
       .setSilent(true)
       .setCategory(NotificationCompat.CATEGORY_PROGRESS)
       .addAction(0, "Cancel", cancelPi)

@@ -34,7 +34,7 @@ export const DEBIT_CHANNEL_ID = 'debit-alerts';
 export const ALERTS_CHANNEL_ID = 'financial-alerts';
 export const REMINDERS_CHANNEL_ID = 'expense-reminders';
 
-interface NotificationCategory {
+export interface NotificationCategory {
   id: number;
   name: string;
   [key: string]: unknown;
@@ -316,11 +316,74 @@ export async function setInstantDebitAlertsEnabled(enabled: boolean): Promise<vo
   await AsyncStorage.setItem(INSTANT_DEBIT_STORAGE_KEY, String(enabled));
 }
 
-// In-memory deduplication cache: fingerprint -> timestamp
-const PROCESSED_DEBITS_CACHE = new Map<string, number>();
+// In-memory deduplication cache: fingerprint -> list of recent timestamps (prevents failed posts from poisoning dedupe)
+const PROCESSED_DEBITS_CACHE = new Map<string, number[]>();
 /** Optional extras for recording a message: when it actually arrived (a captured notification can be recorded later). */
 export interface IncomingMessageOptions {
   capturedAt?: number;
+  /** Pre-fetched categories for batch syncing (avoids repeated GET calls per transaction). */
+  cachedCategories?: NotificationCategory[];
+  /** Skip ML classification (e.g. when a batch circuit-breaker tripped). */
+  skipMlClassify?: boolean;
+  /** Let batch callers invalidate API cache once at the end instead of after every row. */
+  deferCacheInvalidation?: boolean;
+  /** Suppress individual confirmation notification (caller sends a single batch summary instead). */
+  suppressNotification?: boolean;
+  /** Emit a notification even when persisting to the backend failed (default false to prevent fake floods). */
+  notifyOnFailure?: boolean;
+}
+
+export type CaptureFailureKind = 'auth' | 'network' | 'server' | 'client';
+
+/** Builds a clean, human-readable transaction description without account tails or amounts. */
+export function buildTransactionDescription(
+  parsed: ParsedTransaction,
+  fallbackCategoryName?: string | null,
+  isCredit = false
+): string {
+  const merchant = (parsed.merchant || '').trim();
+  if (merchant) {
+    return isCredit ? `Credit from ${merchant}` : merchant;
+  }
+  const cat = (fallbackCategoryName || '').trim();
+  if (cat) {
+    return cat;
+  }
+  return isCredit ? 'Bank Credit' : 'Bank Debit';
+}
+
+/** Fetches global and user categories once so batch SMS syncing stays fast. */
+export async function fetchNotificationCategories(uid: string): Promise<NotificationCategory[]> {
+  try {
+    const [globalCats, userCats] = await Promise.allSettled([
+      apiRequest('/categories/global'),
+      apiRequest(`/categories/user/${uid}`),
+    ]);
+    return [
+      ...(globalCats.status === 'fulfilled' && Array.isArray(globalCats.value)
+        ? (globalCats.value as NotificationCategory[])
+        : []),
+      ...(userCats.status === 'fulfilled' && Array.isArray(userCats.value)
+        ? (userCats.value as NotificationCategory[])
+        : []),
+    ];
+  } catch (e) {
+    console.debug('[Notifications] Category fetch failed:', e);
+    return [];
+  }
+}
+
+function classifyApiFailure(err: unknown): CaptureFailureKind {
+  const status = typeof (err as { status?: unknown })?.status === 'number'
+    ? (err as { status: number }).status
+    : 0;
+  const code = typeof (err as { code?: unknown })?.code === 'string'
+    ? (err as { code: string }).code
+    : '';
+  if (status === 401 || status === 403 || code === 'UNAUTHORIZED' || code === 'FORBIDDEN') return 'auth';
+  if (status === 0 || code === 'TIMEOUT' || code === 'NETWORK_OFFLINE') return 'network';
+  if (status === 429 || status >= 500 || code === 'DATABASE_WARMUP' || code === 'SERVER_ERROR') return 'server';
+  return 'client';
 }
 
 /** "YYYY-MM-DD" in the phone's local time (toISOString would use UTC and be a day off around midnight). */
@@ -331,16 +394,8 @@ export function localDateString(ms?: number): string {
 
 const DEDUPLICATION_WINDOW_MS = 5 * 60 * 1000; // 5-minute sliding window
 
-function isDebitDuplicate(parsed: ParsedTransaction): boolean {
-  const now = Date.now();
-  // Evict entries older than deduplication window
-  for (const [key, timestamp] of PROCESSED_DEBITS_CACHE.entries()) {
-    if (now - timestamp > DEDUPLICATION_WINDOW_MS) {
-      PROCESSED_DEBITS_CACHE.delete(key);
-    }
-  }
-
-  const fingerprint = [
+function debitFingerprint(parsed: ParsedTransaction): string {
+  return [
     parsed.direction,
     parsed.amount,
     parsed.currency,
@@ -348,13 +403,44 @@ function isDebitDuplicate(parsed: ParsedTransaction): boolean {
     parsed.accountTail || '',
     parsed.referenceNumber || '',
   ].join(':');
+}
 
-  if (PROCESSED_DEBITS_CACHE.has(fingerprint)) {
-    return true;
+function pruneProcessedCache(now: number): void {
+  for (const [key, timestamps] of PROCESSED_DEBITS_CACHE.entries()) {
+    const fresh = timestamps.filter((ts) => now - ts <= DEDUPLICATION_WINDOW_MS);
+    if (fresh.length === 0) {
+      PROCESSED_DEBITS_CACHE.delete(key);
+    } else if (fresh.length !== timestamps.length) {
+      PROCESSED_DEBITS_CACHE.set(key, fresh);
+    }
   }
+}
 
-  PROCESSED_DEBITS_CACHE.set(fingerprint, now);
-  return false;
+function isDebitDuplicate(parsed: ParsedTransaction, capturedAt?: number): boolean {
+  const now = Date.now();
+  pruneProcessedCache(now);
+  const key = debitFingerprint(parsed);
+  const entries = PROCESSED_DEBITS_CACHE.get(key);
+  if (!entries || entries.length === 0) return false;
+
+  const eventTs = typeof capturedAt === 'number' && Number.isFinite(capturedAt) && capturedAt > 0
+    ? capturedAt
+    : now;
+
+  // Match only if another recorded copy occurred within the same 5-minute window
+  return entries.some((ts) => Math.abs(eventTs - ts) <= DEDUPLICATION_WINDOW_MS);
+}
+
+function markDebitProcessed(parsed: ParsedTransaction, capturedAt?: number): void {
+  const now = Date.now();
+  pruneProcessedCache(now);
+  const key = debitFingerprint(parsed);
+  const eventTs = typeof capturedAt === 'number' && Number.isFinite(capturedAt) && capturedAt > 0
+    ? capturedAt
+    : now;
+  const existing = PROCESSED_DEBITS_CACHE.get(key) || [];
+  existing.push(eventTs);
+  PROCESSED_DEBITS_CACHE.set(key, existing.slice(-10));
 }
 
 /**
@@ -420,18 +506,53 @@ export async function notifyInstantDebit(transaction: ParsedTransaction, autoAdd
   }
 }
 
+/** Emits a single clean summary notification when catching up multiple captured transactions. */
+export async function notifyCapturedBatchSummary(expenseCount: number, incomeCount: number): Promise<boolean> {
+  const total = expenseCount + incomeCount;
+  if (total <= 0 || isExpoGo || !Notifications) return false;
+  try {
+    const hasPermission = await requestNotificationPermissions();
+    if (!hasPermission) return false;
+
+    const parts: string[] = [];
+    if (expenseCount > 0) parts.push(`${expenseCount} ${expenseCount === 1 ? 'expense' : 'expenses'}`);
+    if (incomeCount > 0) parts.push(`${incomeCount} ${incomeCount === 1 ? 'income' : 'incomes'}`);
+
+    await Notifications.scheduleNotificationAsync({
+      content: {
+        title: `Synced ${total} ${total === 1 ? 'Transaction' : 'Transactions'}`,
+        body: `Recorded ${parts.join(' and ')} to your ledger. Tap to review.`,
+        sound: await resolveNotificationSound(),
+        color: '#D4AF37',
+        data: { appInternal: true, screen: '/(tabs)/index' },
+        ...(Platform.OS === 'android' ? { channelId: DEBIT_CHANNEL_ID } : {}),
+      },
+      trigger: null,
+    });
+    return true;
+  } catch (error) {
+    console.warn('[Notifications] Failed to emit batch capture summary:', error);
+    return false;
+  }
+}
+
 /**
  * Ingests raw SMS or push notification text, parses it, and if it is a debit:
  * 1. Checks if Real-time Debit Alerts are enabled.
- * 2. Checks deduplication cache to avoid duplicate ledger entries.
+ * 2. Checks deduplication cache (read-only) to avoid duplicate ledger entries without poisoning retries.
  * 3. Automatically records the expense to the user's ledger via API (if authenticated).
- * 4. Emits an instant push notification confirming the debit was detected & added.
+ * 4. Emits an instant confirmation notification only when actually recorded (unless suppressed/requested).
  */
 export async function detectAndAddExpenseFromMessage(
   rawText: string,
   targetUserId?: string | null,
   options?: IncomingMessageOptions
-): Promise<(ParsedTransaction & { addedToExpense: boolean; duplicate?: boolean }) | null> {
+): Promise<(ParsedTransaction & {
+  addedToExpense: boolean;
+  duplicate?: boolean;
+  failureKind?: CaptureFailureKind;
+  mlFailed?: boolean;
+}) | null> {
   const isEnabled = await getInstantDebitAlertsEnabled();
   if (!isEnabled) {
     return null;
@@ -442,13 +563,15 @@ export async function detectAndAddExpenseFromMessage(
     return null;
   }
 
-  // Deduplication check: ignore if this exact transaction was already processed in the window
-  if (isDebitDuplicate(parsed)) {
+  // Deduplication check: ignore only if this transaction was ALREADY recorded in the window
+  if (isDebitDuplicate(parsed, options?.capturedAt)) {
     console.log('[Notifications] Duplicate debit alert suppressed:', parsed.amount, parsed.merchant);
     return { ...parsed, addedToExpense: false, duplicate: true };
   }
 
   let added = false;
+  let failureKind: CaptureFailureKind | undefined;
+  let mlFailed = false;
   try {
     let uid = targetUserId;
     if (!uid) {
@@ -457,95 +580,124 @@ export async function detectAndAddExpenseFromMessage(
     }
 
     if (uid) {
-      // Find suitable category based on merchant text or use default
+      // Find suitable category based on merchant text or use cached list from batch caller
       let matchedCategoryId: number | null = null;
+      let matchedCategoryName: string | null = null;
       try {
-        const [globalCats, userCats] = await Promise.allSettled([
-          apiRequest('/categories/global'),
-          apiRequest(`/categories/user/${uid}`),
-        ]);
-        const allCats: NotificationCategory[] = [
-          ...(globalCats.status === 'fulfilled' && Array.isArray(globalCats.value) ? (globalCats.value as NotificationCategory[]) : []),
-          ...(userCats.status === 'fulfilled' && Array.isArray(userCats.value) ? (userCats.value as NotificationCategory[]) : []),
-        ];
+        const allCats = options?.cachedCategories ?? (await fetchNotificationCategories(uid));
 
         const merchantLower = (parsed.merchant || '').toLowerCase();
         const queryText = parsed.merchant || rawText;
 
-        // 1. Intelligent classification via ML Inference Engine
-        try {
-          const mlRes = await apiRequest<{ category?: string; confidence?: number }>('/ml/classify', {
-            method: 'POST',
-            body: JSON.stringify({ description: queryText, top_n: 3 }),
-          });
-          if (mlRes?.category && (typeof mlRes.confidence !== 'number' || mlRes.confidence >= 0.40)) {
-            const mlCatNormalized = String(mlRes.category).toLowerCase().replace(/[_-]/g, ' ');
-            const matched = allCats.find((c: NotificationCategory) => {
-              const name = (c.name || '').toLowerCase().replace(/[_-]/g, ' ');
-              return name === mlCatNormalized || name.includes(mlCatNormalized) || mlCatNormalized.includes(name);
+        // 1. Intelligent classification via ML Inference Engine (fast timeout so batch sync never stalls)
+        if (!options?.skipMlClassify && allCats.length > 0) {
+          const mlController = typeof AbortController !== 'undefined' ? new AbortController() : null;
+          const mlTimer = setTimeout(() => mlController?.abort(), 3500);
+          try {
+            const mlRes = await apiRequest<{ category?: string; confidence?: number }>('/ml/classify', {
+              method: 'POST',
+              body: JSON.stringify({ description: queryText, top_n: 3 }),
+              signal: mlController?.signal,
             });
-            if (matched?.id) matchedCategoryId = matched.id;
+            if (mlRes?.category && (typeof mlRes.confidence !== 'number' || mlRes.confidence >= 0.40)) {
+              const mlCatNormalized = String(mlRes.category).toLowerCase().replace(/[_-]/g, ' ');
+              const matched = allCats.find((c: NotificationCategory) => {
+                const name = (c.name || '').toLowerCase().replace(/[_-]/g, ' ');
+                return name === mlCatNormalized || name.includes(mlCatNormalized) || mlCatNormalized.includes(name);
+              });
+              if (matched?.id) {
+                matchedCategoryId = matched.id;
+                matchedCategoryName = matched.name || null;
+              }
+            }
+          } catch {
+            mlFailed = true;
+          } finally {
+            clearTimeout(mlTimer);
           }
-        } catch {
-          // Gracefully fallback to keyword heuristic if ML engine is unreachable
         }
 
         // 2. Keyword heuristic fallback
-        if (!matchedCategoryId && merchantLower) {
+        if (!matchedCategoryId && allCats.length > 0) {
+          const searchTarget = merchantLower || rawText.toLowerCase();
           const matched = allCats.find((c: NotificationCategory) => {
-            const name = (c.name || '').toLowerCase();
-            return merchantLower.includes(name) || name.includes(merchantLower);
+            const name = (c.name || '').toLowerCase().trim();
+            return name.length >= 3 && (searchTarget.includes(name) || (merchantLower && name.includes(merchantLower)));
           });
-          if (matched?.id) matchedCategoryId = matched.id;
+          if (matched?.id) {
+            matchedCategoryId = matched.id;
+            matchedCategoryName = matched.name || null;
+          }
         }
 
         if (!matchedCategoryId && allCats.length > 0) {
-          matchedCategoryId = allCats[0].id;
+          const other = allCats.find((c) => /other|misc|general/i.test(c.name || '')) ?? allCats[0];
+          matchedCategoryId = other.id;
+          matchedCategoryName = other.name || null;
         }
       } catch (e) {
         console.debug('[Notifications] Category matching failed:', e);
       }
 
-      const description = parsed.merchant
-        ? `${parsed.merchant}${parsed.accountTail ? ` (A/c xx${parsed.accountTail})` : ''}`
-        : `Bank Debit${parsed.accountTail ? ` (A/c xx${parsed.accountTail})` : ''}`;
+      const description = buildTransactionDescription(parsed, matchedCategoryName, false);
 
-      const payload = {
+      const payload: {
+        amount: number;
+        description: string;
+        expenseDate: string;
+        isRecurring: boolean;
+        categoryId?: number;
+      } = {
         amount: parsed.amount,
         description,
-        categoryId: matchedCategoryId ?? 1,
         expenseDate: localDateString(options?.capturedAt),
         isRecurring: false,
       };
+      // Only attach categoryId when resolved from the user's real category list (backend treats null safely as uncategorized).
+      if (matchedCategoryId != null && matchedCategoryId > 0) {
+        payload.categoryId = matchedCategoryId;
+      }
 
       await apiRequest(`/expenses/user/${uid}`, {
         method: 'POST',
         body: JSON.stringify(payload),
       });
 
-      invalidateApiCache();
+      markDebitProcessed(parsed, options?.capturedAt);
+      if (!options?.deferCacheInvalidation) {
+        invalidateApiCache();
+      }
       added = true;
+    } else {
+      failureKind = 'auth';
     }
   } catch (err) {
+    failureKind = classifyApiFailure(err);
     console.warn('[Notifications] Failed to auto-record debit to backend:', err);
   }
 
-  await notifyInstantDebit(parsed, added);
-  return { ...parsed, addedToExpense: added };
+  if (!options?.suppressNotification && (added || options?.notifyOnFailure)) {
+    await notifyInstantDebit(parsed, added);
+  }
+  return { ...parsed, addedToExpense: added, failureKind, mlFailed };
 }
 
 /**
  * Ingests raw SMS or push notification text, parses it, and if it is a credit (inflow/salary):
  * 1. Checks if Real-time Debit/Credit Alerts are enabled.
- * 2. Checks deduplication cache to avoid duplicate ledger entries.
+ * 2. Checks deduplication cache (read-only) to avoid duplicate ledger entries without poisoning retries.
  * 3. Automatically records the income to the user's ledger via API (if authenticated).
- * 4. Emits an instant push notification confirming the credit was detected & added.
+ * 4. Emits a confirmation notification only when actually recorded (unless suppressed/requested).
  */
 export async function detectAndAddCreditFromMessage(
   rawText: string,
   targetUserId?: string | null,
   options?: IncomingMessageOptions
-): Promise<(ParsedTransaction & { addedToIncome: boolean; duplicate?: boolean }) | null> {
+): Promise<(ParsedTransaction & {
+  addedToIncome: boolean;
+  duplicate?: boolean;
+  failureKind?: CaptureFailureKind;
+}) | null> {
   const isEnabled = await getInstantDebitAlertsEnabled();
   if (!isEnabled) {
     return null;
@@ -556,13 +708,13 @@ export async function detectAndAddCreditFromMessage(
     return null;
   }
 
-  // Deduplication check: ignore if this exact transaction was already processed in the window
-  if (isDebitDuplicate(parsed)) {
+  if (isDebitDuplicate(parsed, options?.capturedAt)) {
     console.log('[Notifications] Duplicate credit alert suppressed:', parsed.amount, parsed.merchant);
     return { ...parsed, addedToIncome: false, duplicate: true };
   }
 
   let added = false;
+  let failureKind: CaptureFailureKind | undefined;
   try {
     let uid = targetUserId;
     if (!uid) {
@@ -571,10 +723,8 @@ export async function detectAndAddCreditFromMessage(
     }
 
     if (uid) {
-      const source = parsed.merchant || 'Bank Credit';
-      const description = parsed.merchant
-        ? `Credit from ${parsed.merchant}${parsed.accountTail ? ` (A/c xx${parsed.accountTail})` : ''}`
-        : `Bank Inflow${parsed.accountTail ? ` (A/c xx${parsed.accountTail})` : ''}`;
+      const source = (parsed.merchant || '').trim() || 'Bank Credit';
+      const description = buildTransactionDescription(parsed, 'Bank Credit', true);
 
       const payload = {
         amount: parsed.amount,
@@ -589,19 +739,27 @@ export async function detectAndAddCreditFromMessage(
         body: JSON.stringify(payload),
       });
 
-      invalidateApiCache();
+      markDebitProcessed(parsed, options?.capturedAt);
+      if (!options?.deferCacheInvalidation) {
+        invalidateApiCache();
+      }
       added = true;
+    } else {
+      failureKind = 'auth';
     }
   } catch (err) {
+    failureKind = classifyApiFailure(err);
     console.warn('[Notifications] Failed to auto-record credit to backend:', err);
   }
 
-  await notifySalaryCredit(
-    parsed.amount,
-    parsed.currency === 'INR' ? '₹' : parsed.currency,
-    parsed.merchant || 'Inflow'
-  );
-  return { ...parsed, addedToIncome: added };
+  if (!options?.suppressNotification && (added || options?.notifyOnFailure)) {
+    await notifySalaryCredit(
+      parsed.amount,
+      parsed.currency === 'INR' ? '₹' : parsed.currency,
+      parsed.merchant || 'Inflow'
+    );
+  }
+  return { ...parsed, addedToIncome: added, failureKind };
 }
 
 /**
@@ -622,7 +780,13 @@ export async function processIncomingFinancialMessage(
   rawText: string,
   userId?: string | null,
   options?: IncomingMessageOptions
-): Promise<(ParsedTransaction & { addedToExpense?: boolean; addedToIncome?: boolean; duplicate?: boolean }) | null> {
+): Promise<(ParsedTransaction & {
+  addedToExpense?: boolean;
+  addedToIncome?: boolean;
+  duplicate?: boolean;
+  failureKind?: CaptureFailureKind;
+  mlFailed?: boolean;
+}) | null> {
   const parsed = parseFinancialMessage(rawText);
   if (parsed.direction === 'CREDIT') {
     return await detectAndAddCreditFromMessage(rawText, userId, options);
