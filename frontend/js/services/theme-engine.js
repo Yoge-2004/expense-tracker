@@ -1,8 +1,8 @@
-/* ==========================================================================
-   services/theme-engine.js — Full Persistence (Local + IndexedDB + Spring Boot),
-   Image / GIF / Video Wallpapers (File + URL), 128x128 5-Color Extraction,
-   Custom Fonts & 6 Natural-Pigment Palettes (v41)
-   ========================================================================== */
+/**
+ * @module services/theme-engine
+ * @description Full Persistence (Local + IndexedDB + Spring Boot), Image / GIF / Video Wallpapers (File + URL), 128x128 5-Color Extraction, Custom Fonts & 6 Natural-Pigment Palettes (v41)
+ * @exports ThemeEngine
+ */
 const PRESETS = [
   { id: "siena",    name: "Siena & Petrol",         desc: "Aegean Petrol, Olive Sage, Burnt Siena, Brass",   colors: ["#4b9aab","#7fa86d","#d67b63","#d4ae6d","#a88389"] },
   { id: "byblos",   name: "Byblos Stone & Sea",     desc: "Sea Depths, Olive Grove, Terracotta, Stone",      colors: ["#2f6a7e","#4b5320","#9e5638","#b58e58","#3b6366"] },

@@ -1,8 +1,8 @@
-/* ==========================================================================
-   ui/floating-dock.js — macOS-Style Zero-Click Magnification Glass Dock (v69)
-   Floats cleanly above the living liquid horizon on desktop dashboards.
-   Icons spring-magnify smoothly on pointer glide with zero clicks required.
-   ========================================================================== */
+/**
+ * @module ui/floating-dock
+ * @description macOS-Style Zero-Click Magnification Glass Dock (v69) Floats cleanly above the living liquid horizon on desktop dashboards. Icons spring-magnify smoothly on pointer glide with zero clicks required.
+ * @exports initFloatingDock
+ */
 export function initFloatingDock() {
   if (document.getElementById("floatingDock") || !document.querySelector(".app-shell")) return;
 

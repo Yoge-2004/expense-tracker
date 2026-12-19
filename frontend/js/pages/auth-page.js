@@ -1,3 +1,7 @@
+/**
+ * @module pages/auth-page
+ * @description Handles sign-in, registration, forgot-password flows, Google OAuth GSI rendering, passkey WebAuthn auth, and keep-me-logged-in persistence.
+ */
 import { populateCurrencySelect } from "../core/currencies.js";
 import { parseWebAuthnOptions, serializeWebAuthnAssertion } from "../core/formatters.js";
 import { initAmbientBackdrop } from "../spatial/ambient-backdrop.js";

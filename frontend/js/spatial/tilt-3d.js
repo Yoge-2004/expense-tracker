@@ -1,7 +1,9 @@
-/* ==========================================================================
-   spatial/tilt-3d.js — Zero-Reflow Card Tilt, Zero-Click Dock Magnification,
-   Magnetic Pull, Scroll Hairline & Choreographed Scroll Reveals (120fps-safe)
-   ========================================================================== */
+/**
+ * @module spatial/tilt-3d
+ * @description Zero-Reflow Card Tilt, Zero-Click Dock Magnification, Magnetic Pull, Scroll Hairline & Choreographed Scroll Reveals (120fps-safe)
+ * @exports initSpatialMotion
+ * @exports initScrollReveals
+ */
 export function initSpatialMotion() {
   const hairline = document.querySelector(".scroll-hairline");
   let scrolling = false, scrollTimer = 0, scrollRaf = 0;

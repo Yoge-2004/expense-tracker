@@ -193,7 +193,7 @@ public class AdminMlGovernanceServiceImpl implements AdminMlGovernanceService {
         String terminalLogs = artifactStore.loadTerminalLogs(inferenceClient);
 
         Map<String, Object> automation = new LinkedHashMap<>();
-        automation.put("schedule", "0 2 * * * (Daily at 02:00 UTC)");
+        automation.put("schedule", "0 2 * * 0 (Weekly on Sundays at 02:00 UTC)");
         automation.put("status", isOnline ? "ACTIVE_SCHEDULED" : "PAUSED_SERVICE_OFFLINE");
         automation.put("runner", "Hugging Face Scheduled uv-job (expense-tracker-ml-retrain)");
         automation.put("huggingFaceRepo", retrainingProperties.modelRepo());
@@ -212,7 +212,7 @@ public class AdminMlGovernanceServiceImpl implements AdminMlGovernanceService {
         resp.put("runs", runs);
         resp.put("terminalLogs", terminalLogs);
         resp.put("automation", automation);
-        resp.put("cronSchedule", "0 2 * * *");
+        resp.put("cronSchedule", "0 2 * * 0");
         resp.put("sampleThreshold", retrainingProperties.feedbackThreshold());
         resp.put("approvedCount", approved);
         resp.put("eligibleCount", eligible);

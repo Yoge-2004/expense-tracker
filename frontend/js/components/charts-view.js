@@ -1,4 +1,8 @@
-/* components/charts-view.js — Full 5-Chart Multi-Color Luxury Suite */
+/**
+ * @module components/charts-view
+ * @description Full 5-Chart Multi-Color Luxury Suite
+ * @exports ChartsView
+ */
 export class ChartsView {
   constructor(bus) {
     this._charts = {};

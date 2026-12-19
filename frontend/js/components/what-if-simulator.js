@@ -1,7 +1,8 @@
-/* ==========================================================================
-   components/what-if-simulator.js — Interactive Cashflow What-If Simulator
-   With Live 12-Month Projected Wealth Trajectory SVG Curve (v70)
-   ========================================================================== */
+/**
+ * @module components/what-if-simulator
+ * @description Interactive Cashflow What-If Simulator With Live 12-Month Projected Wealth Trajectory SVG Curve (v70)
+ * @exports WhatIfSimulator
+ */
 import { formatMoney } from "../core/formatters.js";
 import { earnedTotal, netSpent } from "../core/finance-math.js";
 

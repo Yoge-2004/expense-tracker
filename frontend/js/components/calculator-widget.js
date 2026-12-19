@@ -1,4 +1,8 @@
-/* components/calculator-widget.js — Quick Calculator + Instant Bill Splitter + FX Converter */
+/**
+ * @module components/calculator-widget
+ * @description Quick Calculator + Instant Bill Splitter + FX Converter
+ * @exports CalculatorWidget
+ */
 const FX_TO_INR = { INR: 1, USD: 84.5, EUR: 91.2, GBP: 107.4, AED: 23.0, SGD: 63.2, CAD: 60.8, AUD: 55.4, JPY: 0.56 };
 
 export class CalculatorWidget {

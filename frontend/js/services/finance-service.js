@@ -1,4 +1,9 @@
-/* services/finance-service.js — 100% Spring Boot /api/* Gateway (Strict SRP) */
+/**
+ * @module services/finance-service
+ * @description 100% Spring Boot /api/* Gateway (Strict SRP)
+ * @exports canonicalCategoryKey
+ * @exports FinanceService
+ */
 import { buildApiUrl } from "../core/api-config.js";
 import { bytesToB64u, parseWebAuthnOptions } from "../core/formatters.js";
 

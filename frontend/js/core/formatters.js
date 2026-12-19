@@ -1,4 +1,15 @@
-/* core/formatters.js — Pure Currency, Date & HTML Escaping Utilities */
+/**
+ * @module core/formatters
+ * @description Pure Currency, Date & HTML Escaping Utilities
+ * @exports formatMoney
+ * @exports formatDate
+ * @exports esc
+ * @exports todayISO
+ * @exports b64uToBytes
+ * @exports bytesToB64u
+ * @exports parseWebAuthnOptions
+ * @exports serializeWebAuthnAssertion
+ */
 const SYM = { INR: "₹", USD: "$", EUR: "€", GBP: "£", AED: "AED ", SGD: "S$", CAD: "C$", AUD: "A$", JPY: "¥" };
 
 export function formatMoney(amount, currency = "INR") {

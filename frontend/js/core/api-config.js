@@ -1,6 +1,10 @@
-/* ==========================================================================
-   core/api-config.js — Smart Backend URL Auto-Discovery (Fixes 404 on Dev Ports)
-   ========================================================================== */
+/**
+ * @module core/api-config
+ * @description Smart Backend URL Auto-Discovery (Fixes 404 on Dev Ports)
+ * @exports resolveApiBase
+ * @exports setApiBase
+ * @exports buildApiUrl
+ */
 const CLOUD_FALLBACK = "https://yoge-2004-expense-tracker-backend.hf.space";
 const LOCAL_BACKEND  = "http://localhost:8080";
 const STORAGE_KEY    = "et_api_base_url";

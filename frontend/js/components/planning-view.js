@@ -1,4 +1,8 @@
-/* components/planning-view.js — Full CRUD Budgets, Savings Goals & Peer Loans (+ Metrics) */
+/**
+ * @module components/planning-view
+ * @description Full CRUD Budgets, Savings Goals & Peer Loans (+ Metrics)
+ * @exports PlanningView
+ */
 import { formatMoney, formatDate, esc } from "../core/formatters.js";
 import { getCategoryMeta, UI_ICONS } from "../core/icons.js";
 

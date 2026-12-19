@@ -1,6 +1,8 @@
-/* ==========================================================================
-   ui/sound-fx.js — Generative Web Audio Tactile Micro-Sounds (Zero Audio Files)
-   ========================================================================== */
+/**
+ * @module ui/sound-fx
+ * @description Generative Web Audio Tactile Micro-Sounds (Zero Audio Files)
+ * @exports SoundFx
+ */
 export class SoundFx {
   constructor() {
     this.enabled = localStorage.getItem("et_sound_fx") !== "off";

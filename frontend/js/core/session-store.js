@@ -1,4 +1,8 @@
-/* core/session-store.js — Single-Responsibility User Session State with JWT Expiry Detection (v72) */
+/**
+ * @module core/session-store
+ * @description Single-Responsibility User Session State with JWT Expiry Detection (v72)
+ * @exports SessionStore
+ */
 const K = { id: "userId", name: "userName", email: "userEmail", role: "userRole", cur: "userCurrency", tok: "authToken" };
 
 export class SessionStore {

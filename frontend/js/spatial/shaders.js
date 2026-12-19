@@ -1,6 +1,9 @@
-/* ==========================================================================
-   spatial/shaders.js — Custom 2026 GLSL Shaders (Liquid-Mineral Fresnel & Scan Rings)
-   ========================================================================== */
+/**
+ * @module spatial/shaders
+ * @description Custom 2026 GLSL Shaders (Liquid-Mineral Fresnel & Scan Rings)
+ * @exports createLiquidMineralMaterial
+ * @exports createScanRingMaterial
+ */
 import * as THREE from "../vendor/three.module.min.js";
 
 export function createLiquidMineralMaterial({ primary = "#5eead4", secondary = "#7dd3fc", accent = "#fb7185" } = {}) {

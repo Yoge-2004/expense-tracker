@@ -1,9 +1,8 @@
-/* ==========================================================================
-   components/slicers-bar.js — Executive Multi-Condition Cross-Filtering
-   Slicers for Expenses & Incomes (v97)
-   Supports Horizon, Commitment, Flow, Date Range, Amount Range, Category,
-   Payment Method, Sort Order, Weekend Only, Large Spends & With Notes.
-   ========================================================================== */
+/**
+ * @module components/slicers-bar
+ * @description Executive Multi-Condition Cross-Filtering Slicers for Expenses & Incomes (v97) Supports Horizon, Commitment, Flow, Date Range, Amount Range, Category, Payment Method, Sort Order, Weekend Only, Large Spends & With Notes.
+ * @exports SlicersBar
+ */
 import { esc } from "../core/formatters.js";
 import { effectiveMonth } from "../core/finance-math.js";
 

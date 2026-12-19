@@ -1,4 +1,8 @@
-/* components/ledger-view.js — Dual Non-Clipping Ledger with Full Edit/Delete/Split & Payment Method Badges */
+/**
+ * @module components/ledger-view
+ * @description Dual Non-Clipping Ledger with Full Edit/Delete/Split & Payment Method Badges
+ * @exports LedgerView
+ */
 import { formatMoney, formatDate, esc } from "../core/formatters.js";
 import { kindOfIncome } from "../core/finance-math.js";
 import { getCategoryMeta, UI_ICONS } from "../core/icons.js";

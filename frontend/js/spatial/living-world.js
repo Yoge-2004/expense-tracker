@@ -1,10 +1,8 @@
-/* ==========================================================================
-   spatial/living-world.js — Full-Viewport Zero-Click Living Liquid World (v69)
-   Brings the physical shallow-water, buoyant floating medallions, caustic
-   light shafts, and reactive shoal craft of 404.html across Dashboard,
-   Auth/Register/Forgot, and Admin — with ZERO clicks required.
-   Automatically pauses & hides if the user sets a custom wallpaper.
-   ========================================================================== */
+/**
+ * @module spatial/living-world
+ * @description Full-Viewport Zero-Click Living Liquid World (v69) Brings the physical shallow-water, buoyant floating medallions, caustic light shafts, and reactive shoal craft of 404.html across Dashboard, Auth/Register/Forgot, and Admin — with ZERO clicks required. Automatically pauses & hides if the user sets a custom wallpaper.
+ * @exports LivingWorld
+ */
 export class LivingWorld {
   constructor(bus, opts = {}) {
     this._bus = bus;

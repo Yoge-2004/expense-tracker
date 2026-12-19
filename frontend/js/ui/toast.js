@@ -1,4 +1,8 @@
-/* ui/toast.js — Non-blocking Toast Notifications */
+/**
+ * @module ui/toast
+ * @description Non-blocking Toast Notifications
+ * @exports ToastService
+ */
 export class ToastService {
   constructor() {
     this._el = document.getElementById("toastStack");

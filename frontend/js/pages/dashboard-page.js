@@ -1,4 +1,9 @@
+/**
+ * @module pages/dashboard-page
+ * @description Main dashboard page controller coordinating KPI cards, ledgers, charts, modals, notifications, live ML assistance, and appearance sync.
+ */
 import { populateCurrencySelect } from "../core/currencies.js";
+import { AUTO_CAT_RULES, dedupeCategories, matchCategoryOption } from "../core/category-utils.js";
 import { initSmartModals } from "../ui/smart-modals.js";
 import { DashboardSpatialScene } from "../spatial/dashboard-scene.js";
 import { initAmbientBackdrop } from "../spatial/ambient-backdrop.js";
@@ -353,21 +358,6 @@ document.getElementById("ocrParseSmsBtn")?.addEventListener("click", async () =>
   try { applyOcrResult(await finance.parseBankSms(txt)); toast.show("Receipt details extracted!"); }
   catch (err) { toast.error(err.message); }
 });
-
-function dedupeCategories(categories = []) {
-  const ordered = [...categories].sort((a, b) => {
-    const na = String(a?.name || "").trim().toLowerCase().replace(/\s+/g, " ");
-    const nb = String(b?.name || "").trim().toLowerCase().replace(/\s+/g, " ");
-    return (canonicalCategoryKey(na) !== na ? 1 : 0) - (canonicalCategoryKey(nb) !== nb ? 1 : 0);
-  });
-  const seen = new Map();
-  for (const c of ordered) {
-    if (!c?.name) continue;
-    const key = canonicalCategoryKey(c.name);
-    if (!seen.has(key)) seen.set(key, c);
-  }
-  return [...seen.values()];
-}
 
 function syncCategorySelects() {
   const cats = dedupeCategories(rawSnapshot.categories || []);
@@ -1321,71 +1311,11 @@ document.getElementById("notifList")?.addEventListener("click", async (e) => {
 });
 
 // 2. Unified Auto-Category Engine while typing/editing in Expense Modal (local <1ms + live ML refinement + duplicate check)
-const AUTO_CAT_RULES = [
-  [/swiggy|zomato|ubereats|dominos|pizza|burger|kfc|mcdonald|starbucks|cafe|coffee|tea|chai|restaurant|dinner|lunch|breakfast|biryani|bakery|food|snack|ice cream/i, ["FOOD & DINING", "FOOD", "DINING"]],
-  [/zepto|blinkit|instamart|bigbasket|dmart|grocery|groceries|supermarket|vegetables|fruits|milk|whole foods|kirana|mart/i, ["GROCERIES", "FOOD & DINING", "FOOD"]],
-  [/uber|ola|rapido|metro|auto|cab|taxi|petrol|diesel|fuel|shell|hpcl|bpcl|fastag|toll|parking|train|irctc|indigo|flight|bus|redbus|transport/i, ["TRANSPORTATION", "TRANSPORT", "TRAVEL"]],
-  [/netflix|spotify|prime|hotstar|disney|youtube|bookmyshow|movie|cinema|concert|gaming|steam|playstation|xbox|entertainment/i, ["ENTERTAINMENT & RECREATION", "ENTERTAINMENT", "SUBSCRIPTIONS"]],
-  [/airtel|jio|vi |vodafone|bsnl|electricity|eb bill|water bill|gas bill|broadband|wifi|internet|act fibernet|recharge|utility|utilities|bill|aws|cloud|vercel|github/i, ["UTILITIES & SERVICES", "UTILITIES", "BILLS"]],
-  [/rent|maintenance|house|apartment|flat|furniture|ikea|urban company|plumber|electrician|housing/i, ["HOUSING", "RENT", "BILLS", "UTILITIES"]],
-  [/amazon|flipkart|myntra|ajio|meesho|nykaa|zara|h&m|nike|adidas|apple|croma|reliance digital|mall|shopping|clothes|shoes/i, ["SHOPPING & RETAIL", "SHOPPING"]],
-  [/apollo|pharmeasy|1mg|medplus|hospital|clinic|doctor|pharmacy|medicine|dental|lab|health|gym|cult|fitness/i, ["HEALTHCARE & MEDICAL", "HEALTH", "HEALTHCARE", "MEDICAL"]],
-  [/udemy|coursera|book|tuition|course|school|college|exam|education|fee|stationery/i, ["EDUCATION"]],
-  [/hotel|airbnb|oyo|makemytrip|goibibo|resort|trip|vacation|travel/i, ["TRAVEL", "TRANSPORTATION", "TRANSPORT"]]
-];
-
-const ML_CATEGORY_ALIASES = {
-  food_dining: ["FOOD & DINING", "FOOD", "GROCERIES"],
-  transportation: ["TRANSPORTATION", "TRANSPORT", "TRAVEL"],
-  shopping_retail: ["SHOPPING & RETAIL", "SHOPPING"],
-  entertainment_recreation: ["ENTERTAINMENT & RECREATION", "ENTERTAINMENT"],
-  healthcare_medical: ["HEALTHCARE & MEDICAL", "HEALTH", "PERSONAL CARE"],
-  utilities_services: ["UTILITIES & SERVICES", "UTILITIES", "BILLS", "HOUSING"],
-  financial_services: ["FINANCIAL SERVICES", "FINANCE", "INSURANCE", "LOAN", "SAVINGS", "INVESTMENTS"],
-  government_legal: ["GOVERNMENT & LEGAL", "GENERAL"],
-  charity_donations: ["CHARITY & DONATIONS", "GENERAL"],
-  income: ["INCOME", "GENERAL"],
-};
-
-function normCatLabel(v) {
-  return String(v || "").trim().toUpperCase().replace(/[_&-]+/g, " ").replace(/\s+/g, " ");
-}
-
-function expandCategoryCandidates(candidates = []) {
-  const out = [];
-  for (const raw of candidates) {
-    const str = String(raw || "").trim();
-    if (!str) continue;
-    const snakeKey = str.toLowerCase().replace(/[\s&-]+/g, "_");
-    out.push(str);
-    if (ML_CATEGORY_ALIASES[snakeKey]) {
-      out.push(...ML_CATEGORY_ALIASES[snakeKey]);
-    }
-  }
-  return out;
-}
-
+// Rules, aliases, deduplication, and option matching live in core/category-utils.js (SRP).
 function findExpenseCategoryOption(candidates = []) {
   const sel = document.getElementById("expCategory");
   if (!sel || !candidates.length) return null;
-  const opts = Array.from(sel.options || []);
-  const expanded = expandCategoryCandidates(candidates);
-  for (const want of expanded) {
-    const nw = normCatLabel(want);
-    if (!nw) continue;
-    const exact = opts.find(o => normCatLabel(o.textContent) === nw || normCatLabel(o.dataset.name) === nw);
-    if (exact) return exact;
-  }
-  for (const want of expanded) {
-    const nw = normCatLabel(want);
-    if (!nw) continue;
-    const partial = opts.find(o => {
-      const no = normCatLabel(o.textContent);
-      return no && (no.includes(nw) || nw.includes(no));
-    });
-    if (partial) return partial;
-  }
-  return null;
+  return matchCategoryOption(Array.from(sel.options || []), candidates);
 }
 
 function applyAiCategoryOption(opt) {

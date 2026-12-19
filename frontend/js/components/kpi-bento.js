@@ -1,4 +1,8 @@
-/* components/kpi-bento.js — Spatial Net Liquidity Vault & Animated 2x2 KPI Bento */
+/**
+ * @module components/kpi-bento
+ * @description Spatial Net Liquidity Vault & Animated 2x2 KPI Bento
+ * @exports KpiBento
+ */
 import { formatMoney } from "../core/formatters.js";
 import { earnedTotal, netSpent, resolveRecurringList, recurringMonthlyTotal, computeDailyBurnRate } from "../core/finance-math.js";
 

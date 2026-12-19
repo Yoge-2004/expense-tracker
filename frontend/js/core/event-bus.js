@@ -1,4 +1,8 @@
-/* core/event-bus.js — Decoupled Pub/Sub Mediator */
+/**
+ * @module core/event-bus
+ * @description Decoupled Pub/Sub Mediator
+ * @exports EventBus
+ */
 export class EventBus {
   constructor() { this._map = new Map(); }
   on(event, fn) {

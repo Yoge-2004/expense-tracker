@@ -1,8 +1,8 @@
-/* ==========================================================================
-   spatial/ambient-backdrop.js — Calm Architectural Atmospheric Field
-   Pure GPU-composited radial lighting & whisper-soft grid (zero floating dots).
-   Reacts automatically to all 6 palettes and extracted wallpaper colors (--c1..c4).
-   ========================================================================== */
+/**
+ * @module spatial/ambient-backdrop
+ * @description Calm Architectural Atmospheric Field Pure GPU-composited radial lighting & whisper-soft grid (zero floating dots). Reacts automatically to all 6 palettes and extracted wallpaper colors (--c1..c4).
+ * @exports initAmbientBackdrop
+ */
 export function initAmbientBackdrop() {
   if (document.getElementById("ambientStage")) return;
 

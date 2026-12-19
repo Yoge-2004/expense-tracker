@@ -1,4 +1,9 @@
-/* components/smart-pulse.js — Smart Financial Pulse & Natural-Language Quick-Add (SOLID SRP) */
+/**
+ * @module components/smart-pulse
+ * @description Smart Financial Pulse & Natural-Language Quick-Add (SOLID SRP)
+ * @exports parseNaturalExpense
+ * @exports SmartPulseBar
+ */
 import { formatMoney } from "../core/formatters.js";
 import { computeDailyBurnRate } from "../core/finance-math.js";
 

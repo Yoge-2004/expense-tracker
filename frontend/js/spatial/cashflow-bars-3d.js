@@ -1,10 +1,8 @@
-/* ==========================================================================
-   spatial/cashflow-bars-3d.js — On-Demand Interactive 3D Cashflow Pillars (v96)
-   Extruded Three.js 3D Inflow vs. Outflow pillars over the last 6 months:
-   - Mouse & Touch 360° orbit drag + Reset View button
-   - Live Raycaster hover/tap pillar inspection HUD
-   - Strictly on-demand rendering (0% idle GPU usage!)
-   ========================================================================== */
+/**
+ * @module spatial/cashflow-bars-3d
+ * @description On-Demand Interactive 3D Cashflow Pillars (v96) Extruded Three.js 3D Inflow vs. Outflow pillars over the last 6 months: - Mouse & Touch 360° orbit drag + Reset View button - Live Raycaster hover/tap pillar inspection HUD - Strictly on-demand rendering (0% idle GPU usage!)
+ * @exports CashflowBars3D
+ */
 import * as THREE from "../vendor/three.module.min.js";
 import { formatMoney } from "../core/formatters.js";
 import { amountOf, effectiveMonth, isEarnedIncome, kindOfIncome } from "../core/finance-math.js";

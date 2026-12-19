@@ -1,4 +1,8 @@
-/* core/http-client.js — Single-Responsibility HTTP Transport with CSRF + 401 Session Recovery (v72) */
+/**
+ * @module core/http-client
+ * @description Single-Responsibility HTTP Transport with CSRF + 401 Session Recovery (v72)
+ * @exports HttpClient
+ */
 import { buildApiUrl } from "./api-config.js";
 import { TransferProgress } from "../ui/transfer-progress.js";
 

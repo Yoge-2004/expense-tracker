@@ -1,9 +1,8 @@
-/* ==========================================================================
-   ui/report-viewer.js — Responsive In-Browser HTML, PDF & Multi-Sheet Excel
-   (.xlsx) Live Report Viewer (v99)
-   - Zero-dependency .xlsx ZIP + XML parser using native DecompressionStream
-     & DOMParser: displays every worksheet tab in a crisp responsive grid!
-   ========================================================================== */
+/**
+ * @module ui/report-viewer
+ * @description Responsive In-Browser HTML, PDF & Multi-Sheet Excel (.xlsx) Live Report Viewer (v99) - Zero-dependency .xlsx ZIP + XML parser using native DecompressionStream & DOMParser: displays every worksheet tab in a crisp responsive grid!
+ * @exports openReportPreview
+ */
 import { esc } from "../core/formatters.js";
 
 let _activeBlobUrl = null;

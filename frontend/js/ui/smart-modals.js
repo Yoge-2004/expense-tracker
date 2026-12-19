@@ -1,13 +1,8 @@
-/* ==========================================================================
-   ui/smart-modals.js — Zero-Friction Effort-Reducing Modal Enhancer (v39)
-   Adds:
-   - 1-Line Natural-Language Quick-Parse ("Coffee 240 yesterday") on Expense
-   - 1-Tap Quick Amount Chips (+100/+250/+500/+1K/+5K) across Amount modals
-   - 1-Tap Date Shortcut Chips (Today / Yesterday / -2d)
-   - 1-Tap Visual Category, Payment, Income Source & Segmented Toggles
-   - Smart Progressive Disclosure (auto-hides optional Recurring/Reimb/Reminder
-     fields until actually needed — zero visual clutter, 100% Spring DTO parity)
-   ========================================================================== */
+/**
+ * @module ui/smart-modals
+ * @description Zero-Friction Effort-Reducing Modal Enhancer (v39) Adds: - 1-Line Natural-Language Quick-Parse ("Coffee 240 yesterday") on Expense - 1-Tap Quick Amount Chips (+100/+250/+500/+1K/+5K) across Amount modals - 1-Tap Date Shortcut Chips (Today / Yesterday / -2d) - 1-Tap Visual Category, Payment, Income Source & Segmented Toggles - Smart Progressive Disclosure (auto-hides optional Recurring/Reimb/Reminder fields until actually needed — zero visual clutter, 100% Spring DTO parity)
+ * @exports initSmartModals
+ */
 function isoOffset(days = 0) {
   const d = new Date();
   d.setDate(d.getDate() + days);

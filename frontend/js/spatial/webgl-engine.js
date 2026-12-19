@@ -1,6 +1,8 @@
-/* ==========================================================================
-   spatial/webgl-engine.js — Core Three.js Spatial Renderer + Procedural Studio HDRI
-   ========================================================================== */
+/**
+ * @module spatial/webgl-engine
+ * @description Core Three.js Spatial Renderer + Procedural Studio HDRI
+ * @exports SpatialEngine
+ */
 import * as THREE from "../vendor/three.module.min.js";
 
 export class SpatialEngine {

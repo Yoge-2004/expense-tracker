@@ -1,4 +1,8 @@
-/* services/auth-service.js — Full Auth, Google OAuth, Passkey WebAuthn & Recovery */
+/**
+ * @module services/auth-service
+ * @description Full Auth, Google OAuth, Passkey WebAuthn & Recovery
+ * @exports AuthService
+ */
 import { b64uToBytes, bytesToB64u, parseWebAuthnOptions, serializeWebAuthnAssertion } from "../core/formatters.js";
 
 export class AuthService {

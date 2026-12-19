@@ -1,12 +1,8 @@
-/* ==========================================================================
-   components/ml-suite.js — 5-Mode Python ML Suite (100% Exact FastAPI/Spring Schema)
-   Matches MlInferenceController.java:
-   - /api/ml/classify           -> { text }
-   - /api/ml/merchants/match    -> { query, top_k: 5 }
-   - /api/ml/duplicates/check   -> { query, candidates: string[], threshold: 0.70, top_k: 5 }
-   - /api/ml/anomalies/score    -> { transactions: [{ amount, category, description }] }
-   - /api/ml/forecast/spending  -> { horizon_days: 30, history: [{ date, amount }] }
-   ========================================================================== */
+/**
+ * @module components/ml-suite
+ * @description 5-Mode Python ML Suite (100% Exact FastAPI/Spring Schema) Matches MlInferenceController.java: - /api/ml/classify           -> { text } - /api/ml/merchants/match    -> { query, top_k: 5 } - /api/ml/duplicates/check   -> { query, candidates: string[], threshold: 0.70, top_k: 5 } - /api/ml/anomalies/score    -> { transactions: [{ amount, category, description }] } - /api/ml/forecast/spending  -> { horizon_days: 30, history: [{ date, amount }] }
+ * @exports MlSuite
+ */
 import { esc, formatMoney } from "../core/formatters.js";
 
 export class MlSuite {

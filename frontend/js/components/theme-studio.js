@@ -1,4 +1,8 @@
-/* components/theme-studio.js — 6 Palettes, Wallpaper Upload+URL Extraction, Opacity/Blur & Custom Fonts */
+/**
+ * @module components/theme-studio
+ * @description 6 Palettes, Wallpaper Upload+URL Extraction, Opacity/Blur & Custom Fonts
+ * @exports ThemeStudio
+ */
 import { esc } from "../core/formatters.js";
 
 export class ThemeStudio {

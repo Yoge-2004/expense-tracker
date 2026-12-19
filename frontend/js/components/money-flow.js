@@ -1,4 +1,8 @@
-/* components/money-flow.js — Monthly Cash Balance Navigator (v70) */
+/**
+ * @module components/money-flow
+ * @description Monthly Cash Balance Navigator (v70)
+ * @exports MoneyFlow
+ */
 import { formatMoney } from "../core/formatters.js";
 import { earnedTotal, effectiveMonth, netSpent } from "../core/finance-math.js";
 

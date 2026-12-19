@@ -1,4 +1,8 @@
-/* components/insights-view.js — Financial Health Gauge & Actionable Insights Engine */
+/**
+ * @module components/insights-view
+ * @description Financial Health Gauge & Actionable Insights Engine
+ * @exports InsightsView
+ */
 import { formatMoney, esc } from "../core/formatters.js";
 import { earnedTotal, netSpent, recurringMonthlyTotal, parseIsoDay, computeDailyBurnRate } from "../core/finance-math.js";
 

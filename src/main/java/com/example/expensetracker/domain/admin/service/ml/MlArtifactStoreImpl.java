@@ -259,7 +259,7 @@ public class MlArtifactStoreImpl implements MlArtifactStore {
 
         StringBuilder sb = new StringBuilder();
         sb.append(String.format("[%s] [INFO] [expense_ml.engine] Retraining automation engine initialized.\n", Instant.now(clock)));
-        sb.append(String.format("[%s] [INFO] [expense_ml.engine] Scheduled runner: Hugging Face uv-job (expense-tracker-ml-retrain) @ 0 2 * * *\n", Instant.now(clock)));
+        sb.append(String.format("[%s] [INFO] [expense_ml.engine] Scheduled runner: Hugging Face uv-job (expense-tracker-ml-retrain) @ 0 2 * * 0\n", Instant.now(clock)));
         sb.append(String.format("[%s] [INFO] [expense_ml.engine] Trigger gate: >= %d feedback corrections\n",
                 Instant.now(clock), retrainingProperties.feedbackThreshold()));
 

@@ -1,8 +1,8 @@
-/* ==========================================================================
-   ui/workspace-customizer.js — Interactive Drag-to-Reorder, Hide/Show,
-   Collapsible Sections & Live Density Customizer for Dashboard (v96)
-   Persists user's custom cockpit layout cleanly in localStorage.
-   ========================================================================== */
+/**
+ * @module ui/workspace-customizer
+ * @description Interactive Drag-to-Reorder, Hide/Show, Collapsible Sections & Live Density Customizer for Dashboard (v96) Persists user's custom cockpit layout cleanly in localStorage.
+ * @exports initWorkspaceCustomizer
+ */
 const LAYOUT_KEY = "et_workspace_layout_v96";
 
 export function initWorkspaceCustomizer(toast) {

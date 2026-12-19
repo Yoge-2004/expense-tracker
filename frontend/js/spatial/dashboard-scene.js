@@ -1,7 +1,8 @@
-/* ==========================================================================
-   spatial/dashboard-scene.js — Restrained Obsidian Vault (Inspect-Mode Only)
-   Zero background geometry noise during everyday cockpit work; 0% idle GPU.
-   ========================================================================== */
+/**
+ * @module spatial/dashboard-scene
+ * @description Restrained Obsidian Vault (Inspect-Mode Only) Zero background geometry noise during everyday cockpit work; 0% idle GPU.
+ * @exports DashboardSpatialScene
+ */
 import * as THREE from "../vendor/three.module.min.js";
 import { SpatialEngine } from "./webgl-engine.js";
 

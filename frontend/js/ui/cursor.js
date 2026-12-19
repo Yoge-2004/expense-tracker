@@ -1,9 +1,8 @@
-/* ==========================================================================
-   ui/cursor.js — Bespoke Kinetic Precision Cursor, Spotlight Aura & Silk Trail
-   GPU-composited translate3d, pre-allocated trail pool, velocity stretch,
-   rotating SVG dual-arc reticle, contextual micro-labels & magnetic buttons.
-   Auto-disables on touch/coarse pointers and prefers-reduced-motion.
-   ========================================================================== */
+/**
+ * @module ui/cursor
+ * @description Bespoke Kinetic Precision Cursor, Spotlight Aura & Silk Trail GPU-composited translate3d, pre-allocated trail pool, velocity stretch, rotating SVG dual-arc reticle, contextual micro-labels & magnetic buttons. Auto-disables on touch/coarse pointers and prefers-reduced-motion.
+ * @exports initLuxuryCursor
+ */
 export function initLuxuryCursor() {
   if (window.matchMedia("(pointer: coarse)").matches || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
     return;

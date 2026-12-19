@@ -1,4 +1,8 @@
-/* ui/modal.js — Accessible Modal Manager (Escape + Backdrop Close) */
+/**
+ * @module ui/modal
+ * @description Accessible Modal Manager (Escape + Backdrop Close)
+ * @exports ModalManager
+ */
 export class ModalManager {
   constructor() {
     document.addEventListener("click", (e) => {

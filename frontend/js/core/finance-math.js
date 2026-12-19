@@ -1,9 +1,22 @@
-/* ==========================================================================
-   core/finance-math.js — Shared Cashflow & Recurring Normalization Math
-   Mirrors backend IncomeRules.java and mobile utils/moneyFlow.ts + subscriptionPlan.ts
-   so Web KPIs, Monthly Cash Flow, Insights, Slicers & 3D Charts always agree.
-   ========================================================================== */
-
+/**
+ * @module core/finance-math
+ * @description Shared Cashflow & Recurring Normalization Math Mirrors backend IncomeRules.java and mobile utils/moneyFlow.ts + subscriptionPlan.ts so Web KPIs, Monthly Cash Flow, Insights, Slicers & 3D Charts always agree.
+ * @exports amountOf
+ * @exports toMonthlyRate
+ * @exports kindOfIncome
+ * @exports effectiveMonth
+ * @exports isEarnedIncome
+ * @exports isCustodyIncome
+ * @exports custodyTotal
+ * @exports earnedTotal
+ * @exports reimbursedTotal
+ * @exports netSpent
+ * @exports isRecurringFlag
+ * @exports resolveRecurringList
+ * @exports recurringMonthlyTotal
+ * @exports parseIsoDay
+ * @exports computeDailyBurnRate
+ */
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 
 export function amountOf(value) {

@@ -1,6 +1,8 @@
-/* ==========================================================================
-   spatial/ring-3d.js — Exact 100% Outflow 3D Allocation Ring (Largest Remainder)
-   ========================================================================== */
+/**
+ * @module spatial/ring-3d
+ * @description Exact 100% Outflow 3D Allocation Ring (Largest Remainder)
+ * @exports AllocationRing3D
+ */
 import * as THREE from "../vendor/three.module.min.js";
 import { esc, formatMoney } from "../core/formatters.js";
 

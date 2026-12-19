@@ -14,7 +14,7 @@ def create_or_replace_schedule() -> object:
 
     token = os.environ["HF_TOKEN"]
     feedback_token = os.environ["EXPENSE_ML_FEEDBACK_TOKEN"]
-    schedule = os.getenv("EXPENSE_ML_SCHEDULE", "0 2 * * *")
+    schedule = os.getenv("EXPENSE_ML_SCHEDULE", "0 2 * * 0")
     name = os.getenv("EXPENSE_ML_SCHEDULE_NAME", "expense-tracker-ml-retrain")
 
     existing = list(list_scheduled_jobs(labels={"name": name}, token=token))

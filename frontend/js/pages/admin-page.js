@@ -1,4 +1,7 @@
-/* pages/admin-page.js — Complete 5-Tab Admin Console (Exact Spring Boot DTO Parity, v57) */
+/**
+ * @module pages/admin-page
+ * @description Multi-tab administrative console connecting to Spring Boot /api/admin/* endpoints for users, metrics, ML governance, resilience, and broadcasts.
+ */
 import { EventBus } from "../core/event-bus.js";
 import { SessionStore } from "../core/session-store.js";
 import { HttpClient } from "../core/http-client.js";
