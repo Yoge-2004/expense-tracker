@@ -2,6 +2,8 @@ package com.example.expensetracker.infrastructure.exception;
 
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.AuthenticationException;
@@ -18,7 +20,9 @@ import org.springframework.web.multipart.MultipartException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Locale;
 import java.util.NoSuchElementException;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 import com.example.expensetracker.common.ErrorResponse;
@@ -41,6 +45,35 @@ import com.example.expensetracker.infrastructure.web.BrowserErrorPageController;
 @Slf4j
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+
+    private static final List<DataIntegrityMessageResolver> DEFAULT_CONSTRAINT_RESOLVERS = List.of(
+            msg -> (msg.contains("uk_category") || msg.contains("into categories") || msg.contains("on public.categories"))
+                    ? Optional.of("A category with this name already exists for this user.") : Optional.empty(),
+            msg -> (msg.contains("monthly_report_log") || msg.contains("uk_monthly_report"))
+                    ? Optional.of("A report for this period has already been generated.") : Optional.empty(),
+            msg -> (msg.contains("user_appearance") || msg.contains("uk_user_appearance"))
+                    ? Optional.of("Appearance preferences are being updated concurrently; please retry.") : Optional.empty(),
+            msg -> msg.contains("email")
+                    ? Optional.of("An account with this email already exists.") : Optional.empty(),
+            msg -> (msg.contains("foreign key") || msg.contains("fk_"))
+                    ? Optional.of("Referenced entity does not exist or violates relational integrity.") : Optional.empty(),
+            msg -> (msg.contains("not-null") || msg.contains("null value"))
+                    ? Optional.of("Required data field is missing in request.") : Optional.empty(),
+            msg -> msg.contains("primary key")
+                    ? Optional.of("A record ID conflict occurred; please retry.") : Optional.empty()
+    );
+
+    private final List<DataIntegrityMessageResolver> constraintResolvers;
+
+    public GlobalExceptionHandler() {
+        this(List.of());
+    }
+
+    @Autowired
+    public GlobalExceptionHandler(
+            @Autowired(required = false) List<DataIntegrityMessageResolver> constraintResolvers) {
+        this.constraintResolvers = constraintResolvers != null ? List.copyOf(constraintResolvers) : List.of();
+    }
 
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<ErrorResponse> handleIllegalArgument(
@@ -124,32 +157,33 @@ public class GlobalExceptionHandler {
         return buildResponse(HttpStatus.NOT_FOUND, "Requested resource was not found.", request);
     }
 
-    @ExceptionHandler(org.springframework.dao.DataIntegrityViolationException.class)
+    @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<ErrorResponse> handleDataIntegrityViolation(
-            org.springframework.dao.DataIntegrityViolationException ex,
+            DataIntegrityViolationException ex,
             HttpServletRequest request) {
-        String message = "A record with these details already exists.";
-        Throwable root = ex.getMostSpecificCause();
-        if (root.getMessage() != null) {
-            String lower = root.getMessage().toLowerCase(java.util.Locale.ROOT);
-            if (lower.contains("uk_category") || lower.contains("into categories") || lower.contains("on public.categories")) {
-                message = "A category with this name already exists for this user.";
-            } else if (lower.contains("monthly_report_log") || lower.contains("uk_monthly_report")) {
-                message = "A report for this period has already been generated.";
-            } else if (lower.contains("user_appearance") || lower.contains("uk_user_appearance")) {
-                message = "Appearance preferences are being updated concurrently; please retry.";
-            } else if (lower.contains("email")) {
-                message = "An account with this email already exists.";
-            } else if (lower.contains("foreign key") || lower.contains("fk_")) {
-                message = "Referenced entity does not exist or violates relational integrity.";
-            } else if (lower.contains("not-null") || lower.contains("null value")) {
-                message = "Required data field is missing in request.";
-            } else if (lower.contains("primary key")) {
-                message = "A record ID conflict occurred; please retry.";
-            }
-        }
+        String message = resolveConstraintMessage(ex.getMostSpecificCause().getMessage());
         log.warn("Data integrity violation at '{}': {}", request.getRequestURI(), ex.getMessage());
         return buildResponse(HttpStatus.CONFLICT, message, request);
+    }
+
+    private String resolveConstraintMessage(String rawMessage) {
+        if (rawMessage == null || rawMessage.isBlank()) {
+            return "A record with these details already exists.";
+        }
+        String lower = rawMessage.toLowerCase(Locale.ROOT);
+        for (DataIntegrityMessageResolver resolver : constraintResolvers) {
+            Optional<String> match = resolver.resolve(lower);
+            if (match.isPresent()) {
+                return match.get();
+            }
+        }
+        for (DataIntegrityMessageResolver resolver : DEFAULT_CONSTRAINT_RESOLVERS) {
+            Optional<String> match = resolver.resolve(lower);
+            if (match.isPresent()) {
+                return match.get();
+            }
+        }
+        return "A record with these details already exists.";
     }
 
     @ExceptionHandler(org.springframework.web.server.ResponseStatusException.class)

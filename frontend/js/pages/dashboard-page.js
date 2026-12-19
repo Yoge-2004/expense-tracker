@@ -3,7 +3,11 @@
  * @description Main dashboard page controller coordinating KPI cards, ledgers, charts, modals, notifications, live ML assistance, and appearance sync.
  */
 import { populateCurrencySelect } from "../core/currencies.js";
-import { AUTO_CAT_RULES, dedupeCategories, matchCategoryOption } from "../core/category-utils.js";
+import { dedupeCategories } from "../core/category-utils.js";
+import { initAiInsightsEnricher } from "../features/ai-insights-plugin.js";
+import { initLiveNotifications } from "../features/notifications-plugin.js";
+import { initExpenseAutoCategory } from "../features/expense-ai-plugin.js";
+import { mountImportTemplateButton } from "../features/import-template-plugin.js";
 import { initSmartModals } from "../ui/smart-modals.js";
 import { DashboardSpatialScene } from "../spatial/dashboard-scene.js";
 import { initAmbientBackdrop } from "../spatial/ambient-backdrop.js";
@@ -405,13 +409,13 @@ document.getElementById("expenseForm")?.addEventListener("submit", async (e) => 
       : payload.isRecurring
         ? await finance.createRecurring(payload)
         : await finance.createExpense(payload);
-    const pred = window.__LAST_EXP_AI_PRED;
+    const pred = expenseAiPlugin.getLastPrediction();
     const chosenCat = (catSel.selectedOptions[0]?.dataset?.name || catSel.selectedOptions[0]?.textContent || "").toUpperCase();
     const savedId = saved?.id ?? (id ? Number(id) : null);
     if (pred && savedId && chosenCat && chosenCat !== pred.cat) {
       finance.mlSubmitFeedback(payload.description || pred.text, pred.cat, chosenCat, pred.conf, "v1", String(savedId)).catch(() => {});
     }
-    window.__LAST_EXP_AI_PRED = null;
+    expenseAiPlugin.clearLastPrediction();
     e.target.reset();
     setFieldValue("expId", "");
     setFieldValue("expRecurring", "false", true);
@@ -605,10 +609,14 @@ document.getElementById("newCategoryForm")?.addEventListener("submit", async (e)
 document.getElementById("categoriesList")?.addEventListener("click", async (e) => { const d = e.target.closest("[data-del-cat]"); if (d) { try { await finance.deleteCategory(d.dataset.delCat); toast.show("Deleted"); await finance.getAppearance().then(dto => theme.hydrateFromCloud(dto)).catch(() => {});
 refreshData(); } catch (err) { toast.error(err.message); } } });
 
-function renderNotificationsModal() {
+function renderNotificationsListDom() {
   const el = document.getElementById("notifList"); if (!el) return;
   const list = rawSnapshot.notifications || [];
   el.innerHTML = list.length ? list.map(n => `<div class="tx-row" style="min-height:54px;"><div><strong>${esc(n.title || "Alert")}</strong><div class="plan-sub">${esc(n.message || n.body || "")}</div></div><div style="display:flex;gap:6px;align-items:center;"><span class="badge ${n.read ? "" : "badge-warn"}">${n.read ? "Read" : "New"}</span><button type="button" class="btn btn-xs btn-danger" data-del-notif="${n.id}" title="Delete notification" aria-label="Delete notification">&times;</button></div></div>`).join("") : `<p class="plan-sub">All caught up — no notifications.</p>`;
+}
+function renderNotificationsModal() {
+  renderNotificationsListDom();
+  notificationsPlugin?.handleIncoming(rawSnapshot.notifications || []);
 }
 document.getElementById("markNotifReadBtn")?.addEventListener("click", async () => { try { await finance.markNotificationsRead(); toast.show("Marked read"); await finance.getAppearance().then(dto => theme.hydrateFromCloud(dto)).catch(() => {});
 refreshData(); } catch (err) { toast.error(err.message); } });
@@ -619,7 +627,7 @@ document.getElementById("sendTestNotifModalBtn")?.addEventListener("click", asyn
     await finance.testNotification();
     soundFx.notify();
     toast.show("Test alert sent");
-    void showBrowserNotification("ExpenseTracker PRO", "Test alert from Notifications Inbox.");
+    void notificationsPlugin.showBrowserNotification("ExpenseTracker PRO", "Test alert from Notifications Inbox.");
     await finance.getAppearance().then(dto => theme.hydrateFromCloud(dto)).catch(() => {});
     refreshData();
   } catch (err) { toast.error(err.message); }
@@ -1075,217 +1083,24 @@ document.getElementById("mfNext")?.addEventListener("click", () => {
 });
 
 
-// v58: Enrich Actionable Insights strip with live AI 30-Day Forecast & Anomaly Watch
-(function initIntegratedAiWorkflows() {
-  // Enrich Actionable Insights strip with live AI 30-Day Forecast & Anomaly Watch
-  let _aiEnrichBusy = false;
-  let _aiEnrichLastTs = 0;
-  async function enrichInsightsWithAi() {
-    const now = Date.now();
-    if (_aiEnrichBusy || (now - _aiEnrichLastTs) < 45000) return;
-    const strip = document.getElementById("insightsStrip");
-    const exps = rawSnapshot.expenses || [];
-    if (!strip || !exps.length) return;
-    _aiEnrichBusy = true;
-    try {
-      const h = await finance.mlHealth().catch(() => null);
-      const st = String(h?.status || "").toLowerCase();
-      if (!h || st === "unavailable" || st === "offline" || h.online === false) return;
-      _aiEnrichLastTs = now;
-    } finally {
-      _aiEnrichBusy = false;
-    }
-    const byDay = new Map();
-    exps.forEach(e => {
-      const d = String(e.expenseDate || e.date || "").slice(0, 10);
-      if (/^\d{4}-\d{2}-\d{2}$/.test(d)) byDay.set(d, (byDay.get(d) || 0) + Number(e.amount || 0));
-    });
-    const history = Array.from(byDay.entries()).sort((a, b) => a[0].localeCompare(b[0])).map(([date, amount]) => ({ date, amount }));
-    const [fc, anom] = await Promise.all([
-      finance.mlForecastSpending(history.length ? { horizon_days: 30, history } : { horizon_days: 30, historical_base: 10000 }).catch(() => null),
-      finance.mlScoreAnomalies({
-        transactions: exps.slice(0, 50).map(e => ({ amount: Number(e.amount || 0), category: String(e.categoryName || e.category || "General"), description: String(e.description || "") }))
-      }).catch(() => null),
-    ]);
-    strip.querySelectorAll(".ai-insight-live").forEach(n => n.remove());
-    const cur = session.currency || "INR";
-    if (fc) {
-      let tot = 0;
-      if (Array.isArray(fc.forecast)) tot = fc.forecast.reduce((s, p) => s + Number(p?.predicted_amount ?? p?.amount ?? p?.yhat ?? (typeof p === "number" ? p : 0)), 0);
-      else tot = Number(fc.total_forecast ?? fc.predicted_total ?? fc.predictedTotal ?? fc.nextMonthForecast ?? (typeof fc.forecast === "number" ? fc.forecast : 0));
-      if (tot > 0) {
-        const card = document.createElement("div");
-        card.className = "insight-card insight-inflow ai-insight-live";
-        card.innerHTML = `<strong>✦ AI 30-Day Spend Forecast</strong><span>Projected ${esc(formatMoney(tot, cur))} over the next 30 days (~${esc(formatMoney(tot / 30, cur))}/day).</span>`;
-        strip.appendChild(card);
-      }
-    }
-    if (anom) {
-      const list = Array.isArray(anom.results) ? anom.results : (Array.isArray(anom.anomalies) ? anom.anomalies : []);
-      const spikes = list.filter(x => x && (x.is_anomaly === true || x.anomaly === true));
-      if (spikes.length) {
-        const card = document.createElement("div");
-        card.className = "insight-card insight-warn ai-insight-live";
-        card.innerHTML = `<strong>✦ AI Anomaly Watch · ${spikes.length} Spike${spikes.length > 1 ? "s" : ""}</strong><span>ML flagged ${spikes.length} unusual outflow${spikes.length > 1 ? "s" : ""} relative to your historical baseline.</span>`;
-        strip.appendChild(card);
-      }
-    }
-  }
-  bus.on("finance:updated", enrichInsightsWithAi);
-  // Also run once shortly after initial load
-  setTimeout(enrichInsightsWithAi, 1200);
-})();
-
-/* v88-live-notifications */
-const _seenNotifIds = new Set();
-let _notifInitDone = false;
-
-function updateNotifBellBadge(list = []) {
-  const bell = document.getElementById("notifBellBtn");
-  if (!bell) return;
-  bell.style.position = "relative";
-  const unread = list.filter(n => !n.read && !n.isRead).length;
-  let badge = document.getElementById("notifBellBadge");
-  if (!badge) {
-    badge = document.createElement("span");
-    badge.id = "notifBellBadge";
-    badge.style.cssText = "position:absolute;top:-4px;right:-4px;min-width:17px;height:17px;padding:0 4px;border-radius:999px;background:#ff5c6c;color:#fff;font-size:0.64rem;font-weight:700;display:none;align-items:center;justify-content:center;box-shadow:0 2px 8px rgba(255,92,108,0.55);pointer-events:none;";
-    bell.appendChild(badge);
-  }
-  badge.textContent = unread > 99 ? "99+" : String(unread);
-  badge.style.display = unread > 0 ? "inline-flex" : "none";
-}
-
-async function showBrowserNotification(title, body = "") {
-  if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
-  const opts = {
-    body,
-    icon: "assets/icon-192.png",
-    badge: "assets/badge-72.png",
-    silent: !soundFx.enabled,
-  };
-  try {
-    if ("serviceWorker" in navigator) {
-      const reg = (await navigator.serviceWorker.getRegistration()) || (await navigator.serviceWorker.ready);
-      if (reg?.showNotification) {
-        await reg.showNotification(title, opts);
-        return;
-      }
-    }
-  } catch {}
-  try { new Notification(title, opts); } catch {}
-}
-
-function syncNotifPermissionUi() {
-  const btn = document.getElementById("notifEnableBrowserBtn");
-  if (!btn) return;
-  const canPrompt = typeof Notification !== "undefined" && Notification.permission === "default";
-  btn.hidden = !canPrompt;
-}
-
-document.getElementById("notifEnableBrowserBtn")?.addEventListener("click", async () => {
-  try {
-    const perm = await Notification.requestPermission();
-    syncNotifPermissionUi();
-    document.getElementById("notifPermBar")?.remove();
-    if (perm === "granted") {
-      soundFx.notify();
-      toast.show("Browser notifications enabled");
-      void showBrowserNotification("ExpenseTracker PRO", "Live financial & system alerts are now active.");
-    } else {
-      toast.show("Notifications blocked in browser settings");
-    }
-  } catch {}
+// Plug-and-play dashboard feature registrations (DI + OCP)
+initAiInsightsEnricher({
+  finance,
+  bus,
+  getSnapshot: () => rawSnapshot,
+  getCurrency: () => session.currency || "INR",
+  formatMoney,
+  esc,
 });
-syncNotifPermissionUi();
 
-function mountNotifPermissionBar() {
-  if (typeof Notification === "undefined" || Notification.permission !== "default") return;
-  if (localStorage.getItem("et_notif_prompt_dismissed") === "1") return;
-  const shell = document.querySelector("main.shell");
-  if (!shell || document.getElementById("notifPermBar")) return;
-
-  const bar = document.createElement("div");
-  bar.id = "notifPermBar";
-  bar.className = "card";
-  bar.style.cssText = "padding:12px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border-color:rgba(212,174,109,0.36);";
-  bar.innerHTML = `
-    <div style="display:flex;align-items:center;gap:10px;min-width:0;">
-      <span class="badge badge-warn">Alerts</span>
-      <span style="font-size:0.84rem;">Enable browser notifications to receive live budget alerts, reminders, and admin announcements.</span>
-    </div>
-    <div style="display:flex;gap:8px;align-items:center;">
-      <button type="button" id="allowBrowserNotifBtn" class="btn btn-primary btn-sm">Allow Notifications</button>
-      <button type="button" id="dismissNotifBarBtn" class="btn btn-sm">Later</button>
-    </div>
-  `;
-  shell.prepend(bar);
-
-  bar.querySelector("#allowBrowserNotifBtn")?.addEventListener("click", async () => {
-    try {
-      const perm = await Notification.requestPermission();
-      syncNotifPermissionUi();
-      if (perm === "granted") {
-        soundFx.notify();
-        toast.show("Browser notifications enabled");
-        void showBrowserNotification("ExpenseTracker PRO", "Live financial & system alerts are now active.");
-      } else {
-        toast.show("Notifications blocked in browser settings");
-      }
-    } catch {}
-    bar.remove();
-  });
-  bar.querySelector("#dismissNotifBarBtn")?.addEventListener("click", () => {
-    localStorage.setItem("et_notif_prompt_dismissed", "1");
-    bar.remove();
-  });
-}
-
-function handleIncomingNotifications(list = []) {
-  updateNotifBellBadge(list);
-  if (!_notifInitDone) {
-    list.forEach(n => { if (n?.id != null) _seenNotifIds.add(String(n.id)); });
-    _notifInitDone = true;
-    return;
-  }
-  let playedSound = false;
-  for (const n of list) {
-    const id = String(n?.id ?? "");
-    if (!id || _seenNotifIds.has(id)) continue;
-    _seenNotifIds.add(id);
-    if (!n.read && !n.isRead) {
-      if (!playedSound) {
-        soundFx.notify();
-        playedSound = true;
-      }
-      const title = n.title || "New Alert";
-      const body = n.message || n.body || "";
-      toast.show(`${title}${body ? ": " + body : ""}`);
-      void showBrowserNotification(title, body);
-    }
-  }
-}
-
-// Hook into renderNotificationsModal
-const _origRenderNotifs = renderNotificationsModal;
-renderNotificationsModal = function() {
-  _origRenderNotifs();
-  handleIncomingNotifications(rawSnapshot.notifications || []);
-};
-
-mountNotifPermissionBar();
-
-// Poll live notifications every 30s when tab is active
-setInterval(async () => {
-  if (document.hidden || !session.isAuthed) return;
-  try {
-    const list = await finance.getNotifications?.() || [];
-    if (Array.isArray(list)) {
-      rawSnapshot.notifications = list;
-      renderNotificationsModal();
-    }
-  } catch {}
-}, 30000);
+const notificationsPlugin = initLiveNotifications({
+  finance,
+  session,
+  soundFx,
+  toast,
+  getSnapshot: () => rawSnapshot,
+  renderList: renderNotificationsListDom,
+});
 
 // v92: Calm 3-Tab Profile & Security Modal switcher
 document.getElementById("profileTabs")?.addEventListener("click", (e) => {
@@ -1297,197 +1112,12 @@ document.getElementById("profileTabs")?.addEventListener("click", (e) => {
   if (tab === "security") loadPasskeysList();
 });
 
-/* v95-auto-cat-ocr-notif */
-// 1. Single-notification delete (/api/notifications/user/{uid}/{id})
-document.getElementById("notifList")?.addEventListener("click", async (e) => {
-  const b = e.target.closest("[data-del-notif]");
-  if (!b) return;
-  try {
-    await finance.deleteNotification(b.dataset.delNotif);
-    rawSnapshot.notifications = (rawSnapshot.notifications || []).filter(n => String(n.id) !== String(b.dataset.delNotif));
-    renderNotificationsModal();
-    toast.show("Notification deleted");
-  } catch (err) { toast.error(err.message || "Could not delete notification"); }
+const expenseAiPlugin = initExpenseAutoCategory({
+  finance,
+  bus,
+  toast,
+  getSnapshot: () => rawSnapshot,
+  esc,
 });
 
-// 2. Unified Auto-Category Engine while typing/editing in Expense Modal (local <1ms + live ML refinement + duplicate check)
-// Rules, aliases, deduplication, and option matching live in core/category-utils.js (SRP).
-function findExpenseCategoryOption(candidates = []) {
-  const sel = document.getElementById("expCategory");
-  if (!sel || !candidates.length) return null;
-  return matchCategoryOption(Array.from(sel.options || []), candidates);
-}
-
-function applyAiCategoryOption(opt) {
-  const sel = document.getElementById("expCategory");
-  if (!sel || !opt) return null;
-  if (sel.value !== opt.value) {
-    sel.dataset.aiResetting = "1";
-    try {
-      sel.value = opt.value;
-      sel.dispatchEvent(new Event("change", { bubbles: true }));
-    } finally {
-      delete sel.dataset.aiResetting;
-    }
-  }
-  return opt.textContent.trim();
-}
-
-function selectExpenseCategoryByNames(candidates = []) {
-  const hit = findExpenseCategoryOption(candidates);
-  return hit ? applyAiCategoryOption(hit) : null;
-}
-
-(function initExpenseAutoCategoryAndOcr() {
-  const form = document.getElementById("expenseForm");
-  const descInp = document.getElementById("expDesc");
-  const catSel = document.getElementById("expCategory");
-  if (!form || !descInp || !catSel) return;
-
-  const fieldWrap = descInp.closest(".field");
-  let badge = document.getElementById("autoCatBadge");
-  if (!badge) {
-    badge = document.createElement("div");
-    badge.id = "autoCatBadge";
-    badge.style.cssText = "font-size:0.72rem;color:var(--c4);margin-top:4px;min-height:16px;font-weight:600;";
-    fieldWrap?.appendChild(badge);
-  }
-  let bar = document.getElementById("expAiAssistBar");
-  if (!bar) {
-    bar = document.createElement("div");
-    bar.id = "expAiAssistBar";
-    bar.className = "quick-chips-row";
-    bar.style.minHeight = "22px";
-    fieldWrap?.appendChild(bar);
-  }
-
-  let userManuallyPicked = false;
-  let lastAiPred = null;
-  let mlTimer = 0;
-
-  const resetAiAssist = () => {
-    clearTimeout(mlTimer);
-    userManuallyPicked = false;
-    lastAiPred = null;
-    window.__LAST_EXP_AI_PRED = null;
-    badge.textContent = "";
-    bar.innerHTML = "";
-  };
-
-  bus.on("expense:ai:reset", resetAiAssist);
-
-  catSel.addEventListener("change", () => {
-    if (catSel.dataset.aiResetting === "1") return;
-    userManuallyPicked = true;
-    badge.textContent = "";
-  });
-
-  const renderAiBar = (chips) => {
-    bar.innerHTML = chips.join(" ");
-    bar.querySelector("#expAiApplyCat")?.addEventListener("click", () => {
-      if (!lastAiPred) return;
-      const opt = findExpenseCategoryOption([lastAiPred.cat]);
-      const picked = opt ? applyAiCategoryOption(opt) : null;
-      if (picked) {
-        userManuallyPicked = false;
-        badge.textContent = `✦ AI-selected: ${picked}`;
-        toast.show(`Applied AI category: ${picked}`);
-      }
-    });
-  };
-
-  const runAutoCat = () => {
-    const text = (descInp.value || "").trim();
-    clearTimeout(mlTimer);
-    if (text.length < 2) {
-      badge.textContent = "";
-      bar.innerHTML = "";
-      lastAiPred = null;
-      window.__LAST_EXP_AI_PRED = null;
-      return;
-    }
-
-    // 1. Instant <1ms keyword match
-    let matchedLocal = false;
-    if (!userManuallyPicked) {
-      for (const [rx, cats] of AUTO_CAT_RULES) {
-        if (rx.test(text)) {
-          const picked = selectExpenseCategoryByNames(cats);
-          if (picked) {
-            badge.textContent = `✦ Auto-selected: ${picked}`;
-            matchedLocal = true;
-            break;
-          }
-        }
-      }
-    }
-
-    // 2. Live FastAPI ML classification + duplicate check (works on both add & edit)
-    if (text.length >= 3) {
-      const isEditing = Boolean(document.getElementById("expId")?.value);
-      mlTimer = setTimeout(async () => {
-        try {
-          const [cls, dup] = await Promise.all([
-            finance.mlClassify(text, 3).catch(() => null),
-            (!isEditing && rawSnapshot.expenses?.length
-              ? finance.mlCheckDuplicates({
-                  query: text,
-                  candidates: rawSnapshot.expenses.slice(0, 40).map(x => String(x.description || "")).filter(Boolean),
-                  threshold: 0.72,
-                  top_k: 3,
-                }).catch(() => null)
-              : Promise.resolve(null)),
-          ]);
-          const chips = [];
-          const top = cls?.predictedCategory || cls?.predicted_category || cls?.category || cls?.predictions?.[0]?.category || cls?.topK?.[0]?.category;
-          if (top) {
-            const rawCat = String(top).toUpperCase();
-            const conf = Number(cls?.confidence ?? 0.85);
-            const opt = findExpenseCategoryOption([rawCat]);
-            const displayCat = opt ? opt.textContent.trim() : rawCat.replaceAll("_", " ");
-            lastAiPred = { text, cat: rawCat, conf };
-            window.__LAST_EXP_AI_PRED = lastAiPred;
-            chips.push(`<button type="button" class="quick-chip active" id="expAiApplyCat">✦ AI: ${esc(displayCat)} (${Math.round(conf * 100)}%)</button>`);
-            if (!userManuallyPicked && opt && (!matchedLocal || conf >= 0.6)) {
-              const picked = applyAiCategoryOption(opt);
-              if (picked) badge.textContent = `✦ AI-selected: ${picked}`;
-            }
-          }
-          if (dup && dup.is_duplicate && Number(dup.similarity || 0) >= 0.72) {
-            chips.push(`<span class="badge badge-warn">⚠ Possible duplicate (${Math.round(Number(dup.similarity) * 100)}%)</span>`);
-          }
-          renderAiBar(chips);
-        } catch {}
-      }, 360);
-    }
-  };
-
-  descInp.addEventListener("input", runAutoCat);
-})();
-
-// v97: 1-Click Excel-compatible Import Template download + enhanced import summary
-(function mountImportTemplateButton() {
-  const impBtn = document.getElementById("actImportExp");
-  if (!impBtn || document.getElementById("downloadImportTemplateBtn")) return;
-  const tplBtn = document.createElement("button");
-  tplBtn.type = "button";
-  tplBtn.id = "downloadImportTemplateBtn";
-  tplBtn.className = impBtn.className || "menu-item";
-  tplBtn.style.textAlign = "left";
-  tplBtn.style.justifyContent = "flex-start";
-  tplBtn.textContent = "Import Template";
-  tplBtn.setAttribute("data-tooltip", "Download ready-to-fill Excel/CSV import template");
-  impBtn.after(tplBtn);
-  tplBtn.addEventListener("click", () => {
-    const today = new Date().toISOString().slice(0, 10);
-    const csv = "\uFEFFDate,Category,Amount,Description,Recurring\n"
-      + `${today},FOOD,450.00,Swiggy Dinner,NO\n`
-      + `${today},BILLS,1499.00,Fiber Broadband,YES\n`;
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = "expense-tracker-import-template.csv";
-    a.click();
-    toast.show("Downloaded Excel/CSV import template");
-  });
-})();
+mountImportTemplateButton({ toast });
