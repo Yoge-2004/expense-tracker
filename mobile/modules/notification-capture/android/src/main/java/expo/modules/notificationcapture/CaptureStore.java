@@ -7,21 +7,30 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import java.util.HashSet;
+
 /**
  * Small on-device queue of captured transaction texts, kept in this app's private SharedPreferences.
- * Capped and de-duplicated. The app drains it when it is opened; nothing leaves the device from here.
+ * Capped and de-duplicated. Shared between native background sync and the JS poller via per-key
+ * in-flight claims and persistent seen entries so transactions are never lost or double-recorded.
  */
 final class CaptureStore {
   interface CaptureListener {
     void onCaptured(int queueSize);
+    void onSynced(int count);
   }
 
   private static final String PREFS = "notification_capture";
   private static final String KEY_QUEUE = "queue";
+  private static final String KEY_SEEN = "seen";
   private static final String KEY_PAUSED = "paused";
   static final int MAX_ITEMS = 200;
+  static final int SEEN_MAX = 300;
+  static final long SEEN_TTL_MS = 3L * 24L * 60L * 60L * 1000L;
+  static final long CROSS_SOURCE_WINDOW_MS = 10L * 60L * 1000L;
 
   private static final Object LOCK = new Object();
+  private static final HashSet<String> IN_FLIGHT_KEYS = new HashSet<>();
   private static volatile CaptureListener listener;
 
   private CaptureStore() {}
@@ -42,13 +51,101 @@ final class CaptureStore {
     prefs(context).edit().putBoolean(KEY_PAUSED, paused).apply();
   }
 
-  private static JSONArray load(Context context) {
-    String raw = prefs(context).getString(KEY_QUEUE, null);
+  static boolean hasActiveListener() {
+    return listener != null;
+  }
+
+  static void notifySynced(int count) {
+    CaptureListener l = listener;
+    if (count > 0 && l != null) {
+      try {
+        l.onSynced(count);
+      } catch (Throwable ignored) {
+        // Best-effort refresh signal when JS is alive.
+      }
+    }
+  }
+
+  static boolean tryClaimKey(String key) {
+    if (key == null || key.isEmpty()) return false;
+    synchronized (LOCK) {
+      return IN_FLIGHT_KEYS.add(key);
+    }
+  }
+
+  static void releaseKey(String key) {
+    if (key == null || key.isEmpty()) return;
+    synchronized (LOCK) {
+      IN_FLIGHT_KEYS.remove(key);
+    }
+  }
+
+  private static JSONArray loadArray(Context context, String prefKey) {
+    String raw = prefs(context).getString(prefKey, null);
     if (raw == null) return new JSONArray();
     try {
       return new JSONArray(raw);
     } catch (JSONException e) {
       return new JSONArray();
+    }
+  }
+
+  private static JSONArray load(Context context) {
+    return loadArray(context, KEY_QUEUE);
+  }
+
+  private static JSONArray pruneSeenLocked(JSONArray seen, long now) {
+    JSONArray kept = new JSONArray();
+    for (int i = 0; i < seen.length(); i++) {
+      JSONObject s = seen.optJSONObject(i);
+      if (s == null) continue;
+      long at = s.optLong("at", 0L);
+      if (now - at <= SEEN_TTL_MS) kept.put(s);
+    }
+    if (kept.length() <= SEEN_MAX) return kept;
+    JSONArray trimmed = new JSONArray();
+    for (int i = kept.length() - SEEN_MAX; i < kept.length(); i++) {
+      trimmed.put(kept.opt(i));
+    }
+    return trimmed;
+  }
+
+  static boolean isSeenDuplicate(Context context, String key, String fp, String pkg, long at) {
+    long now = System.currentTimeMillis();
+    synchronized (LOCK) {
+      JSONArray seen = pruneSeenLocked(loadArray(context, KEY_SEEN), now);
+      String safePkg = pkg == null ? "" : pkg;
+      for (int i = 0; i < seen.length(); i++) {
+        JSONObject s = seen.optJSONObject(i);
+        if (s == null) continue;
+        if (key != null && key.equals(s.optString("k", ""))) return true;
+        if (fp != null && !fp.isEmpty()
+            && fp.equals(s.optString("fp", ""))
+            && !safePkg.equals(s.optString("p", ""))
+            && Math.abs(s.optLong("at", 0L) - at) <= CROSS_SOURCE_WINDOW_MS) {
+          return true;
+        }
+      }
+      return false;
+    }
+  }
+
+  static void markSeen(Context context, String key, String fp, String pkg, long at) {
+    long now = System.currentTimeMillis();
+    synchronized (LOCK) {
+      JSONArray seen = pruneSeenLocked(loadArray(context, KEY_SEEN), now);
+      try {
+        JSONObject entry = new JSONObject();
+        entry.put("k", key == null ? "" : key);
+        entry.put("fp", fp == null ? "" : fp);
+        entry.put("p", pkg == null ? "" : pkg);
+        entry.put("at", at > 0L ? at : now);
+        seen.put(entry);
+      } catch (JSONException ignored) {
+        return;
+      }
+      JSONArray trimmed = pruneSeenLocked(seen, now);
+      prefs(context).edit().putString(KEY_SEEN, trimmed.toString()).apply();
     }
   }
 
@@ -97,10 +194,20 @@ final class CaptureStore {
     }
   }
 
-  /** Returns the queue as a JSON array string without removing items (safe peek-then-ack). */
+  /** Returns unclaimed queued items as a JSON array string without removing them (safe peek-then-ack). */
   static String peek(Context context) {
     synchronized (LOCK) {
-      return load(context).toString();
+      JSONArray current = load(context);
+      if (IN_FLIGHT_KEYS.isEmpty()) return current.toString();
+      JSONArray visible = new JSONArray();
+      for (int i = 0; i < current.length(); i++) {
+        JSONObject item = current.optJSONObject(i);
+        if (item == null) continue;
+        if (!IN_FLIGHT_KEYS.contains(item.optString("k", ""))) {
+          visible.put(item);
+        }
+      }
+      return visible.toString();
     }
   }
 

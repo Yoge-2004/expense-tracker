@@ -13,6 +13,7 @@ jest.mock('../modules/notification-capture', () => ({
     queueSize: jest.fn(() => 0),
     peekQueue: undefined as undefined | jest.Mock,
     removeQueueKeys: undefined as undefined | jest.Mock,
+    triggerBackgroundSync: undefined as undefined | jest.Mock,
   },
 }));
 
@@ -31,16 +32,17 @@ jest.mock('../services/notifications', () => ({
 import native from '../modules/notification-capture';
 import * as notificationsSvc from '../services/notifications';
 import {
-  CAPTURED_TRANSACTIONS_EVENT,
-  processCapturedNotifications,
+    CAPTURED_TRANSACTIONS_EVENT,
+    processCapturedNotifications,
 } from '../services/notificationCapture';
 
 const mockNative = native as unknown as {
-  isAccessGranted: jest.Mock;
-  isPaused: jest.Mock;
-  drainQueue: jest.Mock;
+    isAccessGranted: jest.Mock;
+    isPaused: jest.Mock;
+    drainQueue: jest.Mock;
   peekQueue?: jest.Mock;
   removeQueueKeys?: jest.Mock;
+  triggerBackgroundSync?: jest.Mock;
 };
 const mockGetInstantEnabled = notificationsSvc.getInstantDebitAlertsEnabled as jest.Mock;
 const mockFetchCategories = notificationsSvc.fetchNotificationCategories as jest.Mock;
@@ -48,7 +50,7 @@ const mockNotifySummary = notificationsSvc.notifyCapturedBatchSummary as jest.Mo
 const mockProcessIncoming = notificationsSvc.processIncomingFinancialMessage as jest.Mock;
 
 describe('notificationCapture retry & deduplication', () => {
-  const originalOs = Platform.OS;
+    const originalOs = Platform.OS;
 
   beforeEach(async () => {
     jest.clearAllMocks();
@@ -57,93 +59,94 @@ describe('notificationCapture retry & deduplication', () => {
     mockNative.drainQueue.mockReturnValue('[]');
     mockNative.peekQueue = undefined;
     mockNative.removeQueueKeys = undefined;
+    mockNative.triggerBackgroundSync = undefined;
     mockGetInstantEnabled.mockResolvedValue(true);
     await AsyncStorage.clear();
   });
 
-  afterAll(() => {
-    Object.defineProperty(Platform, 'OS', { value: originalOs, configurable: true });
-  });
-
-  it('queues transient server failures and retries them on the next run', async () => {
-    const now = Date.now();
-    mockNative.drainQueue.mockReturnValueOnce(
-      JSON.stringify([{ k: 'k-retry', t: 'Rs 300 debited at Metro', p: 'com.phonepe.app', at: now }])
-    );
-    mockProcessIncoming.mockResolvedValueOnce({
-      isFinancial: true,
-      direction: 'DEBIT',
-      amount: 300,
-      currency: 'INR',
-      addedToExpense: false,
-      addedToIncome: false,
+    afterAll(() => {
+        Object.defineProperty(Platform, 'OS', { value: originalOs, configurable: true });
     });
 
-    const firstRecorded = await processCapturedNotifications('user-1');
-    expect(firstRecorded).toBe(0);
+    it('queues transient server failures and retries them on the next run', async () => {
+        const now = Date.now();
+        mockNative.drainQueue.mockReturnValueOnce(
+            JSON.stringify([{ k: 'k-retry', t: 'Rs 300 debited at Metro', p: 'com.phonepe.app', at: now }])
+        );
+        mockProcessIncoming.mockResolvedValueOnce({
+            isFinancial: true,
+            direction: 'DEBIT',
+            amount: 300,
+            currency: 'INR',
+            addedToExpense: false,
+            addedToIncome: false,
+        });
 
-    const retryRaw = await AsyncStorage.getItem('notifCapture.retry.v1');
-    expect(retryRaw).toBeTruthy();
-    expect(JSON.parse(retryRaw ?? '[]')).toHaveLength(1);
+        const firstRecorded = await processCapturedNotifications('user-1');
+        expect(firstRecorded).toBe(0);
 
-    // Second run: native queue is now empty, retry queue succeeds.
-    mockNative.drainQueue.mockReturnValueOnce('[]');
-    mockProcessIncoming.mockResolvedValueOnce({
-      isFinancial: true,
-      direction: 'DEBIT',
-      amount: 300,
-      currency: 'INR',
-      addedToExpense: true,
+        const retryRaw = await AsyncStorage.getItem('notifCapture.retry.v1');
+        expect(retryRaw).toBeTruthy();
+        expect(JSON.parse(retryRaw ?? '[]')).toHaveLength(1);
+
+        // Second run: native queue is now empty, retry queue succeeds.
+        mockNative.drainQueue.mockReturnValueOnce('[]');
+        mockProcessIncoming.mockResolvedValueOnce({
+            isFinancial: true,
+            direction: 'DEBIT',
+            amount: 300,
+            currency: 'INR',
+            addedToExpense: true,
+        });
+
+        const emitSpy = jest.spyOn(DeviceEventEmitter, 'emit');
+        const secondRecorded = await processCapturedNotifications('user-1');
+
+        expect(secondRecorded).toBe(1);
+        expect(emitSpy).toHaveBeenCalledWith(CAPTURED_TRANSACTIONS_EVENT, { count: 1 });
+        expect(JSON.parse((await AsyncStorage.getItem('notifCapture.retry.v1')) ?? '[]')).toEqual([]);
+        emitSpy.mockRestore();
     });
 
-    const emitSpy = jest.spyOn(DeviceEventEmitter, 'emit');
-    const secondRecorded = await processCapturedNotifications('user-1');
+    it('retains drained items for retry when processIncomingFinancialMessage rejects', async () => {
+        const now = Date.now();
+        mockNative.drainQueue.mockReturnValueOnce(
+            JSON.stringify([{ k: 'k-throw', t: 'Rs 199 debited at Spotify', p: 'com.phonepe.app', at: now }])
+        );
+        mockProcessIncoming.mockRejectedValueOnce(new Error('network timeout'));
 
-    expect(secondRecorded).toBe(1);
-    expect(emitSpy).toHaveBeenCalledWith(CAPTURED_TRANSACTIONS_EVENT, { count: 1 });
-    expect(JSON.parse((await AsyncStorage.getItem('notifCapture.retry.v1')) ?? '[]')).toEqual([]);
-    emitSpy.mockRestore();
-  });
+        const recorded = await processCapturedNotifications('user-1');
 
-  it('retains drained items for retry when processIncomingFinancialMessage rejects', async () => {
-    const now = Date.now();
-    mockNative.drainQueue.mockReturnValueOnce(
-      JSON.stringify([{ k: 'k-throw', t: 'Rs 199 debited at Spotify', p: 'com.phonepe.app', at: now }])
-    );
-    mockProcessIncoming.mockRejectedValueOnce(new Error('network timeout'));
-
-    const recorded = await processCapturedNotifications('user-1');
-
-    expect(recorded).toBe(0);
-    const retries = JSON.parse((await AsyncStorage.getItem('notifCapture.retry.v1')) ?? '[]');
-    expect(retries).toHaveLength(1);
-    expect(retries[0].text).toBe('Rs 199 debited at Spotify');
-  });
-
-  it('does not re-queue duplicate items for retry and drops cross-source duplicates', async () => {
-    const now = Date.now();
-    mockNative.drainQueue.mockReturnValueOnce(
-      JSON.stringify([
-        { k: 'k-sms', t: 'Rs 450.00 debited at Swiggy', p: 'AD-HDFCBK', at: now },
-        { k: 'k-upi', t: 'Paid ₹450 to Swiggy via UPI', p: 'com.phonepe.app', at: now + 15_000 },
-      ])
-    );
-    mockProcessIncoming.mockResolvedValueOnce({
-      isFinancial: true,
-      direction: 'DEBIT',
-      amount: 450,
-      currency: 'INR',
-      addedToExpense: false,
-      duplicate: true,
+        expect(recorded).toBe(0);
+        const retries = JSON.parse((await AsyncStorage.getItem('notifCapture.retry.v1')) ?? '[]');
+        expect(retries).toHaveLength(1);
+        expect(retries[0].text).toBe('Rs 199 debited at Spotify');
     });
 
-    const recorded = await processCapturedNotifications('user-1');
+    it('does not re-queue duplicate items for retry and drops cross-source duplicates', async () => {
+        const now = Date.now();
+        mockNative.drainQueue.mockReturnValueOnce(
+            JSON.stringify([
+                { k: 'k-sms', t: 'Rs 450.00 debited at Swiggy', p: 'AD-HDFCBK', at: now },
+                { k: 'k-upi', t: 'Paid ₹450 to Swiggy via UPI', p: 'com.phonepe.app', at: now + 15_000 },
+            ])
+        );
+        mockProcessIncoming.mockResolvedValueOnce({
+            isFinancial: true,
+            direction: 'DEBIT',
+            amount: 450,
+            currency: 'INR',
+            addedToExpense: false,
+            duplicate: true,
+        });
 
-    expect(recorded).toBe(0);
-    // Cross-source notification was suppressed client-side, and server duplicate was not queued for retry.
-    expect(mockProcessIncoming).toHaveBeenCalledTimes(1);
-    expect(JSON.parse((await AsyncStorage.getItem('notifCapture.retry.v1')) ?? '[]')).toEqual([]);
-  });
+        const recorded = await processCapturedNotifications('user-1');
+
+        expect(recorded).toBe(0);
+        // Cross-source notification was suppressed client-side, and server duplicate was not queued for retry.
+        expect(mockProcessIncoming).toHaveBeenCalledTimes(1);
+        expect(JSON.parse((await AsyncStorage.getItem('notifCapture.retry.v1')) ?? '[]')).toEqual([]);
+    });
 
   it('uses peekQueue/removeQueueKeys, fetches categories once, emits one summary for backlog, and aborts after consecutive failures', async () => {
     const now = Date.now();
@@ -176,4 +179,17 @@ describe('notificationCapture retry & deduplication', () => {
       expect.objectContaining({ suppressNotification: true, deferCacheInvalidation: true })
     );
   });
+
+  it('delegates to native background sync when native owns an active Keystore session', async () => {
+    const triggerBackgroundSync = jest.fn(() => true);
+    mockNative.triggerBackgroundSync = triggerBackgroundSync;
+
+    const recorded = await processCapturedNotifications('user-1');
+
+    expect(recorded).toBe(0);
+    expect(triggerBackgroundSync).toHaveBeenCalledTimes(1);
+    expect(mockNative.drainQueue).not.toHaveBeenCalled();
+    expect(mockProcessIncoming).not.toHaveBeenCalled();
+  });
 });
+

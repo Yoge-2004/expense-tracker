@@ -3,12 +3,16 @@ package expo.modules.notificationcapture;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.os.Handler;
+import android.os.Looper;
 import android.provider.Telephony;
 import android.telephony.SmsMessage;
 
+import java.util.concurrent.atomic.AtomicBoolean;
+
 /**
- * Catches incoming bank / UPI transaction SMS messages directly so they can be recorded.
- * Uses CaptureFilter to ignore non-financial messages, OTPs, and chat spam.
+ * Catches incoming bank / UPI transaction SMS messages directly, queues them safely,
+ * and records them immediately in the background even when the app is completely closed.
  */
 public class SmsReceiver extends BroadcastReceiver {
 
@@ -45,6 +49,24 @@ public class SmsReceiver extends BroadcastReceiver {
 
       String cleaned = CaptureFilter.clean(text);
       CaptureStore.add(context, CaptureFilter.dedupeKey(sender, cleaned), cleaned, sender, timestamp);
+
+      final PendingResult pendingResult = goAsync();
+      final AtomicBoolean finished = new AtomicBoolean(false);
+      final Runnable finishOnce = () -> {
+        if (finished.compareAndSet(false, true)) {
+          try {
+            pendingResult.finish();
+          } catch (Throwable ignored) {
+            // Already finished by OS.
+          }
+        }
+      };
+      // Safety ceiling below Android's 10s BroadcastReceiver limit to prevent ANRs.
+      new Handler(Looper.getMainLooper()).postDelayed(finishOnce, 8000L);
+      BackgroundTransactionSync.INSTANCE.syncAsync(context.getApplicationContext(), () -> {
+        finishOnce.run();
+        return kotlin.Unit.INSTANCE;
+      });
     } catch (Throwable ignored) {
       // BroadcastReceiver must never crash the system SMS flow.
     }

@@ -27,6 +27,11 @@ jest.mock('react-native', () => ({
   },
 }));
 
+jest.mock('../modules/notification-capture', () => ({
+  __esModule: true,
+  default: null,
+}));
+
 jest.mock('../services/appUpdate', () => ({
   APP_UPDATE_ROUTE: '/app-update',
   CURRENT_APP_VERSION: '1.1.0',

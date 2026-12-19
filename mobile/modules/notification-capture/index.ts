@@ -29,7 +29,13 @@ export interface NotificationCaptureNative {
   queueSize(): number;
   peekQueue?(): string;
   removeQueueKeys?(keysJson: string): void;
+  markQueueItemSeen?(key: string, fp: string, pkg: string, atMs: number): void;
   drainQueue(): string;
+  setCaptureSession?(baseUrl: string, userId: string, token: string): void;
+  setCaptureBaseUrl?(baseUrl: string): void;
+  clearCaptureSession?(): void;
+  setCapturePreferences?(instantAlertsEnabled: boolean, soundEnabled: boolean): void;
+  triggerBackgroundSync?(): boolean;
   canRequestPackageInstalls?(): boolean;
   openInstallPermissionSettings?(): boolean;
   warmUpUpdateDownload?(url: string): void;
@@ -53,6 +59,7 @@ export interface NotificationCaptureNative {
   addListener?(
     eventName:
       | 'onTransactionCaptured'
+      | 'onTransactionSynced'
       | 'onUpdateDownloadProgress'
       | 'onUpdateDownloadComplete'
       | 'onUpdateDownloadError'

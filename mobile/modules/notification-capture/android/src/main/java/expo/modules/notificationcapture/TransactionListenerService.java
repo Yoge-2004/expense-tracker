@@ -38,8 +38,19 @@ public class TransactionListenerService extends NotificationListenerService {
 
       String cleaned = CaptureFilter.clean(text);
       CaptureStore.add(this, CaptureFilter.dedupeKey(pkg, cleaned), cleaned, pkg, sbn.getPostTime());
+      BackgroundTransactionSync.INSTANCE.syncAsync(this, null);
     } catch (Throwable ignored) {
       // A listener must never crash the system's notification flow.
+    }
+  }
+
+  @Override
+  public void onListenerConnected() {
+    super.onListenerConnected();
+    try {
+      BackgroundTransactionSync.INSTANCE.syncAsync(this, null);
+    } catch (Throwable ignored) {
+      // Best-effort catch-up on reconnect or after reboot.
     }
   }
 

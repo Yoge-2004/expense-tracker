@@ -13,6 +13,7 @@ import {
   saveSession,
   clearSession,
   apiRequest,
+  getEffectiveApiBaseUrl,
   safeStorageGet,
   safeStorageSet,
   safeStorageDelete,
@@ -20,6 +21,7 @@ import {
   subscribeSessionExpired,
   notifySessionExpired,
 } from '../services/api';
+import nativeCapture from '../modules/notification-capture';
 import * as LocalAuthentication from 'expo-local-authentication';
 import { ensurePushPermissionsAndRegister, unregisterPushToken } from '../services/notifications';
 import { PreferencesProvider, usePreferences, BackgroundAssetConfig } from './PreferencesContext';
@@ -157,6 +159,13 @@ function AuthInnerProvider({
           setUserId(session.userId);
           setUserName(session.name);
           setProfilePicture(session.photo || null);
+
+          // Ensure existing logged-in users upgrading from older builds immediately get native background recording.
+          try {
+            nativeCapture?.setCaptureSession?.(getEffectiveApiBaseUrl(), session.userId, session.token);
+          } catch {
+            // non-fatal outside native build
+          }
 
           // Proactively sync latest profile picture and profile info from server (matches website behavior)
           refreshUserProfile(session.userId).catch(() => {});

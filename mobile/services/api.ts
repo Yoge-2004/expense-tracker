@@ -12,6 +12,7 @@
 
 import * as SecureStore from 'expo-secure-store';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import nativeCapture from '../modules/notification-capture';
 
 const REMOTE_API_URL = 'https://yoge-2004-expense-tracker-backend.hf.space/api';
 const CUSTOM_SERVER_KEY = 'custom_server_base_url';
@@ -49,6 +50,11 @@ export async function setCustomServerUrl(url: string | null): Promise<void> {
   const sanitized = url ? validateCustomServerUrl(url) : null;
   memoryCustomServerUrl = sanitized;
   apiCache.clear();
+  try {
+    nativeCapture?.setCaptureBaseUrl?.(getEffectiveApiBaseUrl());
+  } catch {
+    // non-fatal outside native build
+  }
   try {
     if (sanitized) {
       await AsyncStorage.setItem(CUSTOM_SERVER_KEY, sanitized);
@@ -307,6 +313,11 @@ export async function saveSession(
         rawStorageDelete(NAME_KEY),
         rawStorageDelete(PHOTO_KEY),
       ]);
+      try {
+        nativeCapture?.clearCaptureSession?.();
+      } catch {
+        // non-fatal outside native build
+      }
       return;
     }
     memorySession = null;
@@ -317,6 +328,11 @@ export async function saveSession(
       await safeStorageSet(PHOTO_KEY, photo);
     } else {
       await safeStorageDelete(PHOTO_KEY);
+    }
+    try {
+      nativeCapture?.setCaptureSession?.(getEffectiveApiBaseUrl(), userId, token);
+    } catch {
+      // non-fatal outside native build
     }
   } catch (error) {
     console.error('[API] Failed to persist secure session:', error);
@@ -340,6 +356,11 @@ export async function clearSession(): Promise<void> {
         rawStorageDelete(NAME_KEY),
         rawStorageDelete(PHOTO_KEY),
       ]);
+      try {
+        nativeCapture?.clearCaptureSession?.();
+      } catch {
+        // non-fatal outside native build
+      }
     } finally {
       clearSessionInFlight = null;
     }
@@ -446,6 +467,11 @@ export async function getSession(): Promise<{
         rawStorageDelete(NAME_KEY),
         rawStorageDelete(PHOTO_KEY),
       ]);
+      try {
+        nativeCapture?.clearCaptureSession?.();
+      } catch {
+        // non-fatal outside native build
+      }
       return { token: null, userId: null, name: null, photo: null, expired: true };
     }
     return { token, userId, name, photo, expired: false };

@@ -16,6 +16,7 @@ import type * as NotificationsType from 'expo-notifications';
 import { planDueReminders, planMonthEndReminders, ReminderSources, REMINDER_ID_PREFIX } from '../utils/reminderPlan';
 import { getCurrencySymbol } from './currency';
 import { apiRequest, getSession, invalidateApiCache } from './api';
+import nativeCapture from '../modules/notification-capture';
 import { parseFinancialMessage, ParsedTransaction } from './debitParser';
 import { APP_UPDATE_ROUTE, CURRENT_APP_VERSION } from './appUpdate';
 import { LoanAdjustment } from './loans';
@@ -51,6 +52,12 @@ export async function getNotificationSoundEnabled(): Promise<boolean> {
 
 export async function setNotificationSoundEnabled(enabled: boolean): Promise<void> {
   await AsyncStorage.setItem(NOTIFICATION_SOUND_KEY, String(enabled));
+  try {
+    const instantEnabled = await getInstantDebitAlertsEnabled();
+    nativeCapture?.setCapturePreferences?.(instantEnabled, enabled);
+  } catch {
+    // non-fatal outside native build
+  }
 }
 
 async function resolveNotificationSound(): Promise<string | boolean | undefined> {
@@ -139,7 +146,7 @@ export async function ensureNotificationChannels(): Promise<void> {
         lightColor: "#D4AF37",
         enableVibrate: true,
         showBadge: true,
-      }).catch(() => {}),
+      }).catch(() => { }),
       Notifications.setNotificationChannelAsync(DEBIT_CHANNEL_ID, {
         name: "Instant Debit & Transaction Alerts",
         description: "Real-time alerts when debit/payment transactions occur.",
@@ -149,7 +156,7 @@ export async function ensureNotificationChannels(): Promise<void> {
         lightColor: "#D4AF37",
         enableVibrate: true,
         showBadge: true,
-      }).catch(() => {}),
+      }).catch(() => { }),
       Notifications.setNotificationChannelAsync(ALERTS_CHANNEL_ID, {
         name: "ExpenseTracker Alerts",
         description: "General reminders, savings targets, and server notifications.",
@@ -158,7 +165,7 @@ export async function ensureNotificationChannels(): Promise<void> {
         lightColor: "#D4AF37",
         enableVibrate: true,
         showBadge: true,
-      }).catch(() => {}),
+      }).catch(() => { }),
     ]);
   } catch (e) {
     console.log("[Notifications] Channel initialization failed:", e);
@@ -188,7 +195,7 @@ export async function requestNotificationPermissions(): Promise<boolean> {
     }
 
     if (Platform.OS === 'android') {
-      await ensureNotificationChannels().catch(() => {});
+      await ensureNotificationChannels().catch(() => { });
     }
 
     return Boolean(granted);
@@ -253,10 +260,10 @@ export async function scheduleDailyExpenseReminders(): Promise<boolean> {
     return true;
   } catch (error) {
     if (Notifications) {
-      await Notifications.cancelScheduledNotificationAsync(MIDDAY_NOTIFICATION_ID).catch(() => {});
-      await Notifications.cancelScheduledNotificationAsync(EVENING_NOTIFICATION_ID).catch(() => {});
+      await Notifications.cancelScheduledNotificationAsync(MIDDAY_NOTIFICATION_ID).catch(() => { });
+      await Notifications.cancelScheduledNotificationAsync(EVENING_NOTIFICATION_ID).catch(() => { });
     }
-    await AsyncStorage.setItem(REMINDERS_STORAGE_KEY, 'false').catch(() => {});
+    await AsyncStorage.setItem(REMINDERS_STORAGE_KEY, 'false').catch(() => { });
     console.warn('[Notifications] Failed to schedule daily reminders:', error);
     return false;
   }
@@ -271,8 +278,8 @@ export async function cancelDailyExpenseReminders(): Promise<void> {
     return;
   }
   try {
-    await Notifications.cancelScheduledNotificationAsync(MIDDAY_NOTIFICATION_ID).catch(() => {});
-    await Notifications.cancelScheduledNotificationAsync(EVENING_NOTIFICATION_ID).catch(() => {});
+    await Notifications.cancelScheduledNotificationAsync(MIDDAY_NOTIFICATION_ID).catch(() => { });
+    await Notifications.cancelScheduledNotificationAsync(EVENING_NOTIFICATION_ID).catch(() => { });
     await AsyncStorage.setItem(REMINDERS_STORAGE_KEY, 'false');
   } catch (error) {
     console.warn('[Notifications] Failed to cancel scheduled reminders:', error);
@@ -314,6 +321,12 @@ export async function getInstantDebitAlertsEnabled(): Promise<boolean> {
  */
 export async function setInstantDebitAlertsEnabled(enabled: boolean): Promise<void> {
   await AsyncStorage.setItem(INSTANT_DEBIT_STORAGE_KEY, String(enabled));
+  try {
+    const soundEnabled = await getNotificationSoundEnabled();
+    nativeCapture?.setCapturePreferences?.(enabled, soundEnabled);
+  } catch {
+    // non-fatal outside native build
+  }
 }
 
 // In-memory deduplication cache: fingerprint -> list of recent timestamps (prevents failed posts from poisoning dedupe)
@@ -466,7 +479,7 @@ export async function notifyInstantDebit(transaction: ParsedTransaction, autoAdd
         lightColor: "#E05D5D",
         enableVibrate: true,
         showBadge: true,
-      }).catch(() => {});
+      }).catch(() => { });
     }
 
     const formattedAmt = formatNotificationAmount(transaction.amount, transaction.currency, 2);
@@ -1054,7 +1067,7 @@ async function cancelSmartMatching(keep: Set<string>): Promise<void> {
   await Promise.all(
     scheduled
       .filter((n: NotificationsType.NotificationRequest) => typeof n.identifier === 'string' && n.identifier.startsWith(REMINDER_ID_PREFIX) && !keep.has(n.identifier))
-      .map((n: NotificationsType.NotificationRequest) => Notifications!.cancelScheduledNotificationAsync(n.identifier).catch(() => {}))
+      .map((n: NotificationsType.NotificationRequest) => Notifications!.cancelScheduledNotificationAsync(n.identifier).catch(() => { }))
   );
 }
 
@@ -1067,7 +1080,7 @@ async function runSmartSchedule(sources?: ReminderSources): Promise<boolean> {
   const dated = sources ? planDueReminders(sources) : null;
   const monthEnds = planMonthEndReminders();
 
-  await Notifications.cancelScheduledNotificationAsync(`${REMINDER_ID_PREFIX}month_end`).catch(() => {});
+  await Notifications.cancelScheduledNotificationAsync(`${REMINDER_ID_PREFIX}month_end`).catch(() => { });
 
   if (dated) {
     await cancelSmartMatching(new Set([
@@ -1116,7 +1129,7 @@ export async function getSmartRemindersEnabled(): Promise<boolean> {
 export async function enableSmartReminders(sources?: ReminderSources): Promise<boolean> {
   await AsyncStorage.setItem(SMART_REMINDERS_KEY, 'true');
   const scheduled = await scheduleSmartReminders(sources);
-  if (!scheduled) await AsyncStorage.setItem(SMART_REMINDERS_KEY, 'false').catch(() => {});
+  if (!scheduled) await AsyncStorage.setItem(SMART_REMINDERS_KEY, 'false').catch(() => { });
   return scheduled;
 }
 
@@ -1179,7 +1192,7 @@ export async function notifyTransactionRecorded(transaction: RecordedTransaction
         vibrationPattern: [0, 200, 100, 200],
         enableVibrate: true,
         showBadge: true,
-      }).catch(() => {});
+      }).catch(() => { });
     }
 
     const currency = transaction.currency ?? '₹';
@@ -1258,7 +1271,7 @@ export async function ensurePushPermissionsAndRegister(userId: string): Promise<
     if (!alreadyGranted && current.canAskAgain !== false) {
       const prompted = await AsyncStorage.getItem(PUSH_PROMPTED_KEY);
       if (prompted !== '1') {
-        await AsyncStorage.setItem(PUSH_PROMPTED_KEY, '1').catch(() => {});
+        await AsyncStorage.setItem(PUSH_PROMPTED_KEY, '1').catch(() => { });
         await requestNotificationPermissions();
       }
     }
@@ -1298,7 +1311,7 @@ export async function unregisterPushToken(userId: string): Promise<void> {
   } catch (e) {
     console.log('[Notifications] Push unregistration skipped:', e);
   } finally {
-    await AsyncStorage.multiRemove([PUSH_TOKEN_KEY, SERVER_PUSH_KEY]).catch(() => {});
+    await AsyncStorage.multiRemove([PUSH_TOKEN_KEY, SERVER_PUSH_KEY]).catch(() => { });
   }
 }
 
@@ -1315,7 +1328,7 @@ export async function scheduleLoanReminders(loans: LoanAdjustment[], currSymbol:
       const id = `${REMINDER_ID_PREFIX}loan_${loan.id}`;
       // If loan is settled or reminder not enabled, cancel any existing reminder
       if (loan.isSettled || !loan.reminderEnabled) {
-        await Notifications.cancelScheduledNotificationAsync(id).catch(() => {});
+        await Notifications.cancelScheduledNotificationAsync(id).catch(() => { });
         continue;
       }
 
@@ -1361,7 +1374,7 @@ export async function scheduleLoanReminders(loans: LoanAdjustment[], currSymbol:
             hour,
             minute,
           },
-        }).catch(() => {});
+        }).catch(() => { });
       } else if (freq === 'WEEKLY') {
         await Notifications.scheduleNotificationAsync({
           identifier: id,
@@ -1379,7 +1392,7 @@ export async function scheduleLoanReminders(loans: LoanAdjustment[], currSymbol:
             hour,
             minute,
           },
-        }).catch(() => {});
+        }).catch(() => { });
       } else if (freq === 'MONTHLY') {
         await Notifications.scheduleNotificationAsync({
           identifier: id,
@@ -1397,7 +1410,7 @@ export async function scheduleLoanReminders(loans: LoanAdjustment[], currSymbol:
             hour,
             minute,
           },
-        }).catch(() => {});
+        }).catch(() => { });
       } else {
         // ONE-TIME on reminderDate or dueDate
         const rawTargetDate = loan.reminderDate || loan.dueDate || loan.adjustmentDate;
@@ -1419,7 +1432,7 @@ export async function scheduleLoanReminders(loans: LoanAdjustment[], currSymbol:
                 type: Notifications.SchedulableTriggerInputTypes.DATE,
                 date: targetDate,
               },
-            }).catch(() => {});
+            }).catch(() => { });
           }
         }
       }

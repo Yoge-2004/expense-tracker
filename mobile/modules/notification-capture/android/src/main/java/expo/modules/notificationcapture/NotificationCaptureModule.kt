@@ -22,6 +22,7 @@ class NotificationCaptureModule : Module() {
 
     Events(
       "onTransactionCaptured",
+      "onTransactionSynced",
       "onUpdateDownloadProgress",
       "onUpdateDownloadComplete",
       "onUpdateDownloadError",
@@ -29,13 +30,23 @@ class NotificationCaptureModule : Module() {
     )
 
     OnCreate {
-      CaptureStore.setListener { queueSize ->
-        try {
-          sendEvent("onTransactionCaptured", mapOf("queueSize" to queueSize))
-        } catch (_: Exception) {
-          // Best-effort wakeup when React context is tearing down.
+      CaptureStore.setListener(object : CaptureStore.CaptureListener {
+        override fun onCaptured(queueSize: Int) {
+          try {
+            sendEvent("onTransactionCaptured", mapOf("queueSize" to queueSize))
+          } catch (_: Exception) {
+            // Best-effort wakeup when React context is tearing down.
+          }
         }
-      }
+
+        override fun onSynced(count: Int) {
+          try {
+            sendEvent("onTransactionSynced", mapOf("count" to count))
+          } catch (_: Exception) {
+            // Best-effort refresh when React context is active.
+          }
+        }
+      })
       ApkUpdaterHelper.setListener(object : ApkUpdaterHelper.Listener {
         override fun onProgress(snapshot: ApkUpdaterHelper.ProgressSnapshot) {
           try {
@@ -151,8 +162,46 @@ class NotificationCaptureModule : Module() {
     /** Removes acknowledged item keys (JSON array string) after successful sync or deduplication. */
     Function("removeQueueKeys") { keysJson: String -> CaptureStore.removeKeys(context, keysJson) }
 
+    /** Records an item as already synced into native persistent dedupe store (prevents cross-source double-POSTs). */
+    Function("markQueueItemSeen") { key: String, fp: String, pkg: String, atMs: Long ->
+      CaptureStore.markSeen(context, key, fp, pkg, atMs)
+    }
+
     /** Returns the captured texts as a JSON array string and empties the queue. */
     Function("drainQueue") { CaptureStore.drain(context) }
+
+    /** Stores the authenticated session encrypted with Android Keystore for background recording. */
+    Function("setCaptureSession") { baseUrl: String, userId: String, token: String ->
+      CaptureSessionStore.saveSession(context, baseUrl, userId, token)
+      BackgroundTransactionSync.syncAsync(context)
+    }
+
+    /** Updates the backend base URL used by background recording when the user switches servers. */
+    Function("setCaptureBaseUrl") { baseUrl: String ->
+      CaptureSessionStore.updateBaseUrl(context, baseUrl)
+    }
+
+    /** Clears the background capture session on logout or session expiration. */
+    Function("clearCaptureSession") {
+      CaptureSessionStore.clearSession(context)
+    }
+
+    /** Mirrors instant-capture and notification-sound preferences into native background sync. */
+    Function("setCapturePreferences") { instantAlertsEnabled: Boolean, soundEnabled: Boolean ->
+      CaptureSessionStore.setPreferences(context, instantAlertsEnabled, soundEnabled)
+      if (instantAlertsEnabled) {
+        BackgroundTransactionSync.syncAsync(context)
+      }
+    }
+
+    /** Triggers an immediate native background sync pass for any queued SMS/notifications. Returns true if native owns the session. */
+    Function("triggerBackgroundSync") {
+      val hasSession = CaptureSessionStore.loadSession(context) != null
+      if (hasSession) {
+        BackgroundTransactionSync.syncAsync(context)
+      }
+      hasSession
+    }
 
     /** True once Android allows this app to install APK packages ("Install unknown apps"). */
     Function("canRequestPackageInstalls") {

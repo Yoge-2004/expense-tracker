@@ -14,6 +14,7 @@ import { getSession, invalidateApiCache } from './api';
 import {
   fetchNotificationCategories,
   getInstantDebitAlertsEnabled,
+  getNotificationSoundEnabled,
   notifyCapturedBatchSummary,
   processIncomingFinancialMessage,
 } from './notifications';
@@ -200,6 +201,18 @@ export async function processCapturedNotifications(userId?: string | null): Prom
     return 0;
   }
 
+  // When the native Android Keystore session is active, let the single native sync worker own the queue
+  // so native and JS never race on the same SMS/notification while the app is open or resuming.
+  if (typeof native.triggerBackgroundSync === 'function') {
+    try {
+      if (native.triggerBackgroundSync()) {
+        return 0;
+      }
+    } catch {
+      // Fall through to JS sync on older/partial native bridges.
+    }
+  }
+
   running = true;
   let recorded = 0;
   let expensesRecorded = 0;
@@ -315,6 +328,13 @@ export async function processCapturedNotifications(userId?: string | null): Prom
       const outcome = await attempt(item.text, item.at, item.key);
       if (outcome !== 'failed') {
         seen = addSeen(seen, item, fp, now);
+        if (outcome === 'recorded' || outcome === 'duplicate') {
+          try {
+            native.markQueueItemSeen?.(item.key, fp, item.pkg, item.at || now);
+          } catch {
+            // non-fatal outside native build
+          }
+        }
       }
     }
 
@@ -346,7 +366,22 @@ export function startCapturePolling(userId?: string | null): () => void {
     void processCapturedNotifications(userId).catch(() => {});
   };
   let timer: ReturnType<typeof setInterval> | null = null;
+  const syncPrefs = () => {
+    void Promise.all([
+      getInstantDebitAlertsEnabled(),
+      typeof getNotificationSoundEnabled === 'function' ? getNotificationSoundEnabled() : Promise.resolve(true),
+    ])
+      .then(([instant, sound]) => {
+        try {
+          native?.setCapturePreferences?.(instant, sound);
+        } catch {
+          // non-fatal outside native build
+        }
+      })
+      .catch(() => {});
+  };
   const start = () => {
+    syncPrefs();
     run();
     if (!timer) timer = setInterval(run, POLL_MS);
   };
@@ -359,6 +394,16 @@ export function startCapturePolling(userId?: string | null): () => void {
     typeof native.addListener === 'function'
       ? native.addListener('onTransactionCaptured', run)
       : null;
+  const nativeSyncedSub =
+    typeof native.addListener === 'function'
+      ? native.addListener('onTransactionSynced', (ev) => {
+          const count = Number(ev?.count || 0);
+          if (count > 0) {
+            invalidateApiCache?.();
+            DeviceEventEmitter.emit(CAPTURED_TRANSACTIONS_EVENT, { count });
+          }
+        })
+      : null;
   const sub = AppState.addEventListener('change', (next: AppStateStatus) => {
     if (next === 'active') start();
     else stop();
@@ -366,6 +411,7 @@ export function startCapturePolling(userId?: string | null): () => void {
   return () => {
     stop();
     nativeSub?.remove?.();
+    nativeSyncedSub?.remove?.();
     sub.remove();
   };
 }
