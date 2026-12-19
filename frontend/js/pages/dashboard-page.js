@@ -386,8 +386,8 @@ function applyOcrResult(r = {}) {
   if (r.amount != null) document.getElementById("expAmount").value = String(r.amount);
   if (r.date) document.getElementById("expDate").value = String(r.date).slice(0, 10);
   if (r.category) {
-    const opt = findExpenseCategoryOption([r.category]);
-    if (opt) applyAiCategoryOption(opt);
+    const opt = expenseAiPlugin.findOption([r.category]);
+    if (opt) expenseAiPlugin.applyOption(opt);
   }
 }
 document.getElementById("expenseForm")?.addEventListener("submit", async (e) => {
@@ -421,8 +421,7 @@ document.getElementById("expenseForm")?.addEventListener("submit", async (e) => 
     setFieldValue("expRecurring", "false", true);
     setFieldValue("expFrequency", "MONTHLY", true);
     bus.emit("expense:ai:reset");
-    modal.close("expenseModal"); burstConfetti(); soundFx.chime(); toast.show(id ? "Expense updated" : payload.isRecurring ? "Recurring commitment recorded" : "Expense recorded"); await finance.getAppearance().then(dto => theme.hydrateFromCloud(dto)).catch(() => {});
-refreshData();
+    modal.close("expenseModal"); burstConfetti(); soundFx.chime(); toast.show(id ? "Expense updated" : payload.isRecurring ? "Recurring commitment recorded" : "Expense recorded"); refreshData();
   } catch (err) { toast.error(err.message); }
 });
 bus.on("expense:edit", (id) => {
@@ -438,7 +437,7 @@ bus.on("expense:edit", (id) => {
       if (item.categoryId != null) sel.value = String(item.categoryId);
       if (!sel.value) {
         const want = String(item.categoryName || item.category || "FOOD").trim().toUpperCase();
-        const opt = findExpenseCategoryOption([want])
+        const opt = expenseAiPlugin.findOption([want])
           || Array.from(sel.options).find(o => (o.dataset.name || o.textContent.trim().toUpperCase()) === want);
         if (opt) sel.value = opt.value;
       }
@@ -456,8 +455,7 @@ bus.on("expense:edit", (id) => {
   bus.emit("expense:ai:reset");
   modal.open("expenseModal");
 });
-bus.on("expense:delete", async (id) => { try { await finance.deleteExpense(id); toast.show("Expense deleted"); await finance.getAppearance().then(dto => theme.hydrateFromCloud(dto)).catch(() => {});
-refreshData(); } catch (err) { toast.error(err.message); } });
+bus.on("expense:delete", async (id) => { try { await finance.deleteExpense(id); toast.show("Expense deleted"); refreshData(); } catch (err) { toast.error(err.message); } });
 bus.on("expense:split", (id) => {
   const item = rawSnapshot.expenses.find(x => Number(x.id) === id); if (!item) return;
   document.getElementById("loanPerson").value = "";
@@ -496,41 +494,31 @@ document.getElementById("incomeForm")?.addEventListener("submit", async (e) => {
     else await finance.createIncome(incPayload);
     modal.close("incomeModal");
     resetIncomeModal();
-    burstConfetti(); soundFx.chime(); toast.show(incId ? "Inflow updated" : "Inflow recorded"); await finance.getAppearance().then(dto => theme.hydrateFromCloud(dto)).catch(() => {});
-    refreshData();
+    burstConfetti(); soundFx.chime(); toast.show(incId ? "Inflow updated" : "Inflow recorded"); refreshData();
   } catch (err) { toast.error(err.message); }
 });
-bus.on("income:delete", async (id) => { try { await finance.deleteIncome(id); toast.show("Inflow deleted"); await finance.getAppearance().then(dto => theme.hydrateFromCloud(dto)).catch(() => {});
-refreshData(); } catch (err) { toast.error(err.message); } });
+bus.on("income:delete", async (id) => { try { await finance.deleteIncome(id); toast.show("Inflow deleted"); refreshData(); } catch (err) { toast.error(err.message); } });
 document.getElementById("budgetForm")?.addEventListener("submit", async (e) => {
   e.preventDefault();
-  try { await finance.saveBudget({ categoryId: Number(document.getElementById("budCategory").value) || 1, limitAmount: Number(document.getElementById("budLimit").value), period: document.getElementById("budPeriod")?.value || "MONTHLY", intervalDays: document.getElementById("budInterval")?.value ? Number(document.getElementById("budInterval").value) : null, startDate: document.getElementById("budStart")?.value || null, endDate: document.getElementById("budEnd")?.value || null }); modal.close("budgetModal"); e.target.reset(); toast.show("Budget saved"); await finance.getAppearance().then(dto => theme.hydrateFromCloud(dto)).catch(() => {});
-refreshData(); } catch (err) { toast.error(err.message); }
+  try { await finance.saveBudget({ categoryId: Number(document.getElementById("budCategory").value) || 1, limitAmount: Number(document.getElementById("budLimit").value), period: document.getElementById("budPeriod")?.value || "MONTHLY", intervalDays: document.getElementById("budInterval")?.value ? Number(document.getElementById("budInterval").value) : null, startDate: document.getElementById("budStart")?.value || null, endDate: document.getElementById("budEnd")?.value || null }); modal.close("budgetModal"); e.target.reset(); toast.show("Budget saved"); refreshData(); } catch (err) { toast.error(err.message); }
 });
-bus.on("budget:delete", async (id) => { try { await finance.deleteBudget(id); toast.show("Budget removed"); await finance.getAppearance().then(dto => theme.hydrateFromCloud(dto)).catch(() => {});
-refreshData(); } catch (err) { toast.error(err.message); } });
+bus.on("budget:delete", async (id) => { try { await finance.deleteBudget(id); toast.show("Budget removed"); refreshData(); } catch (err) { toast.error(err.message); } });
 document.getElementById("goalForm")?.addEventListener("submit", async (e) => {
   e.preventDefault();
-  try { const gId = document.getElementById("goalId")?.value; const gPayload = { name: document.getElementById("goalName").value.trim(), targetAmount: Number(document.getElementById("goalTarget").value), currentAmount: Number(document.getElementById("goalCurrent").value || 0), targetDate: document.getElementById("goalTargetDate")?.value || null, isRecurring: document.getElementById("goalRecurring")?.value === "true", recurringAmount: document.getElementById("goalRecAmt")?.value ? Number(document.getElementById("goalRecAmt").value) : null, frequency: document.getElementById("goalFreq")?.value || null, endDate: document.getElementById("goalEndDate")?.value || null }; if (gId) await finance.updateGoal(gId, gPayload); else await finance.createGoal(gPayload); if (document.getElementById("goalId")) document.getElementById("goalId").value = ""; modal.close("goalModal"); e.target.reset(); toast.show("Goal created"); await finance.getAppearance().then(dto => theme.hydrateFromCloud(dto)).catch(() => {});
-refreshData(); } catch (err) { toast.error(err.message); }
+  try { const gId = document.getElementById("goalId")?.value; const gPayload = { name: document.getElementById("goalName").value.trim(), targetAmount: Number(document.getElementById("goalTarget").value), currentAmount: Number(document.getElementById("goalCurrent").value || 0), targetDate: document.getElementById("goalTargetDate")?.value || null, isRecurring: document.getElementById("goalRecurring")?.value === "true", recurringAmount: document.getElementById("goalRecAmt")?.value ? Number(document.getElementById("goalRecAmt").value) : null, frequency: document.getElementById("goalFreq")?.value || null, endDate: document.getElementById("goalEndDate")?.value || null }; if (gId) await finance.updateGoal(gId, gPayload); else await finance.createGoal(gPayload); if (document.getElementById("goalId")) document.getElementById("goalId").value = ""; modal.close("goalModal"); e.target.reset(); toast.show(gId ? "Goal updated" : "Goal created"); refreshData(); } catch (err) { toast.error(err.message); }
 });
 bus.on("goal:deposit-open", (id) => { document.getElementById("depGoalId").value = String(id); document.getElementById("depAmount").value = ""; modal.open("depositModal"); });
 document.getElementById("depositForm")?.addEventListener("submit", async (e) => {
   e.preventDefault();
-  try { await finance.depositGoal(document.getElementById("depGoalId").value, Number(document.getElementById("depAmount").value)); modal.close("depositModal"); burstConfetti(); soundFx.chime(); toast.show("Deposit added!"); await finance.getAppearance().then(dto => theme.hydrateFromCloud(dto)).catch(() => {});
-refreshData(); } catch (err) { toast.error(err.message); }
+  try { await finance.depositGoal(document.getElementById("depGoalId").value, Number(document.getElementById("depAmount").value)); modal.close("depositModal"); burstConfetti(); soundFx.chime(); toast.show("Deposit added!"); refreshData(); } catch (err) { toast.error(err.message); }
 });
-bus.on("goal:delete", async (id) => { try { await finance.deleteGoal(id); toast.show("Goal deleted"); await finance.getAppearance().then(dto => theme.hydrateFromCloud(dto)).catch(() => {});
-refreshData(); } catch (err) { toast.error(err.message); } });
+bus.on("goal:delete", async (id) => { try { await finance.deleteGoal(id); toast.show("Goal deleted"); refreshData(); } catch (err) { toast.error(err.message); } });
 document.getElementById("loanForm")?.addEventListener("submit", async (e) => {
   e.preventDefault();
-  try { const lId = document.getElementById("loanId")?.value; const remFreq = document.getElementById("loanRemFreq")?.value || "NONE"; const lPayload = { counterparty: document.getElementById("loanPerson").value.trim(), type: document.getElementById("loanType").value, amount: Number(document.getElementById("loanAmount").value), adjustmentDate: document.getElementById("loanAdjDate")?.value || todayISO(), dueDate: document.getElementById("loanDueDate")?.value || null, notes: document.getElementById("loanNote").value.trim(), expenseId: document.getElementById("loanExpenseId")?.value ? Number(document.getElementById("loanExpenseId").value) : null, reminderEnabled: remFreq !== "NONE", reminderDate: document.getElementById("loanRemDate")?.value || null, reminderTime: document.getElementById("loanRemTime")?.value || null, reminderFrequency: remFreq }; if (lId) await finance.updateLoan(lId, lPayload); else await finance.createLoan(lPayload); if (document.getElementById("loanId")) document.getElementById("loanId").value = ""; if (document.getElementById("loanExpenseId")) document.getElementById("loanExpenseId").value = ""; modal.close("loanModal"); e.target.reset(); toast.show("Loan saved"); await finance.getAppearance().then(dto => theme.hydrateFromCloud(dto)).catch(() => {});
-refreshData(); } catch (err) { toast.error(err.message); }
+  try { const lId = document.getElementById("loanId")?.value; const remFreq = document.getElementById("loanRemFreq")?.value || "NONE"; const lPayload = { counterparty: document.getElementById("loanPerson").value.trim(), type: document.getElementById("loanType").value, amount: Number(document.getElementById("loanAmount").value), adjustmentDate: document.getElementById("loanAdjDate")?.value || todayISO(), dueDate: document.getElementById("loanDueDate")?.value || null, notes: document.getElementById("loanNote").value.trim(), expenseId: document.getElementById("loanExpenseId")?.value ? Number(document.getElementById("loanExpenseId").value) : null, reminderEnabled: remFreq !== "NONE", reminderDate: document.getElementById("loanRemDate")?.value || null, reminderTime: document.getElementById("loanRemTime")?.value || null, reminderFrequency: remFreq }; if (lId) await finance.updateLoan(lId, lPayload); else await finance.createLoan(lPayload); if (document.getElementById("loanId")) document.getElementById("loanId").value = ""; if (document.getElementById("loanExpenseId")) document.getElementById("loanExpenseId").value = ""; modal.close("loanModal"); e.target.reset(); toast.show("Loan saved"); refreshData(); } catch (err) { toast.error(err.message); }
 });
-bus.on("loan:settle", async (id) => { try { await finance.settleLoan(id); burstConfetti(); soundFx.chime(); toast.show("Loan settled"); await finance.getAppearance().then(dto => theme.hydrateFromCloud(dto)).catch(() => {});
-refreshData(); } catch (err) { toast.error(err.message); } });
-bus.on("loan:delete", async (id) => { try { await finance.deleteLoan(id); toast.show("Loan deleted"); await finance.getAppearance().then(dto => theme.hydrateFromCloud(dto)).catch(() => {});
-refreshData(); } catch (err) { toast.error(err.message); } });
+bus.on("loan:settle", async (id) => { try { await finance.settleLoan(id); burstConfetti(); soundFx.chime(); toast.show("Loan settled"); refreshData(); } catch (err) { toast.error(err.message); } });
+bus.on("loan:delete", async (id) => { try { await finance.deleteLoan(id); toast.show("Loan deleted"); refreshData(); } catch (err) { toast.error(err.message); } });
 
 // Subscriptions, Categories, Notifications, Reports, Import/Export, Profile
 function renderSubscriptionsModal() {
@@ -546,9 +534,9 @@ function renderSubscriptionsModal() {
       <div style="display:flex;gap:6px;align-items:center;">
         <span class="mono">${esc(formatMoney(r.amount, session.currency))}</span>
         ${hasRealSubs
-          ? `<button type="button" class="btn btn-xs" data-edit-sub="${r.id}" title="Edit Subscription">&#9998;</button>
-             <button type="button" class="btn btn-xs btn-danger" data-del-sub="${r.id}" title="Cancel Subscription">&times;</button>`
-          : `<button type="button" class="btn btn-xs" data-edit-rec-exp="${r.id}" title="Edit Expense">&#9998;</button>`}
+          ? `<button type="button" class="btn btn-xs" data-edit-sub="${esc(r.id)}" title="Edit Subscription">&#9998;</button>
+             <button type="button" class="btn btn-xs btn-danger" data-del-sub="${esc(r.id)}" title="Cancel Subscription">&times;</button>`
+          : `<button type="button" class="btn btn-xs" data-edit-rec-exp="${esc(r.id)}" title="Edit Expense">&#9998;</button>`}
       </div>
     </div>`).join("") : `<p class="plan-sub">No active recurring subscriptions.</p>`;
 }
@@ -576,7 +564,6 @@ document.getElementById("subsList")?.addEventListener("click", async (e) => {
     try {
       await finance.deleteRecurring(d.dataset.delSub);
       toast.show("Subscription cancelled");
-      await finance.getAppearance().then(dto => theme.hydrateFromCloud(dto)).catch(() => {});
       refreshData();
     } catch (err) { toast.error(err.message); }
   }
@@ -585,7 +572,7 @@ document.getElementById("subsList")?.addEventListener("click", async (e) => {
 function renderCategoriesModal() {
   const el = document.getElementById("categoriesList"); if (!el) return;
   const cats = dedupeCategories(rawSnapshot.categories || []);
-  el.innerHTML = cats.map(c => `<span class="badge" style="gap:8px;padding:6px 11px;">${esc(c.name)}<button type="button" style="background:none;border:0;color:inherit;cursor:pointer;padding:0;" data-del-cat="${c.id}">&times;</button></span>`).join("") || `<p class="plan-sub">Default categories active.</p>`;
+  el.innerHTML = cats.map(c => `<span class="badge" style="gap:8px;padding:6px 11px;">${esc(c.name)}<button type="button" style="background:none;border:0;color:inherit;cursor:pointer;padding:0;" data-del-cat="${esc(c.id)}">&times;</button></span>`).join("") || `<p class="plan-sub">Default categories active.</p>`;
 }
 document.getElementById("newCategoryForm")?.addEventListener("submit", async (e) => {
   e.preventDefault();
@@ -602,33 +589,28 @@ document.getElementById("newCategoryForm")?.addEventListener("submit", async (e)
     await finance.createCategory(nm.toUpperCase());
     document.getElementById("newCatName").value = "";
     toast.show("Category added");
-    await finance.getAppearance().then(dto => theme.hydrateFromCloud(dto)).catch(() => {});
     refreshData();
   } catch (err) { toast.error(err.message); }
 });
-document.getElementById("categoriesList")?.addEventListener("click", async (e) => { const d = e.target.closest("[data-del-cat]"); if (d) { try { await finance.deleteCategory(d.dataset.delCat); toast.show("Deleted"); await finance.getAppearance().then(dto => theme.hydrateFromCloud(dto)).catch(() => {});
-refreshData(); } catch (err) { toast.error(err.message); } } });
+document.getElementById("categoriesList")?.addEventListener("click", async (e) => { const d = e.target.closest("[data-del-cat]"); if (d) { try { await finance.deleteCategory(d.dataset.delCat); toast.show("Deleted"); refreshData(); } catch (err) { toast.error(err.message); } } });
 
 function renderNotificationsListDom() {
   const el = document.getElementById("notifList"); if (!el) return;
   const list = rawSnapshot.notifications || [];
-  el.innerHTML = list.length ? list.map(n => `<div class="tx-row" style="min-height:54px;"><div><strong>${esc(n.title || "Alert")}</strong><div class="plan-sub">${esc(n.message || n.body || "")}</div></div><div style="display:flex;gap:6px;align-items:center;"><span class="badge ${n.read ? "" : "badge-warn"}">${n.read ? "Read" : "New"}</span><button type="button" class="btn btn-xs btn-danger" data-del-notif="${n.id}" title="Delete notification" aria-label="Delete notification">&times;</button></div></div>`).join("") : `<p class="plan-sub">All caught up — no notifications.</p>`;
+  el.innerHTML = list.length ? list.map(n => `<div class="tx-row" style="min-height:54px;"><div><strong>${esc(n.title || "Alert")}</strong><div class="plan-sub">${esc(n.message || n.body || "")}</div></div><div style="display:flex;gap:6px;align-items:center;"><span class="badge ${n.read ? "" : "badge-warn"}">${n.read ? "Read" : "New"}</span><button type="button" class="btn btn-xs btn-danger" data-del-notif="${esc(n.id)}" title="Delete notification" aria-label="Delete notification">&times;</button></div></div>`).join("") : `<p class="plan-sub">All caught up — no notifications.</p>`;
 }
 function renderNotificationsModal() {
   renderNotificationsListDom();
   notificationsPlugin?.handleIncoming(rawSnapshot.notifications || []);
 }
-document.getElementById("markNotifReadBtn")?.addEventListener("click", async () => { try { await finance.markNotificationsRead(); toast.show("Marked read"); await finance.getAppearance().then(dto => theme.hydrateFromCloud(dto)).catch(() => {});
-refreshData(); } catch (err) { toast.error(err.message); } });
-document.getElementById("clearNotifBtn")?.addEventListener("click", async () => { try { await finance.clearNotifications(); toast.show("Cleared"); await finance.getAppearance().then(dto => theme.hydrateFromCloud(dto)).catch(() => {});
-refreshData(); } catch (err) { toast.error(err.message); } });
+document.getElementById("markNotifReadBtn")?.addEventListener("click", async () => { try { await finance.markNotificationsRead(); toast.show("Marked read"); refreshData(); } catch (err) { toast.error(err.message); } });
+document.getElementById("clearNotifBtn")?.addEventListener("click", async () => { try { await finance.clearNotifications(); toast.show("Cleared"); refreshData(); } catch (err) { toast.error(err.message); } });
 document.getElementById("sendTestNotifModalBtn")?.addEventListener("click", async () => {
   try {
     await finance.testNotification();
     soundFx.notify();
     toast.show("Test alert sent");
     void notificationsPlugin.showBrowserNotification("ExpenseTracker PRO", "Test alert from Notifications Inbox.");
-    await finance.getAppearance().then(dto => theme.hydrateFromCloud(dto)).catch(() => {});
     refreshData();
   } catch (err) { toast.error(err.message); }
 });
@@ -637,8 +619,7 @@ document.getElementById("actImportExp")?.addEventListener("click", () => documen
 document.getElementById("actImportInc")?.addEventListener("click", () => document.getElementById("importIncomesFile")?.click());
 document.getElementById("actReconcile")?.addEventListener("click", () => document.getElementById("reconcileStmtFile")?.click());
 [["importExpensesFile", "expenses"], ["importIncomesFile", "incomes"], ["reconcileStmtFile", "statement"]].forEach(([id, kind]) => {
-  document.getElementById(id)?.addEventListener("change", async (e) => { const f = e.target.files?.[0]; if (!f) return; try { await finance.importFile(kind, f); toast.show(`Imported ${f.name}`); await finance.getAppearance().then(dto => theme.hydrateFromCloud(dto)).catch(() => {});
-refreshData(); } catch (err) { toast.error(err.message); } e.target.value = ""; });
+  document.getElementById(id)?.addEventListener("change", async (e) => { const f = e.target.files?.[0]; if (!f) return; try { await finance.importFile(kind, f); toast.show(`Imported ${f.name}`); refreshData(); } catch (err) { toast.error(err.message); } e.target.value = ""; });
 });
 // v100: Preview-First Dialog before downloading ANY export format (HTML, PDF, Excel, CSV, JSON)
 document.querySelectorAll("[data-export]").forEach(btn => btn.addEventListener("click", async () => {
@@ -646,7 +627,7 @@ document.querySelectorAll("[data-export]").forEach(btn => btn.addEventListener("
   const kind = fmt === "excel" ? "xlsx" : fmt;
   try {
     const blob = (scope === "report" && fmt === "html")
-      ? await finance.getMonthlyReportHtml(document.getElementById("reportMonthInput")?.value || new Date().toISOString().slice(0, 7))
+      ? await finance.getMonthlyReportHtml(document.getElementById("reportMonthInput")?.value || todayISO().slice(0, 7))
       : await finance.exportBlob(scope, fmt);
     const content = kind === "html" && blob instanceof Blob ? await blob.text() : blob;
     await openReportPreview({
@@ -696,7 +677,7 @@ document.getElementById("testNotifBtn")?.addEventListener("click", async () => {
     await finance.testNotification();
     soundFx.notify();
     toast.show("Test alert sent");
-    void showBrowserNotification("ExpenseTracker PRO", "Test alert from Profile & Security.");
+    void notificationsPlugin.showBrowserNotification("ExpenseTracker PRO", "Test alert from Profile & Security.");
     refreshData();
   } catch (err) { toast.error(err.message); }
 });
@@ -774,6 +755,11 @@ bus.on("goal:edit", (id) => {
   document.getElementById("goalTarget").value = String(item.targetAmount || "");
   document.getElementById("goalCurrent").value = String(item.currentAmount || 0);
   if (document.getElementById("goalTargetDate")) document.getElementById("goalTargetDate").value = String(item.targetDate || "").slice(0, 10);
+  const isRec = Boolean(item.recurring || item.isRecurring);
+  setFieldValue("goalRecurring", isRec ? "true" : "false", true);
+  setFieldValue("goalRecAmt", item.recurringAmount != null ? String(item.recurringAmount) : "");
+  setFieldValue("goalFreq", item.frequency || "MONTHLY", true);
+  setFieldValue("goalEndDate", item.endDate ? String(item.endDate).slice(0, 10) : "");
   const t = document.getElementById("goalModalTitle"); if (t) t.textContent = "Edit Savings Goal";
   modal.open("goalModal");
 });
@@ -785,6 +771,12 @@ bus.on("loan:edit", (id) => {
   document.getElementById("loanAmount").value = String(item.amount || "");
   document.getElementById("loanType").value = item.type || "LENT";
   document.getElementById("loanNote").value = item.notes || item.description || item.note || "";
+  setFieldValue("loanAdjDate", item.adjustmentDate ? String(item.adjustmentDate).slice(0, 10) : todayISO());
+  setFieldValue("loanDueDate", item.dueDate ? String(item.dueDate).slice(0, 10) : "");
+  const remFreq = item.reminderEnabled ? (item.reminderFrequency || "ONCE") : "NONE";
+  setFieldValue("loanRemFreq", remFreq, true);
+  setFieldValue("loanRemDate", item.reminderDate ? String(item.reminderDate).slice(0, 10) : "");
+  setFieldValue("loanRemTime", item.reminderTime || "");
   const t = document.getElementById("loanModalTitle"); if (t) t.textContent = "Edit Peer Loan";
   modal.open("loanModal");
 });
@@ -809,7 +801,6 @@ document.getElementById("newSubForm")?.addEventListener("submit", async (e) => {
     setFieldValue("subFreq", "MONTHLY", true);
     const btn = document.getElementById("subSubmitBtn");
     if (btn) btn.textContent = "Add";
-    await finance.getAppearance().then(dto => theme.hydrateFromCloud(dto)).catch(() => {});
     refreshData();
   } catch (err) { toast.error(err.message); }
 });
@@ -1005,7 +996,7 @@ document.addEventListener("keydown", (e) => {
 
 // Monthly HTML Statement Preview & Download (Exact ?year=Y&month=M Spring Boot Contract)
 document.getElementById("previewMonthlyHtmlBtn")?.addEventListener("click", async () => {
-  const ym = document.getElementById("reportMonthInput")?.value || new Date().toISOString().slice(0, 7);
+  const ym = document.getElementById("reportMonthInput")?.value || todayISO().slice(0, 7);
   try {
     const raw = await finance.getMonthlyReportHtml(ym);
     const htmlText = raw instanceof Blob ? await raw.text() : String(raw || "");
@@ -1047,7 +1038,7 @@ document.getElementById("previewRangePdfBtn")?.addEventListener("click", async (
   } catch (err) { toast.error(err.message || "Could not load range PDF"); }
 });
 document.getElementById("downloadMonthlyHtmlBtn")?.addEventListener("click", async () => {
-  const ym = document.getElementById("reportMonthInput")?.value || new Date().toISOString().slice(0, 7);
+  const ym = document.getElementById("reportMonthInput")?.value || todayISO().slice(0, 7);
   try {
     const raw = await finance.getMonthlyReportHtml(ym);
     const htmlText = raw instanceof Blob ? await raw.text() : String(raw || "");

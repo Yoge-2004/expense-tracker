@@ -80,7 +80,7 @@ export function initLiveNotifications({ finance, session, soundFx, toast, getSna
 
   function mountPermissionBar() {
     if (typeof Notification === "undefined" || Notification.permission !== "default") return;
-    if (localStorage.getItem("et_notif_prompt_dismissed") === "1") return;
+    try { if (localStorage.getItem("et_notif_prompt_dismissed") === "1") return; } catch {}
     const shell = document.querySelector("main.shell");
     if (!shell || document.getElementById("notifPermBar")) return;
 
@@ -104,7 +104,7 @@ export function initLiveNotifications({ finance, session, soundFx, toast, getSna
       void requestPermissionFlow(() => bar.remove());
     });
     bar.querySelector("#dismissNotifBarBtn")?.addEventListener("click", () => {
-      localStorage.setItem("et_notif_prompt_dismissed", "1");
+      try { localStorage.setItem("et_notif_prompt_dismissed", "1"); } catch {}
       bar.remove();
     });
   }

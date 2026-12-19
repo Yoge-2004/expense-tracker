@@ -20,20 +20,24 @@ import { AUTO_CAT_RULES, matchCategoryOption } from "../core/category-utils.js";
  */
 export function initExpenseAutoCategory({ finance, bus, toast, getSnapshot, esc }) {
   let lastAiPred = null;
-  const noopApi = {
+  let findOption = () => null;
+  let applyOption = () => null;
+  const api = {
     getLastPrediction: () => lastAiPred,
     clearLastPrediction: () => { lastAiPred = null; },
+    findOption: (candidates = []) => findOption(candidates),
+    applyOption: (opt) => applyOption(opt),
   };
 
   const form = document.getElementById("expenseForm");
   const descInp = document.getElementById("expDesc");
   const catSel = document.getElementById("expCategory");
-  if (!form || !descInp || !catSel) return noopApi;
+  if (!form || !descInp || !catSel) return api;
 
-  const findOption = (candidates = []) =>
+  findOption = (candidates = []) =>
     candidates.length ? matchCategoryOption(Array.from(catSel.options || []), candidates) : null;
 
-  const applyOption = (opt) => {
+  applyOption = (opt) => {
     if (!opt) return null;
     if (catSel.value !== opt.value) {
       catSel.dataset.aiResetting = "1";
@@ -66,8 +70,10 @@ export function initExpenseAutoCategory({ finance, bus, toast, getSnapshot, esc 
 
   let userManuallyPicked = false;
   let mlTimer = 0;
+  let reqSeq = 0;
 
   const resetAiAssist = () => {
+    reqSeq++;
     clearTimeout(mlTimer);
     userManuallyPicked = false;
     lastAiPred = null;
@@ -123,6 +129,7 @@ export function initExpenseAutoCategory({ finance, bus, toast, getSnapshot, esc 
 
     if (text.length >= 3) {
       const isEditing = Boolean(document.getElementById("expId")?.value);
+      const seq = ++reqSeq;
       mlTimer = setTimeout(async () => {
         try {
           const expenses = getSnapshot()?.expenses || [];
@@ -137,6 +144,7 @@ export function initExpenseAutoCategory({ finance, bus, toast, getSnapshot, esc 
                 }).catch(() => null)
               : Promise.resolve(null)),
           ]);
+          if (seq !== reqSeq) return;
           const chips = [];
           const top = cls?.predictedCategory || cls?.predicted_category || cls?.category || cls?.predictions?.[0]?.category || cls?.topK?.[0]?.category;
           if (top) {
@@ -151,8 +159,9 @@ export function initExpenseAutoCategory({ finance, bus, toast, getSnapshot, esc 
               if (picked) badge.textContent = `✦ AI-selected: ${picked}`;
             }
           }
-          if (dup && dup.is_duplicate && Number(dup.similarity || 0) >= 0.72) {
-            chips.push(`<span class="badge badge-warn">⚠ Possible duplicate (${Math.round(Number(dup.similarity) * 100)}%)</span>`);
+          const dupSim = Number(dup?.matches?.[0]?.similarity ?? (dup?.is_duplicate ? dup?.similarity : 0));
+          if (dupSim >= 0.72) {
+            chips.push(`<span class="badge badge-warn">⚠ Possible duplicate (${Math.round(dupSim * 100)}%)</span>`);
           }
           renderAiBar(chips);
         } catch {}
@@ -161,5 +170,5 @@ export function initExpenseAutoCategory({ finance, bus, toast, getSnapshot, esc 
   };
 
   descInp.addEventListener("input", runAutoCat);
-  return noopApi;
+  return api;
 }
