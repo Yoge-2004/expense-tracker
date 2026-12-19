@@ -38,6 +38,8 @@ import com.example.expensetracker.domain.user.security.CustomUserDetails;
 import com.example.expensetracker.domain.user.service.recovery.PasswordResetService;
 import com.example.expensetracker.domain.user.service.profile.UserProfileService;
 import com.example.expensetracker.domain.user.service.auth.UserRegistrationService;
+import com.example.expensetracker.infrastructure.logging.LoggingUtils;
+import com.example.expensetracker.infrastructure.security.LoginAttemptGuard;
 
 /**
  * Thin SOLID controller for Zero-JS HTML 4.01 Transitional mode ({@code /lite}).
@@ -60,6 +62,7 @@ public class LiteWebController {
     private final IncomeService incomeService;
     private final CategoryService categoryService;
     private final BudgetService budgetService;
+    private final LoginAttemptGuard loginAttemptGuard;
 
     @GetMapping({"", "/"})
     public String root(HttpServletRequest req) {
@@ -82,9 +85,24 @@ public class LiteWebController {
         if (id.length() < 3 || password.length() < 8) {
             return "redirect:/lite/login?err=" + enc("Enter valid email/username and 8+ char password");
         }
+        String canonicalLockKey = null;
         try {
+            loginAttemptGuard.checkAllowed(id);
+            if (!id.contains("@")) {
+                canonicalLockKey = userProfileService.findByIdentifier(id)
+                        .map(User::getEmail)
+                        .filter(e -> e != null && !e.isBlank())
+                        .orElse(null);
+                if (canonicalLockKey != null && !canonicalLockKey.equalsIgnoreCase(id)) {
+                    loginAttemptGuard.checkAllowed(canonicalLockKey);
+                }
+            }
             Authentication auth = authenticationManager.authenticate(
                     new UsernamePasswordAuthenticationToken(id, password));
+            loginAttemptGuard.recordSuccess(id);
+            if (canonicalLockKey != null && !canonicalLockKey.equalsIgnoreCase(id)) {
+                loginAttemptGuard.recordSuccess(canonicalLockKey);
+            }
             User user = auth.getPrincipal() instanceof CustomUserDetails cud
                     ? cud.getUser()
                     : userProfileService.findByIdentifier(id)
@@ -92,8 +110,17 @@ public class LiteWebController {
                             .orElseThrow();
             sessionHelper.issueCookie(user, req, res);
             return "redirect:/lite/dashboard";
+        } catch (com.example.expensetracker.infrastructure.exception.RateLimitExceededException ex) {
+            return "redirect:/lite/login?err=" + enc(ex.getMessage());
+        } catch (org.springframework.security.authentication.BadCredentialsException ex) {
+            loginAttemptGuard.recordFailure(id);
+            if (canonicalLockKey != null && !canonicalLockKey.equalsIgnoreCase(id)) {
+                loginAttemptGuard.recordFailure(canonicalLockKey);
+            }
+            log.debug("Lite login failed for {}: {}", LoggingUtils.maskEmail(id), ex.getMessage());
+            return "redirect:/lite/login?err=" + enc("Invalid credentials");
         } catch (Exception ex) {
-            log.debug("Lite login failed for {}: {}", id, ex.getMessage());
+            log.debug("Lite login failed for {}: {}", LoggingUtils.maskEmail(id), ex.getMessage());
             return "redirect:/lite/login?err=" + enc("Invalid credentials");
         }
     }
@@ -216,7 +243,11 @@ public class LiteWebController {
             exp.setDescription(description.trim().isEmpty() ? "Expense" : description.trim());
             exp.setExpenseDate(d);
             if (categoryId != null) {
-                exp.setCategory(categoryService.getCategoryById(categoryId));
+                Category category = categoryService.getCategoryById(categoryId);
+                if (category.getUser() != null && !user.getId().equals(category.getUser().getId())) {
+                    throw new org.springframework.security.access.AccessDeniedException("Category does not belong to your account");
+                }
+                exp.setCategory(category);
             }
             expenseService.createExpense(exp, user);
             return "redirect:/lite/dashboard?msg=Expense+saved";
@@ -392,11 +423,11 @@ public class LiteWebController {
         StringBuilder csv = new StringBuilder("Date,Category,Amount,Description\n");
         for (Expense e : expenses) {
             String cat = e.getCategory() != null ? e.getCategory().getName() : "Uncategorized";
-            String desc = e.getDescription() != null ? e.getDescription().replace("\"", "\"\"") : "";
+            String desc = e.getDescription() != null ? e.getDescription() : "";
             csv.append(e.getExpenseDate() != null ? e.getExpenseDate() : "").append(',')
-               .append('"').append(cat.replace("\"", "\"\"")).append("\",")
+               .append(csvCell(cat)).append(',')
                .append(e.getAmount() != null ? e.getAmount().toPlainString() : "0").append(',')
-               .append('"').append(desc).append("\"\n");
+               .append(csvCell(desc)).append('\n');
         }
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"expenses-lite.csv\"")
@@ -414,6 +445,17 @@ public class LiteWebController {
         res.setStatus(HttpServletResponse.SC_FOUND);
         res.setHeader(HttpHeaders.LOCATION, "/lite/login?err=Please+sign+in");
         return "";
+    }
+
+    private static String csvCell(String raw) {
+        String safe = raw != null ? raw : "";
+        if (!safe.isEmpty()) {
+            char first = safe.charAt(0);
+            if (first == '=' || first == '+' || first == '-' || first == '@' || first == '\t' || first == '\r') {
+                safe = "'" + safe;
+            }
+        }
+        return "\"" + safe.replace("\"", "\"\"") + "\"";
     }
 
     private static String enc(String s) {

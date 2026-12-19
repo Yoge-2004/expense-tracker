@@ -5,7 +5,7 @@
 import { EventBus } from "../core/event-bus.js";
 import { SessionStore } from "../core/session-store.js";
 import { HttpClient } from "../core/http-client.js";
-import { esc } from "../core/formatters.js";
+import { esc, todayISO } from "../core/formatters.js";
 import { FinanceService } from "../services/finance-service.js";
 import { ThemeEngine } from "../services/theme-engine.js";
 import { ToastService } from "../ui/toast.js";
@@ -60,8 +60,10 @@ function applyUserFilter() {
   const q = (document.getElementById("adminUserSearch")?.value || "").trim().toLowerCase();
   document.querySelectorAll("#adminUsersBody tr").forEach((tr) => {
     const txt = tr.textContent.toLowerCase();
-    const isAdm = txt.includes("admin");
-    const isDis = txt.includes("disabled") || txt.includes("locked");
+    const roleTxt = (tr.children[3]?.textContent || "").trim().toUpperCase();
+    const statusTxt = (tr.children[4]?.querySelector(".badge")?.textContent || "").trim().toUpperCase();
+    const isAdm = roleTxt.includes("ADMIN");
+    const isDis = statusTxt === "DISABLED" || statusTxt === "LOCKED";
     const matchQ = !q || txt.includes(q);
     const matchR = activeRole === "ALL"
       || (activeRole === "ADMIN" && isAdm)
@@ -144,16 +146,16 @@ async function loadAdmin() {
         <td>
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:nowrap;">
             <span class="badge ${active ? "badge-inflow" : "badge-outflow"}">${u.accountLocked ? "Locked" : (active ? "Active" : "Disabled")}</span>
-            <button type="button" class="btn btn-xs" data-inspect-uid="${u.id}" title="Inspect account forensics">Inspect</button>
+            <button type="button" class="btn btn-xs" data-inspect-uid="${esc(u.id)}" title="Inspect account forensics">Inspect</button>
             <div class="adm-act-wrap" style="position:relative;">
-              <button type="button" class="btn btn-xs" data-adm-menu-btn="${u.id}" aria-haspopup="menu" aria-expanded="false">Actions &#9662;</button>
+              <button type="button" class="btn btn-xs" data-adm-menu-btn="${esc(u.id)}" aria-haspopup="menu" aria-expanded="false">Actions &#9662;</button>
               <div class="adm-act-menu" hidden style="display:none;position:absolute;right:0;top:calc(100% + 6px);z-index:60;min-width:180px;padding:6px;border-radius:12px;background:var(--surface,#121a1e);border:1px solid rgba(212,174,109,0.32);box-shadow:0 18px 40px -10px rgba(0,0,0,0.75);gap:4px;">
-                <button type="button" class="btn btn-xs" style="justify-content:flex-start;border:none;background:transparent;" data-toggle-user="${u.id}" data-next="${!active}">${active ? "Disable Account" : "Enable Account"}</button>
-                <button type="button" class="btn btn-xs" style="justify-content:flex-start;border:none;background:transparent;" data-role-user="${u.id}" data-next-role="${isAdmin ? "USER" : "ADMIN"}">${isAdmin ? "Demote to User" : "Promote to Admin"}</button>
-                <button type="button" class="btn btn-xs" style="justify-content:flex-start;border:none;background:transparent;" data-reset-pin="${u.id}">Reset PIN Lockout</button>
-                <button type="button" class="btn btn-xs" style="justify-content:flex-start;border:none;background:transparent;" data-revoke-sess="${u.id}">Revoke Sessions</button>
+                <button type="button" class="btn btn-xs" style="justify-content:flex-start;border:none;background:transparent;" data-toggle-user="${esc(u.id)}" data-next="${!active}">${active ? "Disable Account" : "Enable Account"}</button>
+                <button type="button" class="btn btn-xs" style="justify-content:flex-start;border:none;background:transparent;" data-role-user="${esc(u.id)}" data-next-role="${isAdmin ? "USER" : "ADMIN"}">${isAdmin ? "Demote to User" : "Promote to Admin"}</button>
+                <button type="button" class="btn btn-xs" style="justify-content:flex-start;border:none;background:transparent;" data-reset-pin="${esc(u.id)}">Reset PIN Lockout</button>
+                <button type="button" class="btn btn-xs" style="justify-content:flex-start;border:none;background:transparent;" data-revoke-sess="${esc(u.id)}">Revoke Sessions</button>
                 <div style="height:1px;background:var(--border);margin:2px 4px;"></div>
-                <button type="button" class="btn btn-xs btn-danger" style="justify-content:flex-start;display:inline-flex;align-items:center;gap:6px;" data-del-user="${u.id}" title="Permanently delete user"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg><span>Delete User</span></button>
+                <button type="button" class="btn btn-xs btn-danger" style="justify-content:flex-start;display:inline-flex;align-items:center;gap:6px;" data-del-user="${esc(u.id)}" title="Permanently delete user"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg><span>Delete User</span></button>
               </div>
             </div>
           </div>
@@ -239,7 +241,7 @@ async function loadMlStats() {
         <div class="tx-row" style="min-height:48px;">
           <div>
             <strong>${esc(r.status || r.outcome || "RUN")}</strong>
-            <div class="plan-sub mono">${esc(r.modelVersion || r.revision || "")} ${r.accuracy != null ? `· Acc: ${(Number(r.accuracy) <= 1 ? Number(r.accuracy) * 100 : Number(r.accuracy)).toFixed(1)}%` : ""} ${r.samplesUsed != null ? `· ${r.samplesUsed} samples` : ""}</div>
+            <div class="plan-sub mono">${esc(r.modelVersion || r.revision || "")} ${r.accuracy != null ? `· Acc: ${(Number(r.accuracy) <= 1 ? Number(r.accuracy) * 100 : Number(r.accuracy)).toFixed(1)}%` : ""} ${r.samplesUsed != null ? `· ${esc(r.samplesUsed)} samples` : ""}</div>
           </div>
           <span class="mono plan-sub">${esc(r.timestamp || r.completedAt || r.startedAt || "")}</span>
         </div>`).join("")}
@@ -331,9 +333,17 @@ async function loadResilience() {
       </div>` : `<p class="plan-sub">No Spring Boot system logs available.</p>`}`;
 }
 
+function triggerBlobDownload(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 document.getElementById("adminRefreshBtn")?.addEventListener("click", async () => { await initAdminConsole(); toast.show("Admin telemetry refreshed"); });
 document.getElementById("purgeCacheBtn")?.addEventListener("click", async () => { try { await finance.adminPurgeCache(); toast.show("Backend cache purged"); } catch (err) { toast.error(err.message); } });
-document.getElementById("exportAuditBtn")?.addEventListener("click", async () => { try { const b = await finance.adminExportAuditLogs(); const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = "audit-logs.csv"; a.click(); toast.show("Audit logs exported"); } catch (err) { toast.error(err.message); } });
+document.getElementById("exportAuditBtn")?.addEventListener("click", async () => { try { const b = await finance.adminExportAuditLogs(); triggerBlobDownload(b, "audit-logs.csv"); toast.show("Audit logs exported"); } catch (err) { toast.error(err.message); } });
 
 async function askStepUpPin(actionLabel, danger = false) {
   return uiPrompt({
@@ -349,7 +359,7 @@ async function askStepUpPin(actionLabel, danger = false) {
 }
 document.getElementById("triggerRetrainBtn")?.addEventListener("click", async () => { try { const pin = await askStepUpPin("trigger ML retraining"); if (pin === null) return; await finance.adminMlRetrain(pin); toast.show("ML retraining triggered"); } catch (err) { toast.error(err.message); } });
 document.getElementById("hfBackupBtn")?.addEventListener("click", async () => { try { const pin = await askStepUpPin("trigger HF cloud backup"); if (pin === null) return; await finance.adminHfBackup(pin); toast.show("HF cloud backup triggered"); } catch (err) { toast.error(err.message); } });
-document.getElementById("dbSnapshotBtn")?.addEventListener("click", async () => { try { const pin = await askStepUpPin("download DB snapshot"); if (pin === null) return; const b = await finance.adminDbSnapshot(pin); const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = "expense_tracker_snapshot.sqlite"; a.click(); toast.show("DB snapshot downloaded"); } catch (err) { toast.error(err.message); } });
+document.getElementById("dbSnapshotBtn")?.addEventListener("click", async () => { try { const pin = await askStepUpPin("download DB snapshot"); if (pin === null) return; const b = await finance.adminDbSnapshot(pin); triggerBlobDownload(b, "expense_tracker_snapshot.sqlite"); toast.show("DB snapshot downloaded"); } catch (err) { toast.error(err.message); } });
 
 document.getElementById("bcTemplates")?.addEventListener("click", (e) => {
   const b = e.target.closest("[data-bct]");
@@ -423,7 +433,7 @@ document.addEventListener("click", (e) => {
 let trendsChartInstance = null;
 
 function openAdmModal(id) { const m = document.getElementById(id); if (m) { m.hidden = false; m.classList.add("open"); } }
-function closeAdmModals() { document.querySelectorAll("#createUserModal, #inspectUserModal").forEach(m => { m.classList.remove("open"); }); }
+function closeAdmModals() { document.querySelectorAll("#createUserModal, #inspectUserModal").forEach(m => { m.classList.remove("open"); m.hidden = true; }); }
 document.querySelectorAll("[data-close-adm-modal]").forEach(b => b.addEventListener("click", closeAdmModals));
 document.querySelectorAll("#createUserModal, #inspectUserModal").forEach(m => m.addEventListener("click", e => { if (e.target === m) closeAdmModals(); }));
 
@@ -588,7 +598,6 @@ document.getElementById("sysLogSearch")?.addEventListener("input", (e) => {
 });
 
 document.getElementById("refreshSysLogsBtn")?.addEventListener("click", loadExtendedAdminUtilities);
-document.getElementById("adminRefreshBtn")?.addEventListener("click", initAdminConsole);
 
 document.getElementById("exportLedgerJsonBtn")?.addEventListener("click", async () => {
   const pin = await askStepUpPin("export the full platform JSON ledger");
@@ -596,10 +605,7 @@ document.getElementById("exportLedgerJsonBtn")?.addEventListener("click", async 
   try {
     const data = await finance.adminExportJson(pin.trim());
     const blob = new Blob([typeof data === "string" ? data : JSON.stringify(data, null, 2)], { type: "application/json" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = `expense-tracker-ledger-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
+    triggerBlobDownload(blob, `expense-tracker-ledger-${todayISO()}.json`);
     toast.show("Exported full platform JSON ledger");
   } catch (err) { toast.error(err.message || "Export failed"); }
 });

@@ -3,13 +3,13 @@
  * @description Handles sign-in, registration, forgot-password flows, Google OAuth GSI rendering, passkey WebAuthn auth, and keep-me-logged-in persistence.
  */
 import { populateCurrencySelect } from "../core/currencies.js";
-import { parseWebAuthnOptions, serializeWebAuthnAssertion } from "../core/formatters.js";
+import { esc, parseWebAuthnOptions, serializeWebAuthnAssertion } from "../core/formatters.js";
 import { initAmbientBackdrop } from "../spatial/ambient-backdrop.js";
 import { initCustomSelects } from "../ui/custom-select.js";
 /* pages/auth-page.js — Auth Orchestrator Matching Exact Spring Boot Auth DTOs */
 import { SessionStore } from "../core/session-store.js";
 import { HttpClient } from "../core/http-client.js";
-import { setApiBase } from "../core/api-config.js";
+import { buildApiUrl, setApiBase } from "../core/api-config.js";
 import { AuthService } from "../services/auth-service.js";
 import { ThemeEngine } from "../services/theme-engine.js";
 import { ToastService } from "../ui/toast.js";
@@ -45,7 +45,7 @@ document.querySelectorAll("[data-toggle-theme]").forEach(b => b.addEventListener
 
 const apiSel = document.getElementById("apiTargetSelect");
 if (apiSel) {
-  apiSel.value = localStorage.getItem("et_api_base_url") || "auto";
+  try { apiSel.value = localStorage.getItem("et_api_base_url") || "auto"; } catch { apiSel.value = "auto"; }
   apiSel.addEventListener("change", () => {
     setApiBase(apiSel.value === "auto" ? "" : apiSel.value);
     toast.show(`API target set to ${apiSel.options[apiSel.selectedIndex].text}`);
@@ -216,7 +216,7 @@ document.getElementById("resetForm")?.addEventListener("submit", async (e) => {
     newPassword: document.getElementById("resetNewPassword").value,
   };
   try {
-    await http.put("/api/auth/reset-password", payload);
+    await auth.resetPassword(payload);
     toast.show("Password updated — sign in now");
     setTimeout(() => { window.location.href = "index.html"; }, 550);
   } catch (err) { toast.error(err.message); }
@@ -482,8 +482,7 @@ initCustomSelects();
 (async function initAuthEmailConfig() {
   if (!document.getElementById("registerForm") && !document.getElementById("stepReq")) return;
   try {
-    const base = (window.__API_BASE__ || (["8080","7860","80","443",""].includes(location.port) ? "" : "http://localhost:8080"));
-    const res = await fetch(`${base}/api/auth/config`, { credentials: "same-origin" });
+    const res = await fetch(buildApiUrl("/api/auth/config"), { credentials: "same-origin" });
     if (!res.ok) return;
     const cfg = await res.json();
     const enabled = Boolean(cfg?.emailVerificationEnabled);
@@ -519,7 +518,6 @@ initCustomSelects();
   const nameInp = document.getElementById("regName");
   const userInp = document.getElementById("regUsername");
   if (!userInp) return;
-  const base = (window.__API_BASE__ || (["8080","7860","80","443",""].includes(location.port) ? "" : "http://localhost:8080"));
 
   const chips = document.createElement("div");
   chips.id = "usernameSuggestions";
@@ -533,11 +531,11 @@ initCustomSelects();
     if (v.length < 2) { chips.innerHTML = ""; return; }
     sTimer = setTimeout(async () => {
       try {
-        const r = await fetch(`${base}/api/users/suggest-usernames?base=${encodeURIComponent(v)}`);
+        const r = await fetch(buildApiUrl(`/api/users/suggest-usernames?base=${encodeURIComponent(v)}`));
         if (!r.ok) return;
         const d = await r.json();
-        const list = d.suggestions || [];
-        chips.innerHTML = list.map(s => `<button type="button" class="quick-chip" data-pick-u="${s}">${s}</button>`).join("");
+        const list = Array.isArray(d.suggestions) ? d.suggestions : [];
+        chips.innerHTML = list.map(s => `<button type="button" class="quick-chip" data-pick-u="${esc(s)}">${esc(s)}</button>`).join("");
       } catch {}
     }, 350);
   });

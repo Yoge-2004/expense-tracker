@@ -45,7 +45,7 @@ public class LiteSessionHelper {
                             return optUser;
                         }
                     }
-                } catch (Exception ignored) {
+                } catch (Exception _) {
                     return Optional.empty();
                 }
             }
@@ -79,6 +79,10 @@ public class LiteSessionHelper {
     }
 
     private static boolean isSecureRequest(HttpServletRequest request) {
-        return request.isSecure() || "https".equalsIgnoreCase(request.getHeader("X-Forwarded-Proto"));
+        if (request.isSecure()) return true;
+        String forwardedProto = request.getHeader("X-Forwarded-Proto");
+        if (forwardedProto == null || forwardedProto.isBlank()) return false;
+        String firstHop = forwardedProto.split(",", 2)[0].trim();
+        return "https".equalsIgnoreCase(firstHop);
     }
 }
