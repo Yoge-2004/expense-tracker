@@ -27,6 +27,7 @@ import argparse
 import hashlib
 import os
 import sys
+import tempfile
 
 import requests
 from huggingface_hub import HfApi
@@ -123,21 +124,23 @@ def confirm(word: str, yes: bool) -> None:
 def cmd_restore(api: HfApi, file: str, yes: bool = False, target: str | None = None) -> None:
     size = os.path.getsize(file)
     repo = target or REPO
+    repo_type = (os.environ.get("HF_TARGET_REPO_TYPE") or REPO_TYPE) if target else REPO_TYPE
     print(f"About to REPLACE {PATH} in {repo} with {file} ({human(size)}).")
     print("The Space must be paused so the app does not overwrite it again.")
     confirm("RESTORE", yes)
-    api.upload_file(path_or_fileobj=file, path_in_repo=PATH, repo_id=repo, repo_type=os.environ.get("HF_TARGET_REPO_TYPE") or REPO_TYPE,
+    api.upload_file(path_or_fileobj=file, path_in_repo=PATH, repo_id=repo, repo_type=repo_type,
                     commit_message="Restore database snapshot from an earlier version")
     print("Restored. Now start the Space again.")
 
 
 def cmd_restore_oid(api: HfApi, oid: str, yes: bool, target: str | None) -> None:
     content = fetch_lfs(api, oid)
-    path = "restored.sqlite.enc"
-    with open(path, "wb") as handle:
-        handle.write(content)
-    print(f"Fetched {human(len(content))}, checksum verified.")
-    cmd_restore(api, path, yes, target)
+    with tempfile.TemporaryDirectory() as tmp:
+        path = os.path.join(tmp, "restored.sqlite.enc")
+        with open(path, "wb") as handle:
+            handle.write(content)
+        print(f"Fetched {human(len(content))}, checksum verified.")
+        cmd_restore(api, path, yes, target)
 
 
 def cmd_cleanup(api: HfApi, yes: bool = False) -> None:
