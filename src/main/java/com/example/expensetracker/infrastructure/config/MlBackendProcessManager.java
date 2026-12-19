@@ -2,7 +2,7 @@ package com.example.expensetracker.infrastructure.config;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.SmartLifecycle;
 import org.springframework.stereotype.Component;
@@ -18,6 +18,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
+
+import com.example.expensetracker.common.config.MlInferenceProperties;
 
 
 
@@ -40,10 +42,12 @@ public class MlBackendProcessManager implements SmartLifecycle {
     private Process mlProcess;
     private volatile boolean isRunning = false;
 
-    public MlBackendProcessManager(
-            @Value("${ml.inference.url:http://127.0.0.1:8000}") String mlInferenceUrl,
-            @Value("${ml.inference.token:}") String mlInferenceToken
-    ) {
+    @Autowired
+    public MlBackendProcessManager(MlInferenceProperties properties) {
+        this(properties.url(), properties.token());
+    }
+
+    public MlBackendProcessManager(String mlInferenceUrl, String mlInferenceToken) {
         this.mlInferenceUrl = mlInferenceUrl;
         this.mlInferenceToken = mlInferenceToken;
     }

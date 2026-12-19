@@ -2,7 +2,6 @@ package com.example.expensetracker.domain.ai.service;
 
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
@@ -17,6 +16,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 
+import com.example.expensetracker.common.config.MlInferenceProperties;
 import com.example.expensetracker.domain.ai.dto.MlClassificationRequest;
 import com.example.expensetracker.domain.ai.dto.MlClassificationResponse;
 import com.example.expensetracker.domain.ai.dto.MlLogEntryDto;
@@ -35,10 +35,8 @@ public class MlInferenceClient {
     private final String internalToken;
 
     @Autowired
-    public MlInferenceClient(
-            @Value("${ml.inference.url:http://127.0.0.1:8000}") String baseUrl,
-            @Value("${ml.inference.token:}") String internalToken) {
-        this(null, baseUrl, internalToken);
+    public MlInferenceClient(MlInferenceProperties properties) {
+        this(null, properties.url(), properties.token());
     }
 
     public MlInferenceClient(

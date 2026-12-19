@@ -284,7 +284,7 @@ public class ExpensePdfReportGenerator implements CurrencyAwareDocumentExporter<
         Font valFont = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 8f, OBSIDIAN);
         Font pctFont = FontFactory.getFont(FontFactory.HELVETICA, 7.8f, SLATE_MUTED);
 
-        BigDecimal maxAmt = sortedCats.get(0).getValue().max(BigDecimal.ONE);
+        BigDecimal maxAmt = sortedCats.getFirst().getValue().max(BigDecimal.ONE);
         int limit = Math.min(sortedCats.size(), 7);
         for (int i = 0; i < limit; i++) {
             Map.Entry<String, BigDecimal> entry = sortedCats.get(i);

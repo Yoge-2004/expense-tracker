@@ -50,7 +50,7 @@ public class NotificationPreference extends BaseEntity {
                 .forEach(name -> {
                     try {
                         result.add(NotificationType.valueOf(name));
-                    } catch (IllegalArgumentException ignored) {
+                    } catch (IllegalArgumentException _) {
                         // a type that no longer exists is simply ignored
                     }
                 });

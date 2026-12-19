@@ -2,7 +2,6 @@ package com.example.expensetracker.domain.expense.service.recurring;
 
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -10,9 +9,9 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 import java.time.Clock;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.util.List;
 
+import com.example.expensetracker.common.config.NotificationProperties;
 import com.example.expensetracker.domain.expense.model.Expense;
 import com.example.expensetracker.domain.expense.model.RecurringExpense;
 import com.example.expensetracker.domain.expense.repository.ExpenseRepository;
@@ -54,27 +53,34 @@ public class RecurringExpenseScheduler {
     /** Each record is committed on its own, so one bad row cannot roll back everyone else's occurrences. */
     private final TransactionTemplate transactionTemplate;
     private final Clock clock;
+    private final NotificationProperties notificationProperties;
 
-    /** Calendar zone that decides what "today" is; blank means the server's zone. */
-    @Value("${app.notifications.zone:}")
-    private String zone = "";
+    public RecurringExpenseScheduler(
+            RecurringExpenseRepository recurringExpenseRepository,
+            ExpenseRepository expenseRepository,
+            TransactionTemplate transactionTemplate,
+            Clock clock) {
+        this(recurringExpenseRepository, expenseRepository, transactionTemplate, clock, null);
+    }
 
     @Autowired
     public RecurringExpenseScheduler(
             RecurringExpenseRepository recurringExpenseRepository,
             ExpenseRepository expenseRepository,
             @Autowired(required = false) TransactionTemplate transactionTemplate,
-            @Autowired(required = false) Clock clock) {
+            @Autowired(required = false) Clock clock,
+            @Autowired(required = false) NotificationProperties notificationProperties) {
         this.recurringExpenseRepository = recurringExpenseRepository;
         this.expenseRepository = expenseRepository;
         this.transactionTemplate = transactionTemplate;
         this.clock = clock != null ? clock : Clock.systemDefaultZone();
+        this.notificationProperties = notificationProperties != null
+                ? notificationProperties
+                : NotificationProperties.defaults();
     }
 
     private LocalDate today() {
-        return zone == null || zone.isBlank()
-                ? LocalDate.now(clock)
-                : LocalDate.now(clock.withZone(ZoneId.of(zone)));
+        return notificationProperties.today(clock);
     }
 
     /**

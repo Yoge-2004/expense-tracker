@@ -20,6 +20,7 @@ import com.example.expensetracker.domain.user.model.User;
 import com.example.expensetracker.infrastructure.exception.BadRequestException;
 import com.example.expensetracker.infrastructure.exception.ForbiddenException;
 import com.example.expensetracker.infrastructure.resilience.FallbackRecoveryCoordinator;
+import com.example.expensetracker.infrastructure.resilience.HfDatabaseProperties;
 import com.example.expensetracker.infrastructure.resilience.HuggingFaceDatabaseFailoverService;
 import com.example.expensetracker.domain.user.security.StepUpPinVerifier;
 import com.example.expensetracker.infrastructure.logging.LoggingUtils;
@@ -42,12 +43,10 @@ public class AdminResilienceServiceImpl implements AdminResilienceService {
     private final DataSource dataSource;
 
     private final FallbackRecoveryCoordinator fallbackCoordinator;
+    private final HfDatabaseProperties hfDatabaseProperties;
 
     @Value("${spring.threads.virtual.enabled:false}")
     private boolean virtualThreadsConfigured;
-
-    @Value("${hf.db.space:Yoge-2004/expense-tracker-backend}")
-    private String configuredHfSpace;
 
     @Autowired
     public AdminResilienceServiceImpl(
@@ -55,12 +54,16 @@ public class AdminResilienceServiceImpl implements AdminResilienceService {
             AdminAuditService auditService,
             StepUpPinVerifier stepUpPinVerifier,
             DataSource dataSource,
-            @Autowired(required = false) FallbackRecoveryCoordinator fallbackCoordinator) {
+            @Autowired(required = false) FallbackRecoveryCoordinator fallbackCoordinator,
+            @Autowired(required = false) HfDatabaseProperties hfDatabaseProperties) {
         this.failoverService = failoverService;
         this.auditService = auditService;
         this.stepUpPinVerifier = stepUpPinVerifier;
         this.dataSource = dataSource;
         this.fallbackCoordinator = fallbackCoordinator;
+        this.hfDatabaseProperties = hfDatabaseProperties != null
+                ? hfDatabaseProperties
+                : new HfDatabaseProperties("", null, null, null, "", null, null, null);
     }
 
     public AdminResilienceServiceImpl(
@@ -68,7 +71,7 @@ public class AdminResilienceServiceImpl implements AdminResilienceService {
             AdminAuditService auditService,
             StepUpPinVerifier stepUpPinVerifier,
             DataSource dataSource) {
-        this(failoverService, auditService, stepUpPinVerifier, dataSource, null);
+        this(failoverService, auditService, stepUpPinVerifier, dataSource, null, null);
     }
 
     @Override
@@ -180,7 +183,7 @@ public class AdminResilienceServiceImpl implements AdminResilienceService {
         }
 
         AdminDatabaseTopologyDto.HuggingFaceSpaceState hfState = new AdminDatabaseTopologyDto.HuggingFaceSpaceState(
-                String.valueOf(hfDiag.getOrDefault("space", configuredHfSpace)),
+                String.valueOf(hfDiag.getOrDefault("space", hfDatabaseProperties.space())),
                 String.valueOf(hfDiag.getOrDefault("repoType", "space")),
                 isConfigured ? "ONLINE" : "STANDBY",
                 String.valueOf(hfDiag.getOrDefault("snapshotPath", "database/expense_tracker.sqlite.enc")),

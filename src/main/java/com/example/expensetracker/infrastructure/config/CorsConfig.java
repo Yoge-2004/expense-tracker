@@ -1,7 +1,6 @@
 package com.example.expensetracker.infrastructure.config;
 
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
@@ -43,9 +42,6 @@ public class CorsConfig {
             "http://10.0.2.2:8080"
     );
 
-    @Value("${app.cors.allowed-origins:https://cozy-narwhal-3099ad.netlify.app}")
-    private String[] allowedOrigins = new String[]{PRODUCTION_WEB_ORIGIN};
-
     private final CorsProperties corsProperties;
     private final Environment environment;
 
@@ -69,13 +65,6 @@ public class CorsConfig {
         }
         if (corsProperties.allowedOrigins() != null) {
             corsProperties.allowedOrigins().stream()
-                    .flatMap(s -> Arrays.stream(s.split(",")))
-                    .map(String::trim)
-                    .filter(CorsConfig::isExplicitOrigin)
-                    .forEach(origins::add);
-        }
-        if (allowedOrigins != null) {
-            Arrays.stream(allowedOrigins)
                     .flatMap(s -> Arrays.stream(s.split(",")))
                     .map(String::trim)
                     .filter(CorsConfig::isExplicitOrigin)

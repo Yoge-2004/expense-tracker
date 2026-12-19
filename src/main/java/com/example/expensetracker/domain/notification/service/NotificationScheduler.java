@@ -9,13 +9,13 @@ import org.springframework.stereotype.Component;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.ZoneId;
 import java.util.List;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 
+import com.example.expensetracker.common.config.NotificationProperties;
 import com.example.expensetracker.domain.notification.repository.AppNotificationRepository;
 import com.example.expensetracker.domain.user.model.User;
 import com.example.expensetracker.domain.user.repository.UserRepository;
@@ -44,12 +44,7 @@ public class NotificationScheduler {
     private final AppNotificationRepository notificationRepository;
     private final TaskExecutor taskExecutor;
     private final Clock clock;
-
-    @Value("${app.notifications.zone:Asia/Kolkata}")
-    private String zone;
-
-    @Value("${app.notifications.scheduler.enabled:true}")
-    private boolean enabled;
+    private final NotificationProperties notificationProperties;
 
     /** Most users processed at once; keep it below the database pool size so live requests still get connections. */
     @Value("${app.async.batch-concurrency:4}")
@@ -60,7 +55,17 @@ public class NotificationScheduler {
             NotificationDetector detector,
             NotificationService notificationService,
             AppNotificationRepository notificationRepository) {
-        this(userRepository, detector, notificationService, notificationRepository, null, null);
+        this(userRepository, detector, notificationService, notificationRepository, null, null, null);
+    }
+
+    public NotificationScheduler(
+            UserRepository userRepository,
+            NotificationDetector detector,
+            NotificationService notificationService,
+            AppNotificationRepository notificationRepository,
+            TaskExecutor taskExecutor,
+            Clock clock) {
+        this(userRepository, detector, notificationService, notificationRepository, taskExecutor, clock, null);
     }
 
     @Autowired
@@ -70,19 +75,23 @@ public class NotificationScheduler {
             NotificationService notificationService,
             AppNotificationRepository notificationRepository,
             @Autowired(required = false) TaskExecutor taskExecutor,
-            @Autowired(required = false) Clock clock) {
+            @Autowired(required = false) Clock clock,
+            @Autowired(required = false) NotificationProperties notificationProperties) {
         this.userRepository = userRepository;
         this.detector = detector;
         this.notificationService = notificationService;
         this.notificationRepository = notificationRepository;
         this.taskExecutor = taskExecutor;
         this.clock = clock != null ? clock : Clock.systemDefaultZone();
+        this.notificationProperties = notificationProperties != null
+                ? notificationProperties
+                : NotificationProperties.defaults();
     }
 
     /** Budgets, bills, goals and large expenses, every morning. */
     @Scheduled(cron = "0 0 9 * * *", zone = "${app.notifications.zone:Asia/Kolkata}")
     public void runDaily() {
-        if (enabled) {
+        if (notificationProperties.schedulerEnabled()) {
             log.info("Daily notifications: {} created", process(today(), false));
         }
     }
@@ -90,7 +99,7 @@ public class NotificationScheduler {
     /** The weekly summary, Sunday evening. */
     @Scheduled(cron = "0 0 18 * * SUN", zone = "${app.notifications.zone:Asia/Kolkata}")
     public void runWeekly() {
-        if (enabled) {
+        if (notificationProperties.schedulerEnabled()) {
             log.info("Weekly digests: {} created", process(today(), true));
         }
     }
@@ -98,7 +107,7 @@ public class NotificationScheduler {
     /** Notifications older than {@value #KEEP_DAYS} days are removed. */
     @Scheduled(cron = "0 30 3 * * *", zone = "${app.notifications.zone:Asia/Kolkata}")
     public void purgeOld() {
-        if (enabled) {
+        if (notificationProperties.schedulerEnabled()) {
             long removed = notificationRepository.deleteByCreatedAtBefore(LocalDateTime.now(clock).minusDays(KEEP_DAYS));
             log.info("Removed {} notifications older than {} days", removed, KEEP_DAYS);
         }
@@ -135,6 +144,6 @@ public class NotificationScheduler {
     }
 
     private LocalDate today() {
-        return LocalDate.now(clock.withZone(ZoneId.of(zone)));
+        return notificationProperties.todayOrDefault(clock, NotificationProperties.DEFAULT_ZONE);
     }
 }

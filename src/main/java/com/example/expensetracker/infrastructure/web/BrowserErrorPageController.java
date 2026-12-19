@@ -126,7 +126,7 @@ public class BrowserErrorPageController implements ErrorController {
         if (attr instanceof String str) {
             try {
                 return Integer.parseInt(str);
-            } catch (NumberFormatException ignored) {
+            } catch (NumberFormatException _) {
                 return 500;
             }
         }

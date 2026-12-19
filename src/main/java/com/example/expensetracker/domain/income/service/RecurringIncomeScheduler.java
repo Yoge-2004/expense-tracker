@@ -2,7 +2,6 @@ package com.example.expensetracker.domain.income.service;
 
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
@@ -12,9 +11,9 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 import java.time.Clock;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.util.List;
 
+import com.example.expensetracker.common.config.NotificationProperties;
 import com.example.expensetracker.domain.income.model.Income;
 import com.example.expensetracker.domain.income.repository.IncomeRepository;
 
@@ -41,27 +40,34 @@ public class RecurringIncomeScheduler {
     private final TransactionTemplate transactionTemplate;
     private final CacheManager cacheManager;
     private final Clock clock;
+    private final NotificationProperties notificationProperties;
 
-    /** Calendar zone that decides what "today" is; blank means the server's zone. */
-    @Value("${app.notifications.zone:}")
-    private String zone = "";
+    public RecurringIncomeScheduler(
+            IncomeRepository incomeRepository,
+            TransactionTemplate transactionTemplate,
+            CacheManager cacheManager,
+            Clock clock) {
+        this(incomeRepository, transactionTemplate, cacheManager, clock, null);
+    }
 
     @Autowired
     public RecurringIncomeScheduler(
             IncomeRepository incomeRepository,
             @Autowired(required = false) TransactionTemplate transactionTemplate,
             @Autowired(required = false) CacheManager cacheManager,
-            @Autowired(required = false) Clock clock) {
+            @Autowired(required = false) Clock clock,
+            @Autowired(required = false) NotificationProperties notificationProperties) {
         this.incomeRepository = incomeRepository;
         this.transactionTemplate = transactionTemplate;
         this.cacheManager = cacheManager;
         this.clock = clock != null ? clock : Clock.systemDefaultZone();
+        this.notificationProperties = notificationProperties != null
+                ? notificationProperties
+                : NotificationProperties.defaults();
     }
 
     private LocalDate today() {
-        return zone == null || zone.isBlank()
-                ? LocalDate.now(clock)
-                : LocalDate.now(clock.withZone(ZoneId.of(zone)));
+        return notificationProperties.today(clock);
     }
 
     /** These services write straight to the repositories, so the cached per-user lists must be dropped by hand. */

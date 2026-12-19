@@ -3,7 +3,6 @@ package com.example.expensetracker.infrastructure.config;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.env.MockEnvironment;
 import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 
@@ -32,7 +31,6 @@ class CorsConfigTest {
         CorsConfig config = new CorsConfig(
                 new CorsProperties(List.of("https://*.evil.com", "null", "ftp://bad.example.com", " https://app.example.com ")),
                 prodEnv);
-        ReflectionTestUtils.setField(config, "allowedOrigins", new String[]{"https://cozy-narwhal-3099ad.netlify.app"});
 
         CorsConfiguration cors = extractCors(config.corsConfigurationSource());
 

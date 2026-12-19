@@ -53,6 +53,7 @@ class ArchitectureAndDocsTest {
         List<String> missingEndpointOperation = new ArrayList<>();
         List<String> missingEndpointApiResponse = new ArrayList<>();
         List<String> duplicateResponseCodes = new ArrayList<>();
+        List<String> designIdiomViolations = new ArrayList<>();
         Map<String, Set<String>> moduleGraph = new TreeMap<>();
 
         for (Path file : javaFiles) {
@@ -98,6 +99,19 @@ class ArchitectureAndDocsTest {
                 missingJavadoc.add(rel);
             }
 
+            Matcher idiomaticCheck = Pattern.compile(
+                    "@Autowired\\s+(?:private|protected|public)?\\s+[\\w<>]+\\s+\\w+\\s*;|"
+                            + "Collectors\\.toList\\(\\)|"
+                            + "\\bPaths\\.get\\(|"
+                            + "\\bHttpURLConnection\\b|"
+                            + "\\bRestTemplate\\b|"
+                            + "\\bSystem\\.(?:out|err)\\.|"
+                            + "catch\\s*\\([^)]*\\bignored\\b\\s*\\)").matcher(noStr);
+            while (idiomaticCheck.find()) {
+                int line = lineNumber(src, idiomaticCheck.start());
+                designIdiomViolations.add(rel + ":" + line + " -> " + idiomaticCheck.group().replaceAll("\\s+", " ").trim());
+            }
+
             if (REST_CONTROLLER.matcher(noStr).find()) {
                 Matcher classDecl = Pattern.compile("(?m)^public\\s+(?:class|record)\\s+\\w+").matcher(noStr);
                 if (classDecl.find()) {
@@ -126,6 +140,7 @@ class ArchitectureAndDocsTest {
         assertThat(missingEndpointOperation).as("Endpoint handlers missing @Operation").isEmpty();
         assertThat(missingEndpointApiResponse).as("Endpoint handlers missing @ApiResponse").isEmpty();
         assertThat(duplicateResponseCodes).as("Endpoint handlers with duplicate @ApiResponse responseCode").isEmpty();
+        assertThat(designIdiomViolations).as("Coding/design idiom violations (field @Autowired, Collectors.toList, Paths.get, legacy HTTP, System.out/err, catch ignored)").isEmpty();
     }
 
     private static void inspectControllerEndpoints(
