@@ -1,14 +1,14 @@
 /* ==========================================================================
    03-dashboard-layout.css — Flagship Left-Rail Workspace, 3D Ring, Insights & Ledger
    ========================================================================== */
-.app-shell { display: grid; grid-template-columns: 248px minmax(0, 1fr); min-height: 100vh; }
+.app-shell { display: grid; grid-template-columns: 248px minmax(0, 1fr); min-height: 100vh; min-height: 100dvh; }
 
 /* Left Spatial Rail */
 .rail {
   background: var(--rail); 
   border-right: 1px solid var(--line); padding: 22px 14px;
   display: flex; flex-direction: column;
-  position: sticky; top: 0; height: 100vh; z-index: 30;
+  position: sticky; top: 0; height: 100vh; height: 100dvh; z-index: 30;
   overflow-y: auto; scrollbar-width: thin;
 }
 .rail > * { flex-shrink: 0; }
@@ -941,6 +941,7 @@ body.spatial-inspect .spatial-exit-pill {
   .rail {
     margin: 14px 0 14px 14px !important;
     height: calc(100vh - 28px) !important;
+    height: calc(100dvh - 28px) !important;
     position: sticky !important;
     top: 14px !important;
     border-radius: 24px !important;

@@ -3,6 +3,7 @@
    ========================================================================== */
 .auth-stage {
   min-height: 100vh;
+  min-height: 100dvh;
   display: grid;
   grid-template-columns: 1.1fr minmax(320px, 460px);
   align-items: center;
@@ -126,6 +127,7 @@
 /* Creative Interactive 3D Error Worlds (400, 403, 404, 500, 502, 503) */
 .error-stage {
   min-height: 100vh;
+  min-height: 100dvh;
   display: flex;
   flex-direction: column;
   align-items: center;
