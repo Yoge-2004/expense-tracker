@@ -108,12 +108,13 @@ export class LedgerView {
         const meta = getCategoryMeta(c, x.description, false);
         const isRec = x.recurring || x.isRecurring;
         return `
-          <div class="tx-row ${idx < 20 ? "tx-row-anim" : ""}" style="--idx:${Math.min(idx, 19)}">
+          <div class="tx-row tx-row-exp ${idx < 20 ? "tx-row-anim" : ""}" style="--idx:${Math.min(idx, 19)}">
             <div class="tx-left">
               <div class="tx-avatar" style="background:${meta.bg};color:${meta.color};border-color:${meta.color}44;">${meta.icon}</div>
               <div class="tx-info">
                 <div class="tx-title">${esc(x.description || "Expense")}</div>
                 <div class="tx-meta">
+                  <span class="tx-flow-pill tx-flow-out">↗ EXPENSE</span>
                   <span>${esc(formatDate(x.expenseDate || x.date))}</span>
                   <span class="badge" style="background:${meta.bg};color:${meta.color};border-color:${meta.color}44;">${esc(c)}</span>
                   ${x.paymentMethod ? `<span class="badge">${esc(x.paymentMethod)}</span>` : ""}
@@ -147,14 +148,15 @@ export class LedgerView {
             ? "REIMBURSEMENT"
             : String(x.kind || x.category || resolvedKind || "").toUpperCase();
         return `
-        <div class="tx-row ${idx < 20 ? "tx-row-anim" : ""}" style="--idx:${Math.min(idx, 19)}">
+        <div class="tx-row ${isCustody ? "tx-row-custody" : "tx-row-inc"} ${idx < 20 ? "tx-row-anim" : ""}" style="--idx:${Math.min(idx, 19)}">
           <div class="tx-left">
             <div class="tx-avatar" style="background:${meta.bg};color:${meta.color};border-color:${meta.color}44;">${meta.icon}</div>
             <div class="tx-info">
               <div class="tx-title">${esc(x.source || x.category || "Income")}</div>
               <div class="tx-meta">
+                <span class="tx-flow-pill ${isCustody ? "tx-flow-hold" : "tx-flow-in"}">${isCustody ? "◎ SAFEKEEPING" : "↙ INCOME"}</span>
                 <span>${esc(formatDate(x.incomeDate || x.date))}</span>
-                ${kindLabel ? `<span class="badge" style="background:${meta.bg};color:${meta.color};border-color:${meta.color}44;">${esc(kindLabel)}</span>` : ""}
+                ${kindLabel && !isCustody ? `<span class="badge" style="background:${meta.bg};color:${meta.color};border-color:${meta.color}44;">${esc(kindLabel)}</span>` : ""}
                 ${!isCustody && x.countsTowardMonth ? `<span class="badge">Counts ${esc(x.countsTowardMonth)}</span>` : ""}
                 ${isRec && !isCustody && !isReimb ? `<span class="badge badge-warn">${UI_ICONS.repeat} ${esc(x.frequency || "RECURRING")}</span>` : ""}
               </div>

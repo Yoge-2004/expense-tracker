@@ -85,10 +85,10 @@ test.describe('Login page', () => {
     const opts = await page.evaluate(() => (window as unknown as { __gsiRenderOpts?: Record<string, unknown> }).__gsiRenderOpts);
     expect(opts?.shape).toBe('pill');
     expect(opts?.theme).toBe('filled_black');
-    expect(Number(opts?.width)).toBeGreaterThanOrEqual(220);
+    expect(Number(opts?.width)).toBeGreaterThanOrEqual(200);
 
     const colorScheme = await page.locator('#googleGsiFallback .google-gsi-shell').evaluate((el) => getComputedStyle(el).colorScheme);
-    expect(colorScheme).toBe('light');
+    expect(colorScheme).toBe('dark');
   });
 
   test('exposes passkey sign-in when platform authenticator is available', async ({ page, context }) => {

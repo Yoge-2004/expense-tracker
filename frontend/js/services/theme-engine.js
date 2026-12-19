@@ -251,6 +251,14 @@ export class ThemeEngine {
   get currentPreset() { return this.state.presetId; }
   get currentMode()   { return this.state.mode; }
 
+  _harmonizeTabBg(accentHex, isLight) {
+    if (!accentHex || !/^#[0-9a-fA-F]{3,6}$/.test(accentHex)) return isLight ? "#f3efe6" : "#0f1619";
+    const [ar, ag, ab] = hexToRgb(accentHex);
+    const [br, bg, bb] = isLight ? [247, 244, 238] : [12, 16, 18];
+    const mix = isLight ? 0.12 : 0.18;
+    return rgbToHex(br * (1 - mix) + ar * mix, bg * (1 - mix) + ag * mix, bb * (1 - mix) + ab * mix);
+  }
+
   _clearCustomColorVars() {
     const r = document.documentElement.style;
     for (let i = 1; i <= 5; i++) {
@@ -258,6 +266,8 @@ export class ThemeEngine {
       r.removeProperty(`--c${i}-rgb`);
       r.removeProperty(`--palette-${i}`);
     }
+    r.removeProperty("--bg");
+    r.removeProperty("--scene-bg");
   }
 
   _applyExtractedColors(colors) {
@@ -269,6 +279,9 @@ export class ThemeEngine {
       r.setProperty(`--c${idx + 1}-rgb`, `${rr}, ${gg}, ${bb}`);
       r.setProperty(`--palette-${idx + 1}`, hex);
     });
+    const harmonizedBg = this._harmonizeTabBg(colors[0], this.state.mode === "light");
+    r.setProperty("--bg", harmonizedBg);
+    r.setProperty("--scene-bg", harmonizedBg);
   }
 
   _applyFont() {
@@ -335,10 +348,11 @@ export class ThemeEngine {
     root.classList.add("theme-switching");
     root.setAttribute("data-theme", this.state.mode === "light" ? "light" : "dark");
     root.setAttribute("data-palette", this.state.presetId);
-    this._syncThemeIconsAndBrowserChrome();
 
     if (this.state.extractedColors) this._applyExtractedColors(this.state.extractedColors);
     else this._clearCustomColorVars();
+
+    this._syncThemeIconsAndBrowserChrome();
 
     const isVideo = this.state.wallpaperType === "VIDEO_LOCAL" || this.state.wallpaperType === "VIDEO_URL";
     root.style.setProperty("--wallpaper-opacity", String(this.state.overlayOpacity ?? 0.34));
@@ -560,12 +574,9 @@ export class ThemeEngine {
       nordic: { dark: "#141b20", light: "#f2f1ed" },
       kyoto: { dark: "#111713", light: "#f3f1ea" },
     };
-    const fallbackBg = tabColors[this.state.presetId]?.[isLight ? "light" : "dark"] || (isLight ? "#f3efe6" : "#0f1619");
-    let tabHex = fallbackBg;
-    try {
-      const cssBg = getComputedStyle(document.documentElement).getPropertyValue("--bg").trim();
-      if (/^#[0-9a-fA-F]{6}$/.test(cssBg)) tabHex = cssBg;
-    } catch {}
+    const tabHex = this.state.extractedColors?.[0]
+      ? this._harmonizeTabBg(this.state.extractedColors[0], isLight)
+      : (tabColors[this.state.presetId]?.[isLight ? "light" : "dark"] || (isLight ? "#f3efe6" : "#0f1619"));
 
     document.documentElement.style.colorScheme = isLight ? "light" : "dark";
     const metas = Array.from(document.querySelectorAll('meta[name="theme-color"]'));

@@ -45,9 +45,9 @@ export class MoneyFlow {
     const valStyle = "white-space:nowrap;font-size:clamp(0.95rem,1.25vw,1.22rem);letter-spacing:-0.02em;";
     body.innerHTML = `
       <div class="mf-grid">
-        <div class="mf-box" style="border-top:2px solid var(--c2);"><div class="eyebrow" style="color:var(--c2);">Came In</div><div class="mf-val mono stealth-val" style="${valStyle}color:var(--inflow)">${formatMoney(inc, currency)}</div></div>
-        <div class="mf-box" style="border-top:2px solid var(--c3);"><div class="eyebrow" style="color:var(--c3);">Went Out</div><div class="mf-val mono stealth-val" style="${valStyle}color:var(--outflow)">${formatMoney(exp, currency)}</div></div>
-        <div class="mf-box" style="border-top:2px solid var(--c4);"><div class="eyebrow" style="color:var(--c4);">Left Over</div><div class="mf-val mono stealth-val" style="${valStyle}color:${left >= 0 ? "var(--primary)" : "var(--outflow)"}">${left >= 0 ? "+" : ""}${formatMoney(left, currency)}</div></div>
+        <div class="mf-box" style="border-top:2px solid var(--c2);"><div class="eyebrow" style="color:var(--c2);">↙ Came In</div><div class="mf-val mono stealth-val" style="${valStyle}color:var(--inflow)">+${formatMoney(inc, currency)}</div></div>
+        <div class="mf-box" style="border-top:2px solid var(--c3);"><div class="eyebrow" style="color:var(--c3);">↗ Went Out</div><div class="mf-val mono stealth-val" style="${valStyle}color:var(--outflow)">-${formatMoney(exp, currency)}</div></div>
+        <div class="mf-box" style="border-top:2px solid var(--c4);"><div class="eyebrow" style="color:var(--c4);">⇄ Left Over</div><div class="mf-val mono stealth-val" style="${valStyle}color:${left >= 0 ? "var(--primary)" : "var(--outflow)"}">${left >= 0 ? "+" : ""}${formatMoney(left, currency)}</div></div>
       </div>
       <div class="progress-track"><div class="progress-fill ${exp > inc ? "over" : ""}" style="width:${pct.toFixed(1)}%"></div></div>
       <div style="display:flex;justify-content:space-between;font-size:0.72rem;color:var(--muted);margin-top:8px;">

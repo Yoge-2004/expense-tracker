@@ -84,6 +84,7 @@ async function loadGoogleGsiScript() {
   });
 }
 
+let _gsiResizeTimer = 0;
 function renderGoogleFallbackButton() {
   const grid = document.getElementById("googleLoginBtn")?.closest(".auth-alt-grid");
   if (!grid || !window.google?.accounts?.id?.renderButton) return;
@@ -95,6 +96,12 @@ function renderGoogleFallbackButton() {
     host.id = "googleGsiFallback";
     host.className = "google-gsi-fallback";
     grid.after(host);
+    window.addEventListener("resize", () => {
+      clearTimeout(_gsiResizeTimer);
+      _gsiResizeTimer = setTimeout(() => {
+        if (document.getElementById("googleGsiFallback")) renderGoogleFallbackButton();
+      }, 150);
+    }, { passive: true });
   }
   host.innerHTML = "";
   const shell = document.createElement("div");
@@ -102,8 +109,8 @@ function renderGoogleFallbackButton() {
   host.appendChild(shell);
 
   const isLight = document.documentElement.getAttribute("data-theme") === "light";
-  const measuredWidth = Math.floor(grid.getBoundingClientRect().width || 320);
-  const targetWidth = Math.min(400, Math.max(220, measuredWidth));
+  const measuredWidth = Math.floor((grid.getBoundingClientRect().width || grid.parentElement?.clientWidth || 300) - 4);
+  const targetWidth = Math.min(400, Math.max(200, measuredWidth));
 
   window.google.accounts.id.renderButton(shell, {
     theme: isLight ? "outline" : "filled_black",

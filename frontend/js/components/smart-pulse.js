@@ -94,7 +94,7 @@ export class SmartPulseBar {
     sec.id = "smartPulseBar";
     sec.className = "card anim-in";
     sec.setAttribute("data-group", "overview");
-    sec.style.cssText = "padding:14px 16px;margin-bottom:14px;display:flex;flex-direction:column;gap:10px;border:1px solid rgba(var(--c1-rgb),0.26);";
+    sec.style.cssText = "padding:14px 18px;display:flex;flex-direction:column;gap:10px;border:1px solid rgba(var(--c1-rgb),0.26);";
     sec.innerHTML = `
       <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
@@ -109,8 +109,8 @@ export class SmartPulseBar {
       <form id="spNlForm" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
         <input id="spNlInput" type="text" class="input" autocomplete="off"
                placeholder="Smart Quick-Add: e.g. 'Swiggy 640 yesterday via UPI' or 'Rent 18000 recurring'…"
-               style="flex:1 1 200px;min-width:0;" aria-label="Natural language quick add expense">
-        <button type="submit" id="spNlSubmit" class="btn btn-primary btn-sm">Instant Log</button>
+               style="flex:1 1 220px;min-width:0;height:40px;" aria-label="Natural language quick add expense">
+        <button type="submit" id="spNlSubmit" class="btn btn-primary" style="height:40px;">Instant Log</button>
       </form>
       <div id="spNlPreview" style="display:none;flex-wrap:wrap;gap:6px;font-size:0.76rem;align-items:center;"></div>
     `;

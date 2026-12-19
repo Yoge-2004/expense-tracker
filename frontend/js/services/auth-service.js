@@ -39,7 +39,7 @@ export class AuthService {
         throw new Error(
           cleanId
             ? "Passkey sign-in cancelled or no registered passkey matched this account on this device."
-            : "Passkey sign-in cancelled or no matching passkey found. Try entering your email first or add one in Profile -> Security."
+            : "Passkey sign-in cancelled or no matching passkey found. Try entering your email first or add one in Profile → Security."
         );
       }
       if (err?.name === "SecurityError") {

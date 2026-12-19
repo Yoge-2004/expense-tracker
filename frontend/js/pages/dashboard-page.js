@@ -727,10 +727,27 @@ mlSuite.run = () => origMlRun(rawSnapshot.expenses);
 
 // Payment Method on Expense + Edit Income / Goal / Loan + Add Subscription + Verify PIN + Passkeys + Notif Prefs + Cloud Appearance Sync
 let _saveAppTimer = 0;
+let _saveAppInFlight = false;
+let _saveAppQueued = false;
+async function flushAppearanceSave() {
+  if (_saveAppInFlight) { _saveAppQueued = true; return; }
+  _saveAppInFlight = true;
+  try {
+    await finance.saveAppearance(theme.toAppearanceDto());
+  } catch {
+    // non-fatal background cloud sync
+  } finally {
+    _saveAppInFlight = false;
+    if (_saveAppQueued) {
+      _saveAppQueued = false;
+      flushAppearanceSave();
+    }
+  }
+}
 bus.on("theme:changed", (detail) => {
   if (detail?.fromCloud) return;
   clearTimeout(_saveAppTimer);
-  _saveAppTimer = setTimeout(() => finance.saveAppearance(theme.toAppearanceDto()).catch(() => {}), 450);
+  _saveAppTimer = setTimeout(flushAppearanceSave, 450);
 });
 
 bus.on("income:edit", (id) => {
@@ -1109,7 +1126,7 @@ document.getElementById("mfNext")?.addEventListener("click", () => {
       if (tot > 0) {
         const card = document.createElement("div");
         card.className = "insight-card insight-inflow ai-insight-live";
-        card.innerHTML = `<strong>✦ AI 30-Day Spend Forecast</strong><p>Projected ${esc(formatMoney(tot, cur))} over the next 30 days (~${esc(formatMoney(tot / 30, cur))}/day).</p>`;
+        card.innerHTML = `<strong>✦ AI 30-Day Spend Forecast</strong><span>Projected ${esc(formatMoney(tot, cur))} over the next 30 days (~${esc(formatMoney(tot / 30, cur))}/day).</span>`;
         strip.appendChild(card);
       }
     }
@@ -1119,7 +1136,7 @@ document.getElementById("mfNext")?.addEventListener("click", () => {
       if (spikes.length) {
         const card = document.createElement("div");
         card.className = "insight-card insight-warn ai-insight-live";
-        card.innerHTML = `<strong>✦ AI Anomaly Watch · ${spikes.length} Spike${spikes.length > 1 ? "s" : ""}</strong><p>ML flagged ${spikes.length} unusual outflow${spikes.length > 1 ? "s" : ""} relative to your historical baseline.</p>`;
+        card.innerHTML = `<strong>✦ AI Anomaly Watch · ${spikes.length} Spike${spikes.length > 1 ? "s" : ""}</strong><span>ML flagged ${spikes.length} unusual outflow${spikes.length > 1 ? "s" : ""} relative to your historical baseline.</span>`;
         strip.appendChild(card);
       }
     }

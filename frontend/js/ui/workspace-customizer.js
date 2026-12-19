@@ -33,40 +33,59 @@ export function initWorkspaceCustomizer(toast) {
       flex-direction: column;
     }
     body.ws-customizing #workspaceCustomizerBar { display: flex; }
+    html.ws-instant *, html.ws-instant *::before, html.ws-instant *::after {
+      transition: none !important;
+      animation: none !important;
+    }
+    body.ws-customizing main.shell {
+      gap: 24px !important;
+    }
     body.ws-customizing main.shell > section[data-ws-id] {
-      outline: 1.5px dashed rgba(212, 174, 109, 0.45);
-      outline-offset: 4px;
+      outline: 1.5px dashed rgba(212, 174, 109, 0.5);
+      outline-offset: 2px;
       border-radius: 18px;
       cursor: grab;
       position: relative;
-      transition: transform 0.18s ease, outline-color 0.18s ease;
+      margin: 0 !important;
+      transition: outline-color 0.12s ease !important;
+      transform: none !important;
+    }
+    body.ws-customizing main.shell > section[data-ws-id]::before {
+      display: none !important;
     }
     body.ws-customizing main.shell > section[data-ws-id].ws-dragging {
-      opacity: 0.55;
-      transform: scale(0.985);
+      opacity: 0.65;
       outline-color: var(--c1, #4b9aab);
     }
     body.ws-customizing main.shell > section[data-ws-id].ws-drop-over {
       outline-color: #4db89c;
-      box-shadow: 0 -4px 0 0 #4db89c;
+      box-shadow: 0 -3px 0 0 #4db89c;
     }
     .ws-section-hidden { display: none !important; }
-    html[data-density="compact"] main.shell { gap: 11px !important; }
-    html[data-density="compact"] .card { padding: 13px 15px !important; }
-    html[data-density="executive"] main.shell { gap: 26px !important; }
+    html[data-density="compact"] main.shell { gap: 16px !important; }
+    html[data-density="compact"] .card { padding: 14px 16px !important; }
+    html[data-density="executive"] main.shell { gap: 28px !important; }
     html[data-density="executive"] .card { padding: 26px 28px !important; }
     .ws-collapse-btn {
       width: 28px; height: 28px; border-radius: 8px;
       border: 1px solid var(--border, rgba(255,255,255,0.12));
       background: transparent; color: var(--muted);
       display: inline-grid; place-items: center; cursor: pointer;
-      transition: transform 0.2s ease, color 0.15s ease, border-color 0.15s ease;
+      transition: transform 0.16s ease, color 0.15s ease, border-color 0.15s ease;
     }
     .ws-collapse-btn:hover { color: var(--ink); border-color: var(--c4); }
     .card.ws-folded > :not(.sec-head) { display: none !important; }
+    .card.ws-folded .sec-head { margin-bottom: 0 !important; }
     .card.ws-folded .ws-collapse-btn { transform: rotate(-90deg); }
   `;
   document.head.appendChild(st);
+
+  const runInstant = (fn) => {
+    const root = document.documentElement;
+    root.classList.add("ws-instant");
+    fn();
+    requestAnimationFrame(() => root.classList.remove("ws-instant"));
+  };
 
   // Add subtle collapse toggle chevron to every .card > .sec-head
   shell.querySelectorAll(".card > .sec-head").forEach((head) => {
@@ -79,7 +98,9 @@ export function initWorkspaceCustomizer(toast) {
     btn.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>`;
     btn.addEventListener("click", (e) => {
       e.stopPropagation();
-      head.closest(".card")?.classList.toggle("ws-folded");
+      const card = head.closest(".card");
+      if (!card) return;
+      runInstant(() => card.classList.toggle("ws-folded"));
     });
     head.appendChild(btn);
   });
@@ -170,12 +191,14 @@ export function initWorkspaceCustomizer(toast) {
   }
   renderVisPills();
 
-  // Density & Visibility controls
+  // Density & Visibility controls (instant DOM class switches without rebuilding pills or animating transitions)
   bar.querySelector("#wsDensityPills")?.addEventListener("click", (e) => {
     const b = e.target.closest("[data-ws-dens]");
     if (!b) return;
-    document.documentElement.setAttribute("data-density", b.dataset.wsDens);
-    bar.querySelectorAll("[data-ws-dens]").forEach(x => x.classList.toggle("active", x === b));
+    runInstant(() => {
+      document.documentElement.setAttribute("data-density", b.dataset.wsDens);
+      bar.querySelectorAll("[data-ws-dens]").forEach(x => x.classList.toggle("active", x === b));
+    });
     saveState();
   });
 
@@ -184,8 +207,14 @@ export function initWorkspaceCustomizer(toast) {
     if (!b) return;
     const sec = shell.querySelector(`:scope > section[data-ws-id="${b.dataset.wsToggle}"]`);
     if (sec) {
-      sec.classList.toggle("ws-section-hidden");
-      renderVisPills();
+      runInstant(() => {
+        const hid = sec.classList.toggle("ws-section-hidden");
+        b.classList.toggle("active", !hid);
+        b.style.opacity = hid ? "0.55" : "";
+        b.style.borderColor = hid ? "" : "var(--c4)";
+        b.style.color = hid ? "" : "var(--ink)";
+        b.textContent = `${hid ? "✕" : "✓"} ${sec.dataset.wsLabel}`;
+      });
       saveState();
     }
   });

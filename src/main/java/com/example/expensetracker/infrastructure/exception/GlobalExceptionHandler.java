@@ -136,6 +136,8 @@ public class GlobalExceptionHandler {
                 message = "A category with this name already exists for this user.";
             } else if (lower.contains("monthly_report_log") || lower.contains("uk_monthly_report")) {
                 message = "A report for this period has already been generated.";
+            } else if (lower.contains("user_appearance") || lower.contains("uk_user_appearance")) {
+                message = "Appearance preferences are being updated concurrently; please retry.";
             } else if (lower.contains("email")) {
                 message = "An account with this email already exists.";
             } else if (lower.contains("foreign key") || lower.contains("fk_")) {

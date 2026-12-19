@@ -1,9 +1,12 @@
 package com.example.expensetracker.domain.user.service.profile;
 
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import com.example.expensetracker.domain.user.dto.UserAppearanceDto;
 import com.example.expensetracker.domain.user.model.User;
@@ -17,11 +20,21 @@ import com.example.expensetracker.domain.user.repository.UserRepository;
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class UserAppearanceServiceImpl implements UserAppearanceService {
 
     private final UserAppearanceRepository userAppearanceRepository;
     private final UserRepository userRepository;
+    private final TransactionTemplate requiresNewTx;
+
+    public UserAppearanceServiceImpl(
+            UserAppearanceRepository userAppearanceRepository,
+            UserRepository userRepository,
+            PlatformTransactionManager transactionManager) {
+        this.userAppearanceRepository = userAppearanceRepository;
+        this.userRepository = userRepository;
+        this.requiresNewTx = new TransactionTemplate(transactionManager);
+        this.requiresNewTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+    }
 
     private static final UserAppearanceDto DEFAULT_APPEARANCE = new UserAppearanceDto(
             "grotesk",
@@ -50,38 +63,54 @@ public class UserAppearanceServiceImpl implements UserAppearanceService {
     }
 
     @Override
-    @Transactional
     public UserAppearanceDto updateAppearance(Long userId, UserAppearanceDto dto) {
-        User user = userRepository.findById(userId)
-                .orElseThrow(() -> new IllegalArgumentException("User not found with id: " + userId));
+        try {
+            return upsertAppearanceInNewTx(userId, dto);
+        } catch (DataIntegrityViolationException ex) {
+            // Concurrent first-save race on uk_user_appearance_user: retry once against the committed row.
+            log.debug("Retrying appearance upsert for userId={} after concurrent insert conflict: {}",
+                    userId, ex.getMessage());
+            return upsertAppearanceInNewTx(userId, dto);
+        }
+    }
 
-        UserAppearance appearance = userAppearanceRepository.findByUserId(userId)
-                .orElseGet(() -> {
-                    UserAppearance newApp = new UserAppearance();
-                    newApp.setUser(user);
-                    return newApp;
-                });
+    private UserAppearanceDto upsertAppearanceInNewTx(Long userId, UserAppearanceDto dto) {
+        UserAppearanceDto savedDto = requiresNewTx.execute(_ -> {
+            User user = userRepository.findById(userId)
+                    .orElseThrow(() -> new IllegalArgumentException("User not found with id: " + userId));
 
-        if (dto.fontChoice() != null) appearance.setFontChoice(sanitizeEnum(dto.fontChoice(), "fontChoice", ALLOWED_FONT_CHOICES));
-        if (dto.customFontFamily() != null) appearance.setCustomFontFamily(sanitizeFontFamily(dto.customFontFamily()));
-        if (dto.customFontData() != null) appearance.setCustomFontData(sanitizeFontData(dto.customFontData()));
-        if (dto.presetId() != null) appearance.setPresetId(sanitizePresetId(dto.presetId()));
-        if (dto.primaryColor() != null) appearance.setPrimaryColor(sanitizeColor(dto.primaryColor(), "primaryColor"));
-        if (dto.primaryGradientEnd() != null) appearance.setPrimaryGradientEnd(sanitizeColor(dto.primaryGradientEnd(), "primaryGradientEnd"));
-        if (dto.accentColor() != null) appearance.setAccentColor(sanitizeColor(dto.accentColor(), "accentColor"));
-        if (dto.highlightColor() != null) appearance.setHighlightColor(sanitizeColor(dto.highlightColor(), "highlightColor"));
-        if (dto.cardSurface() != null) appearance.setCardSurface(sanitizeColor(dto.cardSurface(), "cardSurface"));
-        if (dto.surface() != null) appearance.setSurface(sanitizeColor(dto.surface(), "surface"));
-        if (dto.borderAccent() != null) appearance.setBorderAccent(sanitizeColor(dto.borderAccent(), "borderAccent"));
-        if (dto.wallpaperType() != null) appearance.setWallpaperType(sanitizeEnum(dto.wallpaperType(), "wallpaperType", ALLOWED_WALLPAPER_TYPES));
-        if (dto.wallpaperUri() != null) appearance.setWallpaperUri(sanitizeWallpaperUri(dto.wallpaperUri()));
-        if (dto.overlayOpacity() != null) appearance.setOverlayOpacity(dto.overlayOpacity());
-        if (dto.blurIntensity() != null) appearance.setBlurIntensity(dto.blurIntensity());
+            UserAppearance appearance = userAppearanceRepository.findByUserId(userId)
+                    .orElseGet(() -> {
+                        UserAppearance newApp = new UserAppearance();
+                        newApp.setUser(user);
+                        return newApp;
+                    });
 
-        UserAppearance saved = userAppearanceRepository.save(appearance);
-        log.info("Updated user appearance preferences for userId={}: font={}, preset={}, primary={}",
-                userId, saved.getFontChoice(), saved.getPresetId(), saved.getPrimaryColor());
-        return toDto(saved);
+            if (dto.fontChoice() != null) appearance.setFontChoice(sanitizeEnum(dto.fontChoice(), "fontChoice", ALLOWED_FONT_CHOICES));
+            if (dto.customFontFamily() != null) appearance.setCustomFontFamily(sanitizeFontFamily(dto.customFontFamily()));
+            if (dto.customFontData() != null) appearance.setCustomFontData(sanitizeFontData(dto.customFontData()));
+            if (dto.presetId() != null) appearance.setPresetId(sanitizePresetId(dto.presetId()));
+            if (dto.primaryColor() != null) appearance.setPrimaryColor(sanitizeColor(dto.primaryColor(), "primaryColor"));
+            if (dto.primaryGradientEnd() != null) appearance.setPrimaryGradientEnd(sanitizeColor(dto.primaryGradientEnd(), "primaryGradientEnd"));
+            if (dto.accentColor() != null) appearance.setAccentColor(sanitizeColor(dto.accentColor(), "accentColor"));
+            if (dto.highlightColor() != null) appearance.setHighlightColor(sanitizeColor(dto.highlightColor(), "highlightColor"));
+            if (dto.cardSurface() != null) appearance.setCardSurface(sanitizeColor(dto.cardSurface(), "cardSurface"));
+            if (dto.surface() != null) appearance.setSurface(sanitizeColor(dto.surface(), "surface"));
+            if (dto.borderAccent() != null) appearance.setBorderAccent(sanitizeColor(dto.borderAccent(), "borderAccent"));
+            if (dto.wallpaperType() != null) appearance.setWallpaperType(sanitizeEnum(dto.wallpaperType(), "wallpaperType", ALLOWED_WALLPAPER_TYPES));
+            if (dto.wallpaperUri() != null) appearance.setWallpaperUri(sanitizeWallpaperUri(dto.wallpaperUri()));
+            if (dto.overlayOpacity() != null) appearance.setOverlayOpacity(dto.overlayOpacity());
+            if (dto.blurIntensity() != null) appearance.setBlurIntensity(dto.blurIntensity());
+
+            UserAppearance saved = userAppearanceRepository.saveAndFlush(appearance);
+            log.info("Updated user appearance preferences for userId={}: font={}, preset={}, primary={}",
+                    userId, saved.getFontChoice(), saved.getPresetId(), saved.getPrimaryColor());
+            return toDto(saved);
+        });
+        if (savedDto == null) {
+            throw new IllegalStateException("Appearance update returned no result for userId=" + userId);
+        }
+        return savedDto;
     }
 
     private static final java.util.Set<String> ALLOWED_FONT_CHOICES =

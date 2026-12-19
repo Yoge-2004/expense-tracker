@@ -86,9 +86,9 @@ export class HeatmapView {
       }
       const avgActive = activeDays > 0 ? total12w / activeDays : 0;
       foot.innerHTML = `
-        <div><div class="eyebrow">12-Week Total</div><div class="mono stealth-val" style="font-size:0.96rem;font-weight:600;margin-top:3px;">${formatMoney(total12w, currency)}</div></div>
-        <div><div class="eyebrow">Avg Active Day</div><div class="mono stealth-val" style="font-size:0.96rem;font-weight:600;margin-top:3px;">${formatMoney(avgActive, currency)}</div></div>
-        <div><div class="eyebrow">Peak Day</div><div class="mono stealth-val" style="font-size:0.96rem;font-weight:600;margin-top:3px;color:var(--c4);">${peakAmt > 0 ? formatMoney(peakAmt, currency) : "—"}</div><div style="font-size:0.68rem;color:var(--muted);">${esc(peakIso)}</div></div>
+        <div class="hm-foot-item"><div class="eyebrow">12-Week Total</div><div class="mono stealth-val hm-foot-val">${formatMoney(total12w, currency)}</div></div>
+        <div class="hm-foot-item"><div class="eyebrow">Avg Active Day</div><div class="mono stealth-val hm-foot-val">${formatMoney(avgActive, currency)}</div></div>
+        <div class="hm-foot-item"><div class="eyebrow">Peak Day</div><div class="mono stealth-val hm-foot-val" style="color:var(--c4);">${peakAmt > 0 ? formatMoney(peakAmt, currency) : "—"}</div><div class="hm-foot-sub">${esc(peakIso)}</div></div>
       `;
     }
   }
