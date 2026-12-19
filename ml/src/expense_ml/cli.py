@@ -4,6 +4,7 @@ import argparse
 import json
 from pathlib import Path
 
+import pandas as pd
 import yaml
 
 from .config import TrainingConfig
@@ -16,7 +17,7 @@ from .train_baseline import train_tfidf
 def _config(path: Path) -> TrainingConfig:
     raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
     cfg = TrainingConfig.from_mapping(raw.get("training", {}))
-    datasets = (yaml.safe_load(path.read_text(encoding="utf-8")) or {}).get("datasets", [])
+    datasets = raw.get("datasets", [])
     return TrainingConfig.from_env(TrainingConfig.from_mapping({**cfg.__dict__, "datasets": datasets}))
 
 
@@ -39,7 +40,7 @@ def main() -> None:
 
     cfg = _config(args.config)
     prepared = cfg.data_dir / "prepared/transactions.parquet"
-    frame = __import__("pandas").read_parquet(prepared)
+    frame = pd.read_parquet(prepared)
     splits = split_dataset(frame, cfg.seed, cfg.test_size, cfg.validation_size)
     results = []
     if args.model in {"tfidf", "both"}:

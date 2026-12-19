@@ -17,7 +17,7 @@ TQDM_PATTERN = re.compile(r"(?:\d+%\s*\|.*?\||\d+/\d+\s+\[.*?(?:it/s|s/it)\]|%\s
 # Regex pattern for sanitizing/redacting sensitive tokens and credentials
 SECRET_REDACT_PATTERNS = [
     (re.compile(r"(hf_[a-zA-Z0-9]{16,})", re.IGNORECASE), "hf_[REDACTED]"),
-    (re.compile(r"((?:token|secret|password|passwd|apiKey|db_backup_key|jwt_secret)=)(['\"]?[^&'\s\"]{4,}['\"]?)", re.IGNORECASE), r"\1[REDACTED]"),
+    (re.compile(r"((?:token|secret|password|passwd|api_?key|db_backup_key|jwt_secret)=)(['\"]?[^&'\s\"]{4,}['\"]?)", re.IGNORECASE), r"\1[REDACTED]"),
     (re.compile(r'("(?:token|secret|password|api_key|apiKey|trainingToken)"\s*:\s*")([^"]+)(")', re.IGNORECASE), r"\1[REDACTED]\3"),
     (re.compile(r"((?:X-ML-Training-Token|X-ML-Internal-Token|X-Sync-Token)\s*[:=]\s*)(\S+)", re.IGNORECASE), r"\1[REDACTED]"),
     (re.compile(r"(Bearer\s+)[a-zA-Z0-9_\-\.]{12,}", re.IGNORECASE), r"\1[REDACTED]"),
@@ -51,16 +51,19 @@ def _normalize_level(lvl: str) -> str:
 
 
 def _clean_message(msg: str) -> tuple[str, bool]:
-    """Cleans terminal control characters, handles carriage returns (\r), redacts secrets, and detects tqdm."""
-    # Handle carriage return updates: keep only the terminal's visible state after the last \r
+    """Cleans terminal control characters, handles carriage returns (\\r), redacts secrets, and detects tqdm."""
+    # Normalize CRLF to LF before collapsing bare \r terminal updates so multi-line messages keep all lines.
+    msg = msg.replace("\r\n", "\n").strip("\n")
+
+    # Handle carriage return updates per line: keep only the terminal's visible state after the last \r
     if "\r" in msg:
-        msg = msg.split("\r")[-1]
+        msg = "\n".join(line.split("\r")[-1] for line in msg.split("\n"))
 
     # Detect tqdm progress
     is_tqdm = bool(TQDM_PATTERN.search(msg))
 
-    # Strip trailing newlines/spaces
-    msg = msg.strip("\r\n").rstrip()
+    # Strip trailing whitespace
+    msg = msg.rstrip()
 
     # Redact sensitive credentials/tokens
     for pat, repl in SECRET_REDACT_PATTERNS:
@@ -90,6 +93,7 @@ class RingBufferLogHandler(logging.Handler):
         self.capacity = capacity
         self.buffer: deque[dict[str, Any]] = deque(maxlen=capacity)
         self._lock = threading.Lock()
+        self._file_lock = threading.Lock()
         self.log_file = log_file
         if self.log_file:
             with contextlib.suppress(Exception):
@@ -131,7 +135,7 @@ class RingBufferLogHandler(logging.Handler):
             if self.log_file:
                 with contextlib.suppress(Exception):
                     formatted_line = f"[{timestamp}] [{normalized_lvl}] [{thread_name}] [{logger_name}] {clean_msg}\n"
-                    with self.log_file.open("a", encoding="utf-8") as f:
+                    with self._file_lock, self.log_file.open("a", encoding="utf-8") as f:
                         f.write(formatted_line)
         except Exception:  # noqa: BLE001
             self.handleError(record)
@@ -198,7 +202,8 @@ def setup_api_logging() -> RingBufferLogHandler:
         for name in ("uvicorn", "uvicorn.error", "uvicorn.access", "expense_ml"):
             log_obj = logging.getLogger(name)
             log_obj.setLevel(logging.INFO)
-            if handler not in log_obj.handlers:
+            # Only attach directly when propagation to root is disabled to avoid duplicate entries.
+            if not log_obj.propagate and handler not in log_obj.handlers:
                 log_obj.addHandler(handler)
 
         _handler_instance = handler

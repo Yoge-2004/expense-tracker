@@ -124,8 +124,8 @@ class TrainingConfig:
         }
         for env_name, field_name in scalar_ints.items():
             raw = os.getenv(env_name)
-            if raw:
-                parsed = _optional_int(raw) if field_name in {"cpu_threads", "torch_threads", "dataloader_workers"} else int(raw)
+            if raw and raw.strip():
+                parsed = _optional_int(raw) if field_name in {"cpu_threads", "torch_threads", "dataloader_workers"} else int(raw.strip())
                 updates[field_name] = parsed
 
         scalar_floats = {
@@ -139,8 +139,8 @@ class TrainingConfig:
         }
         for env_name, field_name in scalar_floats.items():
             raw = os.getenv(env_name)
-            if raw:
-                updates[field_name] = float(raw)
+            if raw and raw.strip():
+                updates[field_name] = float(raw.strip())
 
         if os.getenv("EXPENSE_ML_MIXED_PRECISION"):
             updates["mixed_precision"] = os.environ["EXPENSE_ML_MIXED_PRECISION"]
