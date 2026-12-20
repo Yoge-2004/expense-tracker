@@ -1,140 +1,207 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 320" width="100%" height="100%">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 380" width="100%" height="380" role="img" aria-label="ExpenseTracker PRO animated hero banner">
   <defs>
-    <!-- Background Gradients -->
+    <clipPath id="heroClip">
+      <rect x="2" y="2" width="1196" height="376" rx="26"/>
+    </clipPath>
+
     <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#0a0c09"/>
-      <stop offset="50%" stop-color="#121510"/>
-      <stop offset="100%" stop-color="#070806"/>
+      <stop offset="0%" stop-color="#090D0B"/>
+      <stop offset="48%" stop-color="#111714"/>
+      <stop offset="100%" stop-color="#070A09"/>
     </linearGradient>
 
-    <!-- Metallic Gold Gradient -->
-    <linearGradient id="goldGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+    <linearGradient id="borderGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F3DF9B" stop-opacity="0.65"/>
+      <stop offset="45%" stop-color="#C79A3E" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#38BDF8" stop-opacity="0.4"/>
+    </linearGradient>
+
+    <linearGradient id="goldText" x1="0%" y1="0%" x2="100%" y2="0%">
       <stop offset="0%" stop-color="#E5C07B"/>
-      <stop offset="25%" stop-color="#F3E5AB"/>
-      <stop offset="50%" stop-color="#C79A3E"/>
-      <stop offset="75%" stop-color="#DFB76C"/>
-      <stop offset="100%" stop-color="#A87928"/>
+      <stop offset="35%" stop-color="#FFF2BD"/>
+      <stop offset="65%" stop-color="#C79A3E"/>
+      <stop offset="100%" stop-color="#F1D58A"/>
     </linearGradient>
 
-    <!-- Moving Glow Filter -->
-    <radialGradient id="ambientGlow" cx="50%" cy="40%" r="50%">
-      <stop offset="0%" stop-color="#C79A3E" stop-opacity="0.32"/>
-      <stop offset="60%" stop-color="#C79A3E" stop-opacity="0.06"/>
+    <radialGradient id="goldAura" cx="50%" cy="38%" r="48%">
+      <stop offset="0%" stop-color="#C79A3E" stop-opacity="0.28"/>
+      <stop offset="55%" stop-color="#1F6F68" stop-opacity="0.08"/>
       <stop offset="100%" stop-color="#000000" stop-opacity="0"/>
     </radialGradient>
 
-    <!-- Shimmer Beam Gradient -->
+    <radialGradient id="tealAura" cx="85%" cy="22%" r="32%">
+      <stop offset="0%" stop-color="#2DD4BF" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0"/>
+    </radialGradient>
+
     <linearGradient id="shimmer" x1="0%" y1="0%" x2="100%" y2="0%">
       <stop offset="0%" stop-color="#C79A3E" stop-opacity="0"/>
-      <stop offset="50%" stop-color="#FFF2B2" stop-opacity="0.9"/>
+      <stop offset="50%" stop-color="#FFF4C2" stop-opacity="0.95"/>
       <stop offset="100%" stop-color="#C79A3E" stop-opacity="0"/>
     </linearGradient>
 
+    <pattern id="gridPattern" width="44" height="44" patternUnits="userSpaceOnUse">
+      <path d="M 44 0 L 0 0 0 44" fill="none" stroke="#E5C07B" stroke-opacity="0.045" stroke-width="1"/>
+    </pattern>
+
     <style>
-      @keyframes pulseGlow {
-        0%, 100% { opacity: 0.45; transform: scale(1); }
-        50% { opacity: 0.85; transform: scale(1.08); }
+      @keyframes auraPulse {
+        0%, 100% { opacity: 0.72; transform: scale(1); }
+        50% { opacity: 1; transform: scale(1.06); }
       }
-      @keyframes floatParticle {
-        0%, 100% { transform: translateY(0px) translateX(0px); opacity: 0.3; }
-        50% { transform: translateY(-14px) translateX(8px); opacity: 0.8; }
+      @keyframes beamSweep {
+        0% { transform: translateX(-460px); }
+        100% { transform: translateX(1260px); }
       }
-      @keyframes liveBlink {
-        0%, 100% { opacity: 1; filter: drop-shadow(0 0 6px #10B981); }
-        50% { opacity: 0.35; filter: drop-shadow(0 0 1px #10B981); }
+      @keyframes spinSlow {
+        from { transform: rotate(0deg); }
+        to { transform: rotate(360deg); }
       }
-      @keyframes beamSlide {
-        0% { transform: translateX(-1200px); }
-        100% { transform: translateX(1200px); }
+      @keyframes spinReverse {
+        from { transform: rotate(360deg); }
+        to { transform: rotate(0deg); }
       }
-      .ambient-layer {
-        transform-origin: 600px 140px;
-        animation: pulseGlow 6s ease-in-out infinite;
+      @keyframes livePulse {
+        0%, 100% { opacity: 1; transform: scale(1); }
+        50% { opacity: 0.4; transform: scale(0.78); }
       }
-      .particle-1 { animation: floatParticle 5s ease-in-out infinite; }
-      .particle-2 { animation: floatParticle 7s ease-in-out infinite 1.5s; }
-      .particle-3 { animation: floatParticle 6s ease-in-out infinite 3s; }
-      .live-dot { animation: liveBlink 2.2s cubic-bezier(0.4, 0, 0.6, 1) infinite; }
-      .beam-track { animation: beamSlide 4.5s cubic-bezier(0.4, 0, 0.2, 1) infinite; }
-      .brand-font { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
-      .mono-font { font-family: "SF Mono", Monaco, Consolas, "Liberation Mono", "Courier New", monospace; }
+      @keyframes drift {
+        0%, 100% { transform: translateY(0px); opacity: 0.35; }
+        50% { transform: translateY(-10px); opacity: 0.9; }
+      }
+      @keyframes ticker1 {
+        0%, 20% { opacity: 1; transform: translateY(0); }
+        25%, 95% { opacity: 0; transform: translateY(-8px); }
+        100% { opacity: 1; transform: translateY(0); }
+      }
+      @keyframes ticker2 {
+        0%, 23% { opacity: 0; transform: translateY(8px); }
+        28%, 45% { opacity: 1; transform: translateY(0); }
+        50%, 100% { opacity: 0; transform: translateY(-8px); }
+      }
+      @keyframes ticker3 {
+        0%, 48% { opacity: 0; transform: translateY(8px); }
+        53%, 70% { opacity: 1; transform: translateY(0); }
+        75%, 100% { opacity: 0; transform: translateY(-8px); }
+      }
+      @keyframes ticker4 {
+        0%, 73% { opacity: 0; transform: translateY(8px); }
+        78%, 95% { opacity: 1; transform: translateY(0); }
+        100% { opacity: 0; transform: translateY(-8px); }
+      }
+      .aura { transform-origin: 600px 145px; animation: auraPulse 7s ease-in-out infinite; }
+      .beam { animation: beamSweep 5s cubic-bezier(0.4, 0, 0.2, 1) infinite; }
+      .orbit-a { transform-origin: 0px 0px; animation: spinSlow 28s linear infinite; }
+      .orbit-b { transform-origin: 0px 0px; animation: spinReverse 18s linear infinite; }
+      .live-dot { transform-box: fill-box; transform-origin: center; animation: livePulse 2s ease-in-out infinite; }
+      .p1 { animation: drift 4.8s ease-in-out infinite; }
+      .p2 { animation: drift 6.4s ease-in-out infinite 1.2s; }
+      .p3 { animation: drift 5.6s ease-in-out infinite 2.4s; }
+      .t1 { animation: ticker1 14s ease-in-out infinite; }
+      .t2 { animation: ticker2 14s ease-in-out infinite; }
+      .t3 { animation: ticker3 14s ease-in-out infinite; }
+      .t4 { animation: ticker4 14s ease-in-out infinite; }
+      .sans { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+      .mono { font-family: "SF Mono", ui-monospace, Monaco, Consolas, "Liberation Mono", monospace; }
     </style>
   </defs>
 
-  <!-- Card Canvas Base -->
-  <rect x="2" y="2" width="1196" height="316" rx="24" fill="url(#bgGrad)" stroke="#C79A3E" stroke-opacity="0.35" stroke-width="1.5"/>
+  <g clip-path="url(#heroClip)">
+    <rect x="0" y="0" width="1200" height="380" fill="url(#bgGrad)"/>
+    <rect x="0" y="0" width="1200" height="380" fill="url(#gridPattern)"/>
+    <ellipse class="aura" cx="600" cy="145" rx="520" ry="185" fill="url(#goldAura)"/>
+    <circle cx="1020" cy="80" r="240" fill="url(#tealAura)"/>
 
-  <!-- Ambient Glow Aura -->
-  <ellipse class="ambient-layer" cx="600" cy="140" rx="480" ry="140" fill="url(#ambientGlow)"/>
+    <!-- Rotating 3D-inspired allocation ring watermark (left and right) -->
+    <g transform="translate(110, 190)" opacity="0.28">
+      <g class="orbit-a">
+        <circle r="92" fill="none" stroke="#C79A3E" stroke-width="1.5" stroke-dasharray="140 50 70 40"/>
+        <circle cx="92" cy="0" r="4" fill="#FFF2BD"/>
+      </g>
+      <g class="orbit-b">
+        <circle r="66" fill="none" stroke="#2DD4BF" stroke-width="1.2" stroke-dasharray="90 50 60 30"/>
+        <circle cx="-66" cy="0" r="3" fill="#2DD4BF"/>
+      </g>
+      <circle r="38" fill="none" stroke="#E5C07B" stroke-opacity="0.35" stroke-width="1"/>
+    </g>
 
-  <!-- Subtle Top Shimmer Beam -->
-  <g clip-path="url(#cardClip)">
-    <rect class="beam-track" x="0" y="2" width="400" height="2" fill="url(#shimmer)"/>
+    <g transform="translate(1090, 190)" opacity="0.28">
+      <g class="orbit-b">
+        <circle r="96" fill="none" stroke="#38BDF8" stroke-width="1.4" stroke-dasharray="120 45 90 45"/>
+        <circle cx="0" cy="-96" r="4" fill="#38BDF8"/>
+      </g>
+      <g class="orbit-a">
+        <circle r="68" fill="none" stroke="#E5C07B" stroke-width="1.2" stroke-dasharray="80 35 60 40"/>
+        <circle cx="68" cy="0" r="3" fill="#F3DF9B"/>
+      </g>
+    </g>
+
+    <!-- Floating ambient dust particles -->
+    <circle class="p1" cx="265" cy="92" r="2.2" fill="#F3DF9B"/>
+    <circle class="p2" cx="935" cy="78" r="2.6" fill="#2DD4BF"/>
+    <circle class="p3" cx="420" cy="48" r="1.8" fill="#E5C07B"/>
+    <circle class="p1" cx="790" cy="240" r="2" fill="#F3DF9B"/>
+    <circle class="p2" cx="315" cy="272" r="2.2" fill="#38BDF8"/>
+    <circle class="p3" cx="910" cy="278" r="1.8" fill="#E5C07B"/>
+
+    <!-- Top & bottom shimmer scan beams -->
+    <rect class="beam" x="0" y="2" width="420" height="3" fill="url(#shimmer)"/>
+    <rect class="beam" x="0" y="375" width="320" height="2" fill="url(#shimmer)" opacity="0.55"/>
+
+    <!-- Live release ribbon -->
+    <g transform="translate(600, 56)">
+      <rect x="-212" y="-16" width="424" height="32" rx="16" fill="#141B17" stroke="#C79A3E" stroke-opacity="0.45" stroke-width="1"/>
+      <circle class="live-dot" cx="-186" cy="0" r="4.5" fill="#10B981"/>
+      <text x="-168" y="4" class="mono" font-size="11.5" font-weight="700" fill="#F3DF9B" letter-spacing="0.09em">v1.1.1 LIVE  •  WEB + /LITE + ANDROID &amp; iOS</text>
+    </g>
+
+    <!-- Brand wordmark -->
+    <g transform="translate(600, 142)">
+      <text x="0" y="0" text-anchor="middle" class="sans" font-size="54" font-weight="900" fill="#F8FAFC" letter-spacing="-0.03em">
+        ExpenseTracker <tspan fill="url(#goldText)">PRO</tspan>
+      </text>
+      <text x="0" y="32" text-anchor="middle" class="sans" font-size="16" font-weight="400" fill="#9CA3AF" letter-spacing="0.015em">
+        Spatial 3D Wealth Cockpit  •  Dual-Engine ML  •  Native Background Capture  •  Zero-Trust Security
+      </text>
+    </g>
+
+    <!-- Built-in animated feature ticker (no external typing service required) -->
+    <g transform="translate(600, 212)">
+      <rect x="-425" y="-19" width="850" height="38" rx="11" fill="#0F1512" stroke="#24302A" stroke-width="1"/>
+      <text class="t1 mono" x="0" y="5" text-anchor="middle" font-size="12.5" font-weight="700" fill="#E5C07B">&gt; Java 27 + Spring Boot 4.2.0 • Virtual Threads • Neon Postgres + AES-256 SQLite Failover</text>
+      <text class="t2 mono" x="0" y="5" text-anchor="middle" font-size="12.5" font-weight="700" fill="#5EEAD4">&gt; Native Android SMS/UPI Capture Even While Closed • Smart Merchant Cleanup</text>
+      <text class="t3 mono" x="0" y="5" text-anchor="middle" font-size="12.5" font-weight="700" fill="#93C5FD">&gt; Custody Safekeeping Income • Multi-Passkey WebAuthn • Keep Me Logged In</text>
+      <text class="t4 mono" x="0" y="5" text-anchor="middle" font-size="12.5" font-weight="700" fill="#F9A8D4">&gt; Weekly Continuous ML Retraining • 3D WebGL Ring • Real OOXML Excel Preview</text>
+    </g>
+
+    <!-- Verified stack pills row -->
+    <g transform="translate(600, 294)">
+      <g transform="translate(-400, 0)">
+        <rect x="-86" y="-18" width="172" height="36" rx="9" fill="#131916" stroke="#2B3730" stroke-width="1"/>
+        <text x="0" y="5" text-anchor="middle" class="mono" font-size="11.5" font-weight="700" fill="#FDE68A">JAVA 27 • ZGC</text>
+      </g>
+      <g transform="translate(-200, 0)">
+        <rect x="-86" y="-18" width="172" height="36" rx="9" fill="#131916" stroke="#2B3730" stroke-width="1"/>
+        <text x="0" y="5" text-anchor="middle" class="mono" font-size="11.5" font-weight="700" fill="#6EE7B7">SPRING BOOT 4.2</text>
+      </g>
+      <g transform="translate(0, 0)">
+        <rect x="-86" y="-18" width="172" height="36" rx="9" fill="#131916" stroke="#2B3730" stroke-width="1"/>
+        <text x="0" y="5" text-anchor="middle" class="mono" font-size="11.5" font-weight="700" fill="#7DD3FC">PYTHON 3.14 ML</text>
+      </g>
+      <g transform="translate(200, 0)">
+        <rect x="-86" y="-18" width="172" height="36" rx="9" fill="#131916" stroke="#2B3730" stroke-width="1"/>
+        <text x="0" y="5" text-anchor="middle" class="mono" font-size="11.5" font-weight="700" fill="#C4B5FD">EXPO 58 • RN 0.88</text>
+      </g>
+      <g transform="translate(400, 0)">
+        <rect x="-86" y="-18" width="172" height="36" rx="9" fill="#131916" stroke="#2B3730" stroke-width="1"/>
+        <text x="0" y="5" text-anchor="middle" class="mono" font-size="11.5" font-weight="700" fill="#F9A8D4">3D WEBGL • OCR</text>
+      </g>
+    </g>
+
+    <!-- Footer accent hairline -->
+    <line x1="90" y1="346" x2="1110" y2="346" stroke="#C79A3E" stroke-opacity="0.22" stroke-width="1"/>
+    <polygon points="600,340 606,346 600,352 594,346" fill="#E5C07B" opacity="0.8"/>
   </g>
 
-  <!-- Floating Particles -->
-  <circle class="particle-1" cx="320" cy="90" r="2" fill="#E5C07B"/>
-  <circle class="particle-2" cx="880" cy="80" r="2.5" fill="#FFF2B2"/>
-  <circle class="particle-3" cx="600" cy="40" r="1.8" fill="#DFB76C"/>
-  <circle class="particle-1" cx="240" cy="220" r="2" fill="#C79A3E"/>
-  <circle class="particle-2" cx="960" cy="210" r="2.2" fill="#E5C07B"/>
-
-  <!-- Top Badge Ribbon -->
-  <g transform="translate(600, 52)">
-    <!-- Pill container -->
-    <rect x="-185" y="-14" width="370" height="28" rx="14" fill="#181C14" stroke="#C79A3E" stroke-opacity="0.4" stroke-width="1"/>
-    <!-- Live Pulse Dot -->
-    <circle class="live-dot" cx="-160" cy="0" r="4.5" fill="#10B981"/>
-    <!-- Label -->
-    <text x="-145" y="4" class="mono-font" font-size="11" font-weight="700" fill="#E5C07B" letter-spacing="0.1em">ENTERPRISE FINANCIAL INTELLIGENCE</text>
-  </g>
-
-  <!-- Hero Title -->
-  <g transform="translate(600, 136)">
-    <!-- Main Header -->
-    <text x="0" y="0" text-anchor="middle" class="brand-font" font-size="44" font-weight="900" fill="#FFFFFF" letter-spacing="-0.03em">
-      ExpenseTracker <tspan fill="url(#goldGrad)">PRO</tspan>
-    </text>
-    <!-- Subtitle / Tagline -->
-    <text x="0" y="32" text-anchor="middle" class="brand-font" font-size="15" font-weight="400" fill="#94A3B8" letter-spacing="0.01em">
-      Autonomous Cash Flow Governance • Dual-Engine ML Retraining • Real-Time Fleet Telemetry
-    </text>
-  </g>
-
-  <!-- Micro Architecture Badges Row -->
-  <g transform="translate(600, 235)">
-    <!-- Badge 1: Java 27 -->
-    <g transform="translate(-370, 0)">
-      <rect x="-85" y="-16" width="170" height="32" rx="8" fill="#141812" stroke="#2A3022" stroke-width="1"/>
-      <text x="0" y="4.5" text-anchor="middle" class="mono-font" font-size="11.5" font-weight="700" fill="#F3E5AB">☕ JAVA 27 + ZGC</text>
-    </g>
-
-    <!-- Badge 2: Spring Boot 4.1.1 -->
-    <g transform="translate(-185, 0)">
-      <rect x="-85" y="-16" width="170" height="32" rx="8" fill="#141812" stroke="#2A3022" stroke-width="1"/>
-      <text x="0" y="4.5" text-anchor="middle" class="mono-font" font-size="11.5" font-weight="700" fill="#34D399">🌱 SPRING BOOT 4.1.1</text>
-    </g>
-
-    <!-- Badge 3: Python 3.14 ML -->
-    <g transform="translate(0, 0)">
-      <rect x="-85" y="-16" width="170" height="32" rx="8" fill="#141812" stroke="#2A3022" stroke-width="1"/>
-      <text x="0" y="4.5" text-anchor="middle" class="mono-font" font-size="11.5" font-weight="700" fill="#60A5FA">🧠 PYTHON 3.14 ML</text>
-    </g>
-
-    <!-- Badge 4: React Native / Expo -->
-    <g transform="translate(185, 0)">
-      <rect x="-85" y="-16" width="170" height="32" rx="8" fill="#141812" stroke="#2A3022" stroke-width="1"/>
-      <text x="0" y="4.5" text-anchor="middle" class="mono-font" font-size="11.5" font-weight="700" fill="#A78BFA">📱 EXPO 58 + ROUTER</text>
-    </g>
-
-    <!-- Badge 5: Dual OCR Scanner -->
-    <g transform="translate(370, 0)">
-      <rect x="-85" y="-16" width="170" height="32" rx="8" fill="#141812" stroke="#2A3022" stroke-width="1"/>
-      <text x="0" y="4.5" text-anchor="middle" class="mono-font" font-size="11.5" font-weight="700" fill="#F472B6">🧾 MULTI-TAX OCR</text>
-    </g>
-  </g>
-
-  <!-- Bottom Accent Divider Line -->
-  <line x1="80" y1="288" x2="1120" y2="288" stroke="#C79A3E" stroke-opacity="0.2" stroke-width="1"/>
-  <circle cx="600" cy="288" r="3" fill="#C79A3E" fill-opacity="0.7"/>
+  <rect x="2" y="2" width="1196" height="376" rx="26" fill="none" stroke="url(#borderGrad)" stroke-width="1.5"/>
 </svg>

@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 236" width="100%" height="236" role="img" aria-label="Weekly continuous ML retraining loop">
+  <defs>
+    <linearGradient id="mlBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#090D0B"/>
+      <stop offset="100%" stop-color="#11191A"/>
+    </linearGradient>
+    <style>
+      @keyframes pulseNode {
+        0%, 100% { stroke-opacity: 0.45; }
+        50% { stroke-opacity: 1; }
+      }
+      .n1 { animation: pulseNode 5s ease-in-out infinite 0s; }
+      .n2 { animation: pulseNode 5s ease-in-out infinite 1s; }
+      .n3 { animation: pulseNode 5s ease-in-out infinite 2s; }
+      .n4 { animation: pulseNode 5s ease-in-out infinite 3s; }
+      .n5 { animation: pulseNode 5s ease-in-out infinite 4s; }
+      .sans { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+      .mono { font-family: "SF Mono", ui-monospace, Monaco, Consolas, monospace; }
+    </style>
+  </defs>
+
+  <rect x="2" y="2" width="1196" height="232" rx="22" fill="url(#mlBg)" stroke="#38BDF8" stroke-opacity="0.32" stroke-width="1.5"/>
+  <text x="36" y="34" class="mono" font-size="11" font-weight="700" fill="#7DD3FC" letter-spacing="0.08em">CONTINUOUS WEEKLY ML RETRAINING LOOP  •  CRON 0 2 * * 0 (SUNDAYS 02:00 UTC)</text>
+
+  <!-- Track path forward + return arc -->
+  <path id="mlFlow" d="M 135 112 L 1065 112" fill="none" stroke="#38BDF8" stroke-opacity="0.32" stroke-width="2.5"/>
+  <path id="mlReturn" d="M 1065 156 C 1065 190, 135 190, 135 156" fill="none" stroke="#C79A3E" stroke-opacity="0.36" stroke-width="1.8" stroke-dasharray="6 5"/>
+
+  <circle r="5" fill="#5EEAD4"><animateMotion dur="4.2s" repeatCount="indefinite"><mpath href="#mlFlow"/></animateMotion></circle>
+  <circle r="4" fill="#FDE68A"><animateMotion dur="4.2s" begin="2.1s" repeatCount="indefinite"><mpath href="#mlReturn"/></animateMotion></circle>
+
+  <!-- 5 pipeline stages -->
+  <g transform="translate(36, 70)">
+    <rect class="n1" width="198" height="84" rx="14" fill="#121A17" stroke="#E5C07B" stroke-width="1.6"/>
+    <text x="16" y="26" class="mono" font-size="10" font-weight="700" fill="#FDE68A">01 • CAPTURE</text>
+    <text x="16" y="48" class="sans" font-size="14" font-weight="800" fill="#F8FAFC">User Correction</text>
+    <text x="16" y="68" class="mono" font-size="9.5" fill="#9CA3AF">Web / Mobile category edit</text>
+  </g>
+  <g transform="translate(268, 70)">
+    <rect class="n2" width="198" height="84" rx="14" fill="#121A17" stroke="#34D399" stroke-width="1.6"/>
+    <text x="16" y="26" class="mono" font-size="10" font-weight="700" fill="#6EE7B7">02 • VERIFY</text>
+    <text x="16" y="48" class="sans" font-size="14" font-weight="800" fill="#F8FAFC">Feedback Audit</text>
+    <text x="16" y="68" class="mono" font-size="9.5" fill="#9CA3AF">Eligible token-gated queue</text>
+  </g>
+  <g transform="translate(500, 70)">
+    <rect class="n3" width="198" height="84" rx="14" fill="#121A1E" stroke="#38BDF8" stroke-width="1.6"/>
+    <text x="16" y="26" class="mono" font-size="10" font-weight="700" fill="#7DD3FC">03 • RETRAIN</text>
+    <text x="16" y="48" class="sans" font-size="14" font-weight="800" fill="#F8FAFC">Weekly HF Job</text>
+    <text x="16" y="68" class="mono" font-size="9.5" fill="#9CA3AF">TF-IDF + Aux • leakage-safe</text>
+  </g>
+  <g transform="translate(732, 70)">
+    <rect class="n4" width="198" height="84" rx="14" fill="#161421" stroke="#A78BFA" stroke-width="1.6"/>
+    <text x="16" y="26" class="mono" font-size="10" font-weight="700" fill="#C4B5FD">04 • GATE</text>
+    <text x="16" y="48" class="sans" font-size="14" font-weight="800" fill="#F8FAFC">Quality Checks</text>
+    <text x="16" y="68" class="mono" font-size="9.5" fill="#9CA3AF">Macro F1 • Country • Holdout</text>
+  </g>
+  <g transform="translate(964, 70)">
+    <rect class="n5" width="200" height="84" rx="14" fill="#1A1510" stroke="#F472B6" stroke-width="1.6"/>
+    <text x="16" y="26" class="mono" font-size="10" font-weight="700" fill="#F9A8D4">05 • PROMOTE</text>
+    <text x="16" y="48" class="sans" font-size="14" font-weight="800" fill="#F8FAFC">Atomic Hot-Reload</text>
+    <text x="16" y="68" class="mono" font-size="9.5" fill="#9CA3AF">POST /api/v1/reload</text>
+  </g>
+
+  <rect x="330" y="196" width="540" height="24" rx="12" fill="#0D1415" stroke="#C79A3E" stroke-opacity="0.25"/>
+  <text x="600" y="212" text-anchor="middle" class="mono" font-size="10" fill="#E5C07B">Zero-downtime weight swap • Rejects regressions • Marks consumed feedback</text>
+</svg>
