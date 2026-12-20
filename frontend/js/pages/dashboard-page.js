@@ -580,16 +580,6 @@ document.addEventListener("keydown", (e) => {
 document.getElementById("scrollTopBtn")?.addEventListener("click", () => window.scrollTo({ top: 0, behavior: "smooth" }));
 document.getElementById("scrollBottomBtn")?.addEventListener("click", () => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "smooth" }));
 
-// Typography Font Choice Switcher
-document.getElementById("fontChoiceSelect")?.addEventListener("change", (e) => {
-  const v = e.target.value;
-  const r = document.documentElement.style;
-  if (v === "modern") { r.setProperty("--font-display", '"DM Sans", system-ui, sans-serif'); r.setProperty("--font-sans", '"DM Sans", system-ui, sans-serif'); }
-  else if (v === "mono") { r.setProperty("--font-display", '"IBM Plex Mono", monospace'); r.setProperty("--font-sans", '"IBM Plex Mono", monospace'); }
-  else { r.setProperty("--font-display", '"Cormorant Garamond", Georgia, serif'); r.setProperty("--font-sans", '"DM Sans", system-ui, sans-serif'); }
-  toast.show("Typography updated");
-});
-
 initCustomSelects();
 
 initCustomNumberSteppers();

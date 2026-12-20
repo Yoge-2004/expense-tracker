@@ -123,7 +123,7 @@ export default function TabLayout() {
   const activePillBg = c.primary + '22';
 
   const bottomInset = insets.bottom > 0 ? insets.bottom : (Platform.OS === "ios" ? 16 : 8);
-  const tabHeight = 60 + bottomInset;
+  const tabHeight = (Platform.OS === "web" ? 74 : 66) + bottomInset;
 
   return (
     <Tabs
@@ -135,10 +135,11 @@ export default function TabLayout() {
         tabBarLabelPosition: "below-icon",
         tabBarLabelStyle: {
           fontSize: 10,
+          lineHeight: 14,
           fontWeight: "700",
           letterSpacing: -0.2,
           marginTop: 2,
-          marginBottom: 1,
+          marginBottom: 0,
           textAlign: "center",
         },
         tabBarStyle: {
@@ -146,6 +147,7 @@ export default function TabLayout() {
           borderTopColor: c.border,
           borderTopWidth: 1,
           height: tabHeight,
+          minHeight: tabHeight,
           paddingBottom: bottomInset,
           paddingTop: 6,
           paddingHorizontal: 4,
@@ -159,7 +161,7 @@ export default function TabLayout() {
           flex: 1,
           justifyContent: "center",
           alignItems: "center",
-          paddingVertical: 2,
+          paddingVertical: 0,
         },
         tabBarIconStyle: {
           width: 44,

@@ -1,5 +1,18 @@
 # Expense Tracker Release Notes
 
+## Version 1.2.0 (Android Version Code: 18, iOS Build: 14)
+
+A reliability, theming, security and E2E polish release across the mobile app, web Command Studio, zero-JS `/lite` app, and Spring Boot / Python ML backend.
+
+- **Web & mobile theme engine overhaul**: Adaptive wallpaper extraction now preserves semantic inflow/outflow colors, enforces WCAG >= 4.5:1 contrast on dark/light surfaces, auto-computes readable button ink (`--btn-ink`), clamps mobile extracted accent lightness, clears stale custom font families cleanly across cloud sync, applies CSS wallpaper blur on web, syncs theme/font dropdowns, and uses the active currency symbol in typography previews.
+- **Expo Web login & layout**: Added `Platform.OS === 'web'` storage handling (`localStorage` + memory fallback) so sign-in and session persistence work without `SecureStore` errors, and adjusted bottom tab bar height/line-height so labels never clip on web.
+- **Reports & custody accuracy**: Excel range exports now use `from`, `to`, and the user's currency (instead of defaulting to `Rs.`), add a `Kind` column marking `CUSTODY (Excluded)` deposits, populate `Frequency`, and exclude custody from `TOTAL INFLOW` via `SUMIF` with evaluated cached totals. Zero-JS `/lite` switched to HTML5 Standards Mode and tags custody rows `[SAFEKEEPING · EXCLUDED]`.
+- **Dashboard & UX fixes**: Single pill toggle alignment on login (`Keep me logged in`), closed modal `visibility: hidden` + focus blur (zero `aria-hidden` warnings), 3D Outflow Ring center/legend rounding parity, dynamic `Min`/`Max` currency placeholders, `BudgetStatusDto.limit`/`spent` support in Actionable Insights (`Near Limit` & `Over Limit`), deduplicated boot `/api/ml/health` checks, ML offline guard suppressing `409` console noise while typing, and single-line `/day`/`/mo` metrics on `390px` screens.
+- **Security hardening**: Newly issued JWTs bind a numeric `uid` claim so deleting an account and re-registering with the same email cannot reuse an old token; rejected or deleted-account cookie sessions now clear stale `ET_SESSION`, `ET_CSRF`, and `ET_LITE_SESSION` cookies.
+- **Architecture & quality gates**: Modular SOLID refactoring across backend (`@ConfigurationProperties`, `Clock`), ML Python (expanded 11-rule Ruff gate + clean `master_pipeline.py` passing `81` pytest tests), web (`8` plug-and-play dashboard plugins), and mobile (`ThemeStudioModal` split into focused tabs).
+
+---
+
 ## Version 1.1.1 (Android Version Code: 17, iOS Build: 13)
 
 An updates, sign-in and clean-up release for the mobile app, with matching server and web changes. It also replaces the earlier 1.1.0 download, which had been re-published from a newer commit than its tag.

@@ -13,34 +13,35 @@ const FONT_OPTIONS = [
     id: 'grotesk',
     name: 'Modern Grotesk',
     sub: 'Hanken Grotesk · Clean, crisp, high-density sans-serif',
-    sample: '₹1,234.50 · Grotesk sans-serif typography preview',
+    sample: '1,234.50 · Grotesk sans-serif typography preview',
     fontFamily: 'HankenGrotesk_600SemiBold',
   },
   {
     id: 'fraunces',
     name: 'Editorial Serif',
     sub: 'Fraunces · High-contrast serif typography',
-    sample: '₹1,234.50 · Editorial serif typography preview',
+    sample: '1,234.50 · Editorial serif typography preview',
     fontFamily: 'Fraunces_600SemiBold',
   },
   {
     id: 'mono',
     name: 'Financial Monospace',
     sub: 'IBM Plex Mono · Columnar accounting & tabular digits',
-    sample: '₹1,234.50 · 0123456789 monospace digits',
+    sample: '1,234.50 · 0123456789 monospace digits',
     fontFamily: 'IBMPlexMono_600SemiBold',
   },
   {
     id: 'system',
     name: 'System Default',
     sub: 'Platform Standard · Native iOS SF Pro / Android Roboto',
-    sample: '₹1,234.50 · System default font family',
+    sample: '1,234.50 · System default font family',
     fontFamily: Platform.select({ ios: 'System', android: 'Roboto' }),
   },
 ] as const;
 
 export interface TypographyTabProps {
   colors: ThemeColors;
+  currencySymbol?: string;
   fontChoice: FontChoice;
   customFontFamily: string | null;
   isFontLoading: boolean;
@@ -51,6 +52,7 @@ export interface TypographyTabProps {
 
 export const TypographyTab: React.FC<TypographyTabProps> = ({
   colors: c,
+  currencySymbol = '$',
   fontChoice,
   customFontFamily,
   isFontLoading,
@@ -101,7 +103,7 @@ export const TypographyTab: React.FC<TypographyTabProps> = ({
                   { color: c.text, fontFamily: f.fontFamily || undefined },
                 ]}
               >
-                {f.sample}
+                {currencySymbol}{f.sample}
               </Text>
             </View>
           </TouchableOpacity>
@@ -147,7 +149,7 @@ export const TypographyTab: React.FC<TypographyTabProps> = ({
           </View>
           <View style={[styles.sampleBox, { backgroundColor: c.card }]}>
             <Text style={[styles.sampleText, { color: c.text, fontFamily: customFontFamily || undefined }]}>
-              ₹1,234.50 · Custom font typography preview
+              {currencySymbol}1,234.50 · Custom font typography preview
             </Text>
           </View>
         </TouchableOpacity>

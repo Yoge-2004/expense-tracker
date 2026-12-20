@@ -382,10 +382,20 @@ export function quantizePixels(
   // Primary
   const top = clusters[0];
   const primaryH = top.h;
+  const clampAccentLightness = (hex: string): string => {
+    const rgb = hexToRgb(hex);
+    const { h, s, l } = rgbToHsl(rgb.r, rgb.g, rgb.b);
+    const minL = isLight ? 0.28 : 0.36;
+    const maxL = isLight ? 0.56 : 0.76;
+    const clampedL = Math.max(minL, Math.min(maxL, l));
+    const clampedS = Math.max(0.28, Math.min(0.85, s));
+    return clampedL === l && clampedS === s ? hex : hslToHex(h, clampedS, clampedL);
+  };
+
   const primaryR = Math.round(top.rSum / top.wSum);
   const primaryG = Math.round(top.gSum / top.wSum);
   const primaryB = Math.round(top.bSum / top.wSum);
-  const primaryHex = rgbToHex(primaryR, primaryG, primaryB);
+  const primaryHex = clampAccentLightness(rgbToHex(primaryR, primaryG, primaryB));
 
   // Accent (>= 45 deg separation)
   let accentH = (primaryH + 150) % 360;
@@ -396,11 +406,11 @@ export function quantizePixels(
     const accR = Math.round(bestAccent.rSum / bestAccent.wSum);
     const accG = Math.round(bestAccent.gSum / bestAccent.wSum);
     const accB = Math.round(bestAccent.bSum / bestAccent.wSum);
-    accentHex = rgbToHex(accR, accG, accB);
+    accentHex = clampAccentLightness(rgbToHex(accR, accG, accB));
   } else {
     const accS = Math.max(0.60, top.s);
     const accL = isLight ? 0.44 : 0.58;
-    accentHex = hslToHex(accentH, accS, accL);
+    accentHex = clampAccentLightness(hslToHex(accentH, accS, accL));
   }
 
   // Highlight (>= 32 deg from both)
@@ -412,11 +422,11 @@ export function quantizePixels(
     const hlR = Math.round(bestHighlight.rSum / bestHighlight.wSum);
     const hlG = Math.round(bestHighlight.gSum / bestHighlight.wSum);
     const hlB = Math.round(bestHighlight.bSum / bestHighlight.wSum);
-    highlightHex = rgbToHex(hlR, hlG, hlB);
+    highlightHex = clampAccentLightness(rgbToHex(hlR, hlG, hlB));
   } else {
     const hlS = Math.max(0.55, top.s);
     const hlL = isLight ? 0.45 : 0.56;
-    highlightHex = hslToHex(highlightH, hlS, hlL);
+    highlightHex = clampAccentLightness(hslToHex(highlightH, hlS, hlL));
   }
 
   // 8-color spectrum

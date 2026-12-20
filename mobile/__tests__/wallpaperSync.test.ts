@@ -9,6 +9,7 @@ import {
   MAX_SYNC_DATA_URI_CHARS,
   parseDataUri,
   SYNC_FALLBACK_WIDTH,
+  SYNC_JPEG_QUALITY,
   SYNC_MAX_WIDTH,
   wallpaperToCloudUri,
 } from '../utils/wallpaperSync';
@@ -70,7 +71,7 @@ describe('wallpaperToCloudUri and cloudUriToLocalWallpaper roundtrip', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     jest.spyOn(Image, 'getSize').mockImplementation((_uri, success) => {
-      success(1920, 1080);
+      success(2400, 1350);
     });
   });
 
@@ -99,7 +100,7 @@ describe('wallpaperToCloudUri and cloudUriToLocalWallpaper roundtrip', () => {
     expect(manipulateMock).toHaveBeenCalledWith(
       localUri,
       [{ resize: { width: SYNC_MAX_WIDTH } }],
-      expect.objectContaining({ compress: 0.7, base64: true })
+      expect.objectContaining({ compress: SYNC_JPEG_QUALITY, base64: true })
     );
   });
 

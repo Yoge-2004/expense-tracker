@@ -23,7 +23,7 @@ const FONT_DATA_URL_RE = /^data:(?:font\/(?:woff2?|ttf|otf)|application\/(?:font
 const MAX_CLOUD_WALLPAPER_CHARS = 2_800_000;
 const MAX_CUSTOM_FONT_BYTES = 260_000;
 const MAX_CUSTOM_FONT_DATA_CHARS = 350_000;
-const VALID_FONT_CHOICES = new Set(["editorial", "modern", "mono", "custom"]);
+const VALID_FONT_CHOICES = new Set(["editorial", "modern", "mono", "system", "custom"]);
 const VALID_WALLPAPER_TYPES = new Set(["NONE", "UPLOAD", "URL", "VIDEO_LOCAL", "VIDEO_URL", "IDB_IMAGE"]);
 
 function sanitizeFontFamily(raw) {
@@ -119,6 +119,50 @@ function hexToRgb(hex) {
 function rgbToHex(r, g, b) {
   return "#" + [r, g, b].map(v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, "0")).join("");
 }
+function relativeLuminance(r, g, b) {
+  const toLinear = (v) => {
+    const s = Math.max(0, Math.min(255, v)) / 255;
+    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  };
+  return 0.2126 * toLinear(r) + 0.7152 * toLinear(g) + 0.0722 * toLinear(b);
+}
+
+function contrastRatio(lumA, lumB) {
+  const hi = Math.max(lumA, lumB);
+  const lo = Math.min(lumA, lumB);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+/** Ensures adaptive/cloud accent colors meet WCAG >= 4.5:1 contrast against dark or light surfaces. */
+function ensureReadableAccent(hex, isLight) {
+  const rgb = hexToRgb(hex);
+  if (!rgb) return null;
+  let [r, g, b] = rgb;
+  const surfaceLum = isLight ? relativeLuminance(246, 242, 234) : relativeLuminance(20, 28, 32);
+  let lum = relativeLuminance(r, g, b);
+  if (!isLight) {
+    for (let step = 0; step < 14 && contrastRatio(lum, surfaceLum) < 4.5; step++) {
+      r = r * 0.78 + 242 * 0.22;
+      g = g * 0.78 + 246 * 0.22;
+      b = b * 0.78 + 248 * 0.22;
+      lum = relativeLuminance(r, g, b);
+    }
+  } else {
+    for (let step = 0; step < 14 && contrastRatio(lum, surfaceLum) < 4.5; step++) {
+      r = r * 0.78 + 18 * 0.22;
+      g = g * 0.78 + 24 * 0.22;
+      b = b * 0.78 + 28 * 0.22;
+      lum = relativeLuminance(r, g, b);
+    }
+  }
+  const safeHex = rgbToHex(r, g, b);
+  return { hex: safeHex, rgb: [Math.round(r), Math.round(g), Math.round(b)], lum };
+}
+
+function readableButtonInk(bgLum) {
+  return bgLum > 0.36 ? "#0f1619" : "#fcfaf5";
+}
+
 function colorDist(a, b) {
   return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 }
@@ -131,7 +175,7 @@ function extractClustersFromCanvas(ctx) {
     const max = Math.max(r, g, b), min = Math.min(r, g, b);
     const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
     const sat = max ? (max - min) / max : 0;
-    if (lum > 48 && lum < 228 && sat > 0.16) candidates.push([r, g, b, sat]);
+    if (lum > 78 && lum < 225 && sat > 0.18) candidates.push([r, g, b, sat]);
   }
   candidates.sort((a, b) => b[3] - a[3]);
   const picked = [];
@@ -233,10 +277,11 @@ export class ThemeEngine {
   toAppearanceDto() {
     const ec = this.state.extractedColors;
     const isLocalBlob = this.state.wallpaperType === "VIDEO_LOCAL" || this.state.wallpaperType === "IDB_IMAGE";
-    const fontMap = { editorial: "fraunces", modern: "grotesk", mono: "mono", custom: "custom" };
+    const fontMap = { editorial: "fraunces", modern: "grotesk", mono: "mono", system: "system", custom: "custom" };
     const safeFont = fontMap[this.state.fontChoice] || "fraunces";
-    const safeFamily = sanitizeFontFamily(this.state.customFontFamily);
-    const safeFontData = sanitizeCustomFontData(this.state.customFontData);
+    const isCustomFont = safeFont === "custom";
+    const safeFamily = isCustomFont ? sanitizeFontFamily(this.state.customFontFamily) : "";
+    const safeFontData = isCustomFont ? sanitizeCustomFontData(this.state.customFontData) : "";
     const candidateUri = isLocalBlob ? (this.state.cloudWallpaperUri || "") : (this.state.wallpaperUri || "");
     const cleanCandidate = sanitizeWallpaperUri(candidateUri);
     const uri = (cleanCandidate && cleanCandidate.length < MAX_CLOUD_WALLPAPER_CHARS)
@@ -247,8 +292,9 @@ export class ThemeEngine {
 
     return {
       fontChoice: safeFont,
-      customFontFamily: safeFamily || null,
-      customFontData: safeFontData || null,
+      // Send empty string (not null) when cleared because the server ignores null fields on PUT.
+      customFontFamily: safeFamily,
+      customFontData: safeFontData,
       presetId: `${this.state.presetId}_${this.state.mode === "light" ? "light" : "dark"}`,
       primaryColor: validHex(ec?.[0]),
       primaryGradientEnd: validHex(ec?.[1]),
@@ -271,7 +317,11 @@ export class ThemeEngine {
       const m = String(dto.presetId).match(/^([a-z0-9-]+?)(?:_(light|dark))?$/i);
       if (m) {
         basePreset = m[1].toLowerCase();
-        if (PRESETS.some(p => p.id === basePreset)) this.state.presetId = basePreset;
+        if (PRESETS.some(p => p.id === basePreset)) {
+          this.state.presetId = basePreset;
+        } else if (basePreset === "default") {
+          this.state.presetId = "siena";
+        }
         if (m[2]) this.state.mode = m[2].toLowerCase() === "light" ? "light" : "dark";
       }
     }
@@ -283,10 +333,15 @@ export class ThemeEngine {
       }
     }
 
-    const revFont = { fraunces: "editorial", grotesk: "modern", mono: "mono", custom: "custom" };
+    const revFont = { fraunces: "editorial", grotesk: "modern", mono: "mono", system: "system", custom: "custom" };
     if (dto.fontChoice && revFont[dto.fontChoice]) this.state.fontChoice = revFont[dto.fontChoice];
-    if (dto.customFontFamily !== undefined) this.state.customFontFamily = sanitizeFontFamily(dto.customFontFamily);
-    if (dto.customFontData !== undefined) this.state.customFontData = sanitizeCustomFontData(dto.customFontData);
+    if (this.state.fontChoice === "custom") {
+      if (dto.customFontFamily !== undefined) this.state.customFontFamily = sanitizeFontFamily(dto.customFontFamily);
+      if (dto.customFontData !== undefined) this.state.customFontData = sanitizeCustomFontData(dto.customFontData);
+    } else {
+      this.state.customFontFamily = "";
+      this.state.customFontData = "";
+    }
 
     const cloudUri = dto.wallpaperType === "custom" ? sanitizeWallpaperUri(dto.wallpaperUri) : "";
     if (cloudUri) {
@@ -315,13 +370,15 @@ export class ThemeEngine {
     const accentHex = validHex(dto.accentColor);
     const primaryLow = String(primaryHex || "").toLowerCase();
     const isMobileDefault = basePreset === "default" && (!primaryLow || primaryLow === "#c79a3e" || primaryLow === "#d4af37");
-    if (primaryHex && accentHex && (dto.wallpaperType === "custom" || (!PRESETS.some(p => p.id === basePreset) && !isMobileDefault))) {
+    if (primaryHex && (dto.wallpaperType === "custom" || (!PRESETS.some(p => p.id === basePreset) && !isMobileDefault))) {
+      // Preserve Web semantic inflow (--c2) and outflow (--c3) colors; map only brand primary (--c1)
+      // and optional highlight (--c4) — never mobile's dark primaryGradientEnd onto --c2.
       this.state.extractedColors = [
         primaryHex,
-        validHex(dto.primaryGradientEnd) || primaryHex,
-        accentHex,
-        validHex(dto.highlightColor) || primaryHex,
-        primaryHex,
+        null,
+        null,
+        validHex(dto.highlightColor) || accentHex || primaryHex,
+        null,
       ];
     } else if (dto.wallpaperType === "none" || dto.wallpaperType === "preset") {
       this.state.extractedColors = null;
@@ -350,28 +407,39 @@ export class ThemeEngine {
       r.removeProperty(`--c${i}-rgb`);
       r.removeProperty(`--palette-${i}`);
     }
+    r.removeProperty("--btn-ink");
     r.removeProperty("--bg");
     r.removeProperty("--scene-bg");
   }
 
   _applyExtractedColors(colors) {
-    if (!Array.isArray(colors) || colors.length < 3) return;
-    const valid = colors.slice(0, 5).map(hex => ({ hex, rgb: hexToRgb(hex) })).filter(item => item.rgb !== null);
-    if (valid.length < 3) return;
+    if (!Array.isArray(colors) || !colors.length) return;
+    this._clearCustomColorVars();
+    const isLight = this.state.mode === "light";
     const r = document.documentElement.style;
-    valid.forEach(({ hex, rgb: [rr, gg, bb] }, idx) => {
-      r.setProperty(`--c${idx + 1}`, hex);
-      r.setProperty(`--c${idx + 1}-rgb`, `${rr}, ${gg}, ${bb}`);
-      r.setProperty(`--palette-${idx + 1}`, hex);
-    });
-    const harmonizedBg = this._harmonizeTabBg(valid[0].hex, this.state.mode === "light");
+    const primary = ensureReadableAccent(colors[0], isLight);
+    if (!primary) return;
+
+    // Override brand primary (--c1) and contrast-clamped highlight (--c4) only; keep semantic
+    // inflow (--c2) and outflow (--c3) palette tokens intact so financial meaning stays clear.
+    const setSlot = (idx, item) => {
+      if (!item) return;
+      r.setProperty(`--c${idx}`, item.hex);
+      r.setProperty(`--c${idx}-rgb`, `${item.rgb[0]}, ${item.rgb[1]}, ${item.rgb[2]}`);
+      r.setProperty(`--palette-${idx}`, item.hex);
+    };
+    setSlot(1, primary);
+    const highlightSrc = colors[3] || colors[1] || colors[0];
+    setSlot(4, ensureReadableAccent(highlightSrc, isLight));
+    r.setProperty("--btn-ink", readableButtonInk(primary.lum));
+    const harmonizedBg = this._harmonizeTabBg(primary.hex, isLight);
     r.setProperty("--bg", harmonizedBg);
     r.setProperty("--scene-bg", harmonizedBg);
   }
 
   _applyFont() {
     const r = document.documentElement.style;
-    const safeFamily = sanitizeFontFamily(this.state.customFontFamily);
+    const safeFamily = this.state.fontChoice === "custom" ? sanitizeFontFamily(this.state.customFontFamily) : "";
     if (safeFamily) {
       const safeFontData = sanitizeCustomFontData(this.state.customFontData);
       if (safeFontData) {
@@ -386,7 +454,7 @@ export class ThemeEngine {
         link.href = `https://fonts.googleapis.com/css2?family=${encodeURIComponent(safeFamily)}:wght@400;500;600;700&display=swap`;
       }
       r.setProperty("--font-display", `"${safeFamily}", Georgia, serif`);
-      r.setProperty("--font-sans", `"${safeFamily}", system-ui, sans-serif`);
+      r.setProperty("--font-sans", `"DM Sans", system-ui, sans-serif`);
       return;
     }
     if (this.state.fontChoice === "modern") {
@@ -395,10 +463,30 @@ export class ThemeEngine {
     } else if (this.state.fontChoice === "mono") {
       r.setProperty("--font-display", '"IBM Plex Mono", monospace');
       r.setProperty("--font-sans", '"IBM Plex Mono", monospace');
+    } else if (this.state.fontChoice === "system") {
+      r.setProperty("--font-display", 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif');
+      r.setProperty("--font-sans", 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif');
     } else {
       r.setProperty("--font-display", '"Cormorant Garamond", Georgia, serif');
       r.setProperty("--font-sans", '"DM Sans", system-ui, sans-serif');
     }
+  }
+
+  _syncStudioControls() {
+    const syncSelect = (id, value) => {
+      const el = document.getElementById(id);
+      if (!el || !value) return;
+      if (Array.from(el.options).some(o => o.value === value)) {
+        el.value = value;
+        el.dispatchEvent(new Event("cselect:sync"));
+      }
+    };
+    syncSelect("quickPaletteSelect", this.state.presetId);
+    const fontSelectVal = this.state.fontChoice === "custom" ? "editorial" : this.state.fontChoice;
+    syncSelect("fontChoiceSelect", fontSelectVal);
+    document.querySelectorAll("#presetGrid [data-preset-id]").forEach(btn => {
+      btn.classList.toggle("active", btn.dataset.presetId === this.state.presetId);
+    });
   }
 
   _mountVideoWallpaper(src) {
@@ -463,6 +551,7 @@ export class ThemeEngine {
     }
 
     this._applyFont();
+    this._syncStudioControls();
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
         if (seq !== this._applySeq) return;
@@ -587,15 +676,19 @@ export class ThemeEngine {
       const img = new Image();
       img.src = src;
       await new Promise((res, rej) => { img.onload = res; img.onerror = rej; });
-      const maxDim = 1280;
-      const scale = Math.min(1, maxDim / Math.max(img.naturalWidth || maxDim, img.naturalHeight || maxDim));
-      const w = Math.max(1, Math.round((img.naturalWidth || maxDim) * scale));
-      const h = Math.max(1, Math.round((img.naturalHeight || maxDim) * scale));
-      const c = document.createElement("canvas");
-      c.width = w; c.height = h;
-      c.getContext("2d").drawImage(img, 0, 0, w, h);
-      const dataUrl = c.toDataURL("image/jpeg", 0.78);
-      return dataUrl && dataUrl.length < MAX_CLOUD_WALLPAPER_CHARS ? dataUrl : "";
+      const encodeAt = (maxDim, quality) => {
+        const scale = Math.min(1, maxDim / Math.max(img.naturalWidth || maxDim, img.naturalHeight || maxDim));
+        const w = Math.max(1, Math.round((img.naturalWidth || maxDim) * scale));
+        const h = Math.max(1, Math.round((img.naturalHeight || maxDim) * scale));
+        const c = document.createElement("canvas");
+        c.width = w; c.height = h;
+        c.getContext("2d").drawImage(img, 0, 0, w, h);
+        return c.toDataURL("image/jpeg", quality);
+      };
+      const highRes = encodeAt(1920, 0.85);
+      if (highRes && highRes.length < MAX_CLOUD_WALLPAPER_CHARS) return highRes;
+      const fallback = encodeAt(1280, 0.78);
+      return fallback && fallback.length < MAX_CLOUD_WALLPAPER_CHARS ? fallback : "";
     } catch { return ""; }
   }
 

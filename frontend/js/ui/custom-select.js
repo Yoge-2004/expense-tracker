@@ -207,6 +207,7 @@ export function initCustomSelects() {
     });
 
     sel.addEventListener("change", sync);
+    sel.addEventListener("cselect:sync", sync);
     new MutationObserver(sync).observe(sel, { childList: true, subtree: true, attributes: true });
     sync();
   };

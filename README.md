@@ -9,7 +9,7 @@
 <p align="center">
   <a href="https://github.com/Yoge-2004/expense-tracker/actions/workflows/ci.yml"><img src="https://github.com/Yoge-2004/expense-tracker/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI Status" /></a>
   <a href="https://github.com/Yoge-2004/expense-tracker/actions/workflows/ml-validation.yml"><img src="https://github.com/Yoge-2004/expense-tracker/actions/workflows/ml-validation.yml/badge.svg?branch=main" alt="ML Validation" /></a>
-  <a href="https://github.com/Yoge-2004/expense-tracker/releases/latest"><img src="https://img.shields.io/badge/Release-v1.1.1_(Build_17)-D4AF37?style=flat-square&logo=github" alt="Latest Release v1.1.1" /></a>
+  <a href="https://github.com/Yoge-2004/expense-tracker/releases/latest"><img src="https://img.shields.io/badge/Release-v1.2.0_(Build_18)-D4AF37?style=flat-square&logo=github" alt="Latest Release v1.2.0" /></a>
   <a href="https://yoge-2004-expense-tracker-backend.hf.space/api/health"><img src="https://img.shields.io/badge/Space-Hugging_Face_Docker-FFD21E?style=flat-square&logo=huggingface&logoColor=111827" alt="Hugging Face Space" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-5C9EAD?style=flat-square" alt="Apache 2.0 License" /></a>
 </p>
@@ -26,7 +26,7 @@
 
 <!-- Quick Navigation -->
 <p align="center">
-  <a href="#-whats-new-in-v111--recent-architecture"><b>What's New</b></a> •
+  <a href="#-whats-new-in-v120--recent-architecture"><b>What's New</b></a> •
   <a href="#-system-architecture"><b>Architecture</b></a> •
   <a href="#-feature-portfolio"><b>Features</b></a> •
   <a href="#-mobile-companion-suite"><b>Mobile</b></a> •
@@ -38,7 +38,7 @@
 </p>
 
 <!-- Live Animated Metrics Strip -->
-<img src="docs/images/animated-metrics.svg" alt="Verified Platform Metrics: 1,036 Backend + BDD tests, 371 Mobile Jest tests, 81 ML Pytest tests, 22 REST Controllers, Release v1.1.1" width="100%" />
+<img src="docs/images/animated-metrics.svg" alt="Verified Platform Metrics: 1,036 Backend + BDD tests, 371 Mobile Jest tests, 81 ML Pytest tests, 22 REST Controllers, Release v1.2.0" width="100%" />
 
 </div>
 
@@ -51,7 +51,7 @@
 
 <img src="docs/images/animated-divider.svg" alt="" width="100%" />
 
-## ✨ What's New in v1.1.1 & Recent Architecture
+## ✨ What's New in v1.2.0 & Recent Architecture
 
 A production-grade personal finance platform spanning a **Spatial 3D Web Command Studio**, a **zero-JS `/lite` server-rendered app**, a **React Native / Expo mobile companion**, a **Spring Boot 4.2 / Java 27 core API**, and a **FastAPI Python 3.14 ML microservice** — all backed by **Neon PostgreSQL** with **AES-256-GCM SQLite failover**.
 
@@ -640,7 +640,7 @@ This repository is **public** — never commit tokens, credentials, or `.env` fi
 
 ## 📦 Releases & License
 
-- **Latest Release**: [**v1.1.1 — Android Build 17 / iOS Build 13**](https://github.com/Yoge-2004/expense-tracker/releases/latest)
+- **Latest Release**: [**v1.2.0 — Android Build 18 / iOS Build 14**](https://github.com/Yoge-2004/expense-tracker/releases/latest)
 - **Changelog**: [RELEASE_NOTES.md](RELEASE_NOTES.md)
 - **API Specification**: [docs/api-specification.md](docs/api-specification.md)
 - **Engineering Policy**: [AGENTS.md](AGENTS.md)

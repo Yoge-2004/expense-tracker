@@ -288,7 +288,7 @@ object ApkUpdaterHelper {
       .putBoolean(KEY_AUTO_ENABLED, enabled)
       .putBoolean(KEY_WIFI_ONLY, wifiOnly)
       .putInt(KEY_INTERVAL_MIN, intervalMinutes.coerceIn(5, 720))
-      .putString(KEY_CURRENT_VERSION, currentVersion.ifBlank { "1.1.1" })
+      .putString(KEY_CURRENT_VERSION, currentVersion.ifBlank { "1.2.0" })
       .apply()
 
     if (enabled) {
@@ -318,7 +318,7 @@ object ApkUpdaterHelper {
         if (!currentPrefs.getBoolean(KEY_AUTO_ENABLED, false)) break
         val intervalMs = currentPrefs.getInt(KEY_INTERVAL_MIN, 30).coerceIn(5, 720) * 60_000L
         val wifiOnly = currentPrefs.getBoolean(KEY_WIFI_ONLY, false)
-        val currentVersion = currentPrefs.getString(KEY_CURRENT_VERSION, "1.1.1") ?: "1.1.1"
+        val currentVersion = currentPrefs.getString(KEY_CURRENT_VERSION, "1.2.0") ?: "1.2.0"
 
         try {
           if (hasSuitableNetwork(appCtx, wifiOnly)) {

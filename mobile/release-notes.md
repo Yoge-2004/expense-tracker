@@ -1,24 +1,17 @@
-# Expense Tracker Mobile v1.1.1
+# Expense Tracker Mobile v1.2.0
 
-An updates, sign-in and clean-up release for the mobile app, with matching server and web changes. It also replaces the earlier 1.1.0 download, which had been re-published from a newer commit than its tag.
+A reliability, theming, security and E2E polish release across the mobile app, web Command Studio, zero-JS `/lite` app, and Spring Boot / Python ML backend.
 
 ---
 
-## What's New in v1.1.1
+## What's New in v1.2.0
 
-- **Automatic app updates**: a background updater with resumable downloads that show speed and time remaining, an Install action in the notification, and a guided first-time setup for installing from unknown apps.
-- **Keep me logged in**: stay signed in on a device you trust.
-- **More than one passkey**: register several passkeys on one account; biometric sign-in fixes.
-- **Google sign-in**: the server now provides the Google configuration, passkey data is read correctly, and the fallback button no longer shows a white frame.
-- **Custody income**: a new income kind, Custody (safekeeping), for money you hold for someone else. It is left out of both inflows and outflows.
-- **No duplicate categories**: exact and near-identical categories are merged across the server, website and app, and the AI categoriser now also works when you edit an expense.
-- **Corrected insights**: the Cash Runway projection, Weekend Spend Rhythm and daily burn rate calculations are fixed, and the AI analytics tabs are simpler.
-- **Easier notification capture**: guided steps for Android's restricted-settings switch and for the iPhone shortcut, with live capture events from the native module.
-- **Interface fixes**: export previews, theme-switch lag, dropdown menus, separate day, month and year date fields with automatic zero-padding and arrow-key navigation on desktop, release tables that render cleanly, the update button layout, wallpaper and theme sync, and alerts with a chime on mobile web.
-- **Reports**: Excel previews show the real cell styles and merged cells, and sheets are found through the workbook's own relationships.
-- **Recurring items**: recurring expenses and incomes sync correctly.
-- **Website**: on Netlify the site calls the API through its same-origin proxy again, which fixes sign-in showing "Failed to fetch" while the server is waking up.
-- **Under the hood**: React Native 0.88.2 aligned with the Expo SDK 58 table, and updated Java, ML and mobile dependencies.
+- **Web & mobile theme engine overhaul**: Adaptive wallpaper extraction preserves semantic inflow/outflow colors, enforces WCAG >= 4.5:1 contrast, auto-computes button ink, clears stale custom font families cleanly on cloud sync, applies CSS wallpaper blur on web, syncs theme/font dropdowns, and uses the active currency symbol in typography previews.
+- **Expo Web login & layout**: Added `Platform.OS === 'web'` storage fallbacks (`localStorage` + memory) and fixed bottom tab bar label clipping on web.
+- **Reports & custody accuracy**: Excel range exports honor the user's currency, label `CUSTODY (Excluded)` rows, populate `Frequency`, and exclude custody from `TOTAL INFLOW` via evaluated `SUMIF`. Zero-JS `/lite` uses HTML5 Standards Mode and tags custody rows.
+- **Dashboard & UX fixes**: Login pill toggle alignment, modal `visibility: hidden` + focus blur, Outflow Ring rounding parity, dynamic currency filter placeholders, budget `Near Limit` / `Over Limit` insights, deduplicated `/api/ml/health` check, ML offline guard, and `390px` nowrap metrics.
+- **Security hardening**: JWT `uid` claim binding prevents deleted-account email reuse; stale browser/lite session cookies are cleared on invalid/deleted tokens.
+- **Architecture & quality gates**: Modular SOLID refactoring across backend, Python ML (`81` pytest + `11` Ruff rules), web (`8` plugins), and mobile (`ThemeStudioModal` tabs).
 
 ---
 
@@ -26,8 +19,8 @@ An updates, sign-in and clean-up release for the mobile app, with matching serve
 
 | Attribute | Details |
 | :--- | :--- |
-| **Release Version** | 1.1.1 |
-| **Android Version Code** | 17 |
+| **Release Version** | 1.2.0 |
+| **Android Version Code** | 18 |
 | **Package ID** | com.yoge.expensetracker |
 | **iOS Bundle ID** | com.yoge.expensetracker |
 | **Commit SHA** | main |

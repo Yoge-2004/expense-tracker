@@ -412,7 +412,8 @@ export function PreferencesProvider({
 
           const payload = {
             fontChoice: snap.fontChoice,
-            customFontFamily: snap.customFontFamily,
+            // Send empty string when using a built-in preset so the server clears any previous custom font.
+            customFontFamily: snap.fontChoice === 'custom' ? (snap.customFontFamily ?? '') : '',
             presetId: `${basePresetId}_${modeSuffix}`,
             primaryColor: activePal?.primary,
             primaryGradientEnd: activePal?.primaryGradientEnd,
@@ -493,7 +494,7 @@ export function PreferencesProvider({
           setFontChoiceState(nextFontChoice);
           safeStorageSet('app_font_choice', nextFontChoice).catch(() => { });
         }
-        if (remote.customFontFamily) {
+        if (nextFontChoice === 'custom' && remote.customFontFamily) {
           setCustomFontFamilyState(remote.customFontFamily);
           safeStorageSet('app_custom_font_family', remote.customFontFamily).catch(() => { });
           if (remote.customFontData) {
@@ -504,7 +505,7 @@ export function PreferencesProvider({
               console.warn('[PreferencesContext] Remote custom font load skipped:', fontErr);
             }
           }
-        } else if ('customFontFamily' in remote && !remote.customFontFamily) {
+        } else {
           setCustomFontFamilyState(null);
           safeStorageSet('app_custom_font_family', '').catch(() => { });
           safeStorageSet('app_custom_font_uri', '').catch(() => { });
@@ -521,7 +522,7 @@ export function PreferencesProvider({
 
         if (remoteMode) {
           setTheme((prev) => (prev === remoteMode ? prev : remoteMode));
-          persistSavedTheme(remoteMode).catch(() => {});
+          persistSavedTheme(remoteMode).catch(() => { });
         }
 
         const remoteIsDefaultPalette =

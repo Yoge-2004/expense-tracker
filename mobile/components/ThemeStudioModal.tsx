@@ -34,6 +34,7 @@ import {
 } from '../services/paletteExtractor';
 import { ThemedScrollView } from './ThemedScrollbar';
 import { safeStorageGet, safeStorageSet } from '../services/api';
+import { getCurrencySymbol } from '../services/currency';
 import { TypographyTab } from './theme-studio/TypographyTab';
 import { AtmosphereTab } from './theme-studio/AtmosphereTab';
 import { ColorsTab, type ThemeProfile } from './theme-studio/ColorsTab';
@@ -57,6 +58,7 @@ export const ThemeStudioModal: React.FC<ThemeStudioModalProps> = ({ visible, onC
   const {
     theme,
     toggleTheme,
+    currency,
     fontChoice,
     setFontChoice,
     customFontFamily,
@@ -493,6 +495,7 @@ export const ThemeStudioModal: React.FC<ThemeStudioModalProps> = ({ visible, onC
             {activeTab === 'typography' && (
               <TypographyTab
                 colors={c}
+                currencySymbol={getCurrencySymbol(currency)}
                 fontChoice={fontChoice}
                 customFontFamily={customFontFamily}
                 isFontLoading={isFontLoading}

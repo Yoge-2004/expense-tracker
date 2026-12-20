@@ -13,9 +13,9 @@ import { Image } from 'react-native';
 import * as ImageManipulator from 'expo-image-manipulator';
 import * as FileSystem from 'expo-file-system/legacy';
 
-export const SYNC_MAX_WIDTH = 1280;
-export const SYNC_FALLBACK_WIDTH = 960;
-export const SYNC_JPEG_QUALITY = 0.7;
+export const SYNC_MAX_WIDTH = 1920;
+export const SYNC_FALLBACK_WIDTH = 1280;
+export const SYNC_JPEG_QUALITY = 0.85;
 /** About 2.2 MB of image; the server accepts far more, but a wallpaper has no need of it. */
 export const MAX_SYNC_DATA_URI_CHARS = 3_000_000;
 const SYNCED_FILE_PREFIX = 'synced-wallpaper-';
