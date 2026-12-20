@@ -57,19 +57,28 @@ export class MlSuite {
   }
 
   async checkHealth() {
+    if (this._healthChecked && this._healthPromise) return this._healthPromise;
+    this._healthChecked = true;
     const badge = document.getElementById("mlHealthBadge");
-    try {
-      const res = await this._finance.mlHealth();
-      if (badge) {
-        badge.textContent = res?.status ? "ML Engine Online" : "ML Ready";
-        badge.className = "badge badge-inflow";
+    this._healthPromise = (async () => {
+      try {
+        const res = await this._finance.mlHealth();
+        const st = String(res?.status || "").toLowerCase();
+        this.isOnline = ["ok", "up", "online", "healthy"].includes(st);
+        if (badge) {
+          badge.textContent = this.isOnline ? "ML Engine Online" : "ML Offline";
+          badge.className = this.isOnline ? "badge badge-inflow" : "badge badge-outflow";
+        }
+      } catch {
+        this.isOnline = false;
+        if (badge) {
+          badge.textContent = "ML Offline";
+          badge.className = "badge badge-outflow";
+        }
       }
-    } catch {
-      if (badge) {
-        badge.textContent = "ML Offline";
-        badge.className = "badge badge-outflow";
-      }
-    }
+      return this.isOnline;
+    })();
+    return this._healthPromise;
   }
 
   _buildDailyHistory(expenses) {

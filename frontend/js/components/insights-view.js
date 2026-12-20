@@ -59,9 +59,11 @@ export class InsightsView {
     const savingsRate = totalIn > 0 ? Math.max(0, ((totalIn - totalOut) / totalIn) * 100) : 0;
 
     // 1. Compute Financial Health Score (0-100)
+    const budgetLimit = (b) => Number(b.limit ?? b.monthlyLimit ?? b.limitAmount ?? 0);
+    const budgetSpent = (b) => Number(b.spent ?? b.spentAmount ?? 0);
     const overBudgets = budgets.filter(b => {
-      const spent = Number(b.spentAmount ?? b.spent ?? 0);
-      const limit = Number(b.monthlyLimit ?? b.limitAmount ?? 0);
+      const spent = budgetSpent(b);
+      const limit = budgetLimit(b);
       return limit > 0 && spent - limit > 0.01;
     });
     const recTotal = recurringMonthlyTotal(recurring, expenses);
@@ -126,13 +128,27 @@ export class InsightsView {
     const topOver = overBudgets[0];
     const overCat = topOver ? (topOver.categoryName || topOver.category || "Budget") : "";
     const overAmt = topOver
-      ? Number(topOver.spentAmount ?? topOver.spent ?? 0) - Number(topOver.monthlyLimit ?? topOver.limitAmount ?? 0)
+      ? budgetSpent(topOver) - budgetLimit(topOver)
       : 0;
+
+    const nearLimit = !topOver
+      ? budgets
+          .map(b => {
+            const limit = budgetLimit(b);
+            const spent = budgetSpent(b);
+            const pct = limit > 0 ? Math.round((spent / limit) * 100) : 0;
+            return { b, limit, spent, pct };
+          })
+          .filter(x => x.limit > 0 && x.pct >= 85)
+          .sort((a, b) => b.pct - a.pct)[0]
+      : null;
 
     const cards = [
       topOver
         ? { color: "var(--c3)", title: `${overCat} Over Limit`, body: `Exceeded cap by ${formatMoney(overAmt, currency)} — trim discretionary spend.` }
-        : { color: "var(--c2)", title: "All Budgets On Track", body: budgets.length ? `All ${budgets.length} monthly limits are within healthy thresholds.` : "Add a monthly category budget to enable auto-alerts." },
+        : nearLimit
+          ? { color: "var(--c4)", title: `${nearLimit.b.categoryName || nearLimit.b.category || "Budget"} Near Limit · ${nearLimit.pct}%`, body: `Spent ${formatMoney(nearLimit.spent, currency)} of ${formatMoney(nearLimit.limit, currency)} cap.` }
+          : { color: "var(--c2)", title: "All Budgets On Track", body: budgets.length ? `All ${budgets.length} monthly limits are within healthy thresholds.` : "Add a monthly category budget to enable auto-alerts." },
       { color: "var(--c4)", title: "Weekend Spend Rhythm", body: weekendBody },
       { color: "var(--c1)", title: runwayTitle, body: runwayBody },
     ];

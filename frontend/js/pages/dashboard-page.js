@@ -2,7 +2,7 @@
  * @module pages/dashboard-page
  * @description Main dashboard page controller coordinating KPI cards, ledgers, charts, modals, notifications, live ML assistance, and appearance sync.
  */
-import { populateCurrencySelect } from "../core/currencies.js";
+import { CURRENCIES, populateCurrencySelect } from "../core/currencies.js";
 import { initAiInsightsEnricher } from "../features/ai-insights-plugin.js";
 import { initLiveNotifications } from "../features/notifications-plugin.js";
 import { initExpenseAutoCategory } from "../features/expense-ai-plugin.js";
@@ -151,10 +151,19 @@ function burstConfetti(x = window.innerWidth / 2, y = window.innerHeight / 2) {
   }
 }
 
+function syncAmountFilterPlaceholders(currency) {
+  const sym = (CURRENCIES.find(c => c.code === String(currency || "INR").toUpperCase())?.symbol) || currency || "₹";
+  const minEl = document.getElementById("minAmtFilter");
+  const maxEl = document.getElementById("maxAmtFilter");
+  if (minEl) minEl.placeholder = `Min ${sym}`;
+  if (maxEl) maxEl.placeholder = `Max ${sym}`;
+}
+
 function renderAll() {
   const filtered = slicers.apply(rawSnapshot);
-  smartPulse.update({ expenses: filtered.expenses || [], categories: rawSnapshot.categories || [], currency: session.currency || "INR" });
   const cur = session.currency;
+  syncAmountFilterPlaceholders(cur);
+  smartPulse.update({ expenses: filtered.expenses || [], categories: rawSnapshot.categories || [], currency: cur || "INR" });
   kpi.render(filtered, cur);
   insights.render(filtered, cur);
   heatmap.render(rawSnapshot.expenses, cur);
@@ -649,6 +658,7 @@ document.getElementById("mfNext")?.addEventListener("click", () => {
 initAiInsightsEnricher({
   finance,
   bus,
+  checkMlHealth: () => mlSuite.checkHealth(),
   getSnapshot: () => rawSnapshot,
   getCurrency: () => session.currency || "INR",
   formatMoney,
@@ -723,6 +733,7 @@ const expenseAiPlugin = initExpenseAutoCategory({
   bus,
   toast,
   getSnapshot: () => rawSnapshot,
+  isMlOnline: () => mlSuite.isOnline,
   esc,
 });
 

@@ -17,7 +17,7 @@
  * @param {(value: string) => string} deps.esc HTML escaper
  * @returns {{ enrichNow: () => Promise<void> }}
  */
-export function initAiInsightsEnricher({ finance, bus, getSnapshot, getCurrency, formatMoney, esc }) {
+export function initAiInsightsEnricher({ finance, bus, getSnapshot, getCurrency, formatMoney, esc, checkMlHealth }) {
   let busy = false;
   let lastTs = 0;
 
@@ -29,9 +29,14 @@ export function initAiInsightsEnricher({ finance, bus, getSnapshot, getCurrency,
     if (!strip || !exps.length) return;
     busy = true;
     try {
-      const h = await finance.mlHealth().catch(() => null);
-      const st = String(h?.status || "").toLowerCase();
-      if (!h || st === "unavailable" || st === "offline" || h.online === false) return;
+      if (typeof checkMlHealth === "function") {
+        const online = await checkMlHealth();
+        if (!online) return;
+      } else {
+        const h = await finance.mlHealth().catch(() => null);
+        const st = String(h?.status || "").toLowerCase();
+        if (!h || st === "unavailable" || st === "offline" || h.online === false) return;
+      }
       lastTs = now;
 
       const byDay = new Map();

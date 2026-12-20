@@ -130,7 +130,30 @@ public class JwtServiceImpl implements JwtService {
                 && userDetails.isAccountNonExpired()
                 && userDetails.isAccountNonLocked()
                 && userDetails.isCredentialsNonExpired()
+                && hasMatchingUserId(token, userDetails)
                 && !isRevoked(token, userDetails);
+    }
+
+    /**
+     * When the token carries a {@code uid} claim, it must match the loaded user's persistent ID
+     * so deleting an account and re-registering the same email can never resurrect the old JWT.
+     */
+    private boolean hasMatchingUserId(String token, UserDetails userDetails) {
+        if (!(userDetails instanceof RevocableUserDetails details) || details.getUserId() == null) {
+            return true;
+        }
+        Object rawUid = extractClaim(token, claims -> claims.get("uid"));
+        if (rawUid == null) {
+            return true;
+        }
+        if (rawUid instanceof Number n) {
+            return n.longValue() == details.getUserId();
+        }
+        try {
+            return Long.parseLong(String.valueOf(rawUid)) == details.getUserId();
+        } catch (NumberFormatException _) {
+            return false;
+        }
     }
 
     /**

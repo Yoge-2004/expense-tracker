@@ -1195,7 +1195,7 @@ body.spatial-inspect .spatial-exit-pill {
     min-width: 0;
   }
   .tray-3 > .tray-box:last-child { grid-column: span 2; }
-  .tray-3 > .tray-box strong { font-size: 0.92rem !important; word-break: break-word; }
+  .tray-3 > .tray-box strong { font-size: 0.84rem !important; white-space: nowrap; word-break: normal; }
   .metal-card #netLiquidityVal { font-size: 2rem !important; }
   .field-row { grid-template-columns: 1fr !important; }
   .modal-box { padding: 18px 16px !important; border-radius: 20px !important; }

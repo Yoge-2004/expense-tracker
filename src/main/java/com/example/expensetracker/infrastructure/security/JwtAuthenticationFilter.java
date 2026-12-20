@@ -42,10 +42,21 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     /** Service used to load user details from the database by email or username. */
     private final UserDetailsService userDetailsService;
 
-    @Autowired
+    /** Optional cookie service used to clear stale session cookies when a token is rejected. */
+    private final BrowserSessionCookieService browserSessionCookieService;
+
     public JwtAuthenticationFilter(JwtService jwtService, UserDetailsService userDetailsService) {
+        this(jwtService, userDetailsService, null);
+    }
+
+    @Autowired
+    public JwtAuthenticationFilter(
+            JwtService jwtService,
+            UserDetailsService userDetailsService,
+            BrowserSessionCookieService browserSessionCookieService) {
         this.jwtService = jwtService;
         this.userDetailsService = userDetailsService;
+        this.browserSessionCookieService = browserSessionCookieService;
     }
 
     /**
@@ -76,6 +87,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             userEmail = jwtService.extractUsername(jwt);
         } catch (JwtException | IllegalArgumentException exception) {
             log.warn("JWT parsing/validation failed for URI '{}': {}", request.getRequestURI(), exception.getMessage());
+            clearStaleCookiesIfPresent(bearerRequest, request, response);
             filterChain.doFilter(request, response);
             return;
         }
@@ -108,13 +120,14 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 } else {
                     log.warn("JWT token invalid for user '{}' on path: {}",
                             LoggingUtils.maskEmail(userEmail), request.getRequestURI());
+                    clearStaleCookiesIfPresent(bearerRequest, request, response);
                 }
             } catch (org.springframework.security.core.userdetails.UsernameNotFoundException exception) {
                 // Token subject no longer resolves to a user (account deleted after
-                // issuance). Continue unauthenticated instead of failing the request
-                // with a 500 from the filter chain.
+                // issuance). Clear stale browser cookies and continue unauthenticated.
                 log.warn("JWT subject no longer exists; continuing unauthenticated for path '{}': {}",
                         request.getRequestURI(), exception.getMessage());
+                clearStaleCookiesIfPresent(bearerRequest, request, response);
             }
         }
 
@@ -124,6 +137,18 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             if (mdcUserSet) {
                 MDC.remove(CorrelationIdFilter.USER_MDC_KEY);
             }
+        }
+    }
+
+    private void clearStaleCookiesIfPresent(boolean bearerRequest, HttpServletRequest request, HttpServletResponse response) {
+        if (bearerRequest || browserSessionCookieService == null) {
+            return;
+        }
+        if (cookieValue(request, BrowserSessionCookieService.SESSION_COOKIE) != null) {
+            browserSessionCookieService.clear(request, response);
+        }
+        if (cookieValue(request, BrowserSessionCookieService.LITE_SESSION_COOKIE) != null) {
+            browserSessionCookieService.clearLite(request, response);
         }
     }
 

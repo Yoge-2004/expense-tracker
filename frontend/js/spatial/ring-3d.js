@@ -83,29 +83,11 @@ export class AllocationRing3D {
   }
 
   render(expenses = [], currency = this._currency) {
-    const _totHud = (expenses || []).reduce((s, x) => s + Number(x.amount || 0), 0);
-    const _hudV = document.getElementById("ringHudVal");
-    const _hudS = document.getElementById("ringHudSub");
-    if (_hudV) _hudV.textContent = formatMoney(_totHud, currency);
-    if (_hudS) {
-      const _byC = {};
-      (expenses || []).forEach(x => { const c = (x.categoryName || x.category || "OTHER").toUpperCase(); _byC[c] = (_byC[c] || 0) + Number(x.amount || 0); });
-      const _top = Object.entries(_byC).sort((a,b) => b[1] - a[1])[0];
-      _hudS.textContent = _top && _totHud > 0 ? `${_top[0]} · ${Math.round((_top[1]/_totHud)*100)}%` : "Drag to orbit";
-    }
     this._lastExpenses = expenses;
     this._currency = currency || "INR";
-    if (!this._group) return;
-
-    while (this._group.children.length) {
-      const m = this._group.children.pop();
-      m.geometry?.dispose(); m.material?.dispose();
-    }
-    this._segs = [];
-
     const byCat = {};
     let grandTotal = 0;
-    expenses.forEach(x => {
+    (expenses || []).forEach(x => {
       const amt = Math.max(0, Number(x.amount || 0));
       if (!amt) return;
       const c = (x.categoryName || x.category || "GENERAL").toUpperCase();
@@ -136,6 +118,21 @@ export class AllocationRing3D {
       });
       items = raw.map(x => ({ key: x.key, amt: x.amt, pct: x.floor, share: x.share }));
     }
+
+    const _hudV = document.getElementById("ringHudVal");
+    const _hudS = document.getElementById("ringHudSub");
+    if (_hudV) _hudV.textContent = formatMoney(grandTotal, currency);
+    if (_hudS) {
+      const _top = items[0];
+      _hudS.textContent = _top && grandTotal > 0 ? `${_top.key} · ${_top.pct}%` : "Drag to orbit";
+    }
+    if (!this._group) return;
+
+    while (this._group.children.length) {
+      const m = this._group.children.pop();
+      m.geometry?.dispose(); m.material?.dispose();
+    }
+    this._segs = [];
 
     const cs = getComputedStyle(document.documentElement);
     const cols = [1, 2, 3, 4, 5].map(i => cs.getPropertyValue(`--c${i}`).trim() || "#4b9aab");

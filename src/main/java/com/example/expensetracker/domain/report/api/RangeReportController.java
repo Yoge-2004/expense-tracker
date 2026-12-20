@@ -66,7 +66,7 @@ public class RangeReportController {
             @Parameter(description = "Export format: `excel` or `pdf`.") @PathVariable String format,
             @Parameter(description = "Start date (yyyy-MM-dd). Omit for no lower bound.") @RequestParam(required = false) String from,
             @Parameter(description = "End date (yyyy-MM-dd). Omit for no upper bound.") @RequestParam(required = false) String to,
-            @Parameter(description = "ISO currency code used in the report.") @RequestParam(defaultValue = "INR") String currency) {
+            @Parameter(description = "ISO currency code used in the report (defaults to user's currency).") @RequestParam(required = false) String currency) {
         return exportWithStrategy(userId, format, from, to, currency, null);
     }
 
@@ -80,7 +80,7 @@ public class RangeReportController {
             @Parameter(description = "Id of the user whose data is exported.") @PathVariable Long userId,
             @Parameter(description = "Start date (yyyy-MM-dd). Omit for no lower bound.") @RequestParam(required = false) String from,
             @Parameter(description = "End date (yyyy-MM-dd). Omit for no upper bound.") @RequestParam(required = false) String to,
-            @Parameter(description = "ISO currency code used in the report.") @RequestParam(defaultValue = "INR") String currency) {
+            @Parameter(description = "ISO currency code used in the report (defaults to user's currency).") @RequestParam(required = false) String currency) {
         return exportWithStrategy(userId, "excel", from, to, currency, null);
     }
 
@@ -94,7 +94,7 @@ public class RangeReportController {
             @Parameter(description = "Id of the user whose data is exported.") @PathVariable Long userId,
             @Parameter(description = "Start date (yyyy-MM-dd). Omit for no lower bound.") @RequestParam(required = false) String from,
             @Parameter(description = "End date (yyyy-MM-dd). Omit for no upper bound.") @RequestParam(required = false) String to,
-            @Parameter(description = "ISO currency code used in the report.") @RequestParam(defaultValue = "INR") String currency) {
+            @Parameter(description = "ISO currency code used in the report (defaults to user's currency).") @RequestParam(required = false) String currency) {
         return exportWithStrategy(userId, "pdf", from, to, currency, "ExpenseTracker_Executive_Report.pdf");
     }
 
@@ -102,15 +102,18 @@ public class RangeReportController {
             Long userId, String format, String from, String to, String currency, String filenameOverride) {
         security.validateUserAccess(userId);
         User user = user(userId);
+        String resolvedCurrency = (currency != null && !currency.isBlank())
+                ? currency.trim()
+                : (user.getCurrency() != null && !user.getCurrency().isBlank() ? user.getCurrency().trim() : "INR");
         ExecutiveReportDateRange range = ExecutiveReportDateRange.of(from, to);
         ReportExportStrategy strategy = exportRegistry
                 .findStrategy(format)
                 .orElseThrow(() -> new IllegalArgumentException("Unsupported report format: " + format));
 
         log.info("Generating executive {} report via strategy for userId={}, range='{}', currency='{}'",
-                format, userId, range.label(), currency);
+                format, userId, range.label(), resolvedCurrency);
         ExecutiveReportData data = executiveReportService.loadReportData(user, range);
-        byte[] bytes = strategy.generate(data, range, currency, user.getName());
+        byte[] bytes = strategy.generate(data, range, resolvedCurrency, user.getName());
         String filename = filenameOverride != null ? filenameOverride : strategy.filename(range);
         log.info("Executive {} report generated successfully for userId={}, size={} bytes",
                 format, userId, bytes.length);

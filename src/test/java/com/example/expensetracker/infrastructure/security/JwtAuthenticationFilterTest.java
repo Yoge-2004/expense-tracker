@@ -149,4 +149,46 @@ class JwtAuthenticationFilterTest {
         assertNull(SecurityContextHolder.getContext().getAuthentication());
         verify(filterChain).doFilter(request, response);
     }
+
+    @Test
+    @DisplayName("doFilterInternal clears stale browser session cookies when cookie JWT subject no longer exists")
+    void doFilterInternal_deletedUserCookie_clearsCookies() throws ServletException, IOException {
+        BrowserSessionCookieService cookieService = mock(BrowserSessionCookieService.class);
+        JwtAuthenticationFilter cookieFilter = new JwtAuthenticationFilter(jwtService, userDetailsService, cookieService);
+        String token = "stale-cookie-jwt";
+        String email = "gone@example.com";
+        request.setRequestURI("/api/expenses/user/99");
+        request.setCookies(new jakarta.servlet.http.Cookie(BrowserSessionCookieService.SESSION_COOKIE, token));
+
+        when(jwtService.extractUsername(token)).thenReturn(email);
+        when(userDetailsService.loadUserByUsername(email))
+                .thenThrow(new org.springframework.security.core.userdetails.UsernameNotFoundException("gone"));
+
+        cookieFilter.doFilterInternal(request, response, filterChain);
+
+        assertNull(SecurityContextHolder.getContext().getAuthentication());
+        verify(cookieService).clear(request, response);
+        verify(filterChain).doFilter(request, response);
+    }
+
+    @Test
+    @DisplayName("doFilterInternal clears stale lite cookie when /lite JWT subject no longer exists")
+    void doFilterInternal_deletedUserLiteCookie_clearsLiteCookie() throws ServletException, IOException {
+        BrowserSessionCookieService cookieService = mock(BrowserSessionCookieService.class);
+        JwtAuthenticationFilter cookieFilter = new JwtAuthenticationFilter(jwtService, userDetailsService, cookieService);
+        String token = "stale-lite-jwt";
+        String email = "gone-lite@example.com";
+        request.setRequestURI("/lite/dashboard");
+        request.setCookies(new jakarta.servlet.http.Cookie(BrowserSessionCookieService.LITE_SESSION_COOKIE, token));
+
+        when(jwtService.extractUsername(token)).thenReturn(email);
+        when(userDetailsService.loadUserByUsername(email))
+                .thenThrow(new org.springframework.security.core.userdetails.UsernameNotFoundException("gone"));
+
+        cookieFilter.doFilterInternal(request, response, filterChain);
+
+        assertNull(SecurityContextHolder.getContext().getAuthentication());
+        verify(cookieService).clearLite(request, response);
+        verify(filterChain).doFilter(request, response);
+    }
 }

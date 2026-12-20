@@ -176,7 +176,7 @@ public class AuthController {
                     .orElseThrow(() -> new IllegalArgumentException("User not found"));
         }
         user = ensureAdminRole(user);
-        String token = jwtService.generateToken(user.getEmail());
+        String token = jwtService.generateToken(user.getId(), user.getEmail());
         boolean rememberMe = !Boolean.FALSE.equals(request.rememberMe());
         boolean browserSession = rememberMe
                 ? browserSessionCookieService.issueIfBrowser(httpRequest, httpResponse, token)
@@ -229,7 +229,7 @@ public class AuthController {
             throw new org.springframework.security.authentication.BadCredentialsException(
                     "Account is disabled or locked. Please contact support.");
         }
-        browserSessionCookieService.issue(request, response, jwtService.generateToken(user.getEmail()));
+        browserSessionCookieService.issue(request, response, jwtService.generateToken(user.getId(), user.getEmail()));
         return ResponseEntity.ok(BrowserProfileDto.from(user));
     }
 
@@ -302,7 +302,7 @@ public class AuthController {
             user.setSecurityPinHash(request.securityPin().trim());
         }
         User registeredUser = userRegistrationService.registerUser(user);
-        String token = jwtService.generateToken(registeredUser.getEmail());
+        String token = jwtService.generateToken(registeredUser.getId(), registeredUser.getEmail());
         browserSessionCookieService.issueIfBrowser(httpRequest, httpResponse, token);
         log.info("User registered successfully with id={}", registeredUser.getId());
         return new ResponseEntity<>(UserMapper.toDto(registeredUser), HttpStatus.CREATED);
@@ -438,7 +438,7 @@ public class AuthController {
                     "Account is disabled or locked. Please contact support.");
         }
 
-        String token = jwtService.generateToken(user.getEmail());
+        String token = jwtService.generateToken(user.getId(), user.getEmail());
         boolean rememberMe = !Boolean.FALSE.equals(request.rememberMe());
         boolean browserSession = rememberMe
                 ? browserSessionCookieService.issueIfBrowser(httpRequest, httpResponse, token)

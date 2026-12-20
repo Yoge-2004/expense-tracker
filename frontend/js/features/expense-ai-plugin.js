@@ -18,7 +18,7 @@ import { AUTO_CAT_RULES, matchCategoryOption } from "../core/category-utils.js";
  * @param {(value: string) => string} deps.esc HTML escaper
  * @returns {{ getLastPrediction: () => object|null, clearLastPrediction: () => void }}
  */
-export function initExpenseAutoCategory({ finance, bus, toast, getSnapshot, esc }) {
+export function initExpenseAutoCategory({ finance, bus, toast, getSnapshot, isMlOnline = () => true, esc }) {
   let lastAiPred = null;
   let findOption = () => null;
   let applyOption = () => null;
@@ -127,7 +127,7 @@ export function initExpenseAutoCategory({ finance, bus, toast, getSnapshot, esc 
       }
     }
 
-    if (text.length >= 3) {
+    if (text.length >= 3 && isMlOnline()) {
       const isEditing = Boolean(document.getElementById("expId")?.value);
       const seq = ++reqSeq;
       mlTimer = setTimeout(async () => {

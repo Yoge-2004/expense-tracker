@@ -75,6 +75,12 @@ public class BrowserSessionCookieService {
                 .httpOnly(false).secure(secure).sameSite("Lax").path("/").maxAge(Duration.ZERO).build().toString());
     }
 
+    public void clearLite(HttpServletRequest request, HttpServletResponse response) {
+        boolean secure = secureCookies || isSecureRequest(request);
+        response.addHeader("Set-Cookie", ResponseCookie.from(LITE_SESSION_COOKIE, "")
+                .httpOnly(true).secure(secure).sameSite("Lax").path("/lite").maxAge(Duration.ZERO).build().toString());
+    }
+
     private boolean isSecureRequest(HttpServletRequest request) {
         String forwardedProto = request.getHeader("X-Forwarded-Proto");
         if (forwardedProto != null && forwardedProto.equalsIgnoreCase("https")) return true;

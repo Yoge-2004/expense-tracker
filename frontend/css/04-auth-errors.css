@@ -90,9 +90,6 @@
   user-select: none;
 }
 .auth-check input[type="checkbox"] {
-  width: 16px;
-  height: 16px;
-  accent-color: var(--primary);
   cursor: pointer;
 }
 .auth-check small {

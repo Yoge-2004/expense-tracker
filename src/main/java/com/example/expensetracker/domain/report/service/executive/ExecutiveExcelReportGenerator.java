@@ -23,7 +23,9 @@ import com.example.expensetracker.domain.expense.model.Category;
 import com.example.expensetracker.domain.expense.model.Expense;
 import com.example.expensetracker.domain.expense.model.RecurringExpense;
 import com.example.expensetracker.domain.goal.model.SavingsGoal;
+import com.example.expensetracker.domain.income.mapper.IncomeRules;
 import com.example.expensetracker.domain.income.model.Income;
+import com.example.expensetracker.domain.income.model.IncomeKind;
 import com.example.expensetracker.domain.loan.model.LoanAdjustment;
 import com.example.expensetracker.domain.loan.model.LoanType;
 
@@ -568,7 +570,7 @@ public class ExecutiveExcelReportGenerator implements ReportExportStrategy {
             setTab(incomeSheet, "059669");
             incomeSheet.setDisplayGridlines(true);
             incomeSheet.createFreezePane(0, 1);
-            String[] ih = {"Date", "Source", "Description", "Amount (" + symbol + ")", "Frequency"};
+            String[] ih = {"Date", "Source", "Description", "Amount (" + symbol + ")", "Kind", "Frequency"};
             Row ihRow = incomeSheet.createRow(0);
             ihRow.setHeightInPoints(24);
             for (int c = 0; c < ih.length; c++) {
@@ -579,11 +581,18 @@ public class ExecutiveExcelReportGenerator implements ReportExportStrategy {
                 Row r = incomeSheet.createRow(row);
                 r.setHeightInPoints(20);
                 boolean z = (row % 2 == 0);
+                IncomeKind kind = IncomeRules.effectiveKind(x);
+                String kindLabel = kind == IncomeKind.CUSTODY ? "CUSTODY (Excluded)" : kind.name();
+                String freqRaw = safe(x.getFrequency());
+                String freqLabel = !freqRaw.isBlank()
+                        ? freqRaw
+                        : (Boolean.TRUE.equals(x.getIsRecurring()) ? "RECURRING" : "ONE-TIME");
                 put(incomeSheet, row, 0, safeDate(x.getIncomeDate()), z ? dataCenterZebra : dataCenter);
                 put(incomeSheet, row, 1, safe(x.getSource()), z ? dataLeftZebra : dataLeft);
                 put(incomeSheet, row, 2, safe(x.getDescription()), z ? dataLeftZebra : dataLeft);
                 put(incomeSheet, row, 3, nz(x.getAmount()), z ? dataMoneyZebra : dataMoney);
-                put(incomeSheet, row, 4, safe(x.getFrequency()), z ? dataCenterZebra : dataCenter);
+                put(incomeSheet, row, 4, kindLabel, z ? dataCenterZebra : dataCenter);
+                put(incomeSheet, row, 5, freqLabel, z ? dataCenterZebra : dataCenter);
                 row++;
             }
             if (row > 1) {
@@ -591,9 +600,14 @@ public class ExecutiveExcelReportGenerator implements ReportExportStrategy {
                 Row totRow = incomeSheet.createRow(row);
                 totRow.setHeightInPoints(22);
                 put(incomeSheet, row, 2, "TOTAL INFLOW (" + symbol + "):", totalLabelStyle);
-                putFormula(incomeSheet, row, 3, "SUM(D2:D" + row + ")", totalMoneyStyle);
+                putFormula(incomeSheet, row, 3, "SUMIF(E2:E" + row + ",\"<>CUSTODY (Excluded)\",D2:D" + row + ")", totalMoneyStyle);
+                try {
+                    wb.getCreationHelper().createFormulaEvaluator().evaluateFormulaCell(totRow.getCell(3));
+                } catch (Exception _) {
+                    // Leave formula intact if POI cannot evaluate in this runtime.
+                }
             }
-            widths(incomeSheet, new int[]{16, 24, 46, 18, 16});
+            widths(incomeSheet, new int[]{16, 24, 42, 18, 22, 16});
 
             // 3. EXPENSE LEDGER SHEET
             XSSFSheet expenseSheet = wb.createSheet("Expense Ledger");

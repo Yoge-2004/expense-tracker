@@ -121,7 +121,11 @@ export class FinanceService {
     return this._http.download(url);
   }
   exportRangeBlob(from, to, fmt = "excel") {
-    return this._http.download(`/api/reports/user/${this.uid}/export/range/${fmt}?startDate=${encodeURIComponent(from)}&endDate=${encodeURIComponent(to)}`);
+    const params = new URLSearchParams();
+    if (from) params.set("from", from);
+    if (to) params.set("to", to);
+    if (this._session?.currency) params.set("currency", this._session.currency);
+    return this._http.download(`/api/reports/user/${this.uid}/export/range/${fmt}?${params.toString()}`);
   }
 
   // Monthly Reports

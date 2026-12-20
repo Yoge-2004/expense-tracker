@@ -258,7 +258,7 @@ public class WebAuthnServiceImpl implements WebAuthnService {
     public Map<String, Object> finishAuthentication(String transactionId, String assertionJson) {
         User user = verifyAssertion(transactionId, assertionJson);
         Map<String, Object> response = new HashMap<>();
-        response.put("token", jwtService.generateToken(user.getEmail()));
+        response.put("token", jwtService.generateToken(user.getId(), user.getEmail()));
         response.put("userId", user.getId());
         response.put("name", user.getName() != null ? user.getName() : "");
         response.put("username", user.getUsername() != null ? user.getUsername() : "");

@@ -54,7 +54,7 @@ public class LiteSessionHelper {
     }
 
     public void issueCookie(User user, HttpServletRequest request, HttpServletResponse response) {
-        String jwt = jwtService.generateToken(user.getEmail());
+        String jwt = jwtService.generateToken(user.getId(), user.getEmail());
         boolean secure = isSecureRequest(request);
         response.addHeader(HttpHeaders.SET_COOKIE, ResponseCookie.from(LITE_COOKIE, jwt)
                 .httpOnly(true)

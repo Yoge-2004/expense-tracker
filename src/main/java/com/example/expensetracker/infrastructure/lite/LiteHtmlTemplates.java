@@ -21,9 +21,8 @@ public class LiteHtmlTemplates {
 
     public String wrapPage(String title, String body) {
         return """
-                <!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN"
-                  "http://www.w3.org/TR/html4/loose.dtd">
-                <html>
+                <!DOCTYPE html>
+                <html lang="en">
                 <head>
                   <meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
                   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -220,6 +219,9 @@ public class LiteHtmlTemplates {
             incRows.append("<tr><td colspan=\"4\">No incomes recorded yet.</td></tr>");
         } else {
             for (IncomeDto i : incomes.stream().limit(15).toList()) {
+                boolean isCustody = "CUSTODY".equalsIgnoreCase(i.kind());
+                String sourceLabel = esc(i.source() != null ? i.source() : "Income")
+                        + (isCustody ? " <span class=\"muted\">[SAFEKEEPING &middot; EXCLUDED]</span>" : "");
                 incRows.append("""
                         <tr>
                           <td>%s</td>
@@ -233,7 +235,7 @@ public class LiteHtmlTemplates {
                         </tr>
                         """.formatted(
                         i.incomeDate() != null ? esc(i.incomeDate().toString()) : "-",
-                        esc(i.source() != null ? i.source() : "Income"),
+                        sourceLabel,
                         i.amount() != null ? i.amount().toPlainString() : "0",
                         i.id()
                 ));

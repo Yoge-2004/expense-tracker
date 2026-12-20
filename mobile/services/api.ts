@@ -12,6 +12,7 @@
 
 import * as SecureStore from 'expo-secure-store';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Platform } from 'react-native';
 import nativeCapture from '../modules/notification-capture';
 
 const REMOTE_API_URL = 'https://yoge-2004-expense-tracker-backend.hf.space/api';
@@ -179,8 +180,48 @@ function serializedStorageOp<T>(op: () => Promise<T>): Promise<T> {
   return next;
 }
 
+const webMemoryFallback = new Map<string, string>();
+
+function readWebStorage(key: string): string | null {
+  try {
+    if (typeof globalThis.localStorage !== 'undefined') {
+      return globalThis.localStorage.getItem(key);
+    }
+  } catch {
+    // Private browsing or blocked storage — fall back to memory for this tab.
+  }
+  return webMemoryFallback.get(key) ?? null;
+}
+
+function writeWebStorage(key: string, value: string): void {
+  try {
+    if (typeof globalThis.localStorage !== 'undefined') {
+      globalThis.localStorage.setItem(key, value);
+      return;
+    }
+  } catch {
+    // Private browsing or blocked storage — fall back to memory for this tab.
+  }
+  webMemoryFallback.set(key, value);
+}
+
+function removeWebStorage(key: string): void {
+  try {
+    if (typeof globalThis.localStorage !== 'undefined') {
+      globalThis.localStorage.removeItem(key);
+    }
+  } catch {
+    // Best-effort cleanup.
+  }
+  webMemoryFallback.delete(key);
+}
+
 export async function safeStorageSet(key: string, value: string): Promise<void> {
   return serializedStorageOp(async () => {
+  if (Platform.OS === 'web') {
+    writeWebStorage(key, value);
+    return;
+  }
   try {
     await SecureStore.setItemAsync(key, value);
     return;
@@ -202,6 +243,9 @@ export async function safeStorageSet(key: string, value: string): Promise<void> 
 }
 
 async function rawStorageGet(key: string): Promise<string | null> {
+  if (Platform.OS === 'web') {
+    return readWebStorage(key);
+  }
   const sensitive = isSensitiveCredentialKey(key);
   if (sensitive) await discardLegacyCredentialFallback(key);
 
@@ -232,6 +276,10 @@ function isSensitiveCredentialKey(key: string): boolean {
 }
 
 async function rawStorageDelete(key: string): Promise<void> {
+  if (Platform.OS === 'web') {
+    removeWebStorage(key);
+    return;
+  }
   try {
     await SecureStore.deleteItemAsync(key);
   } catch {

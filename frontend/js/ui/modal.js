@@ -28,6 +28,9 @@ export class ModalManager {
   close(id) {
     const el = document.getElementById(id);
     if (!el) return;
+    if (el.contains(document.activeElement) && typeof document.activeElement.blur === "function") {
+      document.activeElement.blur();
+    }
     el.classList.remove("open");
     el.setAttribute("aria-hidden", "true");
   }
