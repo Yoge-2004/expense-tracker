@@ -7,7 +7,6 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlparse
 from urllib.request import Request, urlopen
 
-
 _MAX_HEALTH_RESPONSE_BYTES = 1024 * 1024  # 1 MiB
 _PROTECTED_REPO_FILES = frozenset({".gitattributes", "README.md"})
 _REQUIRED_CANDIDATE_METADATA = ("manifest.json", "metrics.json")
@@ -44,8 +43,7 @@ def _commit_operations(
 
     if existing_repo_files:
         stale_paths = sorted(existing_repo_files - staged_paths - _PROTECTED_REPO_FILES)
-        for stale_path in stale_paths:
-            operations.append(CommitOperationDelete(path_in_repo=stale_path))
+        operations.extend(CommitOperationDelete(path_in_repo=stale_path) for stale_path in stale_paths)
     return operations
 
 

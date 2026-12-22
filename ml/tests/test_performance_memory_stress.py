@@ -7,10 +7,10 @@ Runnable live under both pytest (`cd ml && uv run pytest`) and stdlib unittest
 from __future__ import annotations
 
 import concurrent.futures
+import contextlib
 import gc
 import logging
 import os
-import statistics
 import sys
 import tempfile
 import threading
@@ -279,11 +279,9 @@ class TestConcurrentStressAndLoad(unittest.TestCase):
 
             def reloader_worker():
                 for _ in range(10):
-                    try:
+                    # Expected on alternating failure cycles; must NEVER take down active readers
+                    with contextlib.suppress(Exception):
                         mgr.reload()
-                    except Exception:  # noqa: BLE001
-                        # Expected on alternating failure cycles; must NEVER take down active readers
-                        pass
                     time.sleep(0.005)
 
             readers = [threading.Thread(target=reader_worker) for _ in range(6)]

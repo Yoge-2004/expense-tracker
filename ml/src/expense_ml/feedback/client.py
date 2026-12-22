@@ -9,7 +9,6 @@ from urllib.request import Request, urlopen
 from .schema import FeedbackRecord
 from .validation import eligible_feedback
 
-
 _MAX_RESPONSE_BYTES = 10 * 1024 * 1024  # 10 MiB
 _MAX_CONSUME_BATCH_SIZE = 1000  # Matches Spring Boot POST /api/internal/ml/feedback/consume limit
 
