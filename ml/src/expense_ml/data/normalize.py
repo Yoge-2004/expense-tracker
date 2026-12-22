@@ -9,7 +9,6 @@ from tqdm.auto import tqdm
 from .schema import OPTIONAL_COLUMNS, REQUIRED_COLUMNS
 from .taxonomy import canonicalize_category
 
-
 _WS_RE = re.compile(r"\s+")
 
 

@@ -95,9 +95,11 @@ class TestSchemaBoundaries(unittest.TestCase):
             {"description": "coffee", "top_n": 11},
             {"description": "coffee", "top_n": "not-an-int"},
         ]:
-            with self.subTest(bad_kwargs=bad_kwargs):
-                with self.assertRaises(ValidationError):
-                    ClassificationRequest(**bad_kwargs)
+            with (
+                self.subTest(bad_kwargs=bad_kwargs),
+                self.assertRaises(ValidationError),
+            ):
+                ClassificationRequest(**bad_kwargs)
 
     def test_merchant_match_request_boundaries(self):
         self.assertEqual(MerchantMatchRequest(query="  Uber  ", top_k=1).query, "Uber")
@@ -110,9 +112,11 @@ class TestSchemaBoundaries(unittest.TestCase):
             {"query": "Uber", "top_k": 0},
             {"query": "Uber", "top_k": 21},
         ]:
-            with self.subTest(bad_kwargs=bad_kwargs):
-                with self.assertRaises(ValidationError):
-                    MerchantMatchRequest(**bad_kwargs)
+            with (
+                self.subTest(bad_kwargs=bad_kwargs),
+                self.assertRaises(ValidationError),
+            ):
+                MerchantMatchRequest(**bad_kwargs)
 
     def test_duplicate_check_request_boundaries(self):
         valid = DuplicateCheckRequest(
@@ -138,9 +142,11 @@ class TestSchemaBoundaries(unittest.TestCase):
             {"query": "uber", "candidates": ["a"], "top_k": 0},
             {"query": "uber", "candidates": ["a"], "top_k": 21},
         ]:
-            with self.subTest(bad_kwargs=bad_kwargs):
-                with self.assertRaises(ValidationError):
-                    DuplicateCheckRequest(**bad_kwargs)
+            with (
+                self.subTest(bad_kwargs=bad_kwargs),
+                self.assertRaises(ValidationError),
+            ):
+                DuplicateCheckRequest(**bad_kwargs)
 
     def test_anomaly_score_request_boundaries(self):
         req = AnomalyScoreRequest(transactions=[{"amount": 10.0, "merchant": "Swiggy"}])
@@ -162,9 +168,11 @@ class TestSchemaBoundaries(unittest.TestCase):
             {"history": [day] * 28, "horizon_days": 0},
             {"history": [day] * 28, "horizon_days": 31},
         ]:
-            with self.subTest(bad_kwargs=bad_kwargs):
-                with self.assertRaises(ValidationError):
-                    SpendingForecastRequest(**bad_kwargs)
+            with (
+                self.subTest(bad_kwargs=bad_kwargs),
+                self.assertRaises(ValidationError),
+            ):
+                SpendingForecastRequest(**bad_kwargs)
 
 
 class TestSecurityAndMiddleware(unittest.TestCase):
@@ -222,9 +230,11 @@ class TestSecurityAndMiddleware(unittest.TestCase):
             self.assertEqual(max_request_bytes(), 4096)
 
         for bad_val in ["0", "-100", "512", "1023", "abc", "1024.5", "   "]:
-            with self.subTest(bad_val=bad_val):
-                with patch.dict(os.environ, {"EXPENSE_ML_MAX_REQUEST_BYTES": bad_val}, clear=True):
-                    self.assertEqual(max_request_bytes(), _DEFAULT_MAX_REQUEST_BYTES)
+            with (
+                self.subTest(bad_val=bad_val),
+                patch.dict(os.environ, {"EXPENSE_ML_MAX_REQUEST_BYTES": bad_val}, clear=True),
+            ):
+                self.assertEqual(max_request_bytes(), _DEFAULT_MAX_REQUEST_BYTES)
 
     def test_sanitize_log_token_strips_control_chars_and_truncates(self):
         forged = "GET /health\r\n200 OK\x00\x1f\x7f" + ("a" * 300)
