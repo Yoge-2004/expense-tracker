@@ -1,3 +1,4 @@
+import re
 from pathlib import Path
 
 
@@ -7,7 +8,9 @@ def test_combined_docker_runtime_declares_required_ports_and_services():
     supervisor = (root / "docker/supervisord.conf").read_text(encoding="utf-8")
     nginx = (root / "docker/nginx.conf").read_text(encoding="utf-8")
 
-    assert "EXPOSE 7860 8080 8000" in dockerfile
+    # Only the nginx gateway is published; Spring Boot (8080) and the ML API (8000) bind to loopback behind it.
+    assert re.search(r"^EXPOSE 7860$", dockerfile, re.MULTILINE)
+    assert not re.search(r"^EXPOSE\b.*\b(8080|8000)\b", dockerfile, re.MULTILINE)
     assert "127.0.0.1:8080" in supervisor
     assert "127.0.0.1 --port 8000" in supervisor
     assert "listen 7860" in nginx
