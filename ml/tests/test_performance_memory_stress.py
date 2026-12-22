@@ -219,6 +219,9 @@ class TestConcurrentStressAndLoad(unittest.TestCase):
                     for item in logs:
                         assert item["level"] in {"WARN", "ERROR"}
                         assert "secret_" not in item["message"]
+                    # Poll like a real client. A bare spin loop starves the writers of the GIL and the buffer lock, which
+                    # makes this test measure the CI machine's core count instead of the handler.
+                    stop_readers.wait(0.001)
             except Exception as exc:  # noqa: BLE001
                 errors.append(exc)
 
