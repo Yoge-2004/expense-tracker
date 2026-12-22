@@ -267,7 +267,7 @@ export function CaptureGuideModal({
         style={[
           styles.backdrop,
           {
-            backgroundColor: c.overlay || 'rgba(0,0,0,0.62)',
+            backgroundColor: 'rgba(0,0,0,0.62)',
             justifyContent: isCenteredDialog ? 'center' : 'flex-end',
             paddingHorizontal: isCenteredDialog ? 20 : 0,
             paddingVertical: isCenteredDialog ? 20 : 0,
