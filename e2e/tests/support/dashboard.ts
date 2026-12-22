@@ -2,12 +2,22 @@ import { expect, type Page } from '@playwright/test';
 
 export async function seedSession(page: Page, opts: { role?: string; name?: string; currency?: string } = {}): Promise<void> {
   await page.evaluate(({ role, name, currency }) => {
+    // The web app rejects tokens it cannot decode (SessionStore.isTokenExpired), so the seeded token must be a
+    // structurally valid, unexpired JWT: base64url(header).base64url(payload).signature. The signature is never
+    // verified client-side, and every API call in these tests is mocked.
+    const base64Url = (value: unknown): string =>
+      btoa(JSON.stringify(value)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    const token = [
+      base64Url({ alg: 'none', typ: 'JWT' }),
+      base64Url({ sub: 'test@example.com', uid: 1, exp: Math.floor(Date.now() / 1000) + 24 * 60 * 60 }),
+      'e2e-signature',
+    ].join('.');
     localStorage.setItem('userId', '1');
     localStorage.setItem('userName', name);
     localStorage.setItem('userEmail', 'test@example.com');
     localStorage.setItem('userRole', role);
     localStorage.setItem('userCurrency', currency);
-    localStorage.setItem('authToken', 'e2e.jwt.token');
+    localStorage.setItem('authToken', token);
   }, {
     role: opts.role || 'USER',
     name: opts.name || 'Test User',
