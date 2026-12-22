@@ -1,5 +1,18 @@
 import { expect, type Page } from '@playwright/test';
 
+/**
+ * A structurally valid, unexpired JWT for mocked logins. The web app decodes the token and discards the session
+ * when it cannot (SessionStore.isTokenExpired), so an arbitrary string such as 'mock-token' would sign the user out.
+ */
+export function fakeJwt(uid = 1, ttlSeconds = 24 * 60 * 60): string {
+  const base64Url = (value: unknown): string => Buffer.from(JSON.stringify(value)).toString('base64url');
+  return [
+    base64Url({ alg: 'none', typ: 'JWT' }),
+    base64Url({ sub: 'test@example.com', uid, exp: Math.floor(Date.now() / 1000) + ttlSeconds }),
+    'e2e-signature',
+  ].join('.');
+}
+
 export async function seedSession(page: Page, opts: { role?: string; name?: string; currency?: string } = {}): Promise<void> {
   await page.evaluate(({ role, name, currency }) => {
     // The web app rejects tokens it cannot decode (SessionStore.isTokenExpired), so the seeded token must be a
@@ -72,6 +85,19 @@ export async function mockDashboardApi(page: Page): Promise<void> {
     if (path.includes('/summary')) return json({ totalBalance: 59170, totalIncome: 60000, totalExpense: 830, netSavings: 59170 });
     return json({});
   });
+}
+
+export type WorkspaceGroup = 'overview' | 'analytics' | 'planning' | 'all';
+
+/**
+ * Switches the dashboard workspace group through whichever navigation is visible: the left rail on desktop
+ * (>= 1024px), where the workspace tabs are intentionally hidden, and the workspace tabs on narrow screens.
+ */
+export async function openWorkspaceGroup(page: Page, group: WorkspaceGroup): Promise<void> {
+  await page
+    .locator(`#railNav [data-nav-group="${group}"], #workspaceTabs [data-nav-group="${group}"]`)
+    .filter({ visible: true })
+    .click();
 }
 
 export async function openProfileModal(page: Page): Promise<void> {

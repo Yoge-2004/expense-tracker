@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { mockDashboardApi, seedSession } from './support/dashboard';
+import { mockDashboardApi, seedSession, openWorkspaceGroup } from './support/dashboard';
 
 test.describe('Dimensional slicers and ML intelligence suite', () => {
   test.beforeEach(async ({ page }) => {
@@ -37,7 +37,7 @@ test.describe('Dimensional slicers and ML intelligence suite', () => {
   });
 
   test('runs what-if simulator sliders and 5-mode ML intelligence suite in Analytics view', async ({ page }) => {
-    await page.locator('#workspaceTabs [data-nav-group="analytics"]').click();
+    await openWorkspaceGroup(page, 'analytics');
 
     await page.locator('#whatIfCutSlider').fill('30');
     await page.locator('#whatIfCutSlider').dispatchEvent('input');
