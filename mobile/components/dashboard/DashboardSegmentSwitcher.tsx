@@ -92,7 +92,7 @@ export const DashboardSegmentSwitcher = memo(function DashboardSegmentSwitcher({
       style={[
         styles.container,
         {
-          backgroundColor: isDark ? 'rgba(18, 24, 36, 0.78)' : 'rgba(255, 255, 255, 0.85)',
+          backgroundColor: c.card,
           borderColor: c.border,
         },
         style,

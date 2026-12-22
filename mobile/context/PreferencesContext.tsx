@@ -99,7 +99,11 @@ function readableTextForSurfaces(...surfaces: string[]): string {
     return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
   };
   const minimumContrast = (foreground: string) => Math.min(...surfaces.map((surface) => contrast(foreground, surface)));
-  return minimumContrast('#FFFFFF') >= minimumContrast('#0F172A') ? '#FFFFFF' : '#0F172A';
+  const preferred = minimumContrast('#FFFFFF') >= minimumContrast('#0F172A') ? '#FFFFFF' : '#0F172A';
+  // Mid-tone colours (violet, orange...) can leave both white and slate under WCAG AA (4.5:1); pure black is the
+  // only option that still reads, so use it only when it actually improves on the preferred colour.
+  if (minimumContrast(preferred) >= 4.5) return preferred;
+  return minimumContrast('#000000') > minimumContrast(preferred) ? '#000000' : preferred;
 }
 
 const THEME_CACHE_LIMIT = 60;
@@ -217,7 +221,7 @@ export function createThemeColors(
   const primaryGradientEnd = ensureColorContrast(activePalette.primaryGradientEnd || baseColors.primaryGradientEnd, onPrimary);
   // Category/chart colours follow the user's theme colours plus fixed hues; the wallpaper's extracted swatches
   // (activePalette.paletteColors) are only a picker for the studio and must not recolour the app's data.
-  const paletteColors = buildCategoryPalette([primary, accent, highlight, ...(activePalette.paletteColors || []), primaryGradientEnd], cardSurface);
+  const paletteColors = buildCategoryPalette([primary, accent, highlight, primaryGradientEnd], cardSurface);
 
   const computedColors: ThemeColors = {
     ...baseColors,
