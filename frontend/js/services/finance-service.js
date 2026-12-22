@@ -9,12 +9,62 @@ import { bytesToB64u, parseWebAuthnOptions, todayISO } from "../core/formatters.
 
 const CATEGORY_ALIASES = {
   "food & dining": "food",
+  "food and dining": "food",
+  "food & drink": "food",
+  dining: "food",
+  restaurants: "food",
+  meals: "food",
+  "eating out": "food",
   transportation: "transport",
+  "transport & transit": "transport",
+  transit: "transport",
+  commute: "transport",
+  fuel: "transport",
   "utilities & services": "utilities",
+  "bills & utilities": "utilities",
+  "utilities & bills": "utilities",
+  bills: "utilities",
   "entertainment & recreation": "entertainment",
+  "entertainment & leisure": "entertainment",
+  recreation: "entertainment",
+  leisure: "entertainment",
   "healthcare & medical": "health",
+  healthcare: "health",
+  "health & medical": "health",
+  "health & wellness": "health",
+  medical: "health",
   "shopping & retail": "shopping",
+  "shopping & apparel": "shopping",
+  "online shopping": "shopping",
+  retail: "shopping",
   "financial services": "finance",
+  "finance & banking": "finance",
+  banking: "finance",
+  "fees & charges": "finance",
+  other: "general",
+  others: "general",
+  misc: "general",
+  miscellaneous: "general",
+  uncategorized: "general",
+  "housing & rent": "housing",
+  rent: "housing",
+  home: "housing",
+  grocery: "groceries",
+  supermarket: "groceries",
+  loans: "loan",
+  debt: "loan",
+  emi: "loan",
+  saving: "savings",
+  investment: "investments",
+  charity: "charity & donations",
+  donations: "charity & donations",
+  donation: "charity & donations",
+  government: "government & legal",
+  legal: "government & legal",
+  taxes: "government & legal",
+  tax: "government & legal",
+  personal: "personal care",
+  "self care": "personal care",
 };
 
 export function canonicalCategoryKey(name) {
@@ -128,6 +178,41 @@ export class FinanceService {
     return this._http.download(`/api/reports/user/${this.uid}/export/range/${fmt}?${params.toString()}`);
   }
 
+  // Asynchronous, Resumable Background Transfer Jobs (survive browser tab closes)
+  startExportJob({ scope = "statement", format = "excel", from = "", to = "", currency = "" } = {}) {
+    const params = new URLSearchParams({ scope, format });
+    if (from) params.set("from", from);
+    if (to) params.set("to", to);
+    const curr = currency || this._session?.currency || "";
+    if (curr) params.set("currency", curr);
+    return this._http.post(`/api/transfers/user/${this.uid}/exports?${params.toString()}`, {});
+  }
+  startImportJob(kind, file) {
+    const fd = new FormData();
+    fd.append("file", file);
+    const ext = (String(file?.name || "").split(".").pop() || "csv").toLowerCase();
+    const fmt = kind === "statement" ? "statement" : (ext === "xlsx" || ext === "xls" ? "excel" : (ext === "json" ? "json" : "csv"));
+    const params = new URLSearchParams({ kind, format: fmt });
+    return this._http.upload(`/api/transfers/user/${this.uid}/imports?${params.toString()}`, fd);
+  }
+  listTransferJobs() { return this._http.get(`/api/transfers/user/${this.uid}/jobs`); }
+  getTransferJob(jobId) { return this._http.get(`/api/transfers/user/${this.uid}/jobs/${encodeURIComponent(jobId)}`); }
+  downloadTransferJob(jobId) { return this._http.download(`/api/transfers/user/${this.uid}/jobs/${encodeURIComponent(jobId)}/download`); }
+  cancelTransferJob(jobId) { return this._http.del(`/api/transfers/user/${this.uid}/jobs/${encodeURIComponent(jobId)}`); }
+  async waitForTransferJob(jobId, { pollMs = 1200, maxWaitMs = 180_000, onProgress = null, signal = null } = {}) {
+    const deadline = Date.now() + maxWaitMs;
+    while (Date.now() < deadline) {
+      if (signal?.aborted) throw new DOMException("Polling aborted", "AbortError");
+      const job = await this.getTransferJob(jobId);
+      if (typeof onProgress === "function") onProgress(job);
+      if (job?.status === "COMPLETED" || job?.status === "FAILED" || job?.status === "CANCELLED") {
+        return job;
+      }
+      await new Promise((resolve) => setTimeout(resolve, pollMs));
+    }
+    return this.getTransferJob(jobId);
+  }
+
   // Monthly Reports
   _ymQuery(ym) {
     const [y, m] = String(ym || "").split("-");
@@ -237,39 +322,4 @@ export class FinanceService {
   webauthnDeleteOne(id) { return this._http.del(`/api/webauthn/credentials/${encodeURIComponent(id)}`); }
   deleteAccount(creds = {}) { return this._http.del(`/api/users/${this.uid}`, creds); }
 
-  // Complete Admin Console
-  adminSummary() { return this._http.get("/api/admin/metrics/summary"); }
-  adminMePermissions() { return this._http.get("/api/admin/me/permissions"); }
-  adminTrends() { return this._http.get("/api/admin/metrics/trends"); }
-  adminCreateUser(payload) { return this._http.post("/api/admin/users", payload); }
-  adminExpenses() { return this._http.get("/api/admin/expenses"); }
-  adminIncomes() { return this._http.get("/api/admin/incomes"); }
-  adminTriggerSnapshot(stepUpPin = "") { return this._http.post("/api/admin/database/snapshot/trigger", stepUpPin ? { stepUpPin } : {}); }
-  adminUsers() { return this._http.get("/api/admin/users"); }
-  adminPurgeCache() { return this._http.post("/api/admin/metrics/purge-cache", {}); }
-  adminSetUserStatus(userId, enabled) { return this._http.patch(`/api/admin/users/${userId}/status`, { enabled }); }
-  adminSetRole(userId, role, stepUpPin = "") { return this._http.post(`/api/admin/users/${userId}/role`, { role, stepUpPin: stepUpPin || undefined }); }
-  adminResetPinLockout(userId) { return this._http.post(`/api/admin/users/${userId}/reset-pin-lockout`, {}); }
-  adminRevokeSessions(userId) { return this._http.post(`/api/admin/users/${userId}/revoke-sessions`, {}); }
-  adminDeleteUser(userId, stepUpPin = "") { return this._http.del(`/api/admin/users/${userId}`, undefined, stepUpPin ? { "X-Step-Up-Pin": stepUpPin } : {}); }
-  adminAuditLogs() { return this._http.get("/api/admin/audit-logs"); }
-  adminExportAuditLogs() { return this._http.download("/api/admin/audit-logs/export"); }
-  adminMlStats() { return this._http.get("/api/admin/ml/stats"); }
-  adminPendingFeedback() { return this._http.get("/api/admin/ml/feedback/pending"); }
-  adminMlRetrain(stepUpPin = "") { return this._http.post("/api/admin/ml/retrain/trigger", stepUpPin ? { stepUpPin } : {}); }
-  adminReviewFeedback(id, approved) { return this._http.post(`/api/admin/ml/feedback/${id}/review`, { approved }); }
-  adminTestPrediction(description) { return this._http.post("/api/admin/ml/test-prediction", { description, topN: 3 }); }
-  adminRetrainLogs() { return this._http.get("/api/admin/ml/retrain/logs"); }
-  adminSystemLogs() { return this._http.get("/api/admin/system/logs"); }
-  adminExportJson(stepUpPin = "") { return this._http.post("/api/admin/database/export/json", stepUpPin ? { stepUpPin } : {}); }
-  adminUserDetails(userId) { return this._http.get(`/api/admin/users/${userId}/details`); }
-  syncHfStatus() { return this._http.get("/api/sync/hf-status"); }
-  syncPushHf() { return this._http.post("/api/sync/push-to-hf", {}); }
-  syncPullHf() { return this._http.post("/api/sync/pull-from-hf", {}); }
-  adminBroadcast(title, message, stepUpPin = "") { return this._http.post("/api/admin/notifications/broadcast", { title, message, stepUpPin: stepUpPin || undefined }); }
-  adminResilienceStatus() { return this._http.get("/api/admin/resilience/status"); }
-  adminTelemetry() { return this._http.get("/api/admin/system/telemetry"); }
-  adminDbState() { return this._http.get("/api/admin/resilience/database-state"); }
-  adminHfBackup(stepUpPin = "") { return this._http.post("/api/admin/resilience/hf-backup", stepUpPin ? { stepUpPin } : {}); }
-  adminDbSnapshot(stepUpPin = "") { return this._http.downloadPost("/api/admin/database/snapshot/download", stepUpPin ? { stepUpPin } : {}); }
 }

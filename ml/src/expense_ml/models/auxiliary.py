@@ -13,6 +13,7 @@ import pandas as pd
 from sklearn.ensemble import HistGradientBoostingRegressor, IsolationForest
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
+from sklearn.metrics.pairwise import cosine_similarity
 from sklearn.neighbors import NearestNeighbors
 from sklearn.preprocessing import StandardScaler
 
@@ -21,12 +22,18 @@ def _bounded_jobs() -> int:
     return max(1, min(2, os.cpu_count() or 1))
 
 
+_MERCHANT_STOP_RE = re.compile(r"\b(?:upi|imps|neft|rtgs|txn|ref|rrn)\b")
+_MERCHANT_DIGITS_RE = re.compile(r"\d+")
+_MERCHANT_NON_ALNUM_RE = re.compile(r"[^a-z0-9& ]+")
+_MERCHANT_WS_RE = re.compile(r"\s+")
+
+
 def _merchant_key(text: str) -> str:
     text = str(text).lower()
-    text = re.sub(r"\b(?:upi|imps|neft|rtgs|txn|ref|rrn)\b", " ", text)
-    text = re.sub(r"\d+", " ", text)
-    text = re.sub(r"[^a-z0-9& ]+", " ", text)
-    return re.sub(r"\s+", " ", text).strip()
+    text = _MERCHANT_STOP_RE.sub(" ", text)
+    text = _MERCHANT_DIGITS_RE.sub(" ", text)
+    text = _MERCHANT_NON_ALNUM_RE.sub(" ", text)
+    return _MERCHANT_WS_RE.sub(" ", text).strip()
 
 
 @dataclass
@@ -60,7 +67,12 @@ class MerchantSimilarityIndex:
             return []
         q = self.vectorizer.transform([key])
         distances, positions = self.index.kneighbors(q, n_neighbors=min(top_k, len(self.merchants)))
-        return [MerchantMatch(self.merchants[p], float(1.0 - d)) for d, p in zip(distances[0], positions[0])]
+        matches: list[MerchantMatch] = []
+        for d, p in zip(distances[0], positions[0]):
+            sim = 1.0 - float(d)
+            clamped = max(0.0, min(1.0, sim)) if math.isfinite(sim) else 0.0
+            matches.append(MerchantMatch(self.merchants[p], clamped))
+        return matches
 
     def save(self, path: Path) -> None:
         path.mkdir(parents=True, exist_ok=True)
@@ -101,9 +113,8 @@ class DuplicateSimilarityModel:
     def find_similar(
         self, query: str, candidates: list[str], threshold: float = 0.85, top_k: int = 5
     ) -> list[dict[str, str | float | int]]:
-        if not candidates or not query or not str(query).strip():
+        if not candidates or not query or not str(query).strip() or top_k < 1:
             return []
-        from sklearn.metrics.pairwise import cosine_similarity
 
         q_vec = self.vectorizer.transform([str(query).strip()])
         cand_mat = self.vectorizer.transform([str(c) for c in candidates])
@@ -269,22 +280,24 @@ class SpendingForecastModel:
         )
 
     def forecast(self, frame: pd.DataFrame | list[dict[str, Any]], horizon_days: int = 7) -> list[dict[str, str | float]]:
+        if not 1 <= horizon_days <= 365:
+            raise ValueError("horizon_days must be between 1 and 365.")
         if isinstance(frame, list):
             frame = pd.DataFrame(frame)
         daily = self._daily_frame(frame)
         if len(daily) < 28:
             raise ValueError(f"Need at least 28 days of daily spending history to forecast (received {len(daily)}).")
-        work = daily.copy()
-        forecasts = []
-        last_date = pd.to_datetime(work.index.max())
+        # Track rolling history in a plain list to avoid O(horizon^2) DataFrame reallocations.
+        history_amounts = [float(v) for v in daily["amount"].tolist()]
+        forecasts: list[dict[str, str | float]] = []
+        last_date = pd.to_datetime(daily.index.max())
         for i in range(1, horizon_days + 1):
             next_date = last_date + pd.DateOffset(days=int(i))
-            amounts = work["amount"]
-            lag_1 = float(amounts.iloc[-1])
-            lag_7 = float(amounts.iloc[-7]) if len(amounts) >= 7 else lag_1
-            lag_28 = float(amounts.iloc[-28]) if len(amounts) >= 28 else lag_7
-            roll_7 = float(amounts.iloc[-7:].mean())
-            roll_28 = float(amounts.iloc[-28:].mean())
+            lag_1 = history_amounts[-1]
+            lag_7 = history_amounts[-7] if len(history_amounts) >= 7 else lag_1
+            lag_28 = history_amounts[-28] if len(history_amounts) >= 28 else lag_7
+            roll_7 = sum(history_amounts[-7:]) / min(7, len(history_amounts))
+            roll_28 = sum(history_amounts[-28:]) / min(28, len(history_amounts))
             row = pd.DataFrame([{
                 "dow": next_date.day_of_week,
                 "day": next_date.day,
@@ -301,7 +314,7 @@ class SpendingForecastModel:
                 "date": next_date.strftime("%Y-%m-%d"),
                 "predicted_amount": round(pred_amount, 2),
             })
-            work.loc[next_date, "amount"] = pred_amount
+            history_amounts.append(pred_amount)
         return forecasts
 
     @classmethod

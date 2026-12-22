@@ -63,6 +63,7 @@ export default function UpdatePrompt({ visible, info, setupOnly = false, onClose
     installLater,
     dismissError,
     openUnknownAppsSettings,
+  isTrustedGitHubUpdateUrl,
     setAutoUpdateEnabled,
   } = useUpdate();
 
@@ -137,7 +138,7 @@ export default function UpdatePrompt({ visible, info, setupOnly = false, onClose
   const stage = downloadProgress?.stage || '';
 
   const openReleasePage = () => {
-    Linking.openURL(info.releaseUrl).catch(() => undefined);
+    if (isTrustedGitHubUpdateUrl(info.releaseUrl)) { Linking.openURL(info.releaseUrl).catch(() => undefined); }
     handleClose();
   };
 
@@ -146,8 +147,8 @@ export default function UpdatePrompt({ visible, info, setupOnly = false, onClose
   };
 
   const downloadInBrowser = () => {
-    if (info.apkDownloadUrl) {
-      Linking.openURL(info.apkDownloadUrl).catch(() => undefined);
+    if (isTrustedGitHubUpdateUrl(info.apkDownloadUrl)) {
+      Linking.openURL(info.apkDownloadUrl!).catch(() => undefined);
     }
   };
 

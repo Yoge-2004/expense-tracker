@@ -12,21 +12,21 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Objects;
+import java.util.concurrent.atomic.AtomicBoolean;
 
+import com.example.expensetracker.common.RecurrenceFrequency;
 import com.example.expensetracker.common.config.NotificationProperties;
 import com.example.expensetracker.domain.income.model.Income;
 import com.example.expensetracker.domain.income.repository.IncomeRepository;
+import com.example.expensetracker.infrastructure.logging.LoggingUtils;
 
 /**
  * Scheduled background service that processes recurring income streams
  * (salary, dividends, rental income, freelance retainers).
  *
- * <p>Operates identically to {@link com.example.expensetracker.domain.expense.service.recurring.RecurringExpenseScheduler}: runs daily at midnight,
- * queries all recurring {@link Income} records with {@code nextDueDate <= today},
- * generates concrete {@link Income} entries, and steps {@code nextDueDate} forward.</p>
- *
  * @author Yogeshwaran
- * @version 1.0
+ * @version 1.1
  * @see Income
  */
 @Slf4j
@@ -34,13 +34,14 @@ import com.example.expensetracker.domain.income.repository.IncomeRepository;
 @SuppressWarnings("java:S6809")
 public class RecurringIncomeScheduler {
 
-    private final IncomeRepository incomeRepository;
+    private static final int MAX_CATCHUP_OCCURRENCES = 366;
 
-    /** Each record is committed on its own, so one bad row cannot roll back everyone else's occurrences. */
+    private final IncomeRepository incomeRepository;
     private final TransactionTemplate transactionTemplate;
     private final CacheManager cacheManager;
     private final Clock clock;
     private final NotificationProperties notificationProperties;
+    private final AtomicBoolean running = new AtomicBoolean(false);
 
     public RecurringIncomeScheduler(
             IncomeRepository incomeRepository,
@@ -57,10 +58,10 @@ public class RecurringIncomeScheduler {
             @Autowired(required = false) CacheManager cacheManager,
             @Autowired(required = false) Clock clock,
             @Autowired(required = false) NotificationProperties notificationProperties) {
-        this.incomeRepository = incomeRepository;
+        this.incomeRepository = Objects.requireNonNull(incomeRepository, "incomeRepository must not be null");
         this.transactionTemplate = transactionTemplate;
         this.cacheManager = cacheManager;
-        this.clock = clock != null ? clock : Clock.systemDefaultZone();
+        this.clock = clock != null ? clock : Clock.systemUTC();
         this.notificationProperties = notificationProperties != null
                 ? notificationProperties
                 : NotificationProperties.defaults();
@@ -70,7 +71,6 @@ public class RecurringIncomeScheduler {
         return notificationProperties.today(clock);
     }
 
-    /** These services write straight to the repositories, so the cached per-user lists must be dropped by hand. */
     private void evictCache(String cacheName, Long userId) {
         if (cacheManager == null || userId == null) {
             return;
@@ -86,45 +86,65 @@ public class RecurringIncomeScheduler {
      */
     @Scheduled(cron = "0 0 0 * * *", zone = "${app.notifications.zone:Asia/Kolkata}")
     public void processRecurringIncomes() {
-        log.info("Processing due recurring incomes...");
-        List<Income> dueIncomes =
-                incomeRepository.findByIsRecurringTrueAndNextDueDateLessThanEqual(today());
-
-        int processedCount = 0;
-        int failedCount = 0;
-        for (Income rec : dueIncomes) {
-            if (rec == null || rec.getNextDueDate() == null) {
-                continue;
-            }
-            try {
-                int created = processInOwnTransaction(rec);
-                processedCount += created;
-                if (created > 0) {
-                    evictCache("userIncomes", rec.getUser() != null ? rec.getUser().getId() : null);
-                }
-            } catch (Exception itemEx) {
-                failedCount++;
-                log.error("CRITICAL: Failed to process recurring income id={} for userId={}: {}",
-                        rec.getId(), rec.getUser() != null ? rec.getUser().getId() : "null",
-                        itemEx.getMessage(), itemEx);
-            }
+        if (!running.compareAndSet(false, true)) {
+            log.info("Skipping overlapping recurring income run; another execution is already in progress.");
+            return;
         }
-        log.info("Finished processing recurring incomes. Processed {} occurrences, {} failures.",
-                processedCount, failedCount);
+        try {
+            LocalDate cutoff = today();
+            log.info("Processing due recurring incomes...");
+            List<Income> dueIncomes =
+                    incomeRepository.findByIsRecurringTrueAndNextDueDateLessThanEqual(cutoff);
+            if (dueIncomes == null || dueIncomes.isEmpty()) {
+                log.info("Finished processing recurring incomes. Processed 0 occurrences, 0 failures.");
+                return;
+            }
+
+            int processedCount = 0;
+            int failedCount = 0;
+            for (Income rec : dueIncomes) {
+                if (rec == null || rec.getNextDueDate() == null) {
+                    continue;
+                }
+                try {
+                    int created = processInOwnTransaction(rec, cutoff);
+                    processedCount += created;
+                    if (created > 0) {
+                        evictCache("userIncomes", rec.getUser() != null ? rec.getUser().getId() : null);
+                    }
+                } catch (Exception itemEx) {
+                    failedCount++;
+                    log.error("CRITICAL: Failed to process recurring income id={} for userId={}: {}",
+                            rec.getId(), rec.getUser() != null ? rec.getUser().getId() : "null",
+                            LoggingUtils.sanitize(itemEx.getMessage()), itemEx);
+                }
+            }
+            log.info("Finished processing recurring incomes. Processed {} occurrences, {} failures.",
+                    processedCount, failedCount);
+        } finally {
+            running.set(false);
+        }
     }
 
-    private int processInOwnTransaction(Income listed) {
+    private int processInOwnTransaction(Income listed, LocalDate cutoff) {
         if (transactionTemplate == null) {
-            return processOccurrences(listed);
+            return processOccurrences(listed, cutoff);
         }
         Integer created = transactionTemplate.execute(status ->
-                incomeRepository.findById(listed.getId()).map(this::processOccurrences).orElse(0));
+                incomeRepository.findById(listed.getId())
+                        .map(rec -> processOccurrences(rec, cutoff))
+                        .orElse(0));
         return created == null ? 0 : created;
     }
 
-    private int processOccurrences(Income rec) {
+    private int processOccurrences(Income rec, LocalDate cutoff) {
         int created = 0;
-        while (rec.getNextDueDate() != null && !rec.getNextDueDate().isAfter(today())) {
+        while (rec.getNextDueDate() != null && !rec.getNextDueDate().isAfter(cutoff)) {
+            if (created >= MAX_CATCHUP_OCCURRENCES) {
+                log.error("Recurring income id={} hit catch-up safety cap ({} occurrences); halting further catch-up in this run.",
+                        rec.getId(), MAX_CATCHUP_OCCURRENCES);
+                break;
+            }
             Income concrete = new Income();
             concrete.setAmount(rec.getAmount());
             concrete.setSource(rec.getSource());
@@ -134,7 +154,6 @@ public class RecurringIncomeScheduler {
             concrete.setIncomeDate(rec.getNextDueDate());
             concrete.setUser(rec.getUser());
             concrete.setIsRecurring(false);
-            // Same kind as the template; the month is left to follow each generated date.
             concrete.setKind(rec.getKind());
             incomeRepository.save(concrete);
 
@@ -162,7 +181,7 @@ public class RecurringIncomeScheduler {
     }
 
     private LocalDate nextOccurrence(Income rec) {
-        return com.example.expensetracker.common.RecurrenceFrequency
+        return RecurrenceFrequency
                 .fromString(rec.getFrequency())
                 .nextOccurrence(rec.getNextDueDate(), rec.getIntervalDays());
     }

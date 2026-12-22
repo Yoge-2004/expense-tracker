@@ -1,64 +1,69 @@
 package com.example.expensetracker.infrastructure.resilience;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
+
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.util.Base64;
+import java.util.Locale;
+import java.util.Set;
+import java.util.regex.Pattern;
 
 /**
  * Minimal Hugging Face Hub client for the encrypted database snapshot.
  *
  * <p>Hardening notes:</p>
  * <ul>
- *   <li>Repository and path segments are validated against strict patterns
- *       before being interpolated into request URLs or the NDJSON body, closing
- *       JSON-injection and URL-manipulation paths.</li>
- *   <li>The NDJSON payload escapes JSON string content explicitly.</li>
- *   <li>Supports Git LFS batch uploads for binary and encrypted snapshots, preventing
- *       Hub commit rejections on binary files.</li>
+ *   <li>Repository and path segments are validated against strict patterns and length caps
+ *       before being interpolated into request URLs or the NDJSON body.</li>
+ *   <li>Redirects are handled manually with {@code Redirect.NEVER} so {@code Authorization}
+ *       headers are never forwarded to third-party CDN/LFS hosts.</li>
+ *   <li>LFS upload URLs are validated to require HTTPS and reject loopback/private/metadata
+ *       addresses to prevent SSRF.</li>
  *   <li>Connect and request timeouts bound every call so a stalled Hub cannot
- *       pin virtual threads (this service runs on {@code spring.threads.virtual.enabled}).</li>
+ *       pin virtual threads.</li>
  * </ul>
  */
 public final class HuggingFaceFileClient {
 
-    /** e.g. {@code Yoge-2004/expense-tracker-backend}.
-     *  Ends in \z (absolute end of input) rather than $. NOTE for future readers:
-     *  with {@code String.matches()} the two behave identically, because matches()
-     *  must consume the whole input and a trailing newline is therefore rejected
-     *  either way (verified on a real JVM: "a/b\n".matches(...$) is false). The
-     *  difference only appears if these patterns are ever reused with find() or
-     *  lookingAt(), where $ would tolerate one trailing line terminator and \z
-     *  would not. \z is kept so the intent ("nothing may follow") is explicit and
-     *  survives that kind of refactor. It is hardening, not a bug fix. */
     private static final String REPO_PATTERN = "^[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._-]*\\z";
-    /** e.g. {@code database/expense_tracker.sqlite.enc} — no traversal, no query chars.
-     *  Same \z note as REPO_PATTERN above. */
     private static final String PATH_PATTERN = "^[A-Za-z0-9._-]++(?:/[A-Za-z0-9._-]++)*+\\z";
-    private static final java.util.regex.Pattern REPO_REGEX = java.util.regex.Pattern.compile(REPO_PATTERN);
-    private static final java.util.regex.Pattern PATH_REGEX = java.util.regex.Pattern.compile(PATH_PATTERN);
+    private static final Pattern REPO_REGEX = Pattern.compile(REPO_PATTERN);
+    private static final Pattern PATH_REGEX = Pattern.compile(PATH_PATTERN);
+    private static final int MAX_REPO_LENGTH = 256;
+    private static final int MAX_PATH_LENGTH = 512;
+    private static final int MAX_ERROR_BODY_CHARS = 250;
+    private static final int MAX_REDIRECTS = 5;
 
     private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(10);
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(120);
     private static final long MAX_INLINE_UPLOAD_BYTES = 5L * 1024 * 1024;
 
+    private static final Set<String> RESTRICTED_LFS_HEADERS = Set.of(
+            "host", "connection", "content-length", "expect", "upgrade", "transfer-encoding", "cookie"
+    );
+
     private static final HttpClient HTTP = HttpClient.newBuilder()
             .version(HttpClient.Version.HTTP_2)
             .connectTimeout(CONNECT_TIMEOUT)
-            .followRedirects(HttpClient.Redirect.NORMAL)
+            .followRedirects(HttpClient.Redirect.NEVER)
             .build();
 
-    private static final ObjectMapper MAPPER = new ObjectMapper();
+    private static final ObjectMapper MAPPER = JsonMapper.builder().build();
 
     private HuggingFaceFileClient() {}
 
@@ -70,6 +75,10 @@ public final class HuggingFaceFileClient {
 
     public static void upload(String repoType, String repo, String path, Path file, String token)
             throws IOException, InterruptedException {
+        requireToken(token);
+        if (file == null || !Files.isRegularFile(file)) {
+            throw new IllegalArgumentException("Upload file does not exist or is not a regular file");
+        }
         long size = Files.size(file);
         if (tryLfsUpload(repoType, repo, path, file, token)) {
             return;
@@ -96,14 +105,13 @@ public final class HuggingFaceFileClient {
                 .build();
         HttpResponse<String> response = HTTP.send(request, HttpResponse.BodyHandlers.ofString());
         if (response.statusCode() < 200 || response.statusCode() >= 300) {
-            String responseBody = response.body();
             if (response.statusCode() == 403) {
                 throw new IllegalStateException("Hugging Face upload rejected (HTTP 403): The configured HF_TOKEN "
                         + "lacks direct write permission to commit to " + repo
                         + ". Configure a User Access Token with 'Write' role in Space Secrets.");
             }
             throw new IllegalStateException("Hugging Face upload failed (HTTP "
-                    + response.statusCode() + "): " + responseBody);
+                    + response.statusCode() + "): " + truncateBody(response.body()));
         }
     }
 
@@ -136,7 +144,7 @@ public final class HuggingFaceFileClient {
         }
         if (batchResponse.statusCode() < 200 || batchResponse.statusCode() >= 300) {
             throw new IllegalStateException("Hugging Face LFS negotiation failed (HTTP "
-                    + batchResponse.statusCode() + "): " + batchResponse.body());
+                    + batchResponse.statusCode() + "): " + truncateBody(batchResponse.body()));
         }
 
         JsonNode objects = MAPPER.readTree(batchResponse.body()).path("objects");
@@ -146,17 +154,24 @@ public final class HuggingFaceFileClient {
         JsonNode fileObject = objects.get(0);
         if (fileObject.has("error")) {
             throw new IllegalStateException("Hugging Face LFS rejected the snapshot: "
-                    + fileObject.path("error").path("message").asText("unknown error"));
+                    + truncateBody(fileObject.path("error").path("message").asString("unknown error")));
         }
 
         JsonNode uploadAction = fileObject.path("actions").path("upload");
         if (!uploadAction.isMissingNode() && uploadAction.has("href")) {
-            HttpRequest.Builder putBuilder = HttpRequest.newBuilder(URI.create(uploadAction.path("href").asText()))
+            URI uploadUri = validateExternalHttpsUri(uploadAction.path("href").asString(), "LFS upload URL");
+            HttpRequest.Builder putBuilder = HttpRequest.newBuilder(uploadUri)
                     .timeout(REQUEST_TIMEOUT)
                     .PUT(HttpRequest.BodyPublishers.ofFile(file));
             JsonNode headers = uploadAction.path("header");
             if (headers.isObject()) {
-                headers.properties().forEach(entry -> putBuilder.header(entry.getKey(), entry.getValue().asText()));
+                headers.properties().forEach(entry -> {
+                    String headerName = entry.getKey();
+                    String headerValue = entry.getValue().asString("");
+                    if (isSafeLfsHeader(headerName, headerValue)) {
+                        putBuilder.header(headerName, headerValue);
+                    }
+                });
             }
             HttpResponse<Void> putResponse = HTTP.send(putBuilder.build(), HttpResponse.BodyHandlers.discarding());
             if (putResponse.statusCode() < 200 || putResponse.statusCode() >= 300) {
@@ -178,7 +193,7 @@ public final class HuggingFaceFileClient {
         HttpResponse<String> commitResponse = HTTP.send(commitRequest, HttpResponse.BodyHandlers.ofString());
         if (commitResponse.statusCode() < 200 || commitResponse.statusCode() >= 300) {
             throw new IllegalStateException("Hugging Face LFS commit failed (HTTP " + commitResponse.statusCode()
-                    + "): " + commitResponse.body());
+                    + "): " + truncateBody(commitResponse.body()));
         }
         return true;
     }
@@ -206,6 +221,7 @@ public final class HuggingFaceFileClient {
      */
     public static void ensureRepo(String repoType, String repo, boolean isPrivate, String token)
             throws IOException, InterruptedException {
+        requireToken(token);
         if ("spaces".equals(apiSegment(repoType))) {
             return;
         }
@@ -226,7 +242,7 @@ public final class HuggingFaceFileClient {
                     + " repository by hand, or use a token that can create repos.");
         }
         throw new IllegalStateException("Hugging Face repository creation failed (HTTP " + status + "): "
-                + response.body());
+                + truncateBody(response.body()));
     }
 
     /** JSON body for POST /api/repos/create. Package-private so it is unit-testable offline. */
@@ -246,6 +262,9 @@ public final class HuggingFaceFileClient {
         if (token == null || token.isBlank()) {
             return "HF_TOKEN is missing or blank.";
         }
+        if (hasControlChars(token)) {
+            return "HF_TOKEN contains invalid control characters.";
+        }
         try {
             HttpRequest request = HttpRequest.newBuilder(URI.create("https://huggingface.co/api/whoami-v2"))
                     .timeout(CONNECT_TIMEOUT)
@@ -257,23 +276,49 @@ public final class HuggingFaceFileClient {
                 return "HF_TOKEN is INVALID or EXPIRED (HTTP 401).";
             }
             if (response.statusCode() == 200) {
-                String body = response.body();
-                boolean isWrite = body.contains("\"role\":\"write\"") || body.contains("repo.content.write");
-                boolean isRead = body.contains("\"role\":\"read\"");
-                if (isWrite) {
-                    return "HF_TOKEN is VALID with WRITE scope.";
-                } else if (isRead) {
-                    return "HF_TOKEN has READ-ONLY scope. Direct write/backup requires a token with 'Write' role.";
-                } else {
-                    return "HF_TOKEN is valid (response: " + body + ")";
-                }
+                return parseWhoamiDiagnosis(response.body());
             }
             return "Hugging Face whoami returned HTTP " + response.statusCode();
         } catch (InterruptedException _) {
             Thread.currentThread().interrupt();
             return "Failed to verify HF_TOKEN with Hugging Face API: interrupted";
         } catch (Exception e) {
-            return "Failed to verify HF_TOKEN with Hugging Face API: " + e.getMessage();
+            return "Failed to verify HF_TOKEN with Hugging Face API: " + truncateBody(e.getMessage());
+        }
+    }
+
+    /** Parses the HF whoami-v2 JSON response without leaking raw account metadata or PII. */
+    static String parseWhoamiDiagnosis(String body) {
+        if (body == null || body.isBlank()) {
+            return "HF_TOKEN is valid (empty scope metadata).";
+        }
+        try {
+            JsonNode root = MAPPER.readTree(body);
+            JsonNode accessToken = root.path("auth").path("accessToken");
+            String role = accessToken.path("role").asString("").trim().toLowerCase(Locale.ROOT);
+            if ("write".equals(role)) {
+                return "HF_TOKEN is VALID with WRITE scope.";
+            }
+            if ("read".equals(role)) {
+                return "HF_TOKEN has READ-ONLY scope. Direct write/backup requires a token with 'Write' role.";
+            }
+            JsonNode scoped = accessToken.path("fineGrained").path("scoped");
+            if (scoped.isArray()) {
+                for (JsonNode entry : scoped) {
+                    JsonNode permissions = entry.path("permissions");
+                    if (permissions.isArray()) {
+                        for (JsonNode perm : permissions) {
+                            String permText = perm.asString("");
+                            if ("repo.content.write".equals(permText) || "repo.write".equals(permText)) {
+                                return "HF_TOKEN is VALID with WRITE scope.";
+                            }
+                        }
+                    }
+                }
+            }
+            return "HF_TOKEN is valid (fine-grained or custom scope; verify repository write permissions).";
+        } catch (JacksonException _) {
+            return "HF_TOKEN is valid (unparseable scope metadata).";
         }
     }
 
@@ -285,19 +330,158 @@ public final class HuggingFaceFileClient {
 
     public static boolean download(String repoType, String repo, String path, Path destination, String token)
             throws IOException, InterruptedException {
-        String url = resolveUrl(repoType, repo, path);
-        HttpRequest request = HttpRequest.newBuilder(URI.create(url))
-                .timeout(REQUEST_TIMEOUT)
-                .header("Authorization", "Bearer " + token)
-                .GET().build();
-        HttpResponse<Path> response = HTTP.send(request, HttpResponse.BodyHandlers.ofFile(destination));
-        if (response.statusCode() == 404) {
+        requireToken(token);
+        if (destination == null) {
+            throw new IllegalArgumentException("Download destination path cannot be null");
+        }
+        URI currentUri = URI.create(resolveUrl(repoType, repo, path));
+        for (int redirectCount = 0; redirectCount <= MAX_REDIRECTS; redirectCount++) {
+            HttpRequest.Builder reqBuilder = HttpRequest.newBuilder(currentUri)
+                    .timeout(REQUEST_TIMEOUT)
+                    .GET();
+            if (isHuggingFaceHost(currentUri.getHost())) {
+                reqBuilder.header("Authorization", "Bearer " + token);
+            }
+            HttpResponse<InputStream> response = HTTP.send(reqBuilder.build(), HttpResponse.BodyHandlers.ofInputStream());
+            int status = response.statusCode();
+            try (InputStream bodyStream = response.body()) {
+                if (isRedirectStatus(status)) {
+                    String location = response.headers().firstValue("Location").orElse(null);
+                    if (location == null || location.isBlank()) {
+                        throw new IllegalStateException("Hugging Face download redirect missing Location header");
+                    }
+                    URI resolved = currentUri.resolve(location);
+                    currentUri = validateExternalHttpsUri(resolved.toString(), "download redirect URL");
+                    continue;
+                }
+                if (status == 404) {
+                    return false;
+                }
+                if (status != 200) {
+                    throw new IllegalStateException("Hugging Face download failed (HTTP " + status + ")");
+                }
+                Path destAbs = destination.toAbsolutePath().normalize();
+                Path parent = destAbs.getParent();
+                if (parent != null) {
+                    Files.createDirectories(parent);
+                }
+                Path tempFile = Files.createTempFile(parent != null ? parent : Path.of("."), ".hf-download-", ".tmp");
+                try {
+                    Files.copy(bodyStream, tempFile, StandardCopyOption.REPLACE_EXISTING);
+                    try {
+                        Files.move(tempFile, destAbs, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+                    } catch (AtomicMoveNotSupportedException _) {
+                        Files.move(tempFile, destAbs, StandardCopyOption.REPLACE_EXISTING);
+                    }
+                } finally {
+                    Files.deleteIfExists(tempFile);
+                }
+                return true;
+            }
+        }
+        throw new IllegalStateException("Hugging Face download exceeded maximum redirect limit");
+    }
+
+    private static boolean isRedirectStatus(int status) {
+        return status == 301 || status == 302 || status == 303 || status == 307 || status == 308;
+    }
+
+    static boolean isHuggingFaceHost(String host) {
+        if (host == null) {
             return false;
         }
-        if (response.statusCode() != 200) {
-            throw new IllegalStateException("Hugging Face download failed (HTTP " + response.statusCode() + ")");
+        String lower = host.toLowerCase(Locale.ROOT);
+        return lower.equals("huggingface.co") || lower.endsWith(".huggingface.co");
+    }
+
+    static URI validateExternalHttpsUri(String rawUrl, String label) {
+        if (rawUrl == null || rawUrl.isBlank() || hasControlChars(rawUrl)) {
+            throw new IllegalArgumentException("Invalid " + label);
         }
-        return true;
+        URI uri;
+        try {
+            uri = URI.create(rawUrl.trim());
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("Invalid " + label, e);
+        }
+        if (!"https".equalsIgnoreCase(uri.getScheme())) {
+            throw new IllegalArgumentException(label + " must use HTTPS");
+        }
+        if (uri.getUserInfo() != null) {
+            throw new IllegalArgumentException(label + " must not contain userinfo");
+        }
+        String host = uri.getHost();
+        if (host == null || host.isBlank() || isForbiddenHost(host)) {
+            throw new IllegalArgumentException(label + " targets a disallowed host");
+        }
+        return uri;
+    }
+
+    private static boolean isForbiddenHost(String host) {
+        String lower = host.toLowerCase(Locale.ROOT);
+        if (lower.startsWith("[") && lower.endsWith("]")) {
+            lower = lower.substring(1, lower.length() - 1);
+        }
+        if (lower.equals("localhost") || lower.endsWith(".localhost") || lower.equals("0.0.0.0")
+                || lower.equals("::1") || lower.equals("::") || lower.startsWith("fe80:")
+                || lower.startsWith("fc") || lower.startsWith("fd")) {
+            return true;
+        }
+        if (lower.startsWith("127.") || lower.startsWith("10.") || lower.startsWith("169.254.")
+                || lower.startsWith("192.168.")) {
+            return true;
+        }
+        if (lower.startsWith("172.")) {
+            String[] parts = lower.split("\\.");
+            if (parts.length == 4) {
+                try {
+                    int second = Integer.parseInt(parts[1]);
+                    if (second >= 16 && second <= 31) {
+                        return true;
+                    }
+                } catch (NumberFormatException _) {
+                    // Not an IPv4 literal
+                }
+            }
+        }
+        return false;
+    }
+
+    private static boolean isSafeLfsHeader(String name, String value) {
+        if (name == null || name.isBlank() || hasControlChars(name) || hasControlChars(value)) {
+            return false;
+        }
+        return !RESTRICTED_LFS_HEADERS.contains(name.trim().toLowerCase(Locale.ROOT));
+    }
+
+    static String requireToken(String token) {
+        if (token == null || token.isBlank() || hasControlChars(token)) {
+            throw new IllegalArgumentException("Invalid Hugging Face token");
+        }
+        return token;
+    }
+
+    private static boolean hasControlChars(String value) {
+        if (value == null) {
+            return false;
+        }
+        for (int i = 0; i < value.length(); i++) {
+            char ch = value.charAt(i);
+            if (ch <= 0x1F || ch == 0x7F) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static String truncateBody(String body) {
+        if (body == null || body.isBlank()) {
+            return "";
+        }
+        String singleLine = body.replaceAll("[\\r\\n]+", " ").trim();
+        return singleLine.length() > MAX_ERROR_BODY_CHARS
+                ? singleLine.substring(0, MAX_ERROR_BODY_CHARS) + "…"
+                : singleLine;
     }
 
     public static final String REPO_TYPE_SPACE = "space";
@@ -306,7 +490,7 @@ public final class HuggingFaceFileClient {
 
     /** Hub API collection segment for a repo type: spaces, datasets or models. */
     static String apiSegment(String repoType) {
-        String type = repoType == null ? REPO_TYPE_SPACE : repoType.trim().toLowerCase(java.util.Locale.ROOT);
+        String type = repoType == null ? REPO_TYPE_SPACE : repoType.trim().toLowerCase(Locale.ROOT);
         return switch (type) {
             case REPO_TYPE_SPACE, "" -> "spaces";
             case REPO_TYPE_DATASET -> "datasets";
@@ -320,12 +504,6 @@ public final class HuggingFaceFileClient {
         return "https://huggingface.co/api/" + apiSegment(repoType) + "/" + requireRepo(repo) + "/commit/main";
     }
 
-    /**
-     * File URL for the repo type. The Hub only omits the type prefix for model
-     * repositories; Spaces live under /spaces/ and datasets under /datasets/.
-     * Fetching a Space file without that prefix asks for a model repo that does
-     * not exist and always answers 404.
-     */
     static String resolveUrl(String repoType, String repo, String path) {
         String prefix = switch (apiSegment(repoType)) {
             case "spaces" -> "spaces/";
@@ -336,26 +514,20 @@ public final class HuggingFaceFileClient {
                 + requirePath(path) + "?download=true";
     }
 
-    /** Package-private (not private) so validation can be unit-tested directly,
-     *  with zero risk of a test accidentally reaching the network. */
     static String requireRepo(String repo) {
-        if (repo == null || !REPO_REGEX.matcher(repo).matches()) {
+        if (repo == null || repo.length() > MAX_REPO_LENGTH || !REPO_REGEX.matcher(repo).matches()) {
             throw new IllegalArgumentException("Invalid Hugging Face repository identifier");
         }
         return repo;
     }
 
     static String requirePath(String path) {
-        if (path == null || !PATH_REGEX.matcher(path).matches() || path.contains("..")) {
+        if (path == null || path.length() > MAX_PATH_LENGTH || !PATH_REGEX.matcher(path).matches() || path.contains("..")) {
             throw new IllegalArgumentException("Invalid Hugging Face file path");
         }
         return path;
     }
 
-    /** Escapes a string for embedding inside a JSON string literal.
-     *  Package-private (not private) specifically so it can be unit-tested
-     *  directly — its only other caller path is {@link #upload}, which
-     *  requires a real network round-trip to observe the result. */
     static String jsonEscape(String value) {
         StringBuilder sb = new StringBuilder(value.length() + 8);
         for (int i = 0; i < value.length(); i++) {
@@ -370,7 +542,7 @@ public final class HuggingFaceFileClient {
                 case '\t' -> sb.append("\\t");
                 default -> {
                     if (c < 0x20) {
-                        sb.append(String.format("\\u%04x", (int) c));
+                        sb.append(String.format(Locale.ROOT, "\\u%04x", (int) c));
                     } else {
                         sb.append(c);
                     }

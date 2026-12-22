@@ -8,15 +8,18 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.util.*;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
 
 import com.example.expensetracker.domain.expense.model.Category;
 import com.example.expensetracker.domain.expense.model.Expense;
 import com.example.expensetracker.domain.expense.repository.CategoryRepository;
 import com.example.expensetracker.domain.expense.repository.ExpenseRepository;
 import com.example.expensetracker.domain.user.model.User;
-
-
 
 /**
  * Concrete implementation of {@link ExpenseService} providing business logic
@@ -27,7 +30,7 @@ import com.example.expensetracker.domain.user.model.User;
  * </p>
  *
  * @author Yogeshwaran
- * @version 1.1
+ * @version 1.2
  * @see ExpenseService
  * @see ExpenseValidator
  * @see ExpenseRepository
@@ -47,7 +50,7 @@ public class ExpenseServiceImpl implements ExpenseService {
     public ExpenseServiceImpl(ExpenseRepository expenseRepository,
                               CategoryRepository categoryRepository,
                               @Autowired(required = false) ExpenseValidator expenseValidator) {
-        this.expenseRepository = expenseRepository;
+        this.expenseRepository = Objects.requireNonNull(expenseRepository, "expenseRepository must not be null");
         this.expenseValidator = (expenseValidator != null)
                 ? expenseValidator
                 : new ExpenseValidator(categoryRepository);
@@ -68,6 +71,10 @@ public class ExpenseServiceImpl implements ExpenseService {
     public Expense createExpense(Expense expense, User user) {
         expenseValidator.validateUser(user);
         expenseValidator.validateExpenseBasic(expense, user.getId());
+
+        if (expense.getDescription() != null) {
+            expense.setDescription(expense.getDescription().trim());
+        }
 
         log.info("Creating expense for userId={}: amount={}, date={}, categoryId={}",
                 user.getId(), expense.getAmount(), expense.getExpenseDate(),
@@ -91,6 +98,7 @@ public class ExpenseServiceImpl implements ExpenseService {
     @Override
     @Transactional
     public List<Expense> createExpenses(List<Expense> expenses, User user) {
+        expenseValidator.validateUser(user);
         if (expenses == null || expenses.isEmpty()) {
             return Collections.emptyList();
         }
@@ -110,6 +118,9 @@ public class ExpenseServiceImpl implements ExpenseService {
         expenseValidator.validateUser(user);
         log.debug("Loading expenses from DB for userId={}", user.getId());
         List<Expense> expenses = expenseRepository.findByUser(user);
+        if (expenses == null) {
+            return List.of();
+        }
         log.debug("Loaded {} expense records for userId={}", expenses.size(), user.getId());
         return expenses;
     }
@@ -130,6 +141,9 @@ public class ExpenseServiceImpl implements ExpenseService {
     public List<Expense> getUserExpensesByDateRange(User user, LocalDate startDate, LocalDate endDate) {
         expenseValidator.validateUser(user);
         if (startDate != null && endDate != null) {
+            if (startDate.isAfter(endDate)) {
+                throw new IllegalArgumentException("Start date cannot be after end date");
+            }
             return expenseRepository.findByUserAndExpenseDateBetween(user, startDate, endDate);
         } else if (startDate != null) {
             return expenseRepository.findByUserAndExpenseDateGreaterThanEqual(user, startDate);
@@ -157,7 +171,8 @@ public class ExpenseServiceImpl implements ExpenseService {
     @Override
     public BigDecimal getTotalExpensesByUser(User user) {
         expenseValidator.validateUser(user);
-        return expenseRepository.sumTotalExpensesAmountByUser(user);
+        BigDecimal total = expenseRepository.sumTotalExpensesAmountByUser(user);
+        return total != null ? total : BigDecimal.ZERO;
     }
 
     /**
@@ -183,7 +198,7 @@ public class ExpenseServiceImpl implements ExpenseService {
         Expense expense = expenseRepository.findById(expenseId)
                 .orElseThrow(() -> new IllegalArgumentException("Expense not found"));
 
-        if (!expense.getUser().getId().equals(user.getId())) {
+        if (expense.getUser() == null || !Objects.equals(expense.getUser().getId(), user.getId())) {
             log.warn("Ownership mismatch: expense id={} does not belong to userId={}", expenseId, user.getId());
             throw new IllegalArgumentException("Expense does not belong to this user");
         }

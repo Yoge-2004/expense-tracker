@@ -48,16 +48,33 @@ public class MlFeedbackService {
     private final MlFeedbackRepository repository;
     private final ExpenseRepository expenseRepository;
 
+    private static final int MAX_CONSUME_BATCH = 1000;
+
     public MlFeedbackService(MlFeedbackRepository repository, ExpenseRepository expenseRepository) {
-        this.repository = repository;
-        this.expenseRepository = expenseRepository;
+        this.repository = Objects.requireNonNull(repository, "repository");
+        this.expenseRepository = Objects.requireNonNull(expenseRepository, "expenseRepository");
     }
 
     public MlFeedbackResponse create(User user, MlFeedbackRequest request) {
+        if (user == null || user.getId() == null) {
+            throw new IllegalArgumentException("Authenticated user is required");
+        }
+        if (request == null) {
+            throw new IllegalArgumentException("ML feedback request cannot be null");
+        }
         String predicted = canonical(request.predictedCategory());
         String corrected = canonical(request.correctedCategory());
         if (!CANONICAL_CATEGORIES.contains(predicted) || !CANONICAL_CATEGORIES.contains(corrected)) {
             throw new IllegalArgumentException("ML feedback categories must use the canonical taxonomy");
+        }
+        if (request.transactionId() == null || request.transactionId().isBlank()) {
+            throw new IllegalArgumentException("ML feedback transactionId must reference an expense id");
+        }
+        if (request.text() == null || request.text().isBlank()) {
+            throw new IllegalArgumentException("ML feedback text is required");
+        }
+        if (request.modelVersion() == null || request.modelVersion().isBlank()) {
+            throw new IllegalArgumentException("ML feedback modelVersion is required");
         }
 
         long expenseId;
@@ -100,7 +117,7 @@ public class MlFeedbackService {
         } else {
             long afterId;
             try {
-                afterId = Long.parseLong(after);
+                afterId = Long.parseLong(after.trim());
             } catch (NumberFormatException _) {
                 throw new IllegalArgumentException("ML feedback cursor must be a numeric id");
             }
@@ -128,7 +145,18 @@ public class MlFeedbackService {
     }
 
     public int consume(MlFeedbackConsumeRequest request) {
-        Set<String> requested = new HashSet<>(request.feedbackIds());
+        if (request == null || request.feedbackIds() == null || request.feedbackIds().isEmpty()) {
+            return 0;
+        }
+        if (request.feedbackIds().size() > MAX_CONSUME_BATCH) {
+            throw new IllegalArgumentException("Cannot consume more than " + MAX_CONSUME_BATCH + " feedback IDs per request");
+        }
+        Set<String> requested = new HashSet<>();
+        for (String id : request.feedbackIds()) {
+            if (id != null && !id.isBlank()) {
+                requested.add(id.trim());
+            }
+        }
         int updated = 0;
         for (String feedbackId : requested) {
             MlFeedback feedback = repository.findByFeedbackId(feedbackId).orElse(null);

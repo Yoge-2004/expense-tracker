@@ -25,7 +25,6 @@ import com.example.expensetracker.domain.user.model.User;
  * @version 1.0
  * @see User
  */
-@SuppressWarnings("unused")
 public interface UserRepository extends JpaRepository<User, Long> {
 
     /**
@@ -108,6 +107,8 @@ public interface UserRepository extends JpaRepository<User, Long> {
     }
 
     long countByRole(Role role);
+
+    long countByRoleAndEnabledTrueAndAccountLockedFalse(Role role);
 
     long countByAccountLocked(boolean accountLocked);
 }

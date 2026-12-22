@@ -285,6 +285,11 @@ export async function processCapturedNotifications(userId?: string | null): Prom
           if (nativeKey) ackedKeys.push(nativeKey);
           return 'duplicate';
         }
+        if (res.failureKind === 'client') {
+          // Permanent 4xx validation rejection: drop so a malformed item never poisons the queue.
+          if (nativeKey) ackedKeys.push(nativeKey);
+          return 'ignored';
+        }
         if (res.failureKind === 'auth') {
           abortBatch = true;
         } else if (res.failureKind === 'network' || res.failureKind === 'server') {

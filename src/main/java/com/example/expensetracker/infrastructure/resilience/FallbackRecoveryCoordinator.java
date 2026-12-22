@@ -1,19 +1,32 @@
 package com.example.expensetracker.infrastructure.resilience;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.springframework.stereotype.Component;
-import javax.sql.DataSource;
+import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileAttribute;
+import java.nio.file.attribute.PosixFilePermission;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.sql.Connection;
+import java.sql.DatabaseMetaData;
+import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Statement;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.regex.Pattern;
+import javax.sql.DataSource;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Component;
 
+import com.example.expensetracker.infrastructure.logging.LoggingUtils;
 
 /**
  * Connects {@link FallbackSyncEngine} to the running application.
@@ -31,20 +44,40 @@ import java.util.concurrent.locks.ReentrantLock;
 public class FallbackRecoveryCoordinator implements ResilientRoutingDataSource.RecoveryHandler {
 
     private static final Logger log = LoggerFactory.getLogger(FallbackRecoveryCoordinator.class);
+    private static final Pattern SQL_IDENTIFIER_PATTERN = Pattern.compile("^[a-zA-Z0-9_]+$");
+    private static final Pattern CREDENTIAL_IN_URL_PATTERN = Pattern.compile("(://)[^/@\\s]*@");
+    private static final Pattern SECRET_PARAM_PATTERN =
+            Pattern.compile("(?i)(password|token|secret|api[_-]?key)=[^&;\\s]+");
+    private static final Set<PosixFilePermission> POSIX_OWNER_RW = PosixFilePermissions.fromString("rw-------");
 
     private final ResilientRoutingDataSource routing;
     private final DatabaseSnapshotService snapshotService;
     private final FallbackSyncEngine engine = new FallbackSyncEngine();
     private final ReentrantLock lock = new ReentrantLock();
+    private final Clock clock;
 
     private volatile SyncResult lastResult;
     private volatile Instant lastSyncAt;
     private volatile Instant lastRefreshAt;
     private volatile String lastError;
 
+    @Autowired
+    public FallbackRecoveryCoordinator(
+            DataSource dataSource,
+            DatabaseSnapshotService snapshotService,
+            ObjectProvider<Clock> clockProvider) {
+        this(dataSource, snapshotService,
+                clockProvider != null ? clockProvider.getIfAvailable(Clock::systemUTC) : Clock.systemUTC());
+    }
+
     public FallbackRecoveryCoordinator(DataSource dataSource, DatabaseSnapshotService snapshotService) {
+        this(dataSource, snapshotService, Clock.systemUTC());
+    }
+
+    FallbackRecoveryCoordinator(DataSource dataSource, DatabaseSnapshotService snapshotService, Clock clock) {
         this.routing = dataSource instanceof ResilientRoutingDataSource r ? r : null;
         this.snapshotService = snapshotService;
+        this.clock = clock != null ? clock : Clock.systemUTC();
         if (routing != null) {
             routing.setRecoveryHandler(this);
         }
@@ -56,6 +89,13 @@ public class FallbackRecoveryCoordinator implements ResilientRoutingDataSource.R
 
     public ResilientRoutingDataSource.Mode mode() {
         return routing == null ? ResilientRoutingDataSource.Mode.PRIMARY : routing.mode();
+    }
+
+    /** Triggers a non-blocking primary recovery probe if currently serving from fallback. */
+    public void triggerPrimaryProbeIfFallback() {
+        if (routing != null) {
+            routing.triggerPrimaryProbeIfFallback();
+        }
     }
 
     // ------------------------------------------------------------------ startup
@@ -92,7 +132,8 @@ public class FallbackRecoveryCoordinator implements ResilientRoutingDataSource.R
                         record(engine.syncBack(fallback, primary));
                     } catch (SQLException e) {
                         lastError = message(e);
-                        log.warn("Could not merge {} unmerged fallback write(s) at startup ({}); keeping them for now.", pending, lastError);
+                        log.warn("Could not merge {} unmerged fallback write(s) at startup ({}); keeping them for now.",
+                                pending, lastError);
                         return true;
                     }
                 }
@@ -186,7 +227,7 @@ public class FallbackRecoveryCoordinator implements ResilientRoutingDataSource.R
         if (routing == null) {
             return true;
         }
-        if (routing.mode() != ResilientRoutingDataSource.Mode.PRIMARY) {
+        if (routing.mode() != ResilientRoutingDataSource.Mode.PRIMARY || sqliteSnapshot == null || snapshotService == null) {
             return false;
         }
         lock.lock();
@@ -203,7 +244,7 @@ public class FallbackRecoveryCoordinator implements ResilientRoutingDataSource.R
             int rows = snapshotService.importIntoFallback(sqliteSnapshot);
             engine.recordBaseline(fallback);
             engine.restartIdentities(fallback);
-            lastRefreshAt = Instant.now();
+            lastRefreshAt = Instant.now(clock);
             log.info("Emergency fallback refreshed from the primary: {} rows.", rows);
             return true;
         } catch (Exception e) {
@@ -232,19 +273,20 @@ public class FallbackRecoveryCoordinator implements ResilientRoutingDataSource.R
     @Override
     @SuppressWarnings("java:S5443") // Temp file is created with owner-only POSIX permissions (rw-------) with permission fallback
     public void afterRecovery(SyncResult lastResult) {
+        if (snapshotService == null) {
+            return;
+        }
         Path export = null;
         try {
             try {
-                java.nio.file.attribute.FileAttribute<java.util.Set<java.nio.file.attribute.PosixFilePermission>> attr =
-                        java.nio.file.attribute.PosixFilePermissions.asFileAttribute(
-                                java.nio.file.attribute.PosixFilePermissions.fromString("rw-------"));
+                FileAttribute<Set<PosixFilePermission>> attr = PosixFilePermissions.asFileAttribute(POSIX_OWNER_RW);
                 export = Files.createTempFile("fallback-refresh-", ".sqlite", attr);
-            } catch (UnsupportedOperationException | SecurityException e) {
+            } catch (UnsupportedOperationException | SecurityException _) {
                 export = Files.createTempFile("fallback-refresh-", ".sqlite");
-                java.io.File f = export.toFile();
-                boolean rOk = f.setReadable(true, true);
-                boolean wOk = f.setWritable(true, true);
-                if (!rOk || !wOk) {
+                File f = export.toFile();
+                boolean cleared = f.setReadable(false, false) && f.setWritable(false, false);
+                boolean ownerOnly = f.setReadable(true, true) && f.setWritable(true, true);
+                if (!cleared || !ownerOnly) {
                     log.debug("Notice: strict file permissions could not be fully enforced on temp fallback export");
                 }
             }
@@ -275,7 +317,7 @@ public class FallbackRecoveryCoordinator implements ResilientRoutingDataSource.R
             return info;
         }
         info.put("mode", routing.mode().name());
-        info.put("lastModeChange", routing.lastModeChange().toString());
+        info.put("lastModeChange", routing.lastModeChange() != null ? routing.lastModeChange().toString() : "unknown");
         info.put("lastRecoveryError", routing.lastRecoveryError() != null ? routing.lastRecoveryError() : "none");
         info.put("lastRefreshAt", lastRefreshAt != null ? lastRefreshAt.toString() : "never");
         info.put("lastSyncAt", lastSyncAt != null ? lastSyncAt.toString() : "never");
@@ -299,38 +341,48 @@ public class FallbackRecoveryCoordinator implements ResilientRoutingDataSource.R
     }
 
     private void record(SyncResult result) {
+        if (result == null) {
+            return;
+        }
         lastResult = result;
-        lastSyncAt = Instant.now();
+        lastSyncAt = Instant.now(clock);
         if (result.conflicts() > 0) {
-            log.warn("{} fallback row(s) could not be merged into the primary and are held in fb_conflicts for review.", result.conflicts());
+            log.warn("{} fallback row(s) could not be merged into the primary and are held in fb_conflicts for review.",
+                    result.conflicts());
         }
     }
 
     private static String message(Exception e) {
-        String m = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage().replaceAll("[\\r\\n]+", " ");
-        return m.length() > 300 ? m.substring(0, 300) : m;
+        if (e == null || e.getMessage() == null) {
+            return e == null ? "UnknownError" : e.getClass().getSimpleName();
+        }
+        String sanitized = LoggingUtils.sanitize(e.getMessage());
+        sanitized = CREDENTIAL_IN_URL_PATTERN.matcher(sanitized).replaceAll("$1***@");
+        sanitized = SECRET_PARAM_PATTERN.matcher(sanitized).replaceAll("$1=***");
+        return sanitized.length() > 300 ? sanitized.substring(0, 300) : sanitized;
     }
 
     private void repairPostgresSchema(Connection pg) {
         try {
-            java.sql.DatabaseMetaData md = pg.getMetaData();
+            DatabaseMetaData md = pg.getMetaData();
             repairPgColumn(pg, md, "webauthn_challenges", "request_json", true);
             repairPgColumn(pg, md, "webauthn_credentials", "public_key_cose", false);
         } catch (Exception e) {
-            log.debug("PostgreSQL WebAuthn schema check skipped: {}", e.getMessage());
+            log.debug("PostgreSQL WebAuthn schema check skipped: {}", message(e));
         }
     }
 
     @SuppressWarnings("java:S2077")
-    private void repairPgColumn(Connection pg, java.sql.DatabaseMetaData md, String table, String col, boolean clearEphemeral) {
-        if (table == null || !table.matches("^[a-zA-Z0-9_]+$") || col == null || !col.matches("^[a-zA-Z0-9_]+$")) {
+    private void repairPgColumn(Connection pg, DatabaseMetaData md, String table, String col, boolean clearEphemeral) {
+        if (table == null || !SQL_IDENTIFIER_PATTERN.matcher(table).matches()
+                || col == null || !SQL_IDENTIFIER_PATTERN.matcher(col).matches()) {
             throw new IllegalArgumentException("Invalid SQL identifier for column repair: " + table + "." + col);
         }
-        try (java.sql.ResultSet rs = md.getColumns(pg.getCatalog(), pg.getSchema(), table, col)) {
+        try (ResultSet rs = md.getColumns(pg.getCatalog(), pg.getSchema(), table, col)) {
             if (rs.next()) {
                 String typeName = rs.getString("TYPE_NAME");
                 if ("oid".equalsIgnoreCase(typeName)) {
-                    try (java.sql.Statement s = pg.createStatement()) {
+                    try (Statement s = pg.createStatement()) {
                         if (clearEphemeral) {
                             s.execute("DELETE FROM \"" + table + "\"");
                         }
@@ -340,7 +392,7 @@ public class FallbackRecoveryCoordinator implements ResilientRoutingDataSource.R
                 }
             }
         } catch (Exception e) {
-            log.warn("Could not alter PostgreSQL column {}.{}: {}", table, col, e.getMessage());
+            log.warn("Could not alter PostgreSQL column {}.{}: {}", table, col, message(e));
         }
     }
 }

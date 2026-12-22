@@ -30,6 +30,7 @@ import {
   AppReleaseInfo,
   DISPLAY_VERSION,
   downloadAndInstallApk,
+  isTrustedGitHubUpdateUrl,
   DownloadProgress,
   formatDownloadEta,
   formatDownloadSpeed,
@@ -106,8 +107,8 @@ export const AboutModal: React.FC<AboutModalProps> = ({ visible, onClose }) => {
 
   const handleOpenRelease = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-    if (updateInfo?.releaseUrl) {
-      Linking.openURL(updateInfo.releaseUrl).catch(() => {});
+    if (isTrustedGitHubUpdateUrl(updateInfo?.releaseUrl)) {
+      Linking.openURL(updateInfo!.releaseUrl).catch(() => {});
     }
   };
 
@@ -124,7 +125,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({ visible, onClose }) => {
     try {
       await downloadAndInstallApk(updateInfo.apkDownloadUrl, (p) => {
         setDownloadProgress(p);
-      });
+      }, updateInfo.apkSize);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Download failed';

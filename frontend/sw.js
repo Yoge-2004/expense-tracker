@@ -1,5 +1,5 @@
 /* Network-First Service Worker — Flagship Spatial v111 */
-const CACHE_NAME = "expense-tracker-flagship-v111";
+const CACHE_NAME = "expense-tracker-flagship-v112";
 
 self.addEventListener("install", () => {
   self.skipWaiting();

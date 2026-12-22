@@ -1,5 +1,14 @@
 # Expense Tracker Release Notes
 
+## Version 1.3.0 (Android Version Code: 19, iOS Build: 15)
+
+### Highlights
+- **Modern Neobank Redesign:** Rebuilt Dashboard Overview, Analytics charts (interactive tap-to-focus donut, 7D/14D/30D velocity spline, clean Budget vs Actual), and categorized Settings with quick-filter pills.
+- **Interactive Restricted-Settings Wizard:** Step-by-step Android 13+ notification capture guide with App Info visual tutorial, direct Settings deep-links, and automatic live verification on return.
+- **Full Multi-Color Theme Engine:** 24-sector circular-mean wallpaper palette extractor propagated consistently across Web and Mobile (login, dashboard, charts, alerts, and destructive actions).
+- **Semantic Category Deduplication:** Backend, Web, and Mobile canonical alias resolution prevents duplicate semantic categories.
+- **Fluid Animations & Transitions:** Enabled smooth tab shifts, stack transitions, tuned spring choreography on mobile, and GPU-accelerated view/card/modal transitions on web.
+
 ## Version 1.2.0 (Android Version Code: 18, iOS Build: 14)
 
 A reliability, theming, security and E2E polish release across the mobile app, web Command Studio, zero-JS `/lite` app, and Spring Boot / Python ML backend.

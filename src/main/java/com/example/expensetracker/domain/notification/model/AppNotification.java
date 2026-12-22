@@ -20,7 +20,12 @@ import com.example.expensetracker.domain.user.model.User;
  */
 @Entity
 @Table(name = "app_notifications",
-        uniqueConstraints = @UniqueConstraint(name = "uk_notification_user_dedupe", columnNames = {"user_id", "dedupe_key"}))
+        uniqueConstraints = @UniqueConstraint(name = "uk_notification_user_dedupe", columnNames = {"user_id", "dedupe_key"}),
+        indexes = {
+            @Index(name = "idx_app_notif_user_created", columnList = "user_id, created_at"),
+            @Index(name = "idx_app_notif_user_read", columnList = "user_id, read_at"),
+            @Index(name = "idx_app_notif_created_at", columnList = "created_at")
+        })
 @Getter
 @Setter
 @NoArgsConstructor

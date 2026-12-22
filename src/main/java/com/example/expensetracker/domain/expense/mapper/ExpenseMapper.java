@@ -1,13 +1,15 @@
 package com.example.expensetracker.domain.expense.mapper;
 
 import com.example.expensetracker.domain.expense.dto.ExpenseDto;
+import com.example.expensetracker.domain.expense.dto.ExpenseRequest;
+import com.example.expensetracker.domain.expense.dto.ExpenseUpdateRequest;
 import com.example.expensetracker.domain.expense.model.Category;
 import com.example.expensetracker.domain.expense.model.Expense;
 
 
 /**
- * Utility class for mapping {@link Expense} entity objects to
- * {@link ExpenseDto} data transfer objects.
+ * Utility class for mapping between {@link Expense} entity objects and
+ * expense API DTOs ({@link ExpenseDto}, {@link ExpenseRequest}, {@link ExpenseUpdateRequest}).
  *
  * <p>This is a stateless utility class with only static methods.
  * Instantiation is prevented via a private constructor. It safely
@@ -16,7 +18,7 @@ import com.example.expensetracker.domain.expense.model.Expense;
  * to {@code "Uncategorized"}.</p>
  *
  * @author Yogeshwaran
- * @version 1.0
+ * @version 1.1
  * @see Expense
  * @see ExpenseDto
  */
@@ -29,6 +31,50 @@ public final class ExpenseMapper {
      */
     private ExpenseMapper() {
         // prevent instantiation
+    }
+
+    /**
+     * Builds a new {@link Expense} entity from a validated {@link ExpenseRequest}.
+     *
+     * @param request          the creation request payload
+     * @param resolvedCategory an already-resolved {@link Category}, or {@code null} to attach a stub reference by ID
+     * @return populated {@link Expense} entity ready for persistence
+     */
+    public static Expense toEntity(ExpenseRequest request, Category resolvedCategory) {
+        Expense expense = new Expense();
+        expense.setAmount(request.amount());
+        expense.setDescription(request.description());
+        expense.setExpenseDate(request.expenseDate());
+        expense.setRecurring(Boolean.TRUE.equals(request.isRecurring()));
+        if (resolvedCategory != null) {
+            expense.setCategory(resolvedCategory);
+        } else if (request.categoryId() != null) {
+            Category stub = new Category();
+            stub.setId(request.categoryId());
+            expense.setCategory(stub);
+        }
+        return expense;
+    }
+
+    /**
+     * Builds a partial-update {@link Expense} carrier from a validated {@link ExpenseUpdateRequest}.
+     *
+     * @param request          the partial update request payload
+     * @param resolvedCategory an already-resolved and ownership-verified {@link Category}, or {@code null}
+     * @return populated {@link Expense} update carrier
+     */
+    public static Expense toUpdateEntity(ExpenseUpdateRequest request, Category resolvedCategory) {
+        Expense updates = new Expense();
+        updates.setDescription(request.description());
+        updates.setAmount(request.amount());
+        updates.setExpenseDate(request.expenseDate());
+        if (request.isRecurring() != null) {
+            updates.setRecurring(request.isRecurring());
+        }
+        if (resolvedCategory != null) {
+            updates.setCategory(resolvedCategory);
+        }
+        return updates;
     }
 
     /**

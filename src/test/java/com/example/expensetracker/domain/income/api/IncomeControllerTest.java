@@ -1,6 +1,12 @@
 package com.example.expensetracker.domain.income.api;
 
+import com.example.expensetracker.domain.income.dto.IncomeRequest;
 import com.example.expensetracker.infrastructure.security.BrowserSessionCookieService;
+import com.example.expensetracker.infrastructure.security.RateLimited;
+import org.springframework.http.HttpHeaders;
+import org.springframework.security.access.AccessDeniedException;
+import java.lang.reflect.Method;
+import static org.assertj.core.api.Assertions.assertThat;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -298,6 +304,104 @@ class IncomeControllerTest {
                 .andExpect(content().bytes(bytes));
 
         verify(exportService).exportIncomesToExcel(user, null);
+    }
+
+    @Test
+    void createIncomeRejectsOversizedSourceAndDescription() throws Exception {
+        String longSource = "S".repeat(151);
+        mockMvc.perform(post("/api/incomes/user/7")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"amount\":100,\"source\":\"" + longSource + "\",\"incomeDate\":\"2026-09-01\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400));
+
+        String longDesc = "D".repeat(501);
+        mockMvc.perform(post("/api/incomes/user/7")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"amount\":100,\"source\":\"Salary\",\"description\":\"" + longDesc + "\",\"incomeDate\":\"2026-09-01\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400));
+
+        verifyNoInteractions(userSecurity, userService, incomeService);
+    }
+
+    @Test
+    void cashFlowSummaryRejectsOutOfRangeMonthAndYear() throws Exception {
+        when(userService.findById(7L)).thenReturn(Optional.of(user));
+
+        mockMvc.perform(get("/api/incomes/summary/user/7")
+                        .queryParam("year", "2026")
+                        .queryParam("month", "13"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Month must be between 1 and 12"));
+
+        mockMvc.perform(get("/api/incomes/summary/user/7")
+                        .queryParam("year", "1800")
+                        .queryParam("month", "5"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Year must be between 1970 and 2100"));
+
+        verifyNoInteractions(incomeService);
+    }
+
+    @Test
+    void createAndReadEmitNoStoreAndNosniffHeaders() throws Exception {
+        IncomeDto created = income(42L, "5000", "Bonus", "Q4", "2026-12-20", false);
+        when(userService.findById(7L)).thenReturn(Optional.of(user));
+        when(incomeService.createIncome(any(), same(user))).thenReturn(created);
+        when(incomeService.getUserIncomes(user)).thenReturn(List.of(created));
+
+        mockMvc.perform(post("/api/incomes/user/7")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"amount\":5000,\"source\":\"Bonus\",\"incomeDate\":\"2026-12-20\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
+                .andExpect(header().string(HttpHeaders.PRAGMA, "no-cache"))
+                .andExpect(header().string("X-Content-Type-Options", "nosniff"));
+
+        mockMvc.perform(get("/api/incomes/user/7"))
+                .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
+                .andExpect(header().string("X-Content-Type-Options", "nosniff"));
+    }
+
+    @Test
+    void deleteIncomeRejectsForeignUserWithForbidden() throws Exception {
+        doThrow(new AccessDeniedException("Forbidden")).when(userSecurity).validateUserAccess(99L);
+
+        mockMvc.perform(delete("/api/incomes/41/user/99"))
+                .andExpect(status().isForbidden());
+
+        verifyNoInteractions(userService, incomeService);
+    }
+
+    @Test
+    void sanitizeForLogStripsControlCharsAndCapsLength() {
+        assertThat(IncomeController.sanitizeForLog("Salary\r\nFAKE")).isEqualTo("SalaryFAKE");
+        assertThat(IncomeController.sanitizeForLog("S".repeat(80)))
+                .isEqualTo("S".repeat(64) + "...");
+        assertThat(IncomeController.sanitizeForLog(null)).isEmpty();
+    }
+
+    @Test
+    void mutationEndpointsDeclareRateLimited() throws NoSuchMethodException {
+        assertRateLimited(
+                IncomeController.class.getMethod("createIncome", Long.class, IncomeRequest.class),
+                "income-create");
+        assertRateLimited(
+                IncomeController.class.getMethod("updateIncome", Long.class, Long.class, IncomeRequest.class),
+                "income-update");
+        assertRateLimited(
+                IncomeController.class.getMethod("deleteIncome", Long.class, Long.class),
+                "income-delete");
+    }
+
+    private static void assertRateLimited(Method method, String expectedKey) {
+        RateLimited annotation = method.getAnnotation(RateLimited.class);
+        assertThat(annotation).as("@RateLimited on %s", method.getName()).isNotNull();
+        assertThat(annotation.key()).isEqualTo(expectedKey);
+        assertThat(annotation.maxRequests()).isPositive();
+        assertThat(annotation.windowSeconds()).isPositive();
     }
 
     private static IncomeDto income(Long id, String amount, String source, String description,

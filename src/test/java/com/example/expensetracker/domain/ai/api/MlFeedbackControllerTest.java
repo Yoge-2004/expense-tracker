@@ -1,36 +1,5 @@
 package com.example.expensetracker.domain.ai.api;
 
-import com.example.expensetracker.infrastructure.security.BrowserSessionCookieService;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
-import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.context.annotation.Import;
-import org.springframework.security.web.method.annotation.AuthenticationPrincipalArgumentResolver;
-import org.springframework.web.method.support.HandlerMethodArgumentResolver;
-import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
-import org.springframework.security.core.Authentication;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.context.annotation.ComponentScan;
-import org.springframework.http.MediaType;
-import org.springframework.test.context.TestPropertySource;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.springframework.test.web.servlet.MockMvc;
-import java.util.List;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
-
 import com.example.expensetracker.domain.ai.dto.MlFeedbackConsumeRequest;
 import com.example.expensetracker.domain.ai.dto.MlFeedbackPageResponse;
 import com.example.expensetracker.domain.ai.dto.MlFeedbackRequest;
@@ -39,12 +8,51 @@ import com.example.expensetracker.domain.ai.service.MlFeedbackService;
 import com.example.expensetracker.domain.user.model.User;
 import com.example.expensetracker.domain.user.security.CustomUserDetails;
 import com.example.expensetracker.domain.user.security.CustomUserDetailsService;
+import com.example.expensetracker.infrastructure.security.BrowserSessionCookieService;
 import com.example.expensetracker.infrastructure.security.JwtAuthenticationFilter;
 import com.example.expensetracker.infrastructure.security.JwtService;
+import com.example.expensetracker.infrastructure.security.RateLimited;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.ComponentScan;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.web.method.annotation.AuthenticationPrincipalArgumentResolver;
+import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.web.method.support.HandlerMethodArgumentResolver;
+import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
+import tools.jackson.databind.ObjectMapper;
 
+import java.lang.reflect.Method;
+import java.util.List;
+import java.util.stream.IntStream;
 
-
-
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(
         controllers = MlFeedbackController.class,
@@ -55,13 +63,13 @@ import com.example.expensetracker.infrastructure.security.JwtService;
 @TestPropertySource(properties = "ml.feedback.token=test-ml-training-secret-token")
 @Import(MlFeedbackControllerTest.SecurityTestConfig.class)
 class MlFeedbackControllerTest {
-    @MockitoBean BrowserSessionCookieService browserSessionCookieService;
 
     private static final String VALID_TOKEN = "test-ml-training-secret-token";
     private static final String INVALID_TOKEN = "wrong-token-value";
 
+    @MockitoBean BrowserSessionCookieService browserSessionCookieService;
     @Autowired private MockMvc mockMvc;
-    private final ObjectMapper objectMapper = new ObjectMapper().findAndRegisterModules();
+    private final ObjectMapper objectMapper = new ObjectMapper();
 
     @MockitoBean private MlFeedbackService service;
     @MockitoBean private JwtService jwtService;
@@ -78,8 +86,13 @@ class MlFeedbackControllerTest {
         customUserDetails = new CustomUserDetails(user);
     }
 
+    @AfterEach
+    void tearDown() {
+        SecurityContextHolder.clearContext();
+    }
+
     @Test
-    @DisplayName("POST /api/ml/feedback: authenticated user successfully records feedback")
+    @DisplayName("POST /api/ml/feedback: authenticated user records feedback with no-store headers")
     void submitFeedback_authenticatedUser_success() throws Exception {
         MlFeedbackRequest request = new MlFeedbackRequest(
                 "42", "Whole Foods grocery", "shopping_retail", "food_dining", 0.78, "tfidf@2.0");
@@ -96,6 +109,9 @@ class MlFeedbackControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
+                .andExpect(header().string(HttpHeaders.PRAGMA, "no-cache"))
+                .andExpect(header().string("X-Content-Type-Options", "nosniff"))
                 .andExpect(jsonPath("$.feedbackId").value("fb12345"))
                 .andExpect(jsonPath("$.status").value("eligible"));
 
@@ -132,13 +148,16 @@ class MlFeedbackControllerTest {
     }
 
     @Test
-    @DisplayName("GET /api/internal/ml/feedback/count: valid token returns eligible count")
+    @DisplayName("GET /api/internal/ml/feedback/count: valid token returns eligible count with no-store headers")
     void countTrainingFeedback_validToken_returnsCount() throws Exception {
         when(service.countEligible()).thenReturn(42L);
 
         mockMvc.perform(get("/api/internal/ml/feedback/count")
                         .header("X-ML-Training-Token", VALID_TOKEN))
                 .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
+                .andExpect(header().string(HttpHeaders.PRAGMA, "no-cache"))
+                .andExpect(header().string("X-Content-Type-Options", "nosniff"))
                 .andExpect(jsonPath("$.eligibleCount").value(42));
     }
 
@@ -158,7 +177,7 @@ class MlFeedbackControllerTest {
     }
 
     @Test
-    @DisplayName("GET /api/internal/ml/feedback: valid token returns paginated records")
+    @DisplayName("GET /api/internal/ml/feedback: valid token returns paginated records with no-store headers")
     void fetchTrainingFeedback_validToken_returnsPage() throws Exception {
         MlFeedbackPageResponse page = new MlFeedbackPageResponse(List.of(), "cursor-10");
         when(service.fetchEligible("5", 50)).thenReturn(page);
@@ -168,6 +187,7 @@ class MlFeedbackControllerTest {
                         .param("after", "5")
                         .param("limit", "50"))
                 .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
                 .andExpect(jsonPath("$.nextCursor").value("cursor-10"));
     }
 
@@ -180,7 +200,34 @@ class MlFeedbackControllerTest {
     }
 
     @Test
-    @DisplayName("POST /api/internal/ml/feedback/consume: valid token consumes feedback IDs")
+    @DisplayName("GET /api/internal/ml/feedback: out-of-range limit (<1 or >1000) returns 400")
+    void fetchTrainingFeedback_outOfRangeLimit_returnsBadRequest() throws Exception {
+        mockMvc.perform(get("/api/internal/ml/feedback")
+                        .header("X-ML-Training-Token", VALID_TOKEN)
+                        .param("limit", "0"))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(get("/api/internal/ml/feedback")
+                        .header("X-ML-Training-Token", VALID_TOKEN)
+                        .param("limit", "1001"))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(service);
+    }
+
+    @Test
+    @DisplayName("GET /api/internal/ml/feedback: oversized after cursor (>128 chars) returns 400")
+    void fetchTrainingFeedback_oversizedAfterCursor_returnsBadRequest() throws Exception {
+        mockMvc.perform(get("/api/internal/ml/feedback")
+                        .header("X-ML-Training-Token", VALID_TOKEN)
+                        .param("after", "c".repeat(MlFeedbackController.MAX_CURSOR_LENGTH + 1)))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(service);
+    }
+
+    @Test
+    @DisplayName("POST /api/internal/ml/feedback/consume: valid token consumes feedback IDs with no-store headers")
     void consumeTrainingFeedback_validToken_returnsOk() throws Exception {
         MlFeedbackConsumeRequest request = new MlFeedbackConsumeRequest(List.of("f1", "f2"));
         when(service.consume(request)).thenReturn(2);
@@ -190,6 +237,9 @@ class MlFeedbackControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
+                .andExpect(header().string(HttpHeaders.PRAGMA, "no-cache"))
+                .andExpect(header().string("X-Content-Type-Options", "nosniff"))
                 .andExpect(jsonPath("$.status").value("ok"))
                 .andExpect(jsonPath("$.consumed").value(2));
     }
@@ -216,6 +266,62 @@ class MlFeedbackControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @DisplayName("POST /api/internal/ml/feedback/consume: oversized (>1000) or blank feedbackIds return 400")
+    void consumeTrainingFeedback_oversizedOrBlankIds_returnsBadRequest() throws Exception {
+        List<String> tooMany = IntStream.range(0, 1001).mapToObj(i -> "fb-" + i).toList();
+        mockMvc.perform(post("/api/internal/ml/feedback/consume")
+                        .header("X-ML-Training-Token", VALID_TOKEN)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new MlFeedbackConsumeRequest(tooMany))))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(post("/api/internal/ml/feedback/consume")
+                        .header("X-ML-Training-Token", VALID_TOKEN)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new MlFeedbackConsumeRequest(List.of("   ")))))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(service);
+    }
+
+    @Test
+    @DisplayName("MlFeedbackRequest.toString() redacts raw transaction text")
+    void mlFeedbackRequest_redactsTextInToString() {
+        MlFeedbackRequest req = new MlFeedbackRequest(
+                "tx-9", "Private Clinic Visit #9981", "other", "healthcare", 0.55, "tfidf@2.0");
+        String rendered = req.toString();
+
+        assertFalse(rendered.contains("Private Clinic"));
+        assertFalse(rendered.contains("9981"));
+        assertTrue(rendered.contains("textLength=" + req.text().length()));
+    }
+
+    @Test
+    @DisplayName("All 4 MlFeedbackController endpoints declare @RateLimited annotations")
+    void endpoints_declareRateLimitedAnnotations() throws Exception {
+        assertRateLimit(
+                MlFeedbackController.class.getMethod("submitFeedback", CustomUserDetails.class, MlFeedbackRequest.class),
+                "ml-feedback-submit", 30, 60);
+        assertRateLimit(
+                MlFeedbackController.class.getMethod("countTrainingFeedback", String.class),
+                "ml-feedback-count", 30, 60);
+        assertRateLimit(
+                MlFeedbackController.class.getMethod("fetchTrainingFeedback", String.class, String.class, int.class),
+                "ml-feedback-fetch", 30, 60);
+        assertRateLimit(
+                MlFeedbackController.class.getMethod("consumeTrainingFeedback", String.class, MlFeedbackConsumeRequest.class),
+                "ml-feedback-consume", 30, 60);
+    }
+
+    private static void assertRateLimit(Method method, String expectedKey, int expectedMax, int expectedWindow) {
+        RateLimited limit = method.getAnnotation(RateLimited.class);
+        assertNotNull(limit, () -> "Missing @RateLimited on " + method.getName());
+        assertEquals(expectedKey, limit.key());
+        assertEquals(expectedMax, limit.maxRequests());
+        assertEquals(expectedWindow, limit.windowSeconds());
     }
 
     @TestConfiguration

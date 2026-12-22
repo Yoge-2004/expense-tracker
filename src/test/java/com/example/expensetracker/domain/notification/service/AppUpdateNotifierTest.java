@@ -1,5 +1,9 @@
 package com.example.expensetracker.domain.notification.service;
 
+import java.util.List;
+import java.util.Optional;
+import java.util.function.Predicate;
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -7,30 +11,27 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
 import org.springframework.test.util.ReflectionTestUtils;
-import java.util.List;
-import java.util.Optional;
-import java.util.function.Predicate;
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
-import static org.mockito.Mockito.when;
 
 import com.example.expensetracker.domain.notification.model.DeviceToken;
 import com.example.expensetracker.domain.notification.model.NotificationType;
 import com.example.expensetracker.domain.notification.repository.DeviceTokenRepository;
 import com.example.expensetracker.domain.user.model.User;
 import com.example.expensetracker.domain.user.repository.UserRepository;
-import org.springframework.data.domain.PageImpl;
-import org.springframework.data.domain.Pageable;
 
-
-
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("AppUpdateNotifier")
@@ -51,9 +52,10 @@ class AppUpdateNotifierTest {
         return user;
     }
 
-    private static DeviceToken device(long id, String installed, String announced) {
+    private static DeviceToken device(long id, User owner, String installed, String announced) {
         DeviceToken device = new DeviceToken();
         device.setId(id);
+        device.setUser(owner);
         device.setAppVersion(installed);
         device.setUpdateAnnouncedVersion(announced);
         return device;
@@ -63,10 +65,10 @@ class AppUpdateNotifierTest {
     @DisplayName("tells a phone on an older version, pushes only to the phones that are behind, and remembers it")
     void notifiesPhonesThatAreBehind() {
         User user = user(1);
-        DeviceToken behind = device(10, "1.0.4", null);
-        DeviceToken current = device(11, "1.0.5", null);
+        DeviceToken behind = device(10, user, "1.0.4", null);
+        DeviceToken current = device(11, user, "1.0.5", null);
         when(userRepository.findAll(any(Pageable.class))).thenReturn(new PageImpl<>(List.of(user)));
-        when(deviceTokenRepository.findByUser(user)).thenReturn(List.of(behind, current));
+        when(deviceTokenRepository.findByUserIn(List.of(user))).thenReturn(List.of(behind, current));
         when(notificationService.notifyDevices(eq(user), any(), any())).thenReturn(true);
 
         assertEquals(1, notifier.announce(RELEASE));
@@ -83,17 +85,19 @@ class AppUpdateNotifierTest {
         assertFalse(filter.getValue().test(current));
 
         assertEquals("1.0.5", behind.getUpdateAnnouncedVersion());
-        assertEquals(null, current.getUpdateAnnouncedVersion());
+        assertNull(current.getUpdateAnnouncedVersion());
         verify(deviceTokenRepository).saveAll(List.of(behind));
+        verify(deviceTokenRepository, times(1)).findByUserIn(List.of(user));
+        verify(deviceTokenRepository, never()).findByUser(any());
     }
 
     @Test
     @DisplayName("a phone that never reported its version is older than any release with this feature, so it is told")
     void notifiesPhonesWithUnknownVersion() {
         User user = user(1);
-        DeviceToken unknown = device(10, null, null);
+        DeviceToken unknown = device(10, user, null, null);
         when(userRepository.findAll(any(Pageable.class))).thenReturn(new PageImpl<>(List.of(user)));
-        when(deviceTokenRepository.findByUser(user)).thenReturn(List.of(unknown));
+        when(deviceTokenRepository.findByUserIn(List.of(user))).thenReturn(List.of(unknown));
         when(notificationService.notifyDevices(eq(user), any(), any())).thenReturn(true);
 
         assertEquals(1, notifier.announce(RELEASE));
@@ -104,7 +108,8 @@ class AppUpdateNotifierTest {
     void skipsUpToDatePhones() {
         User user = user(1);
         when(userRepository.findAll(any(Pageable.class))).thenReturn(new PageImpl<>(List.of(user)));
-        when(deviceTokenRepository.findByUser(user)).thenReturn(List.of(device(10, "1.0.5", null), device(11, "1.1.0", null)));
+        when(deviceTokenRepository.findByUserIn(List.of(user))).thenReturn(
+                List.of(device(10, user, "1.0.5", null), device(11, user, "1.1.0", null)));
 
         assertEquals(0, notifier.announce(RELEASE));
 
@@ -116,7 +121,7 @@ class AppUpdateNotifierTest {
     void announcesOncePerRelease() {
         User user = user(1);
         when(userRepository.findAll(any(Pageable.class))).thenReturn(new PageImpl<>(List.of(user)));
-        when(deviceTokenRepository.findByUser(user)).thenReturn(List.of(device(10, "1.0.4", "1.0.5")));
+        when(deviceTokenRepository.findByUserIn(List.of(user))).thenReturn(List.of(device(10, user, "1.0.4", "1.0.5")));
 
         assertEquals(0, notifier.announce(RELEASE));
 
@@ -127,14 +132,14 @@ class AppUpdateNotifierTest {
     @DisplayName("a user who switched App updates off is not marked as told, so enabling it later still works")
     void respectsPreferences() {
         User user = user(1);
-        DeviceToken behind = device(10, "1.0.4", null);
+        DeviceToken behind = device(10, user, "1.0.4", null);
         when(userRepository.findAll(any(Pageable.class))).thenReturn(new PageImpl<>(List.of(user)));
-        when(deviceTokenRepository.findByUser(user)).thenReturn(List.of(behind));
+        when(deviceTokenRepository.findByUserIn(List.of(user))).thenReturn(List.of(behind));
         when(notificationService.notifyDevices(eq(user), any(), any())).thenReturn(false);
 
         assertEquals(0, notifier.announce(RELEASE));
 
-        assertEquals(null, behind.getUpdateAnnouncedVersion());
+        assertNull(behind.getUpdateAnnouncedVersion());
         verify(deviceTokenRepository, never()).saveAll(any());
     }
 
@@ -144,8 +149,9 @@ class AppUpdateNotifierTest {
         User broken = user(1);
         User fine = user(2);
         when(userRepository.findAll(any(Pageable.class))).thenReturn(new PageImpl<>(List.of(broken, fine)));
-        when(deviceTokenRepository.findByUser(broken)).thenThrow(new IllegalStateException("db hiccup"));
-        when(deviceTokenRepository.findByUser(fine)).thenReturn(List.of(device(20, "1.0.4", null)));
+        when(deviceTokenRepository.findByUserIn(List.of(broken, fine))).thenReturn(
+                List.of(device(10, broken, "1.0.4", null), device(20, fine, "1.0.4", null)));
+        when(notificationService.notifyDevices(eq(broken), any(), any())).thenThrow(new IllegalStateException("push hiccup"));
         when(notificationService.notifyDevices(eq(fine), any(), any())).thenReturn(true);
 
         assertEquals(1, notifier.announce(RELEASE));

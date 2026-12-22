@@ -39,24 +39,28 @@ public class Budget {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @Column(name = "limit_amount", nullable = false, precision = 12, scale = 2)
     private BigDecimal limitAmount;
 
     @Builder.Default
+    @Column(length = 20)
     private String period = "MONTHLY"; // MONTHLY, WEEKLY, YEARLY, CUSTOM
 
     @Column(name = "interval_days")
     private Integer intervalDays;
 
+    @Column(name = "start_date")
     private LocalDate startDate;
 
+    @Column(name = "end_date")
     private LocalDate endDate;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "category_id")
     private Category category;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "user_id")
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "user_id", nullable = false)
     private User user;
 
     public Budget(Long id, BigDecimal limitAmount, Category category, User user) {

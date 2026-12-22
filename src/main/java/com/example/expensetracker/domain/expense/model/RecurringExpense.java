@@ -24,7 +24,7 @@ import com.example.expensetracker.domain.user.model.User;
 @Entity
 @Table(name = "recurring_expense", indexes = {
     @Index(name = "idx_recurring_expense_user", columnList = "user_id"),
-    @Index(name = "idx_recurring_expense_due_date", columnList = "nextDueDate")
+    @Index(name = "idx_recurring_expense_due_date", columnList = "next_due_date")
 })
 @Getter
 @Setter
@@ -45,6 +45,7 @@ public class RecurringExpense {
      * The monetary amount charged each time this recurring expense is due
      * (e.g., 499.00 for a monthly subscription).
      */
+    @Column(nullable = false, precision = 12, scale = 2)
     private BigDecimal amount;
 
     /**
@@ -52,20 +53,24 @@ public class RecurringExpense {
      * When the scheduler auto-creates an expense, it appends {@code " (Auto)"}
      * to this description.
      */
+    @Column(length = 500)
     private String description;
 
     /**
      * The recurrence interval for this expense (e.g., {@code "MONTHLY"}).
      */
+    @Column(length = 20)
     private String frequency;
 
     /** Number of days between occurrences when {@link #frequency} is CUSTOM. */
+    @Column(name = "interval_days")
     private Integer intervalDays;
 
     /**
      * The date on which the next expense occurrence is due to be auto-created.
-     * After processing, this is advanced by one month so the record self-renews.
+     * After processing, this is advanced by the configured cadence so the record self-renews.
      */
+    @Column(name = "next_due_date")
     private LocalDate nextDueDate;
 
     /**
@@ -80,8 +85,8 @@ public class RecurringExpense {
      * The user who owns and is billed for this recurring expense.
      * Stored as a foreign key ({@code user_id}) in the database.
      */
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "user_id")
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "user_id", nullable = false)
     private User user;
 
 }

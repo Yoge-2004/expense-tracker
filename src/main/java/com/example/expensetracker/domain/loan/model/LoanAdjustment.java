@@ -24,7 +24,8 @@ import com.example.expensetracker.domain.user.model.User;
 @Table(name = "loan_adjustments", indexes = {
     @Index(name = "idx_loan_user_date", columnList = "user_id, adjustment_date"),
     @Index(name = "idx_loan_user_settled", columnList = "user_id, is_settled"),
-    @Index(name = "idx_loan_expense", columnList = "expense_id")
+    @Index(name = "idx_loan_expense", columnList = "expense_id"),
+    @Index(name = "idx_loan_reminder", columnList = "reminder_enabled, reminder_date")
 })
 @Getter
 @Setter

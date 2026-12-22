@@ -6,7 +6,6 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
-
 /**
  * Request payload submitting a user correction for a predicted expense category.
  *
@@ -24,4 +23,14 @@ public record MlFeedbackRequest(
         @NotBlank @Size(max = 64) String correctedCategory,
         @NotNull @DecimalMin("0.0") @DecimalMax("1.0") Double confidence,
         @NotBlank @Size(max = 128) String modelVersion
-) {}
+) {
+    @Override
+    public String toString() {
+        return "MlFeedbackRequest[transactionId=" + transactionId
+                + ", textLength=" + (text == null ? 0 : text.length())
+                + ", predictedCategory=" + predictedCategory
+                + ", correctedCategory=" + correctedCategory
+                + ", confidence=" + confidence
+                + ", modelVersion=" + modelVersion + "]";
+    }
+}

@@ -47,7 +47,7 @@ describe('in-app APK install', () => {
       .mockResolvedValueOnce({ exists: false })
       .mockResolvedValueOnce({ exists: true, size: APK_BYTES });
 
-    const file = await downloadAndInstallApk('https://x.test/app.apk', undefined, APK_BYTES);
+    const file = await downloadAndInstallApk('https://github.com/Yoge-2004/expense-tracker/releases/download/v1.0.5/app.apk', undefined, APK_BYTES);
 
     expect(file).toBe('file:///cache/expense-tracker-update.apk');
     expect(mockStartActivity).toHaveBeenCalledWith('android.intent.action.VIEW', {
@@ -62,7 +62,7 @@ describe('in-app APK install', () => {
       .mockResolvedValueOnce({ exists: false })
       .mockResolvedValueOnce({ exists: true, size: 4_000 });
 
-    await expect(downloadAndInstallApk('https://x.test/app.apk', undefined, APK_BYTES)).rejects.toThrow(/incomplete/i);
+    await expect(downloadAndInstallApk('https://github.com/Yoge-2004/expense-tracker/releases/download/v1.0.5/app.apk', undefined, APK_BYTES)).rejects.toThrow(/incomplete/i);
     expect(mockStartActivity).not.toHaveBeenCalled();
   });
 
@@ -71,7 +71,7 @@ describe('in-app APK install', () => {
       .mockResolvedValueOnce({ exists: false })
       .mockResolvedValueOnce({ exists: true, size: APK_BYTES - 10 });
 
-    await expect(downloadAndInstallApk('https://x.test/app.apk', undefined, APK_BYTES)).rejects.toThrow(/did not finish/i);
+    await expect(downloadAndInstallApk('https://github.com/Yoge-2004/expense-tracker/releases/download/v1.0.5/app.apk', undefined, APK_BYTES)).rejects.toThrow(/did not finish/i);
     expect(mockStartActivity).not.toHaveBeenCalled();
   });
 
@@ -79,7 +79,7 @@ describe('in-app APK install', () => {
     mockGetInfo.mockResolvedValue({ exists: false });
     downloadReturns(404);
 
-    await expect(downloadAndInstallApk('https://x.test/app.apk')).rejects.toThrow(/HTTP 404/);
+    await expect(downloadAndInstallApk('https://github.com/Yoge-2004/expense-tracker/releases/download/v1.0.5/app.apk')).rejects.toThrow(/HTTP 404/);
   });
 
   it('opens the "install unknown apps" settings for this app', async () => {
@@ -96,10 +96,10 @@ describe('download warm-up', () => {
     const fetchMock = jest.fn().mockResolvedValue({});
     (global as unknown as { fetch: unknown }).fetch = fetchMock;
 
-    warmUpDownload('https://x.test/app.apk');
+    warmUpDownload('https://github.com/Yoge-2004/expense-tracker/releases/download/v1.0.5/app.apk');
 
     expect(fetchMock).toHaveBeenCalledWith(
-      'https://x.test/app.apk',
+      'https://github.com/Yoge-2004/expense-tracker/releases/download/v1.0.5/app.apk',
       expect.objectContaining({ method: 'GET', headers: { Range: 'bytes=0-0' } })
     );
   });
@@ -107,7 +107,7 @@ describe('download warm-up', () => {
   it('never throws when the network is down', async () => {
     (global as unknown as { fetch: unknown }).fetch = jest.fn().mockRejectedValue(new Error('offline'));
 
-    expect(() => warmUpDownload('https://x.test/app.apk')).not.toThrow();
+    expect(() => warmUpDownload('https://github.com/Yoge-2004/expense-tracker/releases/download/v1.0.5/app.apk')).not.toThrow();
     await Promise.resolve();
   });
 
@@ -124,7 +124,7 @@ describe('download warm-up', () => {
       }),
     }));
 
-    const file = await downloadAndInstallApk('https://x.test/app.apk', (p) => progressEvents.push(p), APK_BYTES);
+    const file = await downloadAndInstallApk('https://github.com/Yoge-2004/expense-tracker/releases/download/v1.0.5/app.apk', (p) => progressEvents.push(p), APK_BYTES);
     expect(file).toBe('file:///cache/expense-tracker-update.apk');
     expect(progressEvents.some((p) => p.percent === 50)).toBe(true);
     expect(progressEvents.some((p) => p.percent === 100)).toBe(true);
@@ -143,7 +143,7 @@ describe('download warm-up', () => {
       }),
     }));
 
-    await downloadAndInstallApk('https://x.test/app.apk', (p) => progressEvents.push(p), APK_BYTES);
+    await downloadAndInstallApk('https://github.com/Yoge-2004/expense-tracker/releases/download/v1.0.5/app.apk', (p) => progressEvents.push(p), APK_BYTES);
     const quarter = progressEvents.find((p) => p.percent === 25);
     expect(quarter).toBeDefined();
     expect(quarter?.bytesPerSecond).toBeGreaterThan(0);

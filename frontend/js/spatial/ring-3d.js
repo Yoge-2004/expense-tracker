@@ -61,9 +61,22 @@ export class AllocationRing3D {
     this.resize();
 
     this._visible = true;
+    this._disposed = false;
+    this._raf = 0;
     if ("IntersectionObserver" in window) {
-      new IntersectionObserver(([entry]) => { this._visible = entry.isIntersecting; }, { threshold: 0.01 }).observe(this._canvas);
+      this._io = new IntersectionObserver(([entry]) => {
+        this._visible = entry.isIntersecting;
+        if (!this._visible) { if (this._raf) { cancelAnimationFrame(this._raf); this._raf = 0; } }
+        else if (!this._disposed && !document.hidden && !this._raf) { this._loop(); }
+      }, { threshold: 0.01 });
+      this._io.observe(this._canvas);
     }
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) { if (this._raf) { cancelAnimationFrame(this._raf); this._raf = 0; } }
+      else if (!this._disposed && this._visible && !this._raf) { this._loop(); }
+    });
+    window.addEventListener("pagehide", () => this.dispose(), { once: true });
+
     this._clock = new THREE.Clock();
     this._loop();
   }
@@ -162,9 +175,19 @@ export class AllocationRing3D {
     }
   }
 
+  dispose() {
+    this._disposed = true;
+    if (this._raf) { cancelAnimationFrame(this._raf); this._raf = 0; }
+    try { this._io?.disconnect(); } catch {}
+    try { this._segs.forEach(s => { s.mesh?.geometry?.dispose(); s.mesh?.material?.dispose(); }); } catch {}
+    try { this._halo?.geometry?.dispose(); this._halo?.material?.dispose(); } catch {}
+    try { this._renderer?.dispose(); } catch {}
+    this._renderer = null;
+  }
+
   _loop() {
-    requestAnimationFrame(() => this._loop());
-    if (!this._renderer || !this._visible || document.hidden) return;
+    if (this._disposed || !this._renderer || !this._visible || document.hidden) { this._raf = 0; return; }
+    this._raf = requestAnimationFrame(() => this._loop());
     this._group.rotation.y = this._clock.getElapsedTime() * 0.24 + this._rotY;
     this._segs.forEach(s => {
       const targetY = this._activeCat === s.key ? 0.3 : 0;

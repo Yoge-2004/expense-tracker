@@ -10,6 +10,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 
 import com.example.expensetracker.domain.user.model.User;
@@ -46,10 +47,10 @@ public class UserServiceImpl implements UserService {
             UserProfileService profileService,
             UserSecurityPinService securityPinService,
             UserAccountManagementService accountManagementService) {
-        this.registrationService = registrationService;
-        this.profileService = profileService;
-        this.securityPinService = securityPinService;
-        this.accountManagementService = accountManagementService;
+        this.registrationService = Objects.requireNonNull(registrationService, "registrationService");
+        this.profileService = Objects.requireNonNull(profileService, "profileService");
+        this.securityPinService = Objects.requireNonNull(securityPinService, "securityPinService");
+        this.accountManagementService = Objects.requireNonNull(accountManagementService, "accountManagementService");
     }
 
     /**

@@ -2,8 +2,8 @@ package com.example.expensetracker.cucumber;
 
 import com.example.expensetracker.cucumber.CucumberSpringConfig.TestContext;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
@@ -56,7 +56,7 @@ public class SavingsGoalSteps {
     @Then("the savings goal should have name {string}")
     public void verifyGoalName(String expectedName) throws Exception {
         JsonNode json = objectMapper.readTree(ctx.lastResponseBody);
-        assertEquals(expectedName, json.get("name").asText());
+        assertEquals(expectedName, json.get("name").asString());
     }
 
     @Then("the savings goal should have target amount {double}")
@@ -115,7 +115,7 @@ public class SavingsGoalSteps {
     @Then("the savings goal status should be {string}")
     public void verifyGoalStatus(String expectedStatus) throws Exception {
         JsonNode json = objectMapper.readTree(ctx.lastResponseBody);
-        assertEquals(expectedStatus, json.get("status").asText());
+        assertEquals(expectedStatus, json.get("status").asString());
     }
 
     @When("I delete that savings goal")
@@ -162,7 +162,7 @@ public class SavingsGoalSteps {
                 .andReturn();
 
         JsonNode loginJson = objectMapper.readTree(loginResult.getResponse().getContentAsString());
-        String otherToken = loginJson.get("token").asText();
+        String otherToken = loginJson.get("token").asString();
         Long otherUserId = loginJson.get("userId").asLong();
 
         Map<String, Object> body = Map.of(

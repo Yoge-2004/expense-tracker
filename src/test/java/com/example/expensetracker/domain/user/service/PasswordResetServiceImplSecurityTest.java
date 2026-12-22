@@ -534,8 +534,8 @@ class PasswordResetServiceImplSecurityTest {
         }
 
         @Test
-        @DisplayName("a correct PIN authorises the reset and leaves a pending OTP completely untouched")
-        void correctPinDoesNotBurnPendingOtp() {
+        @DisplayName("a correct PIN authorises the reset and burns any pending email OTP")
+        void correctPinBurnsPendingOtp() {
             User u = user(KEY, 2);
             u.setSecurityPinHash("PINHASH");
             PasswordResetOtp pending = otp(KEY, "OTPHASH", LocalDateTime.now().plusMinutes(5), 2);
@@ -548,8 +548,9 @@ class PasswordResetServiceImplSecurityTest {
             assertDoesNotThrow(() -> service.resetPassword(KEY, CODE, "newpassword"));
 
             assertEquals(2, pending.getAttempts());
-            assertFalse(pending.isUsed());
-            verify(otpRepository, never()).save(any());
+            assertTrue(pending.isUsed());
+            verify(otpRepository).save(pending);
+            verify(otpRepository).markAllUnusedAsUsed(KEY, "PASSWORD_RESET");
             assertEquals(0, u.getFailedPinAttempts());
         }
 
@@ -611,8 +612,8 @@ class PasswordResetServiceImplSecurityTest {
 
             ArgumentCaptor<String> plain = ArgumentCaptor.forClass(String.class);
             verify(passwordEncoder).encode(plain.capture());
-            assertTrue(plain.getValue().matches("[1-9][0-9]{5}"),
-                    "expected a 6-digit code with no leading zero, got: " + plain.getValue());
+            assertTrue(plain.getValue().matches("[0-9]{6}"),
+                    "expected a 6-digit numeric code, got: " + plain.getValue());
         }
 
         @Test
@@ -735,7 +736,7 @@ class PasswordResetServiceImplSecurityTest {
         }
 
         @Test
-        @DisplayName("4 prior attempts + wrong code: counted as the 5th, OTP still unused")
+        @DisplayName("4 prior attempts + wrong code: counted as the 5th and immediately burned")
         void fourPriorAttemptsWrongCode() {
             PasswordResetOtp rec = stubActive(4, LocalDateTime.now().plusMinutes(5));
             when(passwordEncoder.matches("000000", "HASH")).thenReturn(false);
@@ -745,7 +746,7 @@ class PasswordResetServiceImplSecurityTest {
 
             assertEquals("Invalid verification code.", ex.getMessage());
             assertEquals(5, rec.getAttempts());
-            assertFalse(rec.isUsed());
+            assertTrue(rec.isUsed());
             verify(otpRepository).save(rec);
         }
 

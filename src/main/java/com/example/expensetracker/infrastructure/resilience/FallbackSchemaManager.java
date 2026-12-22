@@ -22,6 +22,8 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.regex.Pattern;
 
+import com.example.expensetracker.infrastructure.logging.LoggingUtils;
+
 /**
  * Inspects primary and fallback database metadata, mirrors table schemas, repairs legacy H2 column
  * types, restarts identity sequences above {@link FallbackSyncEngine#ID_GAP}, and resolves
@@ -121,9 +123,12 @@ final class FallbackSchemaManager {
                     max = rs.getLong(1);
                 }
             }
+            long nextStart = max > Long.MAX_VALUE - FallbackSyncEngine.ID_GAP - 1
+                    ? Long.MAX_VALUE
+                    : max + FallbackSyncEngine.ID_GAP + 1;
             try (Statement s = h2.createStatement()) {
                 s.execute("ALTER TABLE " + q(name) + " ALTER COLUMN " + q(column)
-                        + " RESTART WITH " + (max + FallbackSyncEngine.ID_GAP + 1));
+                        + " RESTART WITH " + nextStart);
                 restarted++;
             }
         }
@@ -144,7 +149,11 @@ final class FallbackSchemaManager {
         for (String child : tables) {
             try (ResultSet rs = md.getImportedKeys(primary.getCatalog(), primary.getSchema(), child)) {
                 while (rs.next()) {
-                    String parent = lowerToName.get(rs.getString("PKTABLE_NAME").toLowerCase(Locale.ROOT));
+                    String pkTable = rs.getString("PKTABLE_NAME");
+                    if (pkTable == null) {
+                        continue;
+                    }
+                    String parent = lowerToName.get(pkTable.toLowerCase(Locale.ROOT));
                     if (parent != null && !parent.equals(child)) {
                         parentsOf.get(child).add(parent);
                     }
@@ -176,6 +185,9 @@ final class FallbackSchemaManager {
         try (ResultSet rs = md.getTables(c.getCatalog(), c.getSchema(), "%", new String[]{"TABLE"})) {
             while (rs.next()) {
                 String name = rs.getString("TABLE_NAME");
+                if (name == null || name.isBlank()) {
+                    continue;
+                }
                 String lower = name.toLowerCase(Locale.ROOT);
                 if (lower.startsWith("flyway") || lower.startsWith("pg_") || lower.startsWith("sql_")
                         || SUPPORT_TABLES.contains(lower)) {
@@ -190,9 +202,10 @@ final class FallbackSchemaManager {
 
     Tbl loadTable(Connection c, String name) throws SQLException {
         DatabaseMetaData md = c.getMetaData();
-        String pattern = name.replace(md.getSearchStringEscape(), md.getSearchStringEscape() + md.getSearchStringEscape())
-                .replace("_", md.getSearchStringEscape() + "_")
-                .replace("%", md.getSearchStringEscape() + "%");
+        String esc = md.getSearchStringEscape();
+        String pattern = (esc != null && !esc.isEmpty())
+                ? name.replace(esc, esc + esc).replace("_", esc + "_").replace("%", esc + "%")
+                : name;
         Map<Integer, Col> byPosition = new TreeMap<>();
         try (ResultSet rs = md.getColumns(c.getCatalog(), c.getSchema(), pattern, "%")) {
             while (rs.next()) {
@@ -256,7 +269,7 @@ final class FallbackSchemaManager {
                 }
             }
         } catch (Exception e) {
-            log.debug("Could not repair fallback column {}.{}: {}", table, col, e.getMessage());
+            log.debug("Could not repair fallback column {}.{}: {}", table, col, LoggingUtils.sanitize(e.getMessage()));
         }
     }
 
@@ -283,10 +296,6 @@ final class FallbackSchemaManager {
         }
     }
 
-    /**
-     * H2 folds unquoted identifiers to upper case, even in PostgreSQL mode, and the application's SQL is unquoted.
-     * Mirrored tables and columns are therefore created upper case, exactly as Hibernate creates them in H2.
-     */
     private static String upper(String identifier) {
         return identifier.toUpperCase(Locale.ROOT);
     }

@@ -3,8 +3,10 @@ package com.example.expensetracker.common.importing;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
+import org.apache.poi.openxml4j.util.ZipSecureFile;
 import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.ss.usermodel.WorkbookFactory;
+import java.io.InputStream;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.BufferedReader;
@@ -25,6 +27,16 @@ import java.util.function.Function;
  * Excel sheet scanning, and import summary construction across domain importers.
  */
 public final class TabularImportSupport {
+
+    private static final int MAX_EXCEL_ROWS = 50_000;
+    private static final int MAX_COLLECTED_ERRORS = 500;
+
+    static {
+        // Harden Apache POI against compressed .xlsx zip-bomb / XML-expansion OOM DoS.
+        ZipSecureFile.setMinInflateRatio(0.01d);
+        ZipSecureFile.setMaxEntrySize(50L * 1024 * 1024);
+        ZipSecureFile.setMaxTextSize(10L * 1024 * 1024);
+    }
 
     private TabularImportSupport() {}
 
@@ -99,7 +111,8 @@ public final class TabularImportSupport {
                                      Consumer<Map<String, Integer>> headerResolver,
                                      ExcelRowConsumer rowConsumer,
                                      List<String> errors) throws IOException {
-        try (Workbook workbook = WorkbookFactory.create(file.getInputStream())) {
+        try (InputStream in = file.getInputStream();
+             Workbook workbook = WorkbookFactory.create(in)) {
             Sheet sheet = preferredSheetName != null ? workbook.getSheet(preferredSheetName) : null;
             if (sheet == null) {
                 sheet = workbook.getNumberOfSheets() > 0 ? workbook.getSheetAt(0) : null;
@@ -122,7 +135,8 @@ public final class TabularImportSupport {
             }
             headerResolver.accept(colMap);
 
-            for (int r = 1; r <= sheet.getLastRowNum(); r++) {
+            int maxRow = Math.min(sheet.getLastRowNum(), MAX_EXCEL_ROWS);
+            for (int r = 1; r <= maxRow; r++) {
                 Row row = sheet.getRow(r);
                 if (row == null || ImportParsingSupport.isRowEmpty(row)) {
                     continue;
@@ -130,7 +144,9 @@ public final class TabularImportSupport {
                 try {
                     rowConsumer.accept(r + 1, row);
                 } catch (Exception ex) {
-                    errors.add("Row " + (r + 1) + ": " + ex.getMessage());
+                    if (errors.size() < MAX_COLLECTED_ERRORS) {
+                        errors.add("Row " + (r + 1) + ": " + ex.getMessage());
+                    }
                 }
             }
         }

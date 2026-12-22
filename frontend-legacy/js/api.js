@@ -374,7 +374,8 @@ if (typeof document !== "undefined") {
         void checkHealth();
         checkPendingFlashToast();
     }
-    setInterval(() => { void checkHealth(); }, HEALTH_CHECK_INTERVAL_MS);
+    const healthPollTimer = setInterval(() => { if (!document.hidden) void checkHealth(); }, HEALTH_CHECK_INTERVAL_MS);
+    window.addEventListener("pagehide", () => clearInterval(healthPollTimer), { once: true });
 
     window.addEventListener("online", () => {
         console.log("[Network] Browser online. Checking server health...");

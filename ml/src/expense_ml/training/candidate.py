@@ -29,12 +29,16 @@ class CandidateManifest:
         return asdict(self)
 
 
-def _git_commit() -> str:
+def _git_commit(project_root: Path | None = None) -> str:
     try:
         return subprocess.check_output(
-            ["git", "rev-parse", "HEAD"], text=True, stderr=subprocess.STDOUT
+            ["git", "rev-parse", "HEAD"],
+            cwd=str(project_root) if project_root is not None else None,
+            text=True,
+            stderr=subprocess.STDOUT,
+            timeout=10,
         ).strip()
-    except (OSError, subprocess.CalledProcessError):
+    except (OSError, subprocess.CalledProcessError, subprocess.TimeoutExpired):
         return "unknown"
 
 
@@ -62,7 +66,7 @@ def build_candidate_manifest(
         run_id=run_id,
         training_data_fingerprint=training_data_fingerprint,
         dependency_lock_hash=_lock_hash(project_root),
-        git_commit=_git_commit(),
+        git_commit=_git_commit(project_root),
         python_version=sys.version,
         platform=platform.platform(),
         model_name=model_name,

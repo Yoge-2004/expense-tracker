@@ -3,6 +3,9 @@ package com.example.expensetracker.domain.budget.dto;
 import com.fasterxml.jackson.annotation.JsonAlias;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.Size;
+
 import java.math.BigDecimal;
 import java.time.LocalDate;
 
@@ -16,6 +19,7 @@ public record BudgetDto(
         Long id,
 
         @NotNull(message = "Category ID is required")
+        @Positive(message = "Category ID must be positive")
         @Schema(description = "ID of the category for which the budget applies", example = "1",
                 requiredMode = Schema.RequiredMode.REQUIRED)
         Long categoryId,
@@ -25,9 +29,11 @@ public record BudgetDto(
         @JsonAlias({"limit", "limitAmount"})
         BigDecimal limitAmount,
 
+        @Size(max = 32, message = "Budget period must not exceed 32 characters")
         @Schema(description = "Budget period: MONTHLY, WEEKLY, YEARLY, CUSTOM", example = "MONTHLY")
         String period,
 
+        @Positive(message = "Interval days must be positive")
         @Schema(description = "Custom interval in days for CUSTOM period", example = "30")
         Integer intervalDays,
 
@@ -42,6 +48,4 @@ public record BudgetDto(
             period = "MONTHLY";
         }
     }
-
-
 }

@@ -1,7 +1,7 @@
 /**
  * @file CashFlowPulseCard.tsx
- * @description Hero card synthesizing cross-domain cash flow: monthly inflows vs outflows, net surplus/deficit,
- * and savings retention velocity.
+ * @description Refined hero card synthesizing monthly inflows vs outflows, net surplus/deficit,
+ * proportion bar, and savings retention velocity.
  */
 
 import React from 'react';
@@ -31,16 +31,19 @@ export const CashFlowPulseCard: React.FC<CashFlowPulseCardProps> = React.memo(({
 }) => {
   const isSurplus = netCashFlow >= 0;
   const statusColor = isSurplus ? c.success : c.danger;
+  const totalFlow = Math.max(1, activeInflow + currentMonthSpent);
+  const inflowPct = Math.round((activeInflow / totalFlow) * 100);
+  const outflowPct = 100 - inflowPct;
 
   return (
     <TouchableOpacity
-      activeOpacity={0.88}
+      activeOpacity={0.86}
       onPress={onPress}
       style={[
         styles.heroCard,
         {
           backgroundColor: c.card,
-          borderColor: statusColor + '30',
+          borderColor: c.border,
         },
       ]}
       accessibilityRole="button"
@@ -48,52 +51,52 @@ export const CashFlowPulseCard: React.FC<CashFlowPulseCardProps> = React.memo(({
     >
       <View style={styles.cardHeader}>
         <View style={styles.headerLeft}>
-          <View style={[styles.iconBox, { backgroundColor: statusColor + '18' }]}>
-            <Ionicons name="swap-horizontal-outline" size={20} color={statusColor} />
+          <View style={[styles.iconBox, { backgroundColor: statusColor + '1A' }]}>
+            <Ionicons name="swap-horizontal-outline" size={18} color={statusColor} />
           </View>
           <View>
             <Text style={[styles.cardTag, { color: statusColor }]}>
-              {isSurplus ? 'Net Surplus' : 'Net Deficit'} • Cash Flow Pulse
+              {isSurplus ? 'Net Surplus' : 'Net Deficit'}
             </Text>
             <Text style={[styles.cardTitle, { color: c.text }]}>Monthly Cash Flow</Text>
           </View>
         </View>
-        <Ionicons name="chevron-forward" size={18} color={c.textMuted} />
-      </View>
-
-      <View style={styles.kpiRow}>
-        <View>
-          <Text style={[styles.primaryVal, { color: statusColor }]}>
-            {isSurplus ? '+' : ''}{formatAmt(netCashFlow)}
-          </Text>
-          <Text style={[styles.subText, { color: c.textMuted }]}>
-            {activeInflow > 0
-              ? `${savingsRate}% of total revenue retained`
-              : 'Log income entries to model savings rate'}
-          </Text>
-        </View>
-        <View
-          style={[
-            styles.savingsPill,
-            {
-              backgroundColor: statusColor + '15',
-              borderColor: statusColor + '30',
-            },
-          ]}
-        >
+        <View style={[styles.savingsPill, { backgroundColor: statusColor + '16' }]}>
           <Ionicons
             name={isSurplus ? 'trending-up-outline' : 'trending-down-outline'}
-            size={14}
+            size={13}
             color={statusColor}
           />
           <Text style={[styles.savingsPillText, { color: statusColor }]}>
-            {activeInflow > 0 ? `${savingsRate}% Rate` : 'Track Income'}
+            {activeInflow > 0 ? `${savingsRate}% Saved` : 'No Income'}
           </Text>
         </View>
       </View>
 
-      {/* Mini Flow Meter */}
-      <View style={[styles.flowMeterBox, { backgroundColor: c.inputBg, borderColor: c.border }]}>
+      <View style={styles.balanceBlock}>
+        <Text style={[styles.primaryVal, { color: statusColor }]}>
+          {isSurplus ? '+' : ''}{formatAmt(netCashFlow)}
+        </Text>
+        <Text style={[styles.subText, { color: c.textMuted }]}>
+          {activeInflow > 0
+            ? `${savingsRate}% of monthly inflow retained`
+            : 'Log income entries to track savings retention'}
+        </Text>
+      </View>
+
+      {/* Proportional Flow Bar */}
+      <View style={[styles.ratioTrack, { backgroundColor: c.trackBg }]}>
+        {activeInflow > 0 && (
+          <View style={[styles.ratioFill, { width: `${inflowPct}%`, backgroundColor: c.success }]} />
+        )}
+        {activeInflow > 0 && currentMonthSpent > 0 && <View style={{ width: 3, backgroundColor: c.card }} />}
+        {currentMonthSpent > 0 && (
+          <View style={[styles.ratioFill, { width: `${outflowPct}%`, backgroundColor: c.danger }]} />
+        )}
+      </View>
+
+      {/* Hairline-divided Inflow / Outflow Footer */}
+      <View style={[styles.flowFooter, { borderTopColor: c.border }]}>
         <View style={styles.flowItem}>
           <View style={styles.flowLabelRow}>
             <View style={[styles.dot, { backgroundColor: c.success }]} />
@@ -121,26 +124,20 @@ CashFlowPulseCard.displayName = 'CashFlowPulseCard';
 const styles = StyleSheet.create({
   heroCard: {
     width: '100%',
-    borderRadius: 20,
-    borderWidth: 1,
-    padding: 16,
-    marginBottom: 12,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.08,
-    shadowRadius: 10,
-    elevation: 3,
+    borderRadius: 24,
+    borderWidth: StyleSheet.hairlineWidth,
+    padding: 20,
   },
   cardHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 12,
+    marginBottom: 14,
   },
   headerLeft: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: 10,
     flex: 1,
   },
   iconBox: {
@@ -154,74 +151,82 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: '800',
     textTransform: 'uppercase',
-    letterSpacing: 0.5,
+    letterSpacing: 0.6,
   },
   cardTitle: {
-    fontSize: 14,
-    fontWeight: '700',
-    marginTop: 2,
-  },
-  kpiRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    marginBottom: 12,
-  },
-  primaryVal: {
-    fontSize: 22,
-    fontWeight: '900',
-    letterSpacing: -0.6,
-  },
-  subText: {
-    fontSize: 11,
-    marginTop: 2,
-    fontWeight: '500',
+    fontSize: 15,
+    fontWeight: '800',
+    marginTop: 1,
   },
   savingsPill: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 10,
     paddingVertical: 5,
-    borderRadius: 10,
-    borderWidth: 1,
+    borderRadius: 999,
     gap: 5,
   },
   savingsPillText: {
     fontSize: 11,
     fontWeight: '800',
+    fontVariant: ['tabular-nums'],
   },
-  flowMeterBox: {
+  balanceBlock: {
+    marginBottom: 14,
+  },
+  primaryVal: {
+    fontSize: 28,
+    fontWeight: '900',
+    letterSpacing: -0.8,
+    fontVariant: ['tabular-nums'],
+  },
+  subText: {
+    fontSize: 12,
+    marginTop: 2,
+    fontWeight: '500',
+  },
+  ratioTrack: {
+    height: 6,
+    borderRadius: 999,
     flexDirection: 'row',
-    borderRadius: 12,
-    borderWidth: 1,
-    padding: 10,
+    overflow: 'hidden',
+    marginBottom: 14,
+  },
+  ratioFill: {
+    height: '100%',
+  },
+  flowFooter: {
+    flexDirection: 'row',
     alignItems: 'center',
+    paddingTop: 12,
+    borderTopWidth: StyleSheet.hairlineWidth,
   },
   flowItem: {
     flex: 1,
     alignItems: 'center',
-    gap: 2,
+    gap: 3,
   },
   flowLabelRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
+    gap: 6,
   },
   dot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
+    width: 7,
+    height: 7,
+    borderRadius: 4,
   },
   flowLabel: {
     fontSize: 11,
     fontWeight: '600',
   },
   flowValue: {
-    fontSize: 13,
+    fontSize: 15,
     fontWeight: '800',
+    fontVariant: ['tabular-nums'],
   },
   flowDivider: {
-    width: 1,
-    height: 24,
+    width: StyleSheet.hairlineWidth,
+    height: 28,
   },
 });

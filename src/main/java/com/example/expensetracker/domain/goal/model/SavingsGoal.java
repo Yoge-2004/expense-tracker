@@ -24,7 +24,8 @@ import com.example.expensetracker.domain.user.model.User;
  */
 @Entity
 @Table(name = "savings_goals", indexes = {
-    @Index(name = "idx_savings_user", columnList = "user_id")
+    @Index(name = "idx_savings_user", columnList = "user_id"),
+    @Index(name = "idx_savings_recurring_due", columnList = "is_recurring, next_due_date")
 })
 @Getter
 @Setter

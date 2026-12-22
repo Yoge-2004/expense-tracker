@@ -1,5 +1,6 @@
 package com.example.expensetracker.infrastructure.resilience;
 
+import com.example.expensetracker.infrastructure.logging.LoggingUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import javax.sql.DataSource;
@@ -12,16 +13,16 @@ import java.sql.SQLFeatureNotSupportedException;
 import java.sql.SQLTransientConnectionException;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Objects;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicLong;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.Condition;
 import java.util.concurrent.locks.ReentrantLock;
-
-
+import java.util.regex.Pattern;
 
 /**
  * Serves the primary database (Neon) and, while it is unreachable, a local emergency database.
@@ -32,9 +33,17 @@ import java.util.concurrent.locks.ReentrantLock;
  * move back to the primary. If the merge fails the app stays on the fallback and tries again later, so
  * nothing written during an outage is abandoned.</p>
  */
-public class ResilientRoutingDataSource implements DataSource {
+public class ResilientRoutingDataSource implements DataSource, AutoCloseable {
 
     private static final Logger log = LoggerFactory.getLogger(ResilientRoutingDataSource.class);
+    private static final long PRIMARY_VALIDATION_INTERVAL_NANOS = TimeUnit.SECONDS.toNanos(5);
+    private static final int MAX_ERROR_LENGTH = 256;
+    private static final Pattern URL_CREDENTIAL_PATTERN =
+            Pattern.compile("(?i)(://[^/\\s:@]+:)([^@\\s]+)(@)");
+    private static final Pattern KV_SECRET_PATTERN =
+            Pattern.compile("(?i)(password|passwd|pwd|secret|token|api_key|apikey|access_token|auth)\\s*=\\s*([^\\s;,&'\"]+)");
+    private static final Pattern BEARER_TOKEN_PATTERN =
+            Pattern.compile("(?i)Bearer\\s+[A-Za-z0-9._~+/=-]+");
 
     /** Where requests are currently served from. */
     public enum Mode {
@@ -64,6 +73,9 @@ public class ResilientRoutingDataSource implements DataSource {
     private final Clock clock;
 
     private final AtomicReference<Mode> mode = new AtomicReference<>(Mode.PRIMARY);
+    private final AtomicBoolean closed = new AtomicBoolean(false);
+    private final AtomicBoolean hasValidatedPrimary = new AtomicBoolean(false);
+    private final AtomicLong lastPrimaryValidNanos = new AtomicLong(0L);
     /** Tracks active fallback connections without blocking nested REQUIRES_NEW transactions on the same thread. */
     private final ReentrantLock leaseMutex = new ReentrantLock();
     private final Condition leasesDrained = leaseMutex.newCondition();
@@ -76,11 +88,11 @@ public class ResilientRoutingDataSource implements DataSource {
     private volatile String lastRecoveryError;
 
     public ResilientRoutingDataSource(DataSource primaryDs, DataSource fallbackDs) {
-        this(primaryDs, fallbackDs, 15_000, 60_000, 2_000, 15_000, Clock.systemUTC());
+        this(primaryDs, fallbackDs, 15_000, 60_000, 5_000, 15_000, Clock.systemUTC());
     }
 
     public ResilientRoutingDataSource(DataSource primaryDs, DataSource fallbackDs, Clock clock) {
-        this(primaryDs, fallbackDs, 15_000, 60_000, 2_000, 15_000, clock);
+        this(primaryDs, fallbackDs, 15_000, 60_000, 5_000, 15_000, clock);
     }
 
     /** Intervals are injectable so the state machine can be tested quickly. */
@@ -92,7 +104,10 @@ public class ResilientRoutingDataSource implements DataSource {
     public ResilientRoutingDataSource(DataSource primaryDs, DataSource fallbackDs, long retryIntervalMs,
                                       long failedRecoveryBackoffMs, long graceMs, long gateWaitMs, Clock clock) {
         this.primaryDs = primaryDs;
-        this.fallbackDs = fallbackDs;
+        this.fallbackDs = Objects.requireNonNull(fallbackDs, "fallbackDs must not be null");
+        if (retryIntervalMs < 0 || failedRecoveryBackoffMs < 0 || graceMs < 0 || gateWaitMs < 0) {
+            throw new IllegalArgumentException("Routing intervals must be non-negative");
+        }
         this.retryIntervalMs = retryIntervalMs;
         this.failedRecoveryBackoffMs = failedRecoveryBackoffMs;
         this.graceMs = graceMs;
@@ -129,6 +144,13 @@ public class ResilientRoutingDataSource implements DataSource {
         return lastRecoveryError;
     }
 
+    /** Actively probes the primary database on a background schedule when operating in fallback mode. */
+    public void triggerPrimaryProbeIfFallback() {
+        if (mode.get() == Mode.FALLBACK) {
+            probePrimaryIfDue();
+        }
+    }
+
     // ------------------------------------------------------------------ routing
 
     @Override
@@ -143,6 +165,9 @@ public class ResilientRoutingDataSource implements DataSource {
 
     private Connection route(String username, String password, boolean explicit) throws SQLException {
         while (true) {
+            if (closed.get()) {
+                throw new SQLException("ResilientRoutingDataSource is closed", "08003");
+            }
             Mode current = mode.get();
             if (current == Mode.PRIMARY) {
                 Connection connection = tryPrimary(username, password, explicit);
@@ -155,7 +180,9 @@ public class ResilientRoutingDataSource implements DataSource {
             if (current == Mode.FALLBACK) {
                 probePrimaryIfDue();
                 Connection connection = leasedFallbackConnection(username, password, explicit);
-                if (connection != null) return connection;
+                if (connection != null) {
+                    return connection;
+                }
                 continue;
             }
 
@@ -163,22 +190,27 @@ public class ResilientRoutingDataSource implements DataSource {
             if (recoveryGate == null) {
                 // Recovery is doing its first merge while requests continue to use the fallback.
                 Connection connection = leasedFallbackConnection(username, password, explicit);
-                if (connection != null) return connection;
+                if (connection != null) {
+                    return connection;
+                }
                 continue;
             }
             if (!awaitGate(recoveryGate)) {
                 throw new SQLTransientConnectionException(
                         "Fallback recovery is still merging writes; retry the database operation.", "08001");
             }
-            // The state may now be PRIMARY or FALLBACK. Choose again so a request that
+            // The state may now be PRIMARY, FALLBACK, or closed. Choose again so a request that
             // waited for a successful recovery cannot accidentally return to the old store.
         }
     }
 
     private void probePrimaryIfDue() {
+        if (closed.get() || primaryDs == null) {
+            return;
+        }
         long now = System.nanoTime();
         long nextProbe = nextProbeNanos.get();
-        if (primaryDs != null && (now - nextProbe) >= 0
+        if ((now - nextProbe) >= 0
                 && nextProbeNanos.compareAndSet(nextProbe, now + TimeUnit.MILLISECONDS.toNanos(failedRecoveryBackoffMs))) {
             Thread.ofVirtual().name("neon-primary-probe").start(this::probePrimary);
         }
@@ -187,6 +219,9 @@ public class ResilientRoutingDataSource implements DataSource {
     private Connection leasedFallbackConnection(String username, String password, boolean explicit) throws SQLException {
         leaseMutex.lock();
         try {
+            if (closed.get()) {
+                throw new SQLException("ResilientRoutingDataSource is closed", "08003");
+            }
             Mode current = mode.get();
             if (drainingFallbackLeases || current == Mode.PRIMARY || (current == Mode.RECOVERING && gate != null)) {
                 return null;
@@ -200,6 +235,9 @@ public class ResilientRoutingDataSource implements DataSource {
             Connection connection = explicit
                     ? fallbackDs.getConnection(username, password)
                     : fallbackDs.getConnection();
+            if (connection == null) {
+                throw new SQLException("Fallback database returned a null connection");
+            }
             return trackFallbackLease(connection);
         } catch (Throwable t) {
             releaseFallbackLease();
@@ -220,12 +258,19 @@ public class ResilientRoutingDataSource implements DataSource {
         }
     }
 
-    private boolean awaitFallbackLeasesDrained(long timeoutMs) throws InterruptedException {
+    private boolean beginDrainAndAwait(CountDownLatch recoveryGate, long timeoutMs) throws InterruptedException, SQLException {
         long remainingNanos = TimeUnit.MILLISECONDS.toNanos(Math.max(timeoutMs, 0));
         leaseMutex.lock();
         try {
+            if (closed.get()) {
+                throw new SQLException("ResilientRoutingDataSource is closed", "08003");
+            }
+            gate = recoveryGate;
             drainingFallbackLeases = true;
             while (activeFallbackLeases.get() > 0) {
+                if (closed.get()) {
+                    throw new SQLException("ResilientRoutingDataSource is closed", "08003");
+                }
                 if (remainingNanos <= 0L) {
                     return false;
                 }
@@ -238,13 +283,22 @@ public class ResilientRoutingDataSource implements DataSource {
     }
 
     private Connection trackFallbackLease(Connection connection) {
-        AtomicBoolean closed = new AtomicBoolean();
+        AtomicBoolean leaseClosed = new AtomicBoolean();
         return (Connection) Proxy.newProxyInstance(
                 Connection.class.getClassLoader(),
                 new Class<?>[]{Connection.class},
                 (proxy, method, args) -> {
-                    if (method.getName().equals("close") && method.getParameterCount() == 0) {
-                        if (closed.compareAndSet(false, true)) {
+                    String name = method.getName();
+                    if (method.getDeclaringClass() == Object.class) {
+                        return switch (name) {
+                            case "equals" -> proxy == args[0];
+                            case "hashCode" -> System.identityHashCode(proxy);
+                            case "toString" -> "FallbackLeaseProxy[" + connection + "]";
+                            default -> method.invoke(connection, args);
+                        };
+                    }
+                    if ("close".equals(name) && method.getParameterCount() == 0) {
+                        if (leaseClosed.compareAndSet(false, true)) {
                             try {
                                 return method.invoke(connection, args);
                             } catch (InvocationTargetException e) {
@@ -264,39 +318,61 @@ public class ResilientRoutingDataSource implements DataSource {
     }
 
     private Connection tryPrimary(String username, String password, boolean explicit) {
-        if (primaryDs == null) {
+        if (primaryDs == null || closed.get()) {
             return null;
         }
         Connection connection = null;
         try {
             connection = explicit ? primaryDs.getConnection(username, password) : primaryDs.getConnection();
-            if (connection != null && connection.isValid(5)) {
-                return connection;
+            if (connection == null || connection.isClosed()) {
+                closeQuietly(connection);
+                throw new SQLException("Primary database returned an invalid connection");
             }
-            closeQuietly(connection);
-            throw new SQLException("Primary database returned an invalid connection");
+            long now = System.nanoTime();
+            if (!hasValidatedPrimary.get() || (now - lastPrimaryValidNanos.get()) >= PRIMARY_VALIDATION_INTERVAL_NANOS) {
+                if (!connection.isValid(5)) {
+                    closeQuietly(connection);
+                    throw new SQLException("Primary database returned an invalid connection");
+                }
+                lastPrimaryValidNanos.set(now);
+                hasValidatedPrimary.set(true);
+            }
+            return connection;
         } catch (Exception e) {
             closeQuietly(connection);
-            enterFallback(e.getMessage());
+            if (!closed.get()) {
+                String reason = e.getMessage() != null && !e.getMessage().isBlank()
+                        ? e.getMessage()
+                        : e.getClass().getSimpleName();
+                enterFallback(reason);
+            }
             return null;
         }
     }
 
     private void enterFallback(String reason) {
+        if (closed.get()) {
+            return;
+        }
         if (mode.compareAndSet(Mode.PRIMARY, Mode.FALLBACK)) {
+            hasValidatedPrimary.set(false);
             nextProbeNanos.set(System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(retryIntervalMs));
             lastModeChange = Instant.now(clock);
-            log.warn("Primary database unavailable; entering emergency fallback mode: {}", reason);
+            log.warn("Primary database unavailable; entering emergency fallback mode: {}", sanitizeError(reason));
         }
     }
 
     private void probePrimary() {
+        if (closed.get() || primaryDs == null) {
+            return;
+        }
         try (Connection probe = primaryDs.getConnection()) {
             if (probe == null || !probe.isValid(5)) {
                 nextProbeNanos.set(System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(failedRecoveryBackoffMs));
                 return;
             }
-        } catch (Exception _) {
+        } catch (Exception e) {
+            log.debug("Primary database recovery probe failed: {}", sanitizeError(e.getMessage()));
             nextProbeNanos.set(System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(failedRecoveryBackoffMs));
             return;
         }
@@ -304,6 +380,9 @@ public class ResilientRoutingDataSource implements DataSource {
     }
 
     private void beginRecovery() {
+        if (closed.get()) {
+            return;
+        }
         if (!mode.compareAndSet(Mode.FALLBACK, Mode.RECOVERING)) {
             return;
         }
@@ -311,6 +390,7 @@ public class ResilientRoutingDataSource implements DataSource {
         RecoveryHandler handler = recoveryHandler;
         if (handler == null) {
             log.info("Primary database restored; switching back from the emergency fallback.");
+            hasValidatedPrimary.set(false);
             mode.set(Mode.PRIMARY);
             return;
         }
@@ -321,17 +401,20 @@ public class ResilientRoutingDataSource implements DataSource {
         SyncResult last = SyncResult.none();
         boolean success = false;
         try (Connection primary = primaryDs.getConnection(); Connection fallback = fallbackDs.getConnection()) {
+            if (closed.get()) {
+                return;
+            }
             log.info("Primary database restored; merging changes made in the emergency fallback before switching back.");
             SyncResult first = handler.sync(fallback, primary);
 
             CountDownLatch recoveryGate = new CountDownLatch(1);
-            gate = recoveryGate;
-            if (!awaitFallbackLeasesDrained(graceMs)) {
+            if (!beginDrainAndAwait(recoveryGate, graceMs)) {
                 throw new SQLException("Fallback connections remained open when the final merge started.");
             }
             last = handler.sync(fallback, primary);
 
             lastRecoveryError = null;
+            hasValidatedPrimary.set(false);
             mode.set(Mode.PRIMARY);
             lastModeChange = Instant.now(clock);
             success = true;
@@ -341,30 +424,40 @@ public class ResilientRoutingDataSource implements DataSource {
             lastRecoveryError = "interrupted";
             fail("interrupted");
         } catch (Throwable e) {
-            lastRecoveryError = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
-            fail(lastRecoveryError);
+            if (!closed.get()) {
+                String sanitized = sanitizeError(e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
+                lastRecoveryError = sanitized;
+                fail(sanitized);
+            }
             if (e instanceof Error err) {
                 throw err;
             }
         } finally {
-            drainingFallbackLeases = false;
-            CountDownLatch g = gate;
-            gate = null;
+            CountDownLatch g;
+            leaseMutex.lock();
+            try {
+                drainingFallbackLeases = false;
+                g = gate;
+                gate = null;
+            } finally {
+                leaseMutex.unlock();
+            }
             if (g != null) {
                 g.countDown();
             }
         }
-        if (success) {
+        if (success && !closed.get()) {
             try {
                 handler.afterRecovery(last);
             } catch (RuntimeException e) {
-                log.warn("Post-recovery step failed: {}", e.getMessage());
+                log.warn("Post-recovery step failed: {}", sanitizeError(e.getMessage()));
             }
         }
     }
 
-    private void fail(String reason) {
-        log.error("Could not merge the fallback into the primary database ({}); staying on the fallback and retrying later.", reason);
+    private void fail(String sanitizedReason) {
+        log.error("Could not merge the fallback into the primary database ({}); staying on the fallback and retrying later.",
+                sanitizedReason);
         mode.set(Mode.FALLBACK);
         lastModeChange = Instant.now(clock);
         nextProbeNanos.set(System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(failedRecoveryBackoffMs));
@@ -385,6 +478,19 @@ public class ResilientRoutingDataSource implements DataSource {
         return true;
     }
 
+    static String sanitizeError(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return "unknown error";
+        }
+        String clean = LoggingUtils.sanitize(raw);
+        clean = URL_CREDENTIAL_PATTERN.matcher(clean).replaceAll("$1[REDACTED]$3");
+        clean = KV_SECRET_PATTERN.matcher(clean).replaceAll("$1=[REDACTED]");
+        clean = BEARER_TOKEN_PATTERN.matcher(clean).replaceAll("Bearer [REDACTED]");
+        return clean.length() > MAX_ERROR_LENGTH
+                ? clean.substring(0, MAX_ERROR_LENGTH) + "..."
+                : clean;
+    }
+
     private static void closeQuietly(Connection connection) {
         if (connection != null) {
             try {
@@ -396,7 +502,24 @@ public class ResilientRoutingDataSource implements DataSource {
     }
 
     /** Closes both pools when the application shuts down (Spring calls this as the inferred destroy method). */
+    @Override
     public void close() {
+        if (!closed.compareAndSet(false, true)) {
+            return;
+        }
+        CountDownLatch activeGate;
+        leaseMutex.lock();
+        try {
+            drainingFallbackLeases = false;
+            activeGate = gate;
+            gate = null;
+            leasesDrained.signalAll();
+        } finally {
+            leaseMutex.unlock();
+        }
+        if (activeGate != null) {
+            activeGate.countDown();
+        }
         closePool(primaryDs);
         closePool(fallbackDs);
     }
@@ -406,7 +529,7 @@ public class ResilientRoutingDataSource implements DataSource {
             try {
                 closeable.close();
             } catch (Exception e) {
-                log.debug("Could not close a database pool cleanly: {}", e.getMessage());
+                log.debug("Could not close a database pool cleanly: {}", sanitizeError(e.getMessage()));
             }
         }
     }
@@ -414,23 +537,31 @@ public class ResilientRoutingDataSource implements DataSource {
     // ------------------------------------------------------------------ DataSource plumbing
 
     @Override
-    public PrintWriter getLogWriter() {
-        throw new UnsupportedOperationException("getLogWriter");
+    public PrintWriter getLogWriter() throws SQLException {
+        DataSource active = activeTarget();
+        return active != null ? active.getLogWriter() : null;
     }
 
     @Override
-    public void setLogWriter(PrintWriter out) {
-        throw new UnsupportedOperationException("setLogWriter");
+    public void setLogWriter(PrintWriter out) throws SQLException {
+        DataSource active = activeTarget();
+        if (active != null) {
+            active.setLogWriter(out);
+        }
     }
 
     @Override
-    public void setLoginTimeout(int seconds) {
-        throw new UnsupportedOperationException("setLoginTimeout");
+    public void setLoginTimeout(int seconds) throws SQLException {
+        DataSource active = activeTarget();
+        if (active != null) {
+            active.setLoginTimeout(seconds);
+        }
     }
 
     @Override
-    public int getLoginTimeout() {
-        return 0;
+    public int getLoginTimeout() throws SQLException {
+        DataSource active = activeTarget();
+        return active != null ? active.getLoginTimeout() : 0;
     }
 
     @Override
@@ -441,14 +572,28 @@ public class ResilientRoutingDataSource implements DataSource {
     @Override
     @SuppressWarnings("unchecked")
     public <T> T unwrap(Class<T> iface) throws SQLException {
+        Objects.requireNonNull(iface, "iface must not be null");
         if (iface.isInstance(this)) {
             return (T) this;
+        }
+        DataSource active = activeTarget();
+        if (active != null && active.isWrapperFor(iface)) {
+            return active.unwrap(iface);
         }
         throw new SQLException("DataSource of type [" + getClass().getName() + "] cannot be unwrapped as [" + iface.getName() + "]");
     }
 
     @Override
-    public boolean isWrapperFor(Class<?> iface) {
-        return iface.isInstance(this);
+    public boolean isWrapperFor(Class<?> iface) throws SQLException {
+        Objects.requireNonNull(iface, "iface must not be null");
+        if (iface.isInstance(this)) {
+            return true;
+        }
+        DataSource active = activeTarget();
+        return active != null && active.isWrapperFor(iface);
+    }
+
+    private DataSource activeTarget() {
+        return (mode.get() == Mode.PRIMARY && primaryDs != null) ? primaryDs : fallbackDs;
     }
 }

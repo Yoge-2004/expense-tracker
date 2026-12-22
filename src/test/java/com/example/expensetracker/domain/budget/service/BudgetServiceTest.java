@@ -132,6 +132,32 @@ class BudgetServiceTest {
     }
 
     @Test
+    void deleteBudgetByIdForUserDeletesWhenOwnerMatches() {
+        Budget b = new Budget();
+        b.setId(5L);
+        b.setUser(user);
+        when(budgetRepository.findById(5L)).thenReturn(Optional.of(b));
+
+        budgetService.deleteBudgetByIdForUser(5L, 1L);
+
+        verify(budgetRepository).delete(b);
+    }
+
+    @Test
+    void deleteBudgetByIdForUserThrowsAccessDeniedWhenOwnedByDifferentUser() {
+        Budget b = new Budget();
+        b.setId(5L);
+        b.setUser(user);
+        when(budgetRepository.findById(5L)).thenReturn(Optional.of(b));
+
+        assertThatThrownBy(() -> budgetService.deleteBudgetByIdForUser(5L, 2L))
+                .isInstanceOf(AccessDeniedException.class)
+                .hasMessageContaining("does not belong");
+
+        verify(budgetRepository, never()).delete(any());
+    }
+
+    @Test
     void deleteBudgetByCategoryDeletesByUserAndCategoryId() {
         when(userService.findById(1L)).thenReturn(Optional.of(user));
 

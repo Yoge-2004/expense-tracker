@@ -25,7 +25,6 @@ import com.example.expensetracker.domain.user.model.User;
  * @version 1.0
  * @see Budget
  */
-@SuppressWarnings("unused")
 public interface BudgetRepository extends JpaRepository<Budget, Long> {
 
     /**
@@ -66,7 +65,7 @@ public interface BudgetRepository extends JpaRepository<Budget, Long> {
      *
      * @param userId the ID of the owning user
      */
-    @Modifying
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("DELETE FROM Budget b WHERE b.user.id = :userId")
     void deleteByUserId(@Param("userId") Long userId);
 }

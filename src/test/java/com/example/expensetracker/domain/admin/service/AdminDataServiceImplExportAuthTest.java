@@ -19,7 +19,8 @@ import com.example.expensetracker.infrastructure.exception.BadRequestException;
 import com.example.expensetracker.infrastructure.exception.ForbiddenException;
 import com.example.expensetracker.infrastructure.resilience.DatabaseSnapshotService;
 import com.example.expensetracker.domain.user.security.StepUpPinVerifier;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -44,7 +45,7 @@ class AdminDataServiceImplExportAuthTest {
                 mock(DatabaseSnapshotService.class),
                 auditService,
                 pinVerifier,
-                new ObjectMapper());
+                JsonMapper.builder().build());
     }
 
     private static User userWithRole(Role role) {

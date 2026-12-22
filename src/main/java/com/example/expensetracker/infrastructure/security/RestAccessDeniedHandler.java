@@ -1,66 +1,90 @@
 package com.example.expensetracker.infrastructure.security;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.http.MediaType;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.web.access.AccessDeniedHandler;
 import org.springframework.stereotype.Component;
 import java.io.IOException;
-import java.time.LocalDateTime;
-
-import com.example.expensetracker.common.ErrorResponse;
-import com.example.expensetracker.infrastructure.web.BrowserErrorPageController;
+import java.time.Clock;
 
 /**
  * Handles requests Spring Security's filter chain rejects as forbidden (403).
+ *
+ * <p>Emits non-cacheable HTML error pages for browser navigations and UTF-8 JSON
+ * {@code ErrorResponse} payloads for API clients via {@link SecurityErrorResponseWriter}.</p>
+ *
+ * @author Yogeshwaran
  */
 @Slf4j
 @Component
 public class RestAccessDeniedHandler implements AccessDeniedHandler {
 
-    private final ObjectMapper objectMapper;
+    private static final String FORBIDDEN_MESSAGE = "You don't have permission to perform this action.";
 
-    public RestAccessDeniedHandler() {
-        this((ObjectMapper) null);
+    private final SecurityErrorResponseWriter responseWriter;
+
+    /**
+     * Primary Spring constructor resolving optional {@link ObjectMapper} and {@link Clock} beans.
+     *
+     * @param objectMapperProvider optional JSON mapper bean
+     * @param clockProvider        optional clock bean (defaults to {@link Clock#systemUTC()})
+     */
+    @Autowired
+    public RestAccessDeniedHandler(
+            ObjectProvider<ObjectMapper> objectMapperProvider,
+            ObjectProvider<Clock> clockProvider) {
+        this(
+                objectMapperProvider != null ? objectMapperProvider.getIfAvailable() : null,
+                clockProvider != null ? clockProvider.getIfAvailable(Clock::systemUTC) : Clock.systemUTC());
     }
 
-    @Autowired
+    /**
+     * Creates a handler with an explicit {@link ObjectMapper} and {@link Clock}.
+     *
+     * @param objectMapper JSON mapper (ISO-8601 fallback used when {@code null})
+     * @param clock        time source (UTC system clock used when {@code null})
+     */
+    public RestAccessDeniedHandler(ObjectMapper objectMapper, Clock clock) {
+        this.responseWriter = new SecurityErrorResponseWriter(objectMapper, clock);
+    }
+
+    /**
+     * Creates a handler with an explicit {@link ObjectMapper} and the UTC system clock.
+     *
+     * @param objectMapper JSON mapper (ISO-8601 fallback used when {@code null})
+     */
     public RestAccessDeniedHandler(ObjectMapper objectMapper) {
-        if (objectMapper != null) {
-            this.objectMapper = objectMapper;
-        } else {
-            ObjectMapper mapper = new ObjectMapper();
-            mapper.registerModule(new com.fasterxml.jackson.datatype.jsr310.JavaTimeModule());
-            this.objectMapper = mapper;
-        }
+        this(objectMapper, Clock.systemUTC());
+    }
+
+    /**
+     * Creates a handler with default ISO-8601 JSON serialization and the UTC system clock.
+     */
+    public RestAccessDeniedHandler() {
+        this((ObjectMapper) null, Clock.systemUTC());
     }
 
     @Override
     public void handle(HttpServletRequest request, HttpServletResponse response,
-                        AccessDeniedException accessDeniedException) throws IOException {
-        log.warn("Access denied for request at URI '{}': {}",
-                request.getRequestURI(), accessDeniedException.getMessage());
-        if (BrowserErrorPageController.isBrowserHtmlRequest(request)) {
-            response.setStatus(HttpServletResponse.SC_FORBIDDEN);
-            response.setContentType(MediaType.TEXT_HTML_VALUE);
-            response.setCharacterEncoding("UTF-8");
-            response.getWriter().write(BrowserErrorPageController.loadErrorPageHtml(HttpServletResponse.SC_FORBIDDEN));
-            return;
-        }
-        response.setStatus(HttpServletResponse.SC_FORBIDDEN);
-        response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+                       AccessDeniedException accessDeniedException) throws IOException {
+        String safeUri = SecurityErrorResponseWriter.sanitizeForLog(request.getRequestURI());
+        String safeReason = accessDeniedException != null
+                ? SecurityErrorResponseWriter.sanitizeForLog(accessDeniedException.getMessage())
+                : "none";
+        log.warn("Access denied for request at URI '{}': {}", safeUri, safeReason);
 
-        ErrorResponse body = new ErrorResponse(
-                LocalDateTime.now(),
+        responseWriter.writeError(
+                request,
+                response,
+                HttpServletResponse.SC_FORBIDDEN,
                 HttpServletResponse.SC_FORBIDDEN,
                 "Forbidden",
-                "You don't have permission to perform this action.",
-                request.getRequestURI()
-        );
-        response.getWriter().write(objectMapper.writeValueAsString(body));
+                FORBIDDEN_MESSAGE,
+                null);
     }
 }

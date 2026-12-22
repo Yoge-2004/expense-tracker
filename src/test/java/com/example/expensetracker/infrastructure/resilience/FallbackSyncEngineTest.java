@@ -4,6 +4,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import java.lang.reflect.Proxy;
 import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.DriverManager;
@@ -15,10 +16,8 @@ import java.util.ArrayList;
 import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
-
-
 
 /**
  * Exercises the fallback sync against two in-memory H2 databases standing in for Neon (primary) and the
@@ -255,6 +254,119 @@ class FallbackSyncEngineTest {
         // Inserting a JSON string should now succeed because the column was altered to TEXT
         exec(fallback, "INSERT INTO WEBAUTHN_CHALLENGES (ID, REQUEST_JSON) VALUES ('c1', '{\"challenge\":\"test\"}')");
         assertEquals("{\"challenge\":\"test\"}", string(fallback, "SELECT REQUEST_JSON FROM WEBAUTHN_CHALLENGES WHERE ID = 'c1'"));
+    }
+
+    @Test
+    @DisplayName("FBSYNC-001: defers tables missing from primary without advancing their baseline")
+    void skipsMissingPrimaryTableWithoutAdvancingBaseline() throws Exception {
+        exec(fallback, "CREATE TABLE future_notes (id BIGINT PRIMARY KEY, body VARCHAR(100))");
+        engine.recordBaseline(fallback);
+
+        exec(fallback, "INSERT INTO future_notes (id, body) VALUES (1, 'keep me until migrated')");
+        exec(fallback, "UPDATE expenses SET amount = 55.00 WHERE id = 1");
+
+        SyncResult first = engine.syncBack(fallback, primary);
+        assertEquals(1, first.updated());
+        assertEquals(0, first.inserted());
+        assertEquals(1, engine.pendingChanges(fallback),
+                "future_notes row must remain pending because primary lacked the table");
+
+        // Once primary runs the migration, the deferred row syncs cleanly on the next run.
+        exec(primary, "CREATE TABLE future_notes (id BIGINT PRIMARY KEY, body VARCHAR(100))");
+        SyncResult second = engine.syncBack(fallback, primary);
+        assertEquals(1, second.inserted());
+        assertEquals("keep me until migrated", string(primary, "SELECT body FROM future_notes WHERE id = 1"));
+        assertEquals(0, engine.pendingChanges(fallback));
+    }
+
+    @Test
+    @DisplayName("FBSYNC-002: deletes composite primary keys accurately using typed indexed predicates")
+    void deletesCompositePrimaryKeyUsingIndexedValues() throws Exception {
+        String ddl = "CREATE TABLE ledger_tags (tenant_id BIGINT NOT NULL, code VARCHAR(32) NOT NULL, "
+                + "amount NUMERIC(10,2) NOT NULL, PRIMARY KEY (tenant_id, code))";
+        exec(primary, ddl);
+        exec(fallback, ddl);
+        exec(primary, "INSERT INTO ledger_tags (tenant_id, code, amount) VALUES (10, 'FOOD', 25.50)");
+        exec(primary, "INSERT INTO ledger_tags (tenant_id, code, amount) VALUES (10, 'RENT', 900.00)");
+        exec(fallback, "INSERT INTO ledger_tags (tenant_id, code, amount) VALUES (10, 'FOOD', 25.50)");
+        exec(fallback, "INSERT INTO ledger_tags (tenant_id, code, amount) VALUES (10, 'RENT', 900.00)");
+        engine.recordBaseline(fallback);
+
+        exec(fallback, "DELETE FROM ledger_tags WHERE tenant_id = 10 AND code = 'FOOD'");
+        SyncResult result = engine.syncBack(fallback, primary);
+
+        assertEquals(1, result.deleted());
+        assertEquals(0, scalar(primary, "SELECT COUNT(*) FROM ledger_tags WHERE tenant_id = 10 AND code = 'FOOD'"));
+        assertEquals(1, scalar(primary, "SELECT COUNT(*) FROM ledger_tags WHERE tenant_id = 10 AND code = 'RENT'"));
+    }
+
+    @Test
+    @DisplayName("FBSYNC-003: redacts sensitive credential/secret columns in fb_conflicts.row_json")
+    void redactsSensitiveColumnsInConflictJson() throws Exception {
+        exec(primary, "ALTER TABLE users ADD COLUMN password_hash VARCHAR(120)");
+        exec(primary, "ALTER TABLE users ADD COLUMN pin_hash VARCHAR(120)");
+        exec(primary, "ALTER TABLE users ADD COLUMN otp_token VARCHAR(120)");
+        engine.ensureSchema(primary, fallback);
+        engine.recordBaseline(fallback);
+
+        exec(primary, "INSERT INTO users (email, name, password_hash, pin_hash, otp_token) "
+                + "VALUES ('sec@example.com', 'Primary', 'p_hash_1', 'pin_1', 'otp_1')");
+        exec(fallback, "INSERT INTO users (email, name, password_hash, pin_hash, otp_token) "
+                + "VALUES ('sec@example.com', 'Fallback', 'super_secret_bcrypt', 'super_secret_pin', 'super_secret_otp')");
+
+        SyncResult result = engine.syncBack(fallback, primary);
+        assertEquals(1, result.conflicts());
+
+        String rowJson = string(fallback, "SELECT \"row_json\" FROM \"fb_conflicts\"");
+        assertTrue(rowJson.contains("\"email\":\"sec@example.com\""));
+        assertTrue(rowJson.contains("\"password_hash\":\"[REDACTED]\""));
+        assertTrue(rowJson.contains("\"pin_hash\":\"[REDACTED]\""));
+        assertTrue(rowJson.contains("\"otp_token\":\"[REDACTED]\""));
+        assertFalse(rowJson.contains("super_secret_bcrypt"));
+        assertFalse(rowJson.contains("super_secret_pin"));
+        assertFalse(rowJson.contains("super_secret_otp"));
+    }
+
+    @Test
+    @DisplayName("FBSYNC-004: preserves original exception as primary cause when rollback also fails")
+    void preservesOriginalExceptionWhenRollbackFails() throws Exception {
+        exec(fallback, "UPDATE expenses SET amount = 77.00 WHERE id = 1");
+
+        Connection failingPrimary = (Connection) Proxy.newProxyInstance(
+                Connection.class.getClassLoader(),
+                new Class<?>[]{Connection.class},
+                (proxy, method, args) -> {
+                    if ("commit".equals(method.getName())) {
+                        throw new SQLException("primary commit boom");
+                    }
+                    if ("rollback".equals(method.getName()) && (args == null || args.length == 0)) {
+                        throw new SQLException("secondary rollback boom");
+                    }
+                    try {
+                        return method.invoke(primary, args);
+                    } catch (java.lang.reflect.InvocationTargetException ite) {
+                        throw ite.getTargetException();
+                    }
+                });
+
+        SQLException thrown = assertThrows(SQLException.class, () -> engine.syncBack(fallback, failingPrimary));
+        assertEquals("primary commit boom", thrown.getMessage());
+        assertEquals(1, thrown.getSuppressed().length);
+        assertEquals("secondary rollback boom", thrown.getSuppressed()[0].getMessage());
+    }
+
+    @Test
+    @DisplayName("FBSYNC-005: rejects null connections and initializes baseline on first sync when absent")
+    void rejectsNullConnectionsAndInitializesMissingBaseline() throws Exception {
+        assertThrows(NullPointerException.class, () -> engine.syncBack(null, primary));
+        assertThrows(NullPointerException.class, () -> engine.syncBack(fallback, null));
+        assertThrows(NullPointerException.class, () -> engine.ensureSchema(null, fallback));
+
+        engine.clearBaseline(fallback);
+        assertFalse(engine.hasBaseline(fallback));
+        SyncResult result = engine.syncBack(fallback, primary);
+        assertTrue(result.isEmpty());
+        assertTrue(engine.hasBaseline(fallback));
     }
 
     // ------------------------------------------------------------ helpers

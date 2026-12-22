@@ -1,21 +1,30 @@
 package com.example.expensetracker.domain.ai.service;
 
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.stereotype.Component;
-import java.time.LocalDate;
-import java.time.format.DateTimeFormatter;
-import java.util.*;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
-
+import com.example.expensetracker.infrastructure.logging.LoggingUtils;
 import com.example.expensetracker.domain.ai.dto.MlClassificationRequest;
 import com.example.expensetracker.domain.ai.dto.MlClassificationResponse;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.Clock;
+import java.time.DateTimeException;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Component;
 
 /**
- * High-cohesion heuristic and machine-learning text parser for physical & digital receipts.
- * Satisfies the Single Responsibility Principle (SRP) by decoupling text pattern recognition,
- * mathematical reconciliation, and NLP categorization from image preprocessing and OCR runners.
+ * High-cohesion heuristic and machine-learning text parser for physical &amp; digital receipts.
+ * Decouples text pattern recognition, exact {@link BigDecimal} tax reconciliation, calendar-valid
+ * date extraction, and NLP categorization from image preprocessing and OCR runners.
  *
  * @author Yogeshwaran
  */
@@ -23,15 +32,32 @@ import com.example.expensetracker.domain.ai.dto.MlClassificationResponse;
 @Component
 public class ReceiptTextParser {
 
+    static final int MAX_RECEIPT_TEXT_CHARS = 100_000;
+    private static final int MAX_LINE_ITEMS = 200;
+    private static final int MIN_VALID_YEAR = 1990;
+    private static final int MAX_VALID_YEAR = 2100;
+
     private final MlInferenceClient mlInferenceClient;
+    private final Clock clock;
 
     public ReceiptTextParser() {
-        this(null);
+        this(null, Clock.systemUTC());
+    }
+
+    public ReceiptTextParser(MlInferenceClient mlInferenceClient) {
+        this(mlInferenceClient, Clock.systemUTC());
+    }
+
+    ReceiptTextParser(MlInferenceClient mlInferenceClient, Clock clock) {
+        this.mlInferenceClient = mlInferenceClient;
+        this.clock = clock != null ? clock : Clock.systemUTC();
     }
 
     @Autowired
-    public ReceiptTextParser(@Autowired(required = false) MlInferenceClient mlInferenceClient) {
-        this.mlInferenceClient = mlInferenceClient;
+    public ReceiptTextParser(
+            @Autowired(required = false) MlInferenceClient mlInferenceClient,
+            ObjectProvider<Clock> clockProvider) {
+        this(mlInferenceClient, clockProvider != null ? clockProvider.getIfAvailable(Clock::systemUTC) : Clock.systemUTC());
     }
 
     private static final Map<String, List<String>> CATEGORY_KEYWORDS;
@@ -50,6 +76,13 @@ public class ReceiptTextParser {
     private static final String CURRENCY_SYMBOLS = "[\\s:₹$€£]*(?:rs\\.?|inr)?\\s*";
     private static final String AMOUNT_PATTERN = "((?:[0-9]{1,3}(?:[,\\s][0-9]{3})*|[0-9]+)(?:[.,][0-9]{1,2})?)";
 
+    private static final Pattern LINE_SPLIT_PATTERN = Pattern.compile("\\r?\\n");
+    private static final Pattern WHITESPACE_PATTERN = Pattern.compile("\\s+");
+    private static final Pattern DIGITS_ONLY_PATTERN = Pattern.compile("^\\d+$");
+    private static final Pattern NON_MERCHANT_CHARS = Pattern.compile("[^A-Za-z0-9\\s&'-]");
+    private static final Pattern ITEM_PATTERN = Pattern.compile(
+            "^(.*?)(?:\\s{2,}|\\t|\\s+[$₹€£])(\\d+(?:[.,]\\d{1,2})?)$");
+
     private static final Pattern SUBTOTAL_REGEX = Pattern.compile(
             "(?:sub\\s*total|item\\s*total|sub-total|items?\\s*value|base\\s*(?:amount|total)|taxable\\s*value|gross\\s*(?:amount|total))" + CURRENCY_SYMBOLS + AMOUNT_PATTERN, Pattern.CASE_INSENSITIVE);
     private static final Pattern CGST_REGEX = Pattern.compile(
@@ -65,7 +98,7 @@ public class ReceiptTextParser {
     private static final Pattern DISCOUNT_REGEX = Pattern.compile(
             "(?:discount|coupon|promo|instant\\s*savings?|less)(?:\\s*\\([^)]*\\))?[\\s:₹$€£\\-]*(?:rs\\.?|inr)?\\s*" + AMOUNT_PATTERN, Pattern.CASE_INSENSITIVE);
     private static final Pattern CHARGES_REGEX = Pattern.compile(
-            "(?:delivery(?:\\s*fee|\\s*charge)?|packing(?:\\s*charge)?|service\\s*charge|tip|gratuity|convenience\\s*fee)(?:\\s*\\([^)]*\\))?[\\s:₹$€£+]*" + AMOUNT_PATTERN, Pattern.CASE_INSENSITIVE);
+            "(?:delivery(?:\\s*fee|\\s*charge)?|packing(?:\\s*charge)?|service\\s*charge|tip|gratuity|convenience\\s*fee)(?:\\s*\\([^)]*\\))?[\\s:₹$€£+]*(?:rs\\.?|inr)?\\s*" + AMOUNT_PATTERN, Pattern.CASE_INSENSITIVE);
     private static final Pattern GRAND_TOTAL_REGEX = Pattern.compile(
             "(?:grand\\s*total|net\\s*(?:amount\\s*)?payable|total\\s*payable|amount\\s*payable|invoice\\s*total|final\\s*(?:amount|total)|bill\\s*total|total\\s*amount|amount\\s*due|total\\s*due|total\\s*paid|paid\\s*amount)" + CURRENCY_SYMBOLS + AMOUNT_PATTERN, Pattern.CASE_INSENSITIVE);
     private static final Pattern GENERIC_TOTAL_REGEX = Pattern.compile(
@@ -93,61 +126,79 @@ public class ReceiptTextParser {
             return result;
         }
 
-        String[] lines = text.split("\\r?\\n");
-        Double subtotal = null;
-        Double cgst = null;
-        Double sgst = null;
-        Double igst = null;
-        Double vat = null;
-        Double totalTax = null;
-        Double discount = null;
-        Double charges = null;
-        Double grandTotal = null;
+        String boundedText = text.length() > MAX_RECEIPT_TEXT_CHARS
+                ? text.substring(0, MAX_RECEIPT_TEXT_CHARS)
+                : text;
+        String[] lines = LINE_SPLIT_PATTERN.split(boundedText);
 
-        for (String line : lines) {
-            line = line.trim();
-            if (line.isEmpty()) continue;
+        AmountBreakdown amounts = extractAmounts(lines, boundedText);
+        String parsedDate = extractDate(lines);
+        String merchant = extractMerchant(lines);
+        String category = predictCategory(boundedText, merchant);
+        List<Map<String, Object>> items = extractLineItems(lines);
 
-            if (grandTotal == null) {
-                grandTotal = extractVal(line, GRAND_TOTAL_REGEX);
+        Map<String, Object> breakdown = new LinkedHashMap<>();
+        breakdown.put("subtotal", toDoubleOrNull(amounts.subtotal()));
+        breakdown.put("cgst", toDoubleOrNull(amounts.cgst()));
+        breakdown.put("sgst", toDoubleOrNull(amounts.sgst()));
+        breakdown.put("igst", toDoubleOrNull(amounts.igst()));
+        breakdown.put("vat", toDoubleOrNull(amounts.vat()));
+        breakdown.put("totalTax", toDoubleOrNull(amounts.totalTax()));
+        breakdown.put("discount", toDoubleOrNull(amounts.discount()));
+        breakdown.put("charges", toDoubleOrNull(amounts.charges()));
+        breakdown.put("grandTotal", toDoubleOrNull(amounts.grandTotal() != null ? amounts.grandTotal() : amounts.amount()));
+
+        result.put("amount", toDoubleOrNull(amounts.amount()));
+        result.put("date", parsedDate);
+        result.put("merchant", merchant);
+        result.put("category", category);
+        result.put("breakdown", breakdown);
+        result.put("items", items);
+
+        return result;
+    }
+
+    private AmountBreakdown extractAmounts(String[] lines, String fullText) {
+        BigDecimal subtotal = null;
+        BigDecimal cgst = null;
+        BigDecimal sgst = null;
+        BigDecimal igst = null;
+        BigDecimal vat = null;
+        BigDecimal totalTax = null;
+        BigDecimal discount = null;
+        BigDecimal charges = null;
+        BigDecimal grandTotal = null;
+
+        for (String rawLine : lines) {
+            String line = rawLine.trim();
+            if (line.isEmpty()) {
+                continue;
             }
-            if (subtotal == null) {
-                subtotal = extractVal(line, SUBTOTAL_REGEX);
-            }
-            if (cgst == null) {
-                cgst = extractVal(line, CGST_REGEX);
-            }
-            if (sgst == null) {
-                sgst = extractVal(line, SGST_REGEX);
-            }
-            if (igst == null) {
-                igst = extractVal(line, IGST_REGEX);
-            }
-            if (vat == null) {
-                vat = extractVal(line, VAT_REGEX);
-            }
-            if (totalTax == null) {
-                totalTax = extractVal(line, GEN_TAX_REGEX);
-            }
-            if (discount == null) {
-                discount = extractVal(line, DISCOUNT_REGEX);
-            }
-            if (charges == null) {
-                charges = extractVal(line, CHARGES_REGEX);
-            }
+            if (grandTotal == null) grandTotal = extractVal(line, GRAND_TOTAL_REGEX);
+            if (subtotal == null) subtotal = extractVal(line, SUBTOTAL_REGEX);
+            if (cgst == null) cgst = extractVal(line, CGST_REGEX);
+            if (sgst == null) sgst = extractVal(line, SGST_REGEX);
+            if (igst == null) igst = extractVal(line, IGST_REGEX);
+            if (vat == null) vat = extractVal(line, VAT_REGEX);
+            if (totalTax == null) totalTax = extractVal(line, GEN_TAX_REGEX);
+            if (discount == null) discount = extractVal(line, DISCOUNT_REGEX);
+            if (charges == null) charges = extractVal(line, CHARGES_REGEX);
         }
 
-        // Calculate combined taxes if not explicitly found
-        double itemizedTaxes = (cgst != null ? cgst : 0.0) + (sgst != null ? sgst : 0.0)
-                + (igst != null ? igst : 0.0) + (vat != null ? vat : 0.0);
-        if (itemizedTaxes > 0) {
-            totalTax = Math.round(itemizedTaxes * 100.0) / 100.0;
+        BigDecimal itemizedTaxes = zeroIfNull(cgst)
+                .add(zeroIfNull(sgst))
+                .add(zeroIfNull(igst))
+                .add(zeroIfNull(vat));
+        if (itemizedTaxes.signum() > 0) {
+            totalTax = itemizedTaxes.setScale(2, RoundingMode.HALF_UP);
         }
 
-        // Fallback total search from bottom up
         if (grandTotal == null) {
             for (int i = lines.length - 1; i >= 0; i--) {
-                Double val = extractVal(lines[i], GENERIC_TOTAL_REGEX);
+                if (SUBTOTAL_REGEX.matcher(lines[i]).find()) {
+                    continue;
+                }
+                BigDecimal val = extractVal(lines[i], GENERIC_TOTAL_REGEX);
                 if (val != null) {
                     grandTotal = val;
                     break;
@@ -155,34 +206,35 @@ public class ReceiptTextParser {
             }
         }
 
-        // Mathematical reconciliation if total not explicitly labeled
         if (grandTotal == null && subtotal != null && totalTax != null) {
-            double calc = subtotal + totalTax + (charges != null ? charges : 0.0) - (discount != null ? discount : 0.0);
-            grandTotal = Math.round(calc * 100.0) / 100.0;
+            BigDecimal calc = subtotal.add(totalTax)
+                    .add(zeroIfNull(charges))
+                    .subtract(zeroIfNull(discount))
+                    .setScale(2, RoundingMode.HALF_UP);
+            grandTotal = calc.signum() < 0 ? BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP) : calc;
         }
 
-        // Currency prefix fallback if still missing
-        Double amount = grandTotal != null ? grandTotal : subtotal;
+        BigDecimal amount = grandTotal != null ? grandTotal : subtotal;
         if (amount == null) {
-            Matcher curMatcher = CURRENCY_PREFIX_REGEX.matcher(text);
-            double maxVal = 0.0;
+            Matcher curMatcher = CURRENCY_PREFIX_REGEX.matcher(fullText);
+            BigDecimal maxVal = BigDecimal.ZERO;
             while (curMatcher.find()) {
-                try {
-                    String rawNum = curMatcher.group(1).replaceAll("[\\s,]", "");
-                    double val = Double.parseDouble(rawNum);
-                    if (val > maxVal) maxVal = val;
-                } catch (Exception ex) {
-                    log.debug("Notice parsing currency pattern: {}", ex.getMessage());
+                BigDecimal val = parseReceiptNumber(curMatcher.group(1));
+                if (val != null && val.compareTo(maxVal) > 0) {
+                    maxVal = val;
                 }
             }
-            if (maxVal > 0) {
+            if (maxVal.signum() > 0) {
                 amount = maxVal;
                 grandTotal = amount;
             }
         }
 
-        // 2. Date parsing (numeric and textual month support)
-        String parsedDate = LocalDate.now().format(DateTimeFormatter.ISO_LOCAL_DATE);
+        return new AmountBreakdown(subtotal, cgst, sgst, igst, vat, totalTax, discount, charges, grandTotal, amount);
+    }
+
+    private String extractDate(String[] lines) {
+        String defaultDate = LocalDate.now(clock).format(DateTimeFormatter.ISO_LOCAL_DATE);
         for (String line : lines) {
             Matcher tm = TEXT_DATE_REGEX.matcher(line);
             if (tm.find()) {
@@ -192,12 +244,14 @@ public class ReceiptTextParser {
                     Integer mNum = MONTH_NAMES.get(mStr);
                     String yrStr = tm.group(3);
                     int yr = yrStr.length() == 2 ? 2000 + Integer.parseInt(yrStr) : Integer.parseInt(yrStr);
-                    if (mNum != null && day >= 1 && day <= 31) {
-                        parsedDate = String.format("%04d-%02d-%02d", yr, mNum, day);
-                        break;
+                    if (mNum != null) {
+                        String valid = tryFormatValidDate(yr, mNum, day);
+                        if (valid != null) {
+                            return valid;
+                        }
                     }
-                } catch (Exception ex) {
-                    log.debug("Notice parsing textual date in line: {}", ex.getMessage());
+                } catch (NumberFormatException ex) {
+                    log.debug("Notice parsing textual date in line: {}", LoggingUtils.sanitize(ex.getMessage()));
                 }
             }
             Matcher dm = DATE_REGEX.matcher(line);
@@ -206,14 +260,12 @@ public class ReceiptTextParser {
                 String[] parts = rawDate.split("[-/]");
                 try {
                     if (parts.length == 3) {
+                        String valid = null;
                         if (parts[0].length() == 4) {
-                            int y = Integer.parseInt(parts[0]);
-                            int m = Integer.parseInt(parts[1]);
-                            int d = Integer.parseInt(parts[2]);
-                            if (m >= 1 && m <= 12 && d >= 1 && d <= 31) {
-                                parsedDate = String.format("%04d-%02d-%02d", y, m, d);
-                                break;
-                            }
+                            valid = tryFormatValidDate(
+                                    Integer.parseInt(parts[0]),
+                                    Integer.parseInt(parts[1]),
+                                    Integer.parseInt(parts[2]));
                         } else if (parts[2].length() == 4 || parts[2].length() == 2) {
                             int yr = parts[2].length() == 2 ? 2000 + Integer.parseInt(parts[2]) : Integer.parseInt(parts[2]);
                             int first = Integer.parseInt(parts[0]);
@@ -224,31 +276,47 @@ public class ReceiptTextParser {
                                 m = first;
                                 d = second;
                             }
-                            if (m >= 1 && m <= 12 && d >= 1 && d <= 31) {
-                                parsedDate = String.format("%04d-%02d-%02d", yr, m, d);
-                                break;
-                            }
+                            valid = tryFormatValidDate(yr, m, d);
+                        }
+                        if (valid != null) {
+                            return valid;
                         }
                     }
-                } catch (Exception ex) {
-                    log.debug("Notice parsing numeric date pattern: {}", ex.getMessage());
+                } catch (NumberFormatException ex) {
+                    log.debug("Notice parsing numeric date pattern: {}", LoggingUtils.sanitize(ex.getMessage()));
                 }
             }
         }
+        return defaultDate;
+    }
 
-        // 3. Merchant detection
-        String merchant = "Receipt Purchase";
+    private static String tryFormatValidDate(int year, int month, int day) {
+        if (year < MIN_VALID_YEAR || year > MAX_VALID_YEAR) {
+            return null;
+        }
+        try {
+            return LocalDate.of(year, month, day).format(DateTimeFormatter.ISO_LOCAL_DATE);
+        } catch (DateTimeException _) {
+            return null;
+        }
+    }
+
+    private static String extractMerchant(String[] lines) {
         for (int i = 0; i < Math.min(5, lines.length); i++) {
             String candidate = lines[i].trim();
             String lower = candidate.toLowerCase(Locale.ROOT);
             boolean isHeader = IGNORED_HEADERS.stream().anyMatch(lower::contains);
-            if (!isHeader && candidate.length() >= 3 && !candidate.matches("^\\d+$")) {
-                merchant = candidate.replaceAll("[^A-Za-z0-9\\s&'-]", "").trim();
-                if (!merchant.isEmpty()) break;
+            if (!isHeader && candidate.length() >= 3 && !DIGITS_ONLY_PATTERN.matcher(candidate).matches()) {
+                String cleaned = NON_MERCHANT_CHARS.matcher(candidate).replaceAll("").trim();
+                if (!cleaned.isEmpty()) {
+                    return cleaned;
+                }
             }
         }
+        return "Receipt Purchase";
+    }
 
-        // 4. Category prediction
+    private String predictCategory(String text, String merchant) {
         String category = "Miscellaneous";
         String lowerAll = text.toLowerCase(Locale.ROOT);
         int maxMatches = 0;
@@ -265,7 +333,6 @@ public class ReceiptTextParser {
             }
         }
 
-        // Delegate to high-performance ML inference client if available and heuristic confidence is low
         if (mlInferenceClient != null && maxMatches <= 1) {
             try {
                 String candidateText = merchant + " " + text.substring(0, Math.min(text.length(), 200));
@@ -273,65 +340,83 @@ public class ReceiptTextParser {
                 if (mlRes != null && mlRes.category() != null && mlRes.confidence() >= 0.45) {
                     String norm = normalizeMlCategory(mlRes.category());
                     if (norm != null) {
-                        category = norm;
+                        return norm;
                     }
                 }
-            } catch (Exception ex) {
-                log.debug("ML category prediction fallback to heuristic: {}", ex.getMessage());
+            } catch (RuntimeException ex) {
+                log.debug("ML category prediction fallback to heuristic: {}", LoggingUtils.sanitize(ex.getMessage()));
             }
         }
+        return category;
+    }
 
-        // 5. Line items parsing
+    private static List<Map<String, Object>> extractLineItems(String[] lines) {
         List<Map<String, Object>> items = new ArrayList<>();
-        Pattern itemPattern = Pattern.compile("^(.*?)(?:\\s{2,}|\\t|\\s+[$₹€£])(\\d+(?:\\.\\d{1,2})?)$");
         for (String line : lines) {
-            Matcher m = itemPattern.matcher(line.trim());
+            if (items.size() >= MAX_LINE_ITEMS) {
+                break;
+            }
+            Matcher m = ITEM_PATTERN.matcher(line.trim());
             if (m.find()) {
                 String desc = m.group(1).trim();
                 if (!desc.equalsIgnoreCase("total") && !desc.equalsIgnoreCase("subtotal") && desc.length() > 2) {
-                    try {
-                        double itemPrice = Double.parseDouble(m.group(2));
-                        items.add(Map.of("name", desc, "price", itemPrice));
-                    } catch (NumberFormatException _) {
-                        // ignore unparseable row
+                    BigDecimal itemPrice = parseReceiptNumber(m.group(2));
+                    if (itemPrice != null && itemPrice.signum() >= 0) {
+                        items.add(Map.of("name", desc, "price", itemPrice.doubleValue()));
                     }
                 }
             }
         }
-
-        // Detailed tax breakdown map
-        Map<String, Object> breakdown = new LinkedHashMap<>();
-        breakdown.put("subtotal", subtotal);
-        breakdown.put("cgst", cgst);
-        breakdown.put("sgst", sgst);
-        breakdown.put("igst", igst);
-        breakdown.put("vat", vat);
-        breakdown.put("totalTax", totalTax);
-        breakdown.put("discount", discount);
-        breakdown.put("charges", charges);
-        breakdown.put("grandTotal", grandTotal != null ? grandTotal : amount);
-
-        result.put("amount", amount);
-        result.put("date", parsedDate);
-        result.put("merchant", merchant);
-        result.put("category", category);
-        result.put("breakdown", breakdown);
-        result.put("items", items);
-
-        return result;
+        return items;
     }
 
-    private static Double extractVal(String line, Pattern pattern) {
+    private static BigDecimal extractVal(String line, Pattern pattern) {
         Matcher m = pattern.matcher(line);
         if (m.find()) {
-            try {
-                String raw = m.group(1).replaceAll("[\\s,]", "");
-                return Double.parseDouble(raw);
-            } catch (Exception _) {
-                return null;
-            }
+            return parseReceiptNumber(m.group(1));
         }
         return null;
+    }
+
+    static BigDecimal parseReceiptNumber(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String compact = WHITESPACE_PATTERN.matcher(raw.trim()).replaceAll("");
+        if (compact.isEmpty()) {
+            return null;
+        }
+        int lastComma = compact.lastIndexOf(',');
+        int lastDot = compact.lastIndexOf('.');
+        String normalized;
+        if (lastComma > lastDot) {
+            int digitsAfterComma = compact.length() - lastComma - 1;
+            if (digitsAfterComma == 1 || digitsAfterComma == 2) {
+                // European decimal comma (e.g., "12,50" or "1.234,50")
+                String intPart = compact.substring(0, lastComma).replace(".", "").replace(",", "");
+                String fracPart = compact.substring(lastComma + 1);
+                normalized = intPart + "." + fracPart;
+            } else {
+                // Thousands separator comma (e.g., "1,234")
+                normalized = compact.replace(",", "");
+            }
+        } else {
+            normalized = compact.replace(",", "");
+        }
+        try {
+            BigDecimal value = new BigDecimal(normalized);
+            return value.signum() >= 0 ? value : null;
+        } catch (NumberFormatException _) {
+            return null;
+        }
+    }
+
+    private static BigDecimal zeroIfNull(BigDecimal value) {
+        return value != null ? value : BigDecimal.ZERO;
+    }
+
+    private static Double toDoubleOrNull(BigDecimal value) {
+        return value != null ? value.doubleValue() : null;
     }
 
     private static String normalizeMlCategory(String raw) {
@@ -347,5 +432,18 @@ public class ReceiptTextParser {
             case "entertainment", "leisure", "movies" -> "Entertainment";
             default -> null;
         };
+    }
+
+    private record AmountBreakdown(
+            BigDecimal subtotal,
+            BigDecimal cgst,
+            BigDecimal sgst,
+            BigDecimal igst,
+            BigDecimal vat,
+            BigDecimal totalTax,
+            BigDecimal discount,
+            BigDecimal charges,
+            BigDecimal grandTotal,
+            BigDecimal amount) {
     }
 }

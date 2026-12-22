@@ -1,5 +1,7 @@
 package com.example.expensetracker.domain.income.repository;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -33,9 +35,10 @@ public interface IncomeRepository extends JpaRepository<Income, Long> {
     @Query("SELECT i FROM Income i WHERE i.user = :user AND i.incomeDate <= :endDate ORDER BY i.incomeDate DESC, i.id DESC")
     List<Income> findByUserAndIncomeDateLessThanEqual(@Param("user") User user, @Param("endDate") LocalDate endDate);
 
-    List<Income> findByIsRecurringTrueAndNextDueDateLessThanEqual(LocalDate date);
+    @Query("SELECT i FROM Income i JOIN FETCH i.user WHERE i.isRecurring = true AND i.nextDueDate <= :date")
+    List<Income> findByIsRecurringTrueAndNextDueDateLessThanEqual(@Param("date") LocalDate date);
 
-    @Modifying
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("DELETE FROM Income i WHERE i.user.id = :userId")
     void deleteByUserId(@Param("userId") Long userId);
 
@@ -51,11 +54,11 @@ public interface IncomeRepository extends JpaRepository<Income, Long> {
 
     @Query(value = "SELECT i FROM Income i ORDER BY i.incomeDate DESC, i.id DESC",
            countQuery = "SELECT COUNT(i) FROM Income i")
-    org.springframework.data.domain.Page<Income> findAllIncomes(org.springframework.data.domain.Pageable pageable);
+    Page<Income> findAllIncomes(Pageable pageable);
 
     @Query(value = "SELECT i FROM Income i WHERE i.user = :user ORDER BY i.incomeDate DESC, i.id DESC",
            countQuery = "SELECT COUNT(i) FROM Income i WHERE i.user = :user")
-    org.springframework.data.domain.Page<Income> findByUserIncomes(@Param("user") User user, org.springframework.data.domain.Pageable pageable);
+    Page<Income> findByUserIncomes(@Param("user") User user, Pageable pageable);
 
     @Query("""
             SELECT i FROM Income i

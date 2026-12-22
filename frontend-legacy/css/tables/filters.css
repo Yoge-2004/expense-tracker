@@ -45,7 +45,7 @@
 #toggleFiltersBtn {
   border-color: rgba(var(--primary-rgb, 199, 154, 62), 0.35);
   color: var(--text-main);
-  transition: all 0.2s var(--ease);
+  transition: transform 0.2s var(--ease), opacity 0.2s var(--ease), background-color 0.2s var(--ease), border-color 0.2s var(--ease), color 0.2s var(--ease), box-shadow 0.2s var(--ease);
 }
 
 #toggleFiltersBtn:hover,
@@ -60,7 +60,7 @@
   border-color: rgba(16, 185, 129, 0.4);
   color: #10b981;
   background: rgba(16, 185, 129, 0.06);
-  transition: all 0.2s var(--ease);
+  transition: transform 0.2s var(--ease), opacity 0.2s var(--ease), background-color 0.2s var(--ease), border-color 0.2s var(--ease), color 0.2s var(--ease), box-shadow 0.2s var(--ease);
 }
 
 #toggleIncomeFiltersBtn:hover,

@@ -31,6 +31,7 @@ import { OfflineBanner } from '../../components/OfflineBanner';
 import { WORLD_CURRENCIES } from '../../services/currency';
 import { Colors } from '../../constants/theme';
 import { Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
 import * as Haptics from 'expo-haptics';
 import * as DocumentPicker from 'expo-document-picker';
 import * as IntentLauncher from 'expo-intent-launcher';
@@ -192,6 +193,8 @@ export default function ProfileScreen() {
   const [transactionAlertsEnabled, setTransactionAlertsOn] = useState(true);
   const [instantDebitEnabled, setInstantDebitEnabled] = useState(true);
   const [showSmsTools, setShowSmsTools] = useState(false);
+  const [settingsTab, setSettingsTab] = useState<'all' | 'appearance' | 'capture' | 'security' | 'app'>('all');
+  const [showAlertSwitches, setShowAlertSwitches] = useState(false);
 
   React.useEffect(() => {
     void getDailyRemindersEnabled().then((enabled) => setRemindersEnabled(enabled)).catch(() => { });
@@ -702,7 +705,32 @@ export default function ProfileScreen() {
 
         {/* User Card */}
         <StaggeredView delay={100} direction="up">
-          <View style={[styles.userCard, { backgroundColor: c.card, borderColor: c.border }]}>
+          <View
+            style={[
+              styles.userCard,
+              {
+                backgroundColor: c.card,
+                borderColor: c.borderAccent,
+                overflow: 'hidden',
+                shadowColor: c.primary,
+                shadowOffset: { width: 0, height: 10 },
+                shadowOpacity: isLight ? 0.08 : 0.16,
+                shadowRadius: 20,
+                elevation: 7,
+              },
+            ]}
+          >
+            <LinearGradient
+              colors={isLight ? [c.primary + '14', c.surface, c.highlight + '0C'] : [c.primary + '1C', c.surface, c.highlight + '12']}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              pointerEvents="none"
+              style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}
+            />
+            <View
+              pointerEvents="none"
+              style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 3, backgroundColor: c.primary, opacity: 0.9 }}
+            />
             <View style={styles.userCardTop}>
               <TouchableOpacity
                 activeOpacity={0.8}
@@ -711,7 +739,7 @@ export default function ProfileScreen() {
                 accessibilityRole="button"
                 accessibilityLabel="Update profile picture"
               >
-                <View style={[styles.bigAvatar, { backgroundColor: c.primary, borderColor: c.primary + '60' }]}>
+                <View style={[styles.bigAvatar, { backgroundColor: c.primary, borderColor: c.primary, borderWidth: 2.5, shadowColor: c.primary, shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.28, shadowRadius: 10, elevation: 5 }]}>
                   {profilePicture ? (
                     <Image source={{ uri: resolveAvatarUrl(profilePicture) || undefined }} style={styles.bigAvatarImg} />
                   ) : (
@@ -773,10 +801,41 @@ export default function ProfileScreen() {
           </View>
         </StaggeredView>
 
-        {/* Preferences Section */}
+        {/* Quick Settings Category Filter Rail */}
+        <StaggeredView delay={120} direction="up">
+          <View style={[styles.settingsFilterRail, { backgroundColor: c.card, borderColor: c.border }]}>
+            {[
+              { key: 'all' as const, label: 'All', color: c.primary, text: c.onPrimary },
+              { key: 'appearance' as const, label: 'Style', color: c.highlight, text: c.onPrimary },
+              { key: 'capture' as const, label: 'Alerts', color: c.accent, text: c.onAccent || '#FFFFFF' },
+              { key: 'security' as const, label: 'Security', color: c.teal, text: '#FFFFFF' },
+              { key: 'app' as const, label: 'App', color: c.primary, text: c.onPrimary },
+            ].map((tab) => {
+              const active = settingsTab === tab.key;
+              return (
+                <TouchableOpacity
+                  key={tab.key}
+                  onPress={() => {
+                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+                    setSettingsTab(tab.key);
+                  }}
+                  style={[styles.settingsFilterPill, active && { backgroundColor: tab.color }]}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected: active }}
+                >
+                  <Text style={[styles.settingsFilterText, { color: active ? tab.text : c.textMuted }]} numberOfLines={1}>
+                    {tab.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        </StaggeredView>
+
+        {/* 1. Appearance & Ledger Section */}
+        {(settingsTab === 'all' || settingsTab === 'appearance') && (
         <StaggeredView delay={150} direction="up">
-          <Text style={[styles.sectionTitle, { color: c.textMuted }]}>PREFERENCES</Text>
-          <NotificationCaptureCard colors={c} />
+          <Text style={[styles.sectionTitle, { color: c.textMuted }]}>APPEARANCE &amp; LEDGER</Text>
           <View style={[styles.menuBlock, { backgroundColor: c.card, borderColor: c.border }]}>
             <TouchableOpacity
               activeOpacity={0.8}
@@ -910,10 +969,39 @@ export default function ProfileScreen() {
           </View>
         </StaggeredView>
 
-        {/* Notifications & Reminders */}
-        <StaggeredView delay={200} direction="up">
-          <Text style={[styles.sectionTitle, { color: c.textMuted }]}>NOTIFICATIONS & AUTOMATION</Text>
+        )}
+
+        {/* 2. Auto-Capture & Alerts */}
+        {(settingsTab === 'all' || settingsTab === 'capture') && (
+        <StaggeredView delay={180} direction="up">
+          <Text style={[styles.sectionTitle, { color: c.textMuted }]}>AUTO-CAPTURE &amp; ALERTS</Text>
+          <NotificationCaptureCard colors={c} />
           <View style={[styles.menuBlock, { backgroundColor: c.card, borderColor: c.border }]}>
+            <TouchableOpacity
+              activeOpacity={0.8}
+              onPress={() => {
+                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+                setShowAlertSwitches((prev) => !prev);
+              }}
+              style={[styles.menuRow, showAlertSwitches && { borderBottomColor: c.border }]}
+              accessibilityRole="button"
+              accessibilityState={{ expanded: showAlertSwitches }}
+            >
+              <View style={styles.menuRowLeft}>
+                <View style={[styles.menuIconBox, { backgroundColor: c.highlight + '18' }]}>
+                  <Ionicons name="notifications-outline" size={18} color={c.highlight} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.menuRowTitle, { color: c.text }]}>Reminders &amp; Alert Toggles</Text>
+                  <Text style={[styles.menuRowSub, { color: c.textMuted }]}>
+                    {showAlertSwitches ? 'Hide daily reminders, insights & debit alerts' : 'Daily check-ins, smart schedule & confirmations'}
+                  </Text>
+                </View>
+              </View>
+              <Ionicons name={showAlertSwitches ? 'chevron-up' : 'chevron-down'} size={18} color={c.textMuted} />
+            </TouchableOpacity>
+            {showAlertSwitches && (
+              <>
             <View style={[styles.menuRow, { borderBottomColor: c.border }]}>
               <View style={styles.menuRowLeft}>
                 <View style={[styles.menuIconBox, { backgroundColor: c.primary + '18' }]}>
@@ -990,6 +1078,8 @@ export default function ProfileScreen() {
               />
             </View>
 
+              </>
+            )}
             <TouchableOpacity
               activeOpacity={0.8}
               onPress={() => {
@@ -1090,9 +1180,12 @@ export default function ProfileScreen() {
           </View>
         </StaggeredView>
 
-        {/* Support & About Section */}
-        <StaggeredView delay={240} direction="up">
-          <Text style={[styles.sectionTitle, { color: c.textMuted }]}>SUPPORT & ABOUT</Text>
+        )}
+
+        {/* 3. App & Updates Section */}
+        {(settingsTab === 'all' || settingsTab === 'app') && (
+        <StaggeredView delay={210} direction="up">
+          <Text style={[styles.sectionTitle, { color: c.textMuted }]}>APP &amp; UPDATES</Text>
           <View style={[styles.menuBlock, { backgroundColor: c.card, borderColor: c.border }]}>
             <TouchableOpacity
               activeOpacity={0.8}
@@ -1245,9 +1338,12 @@ export default function ProfileScreen() {
           </View>
         </StaggeredView>
 
-        {/* Account Governance */}
-        <StaggeredView delay={270} direction="up">
-          <Text style={[styles.sectionTitle, { color: c.textMuted }]}>ACCOUNT</Text>
+        )}
+
+        {/* 4. Security & Account */}
+        {(settingsTab === 'all' || settingsTab === 'security') && (
+        <StaggeredView delay={240} direction="up">
+          <Text style={[styles.sectionTitle, { color: c.textMuted }]}>SECURITY &amp; ACCOUNT</Text>
           <View style={[styles.menuBlock, { backgroundColor: c.card, borderColor: c.border }]}>
             {isBiometricsAvailable && (
               <View
@@ -1378,16 +1474,18 @@ export default function ProfileScreen() {
               accessibilityLabel="Delete Account Permanently"
             >
               <View style={styles.menuRowLeft}>
-                <View style={[styles.menuIconBox, { backgroundColor: c.accent + '20' }]}>
-                  <Ionicons name="trash-outline" size={18} color={c.accent} />
+                <View style={[styles.menuIconBox, { backgroundColor: c.danger + '1A' }]}>
+                  <Ionicons name="trash-outline" size={18} color={c.danger} />
                 </View>
-                <Text style={[styles.menuRowTitle, { color: c.accent, fontWeight: '700' }]}>
+                <Text style={[styles.menuRowTitle, { color: c.danger, fontWeight: '700' }]}>
                   Delete Account Permanently
                 </Text>
               </View>
             </TouchableOpacity>
           </View>
         </StaggeredView>
+
+        )}
 
         <View style={{ height: 40 }} />
       </ThemedScrollView>
@@ -1454,6 +1552,25 @@ export default function ProfileScreen() {
 }
 
 const styles = StyleSheet.create({
+  settingsFilterRail: {
+    flexDirection: 'row',
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
+    padding: 4,
+    gap: 3,
+    marginBottom: 18,
+  },
+  settingsFilterPill: {
+    flex: 1,
+    paddingVertical: 8,
+    borderRadius: 999,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  settingsFilterText: {
+    fontSize: 12,
+    fontWeight: '800',
+  },
   screenWrapper: { flex: 1 },
   scrollView: { flex: 1 },
   scrollContent: { paddingHorizontal: 16, paddingBottom: 30 },

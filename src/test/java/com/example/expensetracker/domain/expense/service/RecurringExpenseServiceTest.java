@@ -1,6 +1,5 @@
 package com.example.expensetracker.domain.expense.service;
 
-
 import com.example.expensetracker.domain.expense.service.core.ExpenseService;
 import com.example.expensetracker.domain.expense.service.recurring.RecurringExpenseServiceImpl;
 import org.junit.jupiter.api.BeforeEach;
@@ -9,14 +8,20 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.access.AccessDeniedException;
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.util.*;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.*;
+import static org.mockito.Mockito.argThat;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import com.example.expensetracker.domain.expense.dto.ExpenseDto;
 import com.example.expensetracker.domain.expense.model.Category;
@@ -24,11 +29,8 @@ import com.example.expensetracker.domain.expense.model.RecurringExpense;
 import com.example.expensetracker.domain.expense.repository.CategoryRepository;
 import com.example.expensetracker.domain.expense.repository.RecurringExpenseRepository;
 import com.example.expensetracker.domain.user.model.User;
-import com.example.expensetracker.domain.user.service.profile.UserService;
 import com.example.expensetracker.domain.user.security.UserSecurity;
-
-
-
+import com.example.expensetracker.domain.user.service.profile.UserService;
 
 @ExtendWith(MockitoExtension.class)
 class RecurringExpenseServiceTest {
@@ -58,6 +60,16 @@ class RecurringExpenseServiceTest {
     }
 
     @Test
+    void createRecurringExpenseRejectsNullPayloadWithoutNpe() {
+        assertThatThrownBy(() -> recurringExpenseService.createRecurringExpense(7L, null))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("payload cannot be null");
+
+        verify(recurringRepository, never()).save(any());
+        verify(expenseService, never()).createExpense(any(), any());
+    }
+
+    @Test
     void createRecurringExpenseRejectsInvalidCustomInterval() {
         when(userService.findById(7L)).thenReturn(Optional.of(user));
         when(categoryRepository.findById(2L)).thenReturn(Optional.of(category));
@@ -74,9 +86,9 @@ class RecurringExpenseServiceTest {
     }
 
     @Test
-    void createRecurringExpenseSavesScheduleAndFirstOccurrence() {
+    void createRecurringExpenseSavesScheduleAndFirstOccurrenceWithTrimmedDescription() {
         LocalDate startDate = LocalDate.of(2026, 3, 15);
-        ExpenseDto dto = new ExpenseDto(null, new BigDecimal("649"), "Netflix", startDate,
+        ExpenseDto dto = new ExpenseDto(null, new BigDecimal("649"), "  Netflix  ", startDate,
                 2L, "Streaming", "MONTHLY", null, null, true);
 
         when(userService.findById(7L)).thenReturn(Optional.of(user));
@@ -145,6 +157,27 @@ class RecurringExpenseServiceTest {
                 new BigDecimal("799").compareTo(saved.getAmount()) == 0
                         && "Netflix 4K".equals(saved.getDescription())
                         && LocalDate.of(2026, 5, 1).equals(saved.getNextDueDate())));
+    }
+
+    @Test
+    void updateSubscriptionThrowsAccessDeniedOnForeignCategory() {
+        User foreignOwner = new User();
+        foreignOwner.setId(99L);
+        Category foreignCat = new Category();
+        foreignCat.setId(55L);
+        foreignCat.setName("Private");
+        foreignCat.setUser(foreignOwner);
+
+        RecurringExpense rec = new RecurringExpense();
+        rec.setId(10L);
+        rec.setUser(user);
+
+        when(recurringRepository.findById(10L)).thenReturn(Optional.of(rec));
+        when(categoryRepository.findById(55L)).thenReturn(Optional.of(foreignCat));
+
+        assertThatThrownBy(() -> recurringExpenseService.updateSubscription(10L, Map.of("categoryId", 55L)))
+                .isInstanceOf(AccessDeniedException.class);
+        verify(recurringRepository, never()).save(any());
     }
 
     @Test

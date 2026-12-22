@@ -4,15 +4,20 @@ package com.example.expensetracker.domain.admin.service.ops;
 import com.example.expensetracker.domain.admin.service.audit.AdminAuditService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.task.TaskExecutor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
+import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.Executor;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import com.example.expensetracker.domain.admin.dto.AdminBroadcastRequest;
 import com.example.expensetracker.domain.admin.dto.AdminBroadcastResultDto;
@@ -21,8 +26,10 @@ import com.example.expensetracker.domain.notification.service.NotificationServic
 import com.example.expensetracker.domain.notification.service.PendingNotification;
 import com.example.expensetracker.domain.user.model.User;
 import com.example.expensetracker.domain.user.repository.UserRepository;
-import com.example.expensetracker.infrastructure.exception.BadRequestException;
 import com.example.expensetracker.domain.user.security.StepUpPinVerifier;
+import com.example.expensetracker.infrastructure.concurrent.BoundedFanOut;
+import com.example.expensetracker.infrastructure.exception.BadRequestException;
+import com.example.expensetracker.infrastructure.logging.LoggingUtils;
 
 
 
@@ -46,6 +53,9 @@ public class AdminNotificationBroadcastServiceImpl implements AdminNotificationB
     private final StepUpPinVerifier stepUpPinVerifier;
     private final TaskExecutor taskExecutor;
 
+    @Value("${app.async.batch-concurrency:4}")
+    private int batchConcurrency = 4;
+
     @Autowired
     public AdminNotificationBroadcastServiceImpl(
             UserRepository userRepository,
@@ -53,10 +63,10 @@ public class AdminNotificationBroadcastServiceImpl implements AdminNotificationB
             AdminAuditService auditService,
             StepUpPinVerifier stepUpPinVerifier,
             @Autowired(required = false) TaskExecutor taskExecutor) {
-        this.userRepository = userRepository;
-        this.notificationService = notificationService;
-        this.auditService = auditService;
-        this.stepUpPinVerifier = stepUpPinVerifier;
+        this.userRepository = Objects.requireNonNull(userRepository, "userRepository");
+        this.notificationService = Objects.requireNonNull(notificationService, "notificationService");
+        this.auditService = Objects.requireNonNull(auditService, "auditService");
+        this.stepUpPinVerifier = Objects.requireNonNull(stepUpPinVerifier, "stepUpPinVerifier");
         this.taskExecutor = taskExecutor;
     }
 
@@ -65,54 +75,60 @@ public class AdminNotificationBroadcastServiceImpl implements AdminNotificationB
                                                          User actor,
                                                          String ipAddress,
                                                          String userAgent) {
+        if (request == null) {
+            throw new BadRequestException("Broadcast request cannot be null");
+        }
+        if (actor == null) {
+            throw new BadRequestException("Authenticated actor is required");
+        }
         stepUpPinVerifier.verify(actor, request.stepUpPin());
 
         String audience = request.targetAudience() == null || request.targetAudience().isBlank()
                 ? "ALL"
                 : request.targetAudience().trim().toUpperCase(Locale.ROOT);
         if (!AUDIENCES.contains(audience)) {
-            throw new BadRequestException("Unknown audience '" + request.targetAudience()
+            throw new BadRequestException("Unknown audience '" + LoggingUtils.sanitize(request.targetAudience())
                     + "'. Use ALL, ACTIVE or ADMINS.");
         }
 
-        java.util.concurrent.atomic.AtomicInteger targeted = new java.util.concurrent.atomic.AtomicInteger(0);
-        java.util.concurrent.atomic.AtomicInteger successCount = new java.util.concurrent.atomic.AtomicInteger(0);
-        java.util.concurrent.atomic.AtomicInteger failedCount = new java.util.concurrent.atomic.AtomicInteger(0);
+        AtomicInteger targeted = new AtomicInteger(0);
+        AtomicInteger successCount = new AtomicInteger(0);
+        AtomicInteger failedCount = new AtomicInteger(0);
         String broadcastId = "admin-broadcast-" + UUID.randomUUID();
-        String route = request.route() != null && !request.route().isBlank() ? request.route() : "/dashboard";
-        java.util.concurrent.Executor executor = taskExecutor != null ? taskExecutor : Runnable::run;
+        String route = request.route() != null && !request.route().isBlank() ? request.route().trim() : "/dashboard";
+        Executor executor = taskExecutor != null ? taskExecutor : Runnable::run;
+        int concurrency = Math.max(1, batchConcurrency);
 
         Pageable pageable = PageRequest.of(0, BATCH_SIZE, Sort.by("id"));
         Page<User> page;
         do {
             page = userRepository.findAll(pageable);
-            java.util.List<java.util.concurrent.CompletableFuture<Void>> futures = new java.util.ArrayList<>();
-            for (User u : page.getContent()) {
-                if (!matchesAudience(u, audience)) {
-                    continue;
-                }
-                targeted.incrementAndGet();
-                futures.add(java.util.concurrent.CompletableFuture.runAsync(() -> {
-                    try {
-                        PendingNotification pending = new PendingNotification(
-                                NotificationType.SYSTEM,
-                                request.title(),
-                                request.message(),
-                                route,
-                                broadcastId + "-user-" + u.getId()
-                        );
-                        if (notificationService.notify(u, pending)) {
-                            successCount.incrementAndGet();
-                        } else {
-                            failedCount.incrementAndGet();
-                        }
-                    } catch (Exception ex) {
-                        log.warn("Failed to dispatch broadcast to user {}: {}", u.getId(), ex.getMessage());
+            if (page == null) {
+                break;
+            }
+            List<User> matched = page.getContent().stream()
+                    .filter(u -> u != null && matchesAudience(u, audience))
+                    .toList();
+            targeted.addAndGet(matched.size());
+            BoundedFanOut.forEach(matched, concurrency, executor, u -> {
+                try {
+                    PendingNotification pending = new PendingNotification(
+                            NotificationType.SYSTEM,
+                            request.title(),
+                            request.message(),
+                            route,
+                            broadcastId + "-user-" + u.getId()
+                    );
+                    if (notificationService.notify(u, pending)) {
+                        successCount.incrementAndGet();
+                    } else {
                         failedCount.incrementAndGet();
                     }
-                }, executor));
-            }
-            java.util.concurrent.CompletableFuture.allOf(futures.toArray(java.util.concurrent.CompletableFuture[]::new)).join();
+                } catch (Exception ex) {
+                    log.warn("Failed to dispatch broadcast to user {}: {}", u.getId(), LoggingUtils.sanitize(ex.getMessage()));
+                    failedCount.incrementAndGet();
+                }
+            });
             pageable = page.nextPageable();
         } while (page.hasNext());
 
@@ -122,13 +138,14 @@ public class AdminNotificationBroadcastServiceImpl implements AdminNotificationB
                 "BROADCAST_ANNOUNCEMENT",
                 "NOTIFICATION",
                 audience,
-                String.format("Title: '%s', Targeted: %d, Success: %d, Failed: %d",
+                String.format(Locale.ROOT, "Title: '%s', Targeted: %d, Success: %d, Failed: %d",
                         request.title(), targeted.get(), successCount.get(), failedCount.get()),
                 ipAddress,
                 userAgent
         );
 
-        log.info("Broadcast '{}' completed: targeted={}, sent={}", request.title(), targeted.get(), successCount.get());
+        log.info("Broadcast '{}' completed: targeted={}, sent={}",
+                LoggingUtils.sanitize(request.title()), targeted.get(), successCount.get());
 
         return new AdminBroadcastResultDto(targeted.get(), successCount.get(), failedCount.get(), "COMPLETED");
     }

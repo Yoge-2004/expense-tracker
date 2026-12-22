@@ -43,7 +43,7 @@ public class UserSecurityPinServiceImpl implements UserSecurityPinService {
             @Autowired(required = false) Clock clock) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
-        this.clock = clock != null ? clock : Clock.systemDefaultZone();
+        this.clock = clock != null ? clock : Clock.systemUTC();
     }
 
     /**
@@ -53,7 +53,7 @@ public class UserSecurityPinServiceImpl implements UserSecurityPinService {
      * @param passwordEncoder encoder used to hash and verify 6-digit PINs
      */
     public UserSecurityPinServiceImpl(UserRepository userRepository, PasswordEncoder passwordEncoder) {
-        this(userRepository, passwordEncoder, Clock.systemDefaultZone());
+        this(userRepository, passwordEncoder, Clock.systemUTC());
     }
 
     @Override

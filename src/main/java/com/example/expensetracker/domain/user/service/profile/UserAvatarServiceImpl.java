@@ -1,13 +1,21 @@
 package com.example.expensetracker.domain.user.service.profile;
 
-import lombok.RequiredArgsConstructor;
+import com.example.expensetracker.domain.user.model.User;
+import com.example.expensetracker.infrastructure.exception.FileStorageException;
+import com.example.expensetracker.infrastructure.logging.LoggingUtils;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
+
+import javax.imageio.IIOException;
 import javax.imageio.IIOImage;
 import javax.imageio.ImageIO;
+import javax.imageio.ImageReader;
 import javax.imageio.ImageWriteParam;
 import javax.imageio.ImageWriter;
+import javax.imageio.stream.ImageInputStream;
 import javax.imageio.stream.ImageOutputStream;
 import java.awt.Color;
 import java.awt.Graphics2D;
@@ -16,21 +24,21 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.time.Clock;
+import java.time.Instant;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
-import javax.imageio.ImageReader;
-import javax.imageio.stream.ImageInputStream;
-
-import com.example.expensetracker.domain.user.model.User;
-import com.example.expensetracker.infrastructure.exception.FileStorageException;
-
-
+import java.util.Set;
 
 /**
  * Production implementation of {@link UserAvatarService} handling avatar
@@ -38,27 +46,52 @@ import com.example.expensetracker.infrastructure.exception.FileStorageException;
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class UserAvatarServiceImpl implements UserAvatarService {
 
     private static final long MAX_UPLOAD_BYTES = 5L * 1024 * 1024;
+    private static final long MAX_META_BYTES = 128L;
     private static final long MAX_IMAGE_PIXELS = 16_777_216L;
     private static final int MAX_IMAGE_DIMENSION = 8_192;
     private static final int AVATAR_DIMENSION = 256;
     private static final List<String> AVATAR_EXTENSIONS = List.of(".jpg", ".png", ".webp", ".gif", ".img");
+    private static final Set<String> ALLOWED_EXTERNAL_HOSTS = Set.of(
+            "lh3.googleusercontent.com",
+            "avatars.githubusercontent.com",
+            "secure.gravatar.com",
+            "www.gravatar.com"
+    );
 
     private final UserProfileService userService;
+    private final Path avatarDir;
+    private final Clock clock;
 
-    private Path getAvatarDir() {
+    @Autowired
+    public UserAvatarServiceImpl(UserProfileService userService, ObjectProvider<Clock> clockProvider) {
+        this(userService, resolveDefaultAvatarDir(),
+                clockProvider != null ? clockProvider.getIfAvailable(Clock::systemUTC) : Clock.systemUTC());
+    }
+
+    public UserAvatarServiceImpl(UserProfileService userService) {
+        this(userService, resolveDefaultAvatarDir(), Clock.systemUTC());
+    }
+
+    public UserAvatarServiceImpl(UserProfileService userService, Path avatarDir, Clock clock) {
+        this.userService = userService;
+        this.avatarDir = avatarDir != null ? avatarDir.toAbsolutePath().normalize() : resolveDefaultAvatarDir();
+        this.clock = clock != null ? clock : Clock.systemUTC();
+    }
+
+    private static Path resolveDefaultAvatarDir() {
         String dataDir = System.getenv("DATA_DIR");
         if (dataDir != null && !dataDir.isBlank()) {
-            return Path.of(dataDir, "avatars");
+            return Path.of(dataDir, "avatars").toAbsolutePath().normalize();
         }
-        return Path.of(System.getProperty("user.home"), ".expensetracker", "avatars");
+        return Path.of(System.getProperty("user.home"), ".expensetracker", "avatars").toAbsolutePath().normalize();
     }
 
     @Override
     public String storeAvatar(Long userId, MultipartFile file) {
+        validateUserId(userId);
         if (file == null || file.isEmpty()) {
             throw new IllegalArgumentException("Avatar file must not be empty");
         }
@@ -67,52 +100,48 @@ public class UserAvatarServiceImpl implements UserAvatarService {
         }
 
         try {
-            byte[] rawBytes = file.getBytes();
+            byte[] rawBytes = readBoundedBytes(file);
             EncodedAvatar encodedAvatar = encodeAvatar(rawBytes);
-            Path avatarDir = getAvatarDir();
             Files.createDirectories(avatarDir);
+
             Path targetFile = avatarDir.resolve("user_" + userId + encodedAvatar.extension());
-            Path temporaryFile = Files.createTempFile(avatarDir, "avatar-", ".tmp");
             Path metaFile = avatarDir.resolve("user_" + userId + ".meta");
-            try {
-                Files.write(temporaryFile, encodedAvatar.bytes());
-                try {
-                    Files.move(temporaryFile, targetFile, StandardCopyOption.ATOMIC_MOVE,
-                            StandardCopyOption.REPLACE_EXISTING);
-                } catch (AtomicMoveNotSupportedException _) {
-                    Files.move(temporaryFile, targetFile, StandardCopyOption.REPLACE_EXISTING);
+            writeAtomically(targetFile, encodedAvatar.bytes(), "avatar-");
+            writeAtomically(metaFile, encodedAvatar.contentType().getBytes(StandardCharsets.UTF_8), "avatar-meta-");
+
+            for (String oldExt : AVATAR_EXTENSIONS) {
+                if (!oldExt.equals(encodedAvatar.extension())) {
+                    Files.deleteIfExists(avatarDir.resolve("user_" + userId + oldExt));
                 }
-                Files.writeString(metaFile, encodedAvatar.contentType());
-                for (String oldExt : AVATAR_EXTENSIONS) {
-                    if (!oldExt.equals(encodedAvatar.extension())) {
-                        Files.deleteIfExists(avatarDir.resolve("user_" + userId + oldExt));
-                    }
-                }
-                String avatarUrl = "/api/users/" + userId + "/avatar?v=" + java.time.Instant.now().toEpochMilli();
-                userService.updateProfilePicture(userId, avatarUrl);
-                return avatarUrl;
-            } finally {
-                Files.deleteIfExists(temporaryFile);
             }
+            String avatarUrl = "/api/users/" + userId + "/avatar?v=" + Instant.now(clock).toEpochMilli();
+            userService.updateProfilePicture(userId, avatarUrl);
+            return avatarUrl;
         } catch (IOException e) {
             log.error("Failed to store avatar file for userId={}: {}", userId, e.getMessage(), e);
-            throw new com.example.expensetracker.infrastructure.exception.FileStorageException("Could not store avatar image", e);
+            throw new FileStorageException("Could not store avatar image", e);
         }
     }
 
     @Override
     public Optional<AvatarContent> getAvatar(Long userId) {
-        Path avatarDir = getAvatarDir();
+        validateUserId(userId);
 
-        for (String ext : List.of(".jpg", ".png", ".webp", ".gif", ".img")) {
+        for (String ext : AVATAR_EXTENSIONS) {
             Path file = avatarDir.resolve("user_" + userId + ext);
-            if (Files.exists(file)) {
+            if (Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
                 try {
+                    if (Files.size(file) > MAX_UPLOAD_BYTES) {
+                        log.warn("Skipped oversized avatar file for userId={}", userId);
+                        continue;
+                    }
                     byte[] data = Files.readAllBytes(file);
                     Path metaFile = avatarDir.resolve("user_" + userId + ".meta");
                     String contentType = contentTypeForExtension(ext);
-                    if (Files.exists(metaFile)) {
-                        String savedType = Files.readString(metaFile).trim().toLowerCase(Locale.ROOT);
+                    if (Files.isRegularFile(metaFile, LinkOption.NOFOLLOW_LINKS)
+                            && Files.size(metaFile) <= MAX_META_BYTES) {
+                        String savedType = Files.readString(metaFile, StandardCharsets.UTF_8)
+                                .trim().toLowerCase(Locale.ROOT);
                         if (savedType.equals("image/jpeg") || savedType.equals("image/png")) {
                             contentType = savedType;
                         }
@@ -129,14 +158,11 @@ public class UserAvatarServiceImpl implements UserAvatarService {
         if (user != null && user.getProfilePictureUrl() != null && !user.getProfilePictureUrl().isBlank()
                 && !user.getProfilePictureUrl().contains("/avatar")) {
             String profileUrl = user.getProfilePictureUrl().trim();
-            boolean isSafeExternal = profileUrl.startsWith("https://lh3.googleusercontent.com/")
-                    || profileUrl.startsWith("https://avatars.githubusercontent.com/")
-                    || profileUrl.startsWith("https://secure.gravatar.com/")
-                    || profileUrl.startsWith("https://www.gravatar.com/");
-            if (isSafeExternal) {
+            if (isSafeExternalAvatarUrl(profileUrl)) {
                 return Optional.of(new AvatarContent(null, null, profileUrl));
             }
-            log.warn("Blocked untrusted external avatar redirect for userId={}: {}", userId, profileUrl);
+            log.warn("Blocked untrusted external avatar redirect for userId={}: {}",
+                    userId, LoggingUtils.sanitize(profileUrl));
         }
 
         return Optional.empty();
@@ -144,15 +170,82 @@ public class UserAvatarServiceImpl implements UserAvatarService {
 
     @Override
     public void deleteAvatar(Long userId) {
-        Path avatarDir = getAvatarDir();
-        for (String ext : List.of(".jpg", ".png", ".webp", ".gif", ".img", ".meta")) {
+        validateUserId(userId);
+        for (String ext : AVATAR_EXTENSIONS) {
+            deleteQuietly(avatarDir.resolve("user_" + userId + ext), ext, userId);
+        }
+        deleteQuietly(avatarDir.resolve("user_" + userId + ".meta"), ".meta", userId);
+        userService.updateProfilePicture(userId, null);
+    }
+
+    private void deleteQuietly(Path path, String ext, Long userId) {
+        try {
+            Files.deleteIfExists(path);
+        } catch (Exception ex) {
+            log.debug("Notice while purging avatar file extension {} during deletion for userId={}: {}",
+                    ext, userId, ex.getMessage());
+        }
+    }
+
+    private void writeAtomically(Path targetFile, byte[] content, String prefix) throws IOException {
+        Path temporaryFile = Files.createTempFile(avatarDir, prefix, ".tmp");
+        try {
+            Files.write(temporaryFile, content);
             try {
-                Files.deleteIfExists(avatarDir.resolve("user_" + userId + ext));
-            } catch (Exception ex) {
-                log.debug("Notice while purging avatar file extension {} during deletion for userId={}: {}", ext, userId, ex.getMessage());
+                Files.move(temporaryFile, targetFile, StandardCopyOption.ATOMIC_MOVE,
+                        StandardCopyOption.REPLACE_EXISTING);
+            } catch (AtomicMoveNotSupportedException _) {
+                Files.move(temporaryFile, targetFile, StandardCopyOption.REPLACE_EXISTING);
+            }
+        } finally {
+            Files.deleteIfExists(temporaryFile);
+        }
+    }
+
+    private static byte[] readBoundedBytes(MultipartFile file) throws IOException {
+        int limit = (int) MAX_UPLOAD_BYTES;
+        try (InputStream in = file.getInputStream()) {
+            byte[] data = in.readNBytes(limit + 1);
+            if (data.length > limit) {
+                throw new IllegalArgumentException("Avatar file size must not exceed 5MB");
+            }
+            return data;
+        }
+    }
+
+    private static void validateUserId(Long userId) {
+        if (userId == null || userId <= 0) {
+            throw new IllegalArgumentException("User id must be a positive number");
+        }
+    }
+
+    static boolean isSafeExternalAvatarUrl(String profileUrl) {
+        if (profileUrl == null || profileUrl.isBlank()) {
+            return false;
+        }
+        for (int i = 0; i < profileUrl.length(); i++) {
+            char ch = profileUrl.charAt(i);
+            if (ch <= 0x1F || ch == 0x7F || Character.isWhitespace(ch)) {
+                return false;
             }
         }
-        userService.updateProfilePicture(userId, null);
+        try {
+            URI uri = URI.create(profileUrl);
+            if (!"https".equalsIgnoreCase(uri.getScheme())) {
+                return false;
+            }
+            if (uri.getUserInfo() != null || uri.getPort() != -1) {
+                return false;
+            }
+            String host = uri.getHost();
+            if (host == null || !ALLOWED_EXTERNAL_HOSTS.contains(host.toLowerCase(Locale.ROOT))) {
+                return false;
+            }
+            String path = uri.getRawPath();
+            return path != null && path.startsWith("/");
+        } catch (IllegalArgumentException _) {
+            return false;
+        }
     }
 
     private EncodedAvatar encodeAvatar(byte[] rawBytes) throws IOException {
@@ -223,6 +316,8 @@ public class UserAvatarServiceImpl implements UserAvatarService {
                 log.debug("Normalized avatar from {}x{} {} to {}x{} {}", width, height, format,
                         targetWidth, targetHeight, contentType);
                 return new EncodedAvatar(output.toByteArray(), contentType, extension);
+            } catch (IIOException e) {
+                throw new IllegalArgumentException("Avatar image is corrupted or unreadable", e);
             } finally {
                 reader.dispose();
             }

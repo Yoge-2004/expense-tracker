@@ -7,7 +7,6 @@ import jakarta.validation.constraints.Size;
 
 import com.example.expensetracker.domain.user.model.Role;
 
-
 /**
  * High-privilege request payload for elevating or demoting a user's role.
  * Requires mandatory step-up Security PIN verification from the actor Super Admin.
@@ -27,4 +26,13 @@ public record AdminUserRoleUpdateRequest(
         @Schema(description = "Audit justification for role update", example = "Promoted to support lead")
         @Size(max = 500, message = "Reason cannot exceed 500 characters")
         String reason
-) {}
+) {
+    @Override
+    public String toString() {
+        return "AdminUserRoleUpdateRequest["
+                + "role=" + role
+                + ", stepUpPin=" + (stepUpPin != null ? "[REDACTED]" : "null")
+                + ", reason=" + reason
+                + "]";
+    }
+}
