@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { mockDashboardApi, seedSession } from './support/dashboard';
+import { mockDashboardApi, seedSession, openWorkspaceGroup } from './support/dashboard';
 
 test.describe('Budget governance and modal interactions', () => {
   test.beforeEach(async ({ page }) => {
@@ -7,7 +7,7 @@ test.describe('Budget governance and modal interactions', () => {
     await page.goto('/index.html');
     await seedSession(page);
     await page.goto('/dashboard.html');
-    await page.locator('#workspaceTabs [data-nav-group="planning"]').click();
+    await openWorkspaceGroup(page, 'planning');
   });
 
   test('renders budgets grid and opens monthly budget modal', async ({ page }) => {

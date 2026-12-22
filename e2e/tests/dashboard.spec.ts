@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { mockDashboardApi, openProfileModal, seedSession } from './support/dashboard';
+import { mockDashboardApi, openProfileModal, seedSession, openWorkspaceGroup } from './support/dashboard';
 
 test.describe('Dashboard structure and navigation', () => {
   test.beforeEach(async ({ page }) => {
@@ -30,7 +30,7 @@ test.describe('Dashboard structure and navigation', () => {
   test('switches workspace groups and exposes all 5 analytics charts', async ({ page }) => {
     await expect(page.locator('#ringCanvas')).toBeVisible();
 
-    await page.locator('#workspaceTabs [data-nav-group="analytics"]').click();
+    await openWorkspaceGroup(page, 'analytics');
     await expect(page.locator('#categoryChart')).toBeVisible();
     await expect(page.locator('#trendChart')).toBeVisible();
     await expect(page.locator('#recurringChart')).toBeVisible();
