@@ -268,7 +268,7 @@ const styles = StyleSheet.create({
     position: 'relative',
   },
   swipeRowBg: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     borderRadius: 14,
     flexDirection: 'row',
     justifyContent: 'space-between',
