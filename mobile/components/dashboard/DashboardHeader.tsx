@@ -84,7 +84,7 @@ export const DashboardHeader = memo(function DashboardHeader({
         style={[
           styles.actionCapsule,
           {
-            backgroundColor: isLight ? 'rgba(255, 255, 255, 0.88)' : 'rgba(18, 24, 36, 0.82)',
+            backgroundColor: c.card,
             borderColor: c.border,
           },
         ]}
