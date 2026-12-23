@@ -5,7 +5,6 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import java.util.List;
-import java.util.Optional;
 
 import com.example.expensetracker.domain.budget.model.Budget;
 import com.example.expensetracker.domain.user.model.User;
@@ -39,20 +38,20 @@ public interface BudgetRepository extends JpaRepository<Budget, Long> {
     List<Budget> findByUser(@Param("user") User user);
 
     /**
-     * Retrieves the budget configured for a specific user and category combination.
+     * Retrieves every budget configured for a user and category, oldest first.
      * Uses LEFT JOIN FETCH to eagerly initialize category and avoid LazyInitializationException.
      *
-     * <p>Used to check whether a budget already exists before deciding to
-     * create a new one or update the existing one.</p>
+     * <p>There should be at most one, but {@code idx_budget_user_cat} is a plain index, so two concurrent saves
+     * (double tap, two devices, an offline retry) can create duplicates. Returning a list lets the caller heal
+     * that instead of failing every later save with a non-unique-result error.</p>
      *
      * @param user       the {@link User} who owns the budget
      * @param categoryId the ID of the {@link com.example.expensetracker.domain.expense.model.Category}
      *                   for which the budget is set
-     * @return an {@link Optional} containing the matching {@link Budget},
-     *         or {@link Optional#empty()} if no budget exists for that pair
+     * @return the matching budgets ordered by id; empty if none exists for that pair
      */
-    @Query("SELECT b FROM Budget b LEFT JOIN FETCH b.category WHERE b.user = :user AND b.category.id = :categoryId")
-    Optional<Budget> findByUserAndCategoryId(@Param("user") User user, @Param("categoryId") Long categoryId);
+    @Query("SELECT b FROM Budget b LEFT JOIN FETCH b.category WHERE b.user = :user AND b.category.id = :categoryId ORDER BY b.id ASC")
+    List<Budget> findAllByUserAndCategoryId(@Param("user") User user, @Param("categoryId") Long categoryId);
 
     boolean existsByCategory_Id(Long categoryId);
 
