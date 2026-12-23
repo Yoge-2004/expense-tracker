@@ -192,6 +192,6 @@ public class RecurringSavingsScheduler {
     private LocalDate nextOccurrence(SavingsGoal goal) {
         return RecurrenceFrequency
                 .fromString(goal.getFrequency())
-                .nextOccurrence(goal.getNextDueDate(), goal.getIntervalDays());
+                .nextOccurrence(goal.getNextDueDate(), goal.getIntervalDays(), goal.getRecurrenceAnchor());
     }
 }

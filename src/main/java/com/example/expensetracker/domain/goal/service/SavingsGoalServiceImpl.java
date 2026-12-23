@@ -132,6 +132,7 @@ public class SavingsGoalServiceImpl implements SavingsGoalService {
                 existing.setFrequency(null);
                 existing.setIntervalDays(null);
                 existing.setNextDueDate(null);
+                existing.setRecurrenceAnchor(null);
                 existing.setEndDate(null);
             }
         }
@@ -147,6 +148,7 @@ public class SavingsGoalServiceImpl implements SavingsGoalService {
             }
             if (request.nextDueDate() != null) {
                 existing.setNextDueDate(request.nextDueDate());
+                existing.setRecurrenceAnchor(request.nextDueDate());
             }
             if (request.endDate() != null) {
                 existing.setEndDate(request.endDate());
