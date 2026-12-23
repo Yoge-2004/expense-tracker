@@ -106,6 +106,7 @@ public class RecurringExpenseServiceImpl implements RecurringExpenseService {
 
         rec.setFrequency(frequency);
         rec.setIntervalDays(intervalDays);
+        rec.setRecurrenceAnchor(dto.expenseDate());
         rec.setNextDueDate(nextOccurrence(dto.expenseDate(), frequency, intervalDays));
         rec.setCategory(category);
         rec.setUser(user);
@@ -184,7 +185,9 @@ public class RecurringExpenseServiceImpl implements RecurringExpenseService {
                 rec.setDescription(updatedDescription);
             }
             if (updates.containsKey("nextDueDate") && updates.get("nextDueDate") != null) {
-                rec.setNextDueDate(LocalDate.parse(String.valueOf(updates.get("nextDueDate")).trim()));
+                LocalDate newDueDate = LocalDate.parse(String.valueOf(updates.get("nextDueDate")).trim());
+                rec.setNextDueDate(newDueDate);
+                rec.setRecurrenceAnchor(newDueDate);
             }
             if (updates.containsKey("categoryId") || updates.containsKey("category")) {
                 Object catVal = updates.containsKey("categoryId") ? updates.get("categoryId") : updates.get("category");

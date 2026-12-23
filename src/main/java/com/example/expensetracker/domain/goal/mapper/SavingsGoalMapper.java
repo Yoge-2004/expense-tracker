@@ -80,6 +80,7 @@ public final class SavingsGoalMapper {
         goal.setFrequency(request.frequency());
         goal.setIntervalDays(request.intervalDays());
         goal.setNextDueDate(request.nextDueDate());
+        goal.setRecurrenceAnchor(request.nextDueDate());
         goal.setEndDate(request.endDate());
         goal.setUser(user);
         return goal;

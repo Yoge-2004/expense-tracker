@@ -183,6 +183,6 @@ public class RecurringIncomeScheduler {
     private LocalDate nextOccurrence(Income rec) {
         return RecurrenceFrequency
                 .fromString(rec.getFrequency())
-                .nextOccurrence(rec.getNextDueDate(), rec.getIntervalDays());
+                .nextOccurrence(rec.getNextDueDate(), rec.getIntervalDays(), rec.getIncomeDate());
     }
 }

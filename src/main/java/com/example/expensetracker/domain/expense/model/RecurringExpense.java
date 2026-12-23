@@ -74,6 +74,14 @@ public class RecurringExpense {
     private LocalDate nextDueDate;
 
     /**
+     * The date the schedule originally started on. Month-based frequencies clamp to the end of short months, so the
+     * original day-of-month has to be remembered or a schedule that started on the 31st would drift to the 28th.
+     * {@code null} on rows created before this column existed.
+     */
+    @Column(name = "recurrence_anchor")
+    private LocalDate recurrenceAnchor;
+
+    /**
      * The expense category associated with each auto-generated occurrence.
      * Stored as a foreign key ({@code category_id}) in the database.
      */
