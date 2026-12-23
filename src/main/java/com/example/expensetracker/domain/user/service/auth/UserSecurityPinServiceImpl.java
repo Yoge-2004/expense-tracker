@@ -75,6 +75,25 @@ public class UserSecurityPinServiceImpl implements UserSecurityPinService {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public boolean hasSecurityPin(Long userId) {
+        return userId != null && userRepository.findById(userId).map(User::hasSecurityPin).orElse(false);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean verifyAccountPassword(Long userId, String password) {
+        if (userId == null || password == null || password.isEmpty()) {
+            return false;
+        }
+        return userRepository.findById(userId)
+                .map(User::getPassword)
+                .filter(hash -> !hash.isBlank())
+                .map(hash -> passwordEncoder.matches(password, hash))
+                .orElse(false);
+    }
+
+    @Override
     @Transactional
     public boolean verifySecurityPin(Long userId, String pin) {
         if (userId == null) {

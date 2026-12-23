@@ -229,7 +229,13 @@ public class UserController {
 
     @Operation(
         summary = "Set or update 6-digit Security PIN",
-        description = "Sets or updates the user's 6-digit Security PIN for zero-email account recovery and biometrics."
+        description = """
+            Sets or updates the user's 6-digit Security PIN for zero-email account recovery and biometrics.
+
+            The first PIN can be set directly. Changing an existing PIN additionally requires proof of identity:
+            the current PIN (`currentPin`) or, if it was forgotten, the account password (`currentPassword`).
+            A stolen session token alone therefore cannot replace the PIN or clear its lockout.
+            """
     )
     @ApiResponses({
         @ApiResponse(responseCode = "200", description = "Security PIN updated successfully"),
@@ -254,6 +260,9 @@ public class UserController {
         userSecurity.validateUserAccess(userId);
 
         String normalizedPin = requireValidPin(body);
+        if (userSecurityPinService.hasSecurityPin(userId)) {
+            requireCurrentCredentialForPinChange(userId, body);
+        }
         userSecurityPinService.updateSecurityPin(userId, normalizedPin);
         log.info("Security PIN successfully updated for userId={}", userId);
         return noStoreOk(Map.of("message", "Security PIN updated successfully"));
@@ -545,6 +554,32 @@ public class UserController {
             }
         }
         return false;
+    }
+
+    /**
+     * Proves the caller knows the existing PIN (or the account password) before it is replaced. Deliberately done
+     * here, outside any transaction: a wrong PIN must keep its failed-attempt count, which a rollback would erase.
+     */
+    private void requireCurrentCredentialForPinChange(Long userId, SecurityPinRequest body) {
+        String currentPin = body != null && body.currentPin() != null ? body.currentPin().trim() : "";
+        String currentPassword = body != null ? body.currentPassword() : null;
+        if (!currentPin.isEmpty()) {
+            if (!SIX_DIGIT_PIN_PATTERN.matcher(currentPin).matches()) {
+                throw new IllegalArgumentException("Current Security PIN must be exactly 6 numeric digits");
+            }
+            if (!userSecurityPinService.verifySecurityPin(userId, currentPin)) {
+                throw new IllegalArgumentException("Current Security PIN is incorrect");
+            }
+            return;
+        }
+        if (currentPassword != null && !currentPassword.isEmpty()) {
+            if (!userSecurityPinService.verifyAccountPassword(userId, currentPassword)) {
+                throw new IllegalArgumentException("Current password is incorrect");
+            }
+            return;
+        }
+        throw new IllegalArgumentException(
+                "Enter your current Security PIN (or your account password) to change your PIN");
     }
 
     private static String requireValidPin(SecurityPinRequest body) {

@@ -48,7 +48,7 @@ import { AboutModal } from '../../components/AboutModal';
 import { ThemeStudioModal } from '../../components/ThemeStudioModal';
 import { ThemeToggleBtn } from '../../components/ThemeToggleBtn';
 import { CurrencySelectorModal } from '../../components/profile/CurrencySelectorModal';
-import { SecurityPinModal } from '../../components/profile/SecurityPinModal';
+import { SecurityPinModal, PinChangeCredential } from '../../components/profile/SecurityPinModal';
 import { AvatarEditModal } from '../../components/profile/AvatarEditModal';
 import { DeleteAccountModal } from '../../components/profile/DeleteAccountModal';
 import { NotificationCaptureCard } from '../../components/profile/NotificationCaptureCard';
@@ -451,11 +451,11 @@ export default function ProfileScreen() {
     setEnableFingerprintOnSave(false);
   };
 
-  const handleSavePin = async (pin: string) => {
+  const handleSavePin = async (pin: string, current?: PinChangeCredential) => {
     try {
       await apiRequest(`/users/${userId}/security-pin`, {
         method: 'PUT',
-        body: JSON.stringify({ securityPin: pin }),
+        body: JSON.stringify({ pin, ...current }),
       });
       setHasSecurityPin(true);
       setShowPinModal(false);
@@ -1524,6 +1524,7 @@ export default function ProfileScreen() {
       <SecurityPinModal
         visible={showPinModal}
         colors={c}
+        hasExistingPin={hasSecurityPin}
         onClose={closePinModal}
         onSavePin={handleSavePin}
         showAlert={showAlert}

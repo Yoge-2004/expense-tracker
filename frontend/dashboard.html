@@ -747,6 +747,11 @@
             <button type="button" id="savePinBtn" class="btn btn-primary btn-sm">Update</button>
             <button type="button" id="verifyPinBtn" class="btn btn-sm">Verify</button>
           </div>
+          <div style="display:flex;gap:8px;align-items:center;margin-top:8px;">
+            <input id="secCurrentPinInput" aria-label="Current security PIN" class="input mono" type="password" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="Current PIN" style="flex:1;" />
+            <input id="secCurrentPasswordInput" aria-label="Account password, if you forgot your PIN" class="input" type="password" maxlength="128" autocomplete="current-password" placeholder="…or account password" style="flex:1;" />
+          </div>
+          <div style="margin-top:6px;font-size:0.78rem;color:var(--muted);">Changing an existing PIN needs your current PIN, or your account password if you forgot it. Leave both empty when setting your first PIN.</div>
         </div>
         <div style="padding:14px;border-radius:14px;border:1px solid var(--border);background:var(--surface-2);">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">

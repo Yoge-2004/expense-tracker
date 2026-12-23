@@ -18,29 +18,42 @@ import { Ionicons } from '@expo/vector-icons';
 import { ThemedText as Text, ThemedTextInput as TextInput } from '../ThemedText';
 import { ThemeColors } from '../../constants/theme';
 
+/** Proof of identity the server requires before it replaces an existing PIN. */
+export interface PinChangeCredential {
+  currentPin?: string;
+  currentPassword?: string;
+}
+
 export interface SecurityPinModalProps {
   visible: boolean;
   colors: ThemeColors;
+  /** True when a PIN is already set, so the current PIN (or account password) must be entered to change it. */
+  hasExistingPin?: boolean;
   onClose: () => void;
-  onSavePin: (pin: string) => Promise<void>;
+  onSavePin: (pin: string, current?: PinChangeCredential) => Promise<void>;
   showAlert: (title: string, message: string, buttons?: AlertButton[], type?: AlertType) => void;
 }
 
 export const SecurityPinModal = memo(function SecurityPinModal({
   visible,
   colors: c,
+  hasExistingPin = false,
   onClose,
   onSavePin,
   showAlert,
 }: SecurityPinModalProps) {
   const [newPin, setNewPin] = useState('');
   const [confirmPin, setConfirmPin] = useState('');
+  const [currentPin, setCurrentPin] = useState('');
+  const [currentPassword, setCurrentPassword] = useState('');
   const [isSavingPin, setIsSavingPin] = useState(false);
 
   useEffect(() => {
     if (visible) {
       setNewPin('');
       setConfirmPin('');
+      setCurrentPin('');
+      setCurrentPassword('');
       setIsSavingPin(false);
     }
   }, [visible]);
@@ -54,9 +67,25 @@ export const SecurityPinModal = memo(function SecurityPinModal({
       showAlert('Mismatch', 'PIN entries do not match.', undefined, 'warning');
       return;
     }
+    let current: PinChangeCredential | undefined;
+    if (hasExistingPin) {
+      if (/^[0-9]{6}$/.test(currentPin.trim())) {
+        current = { currentPin: currentPin.trim() };
+      } else if (currentPassword.length > 0) {
+        current = { currentPassword };
+      } else {
+        showAlert(
+          'Current PIN required',
+          'Enter your current 6-digit PIN, or your account password if you forgot it.',
+          undefined,
+          'warning'
+        );
+        return;
+      }
+    }
     setIsSavingPin(true);
     try {
-      await onSavePin(newPin.trim());
+      await onSavePin(newPin.trim(), current);
     } finally {
       setIsSavingPin(false);
     }
@@ -93,6 +122,50 @@ export const SecurityPinModal = memo(function SecurityPinModal({
             <Text style={[styles.pinModalDesc, { color: c.textMuted }]}>
               Configure a 6-digit numeric PIN for instant zero-email account recovery. You can reset your password anytime even if email OTP is unavailable.
             </Text>
+
+            {hasExistingPin && (
+              <>
+                <View style={styles.pinFieldWrap}>
+                  <Text style={[styles.pinFieldLabel, { color: c.textMuted }]}>CURRENT 6-DIGIT PIN</Text>
+                  <TextInput
+                    style={[
+                      styles.pinTextInput,
+                      {
+                        backgroundColor: c.inputBg,
+                        borderColor: c.border,
+                        color: c.text,
+                        letterSpacing: currentPin.length > 0 ? 4 : 0,
+                      },
+                    ]}
+                    placeholder="Current 6-digit PIN"
+                    placeholderTextColor={c.textMuted}
+                    keyboardType="number-pad"
+                    maxLength={6}
+                    secureTextEntry
+                    value={currentPin}
+                    onChangeText={setCurrentPin}
+                    accessibilityLabel="Current security PIN"
+                  />
+                </View>
+                <View style={styles.pinFieldWrap}>
+                  <Text style={[styles.pinFieldLabel, { color: c.textMuted }]}>FORGOT IT? ACCOUNT PASSWORD</Text>
+                  <TextInput
+                    style={[
+                      styles.pinTextInput,
+                      { backgroundColor: c.inputBg, borderColor: c.border, color: c.text },
+                    ]}
+                    placeholder="Account password (optional)"
+                    placeholderTextColor={c.textMuted}
+                    secureTextEntry
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    value={currentPassword}
+                    onChangeText={setCurrentPassword}
+                    accessibilityLabel="Account password"
+                  />
+                </View>
+              </>
+            )}
 
             {/* New PIN Input Field */}
             <View style={styles.pinFieldWrap}>

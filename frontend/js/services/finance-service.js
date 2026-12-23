@@ -278,7 +278,13 @@ export class FinanceService {
   updateCurrency(currency) { return this._http.put(`/api/users/${this.uid}/currency`, { currency }); }
   getAppearance() { return this._http.get(`/api/users/${this.uid}/appearance`); }
   saveAppearance(data) { return this._http.put(`/api/users/${this.uid}/appearance`, data); }
-  updateSecurityPin(pin) { return this._http.put(`/api/users/${this.uid}/security-pin`, { pin }); }
+  /**
+   * Sets or changes the security PIN. Changing an existing PIN requires proof of identity:
+   * `current.currentPin`, or `current.currentPassword` when the PIN was forgotten.
+   */
+  updateSecurityPin(pin, current = {}) {
+    return this._http.put(`/api/users/${this.uid}/security-pin`, { pin, ...current });
+  }
   verifySecurityPin(pin) { return this._http.post(`/api/users/${this.uid}/verify-security-pin`, { pin }); }
   uploadAvatar(file) { const fd = new FormData(); fd.append("file", file); return this._http.upload(`/api/users/${this.uid}/avatar`, fd); }
   deleteAvatar() { return this._http.del(`/api/users/${this.uid}/avatar`); }
