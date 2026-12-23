@@ -1,8 +1,10 @@
 package com.example.expensetracker.domain.budget.service;
 
+import com.example.expensetracker.common.config.NotificationProperties;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -63,10 +65,12 @@ public class BudgetServiceImpl implements BudgetService {
             IncomeRepository incomeRepository,
             UserProfileService userService,
             UserSecurity userSecurity,
-            ObjectProvider<Clock> clockProvider) {
+            ObjectProvider<Clock> clockProvider,
+            @Value("${app.notifications.zone:Asia/Kolkata}") String zone) {
         this(budgetRepository, categoryRepository, expenseRepository, incomeRepository,
                 userService, userSecurity,
-                clockProvider != null ? clockProvider.getIfAvailable(Clock::systemUTC) : Clock.systemUTC());
+                NotificationProperties.inZone(
+                        clockProvider != null ? clockProvider.getIfAvailable(Clock::systemUTC) : Clock.systemUTC(), zone));
     }
 
     public BudgetServiceImpl(
@@ -125,8 +129,14 @@ public class BudgetServiceImpl implements BudgetService {
             throw new AccessDeniedException("Category does not belong to this user");
         }
 
-        Budget budget = budgetRepository.findByUserAndCategoryId(user, dto.categoryId())
-                .orElse(new Budget());
+        List<Budget> existingBudgets = budgetRepository.findAllByUserAndCategoryId(user, dto.categoryId());
+        Budget budget = existingBudgets.isEmpty() ? new Budget() : existingBudgets.get(0);
+        if (existingBudgets.size() > 1) {
+            // Concurrent saves can leave several rows for the same category; keep the oldest and drop the rest.
+            log.warn("Found {} duplicate budgets for userId={}, categoryId={}; keeping id={}",
+                    existingBudgets.size(), userId, dto.categoryId(), budget.getId());
+            budgetRepository.deleteAll(existingBudgets.subList(1, existingBudgets.size()));
+        }
         budget.setUser(user);
         budget.setCategory(category);
         budget.setLimitAmount(dto.limitAmount());
