@@ -1,5 +1,6 @@
 package com.example.expensetracker.domain.ai.service;
 
+import com.example.expensetracker.common.config.NotificationProperties;
 import com.example.expensetracker.infrastructure.logging.LoggingUtils;
 import com.example.expensetracker.domain.ai.dto.MlClassificationRequest;
 import com.example.expensetracker.domain.ai.dto.MlClassificationResponse;
@@ -10,6 +11,7 @@ import java.time.DateTimeException;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -19,6 +21,7 @@ import java.util.regex.Pattern;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 /**
@@ -56,8 +59,10 @@ public class ReceiptTextParser {
     @Autowired
     public ReceiptTextParser(
             @Autowired(required = false) MlInferenceClient mlInferenceClient,
-            ObjectProvider<Clock> clockProvider) {
-        this(mlInferenceClient, clockProvider != null ? clockProvider.getIfAvailable(Clock::systemUTC) : Clock.systemUTC());
+            ObjectProvider<Clock> clockProvider,
+            @Value("${app.notifications.zone:Asia/Kolkata}") String zone) {
+        this(mlInferenceClient, NotificationProperties.inZone(
+                clockProvider != null ? clockProvider.getIfAvailable(Clock::systemUTC) : Clock.systemUTC(), zone));
     }
 
     private static final Map<String, List<String>> CATEGORY_KEYWORDS;
@@ -70,11 +75,17 @@ public class ReceiptTextParser {
         map.put("Utilities", List.of("electricity", "power", "water", "gas bill", "broadband", "wifi", "internet", "airtel", "jio", "vodafone", "telecom", "utility"));
         map.put("Health & Medical", List.of("pharmacy", "chemist", "drug", "hospital", "clinic", "medical", "apollo", "medplus", "healthcare", "diagnostic", "lab", "walgreens", "cvs"));
         map.put("Entertainment", List.of("cinema", "movie", "theatre", "imax", "pvr", "inox", "concert", "game", "bowling", "netflix", "spotify"));
-        CATEGORY_KEYWORDS = Map.copyOf(map);
+        // Keep insertion order: when two categories tie, the first one listed wins on every JVM start.
+        CATEGORY_KEYWORDS = Collections.unmodifiableMap(map);
     }
 
     private static final String CURRENCY_SYMBOLS = "[\\s:₹$€£]*(?:rs\\.?|inr)?\\s*";
-    private static final String AMOUNT_PATTERN = "((?:[0-9]{1,3}(?:[,\\s][0-9]{3})*|[0-9]+)(?:[.,][0-9]{1,2})?)";
+    // Western (12,345.00), Indian lakh/crore (1,23,456.00), European (1.234,50), space-grouped and plain numbers,
+    // each with an optional one or two digit decimal part. Alternatives are ordered so the longest grouping wins.
+    private static final String AMOUNT_PATTERN =
+            "((?:[0-9]{1,3}(?:[,\\s.][0-9]{3})+|[0-9]{1,2}(?:,[0-9]{2})+,[0-9]{3}|[0-9]+)(?:[.,][0-9]{1,2})?)";
+    // Tax lines often print only the rate ("CGST 9%"); the amount must never be that rate or part of a longer number.
+    private static final String TAX_AMOUNT_PATTERN = AMOUNT_PATTERN + "(?![0-9]|[.,][0-9]|\\s*%)";
 
     private static final Pattern LINE_SPLIT_PATTERN = Pattern.compile("\\r?\\n");
     private static final Pattern WHITESPACE_PATTERN = Pattern.compile("\\s+");
@@ -86,15 +97,15 @@ public class ReceiptTextParser {
     private static final Pattern SUBTOTAL_REGEX = Pattern.compile(
             "(?:sub\\s*total|item\\s*total|sub-total|items?\\s*value|base\\s*(?:amount|total)|taxable\\s*value|gross\\s*(?:amount|total))" + CURRENCY_SYMBOLS + AMOUNT_PATTERN, Pattern.CASE_INSENSITIVE);
     private static final Pattern CGST_REGEX = Pattern.compile(
-            "(?:cgst|central\\s*gst)(?:\\s*@?\\s*\\d+(?:\\.\\d+)?%?)?" + CURRENCY_SYMBOLS + AMOUNT_PATTERN, Pattern.CASE_INSENSITIVE);
+            "(?:cgst|central\\s*gst)(?:\\s*@?\\s*\\d+(?:\\.\\d+)?%?)?" + CURRENCY_SYMBOLS + TAX_AMOUNT_PATTERN, Pattern.CASE_INSENSITIVE);
     private static final Pattern SGST_REGEX = Pattern.compile(
-            "(?:sgst|state\\s*gst|utgst)(?:\\s*@?\\s*\\d+(?:\\.\\d+)?%?)?" + CURRENCY_SYMBOLS + AMOUNT_PATTERN, Pattern.CASE_INSENSITIVE);
+            "(?:sgst|state\\s*gst|utgst)(?:\\s*@?\\s*\\d+(?:\\.\\d+)?%?)?" + CURRENCY_SYMBOLS + TAX_AMOUNT_PATTERN, Pattern.CASE_INSENSITIVE);
     private static final Pattern IGST_REGEX = Pattern.compile(
-            "(?:igst|integrated\\s*gst)(?:\\s*@?\\s*\\d+(?:\\.\\d+)?%?)?" + CURRENCY_SYMBOLS + AMOUNT_PATTERN, Pattern.CASE_INSENSITIVE);
+            "(?:igst|integrated\\s*gst)(?:\\s*@?\\s*\\d+(?:\\.\\d+)?%?)?" + CURRENCY_SYMBOLS + TAX_AMOUNT_PATTERN, Pattern.CASE_INSENSITIVE);
     private static final Pattern VAT_REGEX = Pattern.compile(
-            "(?:vat|value\\s*added\\s*tax)(?:\\s*@?\\s*\\d+(?:\\.\\d+)?%?)?" + CURRENCY_SYMBOLS + AMOUNT_PATTERN, Pattern.CASE_INSENSITIVE);
+            "(?:vat|value\\s*added\\s*tax)(?:\\s*@?\\s*\\d+(?:\\.\\d+)?%?)?" + CURRENCY_SYMBOLS + TAX_AMOUNT_PATTERN, Pattern.CASE_INSENSITIVE);
     private static final Pattern GEN_TAX_REGEX = Pattern.compile(
-            "(?:service\\s*tax|cess|total\\s*tax|tax\\s*amount|\\btax(?:es)?(?:\\s*@?\\s*\\d+(?:\\.\\d+)?%?)?|\\bgst(?:\\s*@?\\s*\\d+(?:\\.\\d+)?%?)?)" + CURRENCY_SYMBOLS + AMOUNT_PATTERN, Pattern.CASE_INSENSITIVE);
+            "(?:service\\s*tax|cess|total\\s*tax|tax\\s*amount|\\btax(?:es)?(?:\\s*@?\\s*\\d+(?:\\.\\d+)?%?)?|\\bgst(?:\\s*@?\\s*\\d+(?:\\.\\d+)?%?)?)" + CURRENCY_SYMBOLS + TAX_AMOUNT_PATTERN, Pattern.CASE_INSENSITIVE);
     private static final Pattern DISCOUNT_REGEX = Pattern.compile(
             "(?:discount|coupon|promo|instant\\s*savings?|less)(?:\\s*\\([^)]*\\))?[\\s:₹$€£\\-]*(?:rs\\.?|inr)?\\s*" + AMOUNT_PATTERN, Pattern.CASE_INSENSITIVE);
     private static final Pattern CHARGES_REGEX = Pattern.compile(
