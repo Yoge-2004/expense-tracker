@@ -105,6 +105,18 @@ public class UserServiceImpl implements UserService {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public boolean hasSecurityPin(Long userId) {
+        return securityPinService.hasSecurityPin(userId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean verifyAccountPassword(Long userId, String password) {
+        return securityPinService.verifyAccountPassword(userId, password);
+    }
+
+    @Override
     @Transactional
     public void updateName(Long userId, String name) {
         profileService.updateName(userId, name);

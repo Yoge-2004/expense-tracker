@@ -27,4 +27,17 @@ public interface UserSecurityPinService {
      * @return true if valid, false otherwise
      */
     boolean verifySecurityPin(Long userId, String pin);
+
+    /**
+     * @return {@code true} when the user has configured a Security PIN
+     */
+    boolean hasSecurityPin(Long userId);
+
+    /**
+     * Checks the account password without touching the PIN lockout counters. Used as the "I forgot my PIN"
+     * proof of identity when changing an existing PIN.
+     *
+     * @return {@code true} only for a user with a local password that matches
+     */
+    boolean verifyAccountPassword(Long userId, String password);
 }
