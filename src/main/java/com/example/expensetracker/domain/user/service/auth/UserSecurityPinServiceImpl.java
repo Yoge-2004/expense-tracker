@@ -103,7 +103,8 @@ public class UserSecurityPinServiceImpl implements UserSecurityPinService {
             throw new IllegalArgumentException("Security PIN must be exactly 6 numeric digits");
         }
 
-        User user = userRepository.findById(userId)
+        // Row lock: concurrent guesses for the same user must not read the same failure count (see the repository).
+        User user = userRepository.findByIdForUpdate(userId)
                 .orElseThrow(() -> new IllegalArgumentException("User not found"));
 
         LocalDateTime now = LocalDateTime.now(clock);

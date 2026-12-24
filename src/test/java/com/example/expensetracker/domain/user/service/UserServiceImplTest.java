@@ -212,7 +212,7 @@ class UserServiceImplTest {
         user.setSecurityPinHash("encodedPin");
         user.setFailedPinAttempts(2);
 
-        when(userRepository.findById(30L)).thenReturn(Optional.of(user));
+        when(userRepository.findByIdForUpdate(30L)).thenReturn(Optional.of(user));
         when(passwordEncoder.matches("654321", "encodedPin")).thenReturn(true);
 
         boolean verified = service.verifySecurityPin(30L, "654321");
@@ -231,7 +231,7 @@ class UserServiceImplTest {
         user.setSecurityPinHash("encodedPin");
         user.setFailedPinAttempts(4);
 
-        when(userRepository.findById(30L)).thenReturn(Optional.of(user));
+        when(userRepository.findByIdForUpdate(30L)).thenReturn(Optional.of(user));
         when(passwordEncoder.matches("000000", "encodedPin")).thenReturn(false);
 
         boolean verified = service.verifySecurityPin(30L, "000000");
@@ -251,7 +251,7 @@ class UserServiceImplTest {
         user.setSecurityPinHash("encodedPin");
         user.setPinLockedUntil(LocalDateTime.now().plusMinutes(10));
 
-        when(userRepository.findById(30L)).thenReturn(Optional.of(user));
+        when(userRepository.findByIdForUpdate(30L)).thenReturn(Optional.of(user));
 
         IllegalStateException ex = assertThrows(IllegalStateException.class, () ->
                 service.verifySecurityPin(30L, "123456")
