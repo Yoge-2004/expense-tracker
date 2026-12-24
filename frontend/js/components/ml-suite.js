@@ -1,13 +1,10 @@
-/* ==========================================================================
-   components/ml-suite.js — 5-Mode Python ML Suite (100% Exact FastAPI/Spring Schema)
-   Matches MlInferenceController.java:
-   - /api/ml/classify           -> { text }
-   - /api/ml/merchants/match    -> { query, top_k: 5 }
-   - /api/ml/duplicates/check   -> { query, candidates: string[], threshold: 0.70, top_k: 5 }
-   - /api/ml/anomalies/score    -> { transactions: [{ amount, category, description }] }
-   - /api/ml/forecast/spending  -> { horizon_days: 30, history: [{ date, amount }] }
-   ========================================================================== */
+/**
+ * @module components/ml-suite
+ * @description 5-Mode Python ML Suite (100% Exact FastAPI/Spring Schema) Matches MlInferenceController.java: - /api/ml/classify           -> { text } - /api/ml/merchants/match    -> { query, top_k: 5 } - /api/ml/duplicates/check   -> { query, candidates: string[], threshold: 0.70, top_k: 5 } - /api/ml/anomalies/score    -> { transactions: [{ amount, category, description }] } - /api/ml/forecast/spending  -> { horizon_days: 30, history: [{ date, amount }] }
+ * @exports MlSuite
+ */
 import { esc, formatMoney } from "../core/formatters.js";
+import { parseIsoDay } from "../core/finance-math.js";
 
 export class MlSuite {
   constructor(finance, toast, getExpenses = () => []) {
@@ -60,25 +57,34 @@ export class MlSuite {
   }
 
   async checkHealth() {
+    if (this._healthChecked && this._healthPromise) return this._healthPromise;
+    this._healthChecked = true;
     const badge = document.getElementById("mlHealthBadge");
-    try {
-      const res = await this._finance.mlHealth();
-      if (badge) {
-        badge.textContent = res?.status ? "ML Engine Online" : "ML Ready";
-        badge.className = "badge badge-inflow";
+    this._healthPromise = (async () => {
+      try {
+        const res = await this._finance.mlHealth();
+        const st = String(res?.status || "").toLowerCase();
+        this.isOnline = ["ok", "up", "online", "healthy"].includes(st);
+        if (badge) {
+          badge.textContent = this.isOnline ? "ML Engine Online" : "ML Offline";
+          badge.className = this.isOnline ? "badge badge-inflow" : "badge badge-outflow";
+        }
+      } catch {
+        this.isOnline = false;
+        if (badge) {
+          badge.textContent = "ML Offline";
+          badge.className = "badge badge-outflow";
+        }
       }
-    } catch {
-      if (badge) {
-        badge.textContent = "ML Offline";
-        badge.className = "badge badge-outflow";
-      }
-    }
+      return this.isOnline;
+    })();
+    return this._healthPromise;
   }
 
   _buildDailyHistory(expenses) {
     const byDay = new Map();
     for (const e of expenses) {
-      const d = String(e.expenseDate || e.date || "").slice(0, 10);
+      const d = parseIsoDay(e.expenseDate || e.date);
       if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) continue;
       byDay.set(d, (byDay.get(d) || 0) + Number(e.amount || 0));
     }
@@ -88,7 +94,8 @@ export class MlSuite {
   }
 
   async run(expenses = this._getExpenses()) {
-    const cur = localStorage.getItem("userCurrency") || "INR";
+    let cur = "INR";
+    try { cur = localStorage.getItem("userCurrency") || "INR"; } catch {}
     const q = document.getElementById("mlQueryInput")?.value.trim() || "Swiggy Order 350";
     this._lastQuery = q;
     const out = document.getElementById("mlOutput");
@@ -112,7 +119,7 @@ export class MlSuite {
         }
         const r = await this._finance.mlCheckDuplicates({ query: q, candidates, threshold: 0.70, top_k: 5 });
         const matches = Array.isArray(r.matches) ? r.matches.filter(m => Number(m.similarity || 0) >= 0.70) : [];
-        const topSim = Number(r.similarity ?? matches[0]?.similarity ?? 0);
+        const topSim = Number(r.similarity || matches[0]?.similarity || 0);
         out.innerHTML = `<span class="badge ${matches.length ? "badge-warn" : "badge-inflow"}">Duplicate Scan</span> <span>${
           matches.length
             ? `${matches.length} potential duplicate(s) flagged (top similarity ${(topSim * 100).toFixed(1)}%)`

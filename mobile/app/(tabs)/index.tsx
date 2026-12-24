@@ -30,9 +30,11 @@ import { useAuth } from '../../context/AuthContext';
 import { useAlert } from '../../context/AlertContext';
 import { apiRequest, ApiError } from '../../services/api';
 import { getCurrencySymbol } from '../../services/currency';
-import { scheduleSmartReminders } from '../../services/notifications';
+import { getDailyRemindersEnabled, scheduleDailyExpenseReminders, scheduleSmartReminders } from '../../services/notifications';
+import { computeLoggingMomentum } from '../../utils/loggingMomentum';
 import { CAPTURED_TRANSACTIONS_EVENT } from '../../services/notificationCapture';
 import { Colors } from '../../constants/theme';
+import { dedupeCategories } from '../../utils/categories';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useRouter, type Href } from 'expo-router';
 import * as Haptics from 'expo-haptics';
@@ -40,6 +42,7 @@ import * as Haptics from 'expo-haptics';
 import { AmbientAura } from '../../components/AmbientAura';
 import { StaggeredView } from '../../components/StaggeredView';
 import { InsightCards } from '../../components/InsightCards';
+import type { InsightTab } from '../../components/insights/types';
 import {
   CategoryDonutChart,
   SpendTrendChart,
@@ -184,6 +187,7 @@ export default function DashboardScreen() {
   /** Unread notifications, shown as a badge on the bell. */
   const [unreadNotifications, setUnreadNotifications] = useState(0);
   const [activeSegment, setActiveSegment] = useState<DashboardSegment>('overview');
+  const [analyticsTab, setAnalyticsTab] = useState<InsightTab>('ai');
 
   // Unread count for the bell, refreshed whenever this screen comes into focus.
   useFocusEffect(
@@ -277,19 +281,12 @@ export default function DashboardScreen() {
       const safeBud = Array.isArray(budgetsData) ? budgetsData : [];
       const safeSub = Array.isArray(subsData) ? subsData : [];
 
-      // Merge global & custom user categories without duplicates
+      // Merge global & custom user categories without exact or semantic duplicates
       const mergedCats = [
         ...(Array.isArray(globalCats) ? globalCats : []),
         ...(Array.isArray(userCats) ? userCats : []),
       ];
-      const seenNames = new Set<string>();
-      const safeCat: Category[] = [];
-      mergedCats.forEach((cat) => {
-        if (cat && cat.name && !seenNames.has(cat.name.trim().toLowerCase())) {
-          seenNames.add(cat.name.trim().toLowerCase());
-          safeCat.push(cat);
-        }
-      });
+      const safeCat: Category[] = dedupeCategories(mergedCats);
 
       // Keep what we already had for any optional list whose request failed.
       const categoriesLoaded = Array.isArray(globalCats) || Array.isArray(userCats);
@@ -383,11 +380,28 @@ export default function DashboardScreen() {
     return () => sub.remove();
   }, [userId]);
 
-  // Keep the on-device bill, salary and savings reminders in step with the data on screen.
+  // Keep the on-device bill, salary, savings, and natural check-in reminders in step with real activity.
   useEffect(() => {
     if (isLoading) return;
     scheduleSmartReminders({ currency: currSymbol, subscriptions, incomes, goals: savingsGoals }).catch(() => {});
-  }, [isLoading, subscriptions, incomes, savingsGoals, currSymbol]);
+    const dates = [
+      ...expenses.map((e) => e.expenseDate),
+      ...incomes.map((i) => i.incomeDate),
+    ];
+    const momentum = computeLoggingMomentum(dates);
+    void getDailyRemindersEnabled()
+      .then((enabled) => {
+        if (enabled) {
+          return scheduleDailyExpenseReminders({
+            entriesToday: momentum.entriesToday,
+            currentStreak: momentum.currentStreak,
+            activeDaysThisWeek: momentum.activeDaysThisWeek,
+          });
+        }
+        return false;
+      })
+      .catch(() => {});
+  }, [isLoading, subscriptions, incomes, expenses, savingsGoals, currSymbol]);
 
   const onRefresh = () => {
     setRefreshing(true);
@@ -877,6 +891,7 @@ export default function DashboardScreen() {
             amount: Number(i.amount || 0),
             date: i.incomeDate || "",
             isRecurring: !!(i.isRecurring || i.recurring),
+            incomeKind: i.kind ?? null,
             incomeRaw: i as unknown as RawIncomeCandidate,
           }))
         : []),
@@ -1149,42 +1164,55 @@ export default function DashboardScreen() {
               budgets={budgets}
               incomes={incomes}
               savingsGoals={savingsGoals}
+              activeTab={analyticsTab}
+              onTabChange={setAnalyticsTab}
             />
 
             <StaggeredView delay={60} direction="up">
-              <View style={styles.sectionHeader}>
-                <View>
-                  <Text style={[styles.sectionTitle, { color: c.text }]}>Visual Analytics</Text>
-                  <Text style={[styles.sectionSub, { color: c.textMuted }]}>
-                    Dynamic trend breakdown & category distributions
-                  </Text>
-                </View>
+              <View style={[styles.sectionHeader, { marginTop: 2, marginBottom: 10 }]}>
+                <Text style={[styles.sectionTitle, { color: c.text, fontSize: 13, textTransform: 'uppercase', letterSpacing: 0.6, opacity: 0.72 }]}>
+                  {analyticsTab === 'ai'
+                    ? 'Spend Velocity'
+                    : analyticsTab === 'wealth'
+                      ? 'Category Allocation'
+                      : analyticsTab === 'habits'
+                        ? 'Breakdown & Budgets'
+                        : 'Charts & Breakdown'}
+                </Text>
               </View>
             </StaggeredView>
 
-            <StaggeredView delay={100} direction="up">
-              <CategoryDonutChart expenses={dashboardExpenses} />
-            </StaggeredView>
+            {(analyticsTab === 'wealth' || analyticsTab === 'all') && (
+              <StaggeredView delay={100} direction="up">
+                <CategoryDonutChart expenses={dashboardExpenses} />
+              </StaggeredView>
+            )}
 
-            <StaggeredView delay={140} direction="up">
-              <SpendTrendChart expenses={dashboardExpenses} />
-            </StaggeredView>
+            {(analyticsTab === 'ai' || analyticsTab === 'all') && (
+              <StaggeredView delay={120} direction="up">
+                <SpendTrendChart expenses={dashboardExpenses} />
+              </StaggeredView>
+            )}
 
-            <StaggeredView delay={180} direction="up">
-              <RecurringSplitChart expenses={dashboardExpenses} />
-            </StaggeredView>
+            {(analyticsTab === 'habits' || analyticsTab === 'all') && (
+              <>
+                <StaggeredView delay={140} direction="up">
+                  <RecurringSplitChart expenses={dashboardExpenses} />
+                </StaggeredView>
 
-            <StaggeredView delay={220} direction="up">
-              <DayOfWeekChart expenses={dashboardExpenses} />
-            </StaggeredView>
+                <StaggeredView delay={180} direction="up">
+                  <DayOfWeekChart expenses={dashboardExpenses} />
+                </StaggeredView>
 
-            <StaggeredView delay={260} direction="up">
-              <BudgetVsActualChart
-                budgets={budgets}
-                onEditBudget={handleBudgetEdit}
-                onDeleteBudget={handleBudgetDelete}
-              />
-            </StaggeredView>
+                <StaggeredView delay={220} direction="up">
+                  <BudgetVsActualChart
+                    budgets={budgets}
+                    onEditBudget={handleBudgetEdit}
+                    onDeleteBudget={handleBudgetDelete}
+                  />
+                </StaggeredView>
+              </>
+            )}
           </>
         )}
 

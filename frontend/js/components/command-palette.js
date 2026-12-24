@@ -1,4 +1,8 @@
-/* components/command-palette.js — Global Ctrl+K Command Palette & Spatial Shortcuts */
+/**
+ * @module components/command-palette
+ * @description Global Ctrl+K Command Palette & Spatial Shortcuts
+ * @exports CommandPalette
+ */
 import { esc } from "../core/formatters.js";
 
 export class CommandPalette {

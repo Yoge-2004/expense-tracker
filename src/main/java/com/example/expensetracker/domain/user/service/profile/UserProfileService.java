@@ -58,6 +58,18 @@ public interface UserProfileService {
     void updateCurrency(Long userId, String currency);
 
     /**
+     * Updates the display name and ISO 4217 currency atomically for the given user account.
+     *
+     * @param userId   user identifier
+     * @param name     new display name
+     * @param currency 3-letter currency code
+     */
+    default void updateNameAndCurrency(Long userId, String name, String currency) {
+        updateName(userId, name);
+        updateCurrency(userId, currency);
+    }
+
+    /**
      * Updates the profile avatar image URL for the given user account.
      *
      * @param userId            user identifier

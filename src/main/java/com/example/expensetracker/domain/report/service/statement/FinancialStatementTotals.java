@@ -7,7 +7,6 @@ import java.util.Objects;
 import com.example.expensetracker.domain.expense.model.Expense;
 import com.example.expensetracker.domain.income.mapper.IncomeRules;
 import com.example.expensetracker.domain.income.model.Income;
-import com.example.expensetracker.domain.income.model.IncomeKind;
 
 /** Shared financial totals used by the spreadsheet and PDF statement renderers. */
 public record FinancialStatementTotals(
@@ -23,9 +22,9 @@ public record FinancialStatementTotals(
             if (income == null || income.getAmount() == null) {
                 continue;
             }
-            if (IncomeRules.effectiveKind(income) == IncomeKind.REIMBURSEMENT) {
+            if (IncomeRules.offsetsExpenses(income)) {
                 reimbursements = reimbursements.add(income.getAmount());
-            } else {
+            } else if (IncomeRules.countsTowardIncome(income)) {
                 earnedIncome = earnedIncome.add(income.getAmount());
             }
         }

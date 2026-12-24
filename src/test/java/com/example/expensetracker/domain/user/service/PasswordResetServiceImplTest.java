@@ -282,4 +282,65 @@ class PasswordResetServiceImplTest {
 
         verify(userRepository, never()).save(any());
     }
+
+    @Test
+    @DisplayName("resetPassword and resetPasswordForVerifiedUser reject passwords exceeding 72 UTF-8 bytes")
+    void rejectsOversizedPasswords() {
+        String tooLongAscii = "a".repeat(73);
+        User user = new User();
+        user.setEmail("user@example.com");
+
+        assertThrows(IllegalArgumentException.class,
+                () -> service.resetPassword("user@example.com", "123456", tooLongAscii));
+        assertThrows(IllegalArgumentException.class,
+                () -> service.resetPasswordForVerifiedUser(user, tooLongAscii));
+        verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("Oversized verification codes are rejected cleanly without passing huge input to PasswordEncoder")
+    void rejectsOversizedOtpCodes() {
+        String hugeOtp = "9".repeat(128);
+
+        assertThrows(BadCredentialsException.class,
+                () -> service.resetPassword("user@example.com", hugeOtp, "ValidPassword123"));
+        assertThrows(BadCredentialsException.class,
+                () -> service.verifySignupOtp("user@example.com", hugeOtp));
+        verify(passwordEncoder, never()).matches(eq(hugeOtp), any());
+    }
+
+    @Test
+    @DisplayName("requestReset burns a dummy hash operation for unknown emails to equalize timing")
+    void requestReset_unknownEmail_burnsDummyHash() {
+        when(userRepository.findByEmailIgnoreCase("ghost@example.com")).thenReturn(Optional.empty());
+
+        service.requestReset("ghost@example.com");
+
+        verify(passwordEncoder).matches(eq("000000"), any());
+        verify(otpRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("Injected UTC Clock deterministically controls OTP expiry and tokensValidAfter")
+    @SuppressWarnings("unchecked")
+    void injectedUtcClockControlsTimestamps() {
+        java.time.Instant fixedInstant = java.time.Instant.parse("2026-12-20T12:00:00Z");
+        java.time.Clock fixedClock = java.time.Clock.fixed(fixedInstant, java.time.ZoneOffset.UTC);
+        com.example.expensetracker.domain.user.service.auth.AuthEmailService emailService =
+                mock(com.example.expensetracker.domain.user.service.auth.AuthEmailService.class);
+        ObjectProvider<java.time.Clock> clockProvider = mock(ObjectProvider.class);
+        when(clockProvider.getIfAvailable(any())).thenReturn(fixedClock);
+
+        PasswordResetServiceImpl clockedService = new PasswordResetServiceImpl(
+                userRepository, otpRepository, passwordEncoder, emailService, clockProvider);
+
+        User user = new User();
+        user.setEmail("clock@example.com");
+        when(passwordEncoder.encode("ValidPassword123")).thenReturn("ENC");
+
+        clockedService.resetPasswordForVerifiedUser(user, "ValidPassword123");
+
+        assertEquals(fixedInstant, user.getTokensValidAfter());
+        verify(otpRepository).markAllUnusedAsUsed("clock@example.com", "PASSWORD_RESET");
+    }
 }

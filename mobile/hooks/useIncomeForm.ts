@@ -132,19 +132,20 @@ export function useIncomeForm({
     setSubmitError(null);
     setIsSubmitting(true);
     try {
+      const nonAccountableOrReimb = incomeKind === 'REIMBURSEMENT' || incomeKind === 'CUSTODY';
       const payload = {
         source: incomeSource.trim(),
         amount: numAmt,
         incomeDate: incomeDate,
         description: incomeDesc.trim(),
-        isRecurring: incomeKind === 'REIMBURSEMENT' ? false : incomeIsRecurring,
-        frequency: incomeIsRecurring ? incomeFrequency : null,
+        isRecurring: nonAccountableOrReimb ? false : incomeIsRecurring,
+        frequency: !nonAccountableOrReimb && incomeIsRecurring ? incomeFrequency : null,
         intervalDays:
-          incomeIsRecurring && incomeFrequency === 'CUSTOM'
+          !nonAccountableOrReimb && incomeIsRecurring && incomeFrequency === 'CUSTOM'
             ? Number.parseInt(incomeIntervalDays, 10) || 1
             : null,
         kind: incomeKind,
-        countsTowardMonth: incomeCountsToward,
+        countsTowardMonth: incomeKind === 'CUSTODY' ? '' : incomeCountsToward,
         reimbursedCategoryId: incomeKind === 'REIMBURSEMENT' ? incomeReimbursedCategoryId ?? 0 : 0,
       };
 

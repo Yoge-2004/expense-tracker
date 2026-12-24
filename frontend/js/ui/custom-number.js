@@ -1,7 +1,8 @@
-/* ==========================================================================
-   ui/custom-number.js — Press-and-Hold Theme-Adaptive Numeric Stepper Arrows
-   Supports click (±10), Shift+Click (±100), and press-and-hold rapid stepping.
-   ========================================================================== */
+/**
+ * @module ui/custom-number
+ * @description Press-and-Hold Theme-Adaptive Numeric Stepper Arrows Supports click (±10), Shift+Click (±100), and press-and-hold rapid stepping.
+ * @exports initCustomNumberSteppers
+ */
 export function initCustomNumberSteppers() {
   if (document.getElementById("customNumberStyles")) return;
 
@@ -48,7 +49,9 @@ export function initCustomNumberSteppers() {
       const delta = shift ? base * 10 : base;
       const cur = parseFloat(inp.value) || 0;
       const min = inp.min !== "" ? parseFloat(inp.min) : 0;
-      inp.value = String(Math.max(min, Number((cur + dir * delta).toFixed(2))));
+      const max = inp.max !== "" ? parseFloat(inp.max) : Infinity;
+      const next = Number((cur + dir * delta).toFixed(2));
+      inp.value = String(Math.min(max, Math.max(min, next)));
       inp.dispatchEvent(new Event("input", { bubbles: true }));
       inp.dispatchEvent(new Event("change", { bubbles: true }));
     };

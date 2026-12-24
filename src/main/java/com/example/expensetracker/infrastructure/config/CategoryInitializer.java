@@ -7,7 +7,11 @@ import org.springframework.context.event.EventListener;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 
 import com.example.expensetracker.domain.expense.model.Category;
 import com.example.expensetracker.domain.expense.repository.CategoryRepository;
@@ -48,17 +52,37 @@ public class CategoryInitializer {
                 "Housing", "Groceries", "Education", "Personal Care",
                 "Travel", "Insurance", "Investments", "General"
         );
+        // Load once so duplicate pre-existing global rows cannot trigger NonUniqueResultException
+        Set<String> existingNames = new HashSet<>();
+        for (Category existing : categoryRepository.findByUserIsNull()) {
+            if (existing != null && existing.getName() != null) {
+                existingNames.add(existing.getName().trim().toLowerCase(Locale.ROOT));
+            }
+        }
+
+        List<Category> toCreate = new ArrayList<>();
         for (String catName : defaultCategories) {
+            String normalized = catName.trim().toLowerCase(Locale.ROOT);
+            if (existingNames.add(normalized)) {
+                Category cat = new Category();
+                cat.setName(catName);
+                cat.setUser(null); // Global category
+                toCreate.add(cat);
+            }
+        }
+        if (!toCreate.isEmpty()) {
             try {
-                if (categoryRepository.findByUserIsNullAndNameIgnoreCase(catName).isEmpty()) {
-                    Category cat = new Category();
-                    cat.setName(catName);
-                    cat.setUser(null); // Global category
-                    categoryRepository.save(cat);
-                    log.info("Initialized global category: {}", catName);
-                }
+                categoryRepository.saveAll(toCreate);
+                log.info("Initialized {} global categories in batch", toCreate.size());
             } catch (Exception e) {
-                log.warn("Could not initialize default category {}: {}", catName, e.getMessage());
+                log.warn("Batch global category initialization failed ({}); falling back to per-category save", e.getMessage());
+                for (Category cat : toCreate) {
+                    try {
+                        categoryRepository.save(cat);
+                    } catch (Exception itemEx) {
+                        log.warn("Could not initialize default category {}: {}", cat.getName(), itemEx.getMessage());
+                    }
+                }
             }
         }
     }

@@ -9,6 +9,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.example.expensetracker.domain.user.model.Role;
 import com.example.expensetracker.domain.user.model.User;
 import com.example.expensetracker.domain.user.repository.UserRepository;
+import com.example.expensetracker.infrastructure.logging.LoggingUtils;
 
 /**
  * Focused implementation of {@link UserAccountManagementService} responsible for cascading
@@ -51,7 +52,7 @@ public class UserAccountManagementServiceImpl implements UserAccountManagementSe
                 user.setEnabled(true);
                 user.setAccountLocked(false);
                 User saved = userRepository.save(user);
-                log.info("Ensured ROLE_SUPER_ADMIN clearance for admin email={}", user.getEmail());
+                log.info("Ensured ROLE_SUPER_ADMIN clearance for admin email={}", LoggingUtils.maskEmail(user.getEmail()));
                 return saved;
             }
         }

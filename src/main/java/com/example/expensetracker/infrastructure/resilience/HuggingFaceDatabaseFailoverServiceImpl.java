@@ -1,39 +1,49 @@
 package com.example.expensetracker.infrastructure.resilience;
 
+import com.example.expensetracker.infrastructure.logging.LoggingUtils;
 import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.boot.context.event.ApplicationStartedEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
+
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileAttribute;
 import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.time.Clock;
-import java.time.Instant;
-import java.util.ArrayList;
-import java.util.EnumSet;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Locale;
-import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.time.Clock;
 import java.time.Duration;
-import java.util.Set;
-import java.util.Map;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.EnumSet;
+import java.util.HashSet;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Properties;
+import java.util.Set;
+import java.util.concurrent.locks.ReentrantLock;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /**
  * Keeps the latest database snapshot in the Hugging Face Space repository.
@@ -42,31 +52,36 @@ import java.util.LinkedHashMap;
 @Service
 public class HuggingFaceDatabaseFailoverServiceImpl implements HuggingFaceDatabaseFailoverService {
 
-    private String token;
+    private static final Pattern SAFE_SQLITE_IDENTIFIER = Pattern.compile("^[a-zA-Z0-9_]+$");
 
-    private String space;
+    private volatile String token;
 
-    private String path;
+    private volatile String space;
+
+    private volatile String path;
 
     /** space (default, matches existing deployments), dataset or model. */
-    private String repoType;
+    private volatile String repoType;
 
-    private String encryptionKey;
+    private volatile String encryptionKey;
 
     /** Largest drop in row count, in percent, a routine backup may cause before it is refused. */
-    private int maxShrinkPercent = 30;
+    private volatile int maxShrinkPercent = 30;
 
     /** A changed snapshot is committed to the Space (which restarts it) at most this often; shutdown is exempt. */
-    private int minCommitIntervalMinutes = 30;
+    private volatile int minCommitIntervalMinutes = 30;
 
     /** Tables whose rows change without user edits; they ride along in a snapshot but never trigger a commit alone. */
-    private String volatileTablesCsv = "webauthn_challenges,password_reset_otp,platform_daily_metrics,app_notifications,admin_audit_logs,monthly_report_logs,device_tokens";
+    private volatile String volatileTablesCsv = "webauthn_challenges,password_reset_otp,platform_daily_metrics,app_notifications,admin_audit_logs,monthly_report_logs,device_tokens";
 
     private final DatabaseSnapshotService snapshotService;
     private final Clock clock;
+    private final ReentrantLock backupLock = new ReentrantLock();
+    private final ReentrantLock tokenInspectionLock = new ReentrantLock();
     /** Order-independent hash of the data that matters, of the snapshot stored on HF (null = unknown). */
     private volatile String lastPushedContentHash = null;
     private volatile boolean shuttingDown = false;
+    private volatile boolean startupHydrated = false;
     /** Rows in the snapshot currently stored on Hugging Face (restored at startup or last pushed); 0 = unknown. */
     private volatile int knownSnapshotRows = 0;
     private volatile boolean writePermissionWarned = false;
@@ -89,11 +104,26 @@ public class HuggingFaceDatabaseFailoverServiceImpl implements HuggingFaceDataba
     @Autowired
     public HuggingFaceDatabaseFailoverServiceImpl(
             DatabaseSnapshotService snapshotService,
-            @Autowired(required = false) FallbackRecoveryCoordinator fallbackCoordinator,
-            @Autowired(required = false) PostRestoreHook postRestoreHook,
-            @Autowired(required = false) HfDatabaseProperties hfProperties,
-            @Autowired(required = false) Clock clock) {
-        this.snapshotService = snapshotService;
+            ObjectProvider<FallbackRecoveryCoordinator> fallbackCoordinatorProvider,
+            ObjectProvider<PostRestoreHook> postRestoreHookProvider,
+            ObjectProvider<HfDatabaseProperties> hfPropertiesProvider,
+            ObjectProvider<Clock> clockProvider) {
+        this(
+                snapshotService,
+                fallbackCoordinatorProvider != null ? fallbackCoordinatorProvider.getIfAvailable() : null,
+                postRestoreHookProvider != null ? postRestoreHookProvider.getIfAvailable() : null,
+                hfPropertiesProvider != null ? hfPropertiesProvider.getIfAvailable() : null,
+                clockProvider != null ? clockProvider.getIfAvailable(Clock::systemUTC) : Clock.systemUTC()
+        );
+    }
+
+    public HuggingFaceDatabaseFailoverServiceImpl(
+            DatabaseSnapshotService snapshotService,
+            FallbackRecoveryCoordinator fallbackCoordinator,
+            PostRestoreHook postRestoreHook,
+            HfDatabaseProperties hfProperties,
+            Clock clock) {
+        this.snapshotService = Objects.requireNonNull(snapshotService, "snapshotService must not be null");
         this.clock = clock != null ? clock : Clock.systemUTC();
         this.fallbackCoordinator = fallbackCoordinator;
         this.postRestoreHook = postRestoreHook;
@@ -122,15 +152,15 @@ public class HuggingFaceDatabaseFailoverServiceImpl implements HuggingFaceDataba
             DatabaseSnapshotService snapshotService,
             FallbackRecoveryCoordinator fallbackCoordinator,
             PostRestoreHook postRestoreHook) {
-        this(snapshotService, fallbackCoordinator, postRestoreHook, null);
+        this(snapshotService, fallbackCoordinator, postRestoreHook, null, null);
     }
 
     public HuggingFaceDatabaseFailoverServiceImpl(DatabaseSnapshotService snapshotService) {
-        this(snapshotService, null, null, null);
+        this(snapshotService, (FallbackRecoveryCoordinator) null, null, null, Clock.systemUTC());
     }
 
     @Override
-    @EventListener(ApplicationReadyEvent.class)
+    @EventListener(ApplicationStartedEvent.class)
     public void initializeFailoverSnapshot() {
         if (isNotConfigured()) {
             log.warn("HF database failover is disabled. {} Both HF_TOKEN and DB_BACKUP_KEY must be set as "
@@ -138,8 +168,8 @@ public class HuggingFaceDatabaseFailoverServiceImpl implements HuggingFaceDataba
                     missingSettings());
             return;
         }
-        tokenDiagnosis = HuggingFaceFileClient.inspectToken(token);
-        log.info("HF failover token scope check: {}", tokenDiagnosis);
+        String diagnosis = inspectToken();
+        log.info("HF failover token scope check: {}", LoggingUtils.sanitize(diagnosis));
         // Mirrors the primary's schema into the local fallback and merges or protects any writes an earlier run left behind.
         boolean keepLocalFallback = fallbackCoordinator != null && fallbackCoordinator.prepareFallback();
         boolean snapshotFound = false;
@@ -160,6 +190,7 @@ public class HuggingFaceDatabaseFailoverServiceImpl implements HuggingFaceDataba
                     int rows = snapshotService.importIntoFallback(sqlite);
                     knownSnapshotRows = rows;
                     lastMirroredChecksum = lastPushedChecksum;
+                    lastError = null;
                     log.info("HF encrypted DB snapshot loaded into local failover store: {} rows (SHA-256: {}).",
                             rows, lastPushedChecksum);
                 } else {
@@ -171,8 +202,10 @@ public class HuggingFaceDatabaseFailoverServiceImpl implements HuggingFaceDataba
             }
         } catch (InterruptedException ie) {
             Thread.currentThread().interrupt();
+            lastError = "Startup snapshot restore interrupted.";
             log.error("HF database failover initialization interrupted", ie);
         } catch (Exception e) {
+            lastError = summarize(e);
             log.error("Failed to initialize HF database failover", e);
         }
         if (fallbackCoordinator != null) {
@@ -183,10 +216,11 @@ public class HuggingFaceDatabaseFailoverServiceImpl implements HuggingFaceDataba
                 postRestoreHook.onDatabaseRestored();
                 log.info("Post-restore hook completed after failover snapshot restore.");
             } catch (Exception e) {
-                log.warn("Post-restore hook notice: {}", e.getMessage());
+                log.warn("Post-restore hook notice: {}", summarize(e));
             }
         }
-        // If snapshot does not exist on HF space, immediately replicate the current database first!
+        startupHydrated = true;
+        // If snapshot does not exist on HF repo yet, immediately replicate the current database first!
         if (restoreSkipped) {
             log.info("Initial backup skipped because the restore was skipped; scheduled backups continue.");
         } else if (!snapshotFound) {
@@ -197,25 +231,42 @@ public class HuggingFaceDatabaseFailoverServiceImpl implements HuggingFaceDataba
         }
     }
 
-    /** Snapshot the currently active database on schedule (default hourly). */
+    /** Snapshot the currently active database on schedule (default every 5 minutes; no-op if unchanged). */
     @Override
-    @Scheduled(cron = "${hf.db.backup-cron:0 0 * * * *}")
+    @Scheduled(cron = "${hf.db.backup-cron:0 */5 * * * *}")
     public void scheduledBackup() {
         backupCurrentDatabase();
     }
 
+    /** Actively probes Neon recovery in the background when operating in fallback mode. */
+    @Scheduled(fixedDelayString = "${hf.db.probe-interval-ms:60000}", initialDelayString = "60000")
+    public void probePrimaryRecovery() {
+        if (fallbackCoordinator != null) {
+            fallbackCoordinator.triggerPrimaryProbeIfFallback();
+        }
+    }
+
     @Override
-    public synchronized boolean backupCurrentDatabase() {
+    public boolean backupCurrentDatabase() {
         return backupCurrentDatabase(false);
     }
 
     @Override
-    public synchronized boolean forceBackupCurrentDatabase() {
+    public boolean forceBackupCurrentDatabase() {
         log.info("Forcefully initiating Hugging Face database snapshot backup, overriding fallback lock guards.");
         return backupCurrentDatabase(true);
     }
 
-    public synchronized boolean backupCurrentDatabase(boolean force) {
+    public boolean backupCurrentDatabase(boolean force) {
+        backupLock.lock();
+        try {
+            return runLockedBackup(force);
+        } finally {
+            backupLock.unlock();
+        }
+    }
+
+    private boolean runLockedBackup(boolean force) {
         if (isNotConfigured()) {
             if (!notConfiguredWarned) {
                 notConfiguredWarned = true;
@@ -265,10 +316,12 @@ public class HuggingFaceDatabaseFailoverServiceImpl implements HuggingFaceDataba
                     lastError = null;
                     return true;
                 }
-                // Every upload is a Space commit and restarts the app, so a changed snapshot is committed at most
-                // every N minutes. A forced backup and the shutdown backup are exempt (nothing is left to wait for).
-                if (!force && !shuttingDown && lastUploadAt != null && minCommitIntervalMinutes > 0
+                // Only Space repo commits restart the running container; Dataset repo commits never restart the Space,
+                // so outage writes can be pushed continuously without waiting for minCommitIntervalMinutes.
+                boolean commitsRestartSpace = repoType == null || "space".equalsIgnoreCase(repoType);
+                if (commitsRestartSpace && !force && !shuttingDown && lastUploadAt != null && minCommitIntervalMinutes > 0
                         && Duration.between(lastUploadAt, Instant.now(clock)).toMinutes() < minCommitIntervalMinutes) {
+                    lastError = null;
                     log.info("Database changed but the last commit was under {} min ago; deferring the Hugging Face upload.",
                             minCommitIntervalMinutes);
                     return false;
@@ -307,7 +360,7 @@ public class HuggingFaceDatabaseFailoverServiceImpl implements HuggingFaceDataba
                     log.warn("HF database failover backup skipped (HTTP 403): HF_TOKEN lacks repository write "
                             + "permissions to {}. Token diagnosis: [{}]. "
                             + "Generate an Access Token with 'Write' role at https://huggingface.co/settings/tokens.",
-                            space, tokenStatus);
+                            space, LoggingUtils.sanitize(tokenStatus));
                 }
                 return false;
             }
@@ -320,11 +373,18 @@ public class HuggingFaceDatabaseFailoverServiceImpl implements HuggingFaceDataba
         }
     }
 
-    /** One-line, length-bounded description of a failure for the status endpoint (no stack trace, no secrets). */
-    private static String summarize(Exception e) {
-        String message = e.getMessage() == null || e.getMessage().isBlank()
-                ? e.getClass().getSimpleName() : e.getMessage();
-        message = message.replaceAll("[\\r\\n]+", " ");
+    /** One-line, length-bounded, secret-redacted description of a failure for the status endpoint. */
+    String summarize(Exception e) {
+        String message = e == null || e.getMessage() == null || e.getMessage().isBlank()
+                ? (e == null ? "Unknown error" : e.getClass().getSimpleName())
+                : e.getMessage();
+        message = LoggingUtils.sanitize(message);
+        if (token != null && !token.isBlank() && message.contains(token)) {
+            message = message.replace(token, "[REDACTED]");
+        }
+        if (encryptionKey != null && !encryptionKey.isBlank() && message.contains(encryptionKey)) {
+            message = message.replace(encryptionKey, "[REDACTED]");
+        }
         return message.length() > 300 ? message.substring(0, 300) + "…" : message;
     }
 
@@ -339,7 +399,7 @@ public class HuggingFaceDatabaseFailoverServiceImpl implements HuggingFaceDataba
                 digest.update(buffer, 0, read);
             }
         }
-        return java.util.HexFormat.of().formatHex(digest.digest());
+        return HexFormat.of().formatHex(digest.digest());
     }
 
     private Set<String> volatileTables() {
@@ -354,8 +414,9 @@ public class HuggingFaceDatabaseFailoverServiceImpl implements HuggingFaceDataba
 
     /**
      * Hash of what a user would call "the data": every table except the excluded ones and the fallback's own
-     * bookkeeping (fb_*), rows sorted so that export order cannot matter, table names lower-cased so a Neon export
-     * and an H2 export of the same data agree. Unlike the file hash it does not change when only log-like tables did.
+     * bookkeeping (fb_*), rows and columns sorted so that export/DDL order cannot matter, table names lower-cased
+     * so a Neon export and an H2 export of the same data agree. Unlike the file hash it does not change when only
+     * log-like tables did.
      */
     static String contentHash(Path sqliteFile, Set<String> excludedTables)
             throws IOException, SQLException, NoSuchAlgorithmException {
@@ -365,27 +426,41 @@ public class HuggingFaceDatabaseFailoverServiceImpl implements HuggingFaceDataba
             throw new IllegalStateException("SQLite JDBC driver not available", e);
         }
         MessageDigest digest = MessageDigest.getInstance("SHA-256");
-        try (Connection c = DriverManager.getConnection("jdbc:sqlite:" + sqliteFile.toAbsolutePath())) {
+        Properties sqliteProps = new Properties();
+        sqliteProps.setProperty("open_mode", "1"); // SQLITE_OPEN_READONLY
+        try (Connection c = DriverManager.getConnection("jdbc:sqlite:" + sqliteFile.toAbsolutePath(), sqliteProps)) {
             List<String> tables = new ArrayList<>();
             try (Statement s = c.createStatement();
                  ResultSet rs = s.executeQuery("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")) {
                 while (rs.next()) {
-                    tables.add(rs.getString(1));
+                    String name = rs.getString(1);
+                    if (name != null) {
+                        tables.add(name);
+                    }
                 }
             }
             tables.sort(String.CASE_INSENSITIVE_ORDER);
             for (String table : tables) {
                 String lower = table.toLowerCase(Locale.ROOT);
-                if (excludedTables.contains(lower) || lower.startsWith("fb_") || !table.matches("^[a-zA-Z0-9_]+$")) {
+                if (excludedTables.contains(lower) || lower.startsWith("fb_")
+                        || !SAFE_SQLITE_IDENTIFIER.matcher(table).matches()) {
                     continue;
                 }
 
                 List<String> columns = new ArrayList<>();
                 try (Statement s = c.createStatement();
                      ResultSet rs = s.executeQuery("PRAGMA table_info(\"" + table + "\")")) {
-                    while (rs.next()) columns.add(rs.getString("name"));
+                    while (rs.next()) {
+                        String col = rs.getString("name");
+                        if (col != null) {
+                            columns.add(col);
+                        }
+                    }
                 }
-                if (columns.isEmpty()) continue;
+                if (columns.isEmpty()) {
+                    continue;
+                }
+                columns.sort(String.CASE_INSENSITIVE_ORDER);
 
                 digest.update((byte) 'T');
                 updateHashField(digest, lower.getBytes(StandardCharsets.UTF_8));
@@ -394,10 +469,11 @@ public class HuggingFaceDatabaseFailoverServiceImpl implements HuggingFaceDataba
                     updateHashField(digest, column.toLowerCase(Locale.ROOT).getBytes(StandardCharsets.UTF_8));
                 }
 
-                String orderBy = columns.stream().map(HuggingFaceDatabaseFailoverServiceImpl::quoteSqliteIdentifier)
-                        .collect(java.util.stream.Collectors.joining(", "));
+                String quotedCols = columns.stream()
+                        .map(HuggingFaceDatabaseFailoverServiceImpl::quoteSqliteIdentifier)
+                        .collect(Collectors.joining(", "));
                 try (Statement s = c.createStatement();
-                     ResultSet rs = s.executeQuery("SELECT * FROM \"" + table + "\" ORDER BY " + orderBy)) {
+                     ResultSet rs = s.executeQuery("SELECT " + quotedCols + " FROM \"" + table + "\" ORDER BY " + quotedCols)) {
                     while (rs.next()) {
                         digest.update((byte) 'R');
                         for (int i = 1; i <= columns.size(); i++) {
@@ -415,7 +491,7 @@ public class HuggingFaceDatabaseFailoverServiceImpl implements HuggingFaceDataba
                 }
             }
         }
-        return java.util.HexFormat.of().formatHex(digest.digest());
+        return HexFormat.of().formatHex(digest.digest());
     }
 
     private static String quoteSqliteIdentifier(String identifier) {
@@ -437,23 +513,30 @@ public class HuggingFaceDatabaseFailoverServiceImpl implements HuggingFaceDataba
     static Path createSecureTempFile(String suffix) throws IOException {
         final String prefix = "expense-db-";
         Path tempDir = Path.of(System.getProperty("java.io.tmpdir"), "expense-tracker-failover");
-        if (!Files.exists(tempDir)) {
+        Set<PosixFilePermission> ownerRwx = EnumSet.of(
+                PosixFilePermission.OWNER_READ,
+                PosixFilePermission.OWNER_WRITE,
+                PosixFilePermission.OWNER_EXECUTE
+        );
+
+        if (Files.isSymbolicLink(tempDir)) {
+            throw new IOException("Refusing to use symbolic link as failover temp directory: " + tempDir);
+        }
+        if (!Files.exists(tempDir, LinkOption.NOFOLLOW_LINKS)) {
             try {
-                FileAttribute<Set<PosixFilePermission>> dirAttr = PosixFilePermissions.asFileAttribute(
-                        EnumSet.of(PosixFilePermission.OWNER_READ,
-                                PosixFilePermission.OWNER_WRITE,
-                                PosixFilePermission.OWNER_EXECUTE)
-                );
+                FileAttribute<Set<PosixFilePermission>> dirAttr = PosixFilePermissions.asFileAttribute(ownerRwx);
                 Files.createDirectories(tempDir, dirAttr);
             } catch (UnsupportedOperationException _) {
                 Files.createDirectories(tempDir);
-                File dirFile = tempDir.toFile();
-                boolean rOk = dirFile.setReadable(true, true);
-                boolean wOk = dirFile.setWritable(true, true);
-                boolean xOk = dirFile.setExecutable(true, true);
-                if (!rOk || !wOk || !xOk) {
-                    log.debug("Notice: strict directory permissions could not be fully enforced on temp dir");
-                }
+                enforceOwnerOnlyDirFallback(tempDir);
+            }
+        } else if (!Files.isDirectory(tempDir, LinkOption.NOFOLLOW_LINKS)) {
+            throw new IOException("Failover temp path exists and is not a directory: " + tempDir);
+        } else {
+            try {
+                Files.setPosixFilePermissions(tempDir, ownerRwx);
+            } catch (UnsupportedOperationException _) {
+                enforceOwnerOnlyDirFallback(tempDir);
             }
         }
 
@@ -472,6 +555,16 @@ public class HuggingFaceDatabaseFailoverServiceImpl implements HuggingFaceDataba
                 log.debug("Notice: strict file permissions could not be fully enforced on temp file");
             }
             return file;
+        }
+    }
+
+    private static void enforceOwnerOnlyDirFallback(Path tempDir) {
+        File dirFile = tempDir.toFile();
+        boolean rOk = dirFile.setReadable(true, true);
+        boolean wOk = dirFile.setWritable(true, true);
+        boolean xOk = dirFile.setExecutable(true, true);
+        if (!rOk || !wOk || !xOk) {
+            log.debug("Notice: strict directory permissions could not be fully enforced on temp dir");
         }
     }
 
@@ -502,6 +595,7 @@ public class HuggingFaceDatabaseFailoverServiceImpl implements HuggingFaceDataba
         diag.put("tokenConfigured", tokenPresent);
         diag.put("encryptionKeyConfigured", keyPresent);
         diag.put("isConfigured", !isNotConfigured());
+        diag.put("startupHydrated", startupHydrated);
         diag.put("snapshotPath", path);
         diag.put("lastAttemptAt", lastAttemptAt != null ? lastAttemptAt.toString() : "never");
         diag.put("lastSuccessAt", lastSuccessAt != null ? lastSuccessAt.toString() : "never");
@@ -527,13 +621,31 @@ public class HuggingFaceDatabaseFailoverServiceImpl implements HuggingFaceDataba
 
     private String inspectToken() {
         String cached = tokenDiagnosis;
-        if (cached != null) return cached;
-        synchronized (this) {
+        if (cached != null) {
+            return cached;
+        }
+        tokenInspectionLock.lock();
+        try {
             if (tokenDiagnosis == null) {
-                tokenDiagnosis = HuggingFaceFileClient.inspectToken(token);
+                String result = HuggingFaceFileClient.inspectToken(token);
+                if (!isTransientTokenDiagnosis(result)) {
+                    tokenDiagnosis = result;
+                }
+                return result;
             }
             return tokenDiagnosis;
+        } finally {
+            tokenInspectionLock.unlock();
         }
+    }
+
+    private static boolean isTransientTokenDiagnosis(String diagnosis) {
+        if (diagnosis == null || diagnosis.isBlank()) {
+            return true;
+        }
+        String lower = diagnosis.toLowerCase(Locale.ROOT);
+        return lower.contains("unreachable") || lower.contains("timeout") || lower.contains("failed to reach")
+                || lower.contains("connection") || lower.contains("network");
     }
 
     @PreDestroy
@@ -543,7 +655,7 @@ public class HuggingFaceDatabaseFailoverServiceImpl implements HuggingFaceDataba
         try {
             backupCurrentDatabase();
         } catch (Exception e) {
-            log.warn("Graceful shutdown snapshot push could not complete: {}", e.getMessage());
+            log.warn("Graceful shutdown snapshot push could not complete: {}", summarize(e));
         }
     }
 }

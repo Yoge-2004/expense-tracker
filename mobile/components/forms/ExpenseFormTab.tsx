@@ -12,6 +12,7 @@ import { StaggeredView } from '../StaggeredView';
 import { ThemeColors, getCategoryIconName } from '../../constants/theme';
 import { SampleReceiptsPicker } from '../SampleReceiptsPicker';
 import { ParsedReceipt } from '../../services/receiptOcr';
+import { LoggingMomentum } from '../../utils/loggingMomentum';
 import { formStyles as styles } from './formStyles';
 
 import { useExpenseForm } from '../../hooks/useExpenseForm';
@@ -68,6 +69,7 @@ export interface ExpenseFormTabProps {
   handleSaveExpense?: () => void;
   isSubmitting?: boolean;
   isEditMode: boolean;
+  momentum?: LoggingMomentum | null;
 }
 
 export const ExpenseFormTab = memo(function ExpenseFormTab(props: ExpenseFormTabProps) {
@@ -120,6 +122,42 @@ export const ExpenseFormTab = memo(function ExpenseFormTab(props: ExpenseFormTab
   return (
     <StaggeredView delay={100} direction="up">
       <View style={[styles.formCard, { backgroundColor: c.card, borderColor: c.border }]}>
+        {!isEditMode && props.momentum ? (
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 8,
+              paddingHorizontal: 10,
+              paddingVertical: 7,
+              borderRadius: 10,
+              borderWidth: 1,
+              borderColor: c.border,
+              backgroundColor: c.fillSubtle,
+              marginBottom: 12,
+            }}
+          >
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1, minWidth: 0 }}>
+              <Ionicons
+                name={props.momentum.currentStreak >= 2 ? 'flame-outline' : 'sparkles-outline'}
+                size={14}
+                color={c.primary}
+              />
+              <Text numberOfLines={1} style={{ fontSize: 11.5, fontWeight: '700', color: c.text, flexShrink: 1 }}>
+                {props.momentum.currentStreak >= 2
+                  ? `${props.momentum.currentStreak}-day streak`
+                  : props.momentum.entriesToday > 0
+                  ? 'Off to a good start'
+                  : 'Start your streak'}
+                {props.momentum.entriesToday > 0 ? ` · ${props.momentum.entriesToday} today` : ''}
+              </Text>
+            </View>
+            <Text style={{ fontSize: 11, fontWeight: '700', color: c.primary }}>
+              {props.momentum.activeDaysThisWeek}/{props.momentum.weeklyGoal}d wk
+            </Text>
+          </View>
+        ) : null}
         {/* Receipt OCR Scanner Banner */}
         <View
           style={{

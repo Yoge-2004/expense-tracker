@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { installVirtualAuthenticator } from './support/webauthn';
+import { fakeJwt } from './support/dashboard';
 
 function stubAuthApi(page: import('@playwright/test').Page, emailVerificationEnabled = false) {
   return page.route('**/api/**', async (route) => {
@@ -10,7 +11,12 @@ function stubAuthApi(page: import('@playwright/test').Page, emailVerificationEna
       body: JSON.stringify(body),
     });
     if (url.pathname.endsWith('/auth/config')) {
-      return json({ emailVerificationEnabled, emailVerificationRequired: emailVerificationEnabled, googleOAuthEnabled: true });
+      return json({
+        emailVerificationEnabled,
+        emailVerificationRequired: emailVerificationEnabled,
+        googleOAuthEnabled: true,
+        googleClientId: 'test-client-id.apps.googleusercontent.com',
+      });
     }
     if (url.pathname.endsWith('/users/check-username')) return json({ available: true });
     if (url.pathname.endsWith('/auth/login')) {
@@ -36,6 +42,56 @@ test.describe('Login page', () => {
     await expect(page.locator('a[href*="forgot"]')).toBeVisible();
   });
 
+  test('initializes Google Sign-In when backend /auth/config exposes googleClientId', async ({ page }) => {
+    await page.evaluate(() => {
+      (window as unknown as { google: unknown }).google = {
+        accounts: {
+          id: {
+            initialize(cfg: { client_id: string }) {
+              (window as unknown as { __gsiClientId: string }).__gsiClientId = cfg.client_id;
+            },
+            prompt() {},
+            renderButton() {},
+          },
+        },
+      };
+    });
+    await page.locator('#googleLoginBtn').click();
+    await expect.poll(async () => page.evaluate(() => (window as unknown as { __gsiClientId?: string }).__gsiClientId || '')).toBe('test-client-id.apps.googleusercontent.com');
+  });
+
+  test('renders sleek pill-shaped full-width Google fallback without duplicate button or white frame artifacts', async ({ page }) => {
+    await page.evaluate(() => {
+      (window as unknown as { google: unknown }).google = {
+        accounts: {
+          id: {
+            initialize() {},
+            prompt(cb?: (n: { isNotDisplayed: () => boolean }) => void) {
+              cb?.({ isNotDisplayed: () => true });
+            },
+            renderButton(el: HTMLElement, opts: Record<string, unknown>) {
+              (window as unknown as { __gsiRenderOpts: Record<string, unknown> }).__gsiRenderOpts = opts;
+              el.innerHTML = '<div style="height:40px;border-radius:20px;">Continue as Test</div>';
+            },
+          },
+        },
+      };
+    });
+
+    await page.locator('#googleLoginBtn').click();
+
+    await expect(page.locator('#googleGsiFallback .google-gsi-shell')).toBeVisible();
+    await expect(page.locator('#googleLoginBtn')).toBeHidden();
+
+    const opts = await page.evaluate(() => (window as unknown as { __gsiRenderOpts?: Record<string, unknown> }).__gsiRenderOpts);
+    expect(opts?.shape).toBe('pill');
+    expect(opts?.theme).toBe('filled_black');
+    expect(Number(opts?.width)).toBeGreaterThanOrEqual(200);
+
+    const colorScheme = await page.locator('#googleGsiFallback .google-gsi-shell').evaluate((el) => getComputedStyle(el).colorScheme);
+    expect(colorScheme).toBe('dark');
+  });
+
   test('exposes passkey sign-in when platform authenticator is available', async ({ page, context }) => {
     await installVirtualAuthenticator(context, page);
     await page.reload();
@@ -58,6 +114,48 @@ test.describe('Login page', () => {
     await page.locator('#loginForm button[type="submit"]').click();
     await page.waitForTimeout(300);
     expect(page.url()).toContain('index.html');
+  });
+
+  test('supports Keep me logged in checkbox to choose persistent vs session storage', async ({ page }) => {
+    const rememberBox = page.locator('#loginRemember');
+    await expect(rememberBox).toBeVisible();
+    await expect(rememberBox).toBeChecked();
+
+    const loginPayload: { rememberMe?: boolean } = {};
+    const sessionJwt = fakeJwt(7);
+    await page.route('**/api/auth/login', async (route) => {
+      Object.assign(loginPayload, JSON.parse(route.request().postData() || '{}'));
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          token: sessionJwt,
+          userId: 7,
+          name: 'Session User',
+          email: 'session@example.com',
+          currency: 'INR',
+          role: 'USER',
+        }),
+      });
+    });
+
+    await rememberBox.uncheck();
+    await page.locator('#loginEmail').fill('session@example.com');
+    await page.locator('#loginPassword').fill('StrongPass123!');
+    await page.locator('#loginForm button[type="submit"]').click();
+
+    await expect(page).toHaveURL(/dashboard\.html/);
+    expect(loginPayload.rememberMe).toBe(false);
+    const storageState = await page.evaluate(() => ({
+      localUserId: localStorage.getItem('userId'),
+      sessionUserId: sessionStorage.getItem('userId'),
+      localToken: localStorage.getItem('authToken'),
+      sessionToken: sessionStorage.getItem('authToken'),
+    }));
+    expect(storageState.localUserId).toBeNull();
+    expect(storageState.localToken).toBeNull();
+    expect(storageState.sessionUserId).toBe('7');
+    expect(storageState.sessionToken).toBe(sessionJwt);
   });
 });
 

@@ -3,6 +3,7 @@
    ========================================================================== */
 .auth-stage {
   min-height: 100vh;
+  min-height: 100dvh;
   display: grid;
   grid-template-columns: 1.1fr minmax(320px, 460px);
   align-items: center;
@@ -72,9 +73,58 @@
 .auth-links a { color: var(--primary); font-weight: 600; }
 .auth-links a:hover { text-decoration: underline; }
 
+.auth-remember-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 4px 0 6px;
+}
+
+.auth-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+  cursor: pointer;
+  user-select: none;
+}
+.auth-check input[type="checkbox"] {
+  cursor: pointer;
+}
+.auth-check small {
+  color: var(--text-muted);
+  font-size: 0.74rem;
+}
+
+.passkey-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+.passkey-item-meta {
+  min-width: 0;
+}
+.passkey-item-meta strong {
+  display: block;
+  font-size: 0.82rem;
+  color: var(--ink);
+}
+.passkey-item-meta small {
+  display: block;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
 /* Creative Interactive 3D Error Worlds (400, 403, 404, 500, 502, 503) */
 .error-stage {
   min-height: 100vh;
+  min-height: 100dvh;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -311,7 +361,7 @@
   border: 1px solid rgba(var(--c4-rgb), 0.2);
   background: rgba(var(--c1-rgb), 0.05);
   font-size: 0.72rem; font-weight: 600; color: var(--muted); text-align: center;
-  transition: all 0.24s ease;
+  transition: transform 0.24s ease, opacity 0.24s ease, background-color 0.24s ease, border-color 0.24s ease, color 0.24s ease, box-shadow 0.24s ease;
 }
 .auth-step.active {
   border-color: var(--c4);
@@ -438,6 +488,45 @@ html[data-theme="light"] .auth-alt-btn:hover {
   background: #f8f6f1 !important;
 }
 
+.auth-alt-grid.has-gsi-fallback {
+  grid-template-columns: 1fr;
+}
+.auth-alt-grid.has-gsi-fallback #googleLoginBtn {
+  display: none !important;
+}
+.google-gsi-fallback {
+  margin-top: 10px;
+  display: flex;
+  justify-content: center;
+  width: 100%;
+}
+.google-gsi-shell {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  max-width: 100%;
+  height: 40px;
+  border-radius: 20px;
+  overflow: hidden;
+  /* Match ancestor color-scheme so Chromium never paints an opaque white frame behind the GSI iframe in dark mode */
+  color-scheme: dark;
+  background: #131314;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+html[data-theme="light"] .google-gsi-shell {
+  color-scheme: light;
+  background: #ffffff;
+  border-color: rgba(27, 36, 39, 0.18);
+}
+.google-gsi-shell iframe {
+  display: block !important;
+  max-width: 100% !important;
+  color-scheme: inherit !important;
+  background: transparent !important;
+  border: 0 !important;
+  margin: 0 !important;
+}
+
 @media (max-width: 900px), (pointer: coarse) {
   .pw-eye-btn {
     min-width: 34px;
@@ -446,4 +535,50 @@ html[data-theme="light"] .auth-alt-btn:hover {
   .auth-card .eyebrow {
     font-size: max(0.6875rem, 11px);
   }
+}
+
+
+/* ==========================================================================
+   NEXT-LEVEL AUTH PORTAL POLISH — Luminous Frosted Glass Vault & Spatial Depth
+   ========================================================================== */
+.auth-card {
+  position: relative;
+  overflow: hidden;
+  background:
+    radial-gradient(380px circle at 92% 0%, rgba(var(--c4-rgb), 0.16), transparent 56%),
+    radial-gradient(320px circle at 6% 100%, rgba(var(--c1-rgb), 0.14), transparent 58%),
+    var(--surface);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid rgba(var(--c4-rgb), 0.36);
+  box-shadow:
+    inset 0 1px 0 var(--rim),
+    0 32px 68px -24px rgba(0, 0, 0, 0.56);
+}
+
+.auth-card::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2.5px;
+  background: linear-gradient(90deg, transparent 0%, var(--c4) 35%, var(--c1) 70%, transparent 100%);
+  opacity: 0.9;
+  pointer-events: none;
+}
+
+.auth-pills .badge {
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  padding: 5px 12px;
+}
+
+.passkey-item {
+  transition: border-color 0.2s ease, transform 0.2s ease, background-color 0.2s ease;
+}
+
+.passkey-item:hover {
+  border-color: rgba(var(--c1-rgb), 0.52);
+  transform: translateY(-1px);
 }

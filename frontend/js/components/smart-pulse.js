@@ -1,5 +1,11 @@
-/* components/smart-pulse.js — Smart Financial Pulse & Natural-Language Quick-Add (SOLID SRP) */
-import { formatMoney } from "../core/formatters.js";
+/**
+ * @module components/smart-pulse
+ * @description Smart Financial Pulse & Natural-Language Quick-Add (SOLID SRP)
+ * @exports parseNaturalExpense
+ * @exports SmartPulseBar
+ */
+import { formatMoney, esc } from "../core/formatters.js";
+import { computeDailyBurnRate } from "../core/finance-math.js";
 
 const NL_CAT_RULES = [
   { rx: /\b(swiggy|zomato|uber\s*eats|food|lunch|dinner|breakfast|coffee|cafe|starbucks|pizza|burger|restaurant|grocery|groceries|blinkit|zepto|bigbasket)\b/i, cat: "FOOD" },
@@ -56,8 +62,11 @@ export function parseNaturalExpense(raw, categories = []) {
     }
   }
   if (!categoryId && Array.isArray(categories) && categories.length) {
-    categoryId = categories[0].id;
-    matchedCatName = matchedCatName || categories[0].name;
+    const fallback = categories.find(c => /\b(other|misc|general)\b/i.test(String(c?.name || "")));
+    if (fallback) {
+      categoryId = fallback.id;
+      matchedCatName = matchedCatName || fallback.name;
+    }
   }
 
   const description = text
@@ -93,7 +102,7 @@ export class SmartPulseBar {
     sec.id = "smartPulseBar";
     sec.className = "card anim-in";
     sec.setAttribute("data-group", "overview");
-    sec.style.cssText = "padding:14px 16px;margin-bottom:14px;display:flex;flex-direction:column;gap:10px;border:1px solid rgba(var(--c1-rgb),0.26);";
+    sec.style.cssText = "padding:14px 18px;display:flex;flex-direction:column;gap:10px;border:1px solid rgba(var(--c1-rgb),0.26);";
     sec.innerHTML = `
       <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
@@ -106,10 +115,10 @@ export class SmartPulseBar {
         <span class="muted" style="font-size:0.74rem;">Click any 3D Ring slice or 3D Pillar to drill down</span>
       </div>
       <form id="spNlForm" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-        <input id="spNlInput" type="text" class="inp" autocomplete="off"
+        <input id="spNlInput" type="text" class="input" autocomplete="off"
                placeholder="Smart Quick-Add: e.g. 'Swiggy 640 yesterday via UPI' or 'Rent 18000 recurring'…"
-               style="flex:1;min-width:220px;" aria-label="Natural language quick add expense">
-        <button type="submit" id="spNlSubmit" class="btn btn-primary btn-sm">Instant Log</button>
+               style="flex:1 1 220px;min-width:0;height:40px;" aria-label="Natural language quick add expense">
+        <button type="submit" id="spNlSubmit" class="btn btn-primary" style="height:40px;">Instant Log</button>
       </form>
       <div id="spNlPreview" style="display:none;flex-wrap:wrap;gap:6px;font-size:0.76rem;align-items:center;"></div>
     `;
@@ -134,6 +143,9 @@ export class SmartPulseBar {
         await this._onQuickSave(parsed);
         this._input.value = "";
         this._preview.style.display = "none";
+      } catch (err) {
+        this._preview.style.display = "flex";
+        this._preview.innerHTML = `<span style="color:var(--c3);">${esc(err?.message || "Could not log expense.")}</span>`;
       } finally {
         btn.disabled = false;
       }
@@ -154,7 +166,7 @@ export class SmartPulseBar {
       return;
     }
     this._preview.style.display = "flex";
-    const chip = (k, v) => `<span style="padding:2px 8px;border-radius:999px;background:rgba(var(--c1-rgb),0.12);border:1px solid rgba(var(--c1-rgb),0.25);"><b>${k}:</b> ${v}</span>`;
+    const chip = (k, v) => `<span style="padding:2px 8px;border-radius:999px;background:rgba(var(--c1-rgb),0.12);border:1px solid rgba(var(--c1-rgb),0.25);"><b>${esc(k)}:</b> ${esc(v)}</span>`;
     this._preview.innerHTML = [
       chip("Amount", formatMoney(parsed.amount, this._currency)),
       chip("Item", parsed.description),
@@ -181,11 +193,10 @@ export class SmartPulseBar {
     this._currency = currency;
     if (!this._burnEl) return;
 
-    const total = expenses.reduce((s, e) => s + Number(e.amount || 0), 0);
+    const total = expenses.reduce((s, e) => s + Math.max(0, Number(e.amount || 0)), 0);
     const today = new Date();
-    const dayOfMonth = Math.max(1, today.getDate());
     const daysInMonth = new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate();
-    const dailyBurn = total / dayOfMonth;
+    const dailyBurn = computeDailyBurnRate(expenses, total, today);
     const projected = dailyBurn * daysInMonth;
 
     this._burnEl.textContent = `Daily Burn: ${formatMoney(dailyBurn, currency)}/day`;

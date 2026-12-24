@@ -1,8 +1,9 @@
-/* ==========================================================================
-   components/what-if-simulator.js — Interactive Cashflow What-If Simulator
-   With Live 12-Month Projected Wealth Trajectory SVG Curve (v70)
-   ========================================================================== */
-import { formatMoney } from "../core/formatters.js";
+/**
+ * @module components/what-if-simulator
+ * @description Interactive Cashflow What-If Simulator With Live 12-Month Projected Wealth Trajectory SVG Curve (v70)
+ * @exports WhatIfSimulator
+ */
+import { formatMoney, esc } from "../core/formatters.js";
 import { earnedTotal, netSpent } from "../core/finance-math.js";
 
 export class WhatIfSimulator {
@@ -73,7 +74,7 @@ export class WhatIfSimulator {
     box.innerHTML = `
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-size:0.72rem;color:var(--muted);">
         <span style="text-transform:uppercase;letter-spacing:0.12em;font-weight:600;">12-Month Cumulative Reserve</span>
-        <span class="mono" style="color:var(--c4);font-weight:600;">${formatMoney(simMo * 12, this._cur)}</span>
+        <span class="mono" style="color:var(--c4);font-weight:600;">${esc(formatMoney(simMo * 12, this._cur))}</span>
       </div>
       <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:74px;display:block;overflow:visible;" aria-hidden="true">
         <defs>
@@ -88,7 +89,7 @@ export class WhatIfSimulator {
       </svg>
       <div style="display:flex;justify-content:space-between;font-size:0.68rem;color:var(--muted);margin-top:4px;">
         <span>Month 1</span>
-        <span>Dashed: Baseline · Solid: Projected (+${formatMoney(Math.max(0, extraYr), this._cur)})</span>
+        <span>Dashed: Baseline · Solid: Projected (+${esc(formatMoney(Math.max(0, extraYr), this._cur))})</span>
         <span>Month 12</span>
       </div>
     `;

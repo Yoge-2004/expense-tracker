@@ -41,6 +41,9 @@ class IncomeRulesTest {
         void parseKind() {
             assertEquals(IncomeKind.SALARY, IncomeRules.parseKind(" salary "));
             assertEquals(IncomeKind.REIMBURSEMENT, IncomeRules.parseKind("Reimbursement"));
+            assertEquals(IncomeKind.CUSTODY, IncomeRules.parseKind("custody"));
+            assertEquals(IncomeKind.CUSTODY, IncomeRules.parseKind("non_accountable"));
+            assertEquals(IncomeKind.CUSTODY, IncomeRules.parseKind("Safekeeping"));
             assertNull(IncomeRules.parseKind(null));
             assertNull(IncomeRules.parseKind("  "));
         }
@@ -207,6 +210,22 @@ class IncomeRulesTest {
             salary.setReimbursedCategoryId(7L);
             IncomeRules.apply(salary, request("SALARY", null, 7L));
             assertNull(salary.getReimbursedCategoryId());
+        }
+
+        @Test
+        @DisplayName("custody entries do not count toward income or expense offsets and clear recurring flags")
+        void custodyExcludedAndNonRecurring() {
+            Income kept = income("Dad safekeeping", LocalDate.of(2026, 10, 12));
+            kept.setIsRecurring(true);
+            kept.setFrequency("MONTHLY");
+            IncomeRules.apply(kept, request("CUSTODY", null, 7L));
+
+            assertEquals(IncomeKind.CUSTODY, IncomeRules.effectiveKind(kept));
+            assertFalse(IncomeRules.countsTowardIncome(kept));
+            assertFalse(IncomeRules.offsetsExpenses(kept));
+            assertFalse(kept.getIsRecurring());
+            assertNull(kept.getFrequency());
+            assertNull(kept.getReimbursedCategoryId());
         }
     }
 

@@ -11,7 +11,8 @@ import java.time.LocalDateTime;
  */
 @Entity
 @Table(name = "webauthn_challenges", indexes = {
-    @Index(name = "idx_webauthn_challenge_expires", columnList = "expires_at")
+    @Index(name = "idx_webauthn_challenge_expires", columnList = "expires_at"),
+    @Index(name = "idx_webauthn_challenge_user", columnList = "user_id")
 })
 @Getter
 @Setter

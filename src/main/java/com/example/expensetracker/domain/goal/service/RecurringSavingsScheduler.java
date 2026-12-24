@@ -2,9 +2,7 @@ package com.example.expensetracker.domain.goal.service;
 
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
-import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
 import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -13,22 +11,22 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.util.List;
+import java.util.Objects;
+import java.util.concurrent.atomic.AtomicBoolean;
 
+import com.example.expensetracker.common.RecurrenceFrequency;
+import com.example.expensetracker.common.config.NotificationProperties;
 import com.example.expensetracker.domain.goal.model.SavingsGoal;
 import com.example.expensetracker.domain.goal.repository.SavingsGoalRepository;
+import com.example.expensetracker.infrastructure.logging.LoggingUtils;
 
 /**
  * Scheduled background service that processes recurring savings goals
  * (e.g. monthly chit funds, SIPs, RD auto-deposits).
  *
- * <p>Operates similarly to {@link com.example.expensetracker.domain.expense.service.recurring.RecurringExpenseScheduler}: runs daily at midnight,
- * queries all recurring {@link SavingsGoal} records with {@code nextDueDate <= today},
- * applies recurring installments to current savings, and steps {@code nextDueDate} forward.</p>
- *
  * @author Yogeshwaran
- * @version 1.0
+ * @version 1.1
  * @see SavingsGoal
  */
 @Slf4j
@@ -36,44 +34,40 @@ import com.example.expensetracker.domain.goal.repository.SavingsGoalRepository;
 @SuppressWarnings("java:S6809")
 public class RecurringSavingsScheduler {
 
+    private static final int MAX_CATCHUP_OCCURRENCES = 366;
+
     private final SavingsGoalRepository savingsGoalRepository;
-
-    /** Each record is committed on its own, so one bad row cannot roll back everyone else's occurrences. */
     private final TransactionTemplate transactionTemplate;
-    private final CacheManager cacheManager;
     private final Clock clock;
+    private final NotificationProperties notificationProperties;
+    private final AtomicBoolean running = new AtomicBoolean(false);
 
-    /** Calendar zone that decides what "today" is; blank means the server's zone. */
-    @Value("${app.notifications.zone:}")
-    private String zone = "";
+    public RecurringSavingsScheduler(
+            SavingsGoalRepository savingsGoalRepository,
+            TransactionTemplate transactionTemplate,
+            CacheManager cacheManager,
+            Clock clock) {
+        this(savingsGoalRepository, transactionTemplate, cacheManager, clock, null);
+    }
 
     @Autowired
     public RecurringSavingsScheduler(
             SavingsGoalRepository savingsGoalRepository,
             @Autowired(required = false) TransactionTemplate transactionTemplate,
             @Autowired(required = false) CacheManager cacheManager,
-            @Autowired(required = false) Clock clock) {
-        this.savingsGoalRepository = savingsGoalRepository;
+            @Autowired(required = false) Clock clock,
+            @Autowired(required = false) NotificationProperties notificationProperties) {
+        this.savingsGoalRepository = Objects.requireNonNull(
+                savingsGoalRepository, "savingsGoalRepository must not be null");
         this.transactionTemplate = transactionTemplate;
-        this.cacheManager = cacheManager;
-        this.clock = clock != null ? clock : Clock.systemDefaultZone();
+        this.clock = clock != null ? clock : Clock.systemUTC();
+        this.notificationProperties = notificationProperties != null
+                ? notificationProperties
+                : NotificationProperties.defaults();
     }
 
     private LocalDate today() {
-        return zone == null || zone.isBlank()
-                ? LocalDate.now(clock)
-                : LocalDate.now(clock.withZone(ZoneId.of(zone)));
-    }
-
-    /** These services write straight to the repositories, so the cached per-user lists must be dropped by hand. */
-    private void evictCache(String cacheName, Long userId) {
-        if (cacheManager == null || userId == null) {
-            return;
-        }
-        Cache cache = cacheManager.getCache(cacheName);
-        if (cache != null) {
-            cache.evict(userId);
-        }
+        return notificationProperties.today(clock);
     }
 
     /**
@@ -81,45 +75,63 @@ public class RecurringSavingsScheduler {
      */
     @Scheduled(cron = "0 0 0 * * *", zone = "${app.notifications.zone:Asia/Kolkata}")
     public void processRecurringSavings() {
-        log.info("Processing due recurring savings goals (chits, recurring deposits, SIPs)...");
-        List<SavingsGoal> dueGoals =
-                savingsGoalRepository.findByIsRecurringTrueAndNextDueDateLessThanEqual(today());
-
-        int processedCount = 0;
-        int failedCount = 0;
-        for (SavingsGoal goal : dueGoals) {
-            if (goal == null || goal.getNextDueDate() == null) {
-                continue;
-            }
-            try {
-                processedCount += processInOwnTransaction(goal);
-            } catch (Exception itemEx) {
-                failedCount++;
-                log.error("CRITICAL: Failed to process recurring savings installment for goal id={} userId={}: {}",
-                        goal.getId(), goal.getUser() != null ? goal.getUser().getId() : "null",
-                        itemEx.getMessage(), itemEx);
-            }
+        if (!running.compareAndSet(false, true)) {
+            log.info("Skipping overlapping recurring savings run; another execution is already in progress.");
+            return;
         }
-        log.info("Finished processing recurring savings goals. Processed {} installments, {} failures.",
-                processedCount, failedCount);
+        try {
+            LocalDate cutoff = today();
+            log.info("Processing due recurring savings goals (chits, recurring deposits, SIPs)...");
+            List<SavingsGoal> dueGoals =
+                    savingsGoalRepository.findByIsRecurringTrueAndNextDueDateLessThanEqual(cutoff);
+            if (dueGoals == null || dueGoals.isEmpty()) {
+                log.info("Finished processing recurring savings goals. Processed 0 installments, 0 failures.");
+                return;
+            }
+
+            int processedCount = 0;
+            int failedCount = 0;
+            for (SavingsGoal goal : dueGoals) {
+                if (goal == null || goal.getNextDueDate() == null) {
+                    continue;
+                }
+                try {
+                    processedCount += processInOwnTransaction(goal, cutoff);
+                } catch (Exception itemEx) {
+                    failedCount++;
+                    log.error("CRITICAL: Failed to process recurring savings installment for goal id={} userId={}: {}",
+                            goal.getId(), goal.getUser() != null ? goal.getUser().getId() : "null",
+                            LoggingUtils.sanitize(itemEx.getMessage()), itemEx);
+                }
+            }
+            log.info("Finished processing recurring savings goals. Processed {} installments, {} failures.",
+                    processedCount, failedCount);
+        } finally {
+            running.set(false);
+        }
     }
 
-    private int processInOwnTransaction(SavingsGoal listed) {
+    private int processInOwnTransaction(SavingsGoal listed, LocalDate cutoff) {
         if (transactionTemplate == null) {
-            return processInstallments(listed);
+            return processInstallments(listed, cutoff);
         }
         Integer deposited = transactionTemplate.execute(status ->
-                savingsGoalRepository.findById(listed.getId()).map(this::processInstallments).orElse(0));
+                savingsGoalRepository.findById(listed.getId())
+                        .map(goal -> processInstallments(goal, cutoff))
+                        .orElse(0));
         return deposited == null ? 0 : deposited;
     }
 
-    /**
-     * Applies every missed installment of one goal. A completed goal or one past its end date stops recurring
-     * instead of depositing forever, and a paused goal skips its installments rather than banking them for later.
-     */
-    private int processInstallments(SavingsGoal goal) {
+    private int processInstallments(SavingsGoal goal, LocalDate cutoff) {
         int deposited = 0;
-        while (goal.getNextDueDate() != null && !goal.getNextDueDate().isAfter(today())) {
+        int iterations = 0;
+        while (goal.getNextDueDate() != null && !goal.getNextDueDate().isAfter(cutoff)) {
+            if (iterations >= MAX_CATCHUP_OCCURRENCES) {
+                log.error("Recurring savings goal id={} hit catch-up safety cap ({} iterations); halting further catch-up in this run.",
+                        goal.getId(), MAX_CATCHUP_OCCURRENCES);
+                break;
+            }
+            iterations++;
             if (goal.getEndDate() != null && goal.getNextDueDate().isAfter(goal.getEndDate())) {
                 goal.setIsRecurring(false);
                 log.info("Recurring savings goal id={} passed its end date {}; recurring plan stopped",
@@ -178,8 +190,8 @@ public class RecurringSavingsScheduler {
     }
 
     private LocalDate nextOccurrence(SavingsGoal goal) {
-        return com.example.expensetracker.common.RecurrenceFrequency
+        return RecurrenceFrequency
                 .fromString(goal.getFrequency())
-                .nextOccurrence(goal.getNextDueDate(), goal.getIntervalDays());
+                .nextOccurrence(goal.getNextDueDate(), goal.getIntervalDays(), goal.getRecurrenceAnchor());
     }
 }

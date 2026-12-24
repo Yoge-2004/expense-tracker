@@ -1,6 +1,76 @@
-/* services/finance-service.js — 100% Spring Boot /api/* Gateway (Strict SRP) */
+/**
+ * @module services/finance-service
+ * @description 100% Spring Boot /api/* Gateway (Strict SRP)
+ * @exports canonicalCategoryKey
+ * @exports FinanceService
+ */
 import { buildApiUrl } from "../core/api-config.js";
-import { b64uToBytes, bytesToB64u } from "../core/formatters.js";
+import { bytesToB64u, parseWebAuthnOptions, todayISO } from "../core/formatters.js";
+
+const CATEGORY_ALIASES = {
+  "food & dining": "food",
+  "food and dining": "food",
+  "food & drink": "food",
+  dining: "food",
+  restaurants: "food",
+  meals: "food",
+  "eating out": "food",
+  transportation: "transport",
+  "transport & transit": "transport",
+  transit: "transport",
+  commute: "transport",
+  fuel: "transport",
+  "utilities & services": "utilities",
+  "bills & utilities": "utilities",
+  "utilities & bills": "utilities",
+  bills: "utilities",
+  "entertainment & recreation": "entertainment",
+  "entertainment & leisure": "entertainment",
+  recreation: "entertainment",
+  leisure: "entertainment",
+  "healthcare & medical": "health",
+  healthcare: "health",
+  "health & medical": "health",
+  "health & wellness": "health",
+  medical: "health",
+  "shopping & retail": "shopping",
+  "shopping & apparel": "shopping",
+  "online shopping": "shopping",
+  retail: "shopping",
+  "financial services": "finance",
+  "finance & banking": "finance",
+  banking: "finance",
+  "fees & charges": "finance",
+  other: "general",
+  others: "general",
+  misc: "general",
+  miscellaneous: "general",
+  uncategorized: "general",
+  "housing & rent": "housing",
+  rent: "housing",
+  home: "housing",
+  grocery: "groceries",
+  supermarket: "groceries",
+  loans: "loan",
+  debt: "loan",
+  emi: "loan",
+  saving: "savings",
+  investment: "investments",
+  charity: "charity & donations",
+  donations: "charity & donations",
+  donation: "charity & donations",
+  government: "government & legal",
+  legal: "government & legal",
+  taxes: "government & legal",
+  tax: "government & legal",
+  personal: "personal care",
+  "self care": "personal care",
+};
+
+export function canonicalCategoryKey(name) {
+  const norm = String(name || "").trim().toLowerCase().replace(/\s+/g, " ");
+  return CATEGORY_ALIASES[norm] || norm;
+}
 
 export class FinanceService {
   constructor(http, session) { this._http = http; this._session = session; }
@@ -15,7 +85,20 @@ export class FinanceService {
       this._http.get(`/api/savings/goals/user/${u}`).catch(() => []),
       this._http.get(`/api/loans/user/${u}`).catch(() => []),
       this._http.get(`/api/expenses/recurring/user/${u}`).catch(() => []),
-      Promise.all([this._http.get(`/api/categories/user/${u}`).catch(() => []), this._http.get("/api/categories/global").catch(() => [])]).then(([uC, gC]) => { const m = new Map(); [...(Array.isArray(gC)?gC:[]), ...(Array.isArray(uC)?uC:[])].forEach(c => { if (c?.id != null) m.set(c.id, c); }); return [...m.values()]; }),
+      Promise.all([this._http.get(`/api/categories/user/${u}`).catch(() => []), this._http.get("/api/categories/global").catch(() => [])]).then(([uC, gC]) => {
+        const merged = [...(Array.isArray(gC) ? gC : []), ...(Array.isArray(uC) ? uC : [])].sort((a, b) => {
+          const na = String(a?.name || "").trim().toLowerCase().replace(/\s+/g, " ");
+          const nb = String(b?.name || "").trim().toLowerCase().replace(/\s+/g, " ");
+          return (CATEGORY_ALIASES[na] ? 1 : 0) - (CATEGORY_ALIASES[nb] ? 1 : 0);
+        });
+        const m = new Map();
+        merged.forEach(c => {
+          if (c?.id == null || !c?.name) return;
+          const key = canonicalCategoryKey(c.name);
+          if (!m.has(key)) m.set(key, { ...c, name: String(c.name).trim() });
+        });
+        return [...m.values()];
+      }),
       this._http.get(`/api/notifications/user/${u}`).catch(() => []),
       this._http.get(`/api/loans/metrics/user/${u}`).catch(() => null),
     ]);
@@ -70,7 +153,7 @@ export class FinanceService {
   // Import / Reconcile / Export & Custom Range Reports
   importFile(kind, file) {
     const fd = new FormData(); fd.append("file", file);
-    const ext = (file.name.split(".").pop() || "csv").toLowerCase();
+    const ext = (String(file?.name || "").split(".").pop() || "csv").toLowerCase();
     if (kind === "statement") return this._http.upload(`/api/expenses/user/${this.uid}/import/statement`, fd);
     const base = kind === "incomes" ? "incomes" : "expenses";
     const fmt = ext === "xlsx" || ext === "xls" ? "xlsx" : (ext === "json" ? "json" : "csv");
@@ -78,8 +161,8 @@ export class FinanceService {
   }
   exportBlob(scope, fmt) {
     if (scope === "report" && (fmt === "excel" || fmt === "pdf")) {
-      const to = new Date().toISOString().slice(0, 10);
-      const from = `${new Date().getFullYear()}-01-01`;
+      const to = todayISO();
+      const from = `${to.slice(0, 4)}-01-01`;
       return this.exportRangeBlob(from, to, fmt);
     }
     const url = scope === "report"
@@ -88,7 +171,46 @@ export class FinanceService {
     return this._http.download(url);
   }
   exportRangeBlob(from, to, fmt = "excel") {
-    return this._http.download(`/api/reports/user/${this.uid}/export/range/${fmt}?startDate=${encodeURIComponent(from)}&endDate=${encodeURIComponent(to)}`);
+    const params = new URLSearchParams();
+    if (from) params.set("from", from);
+    if (to) params.set("to", to);
+    if (this._session?.currency) params.set("currency", this._session.currency);
+    return this._http.download(`/api/reports/user/${this.uid}/export/range/${fmt}?${params.toString()}`);
+  }
+
+  // Asynchronous, Resumable Background Transfer Jobs (survive browser tab closes)
+  startExportJob({ scope = "statement", format = "excel", from = "", to = "", currency = "" } = {}) {
+    const params = new URLSearchParams({ scope, format });
+    if (from) params.set("from", from);
+    if (to) params.set("to", to);
+    const curr = currency || this._session?.currency || "";
+    if (curr) params.set("currency", curr);
+    return this._http.post(`/api/transfers/user/${this.uid}/exports?${params.toString()}`, {});
+  }
+  startImportJob(kind, file) {
+    const fd = new FormData();
+    fd.append("file", file);
+    const ext = (String(file?.name || "").split(".").pop() || "csv").toLowerCase();
+    const fmt = kind === "statement" ? "statement" : (ext === "xlsx" || ext === "xls" ? "excel" : (ext === "json" ? "json" : "csv"));
+    const params = new URLSearchParams({ kind, format: fmt });
+    return this._http.upload(`/api/transfers/user/${this.uid}/imports?${params.toString()}`, fd);
+  }
+  listTransferJobs() { return this._http.get(`/api/transfers/user/${this.uid}/jobs`); }
+  getTransferJob(jobId) { return this._http.get(`/api/transfers/user/${this.uid}/jobs/${encodeURIComponent(jobId)}`); }
+  downloadTransferJob(jobId) { return this._http.download(`/api/transfers/user/${this.uid}/jobs/${encodeURIComponent(jobId)}/download`); }
+  cancelTransferJob(jobId) { return this._http.del(`/api/transfers/user/${this.uid}/jobs/${encodeURIComponent(jobId)}`); }
+  async waitForTransferJob(jobId, { pollMs = 1200, maxWaitMs = 180_000, onProgress = null, signal = null } = {}) {
+    const deadline = Date.now() + maxWaitMs;
+    while (Date.now() < deadline) {
+      if (signal?.aborted) throw new DOMException("Polling aborted", "AbortError");
+      const job = await this.getTransferJob(jobId);
+      if (typeof onProgress === "function") onProgress(job);
+      if (job?.status === "COMPLETED" || job?.status === "FAILED" || job?.status === "CANCELLED") {
+        return job;
+      }
+      await new Promise((resolve) => setTimeout(resolve, pollMs));
+    }
+    return this.getTransferJob(jobId);
   }
 
   // Monthly Reports
@@ -129,19 +251,20 @@ export class FinanceService {
   mlSubmitFeedback(text, predictedCategory, correctedCategory, confidence = 0.85, modelVersion = "v1", transactionId = "") {
     const txId = String(transactionId || "").trim();
     if (!/^\d+$/.test(txId)) return Promise.resolve(null);
+    const confNum = Number(confidence);
     return this._http.post("/api/ml/feedback", {
       transactionId: txId,
       text: String(text || "").trim(),
       predictedCategory: this.canonicalMlCategory(predictedCategory),
       correctedCategory: this.canonicalMlCategory(correctedCategory),
-      confidence: Math.max(0, Math.min(1, Number(confidence) || 0.85)),
+      confidence: Number.isFinite(confNum) ? Math.max(0, Math.min(1, confNum)) : 0.85,
       modelVersion: String(modelVersion || "v1")
     });
   }
 
   // Notifications Inbox & Preferences
   getNotifications() { return this._http.get(`/api/notifications/user/${this.uid}`); }
-  deleteNotification(id) { return this._http.del(`/api/notifications/user/${this._session.userId}/${id}`); }
+  deleteNotification(id) { return this._http.del(`/api/notifications/user/${this.uid}/${id}`); }
   scanReceiptOcr(file) { const fd = new FormData(); fd.append("file", file); return this._http.upload("/api/receipts/ocr", fd); }
   parseReceiptText(text) { return this._http.post("/api/receipts/parse-text", { text }); }
   markNotificationsRead() { return this._http.post(`/api/notifications/user/${this.uid}/read`, {}); }
@@ -155,31 +278,32 @@ export class FinanceService {
   updateCurrency(currency) { return this._http.put(`/api/users/${this.uid}/currency`, { currency }); }
   getAppearance() { return this._http.get(`/api/users/${this.uid}/appearance`); }
   saveAppearance(data) { return this._http.put(`/api/users/${this.uid}/appearance`, data); }
-  updateSecurityPin(pin) { return this._http.put(`/api/users/${this.uid}/security-pin`, { pin }); }
+  /**
+   * Sets or changes the security PIN. Changing an existing PIN requires proof of identity:
+   * `current.currentPin`, or `current.currentPassword` when the PIN was forgotten.
+   */
+  updateSecurityPin(pin, current = {}) {
+    return this._http.put(`/api/users/${this.uid}/security-pin`, { pin, ...current });
+  }
   verifySecurityPin(pin) { return this._http.post(`/api/users/${this.uid}/verify-security-pin`, { pin }); }
   uploadAvatar(file) { const fd = new FormData(); fd.append("file", file); return this._http.upload(`/api/users/${this.uid}/avatar`, fd); }
   deleteAvatar() { return this._http.del(`/api/users/${this.uid}/avatar`); }
   avatarUrl() { return buildApiUrl(`/api/users/${this.uid}/avatar`); }
   webauthnStatus() { return this._http.get("/api/webauthn/status"); }
-  async registerPasskey() {
+  _defaultPasskeyLabel() {
+    const ua = navigator.userAgent || "";
+    const os = /Android/i.test(ua) ? "Android" : /iPhone|iPad|iOS/i.test(ua) ? "Apple Device"
+      : /Mac OS/i.test(ua) ? "Mac" : /Windows/i.test(ua) ? "Windows PC" : "Linux";
+    const browser = /Edg/i.test(ua) ? "Edge" : /Chrome/i.test(ua) ? "Chrome"
+      : /Firefox/i.test(ua) ? "Firefox" : /Safari/i.test(ua) ? "Safari" : "Browser";
+    return `${os} (${browser})`;
+  }
+  async registerPasskey(label = "") {
     if (!window.PublicKeyCredential || !navigator.credentials?.create) {
       throw new Error("Passkeys are not supported on this browser");
     }
     const opts = await this._http.post("/api/webauthn/register/options", {});
-    const rawOpts = typeof opts?.optionsJson === "string"
-      ? JSON.parse(opts.optionsJson)
-      : (typeof opts?.publicKey === "string" ? JSON.parse(opts.publicKey) : (opts?.publicKey || opts));
-    const pub = { ...(rawOpts?.publicKey || rawOpts) };
-    if (typeof pub.challenge === "string") pub.challenge = b64uToBytes(pub.challenge);
-    if (pub.user && typeof pub.user.id === "string") {
-      pub.user = { ...pub.user, id: b64uToBytes(pub.user.id) };
-    }
-    if (Array.isArray(pub.excludeCredentials)) {
-      pub.excludeCredentials = pub.excludeCredentials.map(c => ({
-        ...c,
-        id: typeof c.id === "string" ? b64uToBytes(c.id) : c.id
-      }));
-    }
+    const pub = parseWebAuthnOptions(opts);
     const cred = await navigator.credentials.create({ publicKey: pub });
     if (!cred) throw new Error("Passkey registration was cancelled");
     const credentialJson = JSON.stringify({
@@ -193,47 +317,15 @@ export class FinanceService {
       },
       clientExtensionResults: typeof cred.getClientExtensionResults === "function" ? cred.getClientExtensionResults() : {}
     });
+    const cleanLabel = String(label || "").trim() || this._defaultPasskeyLabel();
     return this._http.post("/api/webauthn/register/finish", {
       transactionId: opts?.transactionId || "",
-      credential: credentialJson
+      credential: credentialJson,
+      label: cleanLabel
     });
   }
   webauthnDelete() { return this._http.del("/api/webauthn/credentials"); }
+  webauthnDeleteOne(id) { return this._http.del(`/api/webauthn/credentials/${encodeURIComponent(id)}`); }
   deleteAccount(creds = {}) { return this._http.del(`/api/users/${this.uid}`, creds); }
 
-  // Complete Admin Console
-  adminSummary() { return this._http.get("/api/admin/metrics/summary"); }
-  adminMePermissions() { return this._http.get("/api/admin/me/permissions"); }
-  adminTrends() { return this._http.get("/api/admin/metrics/trends"); }
-  adminCreateUser(payload) { return this._http.post("/api/admin/users", payload); }
-  adminExpenses() { return this._http.get("/api/admin/expenses"); }
-  adminIncomes() { return this._http.get("/api/admin/incomes"); }
-  adminTriggerSnapshot(stepUpPin = "") { return this._http.post("/api/admin/database/snapshot/trigger", stepUpPin ? { stepUpPin } : {}); }
-  adminUsers() { return this._http.get("/api/admin/users"); }
-  adminPurgeCache() { return this._http.post("/api/admin/metrics/purge-cache", {}); }
-  adminSetUserStatus(userId, enabled) { return this._http.patch(`/api/admin/users/${userId}/status`, { enabled }); }
-  adminSetRole(userId, role, stepUpPin = "") { return this._http.post(`/api/admin/users/${userId}/role`, { role, stepUpPin: stepUpPin || undefined }); }
-  adminResetPinLockout(userId) { return this._http.post(`/api/admin/users/${userId}/reset-pin-lockout`, {}); }
-  adminRevokeSessions(userId) { return this._http.post(`/api/admin/users/${userId}/revoke-sessions`, {}); }
-  adminDeleteUser(userId, stepUpPin = "") { return this._http.del(`/api/admin/users/${userId}`, undefined, stepUpPin ? { "X-Step-Up-Pin": stepUpPin } : {}); }
-  adminAuditLogs() { return this._http.get("/api/admin/audit-logs"); }
-  adminExportAuditLogs() { return this._http.download("/api/admin/audit-logs/export"); }
-  adminMlStats() { return this._http.get("/api/admin/ml/stats"); }
-  adminPendingFeedback() { return this._http.get("/api/admin/ml/feedback/pending"); }
-  adminMlRetrain(stepUpPin = "") { return this._http.post("/api/admin/ml/retrain/trigger", stepUpPin ? { stepUpPin } : {}); }
-  adminReviewFeedback(id, approved) { return this._http.post(`/api/admin/ml/feedback/${id}/review`, { approved }); }
-  adminTestPrediction(description) { return this._http.post("/api/admin/ml/test-prediction", { description, topN: 3 }); }
-  adminRetrainLogs() { return this._http.get("/api/admin/ml/retrain/logs"); }
-  adminSystemLogs() { return this._http.get("/api/admin/system/logs"); }
-  adminExportJson(stepUpPin = "") { return this._http.post("/api/admin/database/export/json", stepUpPin ? { stepUpPin } : {}); }
-  adminUserDetails(userId) { return this._http.get(`/api/admin/users/${userId}/details`); }
-  syncHfStatus() { return this._http.get("/api/sync/hf-status"); }
-  syncPushHf() { return this._http.post("/api/sync/push-to-hf", {}); }
-  syncPullHf() { return this._http.post("/api/sync/pull-from-hf", {}); }
-  adminBroadcast(title, message, stepUpPin = "") { return this._http.post("/api/admin/notifications/broadcast", { title, message, stepUpPin: stepUpPin || undefined }); }
-  adminResilienceStatus() { return this._http.get("/api/admin/resilience/status"); }
-  adminTelemetry() { return this._http.get("/api/admin/system/telemetry"); }
-  adminDbState() { return this._http.get("/api/admin/resilience/database-state"); }
-  adminHfBackup(stepUpPin = "") { return this._http.post("/api/admin/resilience/hf-backup", stepUpPin ? { stepUpPin } : {}); }
-  adminDbSnapshot(stepUpPin = "") { return this._http.downloadPost("/api/admin/database/snapshot/download", stepUpPin ? { stepUpPin } : {}); }
 }

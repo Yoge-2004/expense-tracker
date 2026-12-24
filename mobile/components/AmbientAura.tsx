@@ -6,7 +6,7 @@
  */
 
 import React, { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, StyleSheet, View, Animated, useWindowDimensions, Image, AppState } from 'react-native';
+import { AccessibilityInfo, StyleSheet, View, Animated, useWindowDimensions, Image, AppState, Platform, type ImageStyle } from 'react-native';
 import { useOptionalPreferences, BackgroundAssetConfig } from '../context/PreferencesContext';
 import { Colors, ThemeColors } from '../constants/theme';
 
@@ -56,7 +56,7 @@ export const AmbientAura: React.FC<AmbientAuraProps> = React.memo(({
       .then((enabled) => {
         if (mounted) setReduceMotion(enabled);
       })
-      .catch(() => {});
+      .catch(() => { });
 
     const subscription = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduceMotion);
 
@@ -155,7 +155,13 @@ export const AmbientAura: React.FC<AmbientAuraProps> = React.memo(({
         <>
           <Image
             source={{ uri: backgroundAsset.uri }}
-            style={StyleSheet.absoluteFill}
+            style={[
+              StyleSheet.absoluteFill,
+              Platform.OS === 'web' && (backgroundAsset.blurIntensity ?? 0) > 0
+                ? ({ filter: `blur(${Math.round(backgroundAsset.blurIntensity ?? 0)}px)` } as unknown as ImageStyle)
+                : null,
+            ]}
+            blurRadius={Platform.OS === 'web' ? 0 : Math.round(backgroundAsset.blurIntensity ?? 0)}
             resizeMode="cover"
           />
           <View
@@ -172,61 +178,61 @@ export const AmbientAura: React.FC<AmbientAuraProps> = React.memo(({
 
       {/* Keep the selected wallpaper clear; use palette orbs for ambient presets. */}
       {showAmbientOrbs && <>
-      {/* Orb 1 - Primary / Luxury Highlight Glow */}
-      <Animated.View
-        style={[
-          styles.orb,
-          {
-            width: Math.min(width, height) * 1.15,
-            height: Math.min(width, height) * 1.15,
-            top: -Math.min(width, height) * 0.35,
-            right: -Math.min(width, height) * 0.25,
-            backgroundColor: orb1Color,
-            transform: [
-              { translateX: orb1TranslateX },
-              { translateY: orb1TranslateY },
-              { scale: orb1Scale },
-            ],
-          },
-        ]}
-      />
+        {/* Orb 1 - Primary / Luxury Highlight Glow */}
+        <Animated.View
+          style={[
+            styles.orb,
+            {
+              width: Math.min(width, height) * 1.15,
+              height: Math.min(width, height) * 1.15,
+              top: -Math.min(width, height) * 0.35,
+              right: -Math.min(width, height) * 0.25,
+              backgroundColor: orb1Color,
+              transform: [
+                { translateX: orb1TranslateX },
+                { translateY: orb1TranslateY },
+                { scale: orb1Scale },
+              ],
+            },
+          ]}
+        />
 
-      {/* Orb 2 - Accent Glow */}
-      <Animated.View
-        style={[
-          styles.orb,
-          {
-            width: Math.min(width, height) * 0.75,
-            height: Math.min(width, height) * 0.75,
-            top: height * 0.25,
-            left: -Math.min(width, height) * 0.25,
-            backgroundColor: orb2Color,
-            transform: [
-              { translateX: orb2TranslateX },
-              { translateY: orb2TranslateY },
-              { scale: orb2Scale },
-            ],
-          },
-        ]}
-      />
+        {/* Orb 2 - Accent Glow */}
+        <Animated.View
+          style={[
+            styles.orb,
+            {
+              width: Math.min(width, height) * 0.75,
+              height: Math.min(width, height) * 0.75,
+              top: height * 0.25,
+              left: -Math.min(width, height) * 0.25,
+              backgroundColor: orb2Color,
+              transform: [
+                { translateX: orb2TranslateX },
+                { translateY: orb2TranslateY },
+                { scale: orb2Scale },
+              ],
+            },
+          ]}
+        />
 
-      {/* Orb 3 - Secondary Highlight Glow */}
-      <Animated.View
-        style={[
-          styles.orb,
-          {
-            width: Math.min(width, height) * 0.65,
-            height: Math.min(width, height) * 0.65,
-            bottom: height * 0.1,
-            right: -Math.min(width, height) * 0.15,
-            backgroundColor: orb3Color,
-            transform: [
-              { translateX: orb3TranslateX },
-              { translateY: orb3TranslateY },
-            ],
-          },
-        ]}
-      />
+        {/* Orb 3 - Secondary Highlight Glow */}
+        <Animated.View
+          style={[
+            styles.orb,
+            {
+              width: Math.min(width, height) * 0.65,
+              height: Math.min(width, height) * 0.65,
+              bottom: height * 0.1,
+              right: -Math.min(width, height) * 0.15,
+              backgroundColor: orb3Color,
+              transform: [
+                { translateX: orb3TranslateX },
+                { translateY: orb3TranslateY },
+              ],
+            },
+          ]}
+        />
       </>}
     </View>
   );

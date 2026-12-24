@@ -59,45 +59,45 @@ type OnColorKey = 'onSuccess' | 'onWarning' | 'onDanger' | 'onAccent' | 'onHighl
 
 const BaseColors: Record<ThemeName, Omit<ThemeColors, OnColorKey>> = {
   dark: {
-    bg: '#10120E',
-    card: 'rgba(23, 26, 20, 0.88)',
-    cardHover: '#1D2117',
-    surface: '#171A14',
-    surfaceHover: '#1D2117',
-    border: 'rgba(236, 231, 216, 0.08)',
-    borderAccent: 'rgba(199, 154, 62, 0.35)',
-    ink: '#ECE7D8',
-    inkDim: '#A8A395',
-    text: '#ECE7D8',
-    textMuted: '#A8A395',
-    inputBg: 'rgba(23, 26, 20, 0.72)',
-    fillSubtle: 'rgba(255, 255, 255, 0.06)',
-    fillStrong: 'rgba(255, 255, 255, 0.12)',
-    keyBg: 'rgba(255, 255, 255, 0.05)',
-    scrollTrack: 'rgba(0, 0, 0, 0.2)',
-    scrollThumb: 'rgba(199, 154, 62, 0.45)',
-    inputBorder: 'rgba(236, 231, 216, 0.09)',
-    primary: '#C79A3E',
-    primaryGradientEnd: '#A97F2E',
-    onPrimary: '#10120E',
-    accent: '#A23E32',
-    highlight: '#4C7A78',
-    success: '#5B8C5A',
-    danger: '#EF4444',
-    paletteColors: ['#C79A3E', '#A23E32', '#4C7A78', '#5B8C5A', '#8B5E34', '#B06B5C', '#3B82F6', '#8B5CF6'],
-    warning: '#C9932E',
-    gold: '#C79A3E',
-    oxblood: '#A23E32',
-    teal: '#4C7A78',
-    sage: '#5B8C5A',
-    trackBg: 'rgba(255, 255, 255, 0.05)',
-    cardTotalBg: 'rgba(199, 154, 62, 0.12)',
-    cardTotalBorder: 'rgba(199, 154, 62, 0.32)',
-    cardCountBg: 'rgba(162, 62, 50, 0.12)',
-    cardCountBorder: 'rgba(162, 62, 50, 0.32)',
+    bg: '#090D12',
+    card: 'rgba(17, 23, 33, 0.90)',
+    cardHover: '#192231',
+    surface: '#111722',
+    surfaceHover: '#192231',
+    border: 'rgba(241, 245, 249, 0.09)',
+    borderAccent: 'rgba(224, 180, 84, 0.38)',
+    ink: '#F8FAFC',
+    inkDim: '#94A3B8',
+    text: '#F8FAFC',
+    textMuted: '#94A3B8',
+    inputBg: 'rgba(15, 21, 31, 0.84)',
+    fillSubtle: 'rgba(248, 250, 252, 0.055)',
+    fillStrong: 'rgba(248, 250, 252, 0.11)',
+    keyBg: 'rgba(248, 250, 252, 0.05)',
+    scrollTrack: 'rgba(0, 0, 0, 0.25)',
+    scrollThumb: 'rgba(224, 180, 84, 0.48)',
+    inputBorder: 'rgba(241, 245, 249, 0.12)',
+    primary: '#E0B454',
+    primaryGradientEnd: '#C49330',
+    onPrimary: '#090D12',
+    accent: '#FB7185',
+    highlight: '#38BDF8',
+    success: '#22C55E',
+    danger: '#F43F5E',
+    paletteColors: ['#E0B454', '#FB7185', '#38BDF8', '#22C55E', '#A78BFA', '#F59E0B', '#2DD4BF', '#818CF8'],
+    warning: '#F59E0B',
+    gold: '#E0B454',
+    oxblood: '#FB7185',
+    teal: '#2DD4BF',
+    sage: '#22C55E',
+    trackBg: 'rgba(248, 250, 252, 0.07)',
+    cardTotalBg: 'rgba(224, 180, 84, 0.13)',
+    cardTotalBorder: 'rgba(224, 180, 84, 0.34)',
+    cardCountBg: 'rgba(251, 113, 133, 0.12)',
+    cardCountBorder: 'rgba(251, 113, 133, 0.32)',
   },
   light: {
-    bg: '#F8F9FA',
+    bg: '#F4F6FA',
     card: 'rgba(255, 255, 255, 0.94)',
     cardHover: '#FFFFFF',
     surface: '#FFFFFF',
@@ -173,6 +173,42 @@ export function readableTextColor(color: string): string {
   return (1.05 / (l + 0.05)) >= ((l + 0.05) / 0.05) ? '#FFFFFF' : '#0F172A';
 }
 
+function rgbToHslChannels(r: number, g: number, b: number): [number, number, number] {
+  const rn = r / 255, gn = g / 255, bn = b / 255;
+  const max = Math.max(rn, gn, bn), min = Math.min(rn, gn, bn);
+  let h = 0, s = 0;
+  const l = (max + min) / 2;
+  if (max !== min) {
+    const d = max - min;
+    s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+    if (max === rn) h = (gn - bn) / d + (gn < bn ? 6 : 0);
+    else if (max === gn) h = (bn - rn) / d + 2;
+    else h = (rn - gn) / d + 4;
+    h *= 60;
+  }
+  return [(h + 360) % 360, s, l];
+}
+
+function hslChannelsToHex(h: number, s: number, l: number): string {
+  const hn = ((h % 360) + 360) % 360;
+  const c = (1 - Math.abs(2 * l - 1)) * s;
+  const x = c * (1 - Math.abs(((hn / 60) % 2) - 1));
+  const m = l - c / 2;
+  let r1 = 0, g1 = 0, b1 = 0;
+  if (hn < 60) { r1 = c; g1 = x; }
+  else if (hn < 120) { r1 = x; g1 = c; }
+  else if (hn < 180) { g1 = c; b1 = x; }
+  else if (hn < 240) { g1 = x; b1 = c; }
+  else if (hn < 300) { r1 = x; b1 = c; }
+  else { r1 = c; b1 = x; }
+  const toHex = (v: number) => Math.max(0, Math.min(255, Math.round((v + m) * 255))).toString(16).padStart(2, '0');
+  return '#' + toHex(r1) + toHex(g1) + toHex(b1);
+}
+
+/**
+ * Adjusts HSL lightness while preserving hue and vibrant saturation (avoiding RGB white-wash
+ * desaturation that turns wallpaper accents into muddy grey/monochrome).
+ */
 export function ensureColorContrast(color: string, background: string, minimum = 4.5): string {
   const fg = rgbFromColor(color);
   const contrast = (a: string, b: string) => {
@@ -180,10 +216,16 @@ export function ensureColorContrast(color: string, background: string, minimum =
     return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
   };
   if (contrast(color, background) >= minimum) return color;
-  const toward = luminance(background) < 0.45 ? 255 : 0;
-  for (let amount = 0.05; amount <= 1; amount += 0.05) {
-    const adjusted = '#' + fg.map((channel) => Math.round(channel + (toward - channel) * amount).toString(16).padStart(2, '0')).join('');
-    if (contrast(adjusted, background) >= minimum) return adjusted;
+  const [h, s, l0] = rgbToHslChannels(fg[0], fg[1], fg[2]);
+  const isDarkBg = luminance(background) < 0.45;
+  // Strictly preserve the exact extracted saturation (never artificially boost/mutate color)
+  const targetS = s;
+  for (let step = 1; step <= 24; step++) {
+    const delta = step * 0.03;
+    const nextL = isDarkBg ? Math.min(0.88, l0 + delta) : Math.max(0.14, l0 - delta);
+    const candidate = hslChannelsToHex(h, targetS, nextL);
+    if (contrast(candidate, background) >= minimum) return candidate;
+    if (nextL >= 0.88 || nextL <= 0.14) break;
   }
   return readableTextColor(background);
 }

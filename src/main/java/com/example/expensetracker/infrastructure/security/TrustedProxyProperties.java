@@ -9,7 +9,7 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  *
  * @param enabled whether forward headers are honoured from trusted proxies
  * @param cidrs comma-separated CIDR blocks representing trusted upstream proxies
- * @param hops exact number of proxy hops in front of the application
+ * @param hops exact number of proxy hops in front of the application (must be &gt;= 0)
  * @author Yogeshwaran
  */
 @ConfigurationProperties(prefix = "app.trusted-proxy")
@@ -21,6 +21,9 @@ public record TrustedProxyProperties(
     public TrustedProxyProperties {
         if (cidrs == null || cidrs.isBlank()) {
             cidrs = "127.0.0.1/32,::1/128";
+        }
+        if (hops < 0) {
+            throw new IllegalArgumentException("app.trusted-proxy.hops must be >= 0");
         }
     }
 }

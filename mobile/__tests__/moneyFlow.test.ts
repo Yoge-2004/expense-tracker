@@ -4,6 +4,7 @@ import {
   kindOf,
   effectiveMonth,
   earnedTotal,
+  custodyTotal,
   reimbursedTotal,
   netSpent,
   FlowIncome,
@@ -36,9 +37,12 @@ describe('moneyFlow', () => {
   });
 
   describe('kindOf', () => {
-    it('identifies explicit kinds correctly', () => {
+    it('identifies explicit kinds and aliases correctly', () => {
       expect(kindOf({ kind: 'SALARY' })).toBe('SALARY');
       expect(kindOf({ kind: 'REIMBURSEMENT' })).toBe('REIMBURSEMENT');
+      expect(kindOf({ kind: 'CUSTODY' })).toBe('CUSTODY');
+      expect(kindOf({ kind: 'NON_ACCOUNTABLE' })).toBe('CUSTODY');
+      expect(kindOf({ kind: 'safekeeping' })).toBe('CUSTODY');
       expect(kindOf({ kind: 'BORROWED' })).toBe('BORROWED');
       expect(kindOf({ kind: 'SETTLEMENT' })).toBe('SETTLEMENT');
       expect(kindOf({ kind: 'OTHER' })).toBe('OTHER');
@@ -61,17 +65,22 @@ describe('moneyFlow', () => {
     });
   });
 
-  describe('earnedTotal, reimbursedTotal and netSpent', () => {
+  describe('earnedTotal, reimbursedTotal, custodyTotal and netSpent', () => {
     const incomes: FlowIncome[] = [
       { amount: 50000, kind: 'SALARY' },
       { amount: 15000, kind: 'OTHER' },
       { amount: 3000, kind: 'REIMBURSEMENT' }, // Refund / reimbursement
+      { amount: 25000, kind: 'CUSTODY' }, // Safekeeping / non-accountable
       { amount: 10000, kind: 'BORROWED' }, // Debt - not earned income
       { amount: 2000, kind: 'SETTLEMENT' }, // Settlement - not earned income
     ];
 
-    it('calculates earned total excluding reimbursements, loans and settlements', () => {
+    it('calculates earned total excluding reimbursements, custody, loans and settlements', () => {
       expect(earnedTotal(incomes)).toBe(65000); // 50000 + 15000
+    });
+
+    it('calculates custody total without counting toward inflows or outflows', () => {
+      expect(custodyTotal(incomes)).toBe(25000);
     });
 
     it('calculates reimbursed total accurately', () => {

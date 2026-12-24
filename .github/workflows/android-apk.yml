@@ -6,6 +6,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: android-apk-release
+  cancel-in-progress: false
+
 env:
   EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
 
@@ -13,12 +17,34 @@ jobs:
   build-apk:
     name: Build Android APK
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     defaults:
       run:
         working-directory: mobile
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+
+      # Publishing reuses the release named after expo.version, so running this without bumping the version
+      # silently replaced the APK of an existing release (and left its tag on an older commit). Fail early,
+      # before the long EAS build, instead.
+      - name: Refuse to re-publish an existing version or ship without notes
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          VERSION=$(node -p "require('./mobile/app.json').expo.version")
+          if gh release view "v${VERSION}" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::error title=Version already released::v${VERSION} already has a GitHub release. Bump expo.version and android.versionCode in mobile/app.json, add an entry to RELEASE_NOTES.md, then run again."
+            exit 1
+          fi
+          if ! grep -q "^## Version ${VERSION} " RELEASE_NOTES.md; then
+            echo "::error title=Release notes missing::RELEASE_NOTES.md has no '## Version ${VERSION}' entry."
+            exit 1
+          fi
+          echo "v${VERSION} is new and has release notes."
 
       - name: Setup Node.js
         uses: actions/setup-node@v7
@@ -88,6 +114,9 @@ jobs:
       - name: TypeScript check
         run: npx tsc --noEmit
 
+      - name: Run mobile unit tests before EAS build
+        run: npm test -- --ci --maxWorkers=2
+
       # Advisory: two of its checks read live data from Expo's servers (config schema, React Native
       # Directory), so an upstream change can fail it with no change to this repo. It still prints its
       # findings; it just must not stop the APK from being built.
@@ -118,7 +147,7 @@ jobs:
           set -euo pipefail
           eas build:list --platform android --limit 1 --json > eas-build.json
           node -e "const fs=require('fs'); const builds=JSON.parse(fs.readFileSync('eas-build.json','utf8')); const url=builds[0]?.artifacts?.buildUrl; if(!url) throw new Error('EAS did not return an APK build URL'); fs.writeFileSync('apk-url.txt', url);"
-          curl --fail --location --retry 3 "$(cat apk-url.txt)" --output expense-tracker.apk
+          curl --proto '=https' --tlsv1.2 --fail --location --retry 3 "$(cat apk-url.txt)" --output expense-tracker.apk
           test -s expense-tracker.apk
 
       - name: Download IPA (if generated)
@@ -138,7 +167,7 @@ jobs:
               } catch (e) {}
             "
             if [ -f ipa-url.txt ]; then
-              curl --fail --location --retry 3 "$(cat ipa-url.txt)" --output expense-tracker.ipa
+              curl --proto '=https' --tlsv1.2 --fail --location --retry 3 "$(cat ipa-url.txt)" --output expense-tracker.ipa
               sha256sum expense-tracker.ipa | tee expense-tracker.ipa.sha256
             fi
           fi

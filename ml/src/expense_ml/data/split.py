@@ -63,9 +63,7 @@ def remove_conflicting_text_groups(frame: pd.DataFrame) -> tuple[pd.DataFrame, d
         "label_conflict_examples": {
             str(text): labels for text, labels in label_pairs.head(10).items()
         },
-        "source_conflict_examples": {
-            text: values for text, values in list(source_pairs.items())[:10]
-        },
+        "source_conflict_examples": dict(list(source_pairs.items())[:10]),
     }
     return data.loc[~mask].reset_index(drop=True), summary
 

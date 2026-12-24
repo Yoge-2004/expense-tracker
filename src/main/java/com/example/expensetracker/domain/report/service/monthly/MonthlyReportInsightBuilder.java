@@ -1,6 +1,5 @@
 package com.example.expensetracker.domain.report.service.monthly;
 
-import org.springframework.stereotype.Component;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
@@ -12,6 +11,10 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+
+import org.springframework.stereotype.Component;
 
 import com.example.expensetracker.domain.budget.model.Budget;
 import com.example.expensetracker.domain.expense.dto.ExpenseDto;
@@ -40,6 +43,20 @@ import com.example.expensetracker.domain.user.model.User;
 @Component
 public class MonthlyReportInsightBuilder {
 
+    private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
+    private static final Set<String> ESSENTIAL_KEYWORDS = Set.of(
+            "rent", "grocer", "food", "util", "bill", "medic", "health", "emi", "fuel", "transport"
+    );
+
+    private static final Comparator<Expense> EXPENSE_AMOUNT_DESC = Comparator
+            .comparing(MonthlyReportInsightBuilder::safeExpenseAmount, Comparator.reverseOrder())
+            .thenComparing(Expense::getExpenseDate, Comparator.nullsLast(Comparator.reverseOrder()))
+            .thenComparing(Expense::getId, Comparator.nullsLast(Comparator.reverseOrder()));
+
+    private static final Comparator<Income> INCOME_DATE_DESC = Comparator
+            .comparing(Income::getIncomeDate, Comparator.nullsLast(Comparator.reverseOrder()))
+            .thenComparing(Income::getId, Comparator.nullsLast(Comparator.reverseOrder()));
+
     /**
      * Computes a full monthly report DTO and narrative insights from already-loaded domain records.
      *
@@ -62,24 +79,33 @@ public class MonthlyReportInsightBuilder {
             List<Budget> budgets) {
         LocalDate startDate = LocalDate.of(year, month, 1);
 
-        List<Income> reimbursements = incomes.stream()
-                .filter(i -> IncomeRules.effectiveKind(i) == IncomeKind.REIMBURSEMENT)
+        List<Expense> safeExpenses = expenses == null ? List.of()
+                : expenses.stream().filter(Objects::nonNull).toList();
+        List<Income> safeIncomes = incomes == null ? List.of()
+                : incomes.stream().filter(Objects::nonNull).toList();
+        List<SavingsGoal> safeGoals = savingsGoals == null ? List.of()
+                : savingsGoals.stream().filter(Objects::nonNull).toList();
+        List<Budget> safeBudgets = budgets == null ? List.of()
+                : budgets.stream().filter(Objects::nonNull).toList();
+
+        List<Income> reimbursements = safeIncomes.stream()
+                .filter(IncomeRules::offsetsExpenses)
                 .toList();
-        List<Income> earned = incomes.stream()
-                .filter(i -> IncomeRules.effectiveKind(i) != IncomeKind.REIMBURSEMENT)
+        List<Income> earned = safeIncomes.stream()
+                .filter(IncomeRules::countsTowardIncome)
                 .toList();
 
-        BigDecimal grossOutflow = expenses.stream()
-                .map(Expense::getAmount)
+        BigDecimal grossOutflow = safeExpenses.stream()
+                .map(MonthlyReportInsightBuilder::safeExpenseAmount)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
 
         BigDecimal totalReimbursed = reimbursements.stream()
-                .map(Income::getAmount)
+                .map(MonthlyReportInsightBuilder::safeIncomeAmount)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
 
         BigDecimal totalOutflow = grossOutflow.subtract(totalReimbursed).max(BigDecimal.ZERO);
         BigDecimal totalIncome = earned.stream()
-                .map(Income::getAmount)
+                .map(MonthlyReportInsightBuilder::safeIncomeAmount)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
 
         BigDecimal netCashFlow = totalIncome.subtract(totalOutflow);
@@ -90,52 +116,54 @@ public class MonthlyReportInsightBuilder {
                 ? totalOutflow.divide(BigDecimal.valueOf(daysInMonth), 2, RoundingMode.HALF_UP)
                 : BigDecimal.ZERO;
 
-        BigDecimal recurringTotal = expenses.stream()
+        BigDecimal recurringTotal = safeExpenses.stream()
                 .filter(Expense::isRecurring)
-                .map(Expense::getAmount)
+                .map(MonthlyReportInsightBuilder::safeExpenseAmount)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
 
-        Expense highestExpense = expenses.stream()
-                .max(Comparator.comparing(Expense::getAmount))
+        Expense highestExpense = safeExpenses.stream()
+                .min(EXPENSE_AMOUNT_DESC)
                 .orElse(null);
-        BigDecimal highestExpenseAmount = highestExpense != null ? highestExpense.getAmount() : BigDecimal.ZERO;
-        String highestExpenseDescription = highestExpense != null ? highestExpense.getDescription() : "None";
+        BigDecimal highestExpenseAmount = highestExpense != null ? safeExpenseAmount(highestExpense) : BigDecimal.ZERO;
+        String highestExpenseDescription = highestExpense != null && highestExpense.getDescription() != null
+                ? highestExpense.getDescription() : "None";
 
         List<MonthlyReportDto.CategoryReportDto> categoryBreakdown =
-                buildCategoryBreakdown(expenses, reimbursements);
+                buildCategoryBreakdown(safeExpenses, reimbursements);
 
         Map<String, BigDecimal> categorySums = new HashMap<>();
         for (MonthlyReportDto.CategoryReportDto entry : categoryBreakdown) {
             categorySums.put(entry.categoryName(), entry.totalAmount());
         }
 
-        List<MonthlyReportDto.BudgetReportDto> budgetStatuses = buildBudgetStatuses(budgets, categorySums);
+        List<MonthlyReportDto.BudgetReportDto> budgetStatuses = buildBudgetStatuses(safeBudgets, categorySums);
         int withinBudgetCount = (int) budgetStatuses.stream().filter(b -> !b.isExceeded()).count();
-        int budgetHealthScore = budgets.isEmpty()
+        int budgetHealthScore = safeBudgets.isEmpty()
                 ? 100
-                : (int) Math.round(((double) withinBudgetCount / budgets.size()) * 100.0);
+                : (int) Math.round(((double) withinBudgetCount / safeBudgets.size()) * 100.0);
 
-        List<ExpenseDto> topExpenses = expenses.stream()
-                .sorted(Comparator.comparing(Expense::getAmount).reversed())
+        List<ExpenseDto> topExpenses = safeExpenses.stream()
+                .sorted(EXPENSE_AMOUNT_DESC)
                 .limit(5)
                 .map(ExpenseMapper::toDto)
                 .toList();
 
-        List<IncomeDto> incomeDtos = incomes.stream()
-                .sorted(Comparator.comparing(Income::getIncomeDate).reversed())
+        List<IncomeDto> incomeDtos = safeIncomes.stream()
+                .sorted(INCOME_DATE_DESC)
                 .map(IncomeMapper::toDto)
                 .toList();
 
-        List<SavingsGoalDto> goalDtos = savingsGoals.stream()
+        List<SavingsGoalDto> goalDtos = safeGoals.stream()
                 .map(SavingsGoalMapper::toDto)
                 .toList();
 
-        String userCurrency = user.getCurrency() != null ? user.getCurrency() : "INR";
+        String userCurrency = user != null && user.getCurrency() != null && !user.getCurrency().isBlank()
+                ? user.getCurrency() : "INR";
         String monthName = Month.of(month).getDisplayName(TextStyle.FULL, Locale.ENGLISH);
         List<String> insights = buildInsights(
                 monthName, userCurrency, totalIncome, netCashFlow, savingsRate,
                 totalOutflow, grossOutflow, totalReimbursed, categoryBreakdown,
-                budgetStatuses, budgets, savingsGoals, earned, expenses);
+                budgetStatuses, safeBudgets, safeGoals, earned, safeExpenses);
 
         String period = monthName + " " + year;
 
@@ -148,7 +176,7 @@ public class MonthlyReportInsightBuilder {
                 netCashFlow,
                 savingsRate,
                 userCurrency,
-                expenses.size(),
+                safeExpenses.size(),
                 dailyAverage,
                 highestExpenseAmount,
                 highestExpenseDescription,
@@ -164,70 +192,100 @@ public class MonthlyReportInsightBuilder {
         );
     }
 
+    private static BigDecimal safeExpenseAmount(Expense expense) {
+        return expense != null && expense.getAmount() != null ? expense.getAmount() : BigDecimal.ZERO;
+    }
+
+    private static BigDecimal safeIncomeAmount(Income income) {
+        return income != null && income.getAmount() != null ? income.getAmount() : BigDecimal.ZERO;
+    }
+
+    private static String safeCategoryName(Expense expense, String fallback) {
+        if (expense != null && expense.getCategory() != null
+                && expense.getCategory().getName() != null && !expense.getCategory().getName().isBlank()) {
+            return expense.getCategory().getName();
+        }
+        return fallback;
+    }
+
     private double calculateSavingsRate(BigDecimal totalIncome, BigDecimal netCashFlow) {
         if (totalIncome.compareTo(BigDecimal.ZERO) <= 0) {
             return 0.0;
         }
-        double rate = netCashFlow.divide(totalIncome, 4, RoundingMode.HALF_UP)
-                .multiply(BigDecimal.valueOf(100))
+        return netCashFlow.multiply(HUNDRED)
+                .divide(totalIncome, 1, RoundingMode.HALF_UP)
                 .doubleValue();
-        return Math.round(rate * 10.0) / 10.0;
     }
 
     private List<MonthlyReportDto.CategoryReportDto> buildCategoryBreakdown(
             List<Expense> expenses,
             List<Income> reimbursements) {
         Map<String, BigDecimal> categorySums = new HashMap<>();
+        Map<Long, String> categoryIdToName = new HashMap<>();
         for (Expense expense : expenses) {
-            String categoryName = expense.getCategory() != null ? expense.getCategory().getName() : "Uncategorized";
-            categorySums.merge(categoryName, expense.getAmount(), BigDecimal::add);
+            String categoryName = safeCategoryName(expense, "Uncategorized");
+            categorySums.merge(categoryName, safeExpenseAmount(expense), BigDecimal::add);
+            if (expense.getCategory() != null && expense.getCategory().getId() != null) {
+                categoryIdToName.putIfAbsent(expense.getCategory().getId(), categoryName);
+            }
         }
 
         for (Income reimbursement : reimbursements) {
-            if (reimbursement.getReimbursedCategoryId() == null) {
+            Long reimbursedCategoryId = reimbursement.getReimbursedCategoryId();
+            if (reimbursedCategoryId == null) {
                 continue;
             }
-            expenses.stream()
-                    .filter(e -> e.getCategory() != null
-                            && reimbursement.getReimbursedCategoryId().equals(e.getCategory().getId()))
-                    .findFirst()
-                    .ifPresent(e -> categorySums.computeIfPresent(e.getCategory().getName(),
-                            (_, sum) -> sum.subtract(reimbursement.getAmount()).max(BigDecimal.ZERO)));
+            String matchedCategory = categoryIdToName.get(reimbursedCategoryId);
+            if (matchedCategory != null) {
+                BigDecimal offset = safeIncomeAmount(reimbursement);
+                categorySums.computeIfPresent(matchedCategory,
+                        (_, sum) -> sum.subtract(offset).max(BigDecimal.ZERO));
+            }
         }
 
-        double totalDouble = categorySums.values().stream().mapToDouble(BigDecimal::doubleValue).sum();
-        List<MonthlyReportDto.CategoryReportDto> categoryBreakdown = new ArrayList<>();
+        BigDecimal totalAmount = categorySums.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add);
+        boolean hasTotal = totalAmount.compareTo(BigDecimal.ZERO) > 0;
+        List<MonthlyReportDto.CategoryReportDto> categoryBreakdown = new ArrayList<>(categorySums.size());
         for (Map.Entry<String, BigDecimal> entry : categorySums.entrySet()) {
-            double pct = totalDouble > 0 ? (entry.getValue().doubleValue() / totalDouble) * 100.0 : 0.0;
+            double pct = hasTotal
+                    ? entry.getValue().multiply(HUNDRED).divide(totalAmount, 1, RoundingMode.HALF_UP).doubleValue()
+                    : 0.0;
             categoryBreakdown.add(new MonthlyReportDto.CategoryReportDto(
                     entry.getKey(),
                     entry.getValue(),
-                    Math.round(pct * 10.0) / 10.0
+                    pct
             ));
         }
-        categoryBreakdown.sort((a, b) -> b.totalAmount().compareTo(a.totalAmount()));
+        categoryBreakdown.sort(Comparator
+                .comparing(MonthlyReportDto.CategoryReportDto::totalAmount, Comparator.reverseOrder())
+                .thenComparing(MonthlyReportDto.CategoryReportDto::categoryName));
         return categoryBreakdown;
     }
 
     private List<MonthlyReportDto.BudgetReportDto> buildBudgetStatuses(
             List<Budget> budgets,
             Map<String, BigDecimal> categorySums) {
-        List<MonthlyReportDto.BudgetReportDto> budgetStatuses = new ArrayList<>();
+        List<MonthlyReportDto.BudgetReportDto> budgetStatuses = new ArrayList<>(budgets.size());
         for (Budget budget : budgets) {
-            String categoryName = budget.getCategory() != null ? budget.getCategory().getName() : "General";
+            String categoryName = budget.getCategory() != null
+                    && budget.getCategory().getName() != null
+                    && !budget.getCategory().getName().isBlank()
+                    ? budget.getCategory().getName() : "General";
             BigDecimal spent = categorySums.getOrDefault(categoryName, BigDecimal.ZERO);
-            BigDecimal limit = budget.getLimitAmount();
+            BigDecimal limit = budget.getLimitAmount() != null ? budget.getLimitAmount() : BigDecimal.ZERO;
             double pct = limit.compareTo(BigDecimal.ZERO) > 0
-                    ? (spent.doubleValue() / limit.doubleValue()) * 100.0
+                    ? spent.multiply(HUNDRED).divide(limit, 1, RoundingMode.HALF_UP).doubleValue()
                     : 0.0;
             budgetStatuses.add(new MonthlyReportDto.BudgetReportDto(
                     categoryName,
                     limit,
                     spent,
-                    Math.round(pct * 10.0) / 10.0
+                    pct
             ));
         }
-        budgetStatuses.sort((a, b) -> Double.compare(b.usagePercentage(), a.usagePercentage()));
+        budgetStatuses.sort(Comparator
+                .comparingDouble(MonthlyReportDto.BudgetReportDto::usagePercentage).reversed()
+                .thenComparing(MonthlyReportDto.BudgetReportDto::categoryName));
         return budgetStatuses;
     }
 
@@ -249,16 +307,16 @@ public class MonthlyReportInsightBuilder {
         List<String> insights = new ArrayList<>();
 
         if (totalIncome.compareTo(BigDecimal.ZERO) > 0 && netCashFlow.compareTo(BigDecimal.ZERO) >= 0) {
-            insights.add(String.format("You generated a net positive savings rate of %.1f%% in %s.",
+            insights.add(String.format(Locale.ROOT, "You generated a net positive savings rate of %.1f%% in %s.",
                     savingsRate, monthName));
         } else if (netCashFlow.compareTo(BigDecimal.ZERO) < 0) {
-            insights.add(String.format("Expenses exceeded income in %s resulting in a deficit of %s.",
+            insights.add(String.format(Locale.ROOT, "Expenses exceeded income in %s resulting in a deficit of %s.",
                     monthName, netCashFlow.abs()));
         }
 
         if (!categoryBreakdown.isEmpty()) {
             MonthlyReportDto.CategoryReportDto topCat = categoryBreakdown.getFirst();
-            insights.add(String.format("Top spending category was '%s' absorbing %.1f%% of all outflows.",
+            insights.add(String.format(Locale.ROOT, "Top spending category was '%s' absorbing %.1f%% of all outflows.",
                     topCat.categoryName(), topCat.percentage()));
         }
 
@@ -266,7 +324,7 @@ public class MonthlyReportInsightBuilder {
                 .filter(MonthlyReportDto.BudgetReportDto::isExceeded)
                 .count();
         if (exceededBudgets > 0) {
-            insights.add(String.format("%d budget limit%s exceeded during %s.",
+            insights.add(String.format(Locale.ROOT, "%d budget limit%s exceeded during %s.",
                     exceededBudgets, exceededBudgets > 1 ? "s were" : " was", monthName));
         } else if (!budgets.isEmpty()) {
             insights.add("Exceptional budget discipline! All categories remained safely within established limits.");
@@ -278,23 +336,27 @@ public class MonthlyReportInsightBuilder {
                         && g.getCurrentAmount().compareTo(g.getTargetAmount()) >= 0))
                 .count();
         if (completedGoals > 0) {
-            insights.add(String.format("Congratulations! You have %d completed savings milestone%s.",
+            insights.add(String.format(Locale.ROOT, "Congratulations! You have %d completed savings milestone%s.",
                     completedGoals, completedGoals > 1 ? "s" : ""));
         }
 
         BigDecimal salaryTotal = earned.stream()
                 .filter(i -> IncomeRules.effectiveKind(i) == IncomeKind.SALARY
                         || (i.getDescription() != null && i.getDescription().toLowerCase(Locale.ROOT).contains("salary")))
-                .map(Income::getAmount)
+                .map(MonthlyReportInsightBuilder::safeIncomeAmount)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
         if (salaryTotal.compareTo(BigDecimal.ZERO) > 0 && totalOutflow.compareTo(BigDecimal.ZERO) > 0) {
-            double coverage = salaryTotal.divide(totalOutflow, 4, RoundingMode.HALF_UP).doubleValue() * 100.0;
-            insights.add(String.format("Salary Coverage: Active monthly salary covered %.1f%% of your total expenditures.",
+            double coverage = salaryTotal.multiply(HUNDRED)
+                    .divide(totalOutflow, 1, RoundingMode.HALF_UP)
+                    .doubleValue();
+            insights.add(String.format(Locale.ROOT,
+                    "Salary Coverage: Active monthly salary covered %.1f%% of your total expenditures.",
                     coverage));
         }
 
         if (totalReimbursed.compareTo(BigDecimal.ZERO) > 0) {
-            insights.add(String.format("Reimbursements: %s %s came back this month, so net spending is %s %s instead of %s %s.",
+            insights.add(String.format(Locale.ROOT,
+                    "Reimbursements: %s %s came back this month, so net spending is %s %s instead of %s %s.",
                     userCurrency, totalReimbursed, userCurrency, totalOutflow, userCurrency, grossOutflow));
         }
 
@@ -303,30 +365,29 @@ public class MonthlyReportInsightBuilder {
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
         if (totalOutflow.compareTo(BigDecimal.ZERO) > 0 && totalSaved.compareTo(BigDecimal.ZERO) > 0) {
             double runwayMonths = totalSaved.divide(totalOutflow, 1, RoundingMode.HALF_UP).doubleValue();
-            insights.add(String.format(
+            insights.add(String.format(Locale.ROOT,
                     "Emergency Runway: Accumulated savings reserve (%s %s) provides ~%.1f months of runway at your current monthly burn rate.",
                     userCurrency, totalSaved, runwayMonths));
         }
 
         BigDecimal essentials = expenses.stream()
-                .filter(e -> {
-                    String cat = e.getCategory() != null ? e.getCategory().getName().toLowerCase(Locale.ROOT) : "";
-                    return cat.contains("rent") || cat.contains("grocer") || cat.contains("food")
-                            || cat.contains("util") || cat.contains("bill") || cat.contains("medic")
-                            || cat.contains("health") || cat.contains("emi") || cat.contains("fuel")
-                            || cat.contains("transport");
-                })
-                .map(Expense::getAmount)
+                .filter(MonthlyReportInsightBuilder::isEssentialExpense)
+                .map(MonthlyReportInsightBuilder::safeExpenseAmount)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
         if (grossOutflow.compareTo(BigDecimal.ZERO) > 0 && essentials.compareTo(BigDecimal.ZERO) > 0) {
             BigDecimal discretionary = grossOutflow.subtract(essentials).max(BigDecimal.ZERO);
-            double essPct = essentials.divide(grossOutflow, 3, RoundingMode.HALF_UP).doubleValue() * 100.0;
-            double discPct = 100.0 - essPct;
-            insights.add(String.format(
+            BigDecimal essPctBd = essentials.multiply(HUNDRED).divide(grossOutflow, 1, RoundingMode.HALF_UP);
+            BigDecimal discPctBd = HUNDRED.subtract(essPctBd).max(BigDecimal.ZERO);
+            insights.add(String.format(Locale.ROOT,
                     "Capital Allocation: Essentials accounted for %.1f%% (%s %s) while discretionary spending represented %.1f%% (%s %s).",
-                    essPct, userCurrency, essentials, discPct, userCurrency, discretionary));
+                    essPctBd.doubleValue(), userCurrency, essentials, discPctBd.doubleValue(), userCurrency, discretionary));
         }
 
         return insights;
+    }
+
+    private static boolean isEssentialExpense(Expense expense) {
+        String cat = safeCategoryName(expense, "").toLowerCase(Locale.ROOT);
+        return !cat.isEmpty() && ESSENTIAL_KEYWORDS.stream().anyMatch(cat::contains);
     }
 }

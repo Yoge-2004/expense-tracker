@@ -1,6 +1,8 @@
-/* ==========================================================================
-   spatial/ring-3d.js — Exact 100% Outflow 3D Allocation Ring (Largest Remainder)
-   ========================================================================== */
+/**
+ * @module spatial/ring-3d
+ * @description Exact 100% Outflow 3D Allocation Ring (Largest Remainder)
+ * @exports AllocationRing3D
+ */
 import * as THREE from "../vendor/three.module.min.js";
 import { esc, formatMoney } from "../core/formatters.js";
 
@@ -59,9 +61,22 @@ export class AllocationRing3D {
     this.resize();
 
     this._visible = true;
+    this._disposed = false;
+    this._raf = 0;
     if ("IntersectionObserver" in window) {
-      new IntersectionObserver(([entry]) => { this._visible = entry.isIntersecting; }, { threshold: 0.01 }).observe(this._canvas);
+      this._io = new IntersectionObserver(([entry]) => {
+        this._visible = entry.isIntersecting;
+        if (!this._visible) { if (this._raf) { cancelAnimationFrame(this._raf); this._raf = 0; } }
+        else if (!this._disposed && !document.hidden && !this._raf) { this._loop(); }
+      }, { threshold: 0.01 });
+      this._io.observe(this._canvas);
     }
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) { if (this._raf) { cancelAnimationFrame(this._raf); this._raf = 0; } }
+      else if (!this._disposed && this._visible && !this._raf) { this._loop(); }
+    });
+    window.addEventListener("pagehide", () => this.dispose(), { once: true });
+
     this._clock = new THREE.Clock();
     this._loop();
   }
@@ -81,29 +96,11 @@ export class AllocationRing3D {
   }
 
   render(expenses = [], currency = this._currency) {
-    const _totHud = (expenses || []).reduce((s, x) => s + Number(x.amount || 0), 0);
-    const _hudV = document.getElementById("ringHudVal");
-    const _hudS = document.getElementById("ringHudSub");
-    if (_hudV) _hudV.textContent = formatMoney(_totHud, currency);
-    if (_hudS) {
-      const _byC = {};
-      (expenses || []).forEach(x => { const c = (x.categoryName || x.category || "OTHER").toUpperCase(); _byC[c] = (_byC[c] || 0) + Number(x.amount || 0); });
-      const _top = Object.entries(_byC).sort((a,b) => b[1] - a[1])[0];
-      _hudS.textContent = _top && _totHud > 0 ? `${_top[0]} · ${Math.round((_top[1]/_totHud)*100)}%` : "Drag to orbit";
-    }
     this._lastExpenses = expenses;
     this._currency = currency || "INR";
-    if (!this._group) return;
-
-    while (this._group.children.length) {
-      const m = this._group.children.pop();
-      m.geometry?.dispose(); m.material?.dispose();
-    }
-    this._segs = [];
-
     const byCat = {};
     let grandTotal = 0;
-    expenses.forEach(x => {
+    (expenses || []).forEach(x => {
       const amt = Math.max(0, Number(x.amount || 0));
       if (!amt) return;
       const c = (x.categoryName || x.category || "GENERAL").toUpperCase();
@@ -135,6 +132,21 @@ export class AllocationRing3D {
       items = raw.map(x => ({ key: x.key, amt: x.amt, pct: x.floor, share: x.share }));
     }
 
+    const _hudV = document.getElementById("ringHudVal");
+    const _hudS = document.getElementById("ringHudSub");
+    if (_hudV) _hudV.textContent = formatMoney(grandTotal, currency);
+    if (_hudS) {
+      const _top = items[0];
+      _hudS.textContent = _top && grandTotal > 0 ? `${_top.key} · ${_top.pct}%` : "Drag to orbit";
+    }
+    if (!this._group) return;
+
+    while (this._group.children.length) {
+      const m = this._group.children.pop();
+      m.geometry?.dispose(); m.material?.dispose();
+    }
+    this._segs = [];
+
     const cs = getComputedStyle(document.documentElement);
     const cols = [1, 2, 3, 4, 5].map(i => cs.getPropertyValue(`--c${i}`).trim() || "#4b9aab");
 
@@ -163,9 +175,19 @@ export class AllocationRing3D {
     }
   }
 
+  dispose() {
+    this._disposed = true;
+    if (this._raf) { cancelAnimationFrame(this._raf); this._raf = 0; }
+    try { this._io?.disconnect(); } catch {}
+    try { this._segs.forEach(s => { s.mesh?.geometry?.dispose(); s.mesh?.material?.dispose(); }); } catch {}
+    try { this._halo?.geometry?.dispose(); this._halo?.material?.dispose(); } catch {}
+    try { this._renderer?.dispose(); } catch {}
+    this._renderer = null;
+  }
+
   _loop() {
-    requestAnimationFrame(() => this._loop());
-    if (!this._renderer || !this._visible || document.hidden) return;
+    if (this._disposed || !this._renderer || !this._visible || document.hidden) { this._raf = 0; return; }
+    this._raf = requestAnimationFrame(() => this._loop());
     this._group.rotation.y = this._clock.getElapsedTime() * 0.24 + this._rotY;
     this._segs.forEach(s => {
       const targetY = this._activeCat === s.key ? 0.3 : 0;

@@ -35,11 +35,17 @@ public final class IncomeRules {
         if (raw == null || raw.isBlank()) {
             return null;
         }
+        String normalized = raw.trim().toUpperCase(Locale.ROOT);
+        if ("NON_ACCOUNTABLE".equals(normalized)
+                || "NON-ACCOUNTABLE".equals(normalized)
+                || "SAFEKEEPING".equals(normalized)) {
+            return IncomeKind.CUSTODY;
+        }
         try {
-            return IncomeKind.valueOf(raw.trim().toUpperCase(Locale.ROOT));
+            return IncomeKind.valueOf(normalized);
         } catch (IllegalArgumentException _) {
             throw new IllegalArgumentException(
-                    "Unknown income kind '" + raw.trim() + "'. Use SALARY, OTHER or REIMBURSEMENT.");
+                    "Unknown income kind '" + raw.trim() + "'. Use SALARY, OTHER, REIMBURSEMENT or CUSTODY.");
         }
     }
 
@@ -63,6 +69,16 @@ public final class IncomeRules {
             // an unreadable stored value falls back to inference
         }
         return inferKind(income.getSource());
+    }
+
+    /** True when the entry counts toward monthly and total inflows. */
+    public static boolean countsTowardIncome(Income income) {
+        return effectiveKind(income).countsTowardIncome();
+    }
+
+    /** True when the entry reduces outflows rather than adding to income. */
+    public static boolean offsetsExpenses(Income income) {
+        return effectiveKind(income).offsetsExpenses();
     }
 
     /** Parses "YYYY-MM"; null or blank means "not specified". Anything else is rejected. */
@@ -159,6 +175,13 @@ public final class IncomeRules {
             }
         } else {
             target.setReimbursedCategoryId(null);
+            if (effectiveKind(target) == IncomeKind.CUSTODY && Boolean.TRUE.equals(target.getIsRecurring())) {
+                // Non-accountable custody deposits should not auto-schedule future inflows.
+                target.setIsRecurring(false);
+                target.setFrequency(null);
+                target.setIntervalDays(null);
+                target.setNextDueDate(null);
+            }
         }
     }
 

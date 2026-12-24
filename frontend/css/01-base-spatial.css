@@ -1,3 +1,8 @@
+@view-transition { navigation: auto; }
+::view-transition-old(root) { animation: vtFadeOut 180ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+::view-transition-new(root) { animation: vtFadeIn 240ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+@keyframes vtFadeOut { from { opacity: 1; transform: scale(1); } to { opacity: 0; transform: scale(0.992); } }
+@keyframes vtFadeIn  { from { opacity: 0; transform: translateY(6px) scale(0.994); } to { opacity: 1; transform: translateY(0) scale(1); } }
 /* ==========================================================================
    01-base-spatial.css — Reset, Animated Background, Scroll Hairline & Motion
    ========================================================================== */
@@ -7,7 +12,7 @@ html.theme-switching *::before,
 html.theme-switching *::after { transition: none !important; }
 html { font-size: 16px; scroll-behavior: smooth; background: var(--bg); color: var(--ink); overflow-x: clip; }
 body {
-  margin: 0; min-height: 100vh;
+  margin: 0; min-height: 100vh; min-height: 100dvh;
   font-family: var(--font-sans);
   background: var(--bg);
   background-image: var(--bg-glow);
@@ -24,7 +29,7 @@ body.has-wallpaper::before {
 
 /* Full-viewport 3D canvas for Auth, Admin, and 6 Error Worlds */
 #spatialCanvas {
-  position: fixed; inset: 0; width: 100vw; height: 100vh;
+  position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh;
   z-index: 0; display: block; pointer-events: none;
 }
 body.spatial-interactive #spatialCanvas { pointer-events: auto; cursor: grab; }
@@ -46,7 +51,6 @@ img, svg, canvas { max-width: 100%; }
 
 /* Stealth Mode */
 body.stealth-mode .stealth-val { filter: blur(10px); user-select: none; transition: filter 0.22s ease; }
-body.stealth-mode .stealth-val:hover {  }
 
 .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 .serif { font-family: var(--font-display); }
@@ -287,7 +291,7 @@ body.has-wallpaper:not(.spatial-inspect) #spatialCanvas {
 /* v41: Full-Bleed Looping Video Wallpaper Layer */
 body.has-video-wallpaper::before { display: none !important; }
 .wallpaper-video {
-  position: fixed; inset: 0; width: 100vw; height: 100vh;
+  position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh;
   object-fit: cover; z-index: 0; pointer-events: none;
   opacity: var(--wallpaper-opacity, 0.34);
   filter: saturate(1.1) blur(var(--wallpaper-blur, 2px));
@@ -440,3 +444,5 @@ main.shell > section[data-group]:not(:first-child) {
   transform: scale(0.972) !important;
   transition: transform 0.12s cubic-bezier(0.22, 1, 0.36, 1) !important;
 }
+
+[hidden] { display: none !important; }

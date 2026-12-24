@@ -1,10 +1,15 @@
+/**
+ * @module pages/auth-page
+ * @description Handles sign-in, registration, forgot-password flows, Google OAuth GSI rendering, passkey WebAuthn auth, and keep-me-logged-in persistence.
+ */
 import { populateCurrencySelect } from "../core/currencies.js";
+import { esc, parseWebAuthnOptions, serializeWebAuthnAssertion } from "../core/formatters.js";
 import { initAmbientBackdrop } from "../spatial/ambient-backdrop.js";
 import { initCustomSelects } from "../ui/custom-select.js";
 /* pages/auth-page.js — Auth Orchestrator Matching Exact Spring Boot Auth DTOs */
 import { SessionStore } from "../core/session-store.js";
 import { HttpClient } from "../core/http-client.js";
-import { setApiBase } from "../core/api-config.js";
+import { buildApiUrl, setApiBase } from "../core/api-config.js";
 import { AuthService } from "../services/auth-service.js";
 import { ThemeEngine } from "../services/theme-engine.js";
 import { ToastService } from "../ui/toast.js";
@@ -40,27 +45,32 @@ document.querySelectorAll("[data-toggle-theme]").forEach(b => b.addEventListener
 
 const apiSel = document.getElementById("apiTargetSelect");
 if (apiSel) {
-  apiSel.value = localStorage.getItem("et_api_base_url") || "auto";
+  try { apiSel.value = localStorage.getItem("et_api_base_url") || "auto"; } catch { apiSel.value = "auto"; }
   apiSel.addEventListener("change", () => {
     setApiBase(apiSel.value === "auto" ? "" : apiSel.value);
     toast.show(`API target set to ${apiSel.options[apiSel.selectedIndex].text}`);
   });
 }
 
+const shouldRememberLogin = () => document.getElementById("loginRemember")?.checked !== false;
+
 // Login (Email or Username)
 document.getElementById("loginForm")?.addEventListener("submit", async (e) => {
   e.preventDefault();
   try {
-    await auth.login(document.getElementById("loginEmail").value.trim(), document.getElementById("loginPassword").value);
+    await auth.login(
+      document.getElementById("loginEmail").value.trim(),
+      document.getElementById("loginPassword").value,
+      shouldRememberLogin()
+    );
     toast.show("Welcome back — unlocking cockpit");
     setTimeout(() => { window.location.href = "dashboard.html"; }, 300);
   } catch (err) { toast.error(err.message || "Login failed"); }
 });
 
 document.getElementById("passkeyLoginBtn")?.addEventListener("click", async () => {
-  const id = document.getElementById("loginEmail")?.value.trim();
-  if (!id) return toast.error("Enter email or username first");
-  try { await auth.passkeyLogin(id); window.location.href = "dashboard.html"; }
+  const id = document.getElementById("loginEmail")?.value.trim() || "";
+  try { await auth.passkeyLogin(id, shouldRememberLogin()); window.location.href = "dashboard.html"; }
   catch (err) { toast.error(err.message); }
 });
 
@@ -78,6 +88,44 @@ async function loadGoogleGsiScript() {
   });
 }
 
+let _gsiResizeTimer = 0;
+function renderGoogleFallbackButton() {
+  const grid = document.getElementById("googleLoginBtn")?.closest(".auth-alt-grid");
+  if (!grid || !window.google?.accounts?.id?.renderButton) return;
+  grid.classList.add("has-gsi-fallback");
+
+  let host = document.getElementById("googleGsiFallback");
+  if (!host) {
+    host = document.createElement("div");
+    host.id = "googleGsiFallback";
+    host.className = "google-gsi-fallback";
+    grid.after(host);
+    window.addEventListener("resize", () => {
+      clearTimeout(_gsiResizeTimer);
+      _gsiResizeTimer = setTimeout(() => {
+        if (document.getElementById("googleGsiFallback")) renderGoogleFallbackButton();
+      }, 150);
+    }, { passive: true });
+  }
+  host.innerHTML = "";
+  const shell = document.createElement("div");
+  shell.className = "google-gsi-shell";
+  host.appendChild(shell);
+
+  const isLight = document.documentElement.getAttribute("data-theme") === "light";
+  const measuredWidth = Math.floor((grid.getBoundingClientRect().width || grid.parentElement?.clientWidth || 300) - 4);
+  const targetWidth = Math.min(400, Math.max(200, measuredWidth));
+
+  window.google.accounts.id.renderButton(shell, {
+    theme: isLight ? "outline" : "filled_black",
+    size: "large",
+    shape: "pill",
+    width: targetWidth,
+    text: "continue_with",
+    logo_alignment: "left",
+  });
+}
+
 document.getElementById("googleLoginBtn")?.addEventListener("click", async () => {
   try {
     const cfg = await auth.getConfig();
@@ -89,7 +137,7 @@ document.getElementById("googleLoginBtn")?.addEventListener("click", async () =>
       callback: async (response) => {
         if (!response?.credential) return toast.error("Google did not return a valid credential");
         try {
-          await auth.googleOAuth(response.credential);
+          await auth.googleOAuth(response.credential, shouldRememberLogin());
           toast.show("Signed in with Google — unlocking cockpit");
           setTimeout(() => { window.location.href = "dashboard.html"; }, 250);
         } catch (err) { toast.error(err.message || "Google OAuth login failed"); }
@@ -97,19 +145,17 @@ document.getElementById("googleLoginBtn")?.addEventListener("click", async () =>
     });
     window.google.accounts.id.prompt((notification) => {
       if (notification?.isNotDisplayed?.() || notification?.isSkippedMoment?.()) {
-        // Fallback: render an interactive Google button container inside the card if One-Tap was suppressed
-        let host = document.getElementById("googleGsiFallback");
-        if (!host) {
-          host = document.createElement("div");
-          host.id = "googleGsiFallback";
-          host.style.cssText = "margin-top:10px;display:flex;justify-content:center;";
-          document.getElementById("googleLoginBtn")?.closest(".auth-alt-grid")?.after(host);
-        }
-        host.innerHTML = "";
-        window.google.accounts.id.renderButton(host, { theme: "filled_black", size: "large", width: 280, text: "continue_with" });
+        renderGoogleFallbackButton();
+        toast.show("Tap the Google button below to continue");
       }
     });
   } catch (err) { toast.error(err.message || "Google Sign-In failed"); }
+});
+
+document.addEventListener("click", (e) => {
+  if (e.target?.closest?.("[data-toggle-theme]") && document.getElementById("googleGsiFallback")) {
+    requestAnimationFrame(() => renderGoogleFallbackButton());
+  }
 });
 
 // Live Username Availability Check
@@ -170,7 +216,7 @@ document.getElementById("resetForm")?.addEventListener("submit", async (e) => {
     newPassword: document.getElementById("resetNewPassword").value,
   };
   try {
-    await http.put("/api/auth/reset-password", payload);
+    await auth.resetPassword(payload);
     toast.show("Password updated — sign in now");
     setTimeout(() => { window.location.href = "index.html"; }, 550);
   } catch (err) { toast.error(err.message); }
@@ -436,8 +482,7 @@ initCustomSelects();
 (async function initAuthEmailConfig() {
   if (!document.getElementById("registerForm") && !document.getElementById("stepReq")) return;
   try {
-    const base = (window.__API_BASE__ || (["8080","7860","80","443",""].includes(location.port) ? "" : "http://localhost:8080"));
-    const res = await fetch(`${base}/api/auth/config`, { credentials: "same-origin" });
+    const res = await fetch(buildApiUrl("/api/auth/config"), { credentials: "same-origin" });
     if (!res.ok) return;
     const cfg = await res.json();
     const enabled = Boolean(cfg?.emailVerificationEnabled);
@@ -473,7 +518,6 @@ initCustomSelects();
   const nameInp = document.getElementById("regName");
   const userInp = document.getElementById("regUsername");
   if (!userInp) return;
-  const base = (window.__API_BASE__ || (["8080","7860","80","443",""].includes(location.port) ? "" : "http://localhost:8080"));
 
   const chips = document.createElement("div");
   chips.id = "usernameSuggestions";
@@ -487,11 +531,11 @@ initCustomSelects();
     if (v.length < 2) { chips.innerHTML = ""; return; }
     sTimer = setTimeout(async () => {
       try {
-        const r = await fetch(`${base}/api/users/suggest-usernames?base=${encodeURIComponent(v)}`);
+        const r = await fetch(buildApiUrl(`/api/users/suggest-usernames?base=${encodeURIComponent(v)}`));
         if (!r.ok) return;
         const d = await r.json();
-        const list = d.suggestions || [];
-        chips.innerHTML = list.map(s => `<button type="button" class="quick-chip" data-pick-u="${s}">${s}</button>`).join("");
+        const list = Array.isArray(d.suggestions) ? d.suggestions : [];
+        chips.innerHTML = list.map(s => `<button type="button" class="quick-chip" data-pick-u="${esc(s)}">${esc(s)}</button>`).join("");
       } catch {}
     }, 350);
   });
@@ -515,28 +559,10 @@ document.getElementById("passkeyRecoverBtn")?.addEventListener("click", async ()
   if (!window.PublicKeyCredential) return toast.error("Passkeys are not supported on this browser");
   try {
     const start = await auth.passkeyRecoveryStart();
-    const rawOpts = typeof start.optionsJson === "string" ? JSON.parse(start.optionsJson) : (start.publicKey || start);
-    const pub = { ...(rawOpts.publicKey || rawOpts) };
-    if (typeof pub.challenge === "string") pub.challenge = auth._b64uToBytes(pub.challenge);
-    if (Array.isArray(pub.allowCredentials)) {
-      pub.allowCredentials = pub.allowCredentials.map(c => ({
-        ...c,
-        id: typeof c.id === "string" ? auth._b64uToBytes(c.id) : c.id
-      }));
-    }
+    const pub = parseWebAuthnOptions(start);
     const cred = await navigator.credentials.get({ publicKey: pub });
     if (!cred) throw new Error("Passkey verification was cancelled");
-    const credJson = JSON.stringify({
-      id: cred.id,
-      rawId: auth._bytesToB64u(cred.rawId),
-      type: cred.type,
-      response: {
-        clientDataJSON: auth._bytesToB64u(cred.response.clientDataJSON),
-        authenticatorData: auth._bytesToB64u(cred.response.authenticatorData),
-        signature: auth._bytesToB64u(cred.response.signature),
-        userHandle: cred.response.userHandle ? auth._bytesToB64u(cred.response.userHandle) : null
-      }
-    });
+    const credJson = serializeWebAuthnAssertion(cred);
     await auth.passkeyRecoveryFinish(start.transactionId, credJson, newPw);
     toast.show("Password reset via Passkey — you can now sign in");
     setTimeout(() => { window.location.href = "index.html"; }, 900);

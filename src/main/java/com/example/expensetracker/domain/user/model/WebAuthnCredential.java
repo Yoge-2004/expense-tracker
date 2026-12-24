@@ -3,6 +3,7 @@ package com.example.expensetracker.domain.user.model;
 import jakarta.persistence.*;
 import lombok.*;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 
 
 
@@ -40,10 +41,20 @@ public class WebAuthnCredential {
     @Column(name = "signature_count", nullable = false)
     private long signatureCount;
 
+    @Column(name = "label", length = 120)
+    private String label;
+
     @Builder.Default
-    @Column(name = "created_at", nullable = false)
-    private LocalDateTime createdAt = LocalDateTime.now();
+    @Column(name = "created_at", nullable = false, updatable = false)
+    private LocalDateTime createdAt = LocalDateTime.now(ZoneOffset.UTC);
 
     @Column(name = "last_used_at")
     private LocalDateTime lastUsedAt;
+
+    @PrePersist
+    protected void onCreate() {
+        if (createdAt == null) {
+            createdAt = LocalDateTime.now(ZoneOffset.UTC);
+        }
+    }
 }

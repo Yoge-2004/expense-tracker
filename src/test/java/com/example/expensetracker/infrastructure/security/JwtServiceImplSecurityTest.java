@@ -309,5 +309,31 @@ class JwtServiceImplSecurityTest {
             java.time.Instant issuedAt = s.extractClaim(token, c -> c.getIssuedAt()).toInstant();
             assertTrue(s.isTokenValid(token, account("a@b.com", issuedAt.plusMillis(500))));
         }
+
+        private UserDetails accountWithId(Long id, String email) {
+            com.example.expensetracker.domain.user.model.User entity =
+                    new com.example.expensetracker.domain.user.model.User();
+            entity.setId(id);
+            entity.setEmail(email);
+            entity.setEnabled(true);
+            return new CustomUserDetails(entity);
+        }
+
+        @Test
+        @DisplayName("a token bound to a deleted account's uid is rejected for a re-registered account sharing the same email")
+        void deletedAccountEmailReuseRejectedByUid() {
+            JwtServiceImpl s = service(b64(32), ONE_HOUR);
+            String oldToken = s.generateToken(10L, "reused@example.com");
+            assertTrue(s.isTokenValid(oldToken, accountWithId(10L, "reused@example.com")));
+            assertFalse(s.isTokenValid(oldToken, accountWithId(11L, "reused@example.com")));
+        }
+
+        @Test
+        @DisplayName("a legacy token without a uid claim remains valid when subject and revocation checks pass")
+        void legacyTokenWithoutUidRemainsValid() {
+            JwtServiceImpl s = service(b64(32), ONE_HOUR);
+            String legacyToken = s.generateToken("legacy@example.com");
+            assertTrue(s.isTokenValid(legacyToken, accountWithId(42L, "legacy@example.com")));
+        }
     }
 }

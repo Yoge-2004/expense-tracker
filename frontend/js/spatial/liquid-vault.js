@@ -1,11 +1,10 @@
-/* ==========================================================================
-   spatial/liquid-vault.js — Living Spring-Wave Liquid Reserve Tank (v68)
-   Zero-click ambient physics inside flagship cards across all pages:
-   - Dashboard (.metal-card): liquid fill reflects live Savings Rate
-   - Auth (.auth-card) & Admin (.admin-hero): subtle living mineral tide
-   - Ripples naturally as your pointer glides across the card (no clicking)
-   - Gently sloshes on scroll inertia or live financial updates
-   ========================================================================== */
+/**
+ * @module spatial/liquid-vault
+ * @description Living Spring-Wave Liquid Reserve Tank (v68) Zero-click ambient physics inside flagship cards across all pages: - Dashboard (.metal-card): liquid fill reflects live Savings Rate - Auth (.auth-card) & Admin (.admin-hero): subtle living mineral tide - Ripples naturally as your pointer glides across the card (no clicking) - Gently sloshes on scroll inertia or live financial updates
+ * @exports LiquidVaultTank
+ */
+import { earnedTotal, netSpent } from "../core/finance-math.js";
+
 export class LiquidVaultTank {
   constructor(bus, opts = {}) {
     this._bus = bus;
@@ -48,8 +47,8 @@ export class LiquidVaultTank {
     this._bindEvents();
 
     bus?.on("finance:updated", ({ expenses = [], incomes = [] } = {}) => {
-      const inc = incomes.reduce((s, x) => s + Number(x.amount || 0), 0);
-      const exp = expenses.reduce((s, x) => s + Number(x.amount || 0), 0);
+      const inc = earnedTotal(incomes);
+      const exp = netSpent(expenses, incomes);
       const rate = inc > 0 ? Math.max(0.14, Math.min(0.86, (inc - exp) / inc)) : 0.32;
       this._targetFill = rate;
       this._disturb(this._w * 0.5, 9);
@@ -58,6 +57,8 @@ export class LiquidVaultTank {
     if ("IntersectionObserver" in window) {
       new IntersectionObserver((entries) => {
         this._paused = !entries[0]?.isIntersecting;
+        if (this._paused) { if (this._raf) { cancelAnimationFrame(this._raf); this._raf = 0; } }
+        else if (!this._disposed && !document.hidden && !this._raf) { this._loop(); }
       }, { threshold: 0.02 }).observe(card);
     }
 
@@ -90,12 +91,15 @@ export class LiquidVaultTank {
   _bindEvents() {
     window.addEventListener("resize", () => this._resize());
 
-    // Zero-click pointer wake: simply gliding your cursor over the card ripples the liquid
+    // Zero-click pointer wake: cache rect on pointerenter/resize to avoid per-pixel forced reflow
     let lastX = 0;
+    this._cardLeft = this._card.getBoundingClientRect().left;
+    this._card.addEventListener("pointerenter", () => {
+      this._cardLeft = this._card.getBoundingClientRect().left;
+    }, { passive: true });
     this._card.addEventListener("pointermove", (e) => {
       if (this._prefersReduced) return;
-      const r = this._card.getBoundingClientRect();
-      const lx = e.clientX - r.left;
+      const lx = e.clientX - (this._cardLeft ?? 0);
       const vx = lx - lastX;
       lastX = lx;
       if (Math.abs(vx) > 2) this._disturb(lx, Math.max(-7.5, Math.min(7.5, vx * 0.28)));
@@ -111,11 +115,22 @@ export class LiquidVaultTank {
         this._disturb(this._w * (dy > 0 ? 0.25 : 0.75), Math.max(-5, Math.min(5, dy * 0.08)));
       }
     }, { passive: true });
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) {
+        if (this._raf) { cancelAnimationFrame(this._raf); this._raf = 0; }
+      } else if (!this._disposed && !this._paused && !this._raf) {
+        this._loop();
+      }
+    });
+    window.addEventListener("pagehide", () => {
+      this._disposed = true;
+      if (this._raf) { cancelAnimationFrame(this._raf); this._raf = 0; }
+    }, { once: true });
   }
 
   _loop() {
-    requestAnimationFrame(() => this._loop());
-    if (this._paused || document.hidden) return;
+    if (this._disposed || this._paused || document.hidden) { this._raf = 0; return; }
+    this._raf = requestAnimationFrame(() => this._loop());
 
     this._time += this._prefersReduced ? 0.004 : 0.02;
     this._fillRatio += (this._targetFill - this._fillRatio) * 0.03;

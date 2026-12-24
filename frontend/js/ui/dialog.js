@@ -1,7 +1,9 @@
-/* ==========================================================================
-   ui/dialog.js — Bespoke Obsidian-Champagne Glass Prompt & Confirm Modals (v75)
-   Replaces native window.prompt() and window.confirm() everywhere.
-   ========================================================================== */
+/**
+ * @module ui/dialog
+ * @description Bespoke Obsidian-Champagne Glass Prompt & Confirm Modals (v75) Replaces native window.prompt() and window.confirm() everywhere.
+ * @exports uiPrompt
+ * @exports uiConfirm
+ */
 import { esc } from "../core/formatters.js";
 
 function ensureDialogStyles() {

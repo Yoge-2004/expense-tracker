@@ -10,9 +10,14 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: ui-screenshots
+  cancel-in-progress: true
+
 jobs:
   screenshots:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -25,6 +30,8 @@ jobs:
       - name: Take screenshots
         run: node scripts/ui-screenshots.mjs frontend "$RUNNER_TEMP/shots"
       - name: Publish to the ui-screenshots branch
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           cd "$RUNNER_TEMP/shots"
           git init -q
@@ -34,4 +41,5 @@ jobs:
           echo "Source: ${GITHUB_SHA}" > SOURCE.txt
           git add .
           git commit -q -m "Screenshots for ${GITHUB_SHA}"
-          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" ui-screenshots
+          AUTH=$(printf "x-access-token:%s" "$GH_TOKEN" | base64 -w0)
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${AUTH}" push -f "https://github.com/${GITHUB_REPOSITORY}.git" ui-screenshots

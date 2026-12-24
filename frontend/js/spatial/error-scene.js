@@ -1,9 +1,8 @@
-/* ==========================================================================
-   spatial/error-scene.js — 6 Bespoke Interactive 3D Financial Error Worlds
-   404: Open Vault & Zero-G Coin Vortex   | 403: 3D Mechanical Combination Dial
-   500: Interlocking Clockwork Gears      | 502: Twin-Tower Payment Bridge
-   503: 3D Physical Balance Scales        | 400: 3x3x3 Scrambled Payload Cube
-   ========================================================================== */
+/**
+ * @module spatial/error-scene
+ * @description 6 Bespoke Interactive 3D Financial Error Worlds 404: Open Vault & Zero-G Coin Vortex   | 403: 3D Mechanical Combination Dial 500: Interlocking Clockwork Gears      | 502: Twin-Tower Payment Bridge 503: 3D Physical Balance Scales        | 400: 3x3x3 Scrambled Payload Cube
+ * @exports mountErrorSpatialScene
+ */
 import * as THREE from "../vendor/three.module.min.js";
 import { SpatialEngine } from "./webgl-engine.js";
 

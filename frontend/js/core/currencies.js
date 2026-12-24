@@ -1,7 +1,9 @@
-/* ==========================================================================
-   core/currencies.js — Complete Global ISO 4217 Currency Catalog (48 Currencies)
-   Matches Spring Boot UserController ISO 4217 3-letter validation (^[A-Za-z]{3}$).
-   ========================================================================== */
+/**
+ * @module core/currencies
+ * @description Complete Global ISO 4217 Currency Catalog (48 Currencies) Matches Spring Boot UserController ISO 4217 3-letter validation (^[A-Za-z]{3}$).
+ * @exports CURRENCIES
+ * @exports populateCurrencySelect
+ */
 export const CURRENCIES = [
   { code: "INR", symbol: "₹",   name: "Indian Rupee" },
   { code: "USD", symbol: "$",   name: "US Dollar" },

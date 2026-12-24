@@ -19,7 +19,16 @@ fs.mkdirSync(out, { recursive: true });
 
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.json': 'application/json', '.ico': 'image/x-icon', '.woff2': 'font/woff2' };
 const server = http.createServer((req, res) => {
-  const file = path.join(frontend, decodeURIComponent(req.url.split('?')[0]).replace(/^\/+$/, '/index.html'));
+  let reqPath;
+  try {
+    reqPath = decodeURIComponent(req.url.split('?')[0]).replace(/^\/+$/, '/index.html');
+  } catch {
+    res.writeHead(400); res.end(); return;
+  }
+  const file = path.resolve(frontend, `.${reqPath.startsWith('/') ? reqPath : '/' + reqPath}`);
+  if (file !== frontend && !file.startsWith(frontend + path.sep)) {
+    res.writeHead(403); res.end(); return;
+  }
   fs.readFile(file, (err, data) => {
     if (err) { res.writeHead(req.url.startsWith('/api/') ? 503 : 404); res.end(); return; }
     res.writeHead(200, { 'content-type': types[path.extname(file)] || 'application/octet-stream' });

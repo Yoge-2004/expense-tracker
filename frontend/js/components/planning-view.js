@@ -1,4 +1,8 @@
-/* components/planning-view.js — Full CRUD Budgets, Savings Goals & Peer Loans (+ Metrics) */
+/**
+ * @module components/planning-view
+ * @description Full CRUD Budgets, Savings Goals & Peer Loans (+ Metrics)
+ * @exports PlanningView
+ */
 import { formatMoney, formatDate, esc } from "../core/formatters.js";
 import { getCategoryMeta, UI_ICONS } from "../core/icons.js";
 
@@ -54,7 +58,7 @@ export class PlanningView {
         const limit = Number(b.limit ?? b.monthlyLimit ?? b.limitAmount ?? 0);
         const spent = Number(b.spentAmount || b.spent || 0);
         const pct = limit > 0 ? Math.min(100, Math.round((spent / limit) * 100)) : 0;
-        const over = spent > limit;
+        const over = limit > 0 && spent - limit > 0.01;
         return `
           <div class="plan-card" style="border-top:2px solid ${over ? "var(--c3)" : meta.color};">
             <div class="plan-top">
@@ -64,7 +68,7 @@ export class PlanningView {
               </div>
               <div style="display:flex;gap:6px;align-items:center;">
                 <span class="badge ${over ? "badge-outflow" : ""}">${pct}%</span>
-                <button type="button" class="btn btn-xs btn-danger" data-del-budget="${b.budgetId ?? b.id}" title="Delete Budget">${UI_ICONS.trash}</button>
+                <button type="button" class="btn btn-xs btn-danger" data-del-budget="${esc(b.budgetId ?? b.id)}" title="Delete Budget">${UI_ICONS.trash}</button>
               </div>
             </div>
             <div class="progress-track"><div class="progress-fill ${over ? "over" : ""}" style="width:${pct}%;${over ? "" : `background:${meta.color};`}"></div></div>
@@ -78,8 +82,8 @@ export class PlanningView {
       const list = snapshot.goals || [];
       gg.innerHTML = list.length ? list.map((g, i) => {
         const cur = Number(g.currentAmount || 0);
-        const tgt = Number(g.targetAmount || 1);
-        const pct = Math.min(100, Math.round((cur / tgt) * 100));
+        const tgt = Number(g.targetAmount || 0);
+        const pct = tgt > 0 ? Math.min(100, Math.round((cur / tgt) * 100)) : 0;
         const col = ["var(--c1)", "var(--c2)", "var(--c4)", "var(--c5)"][i % 4];
         return `
           <div class="plan-card" style="border-top:2px solid ${col};">
@@ -97,9 +101,9 @@ export class PlanningView {
             <div class="plan-top">
               <span class="plan-sub mono stealth-val">${esc(formatMoney(cur, currency))} / ${esc(formatMoney(tgt, currency))}</span>
               <div style="display:flex;gap:5px;">
-                <button type="button" class="btn btn-xs" data-deposit-goal="${g.id}">${UI_ICONS.deposit} Deposit</button>
-                <button type="button" class="btn btn-xs" data-edit-goal="${g.id}" title="Edit Goal">${UI_ICONS.edit}</button>
-                <button type="button" class="btn btn-xs btn-danger" data-del-goal="${g.id}" title="Delete Goal">${UI_ICONS.trash}</button>
+                <button type="button" class="btn btn-xs" data-deposit-goal="${esc(g.id)}">${UI_ICONS.deposit} Deposit</button>
+                <button type="button" class="btn btn-xs" data-edit-goal="${esc(g.id)}" title="Edit Goal">${UI_ICONS.edit}</button>
+                <button type="button" class="btn btn-xs btn-danger" data-del-goal="${esc(g.id)}" title="Delete Goal">${UI_ICONS.trash}</button>
               </div>
             </div>
           </div>`;
@@ -110,8 +114,9 @@ export class PlanningView {
     const lm = document.getElementById("loanMetricsBar");
     if (lm) {
       const loans = snapshot.loans || [];
-      const pendingLent = loans.filter(l => l.type === "LENT" && l.status !== "SETTLED").reduce((s, l) => s + Number(l.amount || 0), 0);
-      const pendingBor  = loans.filter(l => l.type === "BORROWED" && l.status !== "SETTLED").reduce((s, l) => s + Number(l.amount || 0), 0);
+      const isSettled = l => l.isSettled === true || String(l.status || "").toUpperCase() === "SETTLED";
+      const pendingLent = loans.filter(l => String(l.type || "").toUpperCase() === "LENT" && !isSettled(l)).reduce((s, l) => s + Number(l.amount || 0), 0);
+      const pendingBor  = loans.filter(l => String(l.type || "").toUpperCase() === "BORROWED" && !isSettled(l)).reduce((s, l) => s + Number(l.amount || 0), 0);
       const net = pendingLent - pendingBor;
       lm.innerHTML = `
         <span class="badge badge-inflow">Owed to You: <span class="mono stealth-val">${esc(formatMoney(pendingLent, currency))}</span></span>
@@ -128,7 +133,7 @@ export class PlanningView {
     if (!lg) return;
     const list = (this._snap.loans || []).filter(l => {
       if (this._loanFilter === "ALL") return true;
-      if (this._loanFilter === "PENDING") return !(l.isSettled === true || (l.isSettled === true || String(l.status || "").toUpperCase() === "SETTLED"));
+      if (this._loanFilter === "PENDING") return !(l.isSettled === true || String(l.status || "").toUpperCase() === "SETTLED");
       return String(l.type || "").toUpperCase() === this._loanFilter;
     });
     lg.innerHTML = list.length ? list.map(l => {
@@ -147,9 +152,9 @@ export class PlanningView {
           <div class="plan-top">
             <span class="plan-sub">${esc(l.notes || l.description || l.note || (settled ? "Settled" : "Pending"))}</span>
             <div style="display:flex;gap:5px;">
-              ${settled ? `<span class="badge badge-sec">${UI_ICONS.check} Settled</span>` : `<button type="button" class="btn btn-xs" data-settle-loan="${l.id}">${UI_ICONS.check} Settle</button>`}
-              <button type="button" class="btn btn-xs" data-edit-loan="${l.id}" title="Edit Loan">${UI_ICONS.edit}</button>
-              <button type="button" class="btn btn-xs btn-danger" data-del-loan="${l.id}" title="Delete Loan">${UI_ICONS.trash}</button>
+              ${settled ? `<span class="badge badge-sec">${UI_ICONS.check} Settled</span>` : `<button type="button" class="btn btn-xs" data-settle-loan="${esc(l.id)}">${UI_ICONS.check} Settle</button>`}
+              <button type="button" class="btn btn-xs" data-edit-loan="${esc(l.id)}" title="Edit Loan">${UI_ICONS.edit}</button>
+              <button type="button" class="btn btn-xs btn-danger" data-del-loan="${esc(l.id)}" title="Delete Loan">${UI_ICONS.trash}</button>
             </div>
           </div>
         </div>`;

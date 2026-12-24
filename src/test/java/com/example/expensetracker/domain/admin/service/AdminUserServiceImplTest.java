@@ -1,27 +1,5 @@
 package com.example.expensetracker.domain.admin.service;
 
-
-import com.example.expensetracker.domain.admin.service.audit.AdminAuditService;
-import com.example.expensetracker.domain.admin.service.audit.AdminMetricsService;
-import com.example.expensetracker.domain.admin.service.users.AdminAuthorizationPolicy;
-import com.example.expensetracker.domain.admin.service.users.AdminUserServiceImpl;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.Mock;
-import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageImpl;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Pageable;
-import org.springframework.security.crypto.password.PasswordEncoder;
-import java.math.BigDecimal;
-import java.util.List;
-import java.util.Optional;
-import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.*;
-
 import com.example.expensetracker.domain.admin.dto.AdminPermissionsDto;
 import com.example.expensetracker.domain.admin.dto.AdminUserCreateRequest;
 import com.example.expensetracker.domain.admin.dto.AdminUserDetailDto;
@@ -29,22 +7,50 @@ import com.example.expensetracker.domain.admin.dto.AdminUserDto;
 import com.example.expensetracker.domain.admin.dto.AdminUserRoleUpdateRequest;
 import com.example.expensetracker.domain.admin.dto.AdminUserStatusUpdateRequest;
 import com.example.expensetracker.domain.admin.dto.AdminUserUpdateRequest;
+import com.example.expensetracker.domain.admin.service.audit.AdminAuditService;
+import com.example.expensetracker.domain.admin.service.audit.AdminMetricsService;
+import com.example.expensetracker.domain.admin.service.users.AdminAuthorizationPolicy;
+import com.example.expensetracker.domain.admin.service.users.AdminUserServiceImpl;
 import com.example.expensetracker.domain.expense.repository.ExpenseRepository;
 import com.example.expensetracker.domain.income.repository.IncomeRepository;
 import com.example.expensetracker.domain.notification.repository.DeviceTokenRepository;
 import com.example.expensetracker.domain.user.model.Role;
 import com.example.expensetracker.domain.user.model.User;
 import com.example.expensetracker.domain.user.repository.UserRepository;
+import com.example.expensetracker.domain.user.security.StepUpPinVerifier;
+import com.example.expensetracker.domain.user.service.profile.UserService;
 import com.example.expensetracker.infrastructure.exception.BadRequestException;
 import com.example.expensetracker.infrastructure.exception.ForbiddenException;
-import com.example.expensetracker.domain.user.service.profile.UserService;
-import com.example.expensetracker.domain.user.security.StepUpPinVerifier;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.security.crypto.password.PasswordEncoder;
 
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Optional;
 
-
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 class AdminUserServiceImplTest {
+
+    private static final Instant FIXED_INSTANT = Instant.parse("2026-12-20T15:30:00Z");
+    private static final Clock FIXED_CLOCK = Clock.fixed(FIXED_INSTANT, ZoneOffset.UTC);
 
     @Mock UserRepository userRepository;
     @Mock ExpenseRepository expenseRepository;
@@ -54,7 +60,6 @@ class AdminUserServiceImplTest {
     @Mock AdminMetricsService metricsService;
     @Mock PasswordEncoder passwordEncoder;
     @Mock StepUpPinVerifier stepUpPinVerifier;
-
     @Mock UserService userService;
 
     // The authorisation rules are part of what these tests assert (Forbidden / BadRequest), so the real policy is used.
@@ -68,8 +73,8 @@ class AdminUserServiceImplTest {
     void setUp() {
         adminUserService = new AdminUserServiceImpl(
                 userRepository, userService, expenseRepository, incomeRepository, deviceTokenRepository,
-                auditService, metricsService, passwordEncoder, stepUpPinVerifier,
-                new AdminAuthorizationPolicy(stepUpPinVerifier));
+                auditService, metricsService, passwordEncoder,
+                new AdminAuthorizationPolicy(stepUpPinVerifier), FIXED_CLOCK);
         superAdmin = User.builder()
                 .id(1L)
                 .name("Super Admin")
@@ -135,15 +140,13 @@ class AdminUserServiceImplTest {
     }
 
     @Test
-    void revokeUserSessionsSetsTokenCutoffAndAudits() {
+    void revokeUserSessionsSetsTokenCutoffFromInjectedClockAndAudits() {
         when(userRepository.findById(3L)).thenReturn(Optional.of(normalUser));
         assertNull(normalUser.getTokensValidAfter());
 
-        java.time.Instant before = java.time.Instant.now();
         adminUserService.revokeUserSessions(3L, superAdmin, "127.0.0.1", "test-ua");
 
-        assertNotNull(normalUser.getTokensValidAfter());
-        assertFalse(normalUser.getTokensValidAfter().isBefore(before));
+        assertEquals(FIXED_INSTANT, normalUser.getTokensValidAfter());
         verify(userRepository).save(normalUser);
         verify(auditService).recordAction(eq(1L), any(), eq("REVOKE_SESSIONS"), eq("USER"), eq("3"), any(), any(), any());
     }
@@ -227,15 +230,21 @@ class AdminUserServiceImplTest {
     }
 
     @Test
-    void superAdminCanLockRegularUser() {
+    void superAdminCanLockRegularUserAndRevokesActiveSessions() {
         when(userRepository.findById(3L)).thenReturn(Optional.of(normalUser));
         when(userRepository.save(any(User.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
-        AdminUserStatusUpdateRequest req = new AdminUserStatusUpdateRequest(true, null, "Compromised account");
+        AdminUserStatusUpdateRequest req = new AdminUserStatusUpdateRequest(true, null, "Compromised\r\naccount");
         var result = adminUserService.updateUserStatus(3L, req, superAdmin, "127.0.0.1", "test-ua");
 
         assertTrue(result.accountLocked());
-        verify(auditService).recordAction(eq(1L), any(), eq("UPDATE_USER_STATUS"), eq("USER"), eq("3"), any(), any(), any());
+        assertEquals(FIXED_INSTANT, normalUser.getTokensValidAfter());
+        ArgumentCaptor<String> detailsCaptor = ArgumentCaptor.forClass(String.class);
+        verify(auditService).recordAction(eq(1L), any(), eq("UPDATE_USER_STATUS"), eq("USER"), eq("3"),
+                detailsCaptor.capture(), any(), any());
+        assertFalse(detailsCaptor.getValue().contains("\r"));
+        assertFalse(detailsCaptor.getValue().contains("\n"));
+        assertTrue(detailsCaptor.getValue().contains("Compromised_account"));
     }
 
     @Test
@@ -256,28 +265,34 @@ class AdminUserServiceImplTest {
     }
 
     @Test
-    void roleUpdateSucceedsWhenSuperAdminProvidesValidPin() {
+    void roleUpdateSucceedsWhenSuperAdminProvidesValidPinAndRefreshesMetricsAndRevokesTokens() {
         when(userRepository.findById(3L)).thenReturn(Optional.of(normalUser));
         when(userRepository.save(any(User.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
-        AdminUserRoleUpdateRequest req = new AdminUserRoleUpdateRequest(Role.ROLE_ADMIN, "123456", "Promotion");
+        AdminUserRoleUpdateRequest req = new AdminUserRoleUpdateRequest(Role.ROLE_ADMIN, "123456", "Promotion\napproved");
         var result = adminUserService.updateUserRole(3L, req, superAdmin, "127.0.0.1", "test-ua");
 
         assertEquals("ROLE_ADMIN", result.role());
-        verify(auditService).recordAction(eq(1L), any(), eq("UPDATE_USER_ROLE"), eq("USER"), eq("3"), any(), any(), any());
+        assertEquals(FIXED_INSTANT, normalUser.getTokensValidAfter());
+        verify(metricsService).refreshMetrics();
+        ArgumentCaptor<String> detailsCaptor = ArgumentCaptor.forClass(String.class);
+        verify(auditService).recordAction(eq(1L), any(), eq("UPDATE_USER_ROLE"), eq("USER"), eq("3"),
+                detailsCaptor.capture(), any(), any());
+        assertFalse(detailsCaptor.getValue().contains("\n"));
+        assertTrue(detailsCaptor.getValue().contains("Promotion_approved"));
     }
 
     @Test
-    void cannotDemoteLastRemainingSuperAdmin() {
+    void cannotDemoteLastRemainingActiveSuperAdmin() {
         when(userRepository.findById(1L)).thenReturn(Optional.of(superAdmin));
-        when(userRepository.countByRole(Role.ROLE_SUPER_ADMIN)).thenReturn(1L);
+        when(userRepository.countByRoleAndEnabledTrueAndAccountLockedFalse(Role.ROLE_SUPER_ADMIN)).thenReturn(1L);
 
         AdminUserRoleUpdateRequest req = new AdminUserRoleUpdateRequest(Role.ROLE_USER, "123456", "Self demote");
         assertThrows(BadRequestException.class, () ->
                 adminUserService.updateUserRole(1L, req, superAdmin, "127.0.0.1", "test-ua"));
     }
 
-    // ----- privilege-escalation regressions -----
+    // ----- privilege-escalation & hardening regressions -----
 
     @Test
     void adminCannotPromoteUserToSuperAdminThroughUpdateUser() {
@@ -319,6 +334,41 @@ class AdminUserServiceImplTest {
     }
 
     @Test
+    void adminCannotLockOwnAccountThroughUpdateUser() {
+        when(userRepository.findById(2L)).thenReturn(Optional.of(normalAdmin));
+
+        AdminUserUpdateRequest req = new AdminUserUpdateRequest(
+                "Standard Admin", "stdadmin", "admin@test.com", null, true, null, null, "123456");
+        assertThrows(BadRequestException.class, () ->
+                adminUserService.updateUser(2L, req, normalAdmin, "127.0.0.1", "test-ua"));
+
+        assertFalse(normalAdmin.isAccountLocked());
+        verify(userRepository, never()).save(any(User.class));
+    }
+
+    @Test
+    void updateUserRevokesSessionsOnEmailChangeAndRejectsOversizedPasswordOrInvalidPin() {
+        when(userRepository.findById(3L)).thenReturn(Optional.of(normalUser));
+        when(userRepository.existsByEmailIgnoreCase("newemail@test.com")).thenReturn(false);
+        when(userRepository.save(any(User.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        AdminUserUpdateRequest emailChangeReq = new AdminUserUpdateRequest(
+                "Regular User", "reguser", "newemail@test.com", null, null, null, null, "123456");
+        adminUserService.updateUser(3L, emailChangeReq, superAdmin, "127.0.0.1", "test-ua");
+        assertEquals(FIXED_INSTANT, normalUser.getTokensValidAfter());
+
+        AdminUserUpdateRequest oversizedPwdReq = new AdminUserUpdateRequest(
+                "Regular User", "reguser", "newemail@test.com", null, null, "a".repeat(73), null, "123456");
+        assertThrows(BadRequestException.class, () ->
+                adminUserService.updateUser(3L, oversizedPwdReq, superAdmin, "127.0.0.1", "test-ua"));
+
+        AdminUserUpdateRequest badPinReq = new AdminUserUpdateRequest(
+                "Regular User", "reguser", "newemail@test.com", null, null, null, "12ab56", "123456");
+        assertThrows(BadRequestException.class, () ->
+                adminUserService.updateUser(3L, badPinReq, superAdmin, "127.0.0.1", "test-ua"));
+    }
+
+    @Test
     void adminCannotCreateSuperAdminOrAdminAccounts() {
         for (Role privileged : new Role[] {Role.ROLE_SUPER_ADMIN, Role.ROLE_ADMIN}) {
             AdminUserCreateRequest req = new AdminUserCreateRequest(
@@ -327,6 +377,84 @@ class AdminUserServiceImplTest {
                     adminUserService.createUser(req, normalAdmin, "127.0.0.1", "test-ua"));
         }
         verify(userRepository, never()).save(any(User.class));
+    }
+
+    @Test
+    void createUserUsesInjectedClockAndValidatesPasswordAndPin() {
+        when(userRepository.existsByEmailIgnoreCase("jane@test.com")).thenReturn(false);
+        when(userRepository.existsByUsernameIgnoreCase("janedoe")).thenReturn(false);
+        when(passwordEncoder.encode("StrongPass123!")).thenReturn("encoded-pass");
+        when(passwordEncoder.encode("654321")).thenReturn("encoded-pin");
+        when(userRepository.save(any(User.class))).thenAnswer(invocation -> {
+            User u = invocation.getArgument(0);
+            u.setId(42L);
+            return u;
+        });
+
+        AdminUserCreateRequest validReq = new AdminUserCreateRequest(
+                "Jane Doe", "janedoe", "Jane@Test.com", "StrongPass123!", Role.ROLE_USER, "654321", "123456");
+        AdminUserDto created = adminUserService.createUser(validReq, superAdmin, "127.0.0.1", "test-ua");
+
+        assertEquals(42L, created.id());
+        assertEquals("jane@test.com", created.email());
+        assertEquals(LocalDateTime.ofInstant(FIXED_INSTANT, ZoneOffset.UTC), created.createdAt());
+        verify(metricsService).refreshMetrics();
+
+        AdminUserCreateRequest oversizedReq = new AdminUserCreateRequest(
+                "Jane Doe", "janedoe2", "jane2@test.com", "€".repeat(25), Role.ROLE_USER, null, "123456");
+        assertThrows(BadRequestException.class, () ->
+                adminUserService.createUser(oversizedReq, superAdmin, "127.0.0.1", "test-ua"));
+
+        AdminUserCreateRequest invalidPinReq = new AdminUserCreateRequest(
+                "Jane Doe", "janedoe3", "jane3@test.com", "StrongPass123!", Role.ROLE_USER, "12345", "123456");
+        assertThrows(BadRequestException.class, () ->
+                adminUserService.createUser(invalidPinReq, superAdmin, "127.0.0.1", "test-ua"));
+    }
+
+    @Test
+    void deleteUserPreventsSelfDeleteAndLastActiveSuperAdminDelete() {
+        assertThrows(BadRequestException.class, () ->
+                adminUserService.deleteUser(1L, "123456", superAdmin, "127.0.0.1", "test-ua"));
+
+        User secondSuper = User.builder().id(9L).username("second").email("second@test.com")
+                .role(Role.ROLE_SUPER_ADMIN).enabled(true).accountLocked(false).build();
+        when(userRepository.findById(1L)).thenReturn(Optional.of(superAdmin));
+        when(userRepository.countByRoleAndEnabledTrueAndAccountLockedFalse(Role.ROLE_SUPER_ADMIN)).thenReturn(1L);
+
+        assertThrows(BadRequestException.class, () ->
+                adminUserService.deleteUser(1L, "123456", secondSuper, "127.0.0.1", "test-ua"));
+        verify(userService, never()).deleteUser(any());
+
+        when(userRepository.findById(3L)).thenReturn(Optional.of(normalUser));
+        adminUserService.deleteUser(3L, "123456", superAdmin, "127.0.0.1", "test-ua");
+        verify(deviceTokenRepository).deleteByUser(normalUser);
+        verify(userService).deleteUser(3L);
+        verify(metricsService).refreshMetrics();
+    }
+
+    @Test
+    void requestDtoToStringRedactsSecretsAndMasksEmail() {
+        AdminUserCreateRequest createReq = new AdminUserCreateRequest(
+                "Jane", "janedoe", "jane.doe@example.com", "SuperSecretPass!", Role.ROLE_USER, "654321", "987654");
+        String createStr = createReq.toString();
+        assertFalse(createStr.contains("SuperSecretPass!"));
+        assertFalse(createStr.contains("654321"));
+        assertFalse(createStr.contains("987654"));
+        assertFalse(createStr.contains("jane.doe@example.com"));
+        assertTrue(createStr.contains("[REDACTED]"));
+
+        AdminUserUpdateRequest updateReq = new AdminUserUpdateRequest(
+                "Jane", "janedoe", "jane.doe@example.com", Role.ROLE_USER, false, "NewSecretPass!", "111222", "987654");
+        String updateStr = updateReq.toString();
+        assertFalse(updateStr.contains("NewSecretPass!"));
+        assertFalse(updateStr.contains("111222"));
+        assertFalse(updateStr.contains("987654"));
+        assertFalse(updateStr.contains("jane.doe@example.com"));
+
+        AdminUserRoleUpdateRequest roleReq = new AdminUserRoleUpdateRequest(Role.ROLE_ADMIN, "987654", "Promote");
+        String roleStr = roleReq.toString();
+        assertFalse(roleStr.contains("987654"));
+        assertTrue(roleStr.contains("[REDACTED]"));
     }
 
     @Test
@@ -341,11 +469,11 @@ class AdminUserServiceImplTest {
     }
 
     @Test
-    void cannotDisableLastRemainingSuperAdmin() {
+    void cannotDisableLastRemainingActiveSuperAdmin() {
         User secondSuper = User.builder().id(9L).username("second").email("second@test.com")
                 .role(Role.ROLE_SUPER_ADMIN).enabled(true).accountLocked(false).build();
         when(userRepository.findById(1L)).thenReturn(Optional.of(superAdmin));
-        when(userRepository.countByRole(Role.ROLE_SUPER_ADMIN)).thenReturn(1L);
+        when(userRepository.countByRoleAndEnabledTrueAndAccountLockedFalse(Role.ROLE_SUPER_ADMIN)).thenReturn(1L);
 
         AdminUserStatusUpdateRequest req = new AdminUserStatusUpdateRequest(null, false, "Disable");
         assertThrows(BadRequestException.class, () ->

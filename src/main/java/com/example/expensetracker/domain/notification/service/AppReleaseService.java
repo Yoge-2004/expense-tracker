@@ -1,7 +1,9 @@
 package com.example.expensetracker.domain.notification.service;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
+import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -28,12 +30,18 @@ public class AppReleaseService {
     }
 
     private static final Pattern REPO = Pattern.compile("^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$");
-    private static final ObjectMapper DEFAULT_MAPPER = new ObjectMapper();
+    private static final ObjectMapper DEFAULT_MAPPER = JsonMapper.builder().build();
 
     private final HttpClient http = HttpClient.newBuilder()
             .version(HttpClient.Version.HTTP_2)
+            .followRedirects(HttpClient.Redirect.NEVER)
             .connectTimeout(Duration.ofSeconds(10))
             .build();
+
+    @PreDestroy
+    public void shutdown() {
+        http.close();
+    }
     private final ObjectMapper objectMapper;
 
     @Value("${app.release.repo:Yoge-2004/expense-tracker}")
@@ -85,11 +93,11 @@ public class AppReleaseService {
         if (node == null || node.path("draft").asBoolean(false) || node.path("prerelease").asBoolean(false)) {
             return Optional.empty();
         }
-        String tag = node.path("tag_name").asText("").trim();
+        String tag = node.path("tag_name").asString("").trim();
         String version = tag.replaceFirst("^[vV]", "");
         if (tag.isEmpty() || !AppVersion.isValid(version)) {
             return Optional.empty();
         }
-        return Optional.of(new Release(version, tag, node.path("html_url").asText("")));
+        return Optional.of(new Release(version, tag, node.path("html_url").asString("")));
     }
 }

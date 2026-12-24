@@ -1,4 +1,8 @@
-/* ui/modal.js — Accessible Modal Manager (Escape + Backdrop Close) */
+/**
+ * @module ui/modal
+ * @description Accessible Modal Manager (Escape + Backdrop Close)
+ * @exports ModalManager
+ */
 export class ModalManager {
   constructor() {
     document.addEventListener("click", (e) => {
@@ -24,6 +28,9 @@ export class ModalManager {
   close(id) {
     const el = document.getElementById(id);
     if (!el) return;
+    if (el.contains(document.activeElement) && typeof document.activeElement.blur === "function") {
+      document.activeElement.blur();
+    }
     el.classList.remove("open");
     el.setAttribute("aria-hidden", "true");
   }

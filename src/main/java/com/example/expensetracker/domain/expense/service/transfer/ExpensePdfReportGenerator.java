@@ -1,27 +1,49 @@
 package com.example.expensetracker.domain.expense.service.transfer;
 
-import com.example.expensetracker.common.format.CurrencyFormats;
-
-import lombok.extern.slf4j.Slf4j;
-import org.openpdf.text.*;
-import org.openpdf.text.pdf.*;
-import org.springframework.stereotype.Component;
-
 import java.awt.Color;
 import java.io.ByteArrayOutputStream;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.text.DecimalFormat;
 import java.text.DecimalFormatSymbols;
+import java.time.Clock;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+
+import lombok.extern.slf4j.Slf4j;
+import org.openpdf.text.Chunk;
+import org.openpdf.text.Document;
+import org.openpdf.text.DocumentException;
+import org.openpdf.text.Element;
+import org.openpdf.text.Font;
+import org.openpdf.text.FontFactory;
+import org.openpdf.text.PageSize;
+import org.openpdf.text.Paragraph;
+import org.openpdf.text.Phrase;
+import org.openpdf.text.Rectangle;
+import org.openpdf.text.pdf.ColumnText;
+import org.openpdf.text.pdf.PdfContentByte;
+import org.openpdf.text.pdf.PdfPCell;
+import org.openpdf.text.pdf.PdfPTable;
+import org.openpdf.text.pdf.PdfPageEventHelper;
+import org.openpdf.text.pdf.PdfWriter;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Component;
 
 import com.example.expensetracker.common.CurrencyAwareDocumentExporter;
+import com.example.expensetracker.common.format.CurrencyFormats;
 import com.example.expensetracker.domain.expense.model.Expense;
 import com.example.expensetracker.domain.user.model.User;
 import com.example.expensetracker.infrastructure.exception.ExportException;
+import com.example.expensetracker.infrastructure.logging.LoggingUtils;
 
 /**
  * Private-Banking Editorial OpenPDF Expense Statement Generator (v108):
@@ -37,12 +59,33 @@ public class ExpensePdfReportGenerator implements CurrencyAwareDocumentExporter<
     private static final Color OBSIDIAN     = new Color(15, 23, 42);    // #0F172A
     private static final Color SLATE_DARK   = new Color(30, 41, 59);    // #1E293B
     private static final Color SLATE_MUTED  = new Color(100, 116, 139); // #64748B
+    private static final Color SLATE_LIGHT  = new Color(148, 163, 184); // #94A3B8
     private static final Color GOLD         = new Color(199, 154, 62);  // #C79A3E
     private static final Color PETROL       = new Color(30, 58, 95);    // #1E3A5F
     private static final Color EMERALD      = new Color(15, 118, 110);  // #0F766E
     private static final Color SURFACE_ALT  = new Color(248, 250, 252); // #F8FAFC
     private static final Color HAIRLINE     = new Color(226, 232, 240); // #E2E8F0
     private static final Color BAR_TRACK    = new Color(241, 245, 249); // #F1F5F9
+    private static final DecimalFormatSymbols US_SYMBOLS = new DecimalFormatSymbols(Locale.US);
+
+    private static final Comparator<Expense> EXPENSE_LEDGER_COMPARATOR = Comparator
+            .comparing(Expense::getExpenseDate, Comparator.nullsLast(Comparator.reverseOrder()))
+            .thenComparing(Expense::getId, Comparator.nullsLast(Comparator.reverseOrder()));
+
+    private final Clock clock;
+
+    @Autowired
+    public ExpensePdfReportGenerator(ObjectProvider<Clock> clockProvider) {
+        this(clockProvider != null ? clockProvider.getIfAvailable(Clock::systemUTC) : Clock.systemUTC());
+    }
+
+    public ExpensePdfReportGenerator() {
+        this(Clock.systemUTC());
+    }
+
+    ExpensePdfReportGenerator(Clock clock) {
+        this.clock = clock != null ? clock : Clock.systemUTC();
+    }
 
     @Override
     public String getFormat() {
@@ -55,22 +98,22 @@ public class ExpensePdfReportGenerator implements CurrencyAwareDocumentExporter<
     }
 
     public byte[] generate(User user, String preferredCurrency, List<Expense> rawExpenses) {
-        CurrencyFormats.Metadata curr = CurrencyFormats.resolve(preferredCurrency, user != null ? user.getCurrency() : null);
+        CurrencyFormats.Metadata curr = CurrencyFormats.resolve(
+                preferredCurrency, user != null ? user.getCurrency() : null);
         String pdfSym = CurrencyFormats.pdfSymbol(curr);
         return generate(user, preferredCurrency, rawExpenses, curr, pdfSym);
     }
 
     public byte[] generate(User user, String preferredCurrency, List<Expense> rawExpenses,
                            CurrencyFormats.Metadata curr, String pdfSym) {
-        List<Expense> expenses = new ArrayList<>(rawExpenses != null ? rawExpenses : List.of());
-        expenses.sort((a, b) -> {
-            if (a.getExpenseDate() == null && b.getExpenseDate() == null) return 0;
-            if (a.getExpenseDate() == null) return 1;
-            if (b.getExpenseDate() == null) return -1;
-            int c = b.getExpenseDate().compareTo(a.getExpenseDate());
-            if (c != 0) return c;
-            return Long.compare(b.getId() != null ? b.getId() : 0, a.getId() != null ? a.getId() : 0);
-        });
+        CurrencyFormats.Metadata resolvedCurr = curr != null
+                ? curr
+                : CurrencyFormats.resolve(preferredCurrency, user != null ? user.getCurrency() : null);
+        String resolvedPdfSym = pdfSym != null ? pdfSym : CurrencyFormats.pdfSymbol(resolvedCurr);
+
+        List<Expense> expenses = rawExpenses == null ? new ArrayList<>()
+                : new ArrayList<>(rawExpenses.stream().filter(Objects::nonNull).toList());
+        expenses.sort(EXPENSE_LEDGER_COMPARATOR);
 
         BigDecimal total = BigDecimal.ZERO;
         BigDecimal recurringTotal = BigDecimal.ZERO;
@@ -79,14 +122,20 @@ public class ExpensePdfReportGenerator implements CurrencyAwareDocumentExporter<
         for (Expense exp : expenses) {
             BigDecimal amt = exp.getAmount() != null ? exp.getAmount() : BigDecimal.ZERO;
             total = total.add(amt);
-            if (exp.isRecurring()) recurringTotal = recurringTotal.add(amt);
-            String cat = (exp.getCategory() != null && exp.getCategory().getName() != null) ? exp.getCategory().getName() : "Uncategorized";
+            if (exp.isRecurring()) {
+                recurringTotal = recurringTotal.add(amt);
+            }
+            String cat = (exp.getCategory() != null && exp.getCategory().getName() != null
+                    && !exp.getCategory().getName().isBlank())
+                    ? exp.getCategory().getName() : "Uncategorized";
             catTotals.merge(cat, amt, BigDecimal::add);
             catCounts.merge(cat, 1, Integer::sum);
         }
 
-        List<Map.Entry<String, BigDecimal>> sortedCats = new ArrayList<>(catTotals.entrySet());
-        sortedCats.sort((a, b) -> b.getValue().compareTo(a.getValue()));
+        List<Map.Entry<String, BigDecimal>> sortedCats = catTotals.entrySet().stream()
+                .sorted(Map.Entry.<String, BigDecimal>comparingByValue(Comparator.reverseOrder())
+                        .thenComparing(Map.Entry::getKey))
+                .toList();
 
         BigDecimal avg = expenses.isEmpty() ? BigDecimal.ZERO
                 : total.divide(BigDecimal.valueOf(expenses.size()), 2, RoundingMode.HALF_UP);
@@ -94,32 +143,36 @@ public class ExpensePdfReportGenerator implements CurrencyAwareDocumentExporter<
                 ? recurringTotal.multiply(BigDecimal.valueOf(100)).divide(total, 1, RoundingMode.HALF_UP).doubleValue()
                 : 0.0;
 
+        String generatedDate = LocalDate.now(clock).format(DateTimeFormatter.ISO_DATE);
+        Document document = new Document(PageSize.A4, 36, 36, 36, 46);
         try (ByteArrayOutputStream out = new ByteArrayOutputStream()) {
-            Document document = new Document(PageSize.A4, 36, 36, 36, 46);
             PdfWriter writer = PdfWriter.getInstance(document, out);
-            writer.setPageEvent(new StatementPageFooter(LocalDate.now().format(DateTimeFormatter.ISO_DATE)));
+            writer.setPageEvent(new StatementPageFooter(generatedDate));
             document.open();
 
             // 1. Private-Banking Obsidian & Champagne Banner
-            addHeaderBanner(document, user, curr, pdfSym);
+            addHeaderBanner(document, user, resolvedCurr, resolvedPdfSym, generatedDate);
 
             // 2. Floating Spaced 4-Card KPI Strip (7 columns with 3 gutters)
             PdfPTable kpiStrip = new PdfPTable(7);
             kpiStrip.setWidthPercentage(100);
             kpiStrip.setWidths(new float[]{23.5f, 2f, 23.5f, 2f, 23.5f, 2f, 23.5f});
-            addKpiCard(kpiStrip, "TOTAL OUTFLOW", pdfSym + " " + formatAmount(total, curr.decimals()), "Period debit volume", GOLD);
+            addKpiCard(kpiStrip, "TOTAL OUTFLOW", resolvedPdfSym + " " + formatAmount(total, resolvedCurr.decimals()),
+                    "Period debit volume", GOLD);
             addSpacerCell(kpiStrip);
             addKpiCard(kpiStrip, "TRANSACTIONS", String.valueOf(expenses.size()), "Verified ledger entries", PETROL);
             addSpacerCell(kpiStrip);
-            addKpiCard(kpiStrip, "AVERAGE DEBIT", pdfSym + " " + formatAmount(avg, curr.decimals()), "Mean ticket size", SLATE_DARK);
+            addKpiCard(kpiStrip, "AVERAGE DEBIT", resolvedPdfSym + " " + formatAmount(avg, resolvedCurr.decimals()),
+                    "Mean ticket size", SLATE_DARK);
             addSpacerCell(kpiStrip);
-            addKpiCard(kpiStrip, "RECURRING SHARE", String.format(Locale.US, "%.1f%%", recurPct), pdfSym + " " + formatAmount(recurringTotal, curr.decimals()) + " fixed", EMERALD);
+            addKpiCard(kpiStrip, "RECURRING SHARE", String.format(Locale.US, "%.1f%%", recurPct),
+                    resolvedPdfSym + " " + formatAmount(recurringTotal, resolvedCurr.decimals()) + " fixed", EMERALD);
             document.add(kpiStrip);
 
             // 3. Visual Category Allocation Vector Bar Chart
             if (!sortedCats.isEmpty()) {
                 addSectionHeading(document, "CATEGORY ALLOCATION", "Proportional breakdown of top spending drivers");
-                addCategoryVectorBars(document, sortedCats, catCounts, total, curr, pdfSym);
+                addCategoryVectorBars(document, sortedCats, catCounts, total, resolvedCurr, resolvedPdfSym);
             }
 
             // 4. Editorial Itemized Ledger Table (hairline horizontal rules, repeating headers)
@@ -134,31 +187,49 @@ public class ExpensePdfReportGenerator implements CurrencyAwareDocumentExporter<
             addLedgerHeader(table, "DATE", hdrFont, Element.ALIGN_LEFT);
             addLedgerHeader(table, "CATEGORY", hdrFont, Element.ALIGN_LEFT);
             addLedgerHeader(table, "DESCRIPTION", hdrFont, Element.ALIGN_LEFT);
-            addLedgerHeader(table, "AMOUNT (" + pdfSym + ")", hdrFont, Element.ALIGN_RIGHT);
+            addLedgerHeader(table, "AMOUNT (" + resolvedPdfSym + ")", hdrFont, Element.ALIGN_RIGHT);
 
             Font dataFont = FontFactory.getFont(FontFactory.HELVETICA, 8.5f, OBSIDIAN);
             Font amtFont  = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 8.5f, OBSIDIAN);
             Font dateFont = FontFactory.getFont(FontFactory.HELVETICA, 8f, SLATE_MUTED);
             Font tagFont  = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 6.8f, EMERALD);
 
-            int idx = 0;
-            for (Expense exp : expenses) {
-                Color bg = (idx++ % 2 == 1) ? SURFACE_ALT : Color.WHITE;
+            if (expenses.isEmpty()) {
+                PdfPCell emptyCell = new PdfPCell(new Phrase("No expense records found in this ledger.", dateFont));
+                emptyCell.setColspan(4);
+                emptyCell.setHorizontalAlignment(Element.ALIGN_CENTER);
+                emptyCell.setPadding(12);
+                emptyCell.setBackgroundColor(SURFACE_ALT);
+                emptyCell.setBorder(Rectangle.BOTTOM);
+                emptyCell.setBorderColorBottom(HAIRLINE);
+                table.addCell(emptyCell);
+            } else {
+                int idx = 0;
+                for (Expense exp : expenses) {
+                    Color bg = (idx++ % 2 == 1) ? SURFACE_ALT : Color.WHITE;
 
-                addLedgerCell(table, new Phrase(exp.getExpenseDate() != null ? exp.getExpenseDate().toString() : "—", dateFont), bg, Element.ALIGN_LEFT);
-                String cat = (exp.getCategory() != null && exp.getCategory().getName() != null) ? exp.getCategory().getName() : "Uncategorized";
-                addLedgerCell(table, new Phrase(cat, dataFont), bg, Element.ALIGN_LEFT);
+                    addLedgerCell(table, new Phrase(
+                            exp.getExpenseDate() != null ? exp.getExpenseDate().toString() : "—", dateFont),
+                            bg, Element.ALIGN_LEFT);
+                    String cat = (exp.getCategory() != null && exp.getCategory().getName() != null
+                            && !exp.getCategory().getName().isBlank())
+                            ? exp.getCategory().getName() : "Uncategorized";
+                    addLedgerCell(table, new Phrase(cat, dataFont), bg, Element.ALIGN_LEFT);
 
-                Phrase descPhrase = new Phrase();
-                String desc = (exp.getDescription() != null && !exp.getDescription().isBlank()) ? exp.getDescription() : "—";
-                descPhrase.add(new Chunk(desc, dataFont));
-                if (exp.isRecurring()) {
-                    descPhrase.add(new Chunk("  ·  RECURRING", tagFont));
+                    Phrase descPhrase = new Phrase();
+                    String desc = (exp.getDescription() != null && !exp.getDescription().isBlank())
+                            ? exp.getDescription() : "—";
+                    descPhrase.add(new Chunk(desc, dataFont));
+                    if (exp.isRecurring()) {
+                        descPhrase.add(new Chunk("  ·  RECURRING", tagFont));
+                    }
+                    addLedgerCell(table, descPhrase, bg, Element.ALIGN_LEFT);
+
+                    BigDecimal amt = exp.getAmount() != null ? exp.getAmount() : BigDecimal.ZERO;
+                    addLedgerCell(table, new Phrase(
+                            resolvedPdfSym + " " + formatAmount(amt, resolvedCurr.decimals()), amtFont),
+                            bg, Element.ALIGN_RIGHT);
                 }
-                addLedgerCell(table, descPhrase, bg, Element.ALIGN_LEFT);
-
-                BigDecimal amt = exp.getAmount() != null ? exp.getAmount() : BigDecimal.ZERO;
-                addLedgerCell(table, new Phrase(pdfSym + " " + formatAmount(amt, curr.decimals()), amtFont), bg, Element.ALIGN_RIGHT);
             }
 
             // Editorial Totals Footer Row
@@ -175,7 +246,8 @@ public class ExpensePdfReportGenerator implements CurrencyAwareDocumentExporter<
             totLbl.setHorizontalAlignment(Element.ALIGN_RIGHT);
             table.addCell(totLbl);
 
-            PdfPCell totVal = new PdfPCell(new Phrase(pdfSym + " " + formatAmount(total, curr.decimals()), totFont));
+            PdfPCell totVal = new PdfPCell(new Phrase(
+                    resolvedPdfSym + " " + formatAmount(total, resolvedCurr.decimals()), totFont));
             totVal.setBackgroundColor(OBSIDIAN);
             totVal.setBorder(Rectangle.TOP);
             totVal.setBorderColorTop(GOLD);
@@ -190,12 +262,18 @@ public class ExpensePdfReportGenerator implements CurrencyAwareDocumentExporter<
             document.close();
             return out.toByteArray();
         } catch (Exception e) {
-            log.error("Failed to generate expense PDF for user {}", user != null ? user.getId() : "unknown", e);
+            log.error("Failed to generate expense PDF for user {}: {}",
+                    user != null ? user.getId() : "unknown", LoggingUtils.sanitize(e.getMessage()), e);
             throw new ExportException("Error generating PDF expense statement", e);
+        } finally {
+            if (document.isOpen()) {
+                document.close();
+            }
         }
     }
 
-    private void addHeaderBanner(Document doc, User user, CurrencyFormats.Metadata curr, String pdfSym) throws DocumentException {
+    private void addHeaderBanner(Document doc, User user, CurrencyFormats.Metadata curr,
+                                 String pdfSym, String generatedDate) throws DocumentException {
         PdfPTable banner = new PdfPTable(2);
         banner.setWidthPercentage(100);
         banner.setWidths(new float[]{68f, 32f});
@@ -219,11 +297,12 @@ public class ExpensePdfReportGenerator implements CurrencyAwareDocumentExporter<
         right.setBorderWidthBottom(2.2f);
         right.setPadding(16);
         right.setVerticalAlignment(Element.ALIGN_MIDDLE);
-        String owner = user != null && user.getName() != null ? user.getName() : "Account Holder";
+        String owner = user != null && user.getName() != null && !user.getName().isBlank()
+                ? user.getName() : "Account Holder";
         Paragraph meta1 = new Paragraph(owner, FontFactory.getFont(FontFactory.HELVETICA_BOLD, 9.5f, Color.WHITE));
         meta1.setAlignment(Element.ALIGN_RIGHT);
-        Paragraph meta2 = new Paragraph(curr.code() + " (" + pdfSym + ")  ·  " + LocalDate.now().format(DateTimeFormatter.ISO_DATE),
-                FontFactory.getFont(FontFactory.HELVETICA, 8f, new Color(148, 163, 184)));
+        Paragraph meta2 = new Paragraph(curr.code() + " (" + pdfSym + ")  ·  " + generatedDate,
+                FontFactory.getFont(FontFactory.HELVETICA, 8f, SLATE_LIGHT));
         meta2.setAlignment(Element.ALIGN_RIGHT);
         meta2.setSpacingBefore(3f);
         right.addElement(meta1);
@@ -284,7 +363,7 @@ public class ExpensePdfReportGenerator implements CurrencyAwareDocumentExporter<
         Font valFont = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 8f, OBSIDIAN);
         Font pctFont = FontFactory.getFont(FontFactory.HELVETICA, 7.8f, SLATE_MUTED);
 
-        BigDecimal maxAmt = sortedCats.get(0).getValue().max(BigDecimal.ONE);
+        BigDecimal maxAmt = sortedCats.getFirst().getValue().max(BigDecimal.ONE);
         int limit = Math.min(sortedCats.size(), 7);
         for (int i = 0; i < limit; i++) {
             Map.Entry<String, BigDecimal> entry = sortedCats.get(i);
@@ -378,9 +457,7 @@ public class ExpensePdfReportGenerator implements CurrencyAwareDocumentExporter<
     }
 
     private static String formatAmount(BigDecimal value, boolean decimals) {
-        DecimalFormatSymbols sym = new DecimalFormatSymbols(Locale.US);
-        String pattern = decimals ? "#,##0.00" : "#,##0";
-        DecimalFormat df = new DecimalFormat(pattern, sym);
+        DecimalFormat df = new DecimalFormat(decimals ? "#,##0.00" : "#,##0", US_SYMBOLS);
         return df.format(value != null ? value : BigDecimal.ZERO);
     }
 

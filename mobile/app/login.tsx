@@ -39,19 +39,28 @@ import { getErrorMessage } from '../utils/errorMessage';
 type IoniconName = React.ComponentProps<typeof Ionicons>['name'];
 
 const FEATURES = [
-  { icon: 'trending-up', label: 'Real-time Analytics', color: '#C79A3E' },
-  { icon: 'shield-checkmark', label: 'Bank-Grade Security', color: '#4C7A78' },
-  { icon: 'globe', label: 'Multi-Currency', color: '#5B8C5A' },
-  { icon: 'sparkles', label: 'Zero Ads', color: '#A23E32' },
-] as const satisfies ReadonlyArray<{ icon: IoniconName; label: string; color: string }>;
+  { icon: 'trending-up', label: 'Real-time Analytics', token: 'primary' },
+  { icon: 'shield-checkmark', label: 'Bank-Grade Security', token: 'highlight' },
+  { icon: 'globe', label: 'Multi-Currency', token: 'success' },
+  { icon: 'sparkles', label: 'Zero Ads', token: 'accent' },
+] as const satisfies ReadonlyArray<{ icon: IoniconName; label: string; token: 'primary' | 'highlight' | 'success' | 'accent' }>;
 
 function isValidEmail(email: string): boolean {
   return /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/.test(email);
 }
 
 export default function LoginScreen() {
-  const { login, loginWithGoogle, loginWithBiometrics, isBiometricsAvailable, theme, themeColors } = useAuth();
+  const {
+    login,
+    loginWithGoogle,
+    loginWithBiometrics,
+    isBiometricsAvailable,
+    isBiometricEnabled,
+    theme,
+    themeColors,
+  } = useAuth();
   const [isBioLoading, setIsBioLoading] = useState(false);
+  const [rememberMe, setRememberMe] = useState(true);
   const [deviceCopies, setDeviceCopies] = useState(0);
   useEffect(() => {
     void listDeviceUserIds().then((ids) => setDeviceCopies(ids.length));
@@ -105,7 +114,7 @@ export default function LoginScreen() {
       Haptics.selectionAsync().catch(() => {});
       const idToken = await performGoogleSignIn();
       if (idToken) {
-        await loginWithGoogle(idToken);
+        await loginWithGoogle(idToken, rememberMe);
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
       }
     } catch (err: unknown) {
@@ -132,7 +141,7 @@ export default function LoginScreen() {
 
     setIsLoading(true);
     try {
-      await login(cleanEmail, password);
+      await login(cleanEmail, password, rememberMe);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
     } catch (error: unknown) {
       const isApiErr = error instanceof ApiError;
@@ -158,7 +167,7 @@ export default function LoginScreen() {
     }
   };
 
-  const inputBorder = (field: string) => (focusedField === field ? c.primary : c.border);
+  const inputBorder = (field: string) => (focusedField === field ? c.highlight : c.border);
 
   return (
     <KeyboardAvoidingView
@@ -188,7 +197,7 @@ export default function LoginScreen() {
         >
           <View style={styles.logoRow}>
             <View style={[styles.logoBox, { backgroundColor: c.primary }]}>
-              <Ionicons name="wallet" size={28} color="#10120E" />
+              <Ionicons name="wallet" size={28} color={c.onPrimary} />
             </View>
             <View style={styles.logoTextGroup}>
               <Text style={[styles.logoTitle, { color: c.text }]}>ExpenseTracker</Text>
@@ -199,13 +208,13 @@ export default function LoginScreen() {
           </View>
 
           <Text style={[styles.heroTitle, { color: c.text }]}>
-            Master your cashflow with <Text style={{ color: c.primary }}>clarity</Text>
+            Master your cashflow with <Text style={{ color: c.highlight }}>clarity</Text>
           </Text>
 
           {/* Feature pills */}
           <View style={styles.featureRow}>
             {FEATURES.map((f, i) => {
-              const featColor = i === 0 ? c.primary : f.color;
+              const featColor = c[f.token];
               return (
                 <View
                   key={i}
@@ -240,19 +249,19 @@ export default function LoginScreen() {
           </StaggeredView>
 
           {/* Biometric Face ID / Fingerprint Unlock */}
-          {isBiometricsAvailable && (
+          {isBiometricsAvailable && isBiometricEnabled && (
             <StaggeredView delay={120} direction="up">
               <TouchableOpacity
                 activeOpacity={0.85}
                 disabled={isBioLoading}
                 onPress={handleBiometricSignIn}
-                style={[styles.biometricBtn, { backgroundColor: c.card, borderColor: c.primary }]}
+                style={[styles.biometricBtn, { backgroundColor: c.card, borderColor: c.highlight }]}
               >
                 {isBioLoading ? (
                   <ActivityIndicator color={c.primary} size="small" />
                 ) : (
                   <>
-                    <Ionicons name="finger-print-outline" size={20} color={c.primary} />
+                    <Ionicons name="finger-print-outline" size={20} color={c.highlight} />
                     <Text style={[styles.biometricText, { color: c.text }]}>Unlock with Face ID / Fingerprint</Text>
                   </>
                 )}
@@ -316,7 +325,7 @@ export default function LoginScreen() {
               <View style={styles.passwordHeader}>
                 <Text style={[styles.fieldLabel, { color: c.textMuted }]}>Password</Text>
                 <TouchableOpacity onPress={() => router.push('/forgot-password')}>
-                  <Text style={[styles.forgotText, { color: c.primary }]}>Forgot password?</Text>
+                  <Text style={[styles.forgotText, { color: c.highlight }]}>Forgot password?</Text>
                 </TouchableOpacity>
               </View>
 
@@ -348,6 +357,28 @@ export default function LoginScreen() {
                 </TouchableOpacity>
               </View>
             </View>
+
+            {/* Keep me logged in */}
+            <TouchableOpacity
+              activeOpacity={0.8}
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: rememberMe }}
+              onPress={() => {
+                Haptics.selectionAsync().catch(() => {});
+                setRememberMe((prev) => !prev);
+              }}
+              style={styles.rememberRow}
+            >
+              <Ionicons
+                name={rememberMe ? 'checkbox' : 'square-outline'}
+                size={19}
+                color={rememberMe ? c.primary : c.textMuted}
+              />
+              <Text style={[styles.rememberText, { color: c.text }]}>
+                Keep me logged in{' '}
+                <Text style={{ color: c.textMuted, fontSize: 11 }}>(on this device)</Text>
+              </Text>
+            </TouchableOpacity>
 
             {/* Offline safety copy: works even when the server cannot sign anyone in */}
             {deviceCopies > 0 && (
@@ -394,7 +425,7 @@ export default function LoginScreen() {
               onPress={() => router.push('/register')}
               style={StyleSheet.flatten([styles.createAccountBtn, { borderColor: c.border }])}
             >
-              <Text style={[styles.createAccountText, { color: c.primary }]}>Create Free Account</Text>
+              <Text style={[styles.createAccountText, { color: c.accent }]}>Create Free Account</Text>
             </TouchableOpacity>
           </StaggeredView>
         </Animated.View>
@@ -562,6 +593,17 @@ const styles = StyleSheet.create({
   },
   eyeBtn: {
     padding: 6,
+  },
+  rememberRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 4,
+    marginBottom: 8,
+  },
+  rememberText: {
+    fontSize: 13,
+    fontWeight: '500',
   },
   signInBtn: {
     height: 48,

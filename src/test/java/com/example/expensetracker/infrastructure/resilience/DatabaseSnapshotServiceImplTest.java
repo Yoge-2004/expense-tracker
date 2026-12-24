@@ -5,21 +5,27 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.test.util.ReflectionTestUtils;
+
 import javax.sql.DataSource;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.ResultSet;
 import java.sql.Statement;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+
 import static org.junit.jupiter.api.Assertions.*;
-
-import com.example.expensetracker.domain.user.model.User;
-
-
-
 
 @DisplayName("DatabaseSnapshotServiceImpl Unit Tests")
 class DatabaseSnapshotServiceImplTest {
+
+    private static final Instant FIXED_INSTANT = Instant.parse("2026-12-20T17:00:00Z");
+    private static final Clock FIXED_CLOCK = Clock.fixed(FIXED_INSTANT, ZoneOffset.UTC);
 
     private DatabaseSnapshotServiceImpl snapshotService;
     private DataSource dataSource;
@@ -30,7 +36,7 @@ class DatabaseSnapshotServiceImplTest {
     @BeforeEach
     void setUp() throws Exception {
         JdbcDataSource ds = new JdbcDataSource();
-        String dbUrl = "jdbc:h2:mem:test_snapshot_" + System.currentTimeMillis() + ";DB_CLOSE_DELAY=-1;MODE=PostgreSQL";
+        String dbUrl = "jdbc:h2:mem:test_snapshot_" + System.nanoTime() + ";DB_CLOSE_DELAY=-1;MODE=PostgreSQL";
         ds.setURL(dbUrl);
         ds.setUser("sa");
         ds.setPassword("");
@@ -43,7 +49,7 @@ class DatabaseSnapshotServiceImplTest {
         }
 
         Path fallbackPath = tempDir.resolve("fallback_db");
-        snapshotService = new DatabaseSnapshotServiceImpl(dataSource, fallbackPath.toString());
+        snapshotService = new DatabaseSnapshotServiceImpl(dataSource, fallbackPath.toString(), FIXED_CLOCK);
     }
 
     @Test
@@ -69,17 +75,32 @@ class DatabaseSnapshotServiceImplTest {
     }
 
     @Test
-    @DisplayName("decrypt: fails with wrong password (AEAD authentication tag mismatch)")
-    void decrypt_wrongPassword_throwsException() throws Exception {
+    @DisplayName("decrypt: fails with wrong password and preserves any pre-existing output file")
+    void decrypt_wrongPassword_throwsExceptionAndPreservesExistingOutput() throws Exception {
         Path plainFile = tempDir.resolve("source_fail.txt");
         Path encFile = tempDir.resolve("source_fail.enc");
-        Path decFile = tempDir.resolve("should_fail.txt");
+        Path decFile = tempDir.resolve("existing_valid.txt");
 
         Files.writeString(plainFile, "Secret Data", StandardCharsets.UTF_8);
+        Files.writeString(decFile, "Previous Good Output", StandardCharsets.UTF_8);
         DatabaseSnapshotServiceImpl.encrypt(plainFile, encFile, "CorrectPassword123");
 
         assertThrows(Exception.class, () ->
                 DatabaseSnapshotServiceImpl.decrypt(encFile, decFile, "WrongPassword456"));
+        assertEquals("Previous Good Output", Files.readString(decFile, StandardCharsets.UTF_8));
+    }
+
+    @Test
+    @DisplayName("encrypt and decrypt: reject same input and output file without truncating input")
+    void crypto_sameInputAndOutput_rejectedWithoutTruncation() throws Exception {
+        Path file = tempDir.resolve("same.txt");
+        Files.writeString(file, "Do not truncate me", StandardCharsets.UTF_8);
+
+        assertThrows(IllegalArgumentException.class, () ->
+                DatabaseSnapshotServiceImpl.encrypt(file, file, "Password123"));
+        assertThrows(IllegalArgumentException.class, () ->
+                DatabaseSnapshotServiceImpl.decrypt(file, file, "Password123"));
+        assertEquals("Do not truncate me", Files.readString(file, StandardCharsets.UTF_8));
     }
 
     @Test
@@ -87,7 +108,7 @@ class DatabaseSnapshotServiceImplTest {
     void decrypt_corruptedHeader_throwsSecurityException() throws Exception {
         Path badHeaderFile = tempDir.resolve("bad_header.enc");
         byte[] corrupted = new byte[100];
-        corrupted[0] = 'X'; // Incorrect magic
+        corrupted[0] = 'X';
         corrupted[1] = 'X';
         Files.write(badHeaderFile, corrupted);
 
@@ -100,7 +121,7 @@ class DatabaseSnapshotServiceImplTest {
     @DisplayName("decrypt: throws SecurityException on truncated file size")
     void decrypt_truncatedFile_throwsSecurityException() throws Exception {
         Path truncatedFile = tempDir.resolve("truncated.enc");
-        Files.write(truncatedFile, new byte[]{ 'E', 'T' }); // shorter than min length
+        Files.write(truncatedFile, new byte[]{'E', 'T'});
 
         SecurityException ex = assertThrows(SecurityException.class, () ->
                 DatabaseSnapshotServiceImpl.decrypt(truncatedFile, tempDir.resolve("out.txt"), "Password"));
@@ -126,17 +147,19 @@ class DatabaseSnapshotServiceImplTest {
     }
 
     @Test
-    @DisplayName("importIntoFallback: null or non-existent path throws IllegalArgumentException")
+    @DisplayName("importIntoFallback: null, non-existent, or directory path throws IllegalArgumentException")
     void importIntoFallback_invalidPath_throwsException() {
         assertThrows(IllegalArgumentException.class, () -> snapshotService.importIntoFallback(null));
         Path nonExistent = tempDir.resolve("does_not_exist.sqlite");
         assertThrows(IllegalArgumentException.class, () -> snapshotService.importIntoFallback(nonExistent));
+        assertThrows(IllegalArgumentException.class, () -> snapshotService.importIntoFallback(tempDir));
     }
 
     @Test
     @DisplayName("encrypt: null, non-existent, or blank password arguments throw IllegalArgumentException")
-    void encrypt_invalidArgs_throwsException() {
+    void encrypt_invalidArgs_throwsException() throws Exception {
         Path existing = tempDir.resolve("test_file.txt");
+        Files.writeString(existing, "hello", StandardCharsets.UTF_8);
         Path nonExistent = tempDir.resolve("non_existent.txt");
         Path out = tempDir.resolve("out.enc");
         assertThrows(IllegalArgumentException.class, () -> DatabaseSnapshotServiceImpl.encrypt(null, out, "pass"));
@@ -147,11 +170,11 @@ class DatabaseSnapshotServiceImplTest {
     }
 
     @Test
-    @DisplayName("importIntoFallback: successfully supplies defaults when target has NOT NULL role column missing from SQLite snapshot")
-    void importIntoFallback_missingNotNullRoleColumn_succeedsWithDefaults() throws Exception {
+    @DisplayName("importIntoFallback: supplies defaults when target has NOT NULL role and created_at columns missing")
+    void importIntoFallback_missingNotNullRoleAndTimestamp_succeedsWithDefaults() throws Exception {
         Path sqlitePath = tempDir.resolve("legacy.sqlite");
         Class.forName("org.sqlite.JDBC");
-        try (Connection sqConn = java.sql.DriverManager.getConnection("jdbc:sqlite:" + sqlitePath.toAbsolutePath());
+        try (Connection sqConn = DriverManager.getConnection("jdbc:sqlite:" + sqlitePath.toAbsolutePath());
              Statement stmt = sqConn.createStatement()) {
             stmt.execute("CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT, email TEXT)");
             stmt.execute("INSERT INTO users VALUES (1, 'Admin User', 'admin@test.com')");
@@ -160,21 +183,52 @@ class DatabaseSnapshotServiceImplTest {
 
         Path fallbackDbPath = tempDir.resolve("fallback_test_db");
         String fallbackUrl = "jdbc:h2:file:" + fallbackDbPath.toAbsolutePath() + ";MODE=PostgreSQL";
-        try (Connection h2Conn = java.sql.DriverManager.getConnection(fallbackUrl, "sa", "");
+        try (Connection h2Conn = DriverManager.getConnection(fallbackUrl, "sa", "");
+             Statement stmt = h2Conn.createStatement()) {
+            stmt.execute("CREATE TABLE users (id BIGINT PRIMARY KEY, name VARCHAR(255), email VARCHAR(255), role VARCHAR(20) NOT NULL, created_at VARCHAR(64) NOT NULL)");
+        }
+
+        DatabaseSnapshotServiceImpl testService = new DatabaseSnapshotServiceImpl(dataSource, fallbackDbPath.toString(), FIXED_CLOCK);
+        ReflectionTestUtils.setField(testService, "adminEmail", "admin@test.com");
+        int imported = testService.importIntoFallback(sqlitePath);
+        assertEquals(2, imported);
+
+        try (Connection h2Conn = DriverManager.getConnection(fallbackUrl, "sa", "");
+             Statement stmt = h2Conn.createStatement();
+             ResultSet rs = stmt.executeQuery("SELECT id, email, role, created_at FROM users ORDER BY id")) {
+            assertTrue(rs.next());
+            assertEquals("ROLE_SUPER_ADMIN", rs.getString("role"));
+            assertEquals("2026-12-20T17:00", rs.getString("created_at"));
+            assertTrue(rs.next());
+            assertEquals("ROLE_USER", rs.getString("role"));
+        }
+    }
+
+    @Test
+    @DisplayName("importIntoFallback: blank adminEmail never promotes blank-email users to ROLE_SUPER_ADMIN")
+    void importIntoFallback_blankAdminEmail_doesNotEscalateBlankEmailUser() throws Exception {
+        Path sqlitePath = tempDir.resolve("legacy_blank_email.sqlite");
+        Class.forName("org.sqlite.JDBC");
+        try (Connection sqConn = DriverManager.getConnection("jdbc:sqlite:" + sqlitePath.toAbsolutePath());
+             Statement stmt = sqConn.createStatement()) {
+            stmt.execute("CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT, email TEXT)");
+            stmt.execute("INSERT INTO users VALUES (1, 'Blank Email User', '   ')");
+        }
+
+        Path fallbackDbPath = tempDir.resolve("fallback_blank_email_db");
+        String fallbackUrl = "jdbc:h2:file:" + fallbackDbPath.toAbsolutePath() + ";MODE=PostgreSQL";
+        try (Connection h2Conn = DriverManager.getConnection(fallbackUrl, "sa", "");
              Statement stmt = h2Conn.createStatement()) {
             stmt.execute("CREATE TABLE users (id BIGINT PRIMARY KEY, name VARCHAR(255), email VARCHAR(255), role VARCHAR(20) NOT NULL)");
         }
 
-        DatabaseSnapshotServiceImpl testService = new DatabaseSnapshotServiceImpl(dataSource, fallbackDbPath.toString());
-        org.springframework.test.util.ReflectionTestUtils.setField(testService, "adminEmail", "admin@test.com");
-        int imported = testService.importIntoFallback(sqlitePath);
-        assertEquals(2, imported);
+        DatabaseSnapshotServiceImpl testService = new DatabaseSnapshotServiceImpl(dataSource, fallbackDbPath.toString(), FIXED_CLOCK);
+        ReflectionTestUtils.setField(testService, "adminEmail", "");
+        assertEquals(1, testService.importIntoFallback(sqlitePath));
 
-        try (Connection h2Conn = java.sql.DriverManager.getConnection(fallbackUrl, "sa", "");
+        try (Connection h2Conn = DriverManager.getConnection(fallbackUrl, "sa", "");
              Statement stmt = h2Conn.createStatement();
-             java.sql.ResultSet rs = stmt.executeQuery("SELECT id, email, role FROM users ORDER BY id")) {
-            assertTrue(rs.next());
-            assertEquals("ROLE_SUPER_ADMIN", rs.getString("role"));
+             ResultSet rs = stmt.executeQuery("SELECT role FROM users WHERE id = 1")) {
             assertTrue(rs.next());
             assertEquals("ROLE_USER", rs.getString("role"));
         }
@@ -185,7 +239,7 @@ class DatabaseSnapshotServiceImplTest {
     void importIntoFallback_emptyH2ColdBoot_createsTablesAndImportsRows() throws Exception {
         Path sqlitePath = tempDir.resolve("coldboot_source.sqlite");
         Class.forName("org.sqlite.JDBC");
-        try (Connection sqConn = java.sql.DriverManager.getConnection("jdbc:sqlite:" + sqlitePath.toAbsolutePath());
+        try (Connection sqConn = DriverManager.getConnection("jdbc:sqlite:" + sqlitePath.toAbsolutePath());
              Statement stmt = sqConn.createStatement()) {
             stmt.execute("CREATE TABLE products (id INTEGER PRIMARY KEY, title TEXT, price REAL)");
             stmt.execute("INSERT INTO products VALUES (101, 'Mechanical Keyboard', 89.99)");
@@ -193,15 +247,15 @@ class DatabaseSnapshotServiceImplTest {
         }
 
         Path emptyFallbackDb = tempDir.resolve("coldboot_fallback_db");
-        DatabaseSnapshotServiceImpl testService = new DatabaseSnapshotServiceImpl(dataSource, emptyFallbackDb.toString());
+        DatabaseSnapshotServiceImpl testService = new DatabaseSnapshotServiceImpl(dataSource, emptyFallbackDb.toString(), FIXED_CLOCK);
 
         int imported = testService.importIntoFallback(sqlitePath);
         assertEquals(2, imported);
 
         String fallbackUrl = "jdbc:h2:file:" + emptyFallbackDb.toAbsolutePath() + ";MODE=PostgreSQL";
-        try (Connection h2Conn = java.sql.DriverManager.getConnection(fallbackUrl, "sa", "");
+        try (Connection h2Conn = DriverManager.getConnection(fallbackUrl, "sa", "");
              Statement stmt = h2Conn.createStatement();
-             java.sql.ResultSet rs = stmt.executeQuery("SELECT id, title, price FROM products ORDER BY id")) {
+             ResultSet rs = stmt.executeQuery("SELECT id, title, price FROM products ORDER BY id")) {
             assertTrue(rs.next());
             assertEquals(101L, rs.getLong("id"));
             assertEquals("Mechanical Keyboard", rs.getString("title"));
@@ -214,8 +268,9 @@ class DatabaseSnapshotServiceImplTest {
 
     @Test
     @DisplayName("decrypt: null, non-existent, or blank password arguments throw IllegalArgumentException")
-    void decrypt_invalidArgs_throwsException() {
+    void decrypt_invalidArgs_throwsException() throws Exception {
         Path existing = tempDir.resolve("test_file.txt");
+        Files.writeString(existing, "hello", StandardCharsets.UTF_8);
         Path nonExistent = tempDir.resolve("non_existent.enc");
         Path out = tempDir.resolve("out.txt");
         assertThrows(IllegalArgumentException.class, () -> DatabaseSnapshotServiceImpl.decrypt(null, out, "pass"));

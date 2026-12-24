@@ -30,7 +30,10 @@ import {
   AppReleaseInfo,
   DISPLAY_VERSION,
   downloadAndInstallApk,
+  isTrustedGitHubUpdateUrl,
   DownloadProgress,
+  formatDownloadEta,
+  formatDownloadSpeed,
 } from '../services/appUpdate';
 
 interface AboutModalProps {
@@ -104,8 +107,8 @@ export const AboutModal: React.FC<AboutModalProps> = ({ visible, onClose }) => {
 
   const handleOpenRelease = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-    if (updateInfo?.releaseUrl) {
-      Linking.openURL(updateInfo.releaseUrl).catch(() => {});
+    if (isTrustedGitHubUpdateUrl(updateInfo?.releaseUrl)) {
+      Linking.openURL(updateInfo!.releaseUrl).catch(() => {});
     }
   };
 
@@ -122,7 +125,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({ visible, onClose }) => {
     try {
       await downloadAndInstallApk(updateInfo.apkDownloadUrl, (p) => {
         setDownloadProgress(p);
-      });
+      }, updateInfo.apkSize);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Download failed';
@@ -257,23 +260,29 @@ export const AboutModal: React.FC<AboutModalProps> = ({ visible, onClose }) => {
                             styles.progressFill,
                             {
                               width: `${Math.min(100, Math.max(5, downloadProgress?.percent || 0))}%`,
-                              backgroundColor: downloadProgress?.percent === 100 ? '#10B981' : c.primary,
+                              backgroundColor: downloadProgress?.percent === 100 ? c.success : c.primary,
                             },
                           ]}
                         />
                       </View>
                       <Text style={[styles.downloadBytesText, { color: c.textMuted }]}>
-                        {downloadProgress?.totalBytes
-                          ? `${(downloadProgress.downloadedBytes / (1024 * 1024)).toFixed(1)} MB / ${(downloadProgress.totalBytes / (1024 * 1024)).toFixed(1)} MB`
-                          : `${((downloadProgress?.downloadedBytes || 0) / (1024 * 1024)).toFixed(1)} MB downloaded`}
+                        {[
+                          downloadProgress?.totalBytes
+                            ? `${(downloadProgress.downloadedBytes / (1024 * 1024)).toFixed(1)} MB / ${(downloadProgress.totalBytes / (1024 * 1024)).toFixed(1)} MB`
+                            : `${((downloadProgress?.downloadedBytes || 0) / (1024 * 1024)).toFixed(1)} MB downloaded`,
+                          formatDownloadSpeed(downloadProgress?.bytesPerSecond),
+                          formatDownloadEta(downloadProgress?.etaSeconds),
+                        ]
+                          .filter(Boolean)
+                          .join('  ·  ')}
                       </Text>
                     </View>
                   ) : null}
 
                   {downloadError ? (
                     <View style={styles.errorBox}>
-                      <Ionicons name="alert-circle" size={16} color="#EF4444" />
-                      <Text style={styles.errorText}>{downloadError}</Text>
+                      <Ionicons name="alert-circle" size={16} color={c.danger} />
+                      <Text style={[styles.errorText, { color: c.danger }]}>{downloadError}</Text>
                     </View>
                   ) : null}
 
@@ -551,7 +560,6 @@ const styles = StyleSheet.create({
   },
   errorText: {
     fontSize: 11.5,
-    color: '#EF4444',
   },
   updateActionBtn: {
     flexDirection: 'row',
@@ -564,7 +572,6 @@ const styles = StyleSheet.create({
     marginTop: 10,
   },
   updateActionBtnText: {
-    color: '#10120E',
     fontSize: 13,
     fontWeight: '800',
   },

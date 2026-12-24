@@ -23,7 +23,9 @@ import com.example.expensetracker.domain.user.model.User;
 @Table(name = "incomes", indexes = {
     @Index(name = "idx_income_user_date", columnList = "user_id, income_date"),
     @Index(name = "idx_income_amount", columnList = "amount"),
-    @Index(name = "idx_income_user_amount", columnList = "user_id, amount")
+    @Index(name = "idx_income_user_amount", columnList = "user_id, amount"),
+    @Index(name = "idx_income_recurring_due", columnList = "is_recurring, next_due_date"),
+    @Index(name = "idx_income_user_kind_date", columnList = "user_id, income_kind, income_date")
 })
 @Getter
 @Setter
@@ -96,7 +98,7 @@ public class Income extends BaseEntity {
     private User user;
 
     /**
-     * SALARY, OTHER or REIMBURSEMENT. Null on rows created before this existed; callers
+     * SALARY, OTHER, REIMBURSEMENT or CUSTODY. Null on rows created before this existed; callers
      * should use {@code IncomeRules.effectiveKind}, which infers it from the source.
      */
     @Column(name = "income_kind", length = 20)

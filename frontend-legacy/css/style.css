@@ -1477,7 +1477,7 @@ button[type="submit"]:active {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.2s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s cubic-bezier(0.16, 1, 0.3, 1), color 0.2s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.2s cubic-bezier(0.16, 1, 0.3, 1);
   cursor: var(--cursor-pointer, pointer);
   padding: 0;
 }
@@ -2467,7 +2467,7 @@ select.custom-select-native,
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  transition: all 0.15s ease;
+  transition: transform 0.15s ease, opacity 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
 }
 
 .money-flow-nav button:hover {
@@ -2715,7 +2715,7 @@ select.custom-select-native,
   border: 1px solid var(--border);
   color: var(--text-muted);
   cursor: var(--cursor-pointer, pointer);
-  transition: all 0.15s ease;
+  transition: transform 0.15s ease, opacity 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
   padding: 0;
 }
 
@@ -3214,7 +3214,7 @@ body:has(
   background: var(--fill-subtle);
   color: var(--text-muted, #a8a395);
   cursor: pointer;
-  transition: all 0.12s ease;
+  transition: transform 0.12s ease, opacity 0.12s ease, background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, box-shadow 0.12s ease;
 }
 
 .floating-calc-split-chip:hover {
@@ -3306,7 +3306,7 @@ body:has(
   appearance: none;
   -webkit-appearance: none;
   -moz-appearance: none;
-  transition: all 0.2s ease;
+  transition: transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
 }
 
@@ -3362,7 +3362,7 @@ body:has(
   background: var(--fill-subtle);
   color: var(--primary-text, var(--primary, #c79a3e));
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: transform 0.15s ease, opacity 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
   flex-shrink: 0;
 }
 
@@ -3381,7 +3381,7 @@ body:has(
   background: rgba(var(--primary-rgb, 199, 154, 62), 0.18);
   color: var(--primary-text, var(--primary, #c79a3e));
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: transform 0.15s ease, opacity 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
   flex-shrink: 0;
 }
 
@@ -3418,7 +3418,7 @@ body:has(
   background: var(--fill-subtle);
   color: var(--text-muted, #a8a395);
   cursor: pointer;
-  transition: all 0.12s ease;
+  transition: transform 0.12s ease, opacity 0.12s ease, background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, box-shadow 0.12s ease;
   white-space: nowrap;
 }
 
@@ -4149,7 +4149,7 @@ body:has(
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
-  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.2s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s cubic-bezier(0.16, 1, 0.3, 1), color 0.2s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.2s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .header-dropdown-menu-wrap .dropdown-trigger-btn:hover,
@@ -4272,7 +4272,7 @@ body:has(
   font-weight: 600;
   cursor: pointer;
   text-align: center;
-  transition: all 0.15s ease;
+  transition: transform 0.15s ease, opacity 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
 }
 
 .dropdown-menu-chip:hover {
@@ -4432,7 +4432,7 @@ body:has(
   background: rgba(255, 255, 255, 0.04);
   color: var(--text-muted);
   cursor: pointer;
-  transition: all 0.16s ease;
+  transition: transform 0.16s ease, opacity 0.16s ease, background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
   line-height: 1;
 }
 
@@ -4556,7 +4556,7 @@ body:has(
 #toggleFiltersBtn {
   border-color: rgba(var(--primary-rgb, 199, 154, 62), 0.35);
   color: var(--text-main);
-  transition: all 0.2s var(--ease);
+  transition: transform 0.2s var(--ease), opacity 0.2s var(--ease), background-color 0.2s var(--ease), border-color 0.2s var(--ease), color 0.2s var(--ease), box-shadow 0.2s var(--ease);
 }
 
 #toggleFiltersBtn:hover,
@@ -4571,7 +4571,7 @@ body:has(
   border-color: rgba(16, 185, 129, 0.4);
   color: #10b981;
   background: rgba(16, 185, 129, 0.06);
-  transition: all 0.2s var(--ease);
+  transition: transform 0.2s var(--ease), opacity 0.2s var(--ease), background-color 0.2s var(--ease), border-color 0.2s var(--ease), color 0.2s var(--ease), box-shadow 0.2s var(--ease);
 }
 
 #toggleIncomeFiltersBtn:hover,
@@ -10137,7 +10137,7 @@ html:not(.has-custom-wallpaper) .top-bar {
   border: 1px solid var(--border);
   color: var(--text-muted);
   cursor: var(--cursor-pointer, pointer);
-  transition: all 0.15s ease;
+  transition: transform 0.15s ease, opacity 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
   padding: 0;
 }
 
@@ -10800,7 +10800,7 @@ html[data-theme="light"] #themeToggle .moon-icon {
   white-space: nowrap !important;
   cursor: pointer;
   flex-shrink: 0 !important;
-  transition: all 0.15s ease;
+  transition: transform 0.15s ease, opacity 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
 }
 
 .notif-dismiss-btn:hover {
@@ -17146,7 +17146,7 @@ button:not(.input-eye):not([data-password-toggle]):not(.modal-close):not(.toast-
   background: rgba(var(--primary-rgb, 199, 154, 62), 0.05);
   border: 1px dashed rgba(var(--primary-rgb, 199, 154, 62), 0.35);
   padding: 10px 14px;
-  transition: all 0.2s ease;
+  transition: transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
 }
 .receipt-ocr-widget:hover,
 .receipt-ocr-widget.dragover {
@@ -17398,7 +17398,7 @@ button:not(.input-eye):not([data-password-toggle]):not(.modal-close):not(.toast-
   border: 1px solid rgba(255, 255, 255, 0.14);
   color: var(--text-muted, #8e8d8a);
   cursor: pointer;
-  transition: all 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.22s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.22s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.22s cubic-bezier(0.16, 1, 0.3, 1), color 0.22s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.22s cubic-bezier(0.16, 1, 0.3, 1);
   outline: none;
 }
 .command-palette-close-btn:hover {
@@ -17419,7 +17419,7 @@ button:not(.input-eye):not([data-password-toggle]):not(.modal-close):not(.toast-
   color: var(--text-muted, #8e8d8a);
   cursor: pointer;
   user-select: none;
-  transition: all 0.18s ease;
+  transition: transform 0.18s ease, opacity 0.18s ease, background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
 }
 .command-palette-kbd:hover {
   background: rgba(255, 255, 255, 0.18);
@@ -17744,7 +17744,7 @@ button:not(.input-eye):not([data-password-toggle]):not(.modal-close):not(.toast-
   border: 1px solid var(--border, rgba(255, 255, 255, 0.12));
   color: var(--text-muted, #8e8d8a);
   cursor: var(--cursor-pointer, pointer);
-  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.2s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s cubic-bezier(0.16, 1, 0.3, 1), color 0.2s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.2s cubic-bezier(0.16, 1, 0.3, 1);
   padding: 0;
 }
 .header-action-btn:hover {
@@ -17911,7 +17911,7 @@ button:not(.input-eye):not([data-password-toggle]):not(.modal-close):not(.toast-
 .stealth-toggle-btn {
   color: var(--primary, #c79a3e) !important;
   border-color: rgba(var(--primary-rgb, 199, 154, 62), 0.35) !important;
-  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.2s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s cubic-bezier(0.16, 1, 0.3, 1), color 0.2s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.2s cubic-bezier(0.16, 1, 0.3, 1);
 }
 [data-theme="light"] .stealth-toggle-btn {
   color: #b8860b !important;
@@ -18049,7 +18049,7 @@ button:not(.input-eye):not([data-password-toggle]):not(.modal-close):not(.toast-
   font-size: 14px;
   cursor: var(--cursor-pointer, pointer);
   line-height: 1;
-  transition: all 0.15s ease;
+  transition: transform 0.15s ease, opacity 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
   padding: 0;
   margin: 0;
   flex-shrink: 0;
@@ -18107,7 +18107,7 @@ button:not(.input-eye):not([data-password-toggle]):not(.modal-close):not(.toast-
   background: rgba(255, 255, 255, 0.08);
   border: 1px solid rgba(255, 255, 255, 0.15);
   color: var(--text-main);
-  transition: all 0.15s ease;
+  transition: transform 0.15s ease, opacity 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
   user-select: none;
 }
 .receipt-breakdown-pill:hover {
@@ -18283,7 +18283,7 @@ button:not(.input-eye):not([data-password-toggle]):not(.modal-close):not(.toast-
   height: 5px;
   border-color: var(--primary);
   border-style: solid;
-  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.2s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s cubic-bezier(0.16, 1, 0.3, 1), color 0.2s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.2s cubic-bezier(0.16, 1, 0.3, 1);
   opacity: 0.85;
 }
 .executive-reticle .reticle-tl {
@@ -18321,7 +18321,7 @@ button:not(.input-eye):not([data-password-toggle]):not(.modal-close):not(.toast-
   border-radius: 1px;
   transform: translate(-50%, -50%) rotate(45deg);
   opacity: 0.7;
-  transition: all 0.2s ease;
+  transition: transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
 }
 
 /* Hovering Interactive Element: Soft Circular Luxury Golden Aura Cursor */
@@ -18692,7 +18692,7 @@ body:has(input:focus, textarea:focus) .executive-reticle {
   background: rgba(255, 255, 255, 0.05);
   border: 1px solid var(--border);
   color: var(--text-muted);
-  transition: all 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.18s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.18s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.18s cubic-bezier(0.16, 1, 0.3, 1), color 0.18s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.18s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .loan-tab-btn:hover {
@@ -18736,7 +18736,7 @@ body:has(input:focus, textarea:focus) .executive-reticle {
   font-weight: 700;
   cursor: var(--cursor-pointer, pointer);
   text-align: center;
-  transition: all 0.2s ease;
+  transition: transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
 }
 
 .loan-type-btn.active#loanTypeLentBtn {
@@ -20526,7 +20526,7 @@ body.has-custom-wallpaper .top-bar {
   border: 1px dashed var(--border);
   border-radius: 8px;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
 }
 .btn-period-switch-view {
   margin-top: 10px;
@@ -20542,7 +20542,7 @@ body.has-custom-wallpaper .top-bar {
   border: 1px dashed var(--border);
   border-radius: 8px;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
 }
 .btn-row-gap12 {
   display: flex;
@@ -21182,7 +21182,7 @@ body.has-custom-wallpaper .top-bar {
 }
 .period-summary-text {
   font-size: 13px;
-  color: var(--text);
+  color: var(--text-main);
 }
 .period-switch-btn {
   margin-top: 10px;
@@ -21272,7 +21272,7 @@ body.has-custom-wallpaper .top-bar {
   margin-right: 3px;
 }
 .text-bold-main {
-  color: var(--text);
+  color: var(--text-main);
   font-weight: 700;
 }
 .text-danger {
@@ -21538,7 +21538,7 @@ body.has-custom-wallpaper .top-bar {
   border: 1px dashed var(--border);
   border-radius: 14px;
   background: rgba(255, 255, 255, 0.02);
-  transition: all 0.3s ease;
+  transition: transform 0.3s ease, opacity 0.3s ease, background-color 0.3s ease, border-color 0.3s ease, color 0.3s ease, box-shadow 0.3s ease;
 }
 .loan-empty-icon-wrap {
   display: inline-flex;
@@ -22958,4 +22958,53 @@ select option {
 
 /* --- End of consolidated-overrides.css --- */
 
+}
+
+/* WCAG AA status-badge contrast hardening (dark & light themes) */
+.status-badge.badge-outflow,
+.metric-card-outflow .status-badge,
+.badge-outflow {
+  color: #f87171;
+}
+.status-badge.badge-netflow,
+.metric-card-netflow .status-badge,
+.badge-netflow {
+  color: #60a5fa;
+}
+[data-theme="light"] .status-badge.badge-success,
+[data-theme="light"] .badge-success {
+  color: #047857;
+}
+[data-theme="light"] .status-badge.badge-warning,
+[data-theme="light"] .badge-warning {
+  color: #92400e;
+}
+[data-theme="light"] .status-badge.badge-outflow,
+[data-theme="light"] .metric-card-outflow .status-badge,
+[data-theme="light"] .badge-outflow {
+  color: #b91c1c;
+}
+[data-theme="light"] .status-badge.badge-netflow,
+[data-theme="light"] .metric-card-netflow .status-badge,
+[data-theme="light"] .badge-netflow {
+  color: #1d4ed8;
+}
+
+/* Prevent underlying page text from bleeding through open modals on mobile/tablet */
+@media (max-width: 768px) {
+  .modal-overlay.active {
+    background: rgba(4, 6, 14, 0.86) !important;
+  }
+  .modal-overlay.active .modal,
+  .modal-overlay.active .modal-content,
+  .modal-overlay.active .modal-card,
+  .modal-overlay.active .modal-dialog {
+    background: var(--card-bg, #171a14) !important;
+  }
+  [data-theme="light"] .modal-overlay.active .modal,
+  .modal-overlay.active .modal-content,
+  [data-theme="light"] .modal-overlay.active .modal-card,
+  [data-theme="light"] .modal-overlay.active .modal-dialog {
+    background: #ffffff !important;
+  }
 }

@@ -139,4 +139,55 @@ test.describe('Income management interactions', () => {
     await expect(page.locator('#subsTotalVal')).toContainText('1,650');
     await expect(page.locator('#subsCountBadge')).toContainText('2 active');
   });
+
+  test('logs CUSTODY safekeeping deposits badged in ledger while excluding from inflows and outflows', async ({ page }) => {
+    const custodyItem = {
+      id: 99,
+      source: 'Friend Safekeeping',
+      amount: 25000,
+      incomeDate: '2026-12-08',
+      description: 'Holding safely for sister',
+      kind: 'CUSTODY',
+      isRecurring: false,
+    };
+
+    let createdPayload: Record<string, unknown> | undefined;
+    const baseIncomes = [
+      { id: 21, source: 'Primary Salary', amount: 50000, incomeDate: '2026-12-01', description: 'Monthly salary', kind: 'SALARY', isRecurring: false },
+    ];
+    let incomes = [...baseIncomes];
+
+    await page.route('**/api/incomes/user/**', async (route) => {
+      const req = route.request();
+      if (req.method() === 'POST') {
+        createdPayload = req.postDataJSON() as Record<string, unknown>;
+        incomes = [...baseIncomes, custodyItem];
+        await route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify(custodyItem) });
+        return;
+      }
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(incomes) });
+    });
+
+    await page.reload();
+    await expect(page.locator('#totalInflowVal')).toContainText('50,000');
+
+    await openIncomeModal(page);
+    await page.locator('#incomeForm .seg-btn[data-val="CUSTODY"]').click();
+    await expect(page.locator('#incomeForm .field', { has: page.locator('#incRecurring') })).toBeHidden();
+    await expect(page.locator('#incomeForm .field', { has: page.locator('#incCountsMonth') })).toBeHidden();
+
+    await page.locator('#incSource').fill('Friend Safekeeping');
+    await page.locator('#incAmount').fill('25000');
+    await page.locator('#incomeForm button[type="submit"]').click();
+
+    await expect.poll(() => createdPayload).toBeDefined();
+    expect(createdPayload?.kind).toBe('CUSTODY');
+    expect(createdPayload?.isRecurring).toBe(false);
+
+    await expect(page.locator('#incomeList')).toContainText('Friend Safekeeping');
+    await expect(page.locator('#incomeList')).toContainText('SAFEKEEPING · EXCLUDED');
+    await expect(page.locator('#totalInflowVal')).toContainText('50,000');
+    await expect(page.locator('#mfBody')).toContainText('50,000');
+    await expect(page.locator('#totalOutflowVal')).toContainText('830');
+  });
 });

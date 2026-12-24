@@ -45,14 +45,16 @@ test.describe('WebAuthn passkeys & biometrics', () => {
         contentType: 'application/json',
         body: JSON.stringify({
           transactionId: 'reg-tx-1',
-          publicKey: {
-            rp: { name: 'ExpenseTracker', id: 'localhost' },
-            user: { id: base64Url('user-1'), name: 'test@example.com', displayName: 'Test User' },
-            challenge: base64Url('register-challenge-1'),
-            pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
-            timeout: 60000,
-            authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required' },
-          },
+          publicKey: JSON.stringify({
+            publicKey: {
+              rp: { name: 'ExpenseTracker', id: 'localhost' },
+              user: { id: base64Url('user-1'), name: 'test@example.com', displayName: 'Test User' },
+              challenge: base64Url('register-challenge-1'),
+              pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
+              timeout: 60000,
+              authenticatorSelection: { authenticatorAttachment: 'platform', residentKey: 'required', userVerification: 'required' },
+            },
+          }),
         }),
       });
     });
@@ -85,13 +87,14 @@ test.describe('WebAuthn passkeys & biometrics', () => {
         contentType: 'application/json',
         body: JSON.stringify({
           transactionId: 'login-tx-1',
-          publicKey: {
-            rpId: 'localhost',
-            challenge: base64Url('login-challenge-1'),
-            timeout: 60000,
-            userVerification: 'required',
-            allowCredentials: [{ type: 'public-key', id: regCred.rawId }],
-          },
+          publicKey: JSON.stringify({
+            publicKey: {
+              rpId: 'localhost',
+              challenge: base64Url('login-challenge-1'),
+              timeout: 60000,
+              userVerification: 'required',
+            },
+          }),
         }),
       });
     });
@@ -106,7 +109,7 @@ test.describe('WebAuthn passkeys & biometrics', () => {
     });
 
     await page.goto('/index.html');
-    await page.locator('#loginEmail').fill('test@example.com');
+    // Verify passkey login works directly without requiring an email/username
     await page.locator('#passkeyLoginBtn').click();
 
     await expect(page).toHaveURL(/dashboard\.html/);
@@ -116,5 +119,53 @@ test.describe('WebAuthn passkeys & biometrics', () => {
     expect(authCred.response?.clientDataJSON).toBeTruthy();
     expect(authCred.response?.authenticatorData).toBeTruthy();
     expect(authCred.response?.signature).toBeTruthy();
+  });
+
+  test('lists multiple passkeys with labels and supports individual deletion in Security tab', async ({ page }) => {
+    await mockDashboardApi(page);
+    let credentials = [
+      { id: 101, label: 'Pixel 9 Pro', createdAt: '2026-10-01T10:00:00', lastUsedAt: '2026-10-02T12:00:00' },
+      { id: 102, label: 'Work MacBook', createdAt: '2026-10-03T09:00:00', lastUsedAt: null },
+    ];
+    let deletedId: string | null = null;
+
+    await page.route('**/api/webauthn/status', async route => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          enabled: credentials.length > 0,
+          userId: 7,
+          count: credentials.length,
+          credentials,
+        }),
+      });
+    });
+
+    await page.route('**/api/webauthn/credentials/*', async route => {
+      if (route.request().method() === 'DELETE') {
+        deletedId = route.request().url().split('/').pop() || null;
+        credentials = credentials.filter(c => String(c.id) !== deletedId);
+        return route.fulfill({ status: 204, body: '' });
+      }
+      return route.continue();
+    });
+
+    await page.goto('/index.html');
+    await seedSession(page);
+    await page.goto('/dashboard.html');
+    await openProfileModal(page);
+    await page.locator('#profileTabs [data-prof-tab="security"]').click();
+
+    await expect(page.locator('#passkeySummaryText')).toContainText('2 passkeys active');
+    await expect(page.locator('#passkeyList .passkey-item')).toHaveCount(2);
+    await expect(page.locator('#passkeyList')).toContainText('Pixel 9 Pro');
+    await expect(page.locator('#passkeyList')).toContainText('Work MacBook');
+
+    await page.locator('#passkeyList [data-del-passkey="101"]').click();
+    await expect.poll(() => deletedId).toBe('101');
+    await expect(page.locator('#passkeySummaryText')).toContainText('1 passkey active');
+    await expect(page.locator('#passkeyList .passkey-item')).toHaveCount(1);
+    await expect(page.locator('#passkeyList')).toContainText('Work MacBook');
   });
 });

@@ -1,10 +1,10 @@
-/* ==========================================================================
-   spatial/living-world.js — Full-Viewport Zero-Click Living Liquid World (v69)
-   Brings the physical shallow-water, buoyant floating medallions, caustic
-   light shafts, and reactive shoal craft of 404.html across Dashboard,
-   Auth/Register/Forgot, and Admin — with ZERO clicks required.
-   Automatically pauses & hides if the user sets a custom wallpaper.
-   ========================================================================== */
+/**
+ * @module spatial/living-world
+ * @description Full-Viewport Zero-Click Living Liquid World (v69) Brings the physical shallow-water, buoyant floating medallions, caustic light shafts, and reactive shoal craft of 404.html across Dashboard, Auth/Register/Forgot, and Admin — with ZERO clicks required. Automatically pauses & hides if the user sets a custom wallpaper.
+ * @exports LivingWorld
+ */
+import { earnedTotal, netSpent } from "../core/finance-math.js";
+
 export class LivingWorld {
   constructor(bus, opts = {}) {
     this._bus = bus;
@@ -22,7 +22,7 @@ export class LivingWorld {
     const canvas = document.createElement("canvas");
     canvas.id = "livingWorldCanvas";
     canvas.setAttribute("aria-hidden", "true");
-    canvas.style.cssText = "position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:1;transition:opacity 0.5s ease;";
+    canvas.style.cssText = "position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;pointer-events:none;z-index:1;transition:opacity 0.5s ease;";
     document.body.prepend(canvas);
 
     this._canvas = canvas;
@@ -41,8 +41,8 @@ export class LivingWorld {
 
     bus?.on("finance:updated", ({ expenses = [], incomes = [] } = {}) => {
       if (this._mode !== "dashboard") return;
-      const inc = incomes.reduce((s, x) => s + Number(x.amount || 0), 0);
-      const exp = expenses.reduce((s, x) => s + Number(x.amount || 0), 0);
+      const inc = earnedTotal(incomes);
+      const exp = netSpent(expenses, incomes);
       const savingsRate = inc > 0 ? Math.max(0.05, Math.min(0.85, (inc - exp) / inc)) : 0.35;
       this._targetRatio = 0.16 + savingsRate * 0.14; // 16% to 30% tide height
       this._splash(this._w * 0.5, 11);
@@ -160,11 +160,22 @@ export class LivingWorld {
         this._splash(this._w * (dy > 0 ? 0.22 : 0.78), Math.max(-9, Math.min(9, dy * 0.09)));
       }
     }, { passive: true });
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) {
+        if (this._raf) { cancelAnimationFrame(this._raf); this._raf = 0; }
+      } else if (!this._disposed && !this._raf) {
+        this._loop();
+      }
+    });
+    window.addEventListener("pagehide", () => {
+      this._disposed = true;
+      if (this._raf) { cancelAnimationFrame(this._raf); this._raf = 0; }
+    }, { once: true });
   }
 
   _loop() {
-    requestAnimationFrame(() => this._loop());
-    if (document.hidden) return;
+    if (this._disposed || document.hidden) { this._raf = 0; return; }
+    this._raf = requestAnimationFrame(() => this._loop());
 
     // Auto-hide if user has a custom wallpaper active
     const hasWp = document.documentElement.classList.contains("has-wallpaper");

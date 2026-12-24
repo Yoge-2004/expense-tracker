@@ -2,8 +2,8 @@ package com.example.expensetracker.cucumber;
 
 import com.example.expensetracker.cucumber.CucumberSpringConfig.TestContext;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
@@ -46,7 +46,7 @@ public class CategorySteps {
         if (listResult.getResponse().getStatus() == 200) {
             JsonNode cats = objectMapper.readTree(listResult.getResponse().getContentAsString());
             for (JsonNode cat : cats) {
-                if (name.equalsIgnoreCase(cat.get("name").asText())) {
+                if (name.equalsIgnoreCase(cat.get("name").asString())) {
                     mockMvc.perform(delete("/api/categories/" + cat.get("id").asLong() + "/user/" + ctx.userId)
                             .header("Authorization", "Bearer " + ctx.authToken));
                 }
@@ -76,7 +76,7 @@ public class CategorySteps {
     public void verifyCategoryName(String expectedName) throws Exception {
         assertNotNull(ctx.lastResponse, "No response captured");
         JsonNode json = objectMapper.readTree(ctx.lastResponse.getResponse().getContentAsString());
-        assertEquals(expectedName, json.get("name").asText());
+        assertEquals(expectedName, json.get("name").asString());
     }
 
     @Given("I have a category named {string}")
@@ -101,7 +101,7 @@ public class CategorySteps {
                     .andReturn();
             JsonNode cats = objectMapper.readTree(listResult.getResponse().getContentAsString());
             for (JsonNode cat : cats) {
-                if (name.equalsIgnoreCase(cat.get("name").asText())) {
+                if (name.equalsIgnoreCase(cat.get("name").asString())) {
                     ctx.categoryId = cat.get("id").asLong();
                     return;
                 }
@@ -125,7 +125,7 @@ public class CategorySteps {
         assertTrue(list.isArray(), "Expected array response");
         boolean found = false;
         for (JsonNode item : list) {
-            if (expectedName.equalsIgnoreCase(item.get("name").asText())) {
+            if (expectedName.equalsIgnoreCase(item.get("name").asString())) {
                 found = true;
                 break;
             }
@@ -148,7 +148,7 @@ public class CategorySteps {
         assertTrue(list.isArray(), "Expected array response");
         boolean found = false;
         for (JsonNode item : list) {
-            if (expectedName.equalsIgnoreCase(item.get("name").asText())) {
+            if (expectedName.equalsIgnoreCase(item.get("name").asString())) {
                 found = true;
                 break;
             }

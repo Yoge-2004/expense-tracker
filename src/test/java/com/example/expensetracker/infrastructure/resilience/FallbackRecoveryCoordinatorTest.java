@@ -51,9 +51,39 @@ class FallbackRecoveryCoordinatorTest {
         }
         if (fallbackRaw != null) {
             try (Connection c = fallbackRaw.getConnection(); java.sql.Statement s = c.createStatement()) {
-                s.execute("SHUTDOWN");
-            } catch (Exception ignored) {
+                s.execute("SHUTDOWN IMMEDIATELY");
+            } catch (Exception _) {
                 // already closed
+            }
+        }
+        if (tmp != null) {
+            for (int i = 0; i < 40; i++) {
+                try (var walk = java.nio.file.Files.walk(tmp)) {
+                    walk.sorted(java.util.Comparator.reverseOrder())
+                            .filter(p -> !p.equals(tmp))
+                            .forEach(p -> {
+                                try {
+                                    java.nio.file.Files.deleteIfExists(p);
+                                } catch (Exception _) {
+                                    // file still releasing on background H2/SQLite close
+                                }
+                            });
+                } catch (Exception _) {
+                    // retry below
+                }
+                try (var list = java.nio.file.Files.list(tmp)) {
+                    if (list.findAny().isEmpty()) {
+                        break;
+                    }
+                } catch (Exception _) {
+                    break;
+                }
+                try {
+                    Thread.sleep(25);
+                } catch (InterruptedException _) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
             }
         }
     }

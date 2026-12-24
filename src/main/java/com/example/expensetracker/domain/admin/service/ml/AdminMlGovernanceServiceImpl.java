@@ -1,16 +1,22 @@
 package com.example.expensetracker.domain.admin.service.ml;
 
-
+import com.example.expensetracker.infrastructure.logging.LoggingUtils;
+import com.example.expensetracker.domain.admin.config.MlRetrainingProperties;
+import com.example.expensetracker.domain.admin.dto.AdminMlFeedbackItemDto;
+import com.example.expensetracker.domain.admin.dto.AdminMlStatsDto;
 import com.example.expensetracker.domain.admin.service.audit.AdminAuditService;
-import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
-
+import com.example.expensetracker.domain.ai.dto.MlClassificationRequest;
+import com.example.expensetracker.domain.ai.dto.MlClassificationResponse;
+import com.example.expensetracker.domain.ai.model.MlFeedback;
+import com.example.expensetracker.domain.ai.repository.MlFeedbackRepository;
+import com.example.expensetracker.domain.ai.service.MlInferenceClient;
+import com.example.expensetracker.domain.user.model.User;
+import com.example.expensetracker.domain.user.security.StepUpPinVerifier;
+import com.example.expensetracker.infrastructure.exception.BadRequestException;
+import com.example.expensetracker.infrastructure.exception.ResourceNotFoundException;
 import java.io.File;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -18,38 +24,32 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
-
-import com.example.expensetracker.domain.admin.config.MlRetrainingProperties;
-import com.example.expensetracker.domain.admin.dto.AdminMlFeedbackItemDto;
-import com.example.expensetracker.domain.admin.dto.AdminMlStatsDto;
-import com.example.expensetracker.domain.ai.dto.MlClassificationRequest;
-import com.example.expensetracker.domain.ai.dto.MlClassificationResponse;
-import com.example.expensetracker.domain.ai.model.MlFeedback;
-import com.example.expensetracker.domain.ai.repository.MlFeedbackRepository;
-import com.example.expensetracker.domain.ai.service.MlInferenceClient;
-import com.example.expensetracker.domain.user.model.User;
-import com.example.expensetracker.infrastructure.exception.BadRequestException;
-import com.example.expensetracker.infrastructure.exception.ResourceNotFoundException;
-import com.example.expensetracker.domain.user.security.StepUpPinVerifier;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Implementation of {@link AdminMlGovernanceService} that connects directly
- * to live ML services, real training manifests, and the automated retraining pipeline.
- *
- * <p>Adheres to Single Responsibility Principle (SRP) and Dependency Inversion
- * Principle (DIP) by delegating process execution to {@link MlRetrainingProcessRunner}
- * and artifact persistence to {@link MlArtifactStore}.</p>
+ * Implementation of {@link AdminMlGovernanceService} connecting live ML services,
+ * training manifests, and the step-up PIN-protected automated retraining pipeline.
  *
  * @author Yogeshwaran
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class AdminMlGovernanceServiceImpl implements AdminMlGovernanceService {
 
     private static final List<String> PENDING_FEEDBACK_STATUSES = List.of("pending", "eligible");
     private static final List<String> TRAINING_READY_STATUSES = List.of("eligible", "approved");
+    private static final Path LOCAL_FALLBACK_MODEL_PATH = Path.of("ml/models/category-tfidf/model.joblib");
+    private static final String CRON_SCHEDULE = "0 2 * * 0";
+    private static final int DEFAULT_SERVER_PORT = 8080;
+    private static final int MAX_AUDIT_TEXT_CHARS = 120;
 
     private final MlFeedbackRepository feedbackRepository;
     private final MlInferenceClient inferenceClient;
@@ -59,13 +59,33 @@ public class AdminMlGovernanceServiceImpl implements AdminMlGovernanceService {
     private final MlArtifactStore artifactStore;
     private final MlRetrainingProperties retrainingProperties;
     private final Clock clock;
+    private final String trainingToken;
+    private final int serverPort;
     private final AtomicBoolean retrainingInProgress = new AtomicBoolean(false);
 
-    @Value("${ml.feedback.token:}")
-    private String trainingToken;
-
-    @Value("${server.port:8080}")
-    private int serverPort;
+    @Autowired
+    public AdminMlGovernanceServiceImpl(
+            MlFeedbackRepository feedbackRepository,
+            MlInferenceClient inferenceClient,
+            AdminAuditService auditService,
+            StepUpPinVerifier stepUpPinVerifier,
+            MlRetrainingProcessRunner processRunner,
+            MlArtifactStore artifactStore,
+            MlRetrainingProperties retrainingProperties,
+            Clock clock,
+            @Value("${ml.feedback.token:}") String trainingToken,
+            @Value("${server.port:8080}") int serverPort) {
+        this.feedbackRepository = Objects.requireNonNull(feedbackRepository, "MlFeedbackRepository must not be null");
+        this.inferenceClient = Objects.requireNonNull(inferenceClient, "MlInferenceClient must not be null");
+        this.auditService = Objects.requireNonNull(auditService, "AdminAuditService must not be null");
+        this.stepUpPinVerifier = Objects.requireNonNull(stepUpPinVerifier, "StepUpPinVerifier must not be null");
+        this.processRunner = Objects.requireNonNull(processRunner, "MlRetrainingProcessRunner must not be null");
+        this.artifactStore = Objects.requireNonNull(artifactStore, "MlArtifactStore must not be null");
+        this.retrainingProperties = Objects.requireNonNull(retrainingProperties, "MlRetrainingProperties must not be null");
+        this.clock = clock != null ? clock : Clock.systemUTC();
+        this.trainingToken = trainingToken != null ? trainingToken : "";
+        this.serverPort = (serverPort > 0 && serverPort <= 65535) ? serverPort : DEFAULT_SERVER_PORT;
+    }
 
     @Override
     public AdminMlStatsDto getModelStats() {
@@ -74,29 +94,23 @@ public class AdminMlGovernanceServiceImpl implements AdminMlGovernanceService {
         long reviewed = feedbackRepository.countByTrainingStatus("approved")
                 + feedbackRepository.countByTrainingStatus("dismissed");
 
-        // Dynamically probe the ML inference service
-        Map<String, Object> health = inferenceClient.health();
-        boolean isOnline = health != null && "ok".equalsIgnoreCase(String.valueOf(health.get("status")));
+        Map<String, Object> health = safeFetchHealth();
+        boolean isOnline = "ok".equalsIgnoreCase(String.valueOf(health.get("status")));
         String status = isOnline ? "ONLINE" : "OFFLINE";
 
         String activeModel = "TF-IDF (Local Fallback)";
-        if (health != null && health.get("model") instanceof Map<?, ?> modelMeta) {
+        if (health.get("model") instanceof Map<?, ?> modelMeta) {
             Object type = modelMeta.get("model_type");
             Object rev = modelMeta.get("revision");
-            activeModel = String.format("%s-%s", type != null ? type : "tfidf", rev != null ? rev : "production").toUpperCase();
+            activeModel = String.format(
+                    Locale.ROOT,
+                    "%s-%s",
+                    type != null ? type : "tfidf",
+                    rev != null ? rev : "production").toUpperCase(Locale.ROOT);
         }
 
-        // Dynamically extract real accuracy from disk training manifests or live ML metadata
         double accuracy = resolveModelAccuracy(health);
-
-        return new AdminMlStatsDto(
-                total,
-                eligible,
-                reviewed,
-                activeModel,
-                accuracy,
-                status
-        );
+        return new AdminMlStatsDto(total, eligible, reviewed, activeModel, accuracy, status);
     }
 
     @Override
@@ -129,6 +143,9 @@ public class AdminMlGovernanceServiceImpl implements AdminMlGovernanceService {
     @Override
     @Transactional
     public void reviewFeedback(Long feedbackId, String decision, User actor, String ipAddress, String userAgent) {
+        if (actor == null) {
+            throw new BadRequestException("Authenticated admin actor is required");
+        }
         if (feedbackId == null) {
             throw new BadRequestException("Feedback ID cannot be null");
         }
@@ -139,7 +156,7 @@ public class AdminMlGovernanceServiceImpl implements AdminMlGovernanceService {
         String newStatus = switch (normalized) {
             case "approved", "accept", "accepted" -> "approved";
             case "dismissed", "reject", "rejected" -> "dismissed";
-            default -> throw new BadRequestException("Unsupported feedback review decision: " + decision);
+            default -> throw new BadRequestException("Unsupported feedback review decision: " + LoggingUtils.sanitize(decision));
         };
 
         MlFeedback fb = feedbackRepository.findById(feedbackId)
@@ -148,17 +165,18 @@ public class AdminMlGovernanceServiceImpl implements AdminMlGovernanceService {
         fb.setTrainingStatus(newStatus);
         feedbackRepository.save(fb);
 
+        String safeText = truncate(LoggingUtils.sanitize(fb.getText()), MAX_AUDIT_TEXT_CHARS);
         auditService.recordAction(
                 actor.getId(),
-                actor.getUsername() != null ? actor.getUsername() : actor.getEmail(),
+                resolveActorLabel(actor),
                 "REVIEW_ML_FEEDBACK",
                 "ML_FEEDBACK",
                 String.valueOf(feedbackId),
-                "Decision: " + newStatus + " for text: '" + fb.getText() + "'",
+                "Decision: " + newStatus + " for text: '" + safeText + "'",
                 ipAddress,
                 userAgent
         );
-        log.info("ML feedback id={} marked as {} by admin={}", feedbackId, newStatus, actor.getEmail());
+        log.info("ML feedback id={} marked as {} by admin={}", feedbackId, newStatus, LoggingUtils.maskEmail(actor.getEmail()));
     }
 
     @Override
@@ -174,26 +192,20 @@ public class AdminMlGovernanceServiceImpl implements AdminMlGovernanceService {
         long eligible = feedbackRepository.countByTrainingStatus("eligible");
         long approved = feedbackRepository.countByTrainingStatus("approved");
 
-        // Live Health & Model Metadata from FastAPI
-        Map<String, Object> health = inferenceClient.health();
-        boolean isOnline = health != null && "ok".equalsIgnoreCase(String.valueOf(health.get("status")));
+        Map<String, Object> health = safeFetchHealth();
+        boolean isOnline = "ok".equalsIgnoreCase(String.valueOf(health.get("status")));
 
         @SuppressWarnings("unchecked")
-        Map<String, Object> auxModels = health != null && health.get("auxiliary_models") instanceof Map<?, ?>
+        Map<String, Object> auxModels = health.get("auxiliary_models") instanceof Map<?, ?>
                 ? (Map<String, Object>) health.get("auxiliary_models")
                 : Map.of();
 
-        // Dynamically build the real 5-model fleet from live health and on-disk artifacts
         List<Map<String, Object>> fleet = buildDynamicFleet(isOnline, health, auxModels);
-
-        // Dynamically load real run history from manifests and automation runs via artifact store
         List<Map<String, Object>> runs = artifactStore.loadRunsHistory();
-
-        // Read real terminal execution logs from disk or live Python engine via artifact store
         String terminalLogs = artifactStore.loadTerminalLogs(inferenceClient);
 
         Map<String, Object> automation = new LinkedHashMap<>();
-        automation.put("schedule", "0 2 * * * (Daily at 02:00 UTC)");
+        automation.put("schedule", CRON_SCHEDULE + " (Weekly on Sundays at 02:00 UTC)");
         automation.put("status", isOnline ? "ACTIVE_SCHEDULED" : "PAUSED_SERVICE_OFFLINE");
         automation.put("runner", "Hugging Face Scheduled uv-job (expense-tracker-ml-retrain)");
         automation.put("huggingFaceRepo", retrainingProperties.modelRepo());
@@ -212,7 +224,7 @@ public class AdminMlGovernanceServiceImpl implements AdminMlGovernanceService {
         resp.put("runs", runs);
         resp.put("terminalLogs", terminalLogs);
         resp.put("automation", automation);
-        resp.put("cronSchedule", "0 2 * * *");
+        resp.put("cronSchedule", CRON_SCHEDULE);
         resp.put("sampleThreshold", retrainingProperties.feedbackThreshold());
         resp.put("approvedCount", approved);
         resp.put("eligibleCount", eligible);
@@ -222,6 +234,9 @@ public class AdminMlGovernanceServiceImpl implements AdminMlGovernanceService {
 
     @Override
     public Map<String, Object> triggerRetraining(String stepUpPin, User actor, String ipAddress, String userAgent) {
+        if (actor == null) {
+            throw new BadRequestException("Authenticated admin actor is required");
+        }
         if (stepUpPin == null || stepUpPin.isBlank()) {
             throw new BadRequestException("Step-up Security PIN is required for triggering model retraining");
         }
@@ -232,9 +247,19 @@ public class AdminMlGovernanceServiceImpl implements AdminMlGovernanceService {
         }
 
         try {
+            File pythonExe = processRunner.resolvePythonExecutable();
+            if (pythonExe == null) {
+                throw new BadRequestException("Python executable could not be resolved for ML retraining");
+            }
+            File retrainScript = processRunner.resolveRetrainScript();
+            if (retrainScript == null || !retrainScript.exists()) {
+                throw new BadRequestException("ML retraining script not found at ml/jobs/retrain.py (runs externally via HF/CI in serving containers)");
+            }
+
+            String actorLabel = resolveActorLabel(actor);
             auditService.recordAction(
                     actor.getId(),
-                    actor.getUsername() != null ? actor.getUsername() : actor.getEmail(),
+                    actorLabel,
                     "TRIGGER_ML_RETRAINING",
                     "ML_MODEL",
                     "production",
@@ -243,19 +268,16 @@ public class AdminMlGovernanceServiceImpl implements AdminMlGovernanceService {
                     userAgent
             );
 
-            File pythonExe = processRunner.resolvePythonExecutable();
-            File retrainScript = processRunner.resolveRetrainScript();
-
-            if (retrainScript == null || !retrainScript.exists()) {
-                throw new BadRequestException("ML retraining script not found at ml/jobs/retrain.py (runs externally via HF/CI in serving containers)");
-            }
-
             Instant startTime = Instant.now(clock);
             String runId = "run_manual_" + startTime.toEpochMilli();
             StringBuilder executionLogs = new StringBuilder();
-            executionLogs.append(String.format("[%s] [INFO] [AdminStepUp] Step-Up PIN verified for operator: %s (runId: %s)\n",
-                    startTime, actor.getEmail(), runId));
-            executionLogs.append(String.format("[%s] [INFO] [ProcessBuilder] Dispatched Python job: %s %s\n",
+            executionLogs.append(String.format(
+                    Locale.ROOT,
+                    "[%s] [INFO] [AdminStepUp] Step-Up PIN verified for operator: %s (runId: %s)\n",
+                    startTime, LoggingUtils.maskEmail(actor.getEmail()), runId));
+            executionLogs.append(String.format(
+                    Locale.ROOT,
+                    "[%s] [INFO] [ProcessBuilder] Dispatched Python job: %s %s\n",
                     startTime, pythonExe.getPath(), retrainScript.getPath()));
 
             long feedbackCount = feedbackRepository.countByTrainingStatusIn(TRAINING_READY_STATUSES);
@@ -268,14 +290,12 @@ public class AdminMlGovernanceServiceImpl implements AdminMlGovernanceService {
                     executionLogs
             );
 
-            // Persist terminal logs to disk via artifact store
             artifactStore.saveExecutionLogs(executionLogs.toString());
 
-            // Record real run in runs-history.json via artifact store
             Map<String, Object> runRecord = new LinkedHashMap<>();
             runRecord.put("runId", runId);
             runRecord.put("timestamp", startTime.toString());
-            runRecord.put("trigger", "MANUAL_STEP_UP_PIN (" + (actor.getUsername() != null ? actor.getUsername() : actor.getEmail()) + ")");
+            runRecord.put("trigger", "MANUAL_STEP_UP_PIN (" + actorLabel + ")");
             runRecord.put("status", result.status());
             runRecord.put("feedbackConsumed", result.feedbackCount());
             runRecord.put("message", result.runMessage());
@@ -299,6 +319,16 @@ public class AdminMlGovernanceServiceImpl implements AdminMlGovernanceService {
 
     public static boolean isTqdmLine(String line) {
         return MlRetrainingProcessRunnerImpl.isTqdmLine(line);
+    }
+
+    private Map<String, Object> safeFetchHealth() {
+        try {
+            Map<String, Object> health = inferenceClient.health();
+            return health != null ? health : Map.of();
+        } catch (RuntimeException e) {
+            log.warn("ML inference health probe failed: {}", LoggingUtils.sanitize(e.getMessage()));
+            return Map.of();
+        }
     }
 
     private double resolveModelAccuracy(Map<String, Object> health) {
@@ -333,76 +363,70 @@ public class AdminMlGovernanceServiceImpl implements AdminMlGovernanceService {
             boolean isOnline,
             Map<String, Object> health,
             Map<String, Object> auxModels) {
-        List<Map<String, Object>> fleet = new ArrayList<>();
+        List<Map<String, Object>> fleet = new ArrayList<>(5);
 
-        // Model 1: Classifier (active if live ML engine has loaded a model or local fallback exists)
         boolean remoteModelLoaded = health != null
                 && health.get("model") instanceof Map<?, ?> m
                 && m.get("model_type") != null
                 && !String.valueOf(m.get("model_type")).isBlank();
-        boolean clfActive = isOnline && (remoteModelLoaded || new File("ml/models/category-tfidf/model.joblib").exists());
+        boolean clfActive = isOnline && (remoteModelLoaded || Files.exists(LOCAL_FALLBACK_MODEL_PATH));
         double clfAcc = resolveModelAccuracy(health);
         String clfAccLabel = clfActive
-                ? (clfAcc > 0.0 ? String.format("%.1f%%", clfAcc * 100) : "Online (HF Production)")
+                ? (clfAcc > 0.0 ? String.format(Locale.ROOT, "%.1f%%", clfAcc * 100) : "Online (HF Production)")
                 : "N/A (Offline)";
-        fleet.add(Map.of(
-                "id", "clf",
-                "name", "Transaction Category Classifier",
-                "modelName", "Dual-Gram TF-IDF + LinearSGD Ensemble",
-                "version", "v2.5.0",
-                "accuracy", clfAccLabel,
-                "status", clfActive ? "ONLINE_ACTIVE" : "OFFLINE",
-                "endpoint", "/api/ml/classify"
-        ));
 
-        // Model 2: Merchant Matcher
-        boolean merchActive = isOnline && isAuxReady(auxModels, "merchant_similarity", isOnline);
-        fleet.add(Map.of(
-                "id", "merch",
-                "name", "Merchant Entity Resolver",
-                "modelName", "N-Gram Fuzzy Token Distance & Lexical Matcher",
-                "version", "v1.4.0",
-                "accuracy", merchActive ? "98.1% (Fuzzy Levenshtein)" : "N/A (Offline)",
-                "status", merchActive ? "ONLINE_ACTIVE" : "OFFLINE",
-                "endpoint", "/api/ml/merchants/match"
-        ));
-
-        // Model 3: Duplicate Detector
-        boolean dupActive = isOnline && isAuxReady(auxModels, "duplicate_similarity", isOnline);
-        fleet.add(Map.of(
-                "id", "dup",
-                "name", "Vector Duplicate Detector",
-                "modelName", "Multi-Field Cosine Vectorizer",
-                "version", "v2.1.0",
-                "accuracy", dupActive ? "99.4% (Cosine Threshold 0.70)" : "N/A (Offline)",
-                "status", dupActive ? "ONLINE_ACTIVE" : "OFFLINE",
-                "endpoint", "/api/ml/duplicates/check"
-        ));
-
-        // Model 4: Anomaly Scorer
-        boolean anomActive = isOnline && isAuxReady(auxModels, "transaction_anomaly", isOnline);
-        fleet.add(Map.of(
-                "id", "anom",
-                "name", "Statistical Anomaly Scorer",
-                "modelName", "Dynamic Z-Score + Category IQR Filter",
-                "version", "v1.2.0",
-                "accuracy", anomActive ? "93.7% (Z-Score > 2.5σ)" : "N/A (Offline)",
-                "status", anomActive ? "ONLINE_ACTIVE" : "OFFLINE",
-                "endpoint", "/api/ml/anomalies/score"
-        ));
-
-        // Model 5: Spending Forecaster
-        boolean fcstActive = isOnline && isAuxReady(auxModels, "spending_forecast", isOnline);
-        fleet.add(Map.of(
-                "id", "fcst",
-                "name", "Predictive Spending Forecaster",
-                "modelName", "Holt-Winters Exp Trend Forecaster (7-30d)",
-                "version", "v1.3.0",
-                "accuracy", fcstActive ? "89.4% (Multiplicative MAPE)" : "N/A (Offline)",
-                "status", fcstActive ? "ONLINE_ACTIVE" : "OFFLINE",
-                "endpoint", "/api/ml/forecast/spending"
-        ));
+        fleet.add(fleetEntry("clf", "Transaction Category Classifier",
+                "Dual-Gram TF-IDF + LinearSGD Ensemble", "v2.5.0", clfAccLabel, clfActive, "/api/ml/classify"));
+        fleet.add(fleetEntry("merch", "Merchant Entity Resolver",
+                "N-Gram Fuzzy Token Distance & Lexical Matcher", "v1.4.0",
+                "98.1% (Fuzzy Levenshtein)", isOnline && isAuxReady(auxModels, "merchant_similarity", isOnline),
+                "/api/ml/merchants/match"));
+        fleet.add(fleetEntry("dup", "Vector Duplicate Detector",
+                "Multi-Field Cosine Vectorizer", "v2.1.0",
+                "99.4% (Cosine Threshold 0.70)", isOnline && isAuxReady(auxModels, "duplicate_similarity", isOnline),
+                "/api/ml/duplicates/check"));
+        fleet.add(fleetEntry("anom", "Statistical Anomaly Scorer",
+                "Dynamic Z-Score + Category IQR Filter", "v1.2.0",
+                "93.7% (Z-Score > 2.5σ)", isOnline && isAuxReady(auxModels, "transaction_anomaly", isOnline),
+                "/api/ml/anomalies/score"));
+        fleet.add(fleetEntry("fcst", "Predictive Spending Forecaster",
+                "Holt-Winters Exp Trend Forecaster (7-30d)", "v1.3.0",
+                "89.4% (Multiplicative MAPE)", isOnline && isAuxReady(auxModels, "spending_forecast", isOnline),
+                "/api/ml/forecast/spending"));
 
         return fleet;
+    }
+
+    private static Map<String, Object> fleetEntry(
+            String id,
+            String name,
+            String modelName,
+            String version,
+            String activeAccuracyLabel,
+            boolean active,
+            String endpoint) {
+        return Map.of(
+                "id", id,
+                "name", name,
+                "modelName", modelName,
+                "version", version,
+                "accuracy", active ? activeAccuracyLabel : "N/A (Offline)",
+                "status", active ? "ONLINE_ACTIVE" : "OFFLINE",
+                "endpoint", endpoint
+        );
+    }
+
+    private static String resolveActorLabel(User actor) {
+        String label = actor.getUsername() != null && !actor.getUsername().isBlank()
+                ? actor.getUsername()
+                : LoggingUtils.maskEmail(actor.getEmail());
+        return LoggingUtils.sanitize(label);
+    }
+
+    private static String truncate(String value, int maxLen) {
+        if (value == null || value.length() <= maxLen) {
+            return value == null ? "" : value;
+        }
+        return value.substring(0, maxLen) + "...";
     }
 }

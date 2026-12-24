@@ -1,13 +1,11 @@
-/* ==========================================================================
-   spatial/cashflow-bars-3d.js — On-Demand Interactive 3D Cashflow Pillars (v96)
-   Extruded Three.js 3D Inflow vs. Outflow pillars over the last 6 months:
-   - Mouse & Touch 360° orbit drag + Reset View button
-   - Live Raycaster hover/tap pillar inspection HUD
-   - Strictly on-demand rendering (0% idle GPU usage!)
-   ========================================================================== */
+/**
+ * @module spatial/cashflow-bars-3d
+ * @description On-Demand Interactive 3D Cashflow Pillars (v96) Extruded Three.js 3D Inflow vs. Outflow pillars over the last 6 months: - Mouse & Touch 360° orbit drag + Reset View button - Live Raycaster hover/tap pillar inspection HUD - Strictly on-demand rendering (0% idle GPU usage!)
+ * @exports CashflowBars3D
+ */
 import * as THREE from "../vendor/three.module.min.js";
 import { formatMoney } from "../core/formatters.js";
-import { amountOf, effectiveMonth, isEarnedIncome, kindOfIncome } from "../core/finance-math.js";
+import { amountOf, effectiveMonth, isEarnedIncome, kindOfIncome, parseIsoDay } from "../core/finance-math.js";
 
 export class CashflowBars3D {
   constructor(bus) {
@@ -57,7 +55,7 @@ export class CashflowBars3D {
   }
 
   _mountCard() {
-    const grid = document.querySelector('.charts-grid[data-group="analytics"]');
+    const grid = document.querySelector('.charts-grid[data-group="analytics"], [data-group="analytics"] .charts-grid, .charts-grid');
     if (!grid || document.getElementById("cashflow3dCanvas")) return;
 
     const card = document.createElement("div");
@@ -114,21 +112,22 @@ export class CashflowBars3D {
   }
 
   _bindInteractions() {
-    let dragging = false, lx = 0, ly = 0;
+    let dragging = false, moved = false, lx = 0, ly = 0;
 
     this._canvas.addEventListener("click", (e) => {
-      if (!this._raycaster || !this._camera || !this._pillars?.length) return;
+      if (moved || !this._raycaster || !this._camera || !this._pillars?.length) return;
       const rect = this._canvas.getBoundingClientRect();
       this._ndc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
       this._ndc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
       this._raycaster.setFromCamera(this._ndc, this._camera);
       const hits = this._raycaster.intersectObjects(this._pillars, false);
-      if (hits.length && hits[0].object?.userData?.key) {
-        this._bus?.emit("spatial:filter-month", { month: hits[0].object.userData.key, label: hits[0].object.userData.label || hits[0].object.userData.key });
+      if (hits.length && hits[0].object?.userData?.ym) {
+        this._bus?.emit("spatial:filter-month", { month: hits[0].object.userData.ym, label: hits[0].object.userData.label || hits[0].object.userData.ym });
       }
     });
     this._canvas.addEventListener("pointerdown", (e) => {
       dragging = true;
+      moved = false;
       lx = e.clientX;
       ly = e.clientY;
       this._canvas.style.cursor = "grabbing";
@@ -137,8 +136,11 @@ export class CashflowBars3D {
 
     this._canvas.addEventListener("pointermove", (e) => {
       if (dragging) {
-        this._targetYaw -= (e.clientX - lx) * 0.0085;
-        this._targetPitch = Math.max(0.18, Math.min(1.18, this._targetPitch + (e.clientY - ly) * 0.0065));
+        const dx = e.clientX - lx;
+        const dy = e.clientY - ly;
+        if (Math.abs(dx) > 2 || Math.abs(dy) > 2) moved = true;
+        this._targetYaw -= dx * 0.0085;
+        this._targetPitch = Math.max(0.18, Math.min(1.18, this._targetPitch + dy * 0.0065));
         lx = e.clientX;
         ly = e.clientY;
         this._kickAnim(16);
@@ -160,8 +162,10 @@ export class CashflowBars3D {
     });
 
     if ("ResizeObserver" in window) {
-      new ResizeObserver(() => this._resize()).observe(this._canvas.parentElement);
+      this._ro = new ResizeObserver(() => this._resize());
+      this._ro.observe(this._canvas.parentElement);
     }
+    window.addEventListener("pagehide", () => this.dispose(), { once: true });
   }
 
   _pickPillar(e) {
@@ -211,7 +215,7 @@ export class CashflowBars3D {
       else if (kindOfIncome(x) === "REIMBURSEMENT") bucket.reimb += amountOf(x.amount);
     });
     (snapshot.expenses || []).forEach(x => {
-      const k = String(x.expenseDate || x.date || "").slice(0, 7);
+      const k = parseIsoDay(x.expenseDate || x.date).slice(0, 7);
       if (map.has(k)) map.get(k).exp += amountOf(x.amount);
     });
     months.forEach((m) => {
@@ -288,5 +292,25 @@ export class CashflowBars3D {
     this._camera.position.set(cx, cy, cz);
     this._camera.lookAt(0, 1.2, 0);
     this._renderer.render(this._scene, this._camera);
+  }
+
+  dispose() {
+    this._animFrames = 0;
+    this._ro?.disconnect();
+    this._ro = null;
+    if (this._group) {
+      while (this._group.children.length) {
+        const ch = this._group.children.pop();
+        ch.geometry?.dispose();
+        ch.material?.dispose();
+      }
+    }
+    if (this._grid) {
+      this._grid.geometry?.dispose();
+      const mats = Array.isArray(this._grid.material) ? this._grid.material : [this._grid.material];
+      mats.forEach(m => m?.dispose());
+    }
+    this._renderer?.dispose();
+    this._renderer = null;
   }
 }

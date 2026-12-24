@@ -18,7 +18,6 @@ import { useAuth } from '../context/AuthContext';
 import { Colors } from '../constants/theme';
 import { getCurrencySymbol } from '../services/currency';
 import { apiRequest } from '../services/api';
-import { mlRepository } from '../services/repositories';
 import { effectiveMonth, earnedTotal, netSpent, monthKey, kindOf } from '../utils/moneyFlow';
 import { parseLocalDate, toLocalDateString } from '../utils/date';
 import {
@@ -32,6 +31,7 @@ import {
   MlAnomalyData,
   BurnoutCandidate,
   InsightCardsProps,
+  InsightTab,
 } from './insights/types';
 import { InsightDetailModal } from './insights/InsightDetailModal';
 import { InsightAlertBanner } from './insights/InsightAlertBanner';
@@ -76,8 +76,6 @@ const EMPTY_BUDGETS: BudgetStatus[] = [];
 const EMPTY_INCOMES: IncomeItem[] = [];
 const EMPTY_GOALS: SavingsGoalItem[] = [];
 
-type InsightTab = 'ai' | 'wealth' | 'habits' | 'all';
-
 /**
  * Intelligent Financial Analytics component.
  */
@@ -86,13 +84,17 @@ export const InsightCards: React.FC<InsightCardsProps> = React.memo(({
   budgets = EMPTY_BUDGETS,
   incomes = EMPTY_INCOMES,
   savingsGoals = EMPTY_GOALS,
+  activeTab: controlledTab,
+  onTabChange,
 }) => {
   const { theme, currency, isStealthMode, themeColors } = useAuth();
   const c = themeColors || Colors[theme];
   const currSym = getCurrencySymbol(currency);
 
-  const [activeTab, setActiveTab] = useState<InsightTab>('ai');
+  const [internalTab, setInternalTab] = useState<InsightTab>('ai');
+  const activeTab = controlledTab ?? internalTab;
   const [selectedInsight, setSelectedInsight] = useState<DetailedInsightModalData | null>(null);
+  const [showAllHabits, setShowAllHabits] = useState(false);
 
   const [mlForecast, setMlForecast] = useState<MlForecastData | null>(null);
   const [mlForecastStatus, setMlForecastStatus] = useState<MlForecastStatus>({
@@ -101,66 +103,6 @@ export const InsightCards: React.FC<InsightCardsProps> = React.memo(({
     requiredDays: 28,
   });
   const [mlAnomaly, setMlAnomaly] = useState<MlAnomalyData | null>(null);
-  const [mlHealth, setMlHealth] = useState<{
-    status: string;
-    activeModel?: string;
-    revision?: string;
-    merchantAccuracy?: string;
-    classifierAccuracy?: string;
-    onlineCount: number;
-    totalModels: number;
-  } | null>(null);
-
-  useEffect(() => {
-    let active = true;
-    async function loadMlHealth() {
-      try {
-        const data = await mlRepository.getHealth();
-        if (!active) return;
-        const aux = data.auxiliary_models ?? {};
-        const isUp = data.status === 'healthy' || data.status === 'ready' || data.status === 'ok';
-        const mReady = aux.merchant_matcher?.status === 'ready';
-        const dReady = aux.duplicate_sentinel?.status === 'ready';
-        const aReady = aux.anomaly_detector?.status === 'ready';
-        const fReady = aux.spending_forecaster?.status === 'ready';
-
-        let readyCount = isUp ? 1 : 0;
-        if (mReady) readyCount++;
-        if (dReady) readyCount++;
-        if (aReady) readyCount++;
-        if (fReady) readyCount++;
-
-        const merchantAcc = aux.merchant_matcher?.metrics?.accuracy || (mReady ? '98.1%' : (isUp ? 'Available' : 'Offline'));
-        const classifierAcc = data.accuracy || (isUp ? '94.2%' : 'Offline');
-
-        setMlHealth({
-          status: isUp ? 'Online' : 'Offline',
-          activeModel: data.active_model || 'Category Classifier',
-          revision: data.model_revision || (isUp ? 'v2.5.0' : 'Offline'),
-          merchantAccuracy: typeof merchantAcc === 'number' ? `${(merchantAcc * 100).toFixed(1)}%` : String(merchantAcc),
-          classifierAccuracy: typeof classifierAcc === 'number' ? `${(classifierAcc * 100).toFixed(1)}%` : String(classifierAcc),
-          onlineCount: readyCount,
-          totalModels: 5,
-        });
-      } catch {
-        if (active) {
-          setMlHealth({
-            status: 'Offline',
-            activeModel: 'Offline',
-            revision: 'Offline',
-            merchantAccuracy: 'Offline',
-            classifierAccuracy: 'Offline',
-            onlineCount: 0,
-            totalModels: 5,
-          });
-        }
-      }
-    }
-    loadMlHealth();
-    return () => {
-      active = false;
-    };
-  }, []);
 
   // ─────────────────────────────────────────────────────────────────────────────
   // 1. Machine Learning Integration (Forecast & Anomaly Scoring)
@@ -642,7 +584,10 @@ export const InsightCards: React.FC<InsightCardsProps> = React.memo(({
 
   const handleTabChange = (tab: InsightTab) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-    setActiveTab(tab);
+    if (controlledTab === undefined) {
+      setInternalTab(tab);
+    }
+    onTabChange?.(tab);
   };
 
   // ─────────────────────────────────────────────────────────────────────────────
@@ -705,80 +650,6 @@ export const InsightCards: React.FC<InsightCardsProps> = React.memo(({
         : 'Your spending conforms neatly to your behavioral baseline. No anomalous spikes detected.',
     });
   };
-
-  // Model 1: Category Classifier
-  const openClassifierDetail = () => {
-    openDetail({
-      title: 'Model 1: Category Classifier',
-      icon: 'sparkles-outline',
-      color: c.primary,
-      headline: 'Dual-Gram TF-IDF with LinearSGD Ensemble classifies transactions with real-time confidence scores.',
-      metrics: [
-        { label: 'Model Engine', value: 'Dual-Gram TF-IDF + SGD' },
-        { label: 'Model Version', value: mlHealth?.revision || 'v2.5.0' },
-        { label: 'Live Telemetry', value: mlHealth?.status || 'Online' },
-        { label: 'Accuracy Metric', value: mlHealth?.classifierAccuracy || '94.2%' },
-        { label: 'Inference Latency', value: '<12ms (Edge Ready)' },
-      ],
-      advice:
-        'Bank SMS narratives and manual entries are tokenized into character and word n-grams to infer categories instantly with thresholded fallback.',
-    });
-  };
-
-  // Model 2: Merchant Entity Resolver
-  const openMerchantDetail = () => {
-    openDetail({
-      title: 'Model 2: Merchant Entity Resolver',
-      icon: 'storefront-outline',
-      color: c.accent,
-      headline: 'N-Gram Fuzzy Token Distance & Lexical Matcher standardizes messy merchant strings.',
-      metrics: [
-        { label: 'Model Engine', value: 'Normalized Levenshtein + Jaro' },
-        { label: 'Operational Status', value: mlHealth?.onlineCount && mlHealth.onlineCount > 1 ? 'Ready' : (mlHealth?.status === 'Offline' ? 'Offline' : 'Ready') },
-        { label: 'Accuracy Metric', value: mlHealth?.merchantAccuracy || '98.1%' },
-        { label: 'Entity Registry', value: 'Canonical POS Cleaned' },
-      ],
-      advice:
-        'Raw POS transaction narratives often contain noise such as terminal numbers and store IDs. The resolver extracts clean brand entities.',
-    });
-  };
-
-  // Model 3: Duplicate Detector Sentinel
-  const openDuplicateDetail = () => {
-    openDetail({
-      title: 'Model 3: Duplicate Detector Sentinel',
-      icon: 'copy-outline',
-      color: '#06B6D4',
-      headline: 'Multi-Field Cosine Vectorizer audits 48-hour candidate windows to intercept double charges.',
-      metrics: [
-        { label: 'Model Engine', value: 'Multi-Field Cosine Vectorizer' },
-        { label: 'Sentinel Status', value: mlHealth?.status === 'Offline' ? 'Offline' : 'Armed (Online)' },
-        { label: 'Temporal Window', value: '48 Hours' },
-        { label: 'Detection Engine', value: 'Vector Cosine Distance' },
-      ],
-      advice:
-        'Protects against accidental duplicate card taps and retry glitches by comparing amounts, timestamps, and merchant tokens.',
-    });
-  };
-
-  // ML Feedback Loop / Learning Engine
-  const openFeedbackDetail = () => {
-    openDetail({
-      title: 'Model Continuous Learning Engine',
-      icon: 'sync-outline',
-      color: c.teal,
-      headline: 'Real-time human-in-the-loop feedback pipeline retrains and refines ML weights.',
-      metrics: [
-        { label: 'Feedback Mode', value: 'Human-in-the-Loop' },
-        { label: 'Ingestion Pipeline', value: 'Async Buffer Queue' },
-        { label: 'Threshold Retraining', value: 'Automated' },
-        { label: 'Privacy Status', value: 'Zero Raw Text Storage' },
-      ],
-      advice:
-        'Whenever you modify an expense category or confirm an auto-parsed SMS transaction, your input trains the local vocabulary weights without transmitting sensitive personal data.',
-    });
-  };
-
 
   // Burn Velocity
   const openBurnVelocityDetail = () => {
@@ -1070,91 +941,38 @@ export const InsightCards: React.FC<InsightCardsProps> = React.memo(({
 
   return (
     <View style={styles.container}>
-      {/* 1. CATEGORY SEGMENTS FILTER BAR */}
-      <View style={[styles.filterBar, { backgroundColor: c.fillSubtle, borderColor: c.border }]}>
-        <TouchableOpacity
-          onPress={() => handleTabChange('ai')}
-          style={[
-            styles.filterTab,
-            activeTab === 'ai' && { backgroundColor: c.primary },
-          ]}
-          accessibilityRole="tab"
-          accessibilityState={{ selected: activeTab === 'ai' }}
-        >
-          <Text
-            style={[
-              styles.filterTabText,
-              { color: activeTab === 'ai' ? c.onPrimary : c.textMuted },
-            ]}
-            numberOfLines={1}
-            adjustsFontSizeToFit
-          >
-            AI Intelligence
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          onPress={() => handleTabChange('wealth')}
-          style={[
-            styles.filterTab,
-            activeTab === 'wealth' && { backgroundColor: c.accent },
-          ]}
-          accessibilityRole="tab"
-          accessibilityState={{ selected: activeTab === 'wealth' }}
-        >
-          <Text
-            style={[
-              styles.filterTabText,
-              { color: activeTab === 'wealth' ? '#FFFFFF' : c.textMuted },
-            ]}
-            numberOfLines={1}
-            adjustsFontSizeToFit
-          >
-            Wealth & Flow
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          onPress={() => handleTabChange('habits')}
-          style={[
-            styles.filterTab,
-            activeTab === 'habits' && { backgroundColor: c.teal },
-          ]}
-          accessibilityRole="tab"
-          accessibilityState={{ selected: activeTab === 'habits' }}
-        >
-          <Text
-            style={[
-              styles.filterTabText,
-              { color: activeTab === 'habits' ? '#FFFFFF' : c.textMuted },
-            ]}
-            numberOfLines={1}
-            adjustsFontSizeToFit
-          >
-            Habits & Governance
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          onPress={() => handleTabChange('all')}
-          style={[
-            styles.filterTab,
-            activeTab === 'all' && { backgroundColor: c.highlight },
-          ]}
-          accessibilityRole="tab"
-          accessibilityState={{ selected: activeTab === 'all' }}
-        >
-          <Text
-            style={[
-              styles.filterTabText,
-              { color: activeTab === 'all' ? '#FFFFFF' : c.textMuted },
-            ]}
-            numberOfLines={1}
-            adjustsFontSizeToFit
-          >
-            All Insights
-          </Text>
-        </TouchableOpacity>
+      {/* 1. REFINED FULL-PILL ANALYTICS FILTER RAIL */}
+      <View style={[styles.filterBar, { backgroundColor: c.card, borderColor: c.border }]}>
+        {[
+          { key: 'ai' as const, label: 'AI', color: c.primary, textColor: c.onPrimary },
+          { key: 'wealth' as const, label: 'Wealth', color: c.accent, textColor: c.onAccent || '#FFFFFF' },
+          { key: 'habits' as const, label: 'Habits', color: c.highlight, textColor: c.onPrimary },
+          { key: 'all' as const, label: 'All', color: c.teal, textColor: '#FFFFFF' },
+        ].map((tab) => {
+          const isActive = activeTab === tab.key;
+          return (
+            <TouchableOpacity
+              key={tab.key}
+              onPress={() => handleTabChange(tab.key)}
+              style={[
+                styles.filterTab,
+                isActive && { backgroundColor: tab.color },
+              ]}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: isActive }}
+            >
+              <Text
+                style={[
+                  styles.filterTabText,
+                  { color: isActive ? tab.textColor : c.textMuted },
+                ]}
+                numberOfLines={1}
+              >
+                {tab.label}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
       </View>
 
       {/* 2. STRUCTURED INTELLIGENCE CARDS */}
@@ -1180,7 +998,7 @@ export const InsightCards: React.FC<InsightCardsProps> = React.memo(({
               alertType="anomaly"
             />
 
-            {/* Hero AI Spend Forecast (Model 5) */}
+            {/* Hero AI Spend Forecast */}
             <AiForecastCard
               forecast={mlForecast}
               status={mlForecastStatus}
@@ -1189,76 +1007,23 @@ export const InsightCards: React.FC<InsightCardsProps> = React.memo(({
               colors={c}
             />
 
-            <View style={styles.grid}>
-              {/* Card 1: Model 4 - ML Anomaly Scanner */}
-              <InsightCard
-                title="ML Anomaly Scanner"
-                tag={mlAnomaly && mlAnomaly.count > 0 ? 'Outlier Watch' : 'Verified'}
-                icon={mlAnomaly && mlAnomaly.count > 0 ? 'warning-outline' : 'shield-checkmark-outline'}
-                iconColor={mlAnomaly && mlAnomaly.count > 0 ? c.danger : c.success}
-                primaryVal={mlAnomaly && mlAnomaly.count > 0 ? `${mlAnomaly.count} Flagged` : '0 Outliers'}
-                primaryValColor={mlAnomaly && mlAnomaly.count > 0 ? c.danger : c.success}
-                subText={
-                  mlAnomaly && mlAnomaly.count > 0
-                    ? (mlAnomaly.topOutlier?.desc || 'Anomaly detected')
-                    : 'Temporal patterns nominal'
-                }
-                onPress={openAnomalyDetail}
-                colors={c}
-              />
-
-              {/* Card 2: Category Classifier */}
-              <InsightCard
-                title="Category Classifier"
-                tag="NLP Intelligence"
-                icon="sparkles-outline"
-                iconColor={c.primary}
-                primaryVal={mlHealth ? (mlHealth.status === 'Online' ? (mlHealth.revision || 'v2.5.0') : 'Offline') : 'Checking...'}
-                primaryValColor={mlHealth?.status === 'Offline' ? c.danger : c.primary}
-                subText={mlHealth?.status === 'Offline' ? 'Engine Offline' : 'Dual-Gram TF-IDF Ensemble'}
-                onPress={openClassifierDetail}
-                colors={c}
-              />
-
-              {/* Card 3: Merchant Matcher */}
-              <InsightCard
-                title="Merchant Matcher"
-                tag="Entity Recognition"
-                icon="storefront-outline"
-                iconColor={c.accent}
-                primaryVal={mlHealth ? (mlHealth.status === 'Online' ? (mlHealth.merchantAccuracy || '98.1%') : 'Offline') : 'Checking...'}
-                primaryValColor={mlHealth?.status === 'Offline' ? c.danger : c.accent}
-                subText={mlHealth?.status === 'Offline' ? 'Engine Offline' : 'Fuzzy Lexical Distance'}
-                onPress={openMerchantDetail}
-                colors={c}
-              />
-
-              {/* Card 4: Duplicate Sentinel */}
-              <InsightCard
-                title="Duplicate Sentinel"
-                tag="Safety Guard"
-                icon="copy-outline"
-                iconColor="#06B6D4"
-                primaryVal={mlHealth?.status === 'Offline' ? 'Offline' : '48h Window'}
-                primaryValColor={mlHealth?.status === 'Offline' ? c.danger : '#06B6D4'}
-                subText={mlHealth?.status === 'Offline' ? 'Engine Offline' : 'Cosine Multi-Vector Audit'}
-                onPress={openDuplicateDetail}
-                colors={c}
-              />
-
-              {/* Card 5: Model Continuous Learning Engine */}
-              <InsightCard
-                title="Learning Engine"
-                tag="Feedback Loop"
-                icon="sync-outline"
-                iconColor={c.teal}
-                primaryVal="Active"
-                primaryValColor={c.teal}
-                subText="Human-in-the-Loop Refinement"
-                onPress={openFeedbackDetail}
-                colors={c}
-              />
-            </View>
+            {/* ML Anomaly Scanner (full-width executive card — internal NLP/Entity/Safety/Feedback cards omitted for clarity) */}
+            <InsightCard
+              title="ML Anomaly Scanner"
+              tag={mlAnomaly && mlAnomaly.count > 0 ? 'Outlier Watch' : 'Verified'}
+              icon={mlAnomaly && mlAnomaly.count > 0 ? 'warning-outline' : 'shield-checkmark-outline'}
+              iconColor={mlAnomaly && mlAnomaly.count > 0 ? c.danger : c.success}
+              primaryVal={mlAnomaly && mlAnomaly.count > 0 ? `${mlAnomaly.count} Flagged` : '0 Outliers'}
+              primaryValColor={mlAnomaly && mlAnomaly.count > 0 ? c.danger : c.success}
+              subText={
+                mlAnomaly && mlAnomaly.count > 0
+                  ? (mlAnomaly.topOutlier?.desc || 'Anomaly detected')
+                  : 'Temporal patterns nominal'
+              }
+              onPress={openAnomalyDetail}
+              fullWidth
+              colors={c}
+            />
           </View>
         )}
 
@@ -1289,13 +1054,13 @@ export const InsightCards: React.FC<InsightCardsProps> = React.memo(({
                 title="Tri-Domain Flow"
                 tag="Wealth Loop"
                 icon="pie-chart-outline"
-                iconColor="#3B82F6"
+                iconColor={c.highlight}
                 primaryVal={
                   activeInflow > 0
                     ? (savingsRate >= 0 ? `${savingsRate}% saved` : `${Math.abs(savingsRate)}% deficit`)
                     : (currentMonthSpent > 0 ? `-${formatAmt(currentMonthSpent)}` : 'Balanced')
                 }
-                primaryValColor="#3B82F6"
+                primaryValColor={c.highlight}
                 subText={`Chits/Goals: ${formatAmt(totalGoalsCurrent)}`}
                 onPress={openTriDomainDetail}
                 colors={c}
@@ -1454,6 +1219,8 @@ export const InsightCards: React.FC<InsightCardsProps> = React.memo(({
                 colors={c}
               />
 
+{showAllHabits && (
+                <>
               {/* Weekend Multiplier Card */}
               <InsightCard
                 title="Weekend Multiplier"
@@ -1504,7 +1271,24 @@ export const InsightCards: React.FC<InsightCardsProps> = React.memo(({
                 onPress={openPeakOutflowDetail}
                 colors={c}
               />
+                </>
+              )}
             </View>
+            <TouchableOpacity
+              onPress={() => setShowAllHabits((prev) => !prev)}
+              activeOpacity={0.75}
+              style={[styles.moreToggleBtn, { backgroundColor: c.card, borderColor: c.border }]}
+              accessibilityRole="button"
+            >
+              <Text style={[styles.moreToggleText, { color: c.textMuted }]}>
+                {showAllHabits ? 'Show fewer habit metrics' : 'Show 4 more habit metrics'}
+              </Text>
+              <Ionicons
+                name={showAllHabits ? 'chevron-up' : 'chevron-down'}
+                size={14}
+                color={c.textMuted}
+              />
+            </TouchableOpacity>
           </View>
         )}
       </View>
@@ -1527,23 +1311,36 @@ const styles = StyleSheet.create({
   },
   filterBar: {
     flexDirection: 'row',
-    borderRadius: 14,
-    borderWidth: 1,
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
     padding: 4,
-    marginBottom: 14,
+    marginBottom: 16,
     gap: 4,
   },
   filterTab: {
     flex: 1,
-    paddingVertical: 8,
-    borderRadius: 10,
+    paddingVertical: 9,
+    borderRadius: 999,
     alignItems: 'center',
     justifyContent: 'center',
   },
   filterTabText: {
-    fontSize: 10.5,
+    fontSize: 12.5,
     fontWeight: '800',
     letterSpacing: 0.1,
+  },
+  moreToggleBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 11,
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  moreToggleText: {
+    fontSize: 12,
+    fontWeight: '700',
   },
   cardsContent: {
     gap: 16,

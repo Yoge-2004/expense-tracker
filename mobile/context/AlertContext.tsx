@@ -127,15 +127,15 @@ export const AlertProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const getIconInfo = () => {
     switch (config.type) {
       case 'success':
-        return { name: 'checkmark-circle' as const, color: c.teal, bg: c.teal + '20' };
+        return { name: 'checkmark-circle' as const, color: c.success, bg: c.success + '20' };
       case 'error':
-        return { name: 'close-circle' as const, color: c.accent, bg: c.accent + '20' };
+        return { name: 'close-circle' as const, color: c.danger, bg: c.danger + '20' };
       case 'destructive':
-        return { name: 'trash' as const, color: c.accent, bg: c.accent + '20' };
+        return { name: 'trash' as const, color: c.danger, bg: c.danger + '20' };
       case 'warning':
         return { name: 'warning' as const, color: c.warning, bg: c.warning + '20' };
       case 'info':
-        return { name: 'information-circle' as const, color: c.teal, bg: c.teal + '20' };
+        return { name: 'information-circle' as const, color: c.highlight, bg: c.highlight + '20' };
       default:
         return { name: 'notifications' as const, color: c.primary, bg: c.primary + '20' };
     }
@@ -205,11 +205,11 @@ export const AlertProvider: React.FC<{ children: React.ReactNode }> = ({ childre
                     let borderWidth = 0;
 
                     if (isDestructive || btn.style === 'accent') {
-                      btnBg = c.accent;
-                      textColor = c.onAccent;
+                      btnBg = c.danger;
+                      textColor = c.onDanger;
                     } else if (btn.style === 'teal') {
-                      btnBg = c.teal;
-                      textColor = c.onHighlight;
+                      btnBg = c.success;
+                      textColor = c.onSuccess;
                     } else if (btn.style === 'secondary') {
                       btnBg = c.inputBg;
                       borderColor = c.border;

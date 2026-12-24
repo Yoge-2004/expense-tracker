@@ -1,8 +1,10 @@
-/* ==========================================================================
-   components/heatmap-view.js — 12-Week Daily Spend Intensity Heatmap Mosaic
-   With Zero-Click Hover Readout & 3-Metric Cadence Footer (v70)
-   ========================================================================== */
+/**
+ * @module components/heatmap-view
+ * @description 12-Week Daily Spend Intensity Heatmap Mosaic With Zero-Click Hover Readout & 3-Metric Cadence Footer (v70)
+ * @exports HeatmapView
+ */
 import { formatMoney, esc } from "../core/formatters.js";
+import { parseIsoDay } from "../core/finance-math.js";
 
 export class HeatmapView {
   render(expenses = [], currency = "INR") {
@@ -12,7 +14,7 @@ export class HeatmapView {
 
     const byDay = {};
     expenses.forEach(x => {
-      const iso = String(x.expenseDate || x.date || "").slice(0, 10);
+      const iso = parseIsoDay(x.expenseDate || x.date);
       if (iso) byDay[iso] = (byDay[iso] || 0) + Number(x.amount || 0);
     });
 
@@ -25,9 +27,8 @@ export class HeatmapView {
     let peakIso = "—", peakAmt = 0;
 
     for (let i = 83; i >= 0; i--) {
-      const d = new Date(today);
-      d.setDate(today.getDate() - i);
-      const iso = d.toISOString().slice(0, 10);
+      const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() - i);
+      const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
       const amt = byDay[iso] || 0;
       if (amt > 0) {
         activeDays++;
@@ -57,21 +58,38 @@ export class HeatmapView {
     }
     grid.dataset.defaultSummary = defaultSummary;
 
-    // Populate 3-stat cadence footer so card balances cleanly with Insights
-    const card = grid.closest(".card");
-    if (card) {
-      let foot = card.querySelector("#heatmapFootStats");
+    // Populate intensity legend + 3-stat cadence footer inside the same Mosaic pane
+    const pane = grid.closest(".split-pane") || grid.closest(".card");
+    if (pane) {
+      let legend = pane.querySelector("#heatmapLegend");
+      if (!legend) {
+        legend = document.createElement("div");
+        legend.id = "heatmapLegend";
+        legend.className = "hm-legend";
+        legend.innerHTML = `
+          <span>Less</span>
+          <span class="hm-cell hm-l0" aria-hidden="true"></span>
+          <span class="hm-cell hm-l1" aria-hidden="true"></span>
+          <span class="hm-cell hm-l2" aria-hidden="true"></span>
+          <span class="hm-cell hm-l3" aria-hidden="true"></span>
+          <span class="hm-cell hm-l4" aria-hidden="true"></span>
+          <span>More</span>
+        `;
+        grid.after(legend);
+      }
+
+      let foot = pane.querySelector("#heatmapFootStats");
       if (!foot) {
         foot = document.createElement("div");
         foot.id = "heatmapFootStats";
-        foot.style.cssText = "display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:16px;padding-top:14px;border-top:1px solid var(--border);";
-        card.appendChild(foot);
+        foot.className = "hm-foot-stats";
+        pane.appendChild(foot);
       }
       const avgActive = activeDays > 0 ? total12w / activeDays : 0;
       foot.innerHTML = `
-        <div><div class="eyebrow">12-Week Total</div><div class="mono stealth-val" style="font-size:0.96rem;font-weight:600;margin-top:3px;">${formatMoney(total12w, currency)}</div></div>
-        <div><div class="eyebrow">Avg Active Day</div><div class="mono stealth-val" style="font-size:0.96rem;font-weight:600;margin-top:3px;">${formatMoney(avgActive, currency)}</div></div>
-        <div><div class="eyebrow">Peak Day</div><div class="mono stealth-val" style="font-size:0.96rem;font-weight:600;margin-top:3px;color:var(--c4);">${peakAmt > 0 ? formatMoney(peakAmt, currency) : "—"}</div><div style="font-size:0.68rem;color:var(--muted);">${esc(peakIso)}</div></div>
+        <div class="hm-foot-item"><div class="eyebrow">12-Week Total</div><div class="mono stealth-val hm-foot-val">${esc(formatMoney(total12w, currency))}</div></div>
+        <div class="hm-foot-item"><div class="eyebrow">Avg Active Day</div><div class="mono stealth-val hm-foot-val">${esc(formatMoney(avgActive, currency))}</div></div>
+        <div class="hm-foot-item"><div class="eyebrow">Peak Day</div><div class="mono stealth-val hm-foot-val" style="color:var(--c4);">${peakAmt > 0 ? esc(formatMoney(peakAmt, currency)) : "—"}</div><div class="hm-foot-sub">${esc(peakIso)}</div></div>
       `;
     }
   }

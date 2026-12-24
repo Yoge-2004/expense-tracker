@@ -1,6 +1,6 @@
 package com.example.expensetracker.domain.notification.service;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
+import tools.jackson.core.JacksonException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import java.io.IOException;
@@ -45,6 +45,6 @@ class AppReleaseServiceTest {
     @Test
     @DisplayName("a malformed response is an error the caller handles, not a bogus release")
     void rejectsGarbage() {
-        assertThrows(JsonProcessingException.class, () -> AppReleaseService.parse("<html>rate limited</html>"));
+        assertThrows(JacksonException.class, () -> AppReleaseService.parse("<html>rate limited</html>"));
     }
 }

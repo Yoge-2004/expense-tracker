@@ -24,6 +24,7 @@ import { OfflineBanner } from '../../components/OfflineBanner';
 import { ImmersiveLoader } from '../../components/ImmersiveLoader';
 import { ThemedScrollView } from '../../components/ThemedScrollbar';
 import { toLocalDateString } from '../../utils/date';
+import { dedupeCategories } from '../../utils/categories';
 
 import {
   Subscription,
@@ -118,15 +119,7 @@ export default function SubscriptionsScreen() {
           ...(globalCatsRes.status === 'fulfilled' && Array.isArray(globalCatsRes.value) ? globalCatsRes.value : []),
           ...(userCatsRes.status === 'fulfilled' && Array.isArray(userCatsRes.value) ? userCatsRes.value : []),
         ];
-        const seen = new Set<string>();
-        const uniqueCats: Category[] = [];
-        merged.forEach((cat) => {
-          if (cat && cat.name && !seen.has(cat.name.toLowerCase())) {
-            seen.add(cat.name.toLowerCase());
-            uniqueCats.push(cat);
-          }
-        });
-        setCategories(uniqueCats);
+        setCategories(dedupeCategories(merged));
       }
 
       const failedCore = [subsRes, incomesRes, savingsRes].filter(

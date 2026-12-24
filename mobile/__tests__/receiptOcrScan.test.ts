@@ -7,7 +7,7 @@ jest.mock('expo-image-manipulator', () => ({
 }));
 jest.mock('../services/api', () => ({
   API_BASE_URL: 'https://api.test/api',
-  safeStorageGet: jest.fn().mockResolvedValue('tok-123'),
+  getSession: jest.fn().mockResolvedValue({ token: 'tok-123' }),
 }));
 
 import { OCR_MAX_IMAGE_WIDTH, scanReceiptWithOcr } from '../services/receiptOcr';

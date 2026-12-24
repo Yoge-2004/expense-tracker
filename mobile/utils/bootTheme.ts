@@ -8,6 +8,7 @@
  * no fonts, no tokens. The async storage stays the source of truth; this is only a head start.
  */
 import * as SecureStore from 'expo-secure-store';
+import { Platform } from 'react-native';
 import type { ExtractedPalette } from '../services/paletteExtractor';
 import type { BackgroundAssetConfig } from '../context/PreferencesContext'; // type only: no runtime import cycle
 
@@ -88,7 +89,10 @@ export function parseBootTheme(raw: string | null | undefined): BootTheme | null
 /** Synchronous read for the first render. */
 export function readBootTheme(): BootTheme | null {
   try {
-    return parseBootTheme(SecureStore.getItem(KEY));
+    const raw = Platform.OS === 'web'
+      ? (typeof globalThis.localStorage !== 'undefined' ? globalThis.localStorage.getItem(KEY) : null)
+      : SecureStore.getItem(KEY);
+    return parseBootTheme(raw);
   } catch {
     return null;
   }
@@ -101,7 +105,13 @@ export function writeBootTheme(snapshot: BootTheme): void {
   try {
     const serialized = JSON.stringify(snapshot);
     if (serialized === lastWritten) return;
-    SecureStore.setItem(KEY, serialized);
+    if (Platform.OS === 'web') {
+      if (typeof globalThis.localStorage !== 'undefined') {
+        globalThis.localStorage.setItem(KEY, serialized);
+      }
+    } else {
+      SecureStore.setItem(KEY, serialized);
+    }
     lastWritten = serialized;
   } catch {
     /* a missing head start is harmless */

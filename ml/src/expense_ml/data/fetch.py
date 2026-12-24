@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import os
@@ -186,65 +187,13 @@ def _cache_is_current(metadata_path: Path, expected_signature: dict) -> bool:
     return metadata.get("cache_signature") == expected_signature
 
 
-def fetch_huggingface_dataset(
-    dataset_id: str,
-    text_column: str,
-    label_column: str,
-    source: str,
-    split: str = "train",
-    cache_dir: str | Path | None = None,
-    progress: bool = True,
-    force: bool = False,
-    dataset_format: str | None = None,
-    country_column: str | None = None,
-    currency_column: str | None = None,
-    language_column: str | None = None,
-    default_country: str = "unknown",
-    default_currency: str = "unknown",
-    default_language: str = "unknown",
-    normalize_chunk_size: int = 250_000,
-    revision: str | None = None,
-) -> tuple[pd.DataFrame, FetchedDataset]:
-    """Fetch, validate, normalize, and cache one dataset with configuration provenance.
-
-    ``revision`` pins the Hugging Face dataset to a commit SHA, tag or branch. Leave it unset only for
-    experiments: an unpinned dataset can change upstream and silently alter what gets trained on.
-    """
-    if default_country == "unknown" and source in {"finee-india", "synthetic-indian-transactions"}:
-        default_country = "India"
-    if default_currency == "unknown" and source in {"finee-india", "synthetic-indian-transactions"}:
-        default_currency = "INR"
-
+def _load_hf_split(dataset_id: str, split: str, cache_dir: str | Path | None, revision: str | None):
     from datasets import load_dataset
     from datasets.exceptions import DatasetNotFoundError
 
-    target_dir = Path(cache_dir or "data/cache") / "normalized"
-    target_dir.mkdir(parents=True, exist_ok=True)
-    target = target_dir / f"{source}.parquet"
-    metadata_path = target.with_suffix(".json")
-    signature = _cache_signature(
-        dataset_id=dataset_id,
-        split=split,
-        source=source,
-        text_column=text_column,
-        label_column=label_column,
-        dataset_format=dataset_format,
-        country_column=country_column,
-        currency_column=currency_column,
-        language_column=language_column,
-        default_country=default_country,
-        default_currency=default_currency,
-        default_language=default_language,
-        revision=revision,
-    )
-
-    if target.exists() and metadata_path.exists() and not force and _cache_is_current(metadata_path, signature):
-        frame = pd.read_parquet(target)
-        return frame, FetchedDataset(source, dataset_id, split, len(frame), str(target), True)
-
     hf_token = os.getenv("HF_TOKEN") or None
     try:
-        dataset = load_dataset(
+        return load_dataset(
             dataset_id,
             split=split,
             cache_dir=str(cache_dir) if cache_dir else None,
@@ -252,8 +201,7 @@ def fetch_huggingface_dataset(
             revision=revision,
         )
     except DatasetNotFoundError as exc:
-        message = str(exc).lower()
-        if "gated dataset" in message:
+        if "gated dataset" in str(exc).lower():
             if not hf_token:
                 raise RuntimeError(
                     f"Hugging Face dataset '{dataset_id}' is gated and requires authentication. "
@@ -266,7 +214,25 @@ def fetch_huggingface_dataset(
             ) from exc
         raise
 
-    shard_dir = target_dir / f"{source}.parts"
+
+def _normalize_dataset_shards(
+    dataset,
+    *,
+    dataset_id: str,
+    source: str,
+    text_column: str,
+    label_column: str,
+    dataset_format: str | None,
+    country_column: str | None,
+    currency_column: str | None,
+    language_column: str | None,
+    default_country: str,
+    default_currency: str,
+    default_language: str,
+    normalize_chunk_size: int,
+    progress: bool,
+    shard_dir: Path,
+) -> list[Path]:
     if shard_dir.exists():
         for part in shard_dir.glob("*.parquet"):
             part.unlink()
@@ -299,9 +265,6 @@ def fetch_huggingface_dataset(
                 label_column=label_column,
                 dataset_format=dataset_format,
             )
-            country = row.get(country_column) if country_column else default_country
-            currency = row.get(currency_column) if currency_column else default_currency
-            language = row.get(language_column) if language_column else default_language
             raw_id = f"{source}:{start + offset}:{text}:{label}"
             record_id = hashlib.sha1(raw_id.encode("utf-8"), usedforsecurity=False).hexdigest()  # row id, not security
             batch_rows.append(
@@ -310,9 +273,9 @@ def fetch_huggingface_dataset(
                     "label": label,
                     "source": source,
                     "source_label": label,
-                    "country": country,
-                    "currency": currency,
-                    "language": language,
+                    "country": row.get(country_column) if country_column else default_country,
+                    "currency": row.get(currency_column) if currency_column else default_currency,
+                    "language": row.get(language_column) if language_column else default_language,
                     "record_id": record_id,
                 }
             )
@@ -327,6 +290,81 @@ def fetch_huggingface_dataset(
         batch_frame.to_parquet(part_path, index=False)
         shard_paths.append(part_path)
         outer.set_postfix(rows=stop)
+    return shard_paths
+
+
+def fetch_huggingface_dataset(
+    dataset_id: str,
+    text_column: str,
+    label_column: str,
+    source: str,
+    split: str = "train",
+    cache_dir: str | Path | None = None,
+    progress: bool = True,
+    force: bool = False,
+    dataset_format: str | None = None,
+    country_column: str | None = None,
+    currency_column: str | None = None,
+    language_column: str | None = None,
+    default_country: str = "unknown",
+    default_currency: str = "unknown",
+    default_language: str = "unknown",
+    normalize_chunk_size: int = 250_000,
+    revision: str | None = None,
+) -> tuple[pd.DataFrame, FetchedDataset]:
+    """Fetch, validate, normalize, and cache one dataset with configuration provenance.
+
+    ``revision`` pins the Hugging Face dataset to a commit SHA, tag or branch. Leave it unset only for
+    experiments: an unpinned dataset can change upstream and silently alter what gets trained on.
+    """
+    if default_country == "unknown" and source in {"finee-india", "synthetic-indian-transactions"}:
+        default_country = "India"
+    if default_currency == "unknown" and source in {"finee-india", "synthetic-indian-transactions"}:
+        default_currency = "INR"
+
+    target_dir = Path(cache_dir or "data/cache") / "normalized"
+    target_dir.mkdir(parents=True, exist_ok=True)
+    target = target_dir / f"{source}.parquet"
+    metadata_path = target.with_suffix(".json")
+    signature = _cache_signature(
+        dataset_id=dataset_id,
+        split=split,
+        source=source,
+        text_column=text_column,
+        label_column=label_column,
+        dataset_format=dataset_format,
+        country_column=country_column,
+        currency_column=currency_column,
+        language_column=language_column,
+        default_country=default_country,
+        default_currency=default_currency,
+        default_language=default_language,
+        revision=revision,
+    )
+
+    if target.exists() and metadata_path.exists() and not force and _cache_is_current(metadata_path, signature):
+        frame = pd.read_parquet(target)
+        return frame, FetchedDataset(source, dataset_id, split, len(frame), str(target), True)
+
+    dataset = _load_hf_split(dataset_id, split, cache_dir, revision)
+    shard_dir = target_dir / f"{source}.parts"
+    shard_paths = _normalize_dataset_shards(
+        dataset,
+        dataset_id=dataset_id,
+        source=source,
+        text_column=text_column,
+        label_column=label_column,
+        dataset_format=dataset_format,
+        country_column=country_column,
+        currency_column=currency_column,
+        language_column=language_column,
+        default_country=default_country,
+        default_currency=default_currency,
+        default_language=default_language,
+        normalize_chunk_size=normalize_chunk_size,
+        progress=progress,
+        shard_dir=shard_dir,
+    )
 
     if shard_paths:
         frame = pd.concat((pd.read_parquet(path) for path in shard_paths), ignore_index=True)
@@ -357,10 +395,8 @@ def fetch_huggingface_dataset(
     )
     for part_path in shard_paths:
         part_path.unlink(missing_ok=True)
-    try:
+    with contextlib.suppress(OSError):
         shard_dir.rmdir()
-    except OSError:
-        pass
     return frame, FetchedDataset(source, dataset_id, split, len(frame), str(target), False)
 
 

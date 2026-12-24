@@ -1,10 +1,24 @@
-/* core/http-client.js — Single-Responsibility HTTP Transport with CSRF + 401 Session Recovery (v72) */
+/**
+ * @module core/http-client
+ * @description Single-Responsibility HTTP Transport with CSRF + 401 Session Recovery (v72)
+ * @exports HttpClient
+ */
 import { buildApiUrl } from "./api-config.js";
 import { TransferProgress } from "../ui/transfer-progress.js";
 
+const DEFAULT_REQUEST_TIMEOUT_MS = 30000;
+const DEFAULT_DOWNLOAD_TIMEOUT_MS = 120000;
+
 function readCookie(name) {
-  const m = document.cookie.match(new RegExp(`(?:^|; )${name}=([^;]*)`));
-  return m ? decodeURIComponent(m[1]) : "";
+  if (!name || typeof document === "undefined" || !document.cookie) return "";
+  const prefix = `${name}=`;
+  for (const part of document.cookie.split(";")) {
+    const trimmed = part.trim();
+    if (trimmed.startsWith(prefix)) {
+      try { return decodeURIComponent(trimmed.slice(prefix.length)); } catch { return ""; }
+    }
+  }
+  return "";
 }
 
 export class HttpClient {
@@ -22,30 +36,60 @@ export class HttpClient {
     return h;
   }
 
-  async request(url, { method = "GET", body, isForm = false, responseType = "json", headers = {} } = {}) {
+  _handleUnauthorized(url) {
+    if (!String(url).startsWith("/api/auth/") && !window.__AUTH_REDIRECTING__) {
+      const onAuthPage = /(?:^|\/)(?:index|register|forgot-password)\.html$/i.test(location.pathname);
+      if (!onAuthPage) {
+        window.__AUTH_REDIRECTING__ = true;
+        this._session?.clear();
+        window.location.replace("/index.html?expired=1");
+      }
+    }
+  }
+
+  async request(url, { method = "GET", body, isForm = false, responseType = "json", headers = {}, signal, timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS } = {}) {
     const target = buildApiUrl(url);
-    const opts = { method, credentials: "include", headers: { ...this._headers(!isForm, method), ...headers } };
+    const controller = timeoutMs > 0 && typeof AbortController !== "undefined" ? new AbortController() : null;
+    let timer = null;
+    let onAbort = null;
+    if (controller) {
+      timer = setTimeout(() => controller.abort(), timeoutMs);
+      if (signal) {
+        if (signal.aborted) {
+          controller.abort();
+        } else {
+          onAbort = () => controller.abort();
+          signal.addEventListener("abort", onAbort, { once: true });
+        }
+      }
+    }
+    const opts = {
+      method,
+      credentials: "include",
+      headers: { ...this._headers(!isForm, method), ...headers },
+      ...(controller ? { signal: controller.signal } : signal ? { signal } : {}),
+    };
     if (body !== undefined) opts.body = isForm ? body : JSON.stringify(body);
     let res;
     try {
       res = await fetch(target, opts);
     } catch (networkError) {
       // fetch only rejects when no HTTP response arrived at all (server asleep or unreachable, offline, blocked).
-      const err = new Error("Cannot reach the server. It may still be waking up - please try again in a moment.");
+      const err = new Error(
+        networkError?.name === "AbortError"
+          ? "Request timed out or was cancelled."
+          : "Cannot reach the server. It may still be waking up - please try again in a moment."
+      );
       err.status = 0;
       err.network = true;
       err.cause = networkError;
       throw err;
+    } finally {
+      if (timer) clearTimeout(timer);
+      if (signal && onAbort) signal.removeEventListener("abort", onAbort);
     }
     if (!res.ok) {
-      if (res.status === 401 && !String(url).startsWith("/api/auth/") && !window.__AUTH_REDIRECTING__) {
-        const onAuthPage = /(?:^|\/)(?:index|register|forgot-password)\.html$/i.test(location.pathname);
-        if (!onAuthPage) {
-          window.__AUTH_REDIRECTING__ = true;
-          this._session?.clear();
-          window.location.replace("index.html?expired=1");
-        }
-      }
+      if (res.status === 401) this._handleUnauthorized(url);
       let msg = `Request failed (${res.status})`;
       try {
         const j = await res.json();
@@ -67,12 +111,13 @@ export class HttpClient {
   put(url, body) { return this.request(url, { method: "PUT", body }); }
   patch(url, body) { return this.request(url, { method: "PATCH", body }); }
   del(url, body, headers = {}) { return this.request(url, body !== undefined ? { method: "DELETE", body, headers } : { method: "DELETE", headers }); }
-  upload(url, formData, label = "Uploading file…") {
+  upload(url, formData, label = "Uploading file…", timeoutMs = 120000) {
     return new Promise((resolve, reject) => {
       TransferProgress.start(label);
       const xhr = new XMLHttpRequest();
       xhr.open("POST", buildApiUrl(url), true);
       xhr.withCredentials = true;
+      xhr.timeout = timeoutMs;
       const hdrs = this._headers(false, "POST");
       Object.entries(hdrs).forEach(([k, v]) => xhr.setRequestHeader(k, v));
       xhr.upload.onprogress = (e) => {
@@ -86,26 +131,52 @@ export class HttpClient {
           try { resolve(xhr.responseText ? JSON.parse(xhr.responseText) : null); }
           catch { resolve(xhr.responseText); }
         } else {
-          TransferProgress.fail(`Upload failed (${xhr.status})`);
+          if (xhr.status === 401) this._handleUnauthorized(url);
           let msg = `Upload failed (${xhr.status})`;
           try { const j = JSON.parse(xhr.responseText); msg = j.message || j.error || msg; } catch {}
-          reject(new Error(msg));
+          TransferProgress.fail(msg);
+          const err = new Error(msg);
+          err.status = xhr.status;
+          reject(err);
         }
       };
-      xhr.onerror = () => { TransferProgress.fail("Network error"); reject(new Error("Upload network error")); };
+      xhr.onerror = () => { TransferProgress.fail("Network error"); reject(Object.assign(new Error("Upload network error"), { status: 0, network: true })); };
+      xhr.ontimeout = () => { TransferProgress.fail("Upload timed out"); reject(Object.assign(new Error("Upload timed out"), { status: 0, network: true })); };
+      xhr.onabort = () => { TransferProgress.fail("Upload cancelled"); reject(Object.assign(new Error("Upload cancelled"), { status: 0, aborted: true })); };
       xhr.send(formData);
     });
   }
-  async download(url, label = "Preparing export…") {
+  async download(url, label = "Preparing export…", timeoutMs = DEFAULT_DOWNLOAD_TIMEOUT_MS) {
     TransferProgress.start(label);
+    let failureReported = false;
+    const controller = timeoutMs > 0 && typeof AbortController !== "undefined" ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+    let reader = null;
     try {
       const target = buildApiUrl(url);
-      const res = await fetch(target, { method: "GET", credentials: "include", headers: this._headers(false, "GET") });
-      if (!res.ok) { TransferProgress.fail(`Export failed (${res.status})`); throw new Error(`Export failed (${res.status})`); }
+      const res = await fetch(target, {
+        method: "GET",
+        credentials: "include",
+        headers: this._headers(false, "GET"),
+        ...(controller ? { signal: controller.signal } : {}),
+      });
+      if (!res.ok) {
+        if (res.status === 401) this._handleUnauthorized(url);
+        let msg = `Export failed (${res.status})`;
+        try {
+          const j = await res.json();
+          msg = j.message || j.error || msg;
+        } catch {}
+        TransferProgress.fail(msg);
+        failureReported = true;
+        const err = new Error(msg);
+        err.status = res.status;
+        throw err;
+      }
       const total = Number(res.headers.get("content-length") || 0);
       const ct = res.headers.get("content-type") || "application/octet-stream";
       if (res.body && typeof res.body.getReader === "function") {
-        const reader = res.body.getReader();
+        reader = res.body.getReader();
         const chunks = [];
         let loaded = 0;
         while (true) {
@@ -116,6 +187,7 @@ export class HttpClient {
           if (total > 0) TransferProgress.update((loaded / total) * 100, `${Math.round(loaded / 1024)} KB`);
           else TransferProgress.update(Math.min(92, 25 + Math.round(loaded / 2048)), `${Math.round(loaded / 1024)} KB`);
         }
+        reader = null;
         TransferProgress.done("Ready to preview");
         return new Blob(chunks, { type: ct });
       }
@@ -123,9 +195,12 @@ export class HttpClient {
       TransferProgress.done("Ready to preview");
       return b;
     } catch (err) {
-      TransferProgress.fail("Export failed");
+      if (reader) { try { await reader.cancel(); } catch {} }
+      if (!failureReported) TransferProgress.fail(err?.name === "AbortError" ? "Export timed out" : "Export failed");
       throw err;
+    } finally {
+      if (timer) clearTimeout(timer);
     }
   }
-  downloadPost(url, body = {}) { return this.request(url, { method: "POST", body, responseType: "blob" }); }
+  downloadPost(url, body = {}) { return this.request(url, { method: "POST", body, responseType: "blob", timeoutMs: DEFAULT_DOWNLOAD_TIMEOUT_MS }); }
 }

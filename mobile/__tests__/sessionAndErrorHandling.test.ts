@@ -95,6 +95,20 @@ describe('JWT Expiry & Session Expiration', () => {
     expect(after.token).toBeNull();
   });
 
+  test('saveSession with persistent=false keeps session only in memory and omits SecureStore', async () => {
+    const valid = makeJwt({ sub: '42', exp: Math.floor(Date.now() / 1000) + 3600 });
+    await saveSession(valid, '42', 'Session User', null, false);
+
+    expect(secureMemory.size).toBe(0);
+    const active = await getSession();
+    expect(active.token).toBe(valid);
+    expect(active.userId).toBe('42');
+
+    await clearSession();
+    const cleared = await getSession();
+    expect(cleared.token).toBeNull();
+  });
+
   test('notifySessionExpired isolates listener errors', () => {
     const bad = jest.fn(() => {
       throw new Error('boom');

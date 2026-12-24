@@ -140,8 +140,10 @@ function route(method, p) {
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2', '.ico': 'image/x-icon' };
 const server = http.createServer((req, res) => {
   const u = decodeURIComponent(new URL(req.url, 'http://x').pathname);
-  const file = u.startsWith('/__fonts/') && FONT_DIR ? path.join(FONT_DIR, path.basename(u)) : path.join(frontendDir, u === '/' ? 'index.html' : u);
-  if (!file.startsWith(frontendDir) && !(FONT_DIR && file.startsWith(FONT_DIR))) { res.writeHead(403).end(); return; }
+  const file = u.startsWith('/__fonts/') && FONT_DIR ? path.resolve(FONT_DIR, path.basename(u)) : path.resolve(frontendDir, `.${u === '/' ? '/index.html' : (u.startsWith('/') ? u : '/' + u)}`);
+  const inFrontend = file === frontendDir || file.startsWith(frontendDir + path.sep);
+  const inFonts = Boolean(FONT_DIR && file.startsWith(path.resolve(FONT_DIR) + path.sep));
+  if (!inFrontend && !inFonts) { res.writeHead(403).end(); return; }
   fs.readFile(file, (err, buf) => {
     if (err) { res.writeHead(404).end('not found'); return; }
     res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream' }).end(buf);

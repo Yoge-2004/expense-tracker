@@ -2,10 +2,16 @@
 <html lang="en" data-palette="siena" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
-  <meta name="theme-color" content="#0e1418" />
+  <meta name="theme-color" content="#0f1619" />
+  <meta name="color-scheme" content="dark light" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Admin Command Center — ExpenseTracker PRO</title>
+  <title>Admin Command Center — ExpenseTracker Pro</title>
+  <meta name="description" content="ExpenseTracker Pro governance console for monitoring system health, user accounts, database snapshots, and audit logs." />
+  <meta name="robots" content="noindex, nofollow" />
+  <link rel="manifest" href="manifest.json" />
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml" />
+  <link rel="icon" href="favicon.ico" sizes="any" />
+  <link rel="apple-touch-icon" href="assets/icon-192.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=DM+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
@@ -71,7 +77,7 @@
         <div class="sec-head">
           <div><span class="eyebrow">Identity &amp; Access</span><h2>Registered Users</h2></div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-            <input id="adminUserSearch" class="input" type="search" placeholder="Search name, username, or email…" style="width:min(240px,100%);padding:7px 12px;font-size:0.8rem;" />
+            <input id="adminUserSearch" aria-label="Search users by name, username, or email" class="input" type="search" placeholder="Search name, username, or email…" style="width:min(240px,100%);padding:7px 12px;font-size:0.8rem;" />
             <div id="adminRoleFilters" class="slicer-pills">
               <button type="button" class="slicer-pill active" data-rfilter="ALL">All</button>
               <button type="button" class="slicer-pill" data-rfilter="ADMIN">Admins</button>
@@ -93,7 +99,7 @@
         <div class="sec-head">
           <div><span class="eyebrow">Global Financial Records</span><h2>Platform Ledger Explorer</h2></div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-            <input id="adminLedgerSearch" class="input" type="search" placeholder="Filter description, category, user…" style="width:min(240px,100%);padding:7px 12px;font-size:0.8rem;" />
+            <input id="adminLedgerSearch" aria-label="Filter ledger by description, category, or user" class="input" type="search" placeholder="Filter description, category, user…" style="width:min(240px,100%);padding:7px 12px;font-size:0.8rem;" />
             <button type="button" id="exportLedgerJsonBtn" class="btn btn-primary btn-sm">Export Full JSON Ledger</button>
           </div>
         </div>
@@ -142,7 +148,7 @@
         <div class="sec-head">
           <div><span class="eyebrow">JVM Runtime &amp; Server Diagnostics</span><h2>System Telemetry &amp; Spring Logs</h2></div>
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-            <input id="sysLogSearch" class="input" type="search" placeholder="Filter Spring logs…" style="width:min(210px,100%);padding:7px 12px;font-size:0.8rem;" />
+            <input id="sysLogSearch" aria-label="Filter Spring system logs" class="input" type="search" placeholder="Filter Spring logs…" style="width:min(210px,100%);padding:7px 12px;font-size:0.8rem;" />
             <button type="button" id="refreshSysLogsBtn" class="btn btn-sm">Reload Logs</button>
           </div>
         </div>
@@ -159,7 +165,10 @@
           <button type="button" class="quick-chip" data-bct="Security Reminder|Enable a 6-digit Security PIN or Biometric Passkey in Profile settings for faster recovery.">Security Notice</button>
         </div>
         <form id="broadcastForm" style="max-width:560px;">
-          <div class="field"><label for="bcTitle">Title</label><input id="bcTitle" class="input" required placeholder="Scheduled Maintenance" /></div>
+          <div class="field-row">
+            <div class="field"><label for="bcTitle">Title</label><input id="bcTitle" class="input" required placeholder="Scheduled Maintenance" /></div>
+            <div class="field"><label for="bcAudience">Target Audience</label><select id="bcAudience" class="select"><option value="ALL">All Users</option><option value="ACTIVE">Active Users</option><option value="ADMINS">Admins Only</option></select></div>
+          </div>
           <div class="field"><label for="bcMessage">Message</label><textarea id="bcMessage" class="textarea" rows="3" required placeholder="Announcement to all active users…"></textarea></div>
           <button type="submit" class="btn btn-primary">Send Broadcast</button>
         </form>

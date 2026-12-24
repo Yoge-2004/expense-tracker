@@ -97,16 +97,34 @@ public class CorrelationIdFilter extends OncePerRequestFilter {
         }
     }
 
+    private static final int MAX_TRACE_ID_LENGTH = 64;
+
     private String resolveTraceId(HttpServletRequest request) {
-        String reqId = request.getHeader(REQUEST_ID_HEADER);
-        if (reqId != null && !reqId.isBlank()) {
-            return sanitize(reqId);
+        String reqId = sanitizeTraceId(request.getHeader(REQUEST_ID_HEADER));
+        if (!reqId.isEmpty()) {
+            return reqId;
         }
-        String corrId = request.getHeader(CORRELATION_ID_HEADER);
-        if (corrId != null && !corrId.isBlank()) {
-            return sanitize(corrId);
+        String corrId = sanitizeTraceId(request.getHeader(CORRELATION_ID_HEADER));
+        if (!corrId.isEmpty()) {
+            return corrId;
         }
         return UUID.randomUUID().toString();
+    }
+
+    private String sanitizeTraceId(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return "";
+        }
+        int len = raw.length();
+        StringBuilder sb = new StringBuilder(Math.min(len, MAX_TRACE_ID_LENGTH));
+        for (int i = 0; i < len && sb.length() < MAX_TRACE_ID_LENGTH; i++) {
+            char c = raw.charAt(i);
+            if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')
+                    || c == '.' || c == '_' || c == ':' || c == '-') {
+                sb.append(c);
+            }
+        }
+        return sb.toString();
     }
 
     /**
@@ -123,10 +141,22 @@ public class CorrelationIdFilter extends OncePerRequestFilter {
     }
 
     private String sanitize(String input) {
-        if (input == null) {
+        if (input == null || input.isEmpty()) {
             return "";
         }
-        // Disallow CRLF or control characters in MDC values to prevent log injection
-        return input.replaceAll("[\\r\\n\\t]", "").trim();
+        int len = input.length();
+        StringBuilder sb = null;
+        for (int i = 0; i < len; i++) {
+            char c = input.charAt(i);
+            if (c == '\r' || c == '\n' || c == '\t') {
+                if (sb == null) {
+                    sb = new StringBuilder(len);
+                    sb.append(input, 0, i);
+                }
+            } else if (sb != null) {
+                sb.append(c);
+            }
+        }
+        return (sb != null ? sb.toString() : input).trim();
     }
 }

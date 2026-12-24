@@ -11,6 +11,7 @@ import com.example.expensetracker.domain.expense.model.Category;
 import com.example.expensetracker.domain.expense.model.Expense;
 import com.example.expensetracker.domain.income.dto.IncomeDto;
 import com.example.expensetracker.domain.user.model.User;
+import com.example.expensetracker.infrastructure.security.BrowserSessionCookieService;
 
 /**
  * Single-responsibility HTML 4.01 Transitional template renderer for {@code /lite}
@@ -21,9 +22,8 @@ public class LiteHtmlTemplates {
 
     public String wrapPage(String title, String body) {
         return """
-                <!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN"
-                  "http://www.w3.org/TR/html4/loose.dtd">
-                <html>
+                <!DOCTYPE html>
+                <html lang="en">
                 <head>
                   <meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
                   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -75,7 +75,7 @@ public class LiteHtmlTemplates {
         return sb.toString();
     }
 
-    public String navBar(User user, String active) {
+    public String navBar(User user, String active, String csrfToken) {
         return """
                 <div class="nav">
                   <table width="100%%" cellpadding="2" cellspacing="0" border="0">
@@ -90,6 +90,7 @@ public class LiteHtmlTemplates {
                       <td align="right">
                         <b>%s</b> (%s)
                         <form method="post" action="/lite/logout" style="display:inline;margin:0;">
+                          %s
                           <input type="submit" value="Sign Out">
                         </form>
                       </td>
@@ -102,7 +103,8 @@ public class LiteHtmlTemplates {
                 label("categories", active, "Categories"),
                 label("profile", active, "Profile"),
                 esc(user.getName()),
-                esc(user.getCurrency() != null ? user.getCurrency() : "INR")
+                esc(user.getCurrency() != null ? user.getCurrency() : "INR"),
+                csrfInput(csrfToken)
         );
     }
 
@@ -130,6 +132,14 @@ public class LiteHtmlTemplates {
     }
 
     public String registerView(String msg, String err) {
+        return registerView(msg, err, false);
+    }
+
+    public String registerView(String msg, String err, boolean emailVerificationEnabled) {
+        String otpField = emailVerificationEnabled
+                ? "<p><label>Email Verification Code (6-digit OTP):<br>"
+                        + "<input type=\"text\" name=\"otp\" size=\"16\" value=\"\"></label></p>"
+                : "";
         String body = """
                 %s
                 <div class="card">
@@ -143,6 +153,7 @@ public class LiteHtmlTemplates {
                       <input type="text" name="email" size="28" value=""></label></p>
                     <p><label>Password (min 8 chars):<br>
                       <input type="password" name="password" size="28" value=""></label></p>
+                    %s
                     <p><label>Currency:<br>
                       <select name="currency">
                         <option value="INR">INR (&#8377;)</option>
@@ -154,7 +165,7 @@ public class LiteHtmlTemplates {
                   </form>
                   <p><a href="/lite/login">&larr; Back to Sign In</a></p>
                 </div>
-                """.formatted(flash(msg, err));
+                """.formatted(flash(msg, err), otpField);
         return wrapPage("Sign Up — ExpenseTracker Lite", body);
     }
 
@@ -180,7 +191,8 @@ public class LiteHtmlTemplates {
 
     public String dashboardView(User user, String cur, BigDecimal net, BigDecimal totalIn, BigDecimal totalOut,
                                 String today, List<Category> categories, List<Expense> expenses,
-                                List<IncomeDto> incomes, String msg, String err) {
+                                List<IncomeDto> incomes, String msg, String err, String csrfToken) {
+        String hiddenCsrf = csrfInput(csrfToken);
         StringBuilder catOptions = new StringBuilder();
         for (Category c : categories) {
             catOptions.append("<option value=\"").append(c.getId()).append("\">")
@@ -201,6 +213,7 @@ public class LiteHtmlTemplates {
                           <td>%s</td>
                           <td>
                             <form method="post" action="/lite/expenses/%d/delete" style="margin:0;">
+                              %s
                               <input type="submit" value="X">
                             </form>
                           </td>
@@ -210,7 +223,8 @@ public class LiteHtmlTemplates {
                         esc(catName),
                         esc(e.getDescription() != null ? e.getDescription() : "Expense"),
                         e.getAmount() != null ? e.getAmount().toPlainString() : "0",
-                        e.getId()
+                        e.getId(),
+                        hiddenCsrf
                 ));
             }
         }
@@ -220,6 +234,9 @@ public class LiteHtmlTemplates {
             incRows.append("<tr><td colspan=\"4\">No incomes recorded yet.</td></tr>");
         } else {
             for (IncomeDto i : incomes.stream().limit(15).toList()) {
+                boolean isCustody = "CUSTODY".equalsIgnoreCase(i.kind());
+                String sourceLabel = esc(i.source() != null ? i.source() : "Income")
+                        + (isCustody ? " <span class=\"muted\">[SAFEKEEPING &middot; EXCLUDED]</span>" : "");
                 incRows.append("""
                         <tr>
                           <td>%s</td>
@@ -227,15 +244,17 @@ public class LiteHtmlTemplates {
                           <td>%s</td>
                           <td>
                             <form method="post" action="/lite/incomes/%d/delete" style="margin:0;">
+                              %s
                               <input type="submit" value="X">
                             </form>
                           </td>
                         </tr>
                         """.formatted(
                         i.incomeDate() != null ? esc(i.incomeDate().toString()) : "-",
-                        esc(i.source() != null ? i.source() : "Income"),
+                        sourceLabel,
                         i.amount() != null ? i.amount().toPlainString() : "0",
-                        i.id()
+                        i.id(),
+                        hiddenCsrf
                 ));
             }
         }
@@ -255,6 +274,7 @@ public class LiteHtmlTemplates {
                 <div class="card">
                   <h3>+ Record Expense</h3>
                   <form method="post" action="/lite/expenses">
+                    %s
                     <p>Amount: <input type="text" name="amount" size="10" value="">
                        Date: <input type="text" name="date" size="10" value="%s"></p>
                     <p>Note: <input type="text" name="description" size="24" value=""></p>
@@ -266,6 +286,7 @@ public class LiteHtmlTemplates {
                 <div class="card">
                   <h3>+ Record Income</h3>
                   <form method="post" action="/lite/incomes">
+                    %s
                     <p>Amount: <input type="text" name="amount" size="10" value="">
                        Date: <input type="text" name="date" size="10" value="%s"></p>
                     <p>Source: <input type="text" name="source" size="22" value="">
@@ -287,12 +308,14 @@ public class LiteHtmlTemplates {
                 <hr>
                 <p class="muted"><a href="/dashboard.html">Open Full Spatial App</a></p>
                 """.formatted(
-                navBar(user, "dashboard"),
+                navBar(user, "dashboard", csrfToken),
                 flash(msg, err),
                 esc(cur), net.toPlainString(),
                 esc(cur), totalIn.toPlainString(),
                 esc(cur), totalOut.toPlainString(),
+                hiddenCsrf,
                 esc(today), catOptions,
+                hiddenCsrf,
                 esc(today),
                 expenses.size(), expRows,
                 incomes.size(), incRows
@@ -300,7 +323,9 @@ public class LiteHtmlTemplates {
         return wrapPage("Dashboard — ExpenseTracker Lite", body);
     }
 
-    public String budgetsView(User user, List<Category> categories, List<BudgetStatusDto> statuses, String msg, String err) {
+    public String budgetsView(User user, List<Category> categories, List<BudgetStatusDto> statuses,
+                              String msg, String err, String csrfToken) {
+        String hiddenCsrf = csrfInput(csrfToken);
         StringBuilder catOptions = new StringBuilder();
         for (Category c : categories) {
             catOptions.append("<option value=\"").append(c.getId()).append("\">")
@@ -319,6 +344,7 @@ public class LiteHtmlTemplates {
                           <td>%.1f%%</td>
                           <td>
                             <form method="post" action="/lite/budgets/%d/delete" style="margin:0;">
+                              %s
                               <input type="submit" value="Remove">
                             </form>
                           </td>
@@ -328,7 +354,8 @@ public class LiteHtmlTemplates {
                         b.spent() != null ? b.spent().toPlainString() : "0",
                         b.limit() != null ? b.limit().toPlainString() : "0",
                         b.percentage(),
-                        b.budgetId()
+                        b.budgetId(),
+                        hiddenCsrf
                 ));
             }
         }
@@ -338,6 +365,7 @@ public class LiteHtmlTemplates {
                 <div class="card">
                   <h3>+ Set Category Budget</h3>
                   <form method="post" action="/lite/budgets">
+                    %s
                     <p>Category: <select name="categoryId">%s</select>
                        Limit: <input type="text" name="limitAmount" size="10" value="">
                        Period: <select name="period"><option value="MONTHLY">MONTHLY</option><option value="WEEKLY">WEEKLY</option><option value="YEARLY">YEARLY</option></select>
@@ -349,11 +377,13 @@ public class LiteHtmlTemplates {
                   <tr><th>Category</th><th>Spent</th><th>Limit</th><th>Used</th><th>Act</th></tr>
                   %s
                 </table></div>
-                """.formatted(navBar(user, "budgets"), flash(msg, err), catOptions, statuses.size(), rows);
+                """.formatted(navBar(user, "budgets", csrfToken), flash(msg, err), hiddenCsrf, catOptions, statuses.size(), rows);
         return wrapPage("Budgets — ExpenseTracker Lite", body);
     }
 
-    public String categoriesView(User user, List<Category> globalCats, List<Category> userCats, String msg, String err) {
+    public String categoriesView(User user, List<Category> globalCats, List<Category> userCats,
+                                 String msg, String err, String csrfToken) {
+        String hiddenCsrf = csrfInput(csrfToken);
         StringBuilder userRows = new StringBuilder();
         if (userCats.isEmpty()) {
             userRows.append("<tr><td colspan=\"2\">No custom categories yet.</td></tr>");
@@ -364,11 +394,12 @@ public class LiteHtmlTemplates {
                           <td>%s</td>
                           <td>
                             <form method="post" action="/lite/categories/%d/delete" style="margin:0;">
+                              %s
                               <input type="submit" value="Delete">
                             </form>
                           </td>
                         </tr>
-                        """.formatted(esc(c.getName()), c.getId()));
+                        """.formatted(esc(c.getName()), c.getId(), hiddenCsrf));
             }
         }
         String globalList = globalCats.stream().map(c -> esc(c.getName())).reduce((a, b) -> a + ", " + b).orElse("None");
@@ -378,6 +409,7 @@ public class LiteHtmlTemplates {
                 <div class="card">
                   <h3>+ Create Custom Category</h3>
                   <form method="post" action="/lite/categories">
+                    %s
                     <p>Name: <input type="text" name="name" size="24" value="">
                        <input type="submit" value="Add Category"></p>
                   </form>
@@ -388,11 +420,11 @@ public class LiteHtmlTemplates {
                   %s
                 </table></div>
                 <p class="muted"><b>System Categories:</b> %s</p>
-                """.formatted(navBar(user, "categories"), flash(msg, err), userCats.size(), userRows, globalList);
+                """.formatted(navBar(user, "categories", csrfToken), flash(msg, err), hiddenCsrf, userCats.size(), userRows, globalList);
         return wrapPage("Categories — ExpenseTracker Lite", body);
     }
 
-    public String profileView(User user, String msg, String err) {
+    public String profileView(User user, String msg, String err, String csrfToken) {
         String cur = user.getCurrency() != null ? user.getCurrency() : "INR";
         String body = """
                 %s
@@ -401,6 +433,7 @@ public class LiteHtmlTemplates {
                   <h3>Profile Settings</h3>
                   <p><b>Email:</b> %s &middot; <b>Role:</b> %s</p>
                   <form method="post" action="/lite/profile">
+                    %s
                     <p><label>Display Name:<br>
                       <input type="text" name="name" size="28" value="%s"></label></p>
                     <p><label>Preferred Currency (3-letter ISO):<br>
@@ -409,14 +442,20 @@ public class LiteHtmlTemplates {
                   </form>
                 </div>
                 """.formatted(
-                navBar(user, "profile"),
+                navBar(user, "profile", csrfToken),
                 flash(msg, err),
                 esc(user.getEmail()),
                 esc(user.getRole() != null ? user.getRole().name() : "USER"),
+                csrfInput(csrfToken),
                 esc(user.getName()),
                 esc(cur)
         );
         return wrapPage("Profile — ExpenseTracker Lite", body);
+    }
+
+    private static String csrfInput(String csrfToken) {
+        return "<input type=\"hidden\" name=\"" + BrowserSessionCookieService.CSRF_FORM_PARAM
+                + "\" value=\"" + esc(csrfToken) + "\">";
     }
 
     private static String label(String key, String active, String text) {

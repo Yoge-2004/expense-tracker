@@ -91,7 +91,7 @@ public class ExecutiveReportData {
      */
     public BigDecimal reimbursed() {
         return incomes.stream()
-                .filter(x -> IncomeRules.effectiveKind(x) == IncomeKind.REIMBURSEMENT)
+                .filter(IncomeRules::offsetsExpenses)
                 .map(x -> nz(x.getAmount()))
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
     }
@@ -104,11 +104,11 @@ public class ExecutiveReportData {
     }
 
     /**
-     * Real income only: reimbursements are excluded.
+     * Real income only: reimbursements and non-accountable custody deposits are excluded.
      */
     public BigDecimal income() {
         return incomes.stream()
-                .filter(x -> IncomeRules.effectiveKind(x) != IncomeKind.REIMBURSEMENT)
+                .filter(IncomeRules::countsTowardIncome)
                 .map(x -> nz(x.getAmount()))
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
     }

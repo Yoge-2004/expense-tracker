@@ -1,14 +1,22 @@
 /* ==========================================================================
    03-dashboard-layout.css — Flagship Left-Rail Workspace, 3D Ring, Insights & Ledger
    ========================================================================== */
-.app-shell { display: grid; grid-template-columns: 248px minmax(0, 1fr); min-height: 100vh; }
+.app-shell { display: grid; grid-template-columns: 248px minmax(0, 1fr); min-height: 100vh; min-height: 100dvh; }
 
 /* Left Spatial Rail */
 .rail {
   background: var(--rail); 
   border-right: 1px solid var(--line); padding: 22px 14px;
   display: flex; flex-direction: column;
-  position: sticky; top: 0; height: 100vh; z-index: 30;
+  position: sticky; top: 0; height: 100vh; height: 100dvh; z-index: 30;
+  overflow-y: auto; scrollbar-width: thin;
+}
+.rail > * { flex-shrink: 0; }
+#railCatsBtn, #railHelpBtn, #railCustomizeBtn {
+  min-height: 38px;
+  padding: 8px 12px;
+  line-height: 1.25;
+  flex-shrink: 0;
 }
 .rail-brand { padding: 4px 10px 18px; border-bottom: 1px solid var(--line-soft); margin-bottom: 12px; }
 .rail-brand strong { font-family: var(--font-display); font-size: 1.55rem; font-weight: 700; display: block; line-height: 1; }
@@ -85,7 +93,7 @@
 .leg-btn {
   display: inline-flex; align-items: center; gap: 6px; padding: 4px 9px; border-radius: 8px;
   border: 1px solid var(--line-soft); background: var(--surface-2); color: var(--ink-2);
-  font-size: 0.72rem; font-weight: 600; cursor: pointer; transition: all 0.18s ease;
+  font-size: 0.72rem; font-weight: 600; cursor: pointer; transition: transform 0.18s ease, opacity 0.18s ease, background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
 }
 .leg-btn.active { border-color: var(--c1); color: var(--ink); background: rgba(var(--c1-rgb), 0.16); transform: translateY(-1px); }
 .leg-dot { width: 8px; height: 8px; border-radius: 3px; }
@@ -103,8 +111,8 @@
   padding: 14px 16px; border-radius: 14px; background: var(--surface-2); border: 1px solid var(--line-soft);
   border-left: 3px solid var(--c1); display: flex; flex-direction: column; gap: 4px;
 }
-.insight-card strong { font-size: 0.85rem; }
-.insight-card span { font-size: 0.76rem; color: var(--ink-2); }
+.insight-card strong { font-size: 0.85rem; font-weight: 700; color: var(--ink); line-height: 1.3; }
+.insight-card span, .insight-card p { margin: 0; font-size: 0.77rem; line-height: 1.45; color: var(--ink-2); }
 
 /* Money Flow & Slicers */
 .mf-nav { display: inline-flex; align-items: center; gap: 6px; }
@@ -119,7 +127,7 @@
 .slicer-pill {
   padding: 5px 11px; border-radius: 8px; border: 1px solid var(--line);
   background: var(--surface-2); color: var(--ink-2); font-size: 0.74rem; font-weight: 600; cursor: pointer;
-  transition: all 0.18s ease;
+  transition: transform 0.18s ease, opacity 0.18s ease, background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
 }
 .slicer-pill.active { background: var(--c1); color: var(--btn-ink); border-color: var(--c1); }
 
@@ -212,9 +220,10 @@
 .mobile-drawer {
   position: fixed; top: 0; left: 0; bottom: 0; width: min(290px, 84vw); z-index: 150;
   background: var(--surface-solid); border-right: 1px solid var(--line); padding: 20px 16px;
-  display: flex; flex-direction: column; gap: 10px; transform: translateX(-105%); transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+  display: flex; flex-direction: column; gap: 10px; transform: translateX(-105%); visibility: hidden; pointer-events: none;
+  transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1), visibility 0s linear 0.28s;
 }
-.mobile-drawer.open { transform: translateX(0); }
+.mobile-drawer.open { transform: translateX(0); visibility: visible; pointer-events: auto; transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1), visibility 0s; }
 
 /* Responsive (1920px -> 320px, 0px overflow) */
 @media (max-width: 1080px) {
@@ -369,18 +378,64 @@ body {
   background: radial-gradient(circle at 50% 52%, rgba(var(--c1-rgb), 0.18), rgba(var(--c4-rgb), 0.08) 45%, transparent 72%);
 }
 
-/* 12-Week Daily Spend Activity Heatmap Mosaic */
+/* 12-Week Daily Spend Activity Heatmap Mosaic (12x7 calendar matrix on desktop, balanced across all viewports) */
 .hm-grid {
   display: grid;
-  grid-template-columns: repeat(21, minmax(0, 1fr));
-  gap: 5px;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 8px;
+  width: 100%;
+  max-width: 100%;
 }
 .hm-cell {
   aspect-ratio: 1;
-  border-radius: 4px;
+  width: 100%;
+  border-radius: 6px;
   background: var(--surface-2);
   border: 1px solid var(--line-soft);
   transition: transform 0.15s ease;
+}
+.hm-legend {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 12px;
+  font-size: 0.68rem;
+  color: var(--muted);
+  width: 100%;
+}
+.hm-legend .hm-cell {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  flex-shrink: 0;
+}
+.hm-foot-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(128px, 1fr));
+  gap: 14px 20px;
+  margin-top: auto;
+  padding: 16px 2px 2px;
+  border-top: 1px solid var(--line-soft);
+  align-items: start;
+}
+.hm-foot-stats > div, .hm-foot-item {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.hm-foot-val {
+  font-size: clamp(0.84rem, 1.05vw, 0.96rem);
+  font-weight: 600;
+  line-height: 1.3;
+  overflow-wrap: break-word;
+  word-break: normal;
+  white-space: normal;
+}
+.hm-foot-sub {
+  font-size: 0.68rem;
+  color: var(--muted);
 }
 .hm-cell:hover { transform: scale(1.28); z-index: 2; }
 .hm-l1 { background: rgba(var(--c2-rgb), 0.45); border-color: rgba(var(--c2-rgb), 0.5); }
@@ -434,6 +489,12 @@ input[type="range"]::-webkit-slider-thumb {
   transition: transform 0.16s ease;
 }
 input[type="range"]::-webkit-slider-thumb:hover { transform: scale(1.16); }
+input[type="range"]::-moz-range-thumb {
+  width: 18px; height: 18px; border-radius: 50%;
+  background: var(--c1); border: 2px solid var(--surface-solid);
+  box-shadow: 0 0 0 2px rgba(var(--c1-rgb), 0.35); cursor: pointer;
+}
+input[type="range"]:focus-visible { outline: 2px solid var(--c1); outline-offset: 4px; }
 
 /* ==========================================================================
    v33 ART-DIRECTOR AESTHETIC REFINEMENT — Calm, Sculptural, Editorial Luxury
@@ -510,15 +571,7 @@ html[data-theme="light"] .metal-card {
 .tray-box:first-child { padding-left: 2px !important; }
 .tray-box:last-child { border-right: 0 !important; }
 
-/* Jewel-Like Compact 12-Week Activity Mosaic (No Giant Empty Squares!) */
-.hm-grid {
-  grid-template-columns: repeat(28, minmax(0, 1fr)) !important;
-  gap: 4px !important;
-}
-.hm-cell {
-  border-radius: 3px !important;
-  max-height: 18px;
-}
+/* 12-Week Activity Mosaic Sizing (Responsive crisp squares across all desktop widths) */
 
 /* Quieter, More Refined Badges & KPI Cards */
 .kpi-tile {
@@ -555,7 +608,7 @@ html[data-theme="light"] input#globalSearch { -webkit-appearance: none; appearan
   .tray-3 { gap: 12px !important; padding-top: 14px !important; }
   .tray-box { border-right: 0 !important; border-bottom: 1px solid var(--line-soft) !important; padding: 0 0 10px !important; }
   .tray-box:last-child { border-bottom: 0 !important; padding-bottom: 0 !important; }
-  .hm-grid { grid-template-columns: repeat(12, minmax(0, 1fr)) !important; gap: 5px !important; }
+  .hm-grid { grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 5px; }
   .topbar { gap: 10px !important; padding: 12px 14px !important; }
 }
 
@@ -895,6 +948,7 @@ body.spatial-inspect .spatial-exit-pill {
   .rail {
     margin: 14px 0 14px 14px !important;
     height: calc(100vh - 28px) !important;
+    height: calc(100dvh - 28px) !important;
     position: sticky !important;
     top: 14px !important;
     border-radius: 24px !important;
@@ -1148,7 +1202,7 @@ body.spatial-inspect .spatial-exit-pill {
     min-width: 0;
   }
   .tray-3 > .tray-box:last-child { grid-column: span 2; }
-  .tray-3 > .tray-box strong { font-size: 0.92rem !important; word-break: break-word; }
+  .tray-3 > .tray-box strong { font-size: 0.84rem !important; white-space: nowrap; word-break: normal; }
   .metal-card #netLiquidityVal { font-size: 2rem !important; }
   .field-row { grid-template-columns: 1fr !important; }
   .modal-box { padding: 18px 16px !important; border-radius: 20px !important; }
@@ -1724,17 +1778,23 @@ html[data-theme="light"] .tx-row:hover {
   gap: 0;
   padding: 0 !important;
   overflow: hidden;
+  align-items: stretch;
 }
 .mosaic-insights-bento > .split-pane {
-  padding: 20px 22px;
+  padding: 22px 24px;
   min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.mosaic-insights-bento > .split-pane:first-child .hm-legend {
+  margin-bottom: 14px;
 }
 .mosaic-insights-bento > .split-pane:first-child {
   border-right: 1px solid var(--line-soft);
 }
 @media (max-width: 960px) {
   .mosaic-insights-bento { grid-template-columns: 1fr; }
-  .mosaic-insights-bento > .split-pane { padding: 16px; }
+  .mosaic-insights-bento > .split-pane { padding: 20px 18px 22px; }
   .mosaic-insights-bento > .split-pane:first-child {
     border-right: 0;
     border-bottom: 1px solid var(--line-soft);
@@ -1792,23 +1852,55 @@ html[data-theme="light"] .tx-row:hover {
     border-right: 1px solid var(--line-soft) !important;
   }
   #ledgerSection .ledger-dual:not(.single-col) #colIncomes {
-    padding-left: 6px !important;
+    padding-left: 8px !important;
   }
+}
+#ledgerSection #colExpenses > .ledger-col-head,
+#ledgerSection #colExpenses > .sec-head {
+  padding-bottom: 10px;
+  border-bottom: 2px solid rgba(var(--c3-rgb), 0.48);
+}
+#ledgerSection #colIncomes > .ledger-col-head,
+#ledgerSection #colIncomes > .sec-head {
+  padding-bottom: 10px;
+  border-bottom: 2px solid rgba(var(--c2-rgb), 0.52);
 }
 #ledgerSection .tx-row {
   background: transparent !important;
   border: 0 !important;
-  border-left: 2px solid transparent !important;
+  border-left: 3px solid transparent !important;
   border-bottom: 1px solid var(--line-soft) !important;
   border-radius: 8px !important;
-  padding: 11px 10px !important;
+  padding: 11px 12px !important;
   min-height: 64px;
   box-shadow: none !important;
 }
+#ledgerSection .tx-row.tx-row-exp {
+  border-left-color: rgba(var(--c3-rgb), 0.72) !important;
+  background: linear-gradient(90deg, rgba(var(--c3-rgb), 0.055), transparent 46%) !important;
+}
+#ledgerSection .tx-row.tx-row-inc {
+  border-left-color: rgba(var(--c2-rgb), 0.78) !important;
+  background: linear-gradient(90deg, rgba(var(--c2-rgb), 0.065), transparent 46%) !important;
+}
+#ledgerSection .tx-row.tx-row-custody {
+  border-left: 3px dashed rgba(var(--c4-rgb), 0.65) !important;
+  background: linear-gradient(90deg, rgba(var(--c4-rgb), 0.045), transparent 42%) !important;
+}
+.tx-flow-pill {
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  padding: 2px 6px;
+  border-radius: 999px;
+}
+.tx-flow-out { color: var(--c3); background: rgba(var(--c3-rgb), 0.14); border: 1px solid rgba(var(--c3-rgb), 0.3); }
+.tx-flow-in { color: var(--c2); background: rgba(var(--c2-rgb), 0.14); border: 1px solid rgba(var(--c2-rgb), 0.32); }
+.tx-flow-hold { color: var(--c4); background: rgba(var(--c4-rgb), 0.12); border: 1px dashed rgba(var(--c4-rgb), 0.4); }
 #ledgerSection .tx-row:hover {
   transform: none !important;
   background: var(--surface-2) !important;
-  border-left-color: var(--c4) !important;
   box-shadow: none !important;
 }
 
@@ -1856,4 +1948,517 @@ html[data-theme="light"] .tx-row:hover {
   .month-grid-12 .btn {
     min-height: 36px;
   }
+}
+
+/* Compositor & off-screen rendering optimization */
+.card, .kpi-card {
+  contain: layout style;
+}
+.tx-row,
+#admUsersBody tr,
+#admLedgerBody tr,
+#admAuditBody tr {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 64px;
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@media (max-width: 1024px) {
+  .scroll-fab-stack { display: none !important; }
+}
+
+
+/* ==========================================================================
+   NEXT-LEVEL DASHBOARD ARCHITECTURE — Luminous Rail, Bento KPIs & Rows
+   ========================================================================== */
+.topbar {
+  backdrop-filter: blur(20px) saturate(150%);
+  -webkit-backdrop-filter: blur(20px) saturate(150%);
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.rail {
+  backdrop-filter: blur(24px) saturate(155%);
+  -webkit-backdrop-filter: blur(24px) saturate(155%);
+}
+
+.nav-btn {
+  position: relative;
+  border-radius: 12px;
+}
+
+.nav-btn.active::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 20%;
+  bottom: 20%;
+  width: 3px;
+  border-radius: 0 999px 999px 0;
+  background: linear-gradient(180deg, var(--c4), var(--c1));
+  box-shadow: 0 0 12px rgba(var(--c4-rgb), 0.75);
+}
+
+.kpi-val {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.028em;
+}
+
+.kpi-4 > .kpi-tile {
+  position: relative;
+  transition: background-color 0.22s ease, transform 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.kpi-4 > .kpi-tile::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 16px;
+  right: 16px;
+  height: 2px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--c1), var(--c4));
+  opacity: 0;
+  transition: opacity 0.22s ease;
+}
+
+.kpi-4 > .kpi-tile:hover::after {
+  opacity: 0.9;
+}
+
+.tx-row {
+  border-radius: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.tx-row:hover {
+  background-color: rgba(var(--c1-rgb), 0.07);
+}
+
+
+/* Executive Analytics Chart Frames & Filter Pills */
+.chart-card,
+.chart-box {
+  position: relative;
+  border-radius: var(--radius-lg);
+}
+
+.chart-card::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 20px;
+  right: 20px;
+  height: 1.5px;
+  background: linear-gradient(90deg, transparent, rgba(var(--c1-rgb), 0.45), rgba(var(--c4-rgb), 0.45), transparent);
+  pointer-events: none;
+}
+
+
+/* ==========================================================================
+   FLAGSHIP COCKPIT TRANSFORMATION — Balanced Hero, Lining Numerals, Bento KPIs
+   ========================================================================== */
+
+/* 1. Hide redundant workspace tabs on desktop where the left rail is visible */
+@media (min-width: 1024px) {
+  #workspaceTabs.workspace-tabs {
+    display: none !important;
+  }
+}
+
+/* 2. Stretch hero bento columns equally — eliminates empty dead space under vault */
+.hero-bento {
+  align-items: stretch !important;
+  gap: 18px !important;
+}
+
+.hero-bento > .card {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+/* 3. Crisp lining tabular numerals on all financial figures (eliminates bouncing old-style serif digits) */
+.vault-figure,
+.kpi-val,
+#ringHudVal,
+#healthScoreVal,
+.tray-box strong,
+.mono {
+  font-family: var(--font-sans) !important;
+  font-variant-numeric: lining-nums tabular-nums !important;
+  font-feature-settings: "lnum" 1, "tnum" 1 !important;
+}
+
+.vault-figure {
+  font-size: clamp(2.15rem, 3.3vw, 2.95rem) !important;
+  font-weight: 800 !important;
+  letter-spacing: -0.04em !important;
+  line-height: 1.06 !important;
+  background: linear-gradient(135deg, var(--ink) 0%, var(--c4) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+[data-theme="light"] .vault-figure {
+  background: linear-gradient(135deg, #0f172a 0%, var(--c1) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+/* 4. Upgraded Net Liquidity Vault inner trays & cashflow ribbon */
+.cashflow-ribbon {
+  height: 10px !important;
+  border-radius: 999px !important;
+  gap: 4px !important;
+  padding: 2px !important;
+  background: rgba(255, 255, 255, 0.04) !important;
+  border: 1px solid var(--line-soft) !important;
+}
+
+.cashflow-ribbon > span {
+  border-radius: 999px !important;
+}
+
+.tray-3 {
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  gap: 10px !important;
+  margin-top: 16px !important;
+}
+
+.tray-box {
+  background: rgba(255, 255, 255, 0.032) !important;
+  border: 1px solid var(--line-soft) !important;
+  border-radius: 14px !important;
+  padding: 13px 14px !important;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+
+[data-theme="light"] .tray-box {
+  background: rgba(15, 23, 42, 0.028) !important;
+}
+
+.tray-box:hover {
+  border-color: rgba(var(--c4-rgb), 0.42) !important;
+  background: rgba(var(--c4-rgb), 0.06) !important;
+}
+
+.tray-box strong {
+  font-size: 1.02rem !important;
+  font-weight: 700 !important;
+  letter-spacing: -0.02em !important;
+}
+
+/* 5. Floating 4-Card Bento KPI Strip (separated glass cards instead of 1 flat bar) */
+.kpi-4.card {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  gap: 14px !important;
+  overflow: visible !important;
+}
+
+.kpi-4.card::before {
+  display: none !important;
+}
+
+.kpi-4 > .kpi-tile {
+  background:
+    linear-gradient(155deg, rgba(255, 255, 255, 0.05) 0%, rgba(255, 255, 255, 0) 48%),
+    var(--surface) !important;
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--line) !important;
+  border-radius: var(--radius-lg) !important;
+  padding: 18px 20px !important;
+  box-shadow: inset 0 1px 0 var(--rim), var(--shadow) !important;
+}
+
+.kpi-4 > .kpi-tile.card-accent-inflow  { border-top: 2.5px solid var(--c2) !important; }
+.kpi-4 > .kpi-tile.card-accent-outflow { border-top: 2.5px solid var(--c3) !important; }
+.kpi-4 > .kpi-tile.card-accent-sec     { border-top: 2.5px solid var(--c1) !important; }
+.kpi-4 > .kpi-tile.card-accent-warn    { border-top: 2.5px solid var(--c4) !important; }
+
+.kpi-4 > .kpi-tile:hover {
+  transform: translateY(-3px) !important;
+  border-color: rgba(var(--c1-rgb), 0.5) !important;
+}
+
+.kpi-4 > .kpi-tile .kpi-val {
+  font-size: 1.52rem !important;
+  font-weight: 800 !important;
+  letter-spacing: -0.035em !important;
+  margin: 10px 0 4px !important;
+}
+
+/* 6. Refined Topbar Floating Pill Surface */
+.topbar {
+  background: rgba(15, 22, 25, 0.72) !important;
+  border: 1px solid var(--line-soft) !important;
+  border-radius: 18px !important;
+  padding: 10px 14px !important;
+  margin-bottom: 16px !important;
+  box-shadow: inset 0 1px 0 var(--rim), 0 14px 32px -18px rgba(0, 0, 0, 0.55) !important;
+}
+
+[data-theme="light"] .topbar {
+  background: rgba(255, 255, 255, 0.84) !important;
+}
+
+/* Mobile responsiveness safeguard */
+@media (max-width: 760px) {
+  .tray-3 {
+    grid-template-columns: 1fr !important;
+  }
+  .kpi-4.card {
+    grid-template-columns: 1fr !important;
+  }
+}
+
+
+/* === FLUID MOTION & VIEW CHOREOGRAPHY === */
+@keyframes viewRevealUp {
+  0% { opacity: 0; transform: translateY(14px) scale(0.992); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes modalSpringIn {
+  0% { opacity: 0; transform: translateY(18px) scale(0.96); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.view:not([hidden]),
+.view-section.active,
+section.active {
+  animation: viewRevealUp 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.kpi-4 > *,
+.insights-strip > *,
+.charts-grid > *,
+.hero-bento > * {
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+              box-shadow 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+              border-color 0.24s ease;
+}
+
+.kpi-tile:hover,
+.insight-card:hover,
+.tray-box:hover,
+.mf-box:hover {
+  transform: translateY(-3px);
+  border-color: rgba(var(--c1-rgb), 0.38);
+  box-shadow: 0 14px 28px -14px rgba(var(--c1-rgb), 0.28);
+}
+
+.btn,
+.slicer-pill,
+.leg-btn,
+.nav-btn,
+.user-chip {
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1),
+              background-color 0.2s ease,
+              border-color 0.2s ease,
+              box-shadow 0.2s ease,
+              color 0.2s ease;
+}
+
+.btn:active,
+.slicer-pill:active,
+.leg-btn:active,
+.nav-btn:active {
+  transform: scale(0.96);
+}
+
+.modal-card,
+.dialog-card,
+.sheet-card {
+  animation: modalSpringIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .view:not([hidden]),
+  .view-section.active,
+  section.active,
+  .modal-card,
+  .dialog-card,
+  .sheet-card {
+    animation: none !important;
+  }
+  .kpi-tile:hover,
+  .insight-card:hover,
+  .tray-box:hover,
+  .mf-box:hover,
+  .tx-row:hover {
+    transform: none !important;
+  }
+}
+
+
+/* === MULTI-COLOR PALETTE DISTRIBUTION === */
+.slicer-pill.active {
+  background: var(--c4);
+  border-color: var(--c4);
+  color: var(--btn-ink);
+}
+.leg-btn.active {
+  border-color: var(--c4);
+  background: rgba(var(--c4-rgb), 0.16);
+}
+.insights-strip .insight-card:nth-child(3n+1) { border-left-color: var(--c1); }
+.insights-strip .insight-card:nth-child(3n+2) { border-left-color: var(--c4); }
+.insights-strip .insight-card:nth-child(3n+3) { border-left-color: var(--c5); }
+
+.kpi-4 .kpi-tile:nth-child(4n+1) { border-top: 2px solid rgba(var(--c1-rgb), 0.55); }
+.kpi-4 .kpi-tile:nth-child(4n+2) { border-top: 2px solid rgba(var(--c4-rgb), 0.55); }
+.kpi-4 .kpi-tile:nth-child(4n+3) { border-top: 2px solid rgba(var(--c5-rgb), 0.55); }
+.kpi-4 .kpi-tile:nth-child(4n+4) { border-top: 2px solid rgba(var(--c1-rgb), 0.45); }
+
+.tray-3 .tray-box:nth-child(1) { border-top: 2px solid rgba(var(--c1-rgb), 0.45); }
+.tray-3 .tray-box:nth-child(2) { border-top: 2px solid rgba(var(--c4-rgb), 0.45); }
+.tray-3 .tray-box:nth-child(3) { border-top: 2px solid rgba(var(--c5-rgb), 0.45); }
+
+/* v130-flagship-editorial-craft — Mercury/Stripe/Linear Typography, Glass Depth & Spring Motion */
+.vault-figure, .kpi-val, .mf-val, .tx-amt, .calc-val {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.028em;
+}
+.card {
+  border-radius: 20px;
+  padding: 22px 24px;
+  border: 1px solid color-mix(in srgb, var(--line) 85%, transparent);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--rim) 90%, transparent),
+    0 1px 2px rgba(0, 0, 0, 0.14),
+    0 18px 42px -18px rgba(0, 0, 0, 0.42);
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.24s ease, box-shadow 0.28s ease;
+}
+.card:hover {
+  transform: translateY(-2px);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--rim) 100%, transparent),
+    0 4px 12px rgba(0, 0, 0, 0.18),
+    0 26px 54px -20px rgba(0, 0, 0, 0.52);
+}
+/* Specular cursor-follow sheen on cards and bento tiles */
+.card::before, .kpi-tile::before {
+  background: radial-gradient(420px circle at var(--mx, 50%) var(--my, 15%), rgba(var(--c1-rgb), 0.14), rgba(var(--c4-rgb), 0.06) 42%, transparent 68%);
+}
+.luxe-vault {
+  background:
+    radial-gradient(640px circle at 92% -10%, rgba(var(--c1-rgb), 0.18), transparent 55%),
+    radial-gradient(520px circle at -8% 110%, rgba(var(--c4-rgb), 0.14), transparent 55%),
+    var(--surface-solid);
+  border: 1px solid rgba(var(--c4-rgb), 0.38);
+}
+body.has-wallpaper .luxe-vault {
+  background:
+    radial-gradient(640px circle at 92% -10%, rgba(var(--c1-rgb), 0.20), transparent 55%),
+    radial-gradient(520px circle at -8% 110%, rgba(var(--c4-rgb), 0.16), transparent 55%),
+    var(--surface);
+}
+/* Calmer, refined topbar: utility icons whisper until hovered; primary CTA stands alone */
+.topbar {
+  padding: 13px 26px;
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+}
+.topbar-right .btn-icon {
+  background: transparent;
+  border-color: transparent;
+  color: var(--ink-2);
+  opacity: 0.84;
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.2s ease, color 0.2s ease, opacity 0.2s ease, border-color 0.2s ease;
+}
+.topbar-right .btn-icon:hover {
+  opacity: 1;
+  color: var(--ink);
+  background: var(--surface-2);
+  border-color: var(--line-soft);
+  transform: translateY(-1px) scale(1.04);
+}
+.topbar-right .btn-primary {
+  padding: 8px 16px;
+  border-radius: 11px;
+  background: linear-gradient(135deg, var(--c1), color-mix(in srgb, var(--c1) 76%, var(--c4)));
+  box-shadow: 0 8px 22px -8px rgba(var(--c1-rgb), 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+/* Crisp Bento KPI tiles with hover lift & micro-depth */
+.kpi-4 {
+  padding: 14px;
+  gap: 12px;
+}
+.kpi-tile {
+  position: relative;
+  border-radius: 15px;
+  background: var(--surface-2);
+  border: 1px solid var(--line-soft);
+  overflow: hidden;
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.22s ease, background-color 0.22s ease;
+}
+.kpi-tile:hover {
+  transform: translateY(-3px);
+  border-color: rgba(var(--c4-rgb), 0.38);
+}
+/* Effortless Stripe-inspired transaction rows */
+.tx-row {
+  position: relative;
+  border-radius: 14px;
+  padding: 13px 16px;
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease, background-color 0.2s ease, box-shadow 0.22s ease;
+}
+.tx-row::after {
+  content: "";
+  position: absolute;
+  left: 0; top: 14px; bottom: 14px; width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: linear-gradient(180deg, var(--c1), var(--c4));
+  opacity: 0;
+  transform: scaleY(0.4);
+  transition: opacity 0.2s ease, transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.tx-row:hover {
+  transform: translateX(4px);
+  border-color: rgba(var(--c1-rgb), 0.36);
+  box-shadow: 0 8px 20px -12px rgba(0, 0, 0, 0.35);
+}
+.tx-row:hover::after {
+  opacity: 1;
+  transform: scaleY(1);
+}
+/* Segmented workspace pills with spring press */
+.slicer-pill {
+  border-radius: 999px;
+  padding: 6px 14px;
+}
+.slicer-pill:active, .btn:active {
+  transform: scale(0.96);
+}
+/* Smooth section glide-in */
+@keyframes sectionGlideIn {
+  from { opacity: 0; transform: translate3d(0, 14px, 0) scale(0.992); }
+  to   { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+.section-glide-in {
+  animation: sectionGlideIn 0.38s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .section-glide-in, .card, .kpi-tile, .tx-row { animation: none !important; transition: none !important; }
 }

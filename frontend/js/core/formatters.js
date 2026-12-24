@@ -1,8 +1,20 @@
-/* core/formatters.js — Pure Currency, Date & HTML Escaping Utilities */
+/**
+ * @module core/formatters
+ * @description Pure Currency, Date & HTML Escaping Utilities
+ * @exports formatMoney
+ * @exports formatDate
+ * @exports esc
+ * @exports todayISO
+ * @exports b64uToBytes
+ * @exports bytesToB64u
+ * @exports parseWebAuthnOptions
+ * @exports serializeWebAuthnAssertion
+ */
 const SYM = { INR: "₹", USD: "$", EUR: "€", GBP: "£", AED: "AED ", SGD: "S$", CAD: "C$", AUD: "A$", JPY: "¥" };
 
 export function formatMoney(amount, currency = "INR") {
-  const n = Number(amount || 0);
+  const raw = Number(amount);
+  const n = Number.isFinite(raw) ? raw : 0;
   const abs = Math.abs(n);
   const locale = currency === "INR" ? "en-IN" : "en-US";
   const formatted = abs.toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -11,7 +23,10 @@ export function formatMoney(amount, currency = "INR") {
 
 export function formatDate(iso) {
   if (!iso) return "";
-  const d = new Date(String(iso).slice(0, 10) + "T00:00:00");
+  const raw = Array.isArray(iso) && iso.length >= 3
+    ? `${iso[0]}-${String(iso[1]).padStart(2, "0")}-${String(iso[2]).padStart(2, "0")}`
+    : String(iso).slice(0, 10);
+  const d = new Date(raw + "T00:00:00");
   if (Number.isNaN(d.getTime())) return String(iso);
   return d.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
 }
@@ -21,7 +36,8 @@ export function esc(str) {
 }
 
 export function todayISO() {
-  return new Date().toISOString().slice(0, 10);
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 }
 
 /** Decodes a Base64URL string into a Uint8Array for WebAuthn challenges and credential IDs. */
@@ -33,8 +49,64 @@ export function b64uToBytes(str) {
 
 /** Encodes an ArrayBuffer or Uint8Array as an unpadded Base64URL string. */
 export function bytesToB64u(buf) {
-  return btoa(String.fromCharCode(...new Uint8Array(buf)))
+  const bytes = new Uint8Array(buf);
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  }
+  return btoa(binary)
     .replace(/\+/g, "-")
     .replace(/\//g, "_")
     .replace(/=+$/, "");
+}
+
+/**
+ * Unwraps & decodes a WebAuthn ceremony payload returned by the backend
+ * (supports both parsed objects and Yubico stringified `publicKey` JSON).
+ */
+export function parseWebAuthnOptions(resp) {
+  const fromJson = (v) => {
+    if (typeof v !== "string") return v;
+    try { return JSON.parse(v); } catch { return null; }
+  };
+  const candidate = resp?.optionsJson != null
+    ? fromJson(resp.optionsJson)
+    : (resp?.publicKey != null ? fromJson(resp.publicKey) : resp);
+  const pub = { ...(candidate?.publicKey || candidate || {}) };
+  if (!pub.challenge) {
+    throw new Error("Passkey challenge is missing from the server response.");
+  }
+  if (typeof pub.challenge === "string") pub.challenge = b64uToBytes(pub.challenge);
+  if (pub.user && typeof pub.user.id === "string") {
+    pub.user = { ...pub.user, id: b64uToBytes(pub.user.id) };
+  }
+  if (Array.isArray(pub.allowCredentials)) {
+    pub.allowCredentials = pub.allowCredentials.map(c => ({
+      ...c,
+      id: typeof c.id === "string" ? b64uToBytes(c.id) : c.id
+    }));
+  }
+  if (Array.isArray(pub.excludeCredentials)) {
+    pub.excludeCredentials = pub.excludeCredentials.map(c => ({
+      ...c,
+      id: typeof c.id === "string" ? b64uToBytes(c.id) : c.id
+    }));
+  }
+  return pub;
+}
+
+/** Serializes a navigator.credentials.get() PublicKeyCredential into Yubico JSON format. */
+export function serializeWebAuthnAssertion(cred) {
+  return JSON.stringify({
+    id: cred.id,
+    rawId: bytesToB64u(cred.rawId),
+    type: cred.type,
+    response: {
+      clientDataJSON: bytesToB64u(cred.response.clientDataJSON),
+      authenticatorData: bytesToB64u(cred.response.authenticatorData),
+      signature: bytesToB64u(cred.response.signature),
+      userHandle: cred.response.userHandle ? bytesToB64u(cred.response.userHandle) : null
+    },
+    clientExtensionResults: typeof cred.getClientExtensionResults === "function" ? cred.getClientExtensionResults() : {}
+  });
 }

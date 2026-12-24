@@ -15,8 +15,8 @@ import { ComponentProps } from 'react';
 import { Image } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImageManipulator from 'expo-image-manipulator';
-import { API_BASE_URL, getEffectiveApiBaseUrl, safeStorageGet } from './api';
-import { toLocalDateString } from '../utils/date';
+import { API_BASE_URL, getEffectiveApiBaseUrl, getSession } from './api';
+import { isValidCalendarDate, toLocalDateString } from '../utils/date';
 
 export interface ReceiptBreakdown {
   grandTotal?: number | null;
@@ -244,12 +244,18 @@ export function parseReceiptText(text: string): ParsedReceipt {
       const parts = rawDate.split(/[-/]/);
       if (parts[0].length === 4) {
         // YYYY-MM-DD
-        parsedDate = `${parts[0]}-${parts[1].padStart(2, '0')}-${parts[2].padStart(2, '0')}`;
-        break;
+        const candidate = `${parts[0]}-${parts[1].padStart(2, '0')}-${parts[2].padStart(2, '0')}`;
+        if (isValidCalendarDate(candidate)) {
+          parsedDate = candidate;
+          break;
+        }
       } else if (parts[2].length === 4 || parts[2].length === 2) {
         const yr = parts[2].length === 2 ? `20${parts[2]}` : parts[2];
-        parsedDate = `${yr}-${parts[1].padStart(2, '0')}-${parts[0].padStart(2, '0')}`;
-        break;
+        const candidate = `${yr}-${parts[1].padStart(2, '0')}-${parts[0].padStart(2, '0')}`;
+        if (isValidCalendarDate(candidate)) {
+          parsedDate = candidate;
+          break;
+        }
       }
     }
   }
@@ -353,7 +359,8 @@ export async function scanReceiptWithOcr(
   fileName: string = 'receipt.png',
   mimeType: string = 'image/png'
 ): Promise<ParsedReceipt> {
-  const token = await safeStorageGet('auth_token');
+  const session = await getSession();
+  const token = session.token;
   const file = await prepareImageForUpload(fileUri, fileName, mimeType);
 
   const formData = new FormData();

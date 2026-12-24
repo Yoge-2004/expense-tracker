@@ -8,10 +8,12 @@ import { ExtractedPalette } from '../services/paletteExtractor';
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { AppState } from 'react-native';
 import {
+  ApiError,
   getSession,
   saveSession,
   clearSession,
   apiRequest,
+  getEffectiveApiBaseUrl,
   safeStorageGet,
   safeStorageSet,
   safeStorageDelete,
@@ -19,6 +21,7 @@ import {
   subscribeSessionExpired,
   notifySessionExpired,
 } from '../services/api';
+import nativeCapture from '../modules/notification-capture';
 import * as LocalAuthentication from 'expo-local-authentication';
 import { ensurePushPermissionsAndRegister, unregisterPushToken } from '../services/notifications';
 import { PreferencesProvider, usePreferences, BackgroundAssetConfig } from './PreferencesContext';
@@ -35,8 +38,8 @@ interface AuthStateContextType {
   updateUserName: (name: string) => Promise<void>;
   updateUserProfile: (params: { name?: string; profilePictureUrl?: string }) => Promise<void>;
   refreshUserProfile: (targetUserId?: string) => Promise<void>;
-  login: (email: string, password: string) => Promise<void>;
-  loginWithGoogle: (idToken: string) => Promise<void>;
+  login: (email: string, password: string, rememberMe?: boolean) => Promise<void>;
+  loginWithGoogle: (idToken: string, rememberMe?: boolean) => Promise<void>;
   sendSignupOtp: (email: string, name: string) => Promise<void>;
   register: (name: string, username: string, email: string, password: string, otp: string, currency?: string, securityPin?: string) => Promise<void>;
   logout: () => Promise<void>;
@@ -96,6 +99,7 @@ function AuthInnerProvider({
 
       const savedPref = await safeStorageGet('biometric_enabled');
       const savedToken = await safeStorageGet('biometric_saved_token');
+      const savedUserId = await safeStorageGet('biometric_saved_userId');
       if (savedToken && isJwtExpired(savedToken)) {
         await Promise.all([
           safeStorageDelete('biometric_saved_token'),
@@ -106,7 +110,7 @@ function AuthInnerProvider({
         setIsBiometricEnabled(false);
         return;
       }
-      setIsBiometricEnabled(savedPref === 'true' && !!savedToken);
+      setIsBiometricEnabled(savedPref === 'true' && !!savedToken && !!savedUserId);
     } catch (e) {
       console.warn('[AuthContext] Error checking biometrics support:', e);
     }
@@ -145,7 +149,10 @@ function AuthInnerProvider({
     }
   }, [userId, setCurrencyState]);
 
+  const initialLoadDoneRef = useRef(false);
   useEffect(() => {
+    if (initialLoadDoneRef.current) return;
+    initialLoadDoneRef.current = true;
     async function loadSession() {
       try {
         const session = await getSession();
@@ -155,6 +162,13 @@ function AuthInnerProvider({
           setUserId(session.userId);
           setUserName(session.name);
           setProfilePicture(session.photo || null);
+
+          // Ensure existing logged-in users upgrading from older builds immediately get native background recording.
+          try {
+            nativeCapture?.setCaptureSession?.(getEffectiveApiBaseUrl(), session.userId, session.token);
+          } catch {
+            // non-fatal outside native build
+          }
 
           // Proactively sync latest profile picture and profile info from server (matches website behavior)
           refreshUserProfile(session.userId).catch(() => {});
@@ -231,18 +245,21 @@ function AuthInnerProvider({
     currency?: string;
   }
 
-  const loginWithGoogle = useCallback(async (idToken: string): Promise<void> => {
+  const loginWithGoogle = useCallback(async (idToken: string, rememberMe: boolean = true): Promise<void> => {
     setIsLoading(true);
     try {
       const data = await apiRequest<AuthResponse>('/auth/oauth/google', {
         method: 'POST',
-        body: JSON.stringify({ idToken }),
+        body: JSON.stringify({ idToken, rememberMe }),
       });
 
       if (data && data.token && data.userId) {
         const photo = data.profilePictureUrl || null;
         const displayName = data.name || 'User';
-        await saveSession(data.token, data.userId.toString(), displayName, photo);
+        await saveSession(data.token, data.userId.toString(), displayName, photo, rememberMe);
+        if (rememberMe && (await safeStorageGet('biometric_enabled')) === 'true') {
+          await saveBiometricCredentials(data.token, data.userId.toString(), displayName).catch(() => {});
+        }
         setToken(data.token);
         setUserId(data.userId.toString());
         setUserName(displayName);
@@ -265,18 +282,21 @@ function AuthInnerProvider({
     }
   }, [setCurrencyState, syncAppearanceFromCloud]);
 
-  const login = useCallback(async (email: string, password: string): Promise<void> => {
+  const login = useCallback(async (email: string, password: string, rememberMe: boolean = true): Promise<void> => {
     setIsLoading(true);
     try {
       const data = await apiRequest<AuthResponse>('/auth/login', {
         method: 'POST',
-        body: JSON.stringify({ email: email.trim(), password }),
+        body: JSON.stringify({ email: email.trim(), password, rememberMe }),
       });
 
       if (data && data.token && data.userId) {
         const photo = data.profilePictureUrl || null;
         const displayName = data.name || 'User';
-        await saveSession(data.token, data.userId.toString(), displayName, photo);
+        await saveSession(data.token, data.userId.toString(), displayName, photo, rememberMe);
+        if (rememberMe && (await safeStorageGet('biometric_enabled')) === 'true') {
+          await saveBiometricCredentials(data.token, data.userId.toString(), displayName).catch(() => {});
+        }
         setToken(data.token);
         setUserId(data.userId.toString());
         setUserName(displayName);
@@ -323,16 +343,32 @@ function AuthInnerProvider({
         disableDeviceFallback: false,
       });
 
-      if (authRes.success) {
-        await saveSession(savedToken, savedUserId, savedName || 'User');
-        setToken(savedToken);
-        setUserId(savedUserId);
-        setUserName(savedName || 'User');
-        syncAppearanceFromCloud(savedUserId).catch(() => {});
-        return true;
+      if (!authRes.success) return false;
+
+      // Verify saved credential is still accepted by the backend when online so revoked sessions don't loop.
+      try {
+        await apiRequest(`/users/${savedUserId}`, {
+          headers: { Authorization: `Bearer ${savedToken}` },
+          skipAuthRedirect: true,
+          skipCache: true,
+        });
+      } catch (verifyErr) {
+        if (verifyErr instanceof ApiError && (verifyErr.status === 401 || verifyErr.status === 403)) {
+          await clearBiometricCredentials();
+          throw new Error('Saved biometric session expired or was revoked. Please sign in with your password once.');
+        }
       }
-      return false;
+
+      await saveSession(savedToken, savedUserId, savedName || 'User');
+      setToken(savedToken);
+      setUserId(savedUserId);
+      setUserName(savedName || 'User');
+      syncAppearanceFromCloud(savedUserId).catch(() => {});
+      return true;
     } catch (e) {
+      if (e instanceof Error && e.message.includes('revoked')) {
+        throw e;
+      }
       console.warn('[AuthContext] Biometric login error:', e);
       return false;
     }

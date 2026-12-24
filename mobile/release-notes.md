@@ -1,19 +1,17 @@
-# Expense Tracker Mobile v1.1.0
+# Expense Tracker Mobile v1.2.0
 
-A theme engine performance and typography release: **instant 0ms theme switching, custom `.ttf` / `.otf` font propagation across all weights and textboxes, and dynamic wallpaper theme inheritance across all banners and containers**.
+A reliability, theming, security and E2E polish release across the mobile app, web Command Studio, zero-JS `/lite` app, and Spring Boot / Python ML backend.
 
 ---
 
-## What's New in v1.1.0
+## What's New in v1.2.0
 
-### Theme Engine & Performance
-- **Instant 0ms Theme Toggling**: Pre-warmed LRU theme caching completely eliminates calculation delays and re-render frame drops on dark/light toggle.
-- **Dynamic Banner Theming**: Offline, cached data, device gap safety, peer loan migration, and receipt OCR banners now inherit the wallpaper theme engine tokens (`c.fillSubtle`, `c.primary`, `c.onPrimary`, and `c.text`) for WCAG-compliant contrast.
-- **Themed Textboxes & Containers**: Textboxes, input borders, segment switchers, and elevated cards dynamically blend the active wallpaper palette.
-
-### Typography & Custom Font Application
-- **Custom Font (.ttf / .otf) Integration**: Full typography hierarchy (`display`, `body`, `bold`, `semibold`) resolves to imported custom fonts cleanly.
-- **Android Typeface Reliability**: Automatic font-weight normalization for single-file custom fonts prevents native fallback to default system Roboto.
+- **Web & mobile theme engine overhaul**: Adaptive wallpaper extraction preserves semantic inflow/outflow colors, enforces WCAG >= 4.5:1 contrast, auto-computes button ink, clears stale custom font families cleanly on cloud sync, applies CSS wallpaper blur on web, syncs theme/font dropdowns, and uses the active currency symbol in typography previews.
+- **Expo Web login & layout**: Added `Platform.OS === 'web'` storage fallbacks (`localStorage` + memory) and fixed bottom tab bar label clipping on web.
+- **Reports & custody accuracy**: Excel range exports honor the user's currency, label `CUSTODY (Excluded)` rows, populate `Frequency`, and exclude custody from `TOTAL INFLOW` via evaluated `SUMIF`. Zero-JS `/lite` uses HTML5 Standards Mode and tags custody rows.
+- **Dashboard & UX fixes**: Login pill toggle alignment, modal `visibility: hidden` + focus blur, Outflow Ring rounding parity, dynamic currency filter placeholders, budget `Near Limit` / `Over Limit` insights, deduplicated `/api/ml/health` check, ML offline guard, and `390px` nowrap metrics.
+- **Security hardening**: JWT `uid` claim binding prevents deleted-account email reuse; stale browser/lite session cookies are cleared on invalid/deleted tokens.
+- **Architecture & quality gates**: Modular SOLID refactoring across backend, Python ML (`81` pytest + `11` Ruff rules), web (`8` plugins), and mobile (`ThemeStudioModal` tabs).
 
 ---
 
@@ -21,8 +19,8 @@ A theme engine performance and typography release: **instant 0ms theme switching
 
 | Attribute | Details |
 | :--- | :--- |
-| **Release Version** | 1.1.0 |
-| **Android Version Code** | 16 |
+| **Release Version** | 1.2.0 |
+| **Android Version Code** | 18 |
 | **Package ID** | com.yoge.expensetracker |
 | **iOS Bundle ID** | com.yoge.expensetracker |
 | **Commit SHA** | main |
@@ -37,3 +35,4 @@ A theme engine performance and typography release: **instant 0ms theme switching
 ### Notes
 
 - Reports reflect the selected date range and the persisted server-side ledger at export time.
+- iOS build availability is credential-dependent; the Android release is the primary downloadable artifact when no Apple credentials are linked to EAS.

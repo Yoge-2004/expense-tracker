@@ -1,5 +1,74 @@
 # Expense Tracker Release Notes
 
+## Version 1.3.0 (Android Version Code: 19, iOS Build: 15)
+
+### Highlights
+- **Modern Neobank Redesign:** Rebuilt Dashboard Overview, Analytics charts (interactive tap-to-focus donut, 7D/14D/30D velocity spline, clean Budget vs Actual), and categorized Settings with quick-filter pills.
+- **Interactive Restricted-Settings Wizard:** Step-by-step Android 13+ notification capture guide with App Info visual tutorial, direct Settings deep-links, and automatic live verification on return.
+- **Full Multi-Color Theme Engine:** 24-sector circular-mean wallpaper palette extractor propagated consistently across Web and Mobile (login, dashboard, charts, alerts, and destructive actions).
+- **Semantic Category Deduplication:** Backend, Web, and Mobile canonical alias resolution prevents duplicate semantic categories.
+- **Fluid Animations & Transitions:** Enabled smooth tab shifts, stack transitions, tuned spring choreography on mobile, and GPU-accelerated view/card/modal transitions on web.
+
+## Version 1.2.0 (Android Version Code: 18, iOS Build: 14)
+
+A reliability, theming, security and E2E polish release across the mobile app, web Command Studio, zero-JS `/lite` app, and Spring Boot / Python ML backend.
+
+- **Web & mobile theme engine overhaul**: Adaptive wallpaper extraction now preserves semantic inflow/outflow colors, enforces WCAG >= 4.5:1 contrast on dark/light surfaces, auto-computes readable button ink (`--btn-ink`), clamps mobile extracted accent lightness, clears stale custom font families cleanly across cloud sync, applies CSS wallpaper blur on web, syncs theme/font dropdowns, and uses the active currency symbol in typography previews.
+- **Expo Web login & layout**: Added `Platform.OS === 'web'` storage handling (`localStorage` + memory fallback) so sign-in and session persistence work without `SecureStore` errors, and adjusted bottom tab bar height/line-height so labels never clip on web.
+- **Reports & custody accuracy**: Excel range exports now use `from`, `to`, and the user's currency (instead of defaulting to `Rs.`), add a `Kind` column marking `CUSTODY (Excluded)` deposits, populate `Frequency`, and exclude custody from `TOTAL INFLOW` via `SUMIF` with evaluated cached totals. Zero-JS `/lite` switched to HTML5 Standards Mode and tags custody rows `[SAFEKEEPING · EXCLUDED]`.
+- **Dashboard & UX fixes**: Single pill toggle alignment on login (`Keep me logged in`), closed modal `visibility: hidden` + focus blur (zero `aria-hidden` warnings), 3D Outflow Ring center/legend rounding parity, dynamic `Min`/`Max` currency placeholders, `BudgetStatusDto.limit`/`spent` support in Actionable Insights (`Near Limit` & `Over Limit`), deduplicated boot `/api/ml/health` checks, ML offline guard suppressing `409` console noise while typing, and single-line `/day`/`/mo` metrics on `390px` screens.
+- **Security hardening**: Newly issued JWTs bind a numeric `uid` claim so deleting an account and re-registering with the same email cannot reuse an old token; rejected or deleted-account cookie sessions now clear stale `ET_SESSION`, `ET_CSRF`, and `ET_LITE_SESSION` cookies.
+- **Architecture & quality gates**: Modular SOLID refactoring across backend (`@ConfigurationProperties`, `Clock`), ML Python (expanded 11-rule Ruff gate + clean `master_pipeline.py` passing `81` pytest tests), web (`8` plug-and-play dashboard plugins), and mobile (`ThemeStudioModal` split into focused tabs).
+
+---
+
+## Version 1.1.1 (Android Version Code: 17, iOS Build: 13)
+
+An updates, sign-in and clean-up release for the mobile app, with matching server and web changes. It also replaces the earlier 1.1.0 download, which had been re-published from a newer commit than its tag.
+
+- **Automatic app updates**: a background updater with resumable downloads that show speed and time remaining, an Install action in the notification, and a guided first-time setup for installing from unknown apps.
+- **Keep me logged in**: stay signed in on a device you trust.
+- **More than one passkey**: register several passkeys on one account; biometric sign-in fixes.
+- **Google sign-in**: the server now provides the Google configuration, passkey data is read correctly, and the fallback button no longer shows a white frame.
+- **Custody income**: a new income kind, Custody (safekeeping), for money you hold for someone else. It is left out of both inflows and outflows.
+- **No duplicate categories**: exact and near-identical categories are merged across the server, website and app, and the AI categoriser now also works when you edit an expense.
+- **Corrected insights**: the Cash Runway projection, Weekend Spend Rhythm and daily burn rate calculations are fixed, and the AI analytics tabs are simpler.
+- **Easier notification capture**: guided steps for Android's restricted-settings switch and for the iPhone shortcut, with live capture events from the native module.
+- **Interface fixes**: export previews, theme-switch lag, dropdown menus, separate day, month and year date fields with automatic zero-padding and arrow-key navigation on desktop, release tables that render cleanly, the update button layout, wallpaper and theme sync, and alerts with a chime on mobile web.
+- **Reports**: Excel previews show the real cell styles and merged cells, and sheets are found through the workbook's own relationships.
+- **Recurring items**: recurring expenses and incomes sync correctly.
+- **Website**: on Netlify the site calls the API through its same-origin proxy again, which fixes sign-in showing "Failed to fetch" while the server is waking up.
+- **Under the hood**: React Native 0.88.2 aligned with the Expo SDK 58 table, and updated Java, ML and mobile dependencies.
+
+---
+
+## Version 1.1.0 (Android Version Code: 16, iOS Build: 12)
+
+A stability, security and design release covering everything since 1.0.13.
+
+- **Notification capture**: better capture reliability and transaction parsing from bank and UPI notifications.
+- **Navigation**: a dedicated bottom navigation bar, an action sheet and a device switcher.
+- **Adaptive layouts**: responsive from 180 px watches to 8K displays, plus a full-featured retro and feature-phone web version with sign-in, budgets, goals, reports and sync.
+- **Sessions and appearance**: expired sessions sign you out cleanly, theme and wallpaper choices persist, and error messages are clearer.
+- **Security (server)**: failed password-reset and one-time-code attempts now count and lock correctly, passkey challenges can no longer be replayed, a stored cross-site scripting hole in the HTML monthly report is closed, no account is ever created with a default admin password, full-database exports need a Super Admin and PIN and are audited, the rate limiter is memory-bounded, and client addresses in logs can no longer be forged.
+- **Money maths**: budget alerts subtract reimbursements like the budget screen, range reports place salary in the month it counts toward, Excel totals match the PDF, and the doubled percent sign in insights is fixed.
+- **Reliability**: backups run once instead of twice, snapshot encryption streams instead of loading whole files into memory, scheduled jobs no longer starve live requests of database connections, recurring items are processed one at a time and respect goal status and end dates, and the fallback database starts cleanly during a Neon outage.
+- **Admin**: clearer admin roles, correct platform totals, and disabled users are shown as disabled.
+- **Under the hood**: Expo SDK 58 alignment and dependency updates, plus hardening of the ML service.
+
+---
+
+## Version 1.0.13 (Android Version Code: 15, iOS Build: 11)
+
+A theming and polish release.
+
+- **Better palettes**: wallpaper colours are extracted across several hues instead of one, removing the monochrome look from cards, shadows and elements.
+- **Custom themes**: create, edit and delete your own themes, and the calculator follows the palette.
+- **Website clean-up**: layout, styling and behaviour separated into their own files, with fixes for contrast, search focus and theme-toggle behaviour.
+- **Security**: dependency vulnerabilities fixed in logback, json-smart, asm and android-json.
+
+---
+
 ## Version 1.0.12 (Android Version Code: 14, iOS Build: 10)
 
 A receipt-scanning release for the mobile app.

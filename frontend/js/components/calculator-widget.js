@@ -1,5 +1,55 @@
-/* components/calculator-widget.js — Quick Calculator + Instant Bill Splitter + FX Converter */
+/**
+ * @module components/calculator-widget
+ * @description Quick Calculator + Instant Bill Splitter + FX Converter
+ * @exports CalculatorWidget
+ */
 const FX_TO_INR = { INR: 1, USD: 84.5, EUR: 91.2, GBP: 107.4, AED: 23.0, SGD: 63.2, CAD: 60.8, AUD: 55.4, JPY: 0.56 };
+
+function evalArithmetic(expr) {
+  const src = String(expr || "").replace(/\s+/g, "");
+  if (!src) return 0;
+  let i = 0;
+  const parseExpr = () => {
+    let val = parseTerm();
+    while (src[i] === "+" || src[i] === "-") {
+      const op = src[i++];
+      const rhs = parseTerm();
+      val = op === "+" ? val + rhs : val - rhs;
+    }
+    return val;
+  };
+  const parseTerm = () => {
+    let val = parseFactor();
+    while (src[i] === "*" || src[i] === "/") {
+      const op = src[i++];
+      const rhs = parseFactor();
+      val = op === "*" ? val * rhs : val / rhs;
+    }
+    return val;
+  };
+  const parseFactor = () => {
+    if (src[i] === "+") { i++; return parseFactor(); }
+    if (src[i] === "-") { i++; return -parseFactor(); }
+    if (src[i] === "(") {
+      i++;
+      const val = parseExpr();
+      if (src[i] !== ")") throw new Error("Unbalanced parenthesis");
+      i++;
+      return val;
+    }
+    const start = i;
+    let hasDot = false;
+    while (i < src.length && (/[0-9]/.test(src[i]) || (src[i] === "." && !hasDot))) {
+      if (src[i] === ".") hasDot = true;
+      i++;
+    }
+    if (i === start) throw new Error("Invalid expression");
+    return parseFloat(src.slice(start, i));
+  };
+  const result = parseExpr();
+  if (i !== src.length || !Number.isFinite(result)) throw new Error("Invalid expression");
+  return result;
+}
 
 export class CalculatorWidget {
   constructor(bus) {
@@ -24,8 +74,7 @@ export class CalculatorWidget {
       document.querySelectorAll("#calcSplits [data-split]").forEach(b => b.classList.toggle("active", b === chip));
       if (this._buf) {
         try {
-          const safe = this._buf.replace(/[^0-9+\-*/.() ]/g, "");
-          const res = Function(`"use strict"; return (${safe || 0})`)();
+          const res = evalArithmetic(this._buf);
           if (Number.isFinite(res)) this._rawResult = res;
         } catch {}
       }
@@ -62,11 +111,9 @@ export class CalculatorWidget {
     }
     if (k === "=") {
       try {
-        const safe = this._buf.replace(/[^0-9+\-*/.() ]/g, "");
-        const res = Function(`"use strict"; return (${safe || 0})`)();
-        this._rawResult = Number.isFinite(res) ? res : 0;
+        this._rawResult = evalArithmetic(this._buf);
         this._displayVal();
-      } catch { this._valEl.textContent = "Error"; }
+      } catch { if (this._valEl) this._valEl.textContent = "Error"; }
       return;
     }
     this._buf += k;

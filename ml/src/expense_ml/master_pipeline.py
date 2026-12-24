@@ -122,6 +122,301 @@ def _final_training_frame(splits, max_rows: int, seed: int) -> pd.DataFrame:
     return balanced_training_sample(combined, max_rows, seed)
 
 
+def _validate_training_frame(frame: pd.DataFrame) -> tuple[pd.DataFrame, set[str]]:
+    validated = _text_frame(frame)
+    if len(validated) < 20:
+        raise ValueError("Training corpus is too small for a reliable train/validation/test evaluation.")
+    unexpected = sorted(set(validated["label"]) - set(CANONICAL_CATEGORIES))
+    if unexpected:
+        raise ValueError(f"Prepared data contains non-canonical labels: {unexpected}")
+    expected_labels = set(validated["label"].unique())
+    if len(expected_labels) < 2:
+        raise ValueError("Training corpus must contain at least two categories.")
+    return validated, expected_labels
+
+
+def _fit_auxiliary_models(splits, cfg: TrainingConfig, run_cfg: TrainingConfig, models_dir: Path, run_dir: Path, plots_dir: Path, manifest: dict, bar) -> None:
+    _stage(bar, "Merchant similarity")
+    merchant_sample = balanced_training_sample(splits.train, cfg.max_merchants, cfg.seed + 3)
+    merchant = MerchantSimilarityIndex.fit(merchant_sample["text"].tolist(), max_merchants=cfg.max_merchants)
+    merchant.save(models_dir / "merchant-similarity")
+    manifest["models"]["merchant_similarity"] = {
+        "status": "trained",
+        "artifact": "models/merchant-similarity",
+        "training_rows": len(merchant_sample),
+    }
+    bar.update(1)
+
+    _stage(bar, "Duplicate similarity")
+    duplicate_sample = balanced_training_sample(splits.train, cfg.duplicate_max_rows, cfg.seed + 4)
+    duplicate = DuplicateSimilarityModel.fit(duplicate_sample["text"].tolist(), max_rows=cfg.duplicate_max_rows)
+    pairs = duplicate.duplicate_pairs()
+    duplicate.save(models_dir / "duplicate-similarity")
+    write_json(
+        {
+            "indexed_rows": len(duplicate_sample),
+            "candidate_pairs": len(pairs),
+            "threshold": 0.92,
+            "examples": pairs[:1000],
+        },
+        run_dir / "reports" / "duplicate_candidates.json",
+    )
+    manifest["models"]["duplicate_similarity"] = {
+        "status": "trained",
+        "artifact": "models/duplicate-similarity",
+        "training_rows": len(duplicate_sample),
+    }
+    bar.update(1)
+
+    _stage(bar, "Transaction anomaly detection")
+    if "amount" not in splits.train.columns:
+        manifest["models"]["transaction_anomaly"] = {
+            "status": "not_applicable",
+            "reason": "No amount feature is present in the configured category datasets.",
+        }
+    else:
+        anomaly, scored = TransactionAnomalyModel.fit(splits.train, run_cfg.seed)
+        anomaly.save(models_dir / "transaction-anomaly")
+        save_anomaly_figure(scored["anomaly_score"].to_numpy(), plots_dir)
+        write_json(
+            {
+                "rows": len(scored),
+                "anomalies": int(scored["is_anomaly"].sum()),
+                "anomaly_rate": float(scored["is_anomaly"].mean()),
+                "features": anomaly.feature_columns,
+            },
+            run_dir / "reports" / "anomaly_report.json",
+        )
+        manifest["models"]["transaction_anomaly"] = {
+            "status": "trained",
+            "artifact": "models/transaction-anomaly",
+            "training_rows": len(splits.train),
+        }
+    bar.update(1)
+
+    _stage(bar, "Spending forecast")
+    date_columns = {"date", "transaction_date", "timestamp", "datetime"}
+    amount_columns = {"amount", "value", "transaction_amount"}
+    if not date_columns.intersection(splits.train.columns) or not amount_columns.intersection(splits.train.columns):
+        manifest["models"]["spending_forecast"] = {
+            "status": "not_applicable",
+            "reason": "Category datasets do not provide transaction date and amount fields.",
+        }
+    else:
+        forecaster, forecast = SpendingForecastModel.fit(splits.train, run_cfg.seed)
+        forecaster.save(models_dir / "spending-forecast")
+        write_json(
+            {
+                "mae": forecast.mae,
+                "rmse": forecast.rmse,
+                "r2": forecast.r2,
+                "holdout_days": len(forecast.actual),
+            },
+            run_dir / "reports" / "spending_forecast.json",
+        )
+        save_spending_forecast(forecast.actual, forecast.predicted, plots_dir)
+        manifest["models"]["spending_forecast"] = {
+            "status": "trained",
+            "artifact": "models/spending-forecast",
+            "training_rows": len(splits.train),
+        }
+    bar.update(1)
+
+
+def _train_and_select_classifier(splits, cfg: TrainingConfig, run_cfg: TrainingConfig, run_dir: Path, plots_dir: Path, manifest: dict, *, include_transformer: bool, bar):
+    train_sample = balanced_training_sample(splits.train, cfg.baseline_max_rows, cfg.seed)
+    transformer_sample = balanced_training_sample(splits.train, cfg.transformer_max_rows, cfg.seed + 1)
+    write_json(
+        {
+            "full_train_rows": len(splits.train),
+            "baseline_rows": len(train_sample),
+            "transformer_rows": len(transformer_sample),
+            "baseline_country_counts": train_sample["country"].value_counts().to_dict(),
+            "transformer_country_counts": transformer_sample["country"].value_counts().to_dict(),
+            "baseline_class_counts": train_sample["label"].value_counts().to_dict(),
+            "transformer_class_counts": transformer_sample["label"].value_counts().to_dict(),
+        },
+        run_dir / "reports" / "training_sampling.json",
+    )
+
+    validation_results = []
+    trained_models: dict[str, object] = {}
+
+    _stage(bar, "TF-IDF + Logistic Regression — validation")
+    tfidf = train_tfidf(train_sample, run_cfg)
+    tfidf_validation = evaluate_model(
+        tfidf,
+        splits.validation,
+        "tfidf",
+        batch_size=cfg.eval_batch_size,
+        confidence_threshold=cfg.confidence_threshold,
+        progress=cfg.progress,
+    )
+    save_result(tfidf_validation, run_dir / "reports" / "tfidf_validation.json")
+    save_classification_figures(tfidf_validation, plots_dir, "TFIDF-validation")
+    tfidf_country = evaluate_by_country(
+        tfidf,
+        splits.validation,
+        "tfidf-validation",
+        minimum_samples=cfg.minimum_country_samples,
+        batch_size=cfg.eval_batch_size,
+        confidence_threshold=cfg.confidence_threshold,
+        progress=cfg.progress,
+    )
+    write_json(tfidf_country, run_dir / "reports" / "tfidf_validation_country_metrics.json")
+    validation_results.append(tfidf_validation)
+    trained_models["tfidf"] = tfidf
+    manifest["models"]["category_tfidf"] = {
+        "status": "trained",
+        "artifact": "models/category-tfidf",
+        "validation_accuracy": tfidf_validation.accuracy,
+        "validation_macro_f1": tfidf_validation.macro_f1,
+    }
+    bar.update(1)
+
+    _stage(bar, "Optional transformer classifier — validation")
+    if include_transformer:
+        if splits.validation.empty:
+            raise ValueError("Transformer training requires a non-empty validation split.")
+        from .train_transformer import train_transformer
+
+        transformer = train_transformer(transformer_sample, splits.validation, run_cfg)
+        transformer_validation = evaluate_model(
+            transformer,
+            splits.validation,
+            "transformer",
+            batch_size=cfg.eval_batch_size,
+            confidence_threshold=cfg.confidence_threshold,
+            progress=cfg.progress,
+        )
+        save_result(transformer_validation, run_dir / "reports" / "transformer_validation.json")
+        save_classification_figures(transformer_validation, plots_dir, "Transformer-validation")
+        transformer_country = evaluate_by_country(
+            transformer,
+            splits.validation,
+            "transformer-validation",
+            minimum_samples=cfg.minimum_country_samples,
+            batch_size=cfg.eval_batch_size,
+            confidence_threshold=cfg.confidence_threshold,
+            progress=cfg.progress,
+        )
+        write_json(transformer_country, run_dir / "reports" / "transformer_validation_country_metrics.json")
+        validation_results.append(transformer_validation)
+        trained_models["transformer"] = transformer
+        manifest["models"]["category_transformer"] = {
+            "status": "trained",
+            "artifact": "models/category-transformer",
+            "validation_accuracy": transformer_validation.accuracy,
+            "validation_macro_f1": transformer_validation.macro_f1,
+        }
+    else:
+        manifest["models"]["category_transformer"] = {"status": "disabled"}
+    bar.update(1)
+
+    _stage(bar, "Model selection from validation")
+    validation_comparison = compare_models(validation_results)
+    selected = validation_comparison["selected"]
+    if not selected or selected not in trained_models:
+        raise ValueError("Validation model selection did not produce a trained category model.")
+    selected_validation = next(result for result in validation_results if result.model_name == selected)
+    validate_quality(
+        selected_validation,
+        minimum_accuracy=cfg.minimum_accuracy,
+        minimum_macro_f1=cfg.minimum_macro_f1,
+        minimum_confidence_coverage=cfg.minimum_confidence_coverage,
+        minimum_high_confidence_accuracy=cfg.minimum_high_confidence_accuracy,
+    )
+    manifest["selected_model"] = {
+        "name": selected,
+        "artifact": manifest["models"][_model_key(selected)]["artifact"],
+        "selection_metric": "validation_macro_f1",
+        "validation_accuracy": selected_validation.accuracy,
+        "validation_macro_f1": selected_validation.macro_f1,
+    }
+    write_json(validation_comparison, run_dir / "reports" / "model_selection_validation.json")
+    bar.update(1)
+    return selected, selected_validation, validation_comparison
+
+
+def _refit_and_evaluate_selected(selected: str, selected_validation, validation_comparison: dict, splits, cfg: TrainingConfig, run_cfg: TrainingConfig, run_dir: Path, plots_dir: Path, manifest: dict):
+    if selected == "transformer":
+        from .train_transformer import train_transformer
+
+        final_train = _final_training_frame(splits, cfg.transformer_max_rows, cfg.seed + 10)
+        selected_model = train_transformer(final_train, None, run_cfg)
+    else:
+        final_train = _final_training_frame(splits, cfg.baseline_max_rows, cfg.seed + 10)
+        selected_model = train_tfidf(final_train, run_cfg)
+    manifest["models"][_model_key(selected)]["final_training_rows"] = len(final_train)
+
+    selected_test = evaluate_model(
+        selected_model,
+        splits.test,
+        selected,
+        batch_size=cfg.eval_batch_size,
+        confidence_threshold=cfg.confidence_threshold,
+        progress=cfg.progress,
+    )
+    save_result(selected_test, run_dir / "reports" / "category_test.json")
+    save_classification_figures(selected_test, plots_dir, f"{selected.title()}-test")
+    final_country_metrics = evaluate_by_country(
+        selected_model,
+        splits.test,
+        f"{selected}-test",
+        minimum_samples=cfg.minimum_country_samples,
+        batch_size=cfg.eval_batch_size,
+        confidence_threshold=cfg.confidence_threshold,
+        progress=cfg.progress,
+    )
+    write_json(final_country_metrics, run_dir / "reports" / "category_test_country_metrics.json")
+    validate_quality(
+        selected_test,
+        minimum_accuracy=cfg.minimum_accuracy,
+        minimum_macro_f1=cfg.minimum_macro_f1,
+        minimum_confidence_coverage=cfg.minimum_confidence_coverage,
+        minimum_high_confidence_accuracy=cfg.minimum_high_confidence_accuracy,
+    )
+    _country_gate(final_country_metrics, cfg.minimum_country_macro_f1)
+
+    selected_india = None
+    if len(splits.india_holdout):
+        selected_india = evaluate_model(
+            selected_model,
+            splits.india_holdout,
+            f"{selected}-india-holdout",
+            batch_size=cfg.eval_batch_size,
+            confidence_threshold=cfg.confidence_threshold,
+            progress=cfg.progress,
+        )
+        save_result(selected_india, run_dir / "reports" / "category_india_holdout.json")
+        validate_quality(
+            selected_india,
+            minimum_accuracy=cfg.minimum_accuracy,
+            minimum_macro_f1=cfg.minimum_india_macro_f1,
+            minimum_confidence_coverage=cfg.minimum_confidence_coverage,
+            minimum_high_confidence_accuracy=cfg.minimum_high_confidence_accuracy,
+        )
+
+    metrics_update = {
+        "test_accuracy": selected_test.accuracy,
+        "test_macro_f1": selected_test.macro_f1,
+    }
+    manifest["models"][_model_key(selected)].update(metrics_update)
+    manifest["selected_model"].update(metrics_update)
+    write_json(
+        {
+            **validation_comparison,
+            "selected": selected,
+            "selected_validation": asdict(selected_validation),
+            "selected_test": asdict(selected_test),
+            "final_refit_training_rows": len(final_train),
+            "accepted": True,
+        },
+        run_dir / "reports" / "model_comparison.json",
+    )
+    return selected_test, selected_india, final_country_metrics
+
+
 def train_all(
     frame: pd.DataFrame,
     cfg: TrainingConfig,
@@ -150,17 +445,7 @@ def train_all(
         "models": {},
     }
 
-    frame = _text_frame(frame)
-    if len(frame) < 20:
-        raise ValueError("Training corpus is too small for a reliable train/validation/test evaluation.")
-    unexpected = sorted(set(frame["label"]) - set(CANONICAL_CATEGORIES))
-    if unexpected:
-        raise ValueError(f"Prepared data contains non-canonical labels: {unexpected}")
-
-    expected_labels = set(frame["label"].unique())
-    if len(expected_labels) < 2:
-        raise ValueError("Training corpus must contain at least two categories.")
-
+    frame, expected_labels = _validate_training_frame(frame)
     write_json(
         {
             "rows": len(frame),
@@ -186,10 +471,6 @@ def train_all(
         "forecast",
         "reports",
     ]
-    validation_results = []
-    trained_models: dict[str, object] = {}
-    validation_country_metrics: dict[str, dict[str, dict]] = {}
-
     with tqdm(total=len(stages), unit="stage", desc="ML pipeline", disable=not cfg.progress) as bar:
         _stage(bar, "Dataset validation")
         save_dataset_figures(frame, plots_dir)
@@ -214,281 +495,19 @@ def train_all(
         )
         bar.update(1)
 
-        train_sample = balanced_training_sample(splits.train, cfg.baseline_max_rows, cfg.seed)
-        transformer_sample = balanced_training_sample(splits.train, cfg.transformer_max_rows, cfg.seed + 1)
-        write_json(
-            {
-                "full_train_rows": len(splits.train),
-                "baseline_rows": len(train_sample),
-                "transformer_rows": len(transformer_sample),
-                "baseline_country_counts": train_sample["country"].value_counts().to_dict(),
-                "transformer_country_counts": transformer_sample["country"].value_counts().to_dict(),
-                "baseline_class_counts": train_sample["label"].value_counts().to_dict(),
-                "transformer_class_counts": transformer_sample["label"].value_counts().to_dict(),
-            },
-            run_dir / "reports" / "training_sampling.json",
+        selected, selected_validation, validation_comparison = _train_and_select_classifier(
+            splits, cfg, run_cfg, run_dir, plots_dir, manifest,
+            include_transformer=include_transformer, bar=bar,
         )
-
-        _stage(bar, "TF-IDF + Logistic Regression — validation")
-        tfidf = train_tfidf(train_sample, run_cfg)
-        tfidf_validation = evaluate_model(
-            tfidf,
-            splits.validation,
-            "tfidf",
-            batch_size=cfg.eval_batch_size,
-            confidence_threshold=cfg.confidence_threshold,
-            progress=cfg.progress,
-        )
-        save_result(tfidf_validation, run_dir / "reports" / "tfidf_validation.json")
-        save_classification_figures(tfidf_validation, plots_dir, "TFIDF-validation")
-        validation_country_metrics["tfidf"] = evaluate_by_country(
-            tfidf,
-            splits.validation,
-            "tfidf-validation",
-            minimum_samples=cfg.minimum_country_samples,
-            batch_size=cfg.eval_batch_size,
-            confidence_threshold=cfg.confidence_threshold,
-            progress=cfg.progress,
-        )
-        write_json(validation_country_metrics["tfidf"], run_dir / "reports" / "tfidf_validation_country_metrics.json")
-        validation_results.append(tfidf_validation)
-        trained_models["tfidf"] = tfidf
-        manifest["models"]["category_tfidf"] = {
-            "status": "trained",
-            "artifact": "models/category-tfidf",
-            "validation_accuracy": tfidf_validation.accuracy,
-            "validation_macro_f1": tfidf_validation.macro_f1,
-        }
-        bar.update(1)
-
-        _stage(bar, "Optional transformer classifier — validation")
-        if include_transformer:
-            if splits.validation.empty:
-                raise ValueError("Transformer training requires a non-empty validation split.")
-            from .train_transformer import train_transformer
-
-            transformer = train_transformer(transformer_sample, splits.validation, run_cfg)
-            transformer_validation = evaluate_model(
-                transformer,
-                splits.validation,
-                "transformer",
-                batch_size=cfg.eval_batch_size,
-                confidence_threshold=cfg.confidence_threshold,
-                progress=cfg.progress,
-            )
-            save_result(transformer_validation, run_dir / "reports" / "transformer_validation.json")
-            save_classification_figures(transformer_validation, plots_dir, "Transformer-validation")
-            validation_country_metrics["transformer"] = evaluate_by_country(
-                transformer,
-                splits.validation,
-                "transformer-validation",
-                minimum_samples=cfg.minimum_country_samples,
-                batch_size=cfg.eval_batch_size,
-                confidence_threshold=cfg.confidence_threshold,
-                progress=cfg.progress,
-            )
-            write_json(validation_country_metrics["transformer"], run_dir / "reports" / "transformer_validation_country_metrics.json")
-            validation_results.append(transformer_validation)
-            trained_models["transformer"] = transformer
-            manifest["models"]["category_transformer"] = {
-                "status": "trained",
-                "artifact": "models/category-transformer",
-                "validation_accuracy": transformer_validation.accuracy,
-                "validation_macro_f1": transformer_validation.macro_f1,
-            }
-        else:
-            manifest["models"]["category_transformer"] = {"status": "disabled"}
-        bar.update(1)
-
-        _stage(bar, "Model selection from validation")
-        validation_comparison = compare_models(validation_results)
-        selected = validation_comparison["selected"]
-        if not selected or selected not in trained_models:
-            raise ValueError("Validation model selection did not produce a trained category model.")
-        selected_validation = next(result for result in validation_results if result.model_name == selected)
-        validate_quality(
-            selected_validation,
-            minimum_accuracy=cfg.minimum_accuracy,
-            minimum_macro_f1=cfg.minimum_macro_f1,
-            minimum_confidence_coverage=cfg.minimum_confidence_coverage,
-            minimum_high_confidence_accuracy=cfg.minimum_high_confidence_accuracy,
-        )
-        manifest["selected_model"] = {
-            "name": selected,
-            "artifact": manifest["models"][_model_key(selected)]["artifact"],
-            "selection_metric": "validation_macro_f1",
-            "validation_accuracy": selected_validation.accuracy,
-            "validation_macro_f1": selected_validation.macro_f1,
-        }
-        write_json(validation_comparison, run_dir / "reports" / "model_selection_validation.json")
-        bar.update(1)
 
         _stage(bar, "Final refit + untouched test evaluation")
-        if selected == "transformer":
-            from .train_transformer import train_transformer
-
-            final_train = _final_training_frame(splits, cfg.transformer_max_rows, cfg.seed + 10)
-            selected_model = train_transformer(final_train, None, run_cfg)
-        else:
-            final_train = _final_training_frame(splits, cfg.baseline_max_rows, cfg.seed + 10)
-            selected_model = train_tfidf(final_train, run_cfg)
-        trained_models[selected] = selected_model
-        manifest["models"][_model_key(selected)]["final_training_rows"] = len(final_train)
-        selected_test = evaluate_model(
-            selected_model,
-            splits.test,
-            selected,
-            batch_size=cfg.eval_batch_size,
-            confidence_threshold=cfg.confidence_threshold,
-            progress=cfg.progress,
+        selected_test, selected_india, final_country_metrics = _refit_and_evaluate_selected(
+            selected, selected_validation, validation_comparison,
+            splits, cfg, run_cfg, run_dir, plots_dir, manifest,
         )
-        save_result(selected_test, run_dir / "reports" / "category_test.json")
-        save_classification_figures(selected_test, plots_dir, f"{selected.title()}-test")
-        final_country_metrics = evaluate_by_country(
-            selected_model,
-            splits.test,
-            f"{selected}-test",
-            minimum_samples=cfg.minimum_country_samples,
-            batch_size=cfg.eval_batch_size,
-            confidence_threshold=cfg.confidence_threshold,
-            progress=cfg.progress,
-        )
-        write_json(final_country_metrics, run_dir / "reports" / "category_test_country_metrics.json")
-        validate_quality(
-            selected_test,
-            minimum_accuracy=cfg.minimum_accuracy,
-            minimum_macro_f1=cfg.minimum_macro_f1,
-            minimum_confidence_coverage=cfg.minimum_confidence_coverage,
-            minimum_high_confidence_accuracy=cfg.minimum_high_confidence_accuracy,
-        )
-        _country_gate(final_country_metrics, cfg.minimum_country_macro_f1)
-
-        selected_india = None
-        if len(splits.india_holdout):
-            selected_india = evaluate_model(
-                selected_model,
-                splits.india_holdout,
-                f"{selected}-india-holdout",
-                batch_size=cfg.eval_batch_size,
-                confidence_threshold=cfg.confidence_threshold,
-                progress=cfg.progress,
-            )
-            save_result(selected_india, run_dir / "reports" / "category_india_holdout.json")
-            validate_quality(
-                selected_india,
-                minimum_accuracy=cfg.minimum_accuracy,
-                minimum_macro_f1=cfg.minimum_india_macro_f1,
-                minimum_confidence_coverage=cfg.minimum_confidence_coverage,
-                minimum_high_confidence_accuracy=cfg.minimum_high_confidence_accuracy,
-            )
-        manifest["models"][_model_key(selected)].update(
-            {
-                "test_accuracy": selected_test.accuracy,
-                "test_macro_f1": selected_test.macro_f1,
-            }
-        )
-        manifest["selected_model"].update(
-            {
-                "test_accuracy": selected_test.accuracy,
-                "test_macro_f1": selected_test.macro_f1,
-            }
-        )
-        final_comparison = {
-            **validation_comparison,
-            "selected": selected,
-            "selected_validation": asdict(selected_validation),
-            "selected_test": asdict(selected_test),
-            "final_refit_training_rows": len(final_train),
-            "accepted": True,
-        }
-        write_json(final_comparison, run_dir / "reports" / "model_comparison.json")
         bar.update(1)
 
-        _stage(bar, "Merchant similarity")
-        merchant_sample = balanced_training_sample(splits.train, cfg.max_merchants, cfg.seed + 3)
-        merchant = MerchantSimilarityIndex.fit(merchant_sample["text"].tolist(), max_merchants=cfg.max_merchants)
-        merchant.save(models_dir / "merchant-similarity")
-        manifest["models"]["merchant_similarity"] = {
-            "status": "trained",
-            "artifact": "models/merchant-similarity",
-            "training_rows": len(merchant_sample),
-        }
-        bar.update(1)
-
-        _stage(bar, "Duplicate similarity")
-        duplicate_sample = balanced_training_sample(splits.train, cfg.duplicate_max_rows, cfg.seed + 4)
-        duplicate = DuplicateSimilarityModel.fit(duplicate_sample["text"].tolist(), max_rows=cfg.duplicate_max_rows)
-        pairs = duplicate.duplicate_pairs()
-        duplicate.save(models_dir / "duplicate-similarity")
-        write_json(
-            {
-                "indexed_rows": len(duplicate_sample),
-                "candidate_pairs": len(pairs),
-                "threshold": 0.92,
-                "examples": pairs[:1000],
-            },
-            run_dir / "reports" / "duplicate_candidates.json",
-        )
-        manifest["models"]["duplicate_similarity"] = {
-            "status": "trained",
-            "artifact": "models/duplicate-similarity",
-            "training_rows": len(duplicate_sample),
-        }
-        bar.update(1)
-
-        _stage(bar, "Transaction anomaly detection")
-        if "amount" not in splits.train.columns:
-            manifest["models"]["transaction_anomaly"] = {
-                "status": "not_applicable",
-                "reason": "No amount feature is present in the configured category datasets.",
-            }
-        else:
-            anomaly, scored = TransactionAnomalyModel.fit(splits.train, run_cfg.seed)
-            anomaly.save(models_dir / "transaction-anomaly")
-            save_anomaly_figure(scored["anomaly_score"].to_numpy(), plots_dir)
-            write_json(
-                {
-                    "rows": len(scored),
-                    "anomalies": int(scored["is_anomaly"].sum()),
-                    "anomaly_rate": float(scored["is_anomaly"].mean()),
-                    "features": anomaly.feature_columns,
-                },
-                run_dir / "reports" / "anomaly_report.json",
-            )
-            manifest["models"]["transaction_anomaly"] = {
-                "status": "trained",
-                "artifact": "models/transaction-anomaly",
-                "training_rows": len(splits.train),
-            }
-        bar.update(1)
-
-        _stage(bar, "Spending forecast")
-        date_columns = {"date", "transaction_date", "timestamp", "datetime"}
-        amount_columns = {"amount", "value", "transaction_amount"}
-        if not date_columns.intersection(splits.train.columns) or not amount_columns.intersection(splits.train.columns):
-            manifest["models"]["spending_forecast"] = {
-                "status": "not_applicable",
-                "reason": "Category datasets do not provide transaction date and amount fields.",
-            }
-        else:
-            forecaster, forecast = SpendingForecastModel.fit(splits.train, run_cfg.seed)
-            forecaster.save(models_dir / "spending-forecast")
-            write_json(
-                {
-                    "mae": forecast.mae,
-                    "rmse": forecast.rmse,
-                    "r2": forecast.r2,
-                    "holdout_days": len(forecast.actual),
-                },
-                run_dir / "reports" / "spending_forecast.json",
-            )
-            save_spending_forecast(forecast.actual, forecast.predicted, plots_dir)
-            manifest["models"]["spending_forecast"] = {
-                "status": "trained",
-                "artifact": "models/spending-forecast",
-                "training_rows": len(splits.train),
-            }
-        bar.update(1)
+        _fit_auxiliary_models(splits, cfg, run_cfg, models_dir, run_dir, plots_dir, manifest, bar)
 
         _stage(bar, "Reports and export manifest")
         manifest["quality_gates"] = {

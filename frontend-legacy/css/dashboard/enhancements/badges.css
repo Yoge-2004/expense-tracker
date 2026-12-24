@@ -28,3 +28,33 @@
   color: var(--text-muted);
   border: 1px solid var(--border);
 }
+
+/* WCAG AA status-badge contrast hardening (dark & light themes) */
+.status-badge.badge-outflow,
+.metric-card-outflow .status-badge,
+.badge-outflow {
+  color: #f87171;
+}
+.status-badge.badge-netflow,
+.metric-card-netflow .status-badge,
+.badge-netflow {
+  color: #60a5fa;
+}
+[data-theme="light"] .status-badge.badge-success,
+[data-theme="light"] .badge-success {
+  color: #047857;
+}
+[data-theme="light"] .status-badge.badge-warning,
+[data-theme="light"] .badge-warning {
+  color: #92400e;
+}
+[data-theme="light"] .status-badge.badge-outflow,
+[data-theme="light"] .metric-card-outflow .status-badge,
+[data-theme="light"] .badge-outflow {
+  color: #b91c1c;
+}
+[data-theme="light"] .status-badge.badge-netflow,
+[data-theme="light"] .metric-card-netflow .status-badge,
+[data-theme="light"] .badge-netflow {
+  color: #1d4ed8;
+}

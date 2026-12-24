@@ -1,5 +1,5 @@
 automation:
-  schedule: "0 2 * * *"
+  schedule: "0 2 * * 0"
   feedback_threshold: 500
   max_feedback_page_size: 1000
   require_training_status: eligible

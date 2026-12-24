@@ -4,7 +4,7 @@ package com.example.expensetracker.domain.report.service.transfer;
 import com.example.expensetracker.domain.report.service.reconciliation.BankStatementParser;
 import com.example.expensetracker.domain.report.service.reconciliation.BankStatementReconciliationService;
 import com.example.expensetracker.domain.report.service.reconciliation.BankStatementReconciliationServiceImpl;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Primary;

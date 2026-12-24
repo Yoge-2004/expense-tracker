@@ -4,15 +4,17 @@
  * detection for Bank SMS and UPI apps (Google Pay, PhonePe, Paytm, CRED).
  */
 
-import React, { memo, useCallback, useEffect, useState } from 'react';
+import React, { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, DeviceEventEmitter, Platform, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ThemedText as Text } from '../ThemedText';
+import { CaptureGuideModal } from '../CaptureGuideModal';
 import { ThemeColors } from '../../constants/theme';
 import { useAlert } from '../../context/AlertContext';
 import {
   CAPTURE_STATUS_EVENT,
+  getCaptureDiagnostics,
   getCaptureState,
   hasSmsPermission,
   isNotificationAccessGranted,
@@ -35,6 +37,9 @@ export const CapturePermissionBanner = memo(function CapturePermissionBanner({
   const [visible, setVisible] = useState(false);
   const [hasSms, setHasSms] = useState(false);
   const [hasNotif, setHasNotif] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
+  const [returnedRestricted, setReturnedRestricted] = useState(false);
+  const waitingForAccess = useRef(false);
 
   const checkStatus = useCallback(async () => {
     if (Platform.OS !== 'android') {
@@ -59,6 +64,13 @@ export const CapturePermissionBanner = memo(function CapturePermissionBanner({
       setHasSms(sms);
       setHasNotif(notif);
       setVisible(!sms || !notif);
+      if (waitingForAccess.current) {
+        waitingForAccess.current = false;
+        if (!notif) {
+          setReturnedRestricted(true);
+          setGuideOpen(true);
+        }
+      }
     } catch {
       setVisible(false);
     }
@@ -90,6 +102,11 @@ export const CapturePermissionBanner = memo(function CapturePermissionBanner({
   }, []);
 
   const promptNotificationAccess = useCallback(() => {
+    if (getCaptureDiagnostics().restrictedSettingsPossible) {
+      setReturnedRestricted(false);
+      setGuideOpen(true);
+      return;
+    }
     showAlert(
       'Enable UPI Notification Reading',
       'To automatically capture payments from Google Pay, PhonePe, Paytm, and banking apps, switch on Notification Access for Expense Tracker in Android Settings.',
@@ -98,6 +115,7 @@ export const CapturePermissionBanner = memo(function CapturePermissionBanner({
         {
           text: 'Open Settings',
           onPress: () => {
+            waitingForAccess.current = true;
             openCaptureAccessSettings();
           },
         },
@@ -109,6 +127,13 @@ export const CapturePermissionBanner = memo(function CapturePermissionBanner({
   const handleEnable = useCallback(async () => {
     if (getCaptureState() === 'paused') {
       setCapturePaused(false);
+    }
+
+    const diag = getCaptureDiagnostics();
+    if (diag.restrictedSettingsPossible && !isNotificationAccessGranted()) {
+      setReturnedRestricted(false);
+      setGuideOpen(true);
+      return;
     }
 
     // 1. Request SMS permission first if not yet granted
@@ -194,26 +219,47 @@ export const CapturePermissionBanner = memo(function CapturePermissionBanner({
           <Ionicons name="close" size={18} color={c.textMuted} />
         </TouchableOpacity>
       </View>
-      <View style={styles.actionRow}>
+      <View style={styles.actionStack}>
         <TouchableOpacity
-          activeOpacity={0.8}
+          activeOpacity={0.85}
           onPress={handleEnable}
           style={[styles.enableBtn, { backgroundColor: c.primary }]}
           accessibilityRole="button"
           accessibilityLabel="Enable automatic transaction capture"
         >
-          <Ionicons name="shield-checkmark-outline" size={16} color={c.onPrimary} style={{ marginRight: 6 }} />
-          <Text style={[styles.enableText, { color: c.onPrimary }]}>Enable Auto-Capture</Text>
+          <Ionicons name="shield-checkmark-outline" size={16} color={c.onPrimary} style={{ marginRight: 7 }} />
+          <Text style={[styles.enableText, { color: c.onPrimary }]} numberOfLines={1}>Enable Auto-Capture</Text>
         </TouchableOpacity>
-        <TouchableOpacity
-          activeOpacity={0.7}
-          onPress={handleDismiss}
-          style={styles.dismissBtn}
-          accessibilityRole="button"
-        >
-          <Text style={[styles.dismissText, { color: c.textMuted }]}>Not Now</Text>
-        </TouchableOpacity>
+        <View style={styles.secondaryRow}>
+          <TouchableOpacity
+            activeOpacity={0.75}
+            onPress={() => {
+              setReturnedRestricted(false);
+              setGuideOpen(true);
+            }}
+            style={[styles.secondaryBtn, { backgroundColor: c.fillSubtle, borderColor: c.primary + '45' }]}
+            accessibilityRole="button"
+          >
+            <Ionicons name="book-outline" size={14} color={c.primary} style={{ marginRight: 5 }} />
+            <Text style={[styles.dismissText, { color: c.primary }]} numberOfLines={1}>Setup Guide</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            activeOpacity={0.75}
+            onPress={handleDismiss}
+            style={[styles.secondaryBtn, { backgroundColor: c.fillSubtle, borderColor: c.border }]}
+            accessibilityRole="button"
+          >
+            <Text style={[styles.dismissText, { color: c.textMuted }]} numberOfLines={1}>Not Now</Text>
+          </TouchableOpacity>
+        </View>
       </View>
+      <CaptureGuideModal
+        visible={guideOpen}
+        onClose={() => setGuideOpen(false)}
+        onStatusChange={() => void checkStatus()}
+        colors={c}
+        initialReturnedRestricted={returnedRestricted}
+      />
     </View>
   );
 });
@@ -260,29 +306,40 @@ const styles = StyleSheet.create({
   closeBtn: {
     padding: 2,
   },
-  actionRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
+  actionStack: {
     marginTop: 12,
-    gap: 12,
+    gap: 8,
   },
   enableBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 8,
+    justifyContent: 'center',
+    width: '100%',
+    paddingVertical: 10,
     paddingHorizontal: 16,
-    borderRadius: 10,
+    borderRadius: 12,
   },
   enableText: {
-    fontSize: 13,
-    fontWeight: '600',
+    fontSize: 13.5,
+    fontWeight: '700',
   },
-  dismissBtn: {
+  secondaryRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  secondaryBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
     paddingVertical: 8,
-    paddingHorizontal: 12,
+    paddingHorizontal: 10,
+    borderRadius: 10,
+    borderWidth: 1,
   },
   dismissText: {
-    fontSize: 13,
-    fontWeight: '500',
+    fontSize: 12.5,
+    fontWeight: '600',
   },
 });

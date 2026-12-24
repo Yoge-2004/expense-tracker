@@ -1,22 +1,26 @@
-/* ==========================================================================
-   spatial/webgl-engine.js — Core Three.js Spatial Renderer + Procedural Studio HDRI
-   ========================================================================== */
+/**
+ * @module spatial/webgl-engine
+ * @description Core Three.js Spatial Renderer + Procedural Studio HDRI
+ * @exports SpatialEngine
+ */
 import * as THREE from "../vendor/three.module.min.js";
 
 export class SpatialEngine {
-  constructor(canvasId = "spatialCanvas") {
+  constructor(canvasId = "spatialCanvas", { inspectOnly = false } = {}) {
     this.canvas = document.getElementById(canvasId);
     this.active = false;
+    this.inspectOnly = inspectOnly;
     this.pointer = { x: 0, y: 0, tx: 0, ty: 0 };
     this.drag = { active: false, x: 0, y: 0, rotX: 0, rotY: 0 };
     this.scrollRatio = 0;
     this._updaters = new Set();
+    this._raf = 0;
 
     if (!this.canvas || window.innerWidth <= 900 || (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 2) || (navigator.deviceMemory && navigator.deviceMemory <= 2) || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) { if (this.canvas) this.canvas.style.display = "none"; return; }
     try {
       this.renderer = new THREE.WebGLRenderer({
         canvas: this.canvas,
-        antialias: false,
+        antialias: true,
         alpha: true,
         powerPreference: "low-power",
       });
@@ -25,19 +29,42 @@ export class SpatialEngine {
     }
 
     this.active = true;
-    this.renderer.setPixelRatio(1);
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     this.renderer.setSize(window.innerWidth, window.innerHeight, false);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.15;
+    this.renderer.toneMappingExposure = 1.08;
 
     this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 120);
-    this.camera.position.set(0, 0.35, 9.5);
+    this.camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 120);
+    this.camera.position.set(0, 0.25, 9.2);
 
     this.clock = new THREE.Clock();
     this._setupLightsAndHDRI();
     this._bindEvents();
-    this._loop();
+    if (this.inspectOnly) {
+      this.canvas.style.opacity = "0";
+      this.canvas.style.transition = "opacity 0.28s ease";
+      this._observeInspectState();
+    } else {
+      this._loop();
+    }
+  }
+
+  _observeInspectState() {
+    const sync = () => {
+      const show = document.body.classList.contains("spatial-inspect");
+      this.canvas.style.opacity = show ? "1" : "0";
+      if (show && !this._raf) {
+        this.clock.getDelta();
+        this._loop();
+      } else if (!show && this._raf) {
+        cancelAnimationFrame(this._raf);
+        this._raf = 0;
+      }
+    };
+    this._inspectObs = new MutationObserver(sync);
+    this._inspectObs.observe(document.body, { attributes: true, attributeFilter: ["class"] });
+    sync();
   }
 
   _setupLightsAndHDRI() {
@@ -110,13 +137,37 @@ export class SpatialEngine {
       const max = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
       this.scrollRatio = Math.min(1, Math.max(0, window.scrollY / max));
     }, { passive: true });
+
+    document.addEventListener("visibilitychange", () => {
+      if (!this.active) return;
+      if (document.hidden) {
+        if (this._raf) { cancelAnimationFrame(this._raf); this._raf = 0; }
+      } else if (!this._raf && (!this.inspectOnly || document.body.classList.contains("spatial-inspect"))) {
+        this.clock.getDelta();
+        this._loop();
+      }
+    });
+
+    window.addEventListener("pagehide", () => this.dispose(), { once: true });
+  }
+
+  dispose() {
+    this.active = false;
+    if (this._raf) { cancelAnimationFrame(this._raf); this._raf = 0; }
+    if (this._inspectObs) { this._inspectObs.disconnect(); this._inspectObs = null; }
+    this._updaters.clear();
+    try { this.renderer?.dispose(); } catch {}
   }
 
   _loop() {
     if (!this.active) return;
-    requestAnimationFrame(() => this._loop());
+    if (document.hidden || (this.inspectOnly && !document.body.classList.contains("spatial-inspect"))) {
+      this._raf = 0;
+      return;
+    }
+    this._raf = requestAnimationFrame(() => this._loop());
     const dt = Math.min(this.clock.getDelta(), 0.05);
-      if (document.body.classList.contains("has-wallpaper") && !document.body.classList.contains("spatial-inspect")) return;
+    if (document.body.classList.contains("has-wallpaper") && !document.body.classList.contains("spatial-inspect")) return;
     const t = this.clock.getElapsedTime();
 
     this.pointer.x += (this.pointer.tx - this.pointer.x) * 0.06;

@@ -1,36 +1,37 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 24" width="100%" height="24">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 28" width="100%" height="28" aria-hidden="true">
   <defs>
-    <linearGradient id="divBg" x1="0%" y1="0%" x2="100%" y2="0%">
+    <clipPath id="divClip"><rect x="0" y="0" width="1200" height="28"/></clipPath>
+    <linearGradient id="trackGrad" x1="0%" y1="0%" x2="100%" y2="0%">
       <stop offset="0%" stop-color="#C79A3E" stop-opacity="0"/>
-      <stop offset="20%" stop-color="#C79A3E" stop-opacity="0.25"/>
-      <stop offset="50%" stop-color="#F3E5AB" stop-opacity="0.6"/>
-      <stop offset="80%" stop-color="#C79A3E" stop-opacity="0.25"/>
-      <stop offset="100%" stop-color="#C79A3E" stop-opacity="0"/>
+      <stop offset="20%" stop-color="#C79A3E" stop-opacity="0.28"/>
+      <stop offset="50%" stop-color="#FFF2BD" stop-opacity="0.72"/>
+      <stop offset="80%" stop-color="#2DD4BF" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#2DD4BF" stop-opacity="0"/>
     </linearGradient>
-
-    <linearGradient id="pulseSpark" x1="0%" y1="0%" x2="100%" y2="0%">
-      <stop offset="0%" stop-color="#FFF2B2" stop-opacity="0"/>
+    <linearGradient id="sparkGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#FFF2BD" stop-opacity="0"/>
       <stop offset="50%" stop-color="#FFFFFF" stop-opacity="1"/>
-      <stop offset="100%" stop-color="#FFF2B2" stop-opacity="0"/>
+      <stop offset="100%" stop-color="#5EEAD4" stop-opacity="0"/>
     </linearGradient>
-
     <style>
-      @keyframes travelSpark {
-        0% { transform: translateX(-400px); }
-        100% { transform: translateX(1200px); }
+      @keyframes sweep {
+        0% { transform: translateX(-280px); }
+        100% { transform: translateX(1260px); }
       }
-      .spark-line {
-        animation: travelSpark 3.8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+      @keyframes diamondPulse {
+        0%, 100% { opacity: 0.45; }
+        50% { opacity: 1; }
       }
+      .comet { animation: sweep 3.6s cubic-bezier(0.4, 0, 0.2, 1) infinite; }
+      .gem { animation: diamondPulse 2.4s ease-in-out infinite; }
     </style>
   </defs>
-
-  <!-- Static Track -->
-  <line x1="50" y1="12" x2="1150" y2="12" stroke="url(#divBg)" stroke-width="1.5"/>
-
-  <!-- Traveling Dynamic Spark -->
-  <g class="spark-line">
-    <ellipse cx="0" cy="12" rx="120" ry="2" fill="url(#pulseSpark)"/>
-    <circle cx="0" cy="12" r="3" fill="#FFFFFF"/>
+  <g clip-path="url(#divClip)">
+    <line x1="40" y1="14" x2="1160" y2="14" stroke="url(#trackGrad)" stroke-width="1.5"/>
+    <polygon class="gem" points="600,8 606,14 600,20 594,14" fill="#F3DF9B"/>
+    <g class="comet">
+      <ellipse cx="0" cy="14" rx="110" ry="2.2" fill="url(#sparkGrad)"/>
+      <circle cx="0" cy="14" r="3" fill="#FFFFFF"/>
+    </g>
   </g>
 </svg>

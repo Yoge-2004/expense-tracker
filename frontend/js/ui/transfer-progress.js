@@ -1,8 +1,8 @@
-/* ==========================================================================
-   ui/transfer-progress.js — Live Upload & Download Progress Bar Pill (v100)
-   Provides real byte-level progress for imports (XHR upload.onprogress) and
-   exports (Fetch ReadableStream reader with smooth fallback).
-   ========================================================================== */
+/**
+ * @module ui/transfer-progress
+ * @description Live Upload & Download Progress Bar Pill (v100) Provides real byte-level progress for imports (XHR upload.onprogress) and exports (Fetch ReadableStream reader with smooth fallback).
+ * @exports TransferProgress
+ */
 export const TransferProgress = (() => {
   let barEl = null, fillEl = null, labelEl = null, pctEl = null, hideTimer = 0;
 

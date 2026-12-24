@@ -44,6 +44,14 @@ function nextOccurrence(date: Date, frequency?: string | null, intervalDays?: nu
     case 'BIWEEKLY':
       d.setDate(d.getDate() + 14);
       break;
+    case 'QUARTERLY':
+      d.setMonth(d.getMonth() + 3);
+      break;
+    case 'SEMI_ANNUALLY':
+    case 'SEMIANNUAL':
+    case 'HALF_YEARLY':
+      d.setMonth(d.getMonth() + 6);
+      break;
     case 'YEARLY':
       d.setFullYear(d.getFullYear() + 1);
       break;

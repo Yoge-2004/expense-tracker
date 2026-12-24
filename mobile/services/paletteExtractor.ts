@@ -35,20 +35,20 @@ export interface PresetBackground {
 export const PRESET_BACKGROUNDS: PresetBackground[] = [
   {
     id: 'default',
-    name: 'Imperial Gold & Onyx',
-    subtitle: 'Classic signature gold & onyx palette',
-    previewPrimary: '#C79A3E',
-    previewAccent: '#A23E32',
-    previewBg: '#10120E',
+    name: 'Obsidian & Champagne Gold',
+    subtitle: 'Executive obsidian glass with luminous gold & coral accents',
+    previewPrimary: '#E0B454',
+    previewAccent: '#FB7185',
+    previewBg: '#090D12',
     darkPalette: {
-      primary: '#C79A3E',
-      primaryGradientEnd: '#A97F2E',
-      accent: '#A23E32',
-      highlight: '#4C7A78',
-      card: 'rgba(23, 26, 20, 0.88)',
-      surface: '#171A14',
-      borderAccent: 'rgba(199, 154, 62, 0.35)',
-      paletteColors: ['#C79A3E', '#A23E32', '#4C7A78', '#5B8C5A', '#8B5E34', '#B06B5C', '#3B82F6', '#8B5CF6'],
+      primary: '#E0B454',
+      primaryGradientEnd: '#C49330',
+      accent: '#FB7185',
+      highlight: '#38BDF8',
+      card: 'rgba(17, 23, 33, 0.90)',
+      surface: '#111722',
+      borderAccent: 'rgba(224, 180, 84, 0.38)',
+      paletteColors: ['#E0B454', '#FB7185', '#38BDF8', '#22C55E', '#A78BFA', '#F59E0B', '#2DD4BF', '#818CF8'],
     },
     lightPalette: {
       primary: '#D4AF37',
@@ -331,132 +331,173 @@ export function quantizePixels(
   data: Uint8Array | Uint8ClampedArray,
   isLight: boolean
 ): ExtractedPalette {
-  const HUE_SECTORS = 16;
-  const hueBins = Array.from({ length: HUE_SECTORS }, () => ({
-    rSum: 0, gSum: 0, bSum: 0, wSum: 0, count: 0, hSum: 0, sSum: 0, lSum: 0
-  }));
-    const totalPixels = Math.floor(data.length / 4);
-  const step = Math.max(1, Math.floor(totalPixels / 3000)) * 4;
+  // 1) Coarse 16x16x16 RGB histogram consolidates smooth photo gradients while averaging true RGB
+  const bins = new Map<number, { r: number; g: number; b: number; count: number }>();
+  const totalPixels = Math.floor(data.length / 4);
+  const step = Math.max(1, Math.floor(totalPixels / 6000)) * 4;
 
   for (let i = 0; i < data.length; i += step) {
     const r = data[i], g = data[i + 1], b = data[i + 2], a = data[i + 3];
     if (a < 128) continue;
-
-    const hsl = rgbToHsl(r, g, b);
-    if (hsl.l < 0.08 || hsl.l > 0.94 || hsl.s < 0.10) {
-      continue;
+    const maxC = Math.max(r, g, b);
+    const minC = Math.min(r, g, b);
+    if (maxC < 16 || minC > 246) continue;
+    const key = ((r >> 4) << 8) | ((g >> 4) << 4) | (b >> 4);
+    const ex = bins.get(key);
+    if (ex) {
+      ex.r += r;
+      ex.g += g;
+      ex.b += b;
+      ex.count += 1;
+    } else {
+      bins.set(key, { r, g, b, count: 1 });
     }
-
-    const binIdx = Math.min(HUE_SECTORS - 1, Math.floor((hsl.h / 360) * HUE_SECTORS));
-    const weight = Math.pow(hsl.s, 1.25) * (1 - Math.abs(hsl.l - 0.5) * 1.2);
-    const bin = hueBins[binIdx];
-    bin.rSum += r * weight;
-    bin.gSum += g * weight;
-    bin.bSum += b * weight;
-    bin.wSum += weight;
-    bin.count++;
-    bin.hSum += hsl.h * weight;
-    bin.sSum += hsl.s * weight;
-    bin.lSum += hsl.l * weight;
   }
 
-  const clusters = hueBins
-    .filter(b => b.count > 0 && b.wSum > 0)
-    .map(b => ({
-      rSum: b.rSum,
-      gSum: b.gSum,
-      bSum: b.bSum,
-      wSum: b.wSum,
-      h: b.hSum / b.wSum,
-      s: b.sSum / b.wSum,
-      l: b.lSum / b.wSum,
-      count: b.count,
-      score: b.wSum * Math.log2(b.count + 1)
-    }))
-    .sort((a, b) => b.score - a.score);
+  const samples = Array.from(bins.values()).map((b) => ({
+    rgb: [b.r / b.count, b.g / b.count, b.b / b.count] as [number, number, number],
+    weight: b.count,
+  }));
 
-  if (clusters.length === 0) {
+  if (samples.length === 0) {
     return isLight ? PRESET_BACKGROUNDS[0].lightPalette : PRESET_BACKGROUNDS[0].darkPalette;
   }
 
-  // Primary
-  const top = clusters[0];
-  const primaryH = top.h;
-  const primaryR = Math.round(top.rSum / top.wSum);
-  const primaryG = Math.round(top.gSum / top.wSum);
-  const primaryB = Math.round(top.bSum / top.wSum);
-  const primaryHex = rgbToHex(primaryR, primaryG, primaryB);
+  const redmeanDist = (a: [number, number, number], b: [number, number, number]): number => {
+    const rMean = (a[0] + b[0]) * 0.5;
+    const dr = a[0] - b[0];
+    const dg = a[1] - b[1];
+    const db = a[2] - b[2];
+    return Math.sqrt(((2 + rMean / 256) * dr * dr) + (4 * dg * dg) + ((2 + (255 - rMean) / 256) * db * db));
+  };
 
-  // Accent (>= 45 deg separation)
-  let accentH = (primaryH + 150) % 360;
-  let accentHex: string;
-  const bestAccent = clusters.find(c => hueDistance(c.h, primaryH) >= 45);
-  if (bestAccent) {
-    accentH = bestAccent.h;
-    const accR = Math.round(bestAccent.rSum / bestAccent.wSum);
-    const accG = Math.round(bestAccent.gSum / bestAccent.wSum);
-    const accB = Math.round(bestAccent.bSum / bestAccent.wSum);
-    accentHex = rgbToHex(accR, accG, accB);
-  } else {
-    const accS = Math.max(0.60, top.s);
-    const accL = isLight ? 0.44 : 0.58;
-    accentHex = hslToHex(accentH, accS, accL);
+  // 2) Deterministic K-Means++ initialization (k = 10)
+  const k = Math.min(10, samples.length);
+  const scoredSamples = samples
+    .map((s) => {
+      const hsl = rgbToHsl(s.rgb[0], s.rgb[1], s.rgb[2]);
+      const midtone = 1 - Math.abs(hsl.l - 0.52) * 0.65;
+      return { s, initScore: Math.pow(s.weight, 0.7) * (0.4 + hsl.s * 1.6) * Math.max(0.35, midtone) };
+    })
+    .sort((a, b) => b.initScore - a.initScore);
+
+  const centroids: Array<[number, number, number]> = [[...scoredSamples[0].s.rgb]];
+  while (centroids.length < k) {
+    let bestSample: (typeof samples)[number] | null = null;
+    let bestVal = -1;
+    for (const s of samples) {
+      let minD = Infinity;
+      for (const c of centroids) {
+        const d = redmeanDist(s.rgb, c);
+        if (d < minD) minD = d;
+      }
+      const val = minD * Math.pow(s.weight, 0.35);
+      if (val > bestVal) {
+        bestVal = val;
+        bestSample = s;
+      }
+    }
+    if (!bestSample || bestVal <= 1) break;
+    centroids.push([...bestSample.rgb]);
   }
 
-  // Highlight (>= 32 deg from both)
-  let highlightH = (primaryH + 75) % 360;
-  let highlightHex: string;
-  const bestHighlight = clusters.find(c => hueDistance(c.h, primaryH) >= 32 && hueDistance(c.h, accentH) >= 32);
-  if (bestHighlight) {
-    highlightH = bestHighlight.h;
-    const hlR = Math.round(bestHighlight.rSum / bestHighlight.wSum);
-    const hlG = Math.round(bestHighlight.gSum / bestHighlight.wSum);
-    const hlB = Math.round(bestHighlight.bSum / bestHighlight.wSum);
-    highlightHex = rgbToHex(hlR, hlG, hlB);
-  } else {
-    const hlS = Math.max(0.55, top.s);
-    const hlL = isLight ? 0.45 : 0.56;
-    highlightHex = hslToHex(highlightH, hlS, hlL);
-  }
-
-  // 8-color spectrum
-  const extractedHues = [primaryH, accentH, highlightH];
-  const paletteColors: string[] = [primaryHex, accentHex, highlightHex];
-
-  for (const cand of clusters) {
-    if (paletteColors.length >= 8) break;
-    if (extractedHues.every(h => hueDistance(cand.h, h) >= 22)) {
-      extractedHues.push(cand.h);
-      const candR = Math.round(cand.rSum / cand.wSum);
-      const candG = Math.round(cand.gSum / cand.wSum);
-      const candB = Math.round(cand.bSum / cand.wSum);
-      paletteColors.push(rgbToHex(candR, candG, candB));
+  // 3) 8 weighted K-Means refinement iterations
+  const clusterWeights = new Array<number>(centroids.length).fill(0);
+  for (let iter = 0; iter < 8; iter++) {
+    const sums = centroids.map(() => [0, 0, 0, 0]);
+    for (const s of samples) {
+      let bestIdx = 0;
+      let bestD = Infinity;
+      for (let ci = 0; ci < centroids.length; ci++) {
+        const d = redmeanDist(s.rgb, centroids[ci]);
+        if (d < bestD) {
+          bestD = d;
+          bestIdx = ci;
+        }
+      }
+      sums[bestIdx][0] += s.rgb[0] * s.weight;
+      sums[bestIdx][1] += s.rgb[1] * s.weight;
+      sums[bestIdx][2] += s.rgb[2] * s.weight;
+      sums[bestIdx][3] += s.weight;
+    }
+    for (let ci = 0; ci < centroids.length; ci++) {
+      const w = sums[ci][3];
+      clusterWeights[ci] = w;
+      if (w > 0) {
+        centroids[ci] = [sums[ci][0] / w, sums[ci][1] / w, sums[ci][2] / w];
+      }
     }
   }
 
-  const chords = [35, -35, 95, -95, 140, 210, 270, 315];
-  for (const offset of chords) {
-    if (paletteColors.length >= 8) break;
-    const chordH = (primaryH + offset + 360) % 360;
-    if (extractedHues.every(h => hueDistance(chordH, h) >= 20)) {
-      extractedHues.push(chordH);
-      paletteColors.push(hslToHex(chordH, Math.max(0.58, top.s), isLight ? 0.46 : 0.58));
+  const totalWeight = clusterWeights.reduce((acc, w) => acc + w, 0) || 1;
+  const rawClusters = centroids
+    .map((rgb, idx) => {
+      const r = Math.round(rgb[0]);
+      const g = Math.round(rgb[1]);
+      const b = Math.round(rgb[2]);
+      const hsl = rgbToHsl(r, g, b);
+      const area = clusterWeights[idx] / totalWeight;
+      const midtone = 1 - Math.abs(hsl.l - 0.5) * 0.55;
+      const score = Math.pow(area, 0.55) * (0.35 + hsl.s * 1.9) * Math.max(0.4, midtone);
+      return { r, g, b, rgb: [r, g, b] as [number, number, number], h: hsl.h, s: hsl.s, l: hsl.l, area, score };
+    })
+    .filter((c) => c.area > 0.004)
+    .sort((a, b) => b.score - a.score);
+
+  if (rawClusters.length === 0) {
+    return isLight ? PRESET_BACKGROUNDS[0].lightPalette : PRESET_BACKGROUNDS[0].darkPalette;
+  }
+
+  // 4) Select up to 8 genuinely distinct REAL colors from the image (hue diversity first, then perceptual RGB)
+  const picked: typeof rawClusters = [rawClusters[0]];
+  for (const [minHue, minRgb] of [[48, 68], [32, 55], [20, 45], [0, 65], [0, 35]] as const) {
+    for (const cand of rawClusters) {
+      if (picked.length >= 8) break;
+      if (picked.includes(cand)) continue;
+      const hueOk = minHue === 0 || picked.every((p) => hueDistance(cand.h, p.h) >= minHue);
+      const distOk = picked.every((p) => redmeanDist(cand.rgb, p.rgb) >= minRgb);
+      if (hueOk && distOk) picked.push(cand);
     }
   }
 
+  // Keep the EXACT real extracted image colors for swatches (never alter hue or boost saturation)
+  const paletteColors = picked.map((c) => rgbToHex(c.r, c.g, c.b));
+
+  // Only fill remaining slots with gentle tonal variations if the image itself has fewer than 8 real colors
+  const base = picked[0];
+  let idx = 0;
   while (paletteColors.length < 8) {
-    const fallbackH = (primaryH + paletteColors.length * 45) % 360;
-    paletteColors.push(hslToHex(fallbackH, 0.65, isLight ? 0.46 : 0.58));
+    const src = picked[idx % picked.length] || base;
+    const shiftL = isLight
+      ? Math.max(0.24, Math.min(0.66, src.l + ((idx % 2 === 0 ? -1 : 1) * 0.09 * (Math.floor(idx / 2) + 1))))
+      : Math.max(0.32, Math.min(0.76, src.l + ((idx % 2 === 0 ? 1 : -1) * 0.09 * (Math.floor(idx / 2) + 1))));
+    const shiftH = (src.h + (idx % 2 === 0 ? 14 : -14) + 360) % 360;
+    paletteColors.push(hslToHex(shiftH, src.s, shiftL));
+    idx++;
   }
 
-  const gradientEndHex = adjustBrightness(primaryHex, isLight ? 0.85 : 0.80);
+  const primaryHex = paletteColors[0];
+  const accentHex = paletteColors[1] || primaryHex;
+  const highlightHex = paletteColors[2] || accentHex;
+
+  // Harmonious multi-tone gradient transitioning from primary toward highlight (prevents flat monochrome feel)
   const pRgb = hexToRgb(primaryHex);
+  const hRgb = hexToRgb(highlightHex);
+  const aRgb = hexToRgb(accentHex);
+  const gradientEndHex = rgbToHex(
+    pRgb.r * 0.55 + hRgb.r * 0.45,
+    pRgb.g * 0.55 + hRgb.g * 0.45,
+    pRgb.b * 0.55 + hRgb.b * 0.45
+  );
 
+  // Visible harmonious glass surface tint using primary + secondary undertone
   const cardSurface = isLight
-    ? `rgba(${Math.min(255, 248 + Math.floor(pRgb.r * 0.02))}, ${Math.min(255, 248 + Math.floor(pRgb.g * 0.02))}, ${Math.min(255, 252 + Math.floor(pRgb.b * 0.02))}, 0.94)`
-    : `rgba(${Math.max(16, 20 + Math.floor(pRgb.r * 0.05))}, ${Math.max(18, 22 + Math.floor(pRgb.g * 0.05))}, ${Math.max(22, 24 + Math.floor(pRgb.b * 0.05))}, 0.90)`;
+    ? `rgba(${Math.round(252 * 0.92 + pRgb.r * 0.06 + aRgb.r * 0.02)}, ${Math.round(252 * 0.92 + pRgb.g * 0.06 + aRgb.g * 0.02)}, ${Math.round(252 * 0.92 + pRgb.b * 0.06 + aRgb.b * 0.02)}, 0.92)`
+    : `rgba(${Math.round(14 * 0.86 + pRgb.r * 0.10 + aRgb.r * 0.04)}, ${Math.round(18 * 0.86 + pRgb.g * 0.10 + aRgb.g * 0.04)}, ${Math.round(24 * 0.86 + pRgb.b * 0.10 + aRgb.b * 0.04)}, 0.88)`;
 
-  const opaqueSurface = isLight ? '#FFFFFF' : adjustBrightness(primaryHex, 0.12);
+  const opaqueSurface = isLight
+    ? rgbToHex(244 * 0.92 + pRgb.r * 0.08, 246 * 0.92 + pRgb.g * 0.08, 250 * 0.92 + pRgb.b * 0.08)
+    : rgbToHex(10 * 0.86 + pRgb.r * 0.14, 13 * 0.86 + pRgb.g * 0.14, 18 * 0.86 + pRgb.b * 0.14);
 
   return {
     primary: primaryHex,
@@ -465,7 +506,7 @@ export function quantizePixels(
     highlight: highlightHex,
     card: cardSurface,
     surface: opaqueSurface,
-    borderAccent: `rgba(${pRgb.r}, ${pRgb.g}, ${pRgb.b}, 0.35)`,
+    borderAccent: `rgba(${aRgb.r}, ${aRgb.g}, ${aRgb.b}, 0.44)`,
     paletteColors,
   };
 }

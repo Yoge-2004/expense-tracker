@@ -19,7 +19,7 @@ def _save(fig, path: Path) -> None:
 
 def save_classification_figures(result: Any, out_dir: Path, prefix: str) -> None:
     labels = list(result.report.keys())
-    labels = [x for x in labels if x not in {"accuracy", "macro avg", "weighted avg"}]
+    labels = [x for x in labels if x not in {"accuracy", "micro avg", "macro avg", "weighted avg"}]
     f1 = [result.report[x]["f1-score"] for x in labels]
     precision = [result.report[x]["precision"] for x in labels]
     recall = [result.report[x]["recall"] for x in labels]

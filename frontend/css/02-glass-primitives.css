@@ -3,15 +3,16 @@
    ========================================================================== */
 .card {
   position: relative;
-  background: var(--surface);
   background: var(--surface-solid);
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
   padding: 20px 22px;
   box-shadow: inset 0 1px 0 var(--rim), var(--shadow);
-  transform-style: preserve-3d;
   transition: transform 0.24s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.24s ease, box-shadow 0.24s ease;
   overflow: hidden;
+}
+.card.tilt-3d {
+  transform-style: preserve-3d;
 }
 .card::before {
   content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
@@ -58,6 +59,8 @@
 .btn-primary:hover { filter: brightness(1.07); }
 .btn-danger { color: #ff6b7a !important; border-color: rgba(255, 107, 122, 0.42) !important; background: rgba(255, 107, 122, 0.11) !important; }
 .btn-danger:hover { background: rgba(255, 107, 122, 0.22) !important; border-color: #ff6b7a !important; }
+[data-theme="light"] .btn-danger { color: #b91c1c !important; border-color: rgba(185, 28, 28, 0.36) !important; background: rgba(185, 28, 28, 0.10) !important; }
+[data-theme="light"] .btn-danger:hover { background: rgba(185, 28, 28, 0.18) !important; border-color: #b91c1c !important; }
 .btn-sm { padding: 5px 11px; font-size: 0.75rem; border-radius: 8px; }
 .btn-xs { padding: 4px 8px; font-size: 0.72rem; border-radius: 7px; }
 .btn-block { width: 100%; }
@@ -80,7 +83,7 @@
   border: 1px solid var(--line); background: var(--bg-input); color: var(--ink); font-size: 0.86rem;
   transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
-.input:focus, .select:focus, .textarea:focus {
+.input:focus, .input:focus-visible, .select:focus, .select:focus-visible, .textarea:focus, .textarea:focus-visible {
   outline: none; border-color: var(--c1); box-shadow: 0 0 0 3px rgba(var(--c1-rgb), 0.2);
 }
 .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
@@ -98,9 +101,9 @@
 .modal-backdrop {
   position: fixed; inset: 0; z-index: 200; display: flex; align-items: center; justify-content: center; padding: 16px;
   background: rgba(6, 10, 12, 0.68); backdrop-filter: blur(12px);
-  opacity: 0; pointer-events: none; transition: opacity 0.22s ease;
+  opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 0.22s ease, visibility 0s linear 0.22s;
 }
-.modal-backdrop.open { opacity: 1; pointer-events: auto; }
+.modal-backdrop.open { opacity: 1; visibility: visible; pointer-events: auto; transition: opacity 0.22s ease, visibility 0s; }
 .modal-box {
   width: 100%; max-width: 500px; max-height: 90vh; overflow-y: auto;
   background: var(--surface-solid); border: 1px solid var(--line); border-radius: var(--radius-xl); padding: 24px;
@@ -112,10 +115,11 @@
 .modal-head h3 { margin: 0; font-family: var(--font-display); font-size: 1.5rem; }
 .modal-foot { display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px; }
 
-.toast-stack { position: fixed; bottom: 22px; right: 22px; z-index: 300; display: flex; flex-direction: column; gap: 8px; max-width: min(360px, calc(100vw - 32px)); }
+.toast-stack { position: fixed; bottom: 22px; right: 20px; z-index: 300; display: flex; flex-direction: column; gap: 8px; max-width: min(380px, calc(100vw - 32px)); }
 .toast {
-  padding: 11px 16px; border-radius: 12px; background: var(--surface-solid);
+  padding: 12px 16px; border-radius: 12px; background: var(--surface-solid);
   border: 1px solid var(--c1); color: var(--ink); font-size: 0.82rem; font-weight: 600;
+  line-height: 1.45; overflow-wrap: break-word; max-width: 100%; box-sizing: border-box;
   box-shadow: var(--shadow); animation: springReveal 0.28s cubic-bezier(0.16, 1, 0.3, 1);
 }
 .toast.error { border-color: var(--c3); color: var(--c3); }
@@ -134,20 +138,25 @@
 
 /* Bespoke Tactile Textboxes, Custom Dropdowns & Animated Toggle Switches (Zero HTML Defaults) */
 .input, .select, .textarea {
-  padding: 11px 14px;
-  border-radius: 11px;
+  font-family: var(--font-sans);
+  font-size: 0.86rem;
+  font-weight: 400;
+  line-height: 1.4;
+  min-height: 40px;
+  padding: 9px 13px;
+  border-radius: 10px;
   border: 1px solid var(--line);
   background-color: var(--bg-input);
   color: var(--ink);
-  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.14), 0 1px 0 var(--rim);
-  transition: border-color 0.22s ease, box-shadow 0.22s ease, background-color 0.22s ease, transform 0.18s ease;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.12);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
 }
-.input::placeholder, .textarea::placeholder { color: var(--muted); opacity: 0.78; }
+.input::placeholder, .textarea::placeholder { color: var(--muted); opacity: 0.8; }
 .input:hover, .select:hover, .textarea:hover { border-color: rgba(var(--c1-rgb), 0.55); }
-.input:focus, .select:focus, .textarea:focus {
+.input:focus, .input:focus-visible, .select:focus, .select:focus-visible, .textarea:focus, .textarea:focus-visible {
+  outline: none;
   border-color: var(--c1);
-  box-shadow: inset 0 1px 2px rgba(0,0,0,0.08), 0 0 0 3.5px rgba(var(--c1-rgb), 0.22);
-  transform: translateY(-1px);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.08), 0 0 0 3px rgba(var(--c1-rgb), 0.22);
 }
 
 /* Custom Styled <select> with crisp SVG chevron */
@@ -499,7 +508,7 @@ input[type="radio"]:checked::after { transform: scale(1); }
   flex: 1; padding: 7px 8px; border-radius: 9px; border: 1px solid transparent;
   background: transparent; color: var(--muted);
   font-size: 0.76rem; font-weight: 600; cursor: pointer; white-space: nowrap;
-  transition: all 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.22s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.22s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.22s cubic-bezier(0.16, 1, 0.3, 1), color 0.22s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.22s cubic-bezier(0.16, 1, 0.3, 1);
 }
 .seg-btn:hover { color: var(--ink); }
 .seg-btn.active {
@@ -613,4 +622,158 @@ html[data-theme="light"] .modal-box {
   }
   .card::before, .card:hover::before { display: none !important; }
   .card:hover { transform: none !important; }
+}
+
+
+/* ==========================================================================
+   NEXT-LEVEL EXECUTIVE FINTECH POLISH — Layered Frosted Glass & Micro-Depth
+   ========================================================================== */
+.card {
+  background:
+    linear-gradient(155deg, rgba(255, 255, 255, 0.055) 0%, rgba(255, 255, 255, 0) 44%),
+    var(--surface);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  box-shadow:
+    inset 0 1px 0 var(--rim),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.025),
+    var(--shadow);
+}
+
+[data-theme="light"] .card {
+  background:
+    linear-gradient(155deg, rgba(255, 255, 255, 0.72) 0%, rgba(255, 255, 255, 0) 48%),
+    var(--surface);
+}
+
+.card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(var(--c1-rgb), 0.48);
+  box-shadow:
+    inset 0 1px 0 var(--rim),
+    0 24px 52px -22px rgba(0, 0, 0, 0.42),
+    0 0 0 1px rgba(var(--c1-rgb), 0.16);
+}
+
+.luxe-vault {
+  background:
+    radial-gradient(460px circle at 92% 0%, rgba(var(--c4-rgb), 0.22), transparent 58%),
+    radial-gradient(420px circle at 4% 100%, rgba(var(--c1-rgb), 0.2), transparent 60%),
+    var(--surface);
+  border: 1px solid rgba(var(--c4-rgb), 0.48);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 248, 228, 0.36),
+    0 30px 64px -24px rgba(0, 0, 0, 0.56);
+}
+
+.luxe-vault::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: linear-gradient(90deg, transparent 0%, var(--c4) 35%, var(--c1) 70%, transparent 100%);
+  opacity: 0.9;
+  pointer-events: none;
+}
+
+.btn-primary {
+  background: linear-gradient(135deg, var(--c1) 0%, color-mix(in srgb, var(--c1) 78%, var(--c4)) 100%);
+  border-color: rgba(var(--c1-rgb), 0.65);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    0 12px 26px -10px rgba(var(--c1-rgb), 0.72);
+}
+
+.btn-primary:hover {
+  filter: brightness(1.07);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.35),
+    0 16px 32px -10px rgba(var(--c1-rgb), 0.82);
+}
+
+.badge {
+  border-radius: 999px;
+  letter-spacing: 0.02em;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+.data-table tbody tr {
+  transition: background-color 0.18s ease;
+}
+
+.data-table tbody tr:hover {
+  background-color: rgba(var(--c1-rgb), 0.08);
+}
+
+.data-table td {
+  font-variant-numeric: tabular-nums;
+}
+
+.modal-box {
+  background:
+    linear-gradient(160deg, rgba(255, 255, 255, 0.05) 0%, transparent 45%),
+    var(--surface-solid);
+  box-shadow:
+    inset 0 1px 0 var(--rim),
+    0 36px 80px -24px rgba(0, 0, 0, 0.68);
+}
+
+/* Resumable Background Transfer Queue Panel */
+#bgTransferJobsPanel {
+  border-radius: var(--radius-lg);
+}
+
+#bgTransferJobsPanel .transfer-job-row,
+#bgTransferJobsPanel > div > div {
+  transition: border-color 0.2s ease, transform 0.2s ease;
+}
+
+@keyframes transferShimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+.progress-fill:not(.over) {
+  animation: transferShimmer 3.6s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card,
+  .btn,
+  .progress-fill,
+  .tx-row {
+    transition: none !important;
+    animation: none !important;
+  }
+  .card:hover,
+  .btn:hover,
+  .tx-row:hover {
+    transform: none !important;
+  }
+}
+
+/* Frosted glass transparency when custom wallpaper is active so extracted palette & wallpaper harmonize */
+body.has-wallpaper .card,
+body.has-wallpaper .modal-box,
+body.has-wallpaper .rail,
+body.has-wallpaper .topbar {
+  background: var(--surface);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+}
+/* Multi-accent distribution across UI chrome using extracted --c4 (secondary) & --c5 (tertiary) */
+.card:hover {
+  border-color: rgba(var(--c4-rgb), 0.52);
+}
+.eyebrow {
+  color: var(--c4);
+}
+.nav-btn.active {
+  border-color: rgba(var(--c1-rgb), 0.42);
+}
+.progress-fill {
+  background: linear-gradient(90deg, var(--c1), var(--c4), var(--c5));
+  background-size: 200% 100%;
 }

@@ -1,67 +1,94 @@
 package com.example.expensetracker.infrastructure.security;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.http.MediaType;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.stereotype.Component;
 import java.io.IOException;
-import java.time.LocalDateTime;
-
-import com.example.expensetracker.common.ErrorResponse;
-import com.example.expensetracker.infrastructure.web.BrowserErrorPageController;
+import java.time.Clock;
 
 /**
  * Handles requests that Spring Security's filter chain rejects as unauthenticated
- * (missing/invalid JWT) before they ever reach a controller.
+ * (missing/invalid JWT) before they reach a controller.
+ *
+ * <p>Emits non-cacheable 404 HTML pages for browser navigations and RFC 9110-compliant
+ * 401 UTF-8 JSON {@code ErrorResponse} payloads with {@code WWW-Authenticate: Bearer} for
+ * API clients via {@link SecurityErrorResponseWriter}.</p>
+ *
+ * @author Yogeshwaran
  */
 @Slf4j
 @Component
 public class RestAuthenticationEntryPoint implements AuthenticationEntryPoint {
 
-    private final ObjectMapper objectMapper;
+    static final String WWW_AUTHENTICATE_BEARER = "Bearer realm=\"expense-tracker\"";
+    private static final String UNAUTHORIZED_MESSAGE =
+            "Authentication is required to access this resource. Please sign in again.";
 
-    public RestAuthenticationEntryPoint() {
-        this((ObjectMapper) null);
+    private final SecurityErrorResponseWriter responseWriter;
+
+    /**
+     * Primary Spring constructor resolving optional {@link ObjectMapper} and {@link Clock} beans.
+     *
+     * @param objectMapperProvider optional JSON mapper bean
+     * @param clockProvider        optional clock bean (defaults to {@link Clock#systemUTC()})
+     */
+    @Autowired
+    public RestAuthenticationEntryPoint(
+            ObjectProvider<ObjectMapper> objectMapperProvider,
+            ObjectProvider<Clock> clockProvider) {
+        this(
+                objectMapperProvider != null ? objectMapperProvider.getIfAvailable() : null,
+                clockProvider != null ? clockProvider.getIfAvailable(Clock::systemUTC) : Clock.systemUTC());
     }
 
-    @Autowired
+    /**
+     * Creates an entry point with an explicit {@link ObjectMapper} and {@link Clock}.
+     *
+     * @param objectMapper JSON mapper (ISO-8601 fallback used when {@code null})
+     * @param clock        time source (UTC system clock used when {@code null})
+     */
+    public RestAuthenticationEntryPoint(ObjectMapper objectMapper, Clock clock) {
+        this.responseWriter = new SecurityErrorResponseWriter(objectMapper, clock);
+    }
+
+    /**
+     * Creates an entry point with an explicit {@link ObjectMapper} and the UTC system clock.
+     *
+     * @param objectMapper JSON mapper (ISO-8601 fallback used when {@code null})
+     */
     public RestAuthenticationEntryPoint(ObjectMapper objectMapper) {
-        if (objectMapper != null) {
-            this.objectMapper = objectMapper;
-        } else {
-            ObjectMapper mapper = new ObjectMapper();
-            mapper.registerModule(new com.fasterxml.jackson.datatype.jsr310.JavaTimeModule());
-            this.objectMapper = mapper;
-        }
+        this(objectMapper, Clock.systemUTC());
+    }
+
+    /**
+     * Creates an entry point with default ISO-8601 JSON serialization and the UTC system clock.
+     */
+    public RestAuthenticationEntryPoint() {
+        this((ObjectMapper) null, Clock.systemUTC());
     }
 
     @Override
     public void commence(HttpServletRequest request, HttpServletResponse response,
-                          AuthenticationException authException) throws IOException {
-        log.warn("Unauthorized request intercepted at URI '{}': {}",
-                request.getRequestURI(), authException.getMessage());
-        if (BrowserErrorPageController.isBrowserHtmlRequest(request)) {
-            response.setStatus(HttpServletResponse.SC_NOT_FOUND);
-            response.setContentType(MediaType.TEXT_HTML_VALUE);
-            response.setCharacterEncoding("UTF-8");
-            response.getWriter().write(BrowserErrorPageController.loadErrorPageHtml(HttpServletResponse.SC_NOT_FOUND));
-            return;
-        }
-        response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
-        response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+                         AuthenticationException authException) throws IOException {
+        String safeUri = SecurityErrorResponseWriter.sanitizeForLog(request.getRequestURI());
+        String safeReason = authException != null
+                ? SecurityErrorResponseWriter.sanitizeForLog(authException.getMessage())
+                : "none";
+        log.warn("Unauthorized request intercepted at URI '{}': {}", safeUri, safeReason);
 
-        ErrorResponse body = new ErrorResponse(
-                LocalDateTime.now(),
+        responseWriter.writeError(
+                request,
+                response,
                 HttpServletResponse.SC_UNAUTHORIZED,
+                HttpServletResponse.SC_NOT_FOUND,
                 "Unauthorized",
-                "Authentication is required to access this resource. Please sign in again.",
-                request.getRequestURI()
-        );
-        response.getWriter().write(objectMapper.writeValueAsString(body));
+                UNAUTHORIZED_MESSAGE,
+                WWW_AUTHENTICATE_BEARER);
     }
 }

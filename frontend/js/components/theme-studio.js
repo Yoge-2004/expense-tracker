@@ -1,4 +1,8 @@
-/* components/theme-studio.js — 6 Palettes, Wallpaper Upload+URL Extraction, Opacity/Blur & Custom Fonts */
+/**
+ * @module components/theme-studio
+ * @description 6 Palettes, Wallpaper Upload+URL Extraction, Opacity/Blur & Custom Fonts
+ * @exports ThemeStudio
+ */
 import { esc } from "../core/formatters.js";
 
 export class ThemeStudio {
@@ -18,8 +22,14 @@ export class ThemeStudio {
 
     document.getElementById("wallpaperFile")?.addEventListener("change", async (e) => {
       const f = e.target.files?.[0]; if (!f) return;
-      const cols = await this._theme.applyWallpaper(f);
-      this._toast?.show(cols ? `Wallpaper applied — extracted ${cols.length} adaptive colors` : "Wallpaper applied");
+      try {
+        const cols = await this._theme.applyWallpaper(f);
+        this._toast?.show(cols ? `Wallpaper applied — extracted ${cols.length} adaptive colors` : "Wallpaper applied");
+      } catch (err) {
+        this._toast?.error(err?.message || "Could not apply wallpaper");
+      } finally {
+        e.target.value = "";
+      }
     });
 
     document.getElementById("applyWallpaperUrlBtn")?.addEventListener("click", async () => {
@@ -57,8 +67,14 @@ export class ThemeStudio {
 
     document.getElementById("customFontFile")?.addEventListener("change", async (e) => {
       const f = e.target.files?.[0]; if (!f) return;
-      const name = await this._theme.uploadCustomFont(f);
-      this._toast?.show(`Custom font "${name}" installed & saved`);
+      try {
+        const name = await this._theme.uploadCustomFont(f);
+        this._toast?.show(`Custom font "${name}" installed & saved`);
+      } catch (err) {
+        this._toast?.error(err?.message || "Could not load custom font");
+      } finally {
+        e.target.value = "";
+      }
     });
   }
 
@@ -68,7 +84,7 @@ export class ThemeStudio {
     const active = this._theme.currentPreset;
     grid.innerHTML = this._theme.presets.map(p => `
       <button type="button" class="preset-btn ${p.id === active ? "active" : ""}" data-preset-id="${esc(p.id)}">
-        <span class="preset-bar">${p.colors.map(c => `<span style="background:${c}"></span>`).join("")}</span>
+        <span class="preset-bar">${p.colors.map(c => `<span style="background:${esc(c)}"></span>`).join("")}</span>
         <span>
           <strong style="display:block;font-size:0.86rem;">${esc(p.name)}</strong>
           <small style="color:var(--muted);font-size:0.7rem;">${esc(p.desc)}</small>
@@ -105,7 +121,8 @@ export class ThemeStudio {
       this._toast?.show(`Saved theme "${saved.name}" — apply it anytime`);
     });
 
-    sec.querySelector("#savedThemesGrid")?.addEventListener("click", (e) => {
+    const savedGrid = sec.querySelector("#savedThemesGrid");
+    savedGrid?.addEventListener("click", (e) => {
       const del = e.target.closest("[data-del-saved-theme]");
       if (del) {
         e.stopPropagation();
@@ -123,6 +140,13 @@ export class ThemeStudio {
         this._toast?.show(`Applied saved theme "${applied.name}"`);
       }
     });
+    savedGrid?.addEventListener("keydown", (e) => {
+      if (e.key !== "Enter" && e.key !== " ") return;
+      const btn = e.target.closest("[data-apply-saved-theme]");
+      if (!btn || e.target.closest("[data-del-saved-theme]")) return;
+      e.preventDefault();
+      btn.click();
+    });
 
     this._renderSavedThemes();
   }
@@ -137,7 +161,7 @@ export class ThemeStudio {
     }
     el.innerHTML = list.map(t => `
       <div class="preset-btn ${this._theme.state.activeSavedThemeId === t.id ? "active" : ""}" data-apply-saved-theme="${esc(t.id)}" role="button" tabindex="0" style="position:relative;cursor:pointer;">
-        <span class="preset-bar">${(t.colors || []).slice(0, 5).map(c => `<span style="background:${c}"></span>`).join("")}</span>
+        <span class="preset-bar">${(t.colors || []).slice(0, 5).map(c => `<span style="background:${/^#[0-9a-f]{3,8}$/i.test(String(c || "")) ? esc(c) : "var(--c1)"}"></span>`).join("")}</span>
         <span style="min-width:0;flex:1;">
           <strong style="display:block;font-size:0.84rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(t.name)}</strong>
           <small style="color:var(--muted);font-size:0.68rem;">${esc((t.state?.mode || "dark").toUpperCase())} · ${esc(t.state?.fontChoice || "editorial")}</small>

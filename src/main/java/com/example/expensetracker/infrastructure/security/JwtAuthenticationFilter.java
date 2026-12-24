@@ -1,26 +1,27 @@
 package com.example.expensetracker.infrastructure.security;
 
+import io.jsonwebtoken.JwtException;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import io.jsonwebtoken.JwtException;
-import org.jspecify.annotations.NonNull;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Autowired;
+import org.jspecify.annotations.NonNull;
 import org.slf4j.MDC;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
+import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
+
 import java.io.IOException;
 
 import com.example.expensetracker.infrastructure.logging.CorrelationIdFilter;
-
-
+import com.example.expensetracker.infrastructure.logging.LoggingUtils;
 
 /**
  * JWT-based authentication filter that intercepts every incoming HTTP request
@@ -41,7 +42,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     /** Service used to load user details from the database by email or username. */
     private final UserDetailsService userDetailsService;
 
+    /** Optional cookie service used to clear stale session cookies when a token is rejected. */
     private final BrowserSessionCookieService browserSessionCookieService;
+
+    public JwtAuthenticationFilter(JwtService jwtService, UserDetailsService userDetailsService) {
+        this(jwtService, userDetailsService, null);
+    }
 
     @Autowired
     public JwtAuthenticationFilter(
@@ -51,11 +57,6 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         this.jwtService = jwtService;
         this.userDetailsService = userDetailsService;
         this.browserSessionCookieService = browserSessionCookieService;
-    }
-
-    /** Compatibility constructor for bearer-only filter consumers. */
-    public JwtAuthenticationFilter(JwtService jwtService, UserDetailsService userDetailsService) {
-        this(jwtService, userDetailsService, new BrowserSessionCookieService());
     }
 
     /**
@@ -69,12 +70,15 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             throws ServletException, IOException {
 
         final String authHeader = request.getHeader("Authorization");
-        final boolean bearerRequest = authHeader != null && authHeader.startsWith("Bearer ");
-        String cookieJwt = cookieValue(request, BrowserSessionCookieService.SESSION_COOKIE);
-        if (cookieJwt == null && request.getRequestURI() != null && request.getRequestURI().startsWith("/lite")) {
-            cookieJwt = cookieValue(request, BrowserSessionCookieService.LITE_SESSION_COOKIE);
-        }
-        final String jwt = bearerRequest ? authHeader.substring(7) : cookieJwt;
+        final boolean bearerRequest = BrowserSessionCookieService.isBearerAuthorization(authHeader);
+        String path = resolvePath(request);
+        boolean litePath = isLitePath(path);
+        String cookieJwt = litePath
+                ? BrowserSessionCookieService.extractCookie(
+                        request, BrowserSessionCookieService.LITE_SESSION_COOKIE)
+                : BrowserSessionCookieService.extractCookie(
+                        request, BrowserSessionCookieService.SESSION_COOKIE);
+        final String jwt = bearerRequest ? authHeader.substring(7).trim() : cookieJwt;
         final String userEmail;
 
         if (jwt == null || jwt.isBlank()) {
@@ -85,16 +89,16 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         try {
             userEmail = jwtService.extractUsername(jwt);
         } catch (JwtException | IllegalArgumentException exception) {
-            log.warn("JWT parsing/validation failed for URI '{}': {}", request.getRequestURI(), exception.getMessage());
+            log.warn("JWT parsing/validation failed for URI '{}': {}", path, exception.getMessage());
+            clearStaleCookiesIfPresent(bearerRequest, litePath, request, response);
             filterChain.doFilter(request, response);
             return;
         }
 
         boolean mdcUserSet = false;
         // Authenticate only if email was extracted and context is not already set
-        if (userEmail != null &&
-                SecurityContextHolder.getContext().getAuthentication() == null) {
-
+        if (userEmail != null && SecurityContextHolder.getContext().getAuthentication() == null) {
+            String maskedEmail = LoggingUtils.maskEmail(userEmail);
             try {
                 UserDetails userDetails = userDetailsService.loadUserByUsername(userEmail);
 
@@ -111,36 +115,60 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                     );
 
                     SecurityContextHolder.getContext().setAuthentication(authToken);
-                    MDC.put(CorrelationIdFilter.USER_MDC_KEY, userEmail);
+                    MDC.put(CorrelationIdFilter.USER_MDC_KEY, maskedEmail);
                     mdcUserSet = true;
-                    log.debug("Successfully authenticated user '{}' for path: {}", userEmail, request.getRequestURI());
+                    log.debug("Successfully authenticated user '{}' for path: {}", maskedEmail, path);
                 } else {
-                    log.warn("JWT token invalid for user '{}' on path: {}", userEmail, request.getRequestURI());
+                    log.warn("JWT token invalid for user '{}' on path: {}", maskedEmail, path);
+                    clearStaleCookiesIfPresent(bearerRequest, litePath, request, response);
                 }
-            } catch (org.springframework.security.core.userdetails.UsernameNotFoundException exception) {
-                // Token subject no longer resolves to a user (account deleted after
-                // issuance). Continue unauthenticated instead of failing the request
-                // with a 500 from the filter chain.
-                log.warn("JWT subject no longer exists; continuing unauthenticated for path '{}': {}",
-                        request.getRequestURI(), exception.getMessage());
+            } catch (UsernameNotFoundException _) {
+                // Token subject no longer resolves to a user (account deleted after issuance).
+                log.warn("JWT subject '{}' no longer exists; continuing unauthenticated for path '{}'",
+                        maskedEmail, path);
+                clearStaleCookiesIfPresent(bearerRequest, litePath, request, response);
+            } catch (JwtException | IllegalArgumentException exception) {
+                log.warn("JWT validation failed for user '{}' on path '{}': {}",
+                        maskedEmail, path, exception.getMessage());
+                clearStaleCookiesIfPresent(bearerRequest, litePath, request, response);
             }
         }
 
         try {
             filterChain.doFilter(request, response);
         } finally {
-            if (mdcUserSet) {
+            // When CorrelationIdFilter is active, let its finally block clear MDC after logging completion summary.
+            if (mdcUserSet && MDC.get(CorrelationIdFilter.TRACE_ID_MDC_KEY) == null) {
                 MDC.remove(CorrelationIdFilter.USER_MDC_KEY);
             }
         }
     }
 
-    private String cookieValue(HttpServletRequest request, String name) {
-        if (request.getCookies() == null) return null;
-        for (jakarta.servlet.http.Cookie cookie : request.getCookies()) {
-            if (name.equals(cookie.getName())) return cookie.getValue();
+    private void clearStaleCookiesIfPresent(
+            boolean bearerRequest, boolean litePath, HttpServletRequest request, HttpServletResponse response) {
+        if (bearerRequest || browserSessionCookieService == null) {
+            return;
         }
-        return null;
+        if (litePath) {
+            if (BrowserSessionCookieService.extractCookie(request, BrowserSessionCookieService.LITE_SESSION_COOKIE) != null) {
+                browserSessionCookieService.clearLite(request, response);
+            }
+            return;
+        }
+        if (BrowserSessionCookieService.extractCookie(request, BrowserSessionCookieService.SESSION_COOKIE) != null) {
+            browserSessionCookieService.clear(request, response);
+        }
     }
 
+    private static boolean isLitePath(String path) {
+        return path != null && (path.equals("/lite") || path.startsWith("/lite/"));
+    }
+
+    private String resolvePath(HttpServletRequest request) {
+        String servletPath = request.getServletPath();
+        if (servletPath != null && !servletPath.isBlank()) {
+            return servletPath;
+        }
+        return request.getRequestURI();
+    }
 }

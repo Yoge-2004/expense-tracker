@@ -1,6 +1,12 @@
 package com.example.expensetracker.domain.expense.api;
 
+import com.example.expensetracker.domain.expense.dto.CategoryRequest;
 import com.example.expensetracker.infrastructure.security.BrowserSessionCookieService;
+import com.example.expensetracker.infrastructure.security.RateLimited;
+import org.springframework.http.HttpHeaders;
+import org.springframework.security.access.AccessDeniedException;
+import java.lang.reflect.Method;
+import static org.assertj.core.api.Assertions.assertThat;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -184,6 +190,83 @@ class CategoryControllerTest {
         mockMvc.perform(delete("/api/categories/6/user/7"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.message").value("Category is still in use"));
+    }
+
+    @Test
+    void createCategoryRejectsOversizedNameBeforeLookup() throws Exception {
+        String longName = "C".repeat(101);
+        mockMvc.perform(post("/api/categories/user/7")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"" + longName + "\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400));
+
+        verifyNoInteractions(userSecurity, userService, categoryService);
+    }
+
+    @Test
+    void createAndListEmitNoStoreAndNosniffHeaders() throws Exception {
+        Category created = category(6L, "Petrol", user);
+        when(userService.findById(7L)).thenReturn(Optional.of(user));
+        when(categoryService.createCategory("Petrol", user)).thenReturn(created);
+        when(categoryService.getUserCategories(user)).thenReturn(null);
+        when(categoryService.getGlobalCategories()).thenReturn(null);
+
+        mockMvc.perform(post("/api/categories/user/7")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Petrol\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
+                .andExpect(header().string(HttpHeaders.PRAGMA, "no-cache"))
+                .andExpect(header().string("X-Content-Type-Options", "nosniff"));
+
+        mockMvc.perform(get("/api/categories/user/7"))
+                .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
+                .andExpect(header().string("X-Content-Type-Options", "nosniff"))
+                .andExpect(content().json("[]"));
+
+        mockMvc.perform(get("/api/categories/global"))
+                .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
+                .andExpect(header().string("X-Content-Type-Options", "nosniff"))
+                .andExpect(content().json("[]"));
+    }
+
+    @Test
+    void deleteCategoryRejectsForeignUserWithForbidden() throws Exception {
+        doThrow(new AccessDeniedException("Forbidden")).when(userSecurity).validateUserAccess(99L);
+
+        mockMvc.perform(delete("/api/categories/6/user/99"))
+                .andExpect(status().isForbidden());
+
+        verifyNoInteractions(userService, categoryService);
+    }
+
+    @Test
+    void sanitizeForLogStripsControlCharsAndCapsLength() {
+        assertThat(CategoryController.sanitizeForLog("Petrol\r\nFAKE")).isEqualTo("PetrolFAKE");
+        assertThat(CategoryController.sanitizeForLog("C".repeat(80)))
+                .isEqualTo("C".repeat(64) + "...");
+        assertThat(CategoryController.sanitizeForLog(null)).isEmpty();
+    }
+
+    @Test
+    void mutationEndpointsDeclareRateLimited() throws NoSuchMethodException {
+        assertRateLimited(
+                CategoryController.class.getMethod("createCategory", Long.class, CategoryRequest.class),
+                "category-create");
+        assertRateLimited(
+                CategoryController.class.getMethod("deleteCategory", Long.class, Long.class),
+                "category-delete");
+    }
+
+    private static void assertRateLimited(Method method, String expectedKey) {
+        RateLimited annotation = method.getAnnotation(RateLimited.class);
+        assertThat(annotation).as("@RateLimited on %s", method.getName()).isNotNull();
+        assertThat(annotation.key()).isEqualTo(expectedKey);
+        assertThat(annotation.maxRequests()).isPositive();
+        assertThat(annotation.windowSeconds()).isPositive();
     }
 
     private static Category category(Long id, String name, User user) {

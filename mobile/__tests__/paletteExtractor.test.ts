@@ -99,14 +99,15 @@ describe('paletteExtractor service', () => {
 
       const lightPalette = quantizePixels(pixels, true);
       expect(lightPalette.primary).toBe('#c79a3e');
-      expect(lightPalette.card).toContain('0.94');
+      expect(lightPalette.card).toContain('0.92');
     });
 
     it('falls back gracefully to default preset when given blank/empty pixels', () => {
       const emptyPixels = new Uint8Array(40);
       const palette = quantizePixels(emptyPixels, false);
-      expect(palette.primary).toBe('#C79A3E');
-      expect(palette.accent).toBe('#A23E32');
+      // Blank pixels fall back to the default preset's dark palette (Obsidian & Champagne Gold).
+      expect(palette.primary).toBe('#E0B454');
+      expect(palette.accent).toBe('#FB7185');
     });
   });
 

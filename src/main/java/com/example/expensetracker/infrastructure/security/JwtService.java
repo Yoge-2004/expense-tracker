@@ -53,6 +53,19 @@ public interface JwtService {
     String generateToken(String userEmail);
 
     /**
+     * Generates a signed token bound to both the stable numeric user ID ({@code uid} claim)
+     * and email subject, preventing a deleted user's token from matching a re-registered account
+     * using the same email address.
+     *
+     * @param userId persistent user identifier (may be {@code null} in legacy call paths)
+     * @param userEmail authenticated user email
+     * @return signed JWT token string
+     */
+    default String generateToken(Long userId, String userEmail) {
+        return userId != null ? generateToken(Map.of("uid", userId), userEmail) : generateToken(userEmail);
+    }
+
+    /**
      * Generates a signed token with additional custom claims.
      *
      * @param extraClaims additional claims map

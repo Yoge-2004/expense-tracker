@@ -1,10 +1,26 @@
-/* ==========================================================================
-   ui/sound-fx.js — Generative Web Audio Tactile Micro-Sounds (Zero Audio Files)
-   ========================================================================== */
+/**
+ * @module ui/sound-fx
+ * @description Generative Web Audio Tactile Micro-Sounds (Zero Audio Files)
+ * @exports SoundFx
+ */
 export class SoundFx {
   constructor() {
-    this.enabled = localStorage.getItem("et_sound_fx") !== "off";
+    let saved = null;
+    try { saved = localStorage.getItem("et_sound_fx"); } catch {}
+    this.enabled = saved !== "off";
     this._ctx = null;
+    this._notifAudio = typeof Audio !== "undefined" ? new Audio("assets/custom_chime.wav") : null;
+    if (this._notifAudio) {
+      this._notifAudio.preload = "auto";
+      this._notifAudio.volume = 0.55;
+    }
+    const unlock = () => {
+      if (this._ctx?.state === "suspended") this._ctx.resume().catch(() => {});
+      window.removeEventListener("pointerdown", unlock);
+      window.removeEventListener("keydown", unlock);
+    };
+    window.addEventListener("pointerdown", unlock, { passive: true, once: true });
+    window.addEventListener("keydown", unlock, { passive: true, once: true });
   }
 
   _ensure() {
@@ -17,11 +33,31 @@ export class SoundFx {
     return this._ctx;
   }
 
+  setEnabled(next) {
+    this.enabled = Boolean(next);
+    try { localStorage.setItem("et_sound_fx", this.enabled ? "on" : "off"); } catch {}
+    return this.enabled;
+  }
+
   toggle() {
-    this.enabled = !this.enabled;
-    localStorage.setItem("et_sound_fx", this.enabled ? "on" : "off");
+    this.setEnabled(!this.enabled);
     if (this.enabled) this.click();
     return this.enabled;
+  }
+
+  notify() {
+    if (!this.enabled) return;
+    if (this._notifAudio) {
+      try {
+        this._notifAudio.currentTime = 0;
+        const p = this._notifAudio.play();
+        if (p && typeof p.catch === "function") p.catch(() => this.chime());
+        return;
+      } catch {
+        // fallback to Web Audio below
+      }
+    }
+    this.chime();
   }
 
   click() {

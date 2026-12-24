@@ -28,6 +28,7 @@ export interface RetryEntry {
 
 export const SEEN_TTL_MS = 3 * 24 * 60 * 60 * 1000;
 export const SEEN_MAX = 300;
+export const SAME_KEY_WINDOW_MS = 2 * 60 * 1000;
 export const CROSS_SOURCE_WINDOW_MS = 10 * 60 * 1000;
 export const RETRY_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 export const RETRY_MAX = 50;
@@ -67,9 +68,24 @@ export function pruneSeen(seen: SeenEntry[], now: number): SeenEntry[] {
   return seen.filter((s) => now - s.at <= SEEN_TTL_MS).slice(-SEEN_MAX);
 }
 
+function baseDedupeKey(key: string): string {
+  const sep = key.lastIndexOf(':');
+  if (sep > 0 && /^\d{10,}$/.test(key.slice(sep + 1))) {
+    return key.slice(0, sep);
+  }
+  return key;
+}
+
 export function isDuplicate(seen: SeenEntry[], item: CapturedItem, fp: string): boolean {
+  const itemBaseKey = baseDedupeKey(item.key);
   return seen.some((s) => {
-    if (s.key === item.key) return true;
+    if (s.key === item.key || baseDedupeKey(s.key) === itemBaseKey) {
+      // Drop exact re-deliveries within 2 minutes (or untimestamped legacy entries),
+      // while keeping legitimate repeat purchases of identical amount/text later in the day.
+      if (!s.at || !item.at || Math.abs(s.at - item.at) <= SAME_KEY_WINDOW_MS) {
+        return true;
+      }
+    }
     return (
       fp !== '' &&
       s.fp === fp &&
@@ -85,4 +101,96 @@ export function addSeen(seen: SeenEntry[], item: CapturedItem, fp: string, now: 
 
 export function pruneRetry(list: RetryEntry[], now: number): RetryEntry[] {
   return list.filter((r) => now - r.at <= RETRY_MAX_AGE_MS).slice(-RETRY_MAX);
+}
+
+export interface DeepLinkCapturePayload {
+  text: string;
+  direction?: 'DEBIT' | 'CREDIT';
+  amount?: number;
+  merchant?: string;
+  accountTail?: string;
+}
+
+export interface DeepLinkCaptureParams {
+  text?: string | string[];
+  message?: string | string[];
+  amount?: string | string[];
+  direction?: string | string[];
+  type?: string | string[];
+  merchant?: string | string[];
+  payee?: string | string[];
+  currency?: string | string[];
+  account?: string | string[];
+  card?: string | string[];
+}
+
+function firstParam(val: string | string[] | undefined): string {
+  if (Array.isArray(val)) return (val[0] ?? '').trim();
+  return typeof val === 'string' ? val.trim() : '';
+}
+
+/**
+ * Builds a transaction payload from structured deep-link or Apple Shortcuts query parameters.
+ */
+export function buildCaptureMessageFromParams(params: DeepLinkCaptureParams): DeepLinkCapturePayload | null {
+  const directText = firstParam(params.text) || firstParam(params.message);
+  if (directText.length >= 6) {
+    return { text: directText };
+  }
+
+  const amountStr = firstParam(params.amount).replace(/[^\d.]/g, '');
+  const amount = Number(amountStr);
+  if (!Number.isFinite(amount) || amount <= 0) {
+    return null;
+  }
+
+  const rawDir = (firstParam(params.direction) || firstParam(params.type) || 'DEBIT').toUpperCase();
+  const direction: 'DEBIT' | 'CREDIT' = rawDir === 'CREDIT' || rawDir === 'INCOME' ? 'CREDIT' : 'DEBIT';
+  const merchant = firstParam(params.merchant) || firstParam(params.payee);
+  const currency = (firstParam(params.currency) || 'INR').toUpperCase();
+  const accountTail = (firstParam(params.account) || firstParam(params.card)).replace(/\D/g, '').slice(-4);
+
+  const verb = direction === 'CREDIT' ? 'credited from' : 'spent at';
+  const target = merchant || (direction === 'CREDIT' ? 'Bank Transfer' : 'Card Transaction');
+  const acctPart = accountTail ? ` using Card xx${accountTail}` : '';
+  return {
+    text: `${currency} ${amount} ${verb} ${target}${acctPart}`,
+    direction,
+    amount,
+    merchant: merchant || undefined,
+    accountTail: accountTail || undefined,
+  };
+}
+
+/**
+ * Converts an incoming `expensetracker://capture?...` deep link (for example from an Apple
+ * Shortcuts Transaction / SMS Automation) into a financial message suitable for auto-recording.
+ */
+export function buildCaptureMessageFromUrl(rawUrl: string | null | undefined): DeepLinkCapturePayload | null {
+  if (!rawUrl || typeof rawUrl !== 'string') return null;
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    return null;
+  }
+
+  const host = parsed.hostname.toLowerCase();
+  const path = parsed.pathname.replace(/^\/+|\/+$/g, '').toLowerCase();
+  if (host !== 'capture' && path !== 'capture') {
+    return null;
+  }
+
+  return buildCaptureMessageFromParams({
+    text: parsed.searchParams.get('text') ?? undefined,
+    message: parsed.searchParams.get('message') ?? undefined,
+    amount: parsed.searchParams.get('amount') ?? undefined,
+    direction: parsed.searchParams.get('direction') ?? undefined,
+    type: parsed.searchParams.get('type') ?? undefined,
+    merchant: parsed.searchParams.get('merchant') ?? undefined,
+    payee: parsed.searchParams.get('payee') ?? undefined,
+    currency: parsed.searchParams.get('currency') ?? undefined,
+    account: parsed.searchParams.get('account') ?? undefined,
+    card: parsed.searchParams.get('card') ?? undefined,
+  });
 }

@@ -156,6 +156,45 @@ class UserServiceImplTest {
     }
 
     @Test
+    @DisplayName("hasSecurityPin reflects whether a PIN hash is stored")
+    void hasSecurityPin_reflectsStoredHash() {
+        User withPin = new User();
+        withPin.setId(30L);
+        withPin.setSecurityPinHash("hash");
+        User withoutPin = new User();
+        withoutPin.setId(31L);
+        when(userRepository.findById(30L)).thenReturn(Optional.of(withPin));
+        when(userRepository.findById(31L)).thenReturn(Optional.of(withoutPin));
+        when(userRepository.findById(32L)).thenReturn(Optional.empty());
+
+        assertTrue(service.hasSecurityPin(30L));
+        assertFalse(service.hasSecurityPin(31L));
+        assertFalse(service.hasSecurityPin(32L));
+        assertFalse(service.hasSecurityPin(null));
+    }
+
+    @Test
+    @DisplayName("verifyAccountPassword accepts only a matching local password")
+    void verifyAccountPassword_matchesLocalPasswordOnly() {
+        User local = new User();
+        local.setId(40L);
+        local.setPassword("encoded");
+        User googleOnly = new User();
+        googleOnly.setId(41L);
+        when(userRepository.findById(40L)).thenReturn(Optional.of(local));
+        when(userRepository.findById(41L)).thenReturn(Optional.of(googleOnly));
+        when(passwordEncoder.matches("right", "encoded")).thenReturn(true);
+        when(passwordEncoder.matches("wrong", "encoded")).thenReturn(false);
+
+        assertTrue(service.verifyAccountPassword(40L, "right"));
+        assertFalse(service.verifyAccountPassword(40L, "wrong"));
+        assertFalse(service.verifyAccountPassword(40L, ""));
+        assertFalse(service.verifyAccountPassword(40L, null));
+        assertFalse(service.verifyAccountPassword(41L, "anything"));
+        verify(passwordEncoder, never()).matches(eq("anything"), any());
+    }
+
+    @Test
     @DisplayName("updateSecurityPin rejects non-6-digit PIN")
     void updateSecurityPin_invalidFormat_throwsException() {
         assertThrows(IllegalArgumentException.class, () -> service.updateSecurityPin(20L, "12345"));
@@ -173,7 +212,7 @@ class UserServiceImplTest {
         user.setSecurityPinHash("encodedPin");
         user.setFailedPinAttempts(2);
 
-        when(userRepository.findById(30L)).thenReturn(Optional.of(user));
+        when(userRepository.findByIdForUpdate(30L)).thenReturn(Optional.of(user));
         when(passwordEncoder.matches("654321", "encodedPin")).thenReturn(true);
 
         boolean verified = service.verifySecurityPin(30L, "654321");
@@ -192,7 +231,7 @@ class UserServiceImplTest {
         user.setSecurityPinHash("encodedPin");
         user.setFailedPinAttempts(4);
 
-        when(userRepository.findById(30L)).thenReturn(Optional.of(user));
+        when(userRepository.findByIdForUpdate(30L)).thenReturn(Optional.of(user));
         when(passwordEncoder.matches("000000", "encodedPin")).thenReturn(false);
 
         boolean verified = service.verifySecurityPin(30L, "000000");
@@ -212,7 +251,7 @@ class UserServiceImplTest {
         user.setSecurityPinHash("encodedPin");
         user.setPinLockedUntil(LocalDateTime.now().plusMinutes(10));
 
-        when(userRepository.findById(30L)).thenReturn(Optional.of(user));
+        when(userRepository.findByIdForUpdate(30L)).thenReturn(Optional.of(user));
 
         IllegalStateException ex = assertThrows(IllegalStateException.class, () ->
                 service.verifySecurityPin(30L, "123456")

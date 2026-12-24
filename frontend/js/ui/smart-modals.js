@@ -1,13 +1,10 @@
-/* ==========================================================================
-   ui/smart-modals.js — Zero-Friction Effort-Reducing Modal Enhancer (v39)
-   Adds:
-   - 1-Line Natural-Language Quick-Parse ("Coffee 240 yesterday") on Expense
-   - 1-Tap Quick Amount Chips (+100/+250/+500/+1K/+5K) across Amount modals
-   - 1-Tap Date Shortcut Chips (Today / Yesterday / -2d)
-   - 1-Tap Visual Category, Payment, Income Source & Segmented Toggles
-   - Smart Progressive Disclosure (auto-hides optional Recurring/Reimb/Reminder
-     fields until actually needed — zero visual clutter, 100% Spring DTO parity)
-   ========================================================================== */
+/**
+ * @module ui/smart-modals
+ * @description Zero-Friction Effort-Reducing Modal Enhancer (v39) Adds: - 1-Line Natural-Language Quick-Parse ("Coffee 240 yesterday") on Expense - 1-Tap Quick Amount Chips (+100/+250/+500/+1K/+5K) across Amount modals - 1-Tap Date Shortcut Chips (Today / Yesterday / -2d) - 1-Tap Visual Category, Payment, Income Source & Segmented Toggles - Smart Progressive Disclosure (auto-hides optional Recurring/Reimb/Reminder fields until actually needed — zero visual clutter, 100% Spring DTO parity)
+ * @exports initSmartModals
+ */
+import { esc } from "../core/formatters.js";
+
 function isoOffset(days = 0) {
   const d = new Date();
   d.setDate(d.getDate() + days);
@@ -43,7 +40,7 @@ function addAmountChips(inputId, amounts, mode = "add") {
     }
     const val = Number(b.dataset.amt);
     const cur = Number(inp.value || 0);
-    setInputVal(inp, mode === "add" ? cur + val : val);
+    setInputVal(inp, mode === "add" ? Number((cur + val).toFixed(2)) : val);
   });
   field.appendChild(bar);
 }
@@ -82,7 +79,7 @@ function mountSegmentedToggle(selectId, labelsMap = null) {
   const opts = Array.from(sel.options);
   seg.innerHTML = opts.map(o => {
     const lbl = labelsMap?.[o.value] || o.textContent.trim();
-    return `<button type="button" class="seg-btn ${sel.value === o.value ? "active" : ""}" data-val="${o.value}">${lbl}</button>`;
+    return `<button type="button" class="seg-btn ${sel.value === o.value ? "active" : ""}" data-val="${esc(o.value)}">${esc(lbl)}</button>`;
   }).join("");
 
   const syncUi = () => {
@@ -190,7 +187,7 @@ function mountExpenseCategoryPills() {
   const rebuild = () => {
     const opts = Array.from(sel.options).slice(0, 8);
     strip.innerHTML = opts.map(o =>
-      `<button type="button" class="quick-chip ${sel.value === o.value ? "active" : ""}" data-catval="${o.value}">${o.textContent.trim()}</button>`
+      `<button type="button" class="quick-chip ${sel.value === o.value ? "active" : ""}" data-catval="${esc(o.value)}">${esc(o.textContent.trim())}</button>`
     ).join("");
   };
   strip.addEventListener("click", (e) => {
@@ -211,7 +208,7 @@ function mountIncomeSourceChips() {
   inp.dataset.srcChips = "1";
   const field = inp.closest(".field");
   if (!field) return;
-  const sources = ["Salary", "Freelance", "Dividend", "Reimbursement", "Bonus"];
+  const sources = ["Salary", "Freelance", "Dividend", "Reimbursement", "Safekeeping", "Bonus"];
   const bar = document.createElement("div");
   bar.className = "quick-chips-row";
   bar.innerHTML = sources.map(s => `<button type="button" class="quick-chip" data-src="${s}">${s}</button>`).join("");
@@ -220,6 +217,7 @@ function mountIncomeSourceChips() {
     if (!b) return;
     setInputVal(inp, b.dataset.src);
     if (b.dataset.src === "Reimbursement") setInputVal(document.getElementById("incKind"), "REIMBURSEMENT");
+    if (b.dataset.src === "Safekeeping") setInputVal(document.getElementById("incKind"), "CUSTODY");
   });
   field.appendChild(bar);
 }
@@ -245,8 +243,13 @@ function mountProgressiveDisclosure() {
 
   // Income: hide Frequency unless Recurring, default to MONTHLY when enabled, show Interval Days when CUSTOM
   const syncIncome = () => {
-    const rec = document.getElementById("incRecurring")?.value === "true";
-    const reimb = document.getElementById("incKind")?.value === "REIMBURSEMENT";
+    const kind = document.getElementById("incKind")?.value || "";
+    const reimb = kind === "REIMBURSEMENT";
+    const nonRec = reimb || kind === "CUSTODY";
+    const recEl = document.getElementById("incRecurring");
+    if (nonRec && recEl?.value === "true") setInputVal(recEl, "false");
+    toggleField("incRecurring", !nonRec);
+    const rec = !nonRec && recEl?.value === "true";
     toggleField("incFrequency", rec);
     const freqEl = document.getElementById("incFrequency");
     if (rec && freqEl && !freqEl.value) setInputVal(freqEl, "MONTHLY");
@@ -254,6 +257,7 @@ function mountProgressiveDisclosure() {
     const intBox = document.getElementById("incIntervalField");
     if (intBox) intBox.style.display = incCustom ? "" : "none";
     toggleField("incReimbCat", reimb);
+    toggleField("incCountsMonth", !nonRec);
   };
   document.getElementById("incRecurring")?.addEventListener("change", syncIncome);
   document.getElementById("incKind")?.addEventListener("change", syncIncome);
@@ -308,7 +312,7 @@ export function initSmartModals() {
   // Tactile Segmented Pill Toggles replacing tedious 2-4 option dropdowns
   mountSegmentedToggle("expRecurring", { false: "One-Time", true: "Recurring" });
   mountSegmentedToggle("expPayment", { UPI: "UPI", CARD: "Card", CASH: "Cash", NETBANKING: "Bank" });
-  mountSegmentedToggle("incKind", { SALARY: "Salary", OTHER: "Other", REIMBURSEMENT: "Reimburse" });
+  mountSegmentedToggle("incKind", { SALARY: "Salary", OTHER: "Other", REIMBURSEMENT: "Reimburse", CUSTODY: "Safekeeping" });
   mountSegmentedToggle("incRecurring", { false: "One-Time", true: "Recurring" });
   mountSegmentedToggle("goalRecurring", { false: "Manual", true: "Auto-Save" });
   mountSegmentedToggle("loanType", { LENT: "Lent (Owed to me)", BORROWED: "Borrowed (I owe)" });

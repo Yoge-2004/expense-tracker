@@ -2,8 +2,8 @@ package com.example.expensetracker.cucumber;
 
 import com.example.expensetracker.cucumber.CucumberSpringConfig.TestContext;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
@@ -37,7 +37,7 @@ public class BudgetSteps {
                 .andReturn();
         JsonNode cats = objectMapper.readTree(listResult.getResponse().getContentAsString());
         for (JsonNode cat : cats) {
-            if (categoryName.equalsIgnoreCase(cat.get("name").asText())) {
+            if (categoryName.equalsIgnoreCase(cat.get("name").asString())) {
                 return cat.get("id").asLong();
             }
         }
@@ -74,7 +74,7 @@ public class BudgetSteps {
     public void verifyBudgetResponseMessage(String expected) throws Exception {
         JsonNode json = objectMapper.readTree(ctx.lastResponseBody);
         assertTrue(json.has("message"), "Response JSON missing 'message' property");
-        assertEquals(expected, json.get("message").asText());
+        assertEquals(expected, json.get("message").asString());
     }
 
     @When("I request the budget status for my user")
@@ -92,7 +92,7 @@ public class BudgetSteps {
         assertTrue(json.isArray(), "Expected array of budget statuses");
         boolean found = false;
         for (JsonNode item : json) {
-            if (categoryName.equalsIgnoreCase(item.get("categoryName").asText())) {
+            if (categoryName.equalsIgnoreCase(item.get("categoryName").asString())) {
                 found = true;
                 assertEquals(expectedLimit, item.get("limit").asDouble(), 0.01);
                 break;
@@ -125,7 +125,7 @@ public class BudgetSteps {
         JsonNode json = objectMapper.readTree(ctx.lastResponseBody);
         assertTrue(json.isArray());
         for (JsonNode item : json) {
-            if (categoryName.equalsIgnoreCase(item.get("categoryName").asText())) {
+            if (categoryName.equalsIgnoreCase(item.get("categoryName").asString())) {
                 double spent = item.get("spent").asDouble();
                 assertEquals(expectedSpent, spent, 0.01, "Expected spent = " + expectedSpent + ", got: " + spent);
                 return;
@@ -139,7 +139,7 @@ public class BudgetSteps {
         JsonNode json = objectMapper.readTree(ctx.lastResponseBody);
         assertTrue(json.isArray());
         for (JsonNode item : json) {
-            if (categoryName.equalsIgnoreCase(item.get("categoryName").asText())) {
+            if (categoryName.equalsIgnoreCase(item.get("categoryName").asString())) {
                 double pct = item.get("percentage").asDouble();
                 assertEquals(expectedPct, pct, 0.01, "Expected percentage = " + expectedPct + ", got: " + pct);
                 return;
@@ -153,7 +153,7 @@ public class BudgetSteps {
         JsonNode json = objectMapper.readTree(ctx.lastResponseBody);
         assertTrue(json.isArray());
         for (JsonNode item : json) {
-            if (categoryName.equalsIgnoreCase(item.get("categoryName").asText())) {
+            if (categoryName.equalsIgnoreCase(item.get("categoryName").asString())) {
                 double spent = item.get("spent").asDouble();
                 assertTrue(spent >= minSpent, "Expected spent >= " + minSpent + ", got: " + spent);
                 return;
@@ -167,7 +167,7 @@ public class BudgetSteps {
         JsonNode json = objectMapper.readTree(ctx.lastResponseBody);
         assertTrue(json.isArray());
         for (JsonNode item : json) {
-            if (categoryName.equalsIgnoreCase(item.get("categoryName").asText())) {
+            if (categoryName.equalsIgnoreCase(item.get("categoryName").asString())) {
                 double pct = item.get("percentage").asDouble();
                 assertTrue(pct >= minPct, "Expected percentage >= " + minPct + ", got: " + pct);
                 return;
@@ -191,7 +191,7 @@ public class BudgetSteps {
         JsonNode json = objectMapper.readTree(ctx.lastResponseBody);
         assertTrue(json.isArray());
         for (JsonNode item : json) {
-            assertNotEquals(categoryName, item.get("categoryName").asText(),
+            assertNotEquals(categoryName, item.get("categoryName").asString(),
                     "Category '" + categoryName + "' should not be present in budget status");
         }
     }
@@ -221,8 +221,8 @@ public class BudgetSteps {
         JsonNode json = objectMapper.readTree(ctx.lastResponseBody);
         assertTrue(json.isArray());
         for (JsonNode item : json) {
-            if (categoryName.equalsIgnoreCase(item.get("categoryName").asText())) {
-                assertEquals(expectedPeriod, item.get("period").asText());
+            if (categoryName.equalsIgnoreCase(item.get("categoryName").asString())) {
+                assertEquals(expectedPeriod, item.get("period").asString());
                 return;
             }
         }
@@ -254,7 +254,7 @@ public class BudgetSteps {
                 .andReturn();
 
         JsonNode loginJson = objectMapper.readTree(loginResult.getResponse().getContentAsString());
-        String otherToken = loginJson.get("token").asText();
+        String otherToken = loginJson.get("token").asString();
         Long otherUserId = loginJson.get("userId").asLong();
 
         MvcResult catResult = mockMvc.perform(post("/api/categories/user/" + otherUserId)

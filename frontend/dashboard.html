@@ -2,11 +2,16 @@
 <html lang="en" data-palette="siena" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
-  <meta name="theme-color" content="#0e1418" />
+  <meta name="theme-color" content="#0f1619" />
+  <meta name="color-scheme" content="dark light" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ExpenseTracker PRO — Spatial Financial Cockpit</title>
-  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml" />
+  <title>ExpenseTracker Pro — Spatial Financial Cockpit</title>
+  <meta name="description" content="Your private ExpenseTracker Pro cockpit for tracking expenses, incomes, recurring mandates, budgets, savings goals, and AI forecasts." />
+  <meta name="robots" content="noindex, nofollow" />
   <link rel="manifest" href="manifest.json" />
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml" />
+  <link rel="icon" href="favicon.ico" sizes="any" />
+  <link rel="apple-touch-icon" href="assets/icon-192.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=DM+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
@@ -92,7 +97,7 @@
           <button type="button" id="openDrawerBtn" class="btn btn-icon mobile-menu-btn" aria-label="Menu"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg></button>
           <div class="search-box">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-            <input id="globalSearch" class="input" type="search" placeholder="Search transactions, categories… (Ctrl+K)" />
+            <input id="globalSearch" aria-label="Search transactions and categories" class="input" type="search" placeholder="Search transactions, categories… (Ctrl+K)" />
           </div>
         </div>
 
@@ -283,7 +288,7 @@
             <button type="button" class="slicer-pill" data-ml-mode="forecast">30-Day Forecast</button>
           </div>
           <div class="ml-bar">
-            <input id="mlQueryInput" class="input" type="text" placeholder="Describe an expense (e.g. Uber airport ride, Netflix 4K)…" />
+            <input id="mlQueryInput" aria-label="Transaction description for AI classification" class="input" type="text" placeholder="Describe an expense (e.g. Uber airport ride, Netflix 4K)…" />
             <button type="button" id="mlRunBtn" class="btn btn-primary">Analyze</button>
           </div>
           <div id="mlQuickTests" class="ml-quick">
@@ -340,9 +345,9 @@
             </div>
           </div>
 
-          <input id="importExpensesFile" type="file" accept=".csv,.json,.xlsx,.xls" hidden />
-          <input id="importIncomesFile" type="file" accept=".csv,.json,.xlsx,.xls" hidden />
-          <input id="reconcileStmtFile" type="file" accept=".csv,.pdf,.xlsx" hidden />
+          <input id="importExpensesFile" aria-label="Import expenses file" type="file" accept=".csv,.json,.xlsx,.xls" hidden />
+          <input id="importIncomesFile" aria-label="Import incomes file" type="file" accept=".csv,.json,.xlsx,.xls" hidden />
+          <input id="reconcileStmtFile" aria-label="Upload bank statement for reconciliation" type="file" accept=".csv,.pdf,.xlsx" hidden />
 
           <div class="ledger-controls">
             <div id="ledgerTabs" class="slicer-pills">
@@ -358,8 +363,8 @@
                 <option value="highest">Highest Amount</option>
                 <option value="lowest">Lowest Amount</option>
               </select>
-              <input id="minAmtFilter" class="input mono" type="number" placeholder="Min ₹" style="width:92px;padding:8px 10px;" aria-label="Minimum amount" />
-              <input id="maxAmtFilter" class="input mono" type="number" placeholder="Max ₹" style="width:92px;padding:8px 10px;" aria-label="Maximum amount" />
+              <input id="minAmtFilter" class="input mono" type="number" placeholder="Min" style="width:92px;padding:8px 10px;" aria-label="Minimum amount" />
+              <input id="maxAmtFilter" class="input mono" type="number" placeholder="Max" style="width:92px;padding:8px 10px;" aria-label="Maximum amount" />
             </div>
           </div>
 
@@ -460,13 +465,13 @@
   <div id="expenseModal" class="modal-backdrop" aria-hidden="true">
     <div class="modal-box">
       <div class="modal-head"><h3 id="expenseModalTitle">Record Expense</h3><button type="button" class="btn btn-xs" data-close-modal="expenseModal"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div>
-      <div class="ocr-box">
+      <div id="expOcrBar" class="ocr-box">
         <div style="font-size:0.76rem;font-weight:700;margin-bottom:8px;">Smart Receipt OCR &amp; Bank SMS Parser</div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
           <button type="button" id="ocrScanBtn" class="btn btn-xs">Scan Receipt Image</button>
           <button type="button" id="ocrSmsToggleBtn" class="btn btn-xs">Paste Bank SMS</button>
         </div>
-        <input id="ocrImageInput" type="file" accept="image/*,.pdf" hidden />
+        <input id="ocrImageInput" aria-label="Upload receipt image or PDF for OCR" type="file" accept="image/*,.pdf" hidden />
         <div id="ocrSmsBox" hidden style="margin-top:10px;">
           <textarea id="ocrSmsText" class="textarea" rows="2" placeholder="Paste UPI / Bank SMS alert…"></textarea>
           <button type="button" id="ocrParseSmsBtn" class="btn btn-sm btn-block" style="margin-top:6px;">Extract Details</button>
@@ -508,7 +513,7 @@
         <input type="hidden" id="incId" />
         <div class="field-row">
           <div class="field"><label for="incSource">Source</label><input id="incSource" class="input" required placeholder="e.g. Monthly Salary" /></div>
-          <div class="field"><label for="incKind">Income Kind</label><select id="incKind" class="select"><option value="SALARY">Salary</option><option value="OTHER">Other Earned</option><option value="REIMBURSEMENT">Reimbursement</option></select></div>
+          <div class="field"><label for="incKind">Income Kind</label><select id="incKind" class="select"><option value="SALARY">Salary</option><option value="OTHER">Other Earned</option><option value="REIMBURSEMENT">Reimbursement</option><option value="CUSTODY">Safekeeping / Non-Accountable</option></select></div>
         </div>
         <div class="field"><label for="incDesc">Description</label><input id="incDesc" class="input" placeholder="Optional details or project name" /></div>
         <div class="field-row">
@@ -618,8 +623,8 @@
       <div class="modal-head"><h3>Recurring Subscriptions</h3><button type="button" class="btn btn-xs" data-close-modal="subsModal"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div>
       <form id="newSubForm" style="display:grid;grid-template-columns:1.2fr 0.7fr 0.85fr auto;gap:8px;margin-bottom:14px;align-items:center;">
         <input type="hidden" id="subEditId" />
-        <input id="subDesc" class="input" placeholder="e.g. Netflix 4K" required />
-        <input id="subAmt" class="input mono" type="number" step="0.01" placeholder="649" required />
+        <input id="subDesc" aria-label="Subscription description" class="input" placeholder="e.g. Netflix 4K" required />
+        <input id="subAmt" aria-label="Subscription amount" class="input mono" type="number" step="0.01" placeholder="649" required />
         <select id="subFreq" class="select">
           <option value="MONTHLY">Monthly</option>
           <option value="WEEKLY">Weekly</option>
@@ -636,7 +641,7 @@
     <div class="modal-box">
       <div class="modal-head"><h3>Manage Categories</h3><button type="button" class="btn btn-xs" data-close-modal="categoriesModal"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div>
       <form id="newCategoryForm" style="display:flex;gap:8px;margin-bottom:14px;">
-        <input id="newCatName" class="input" placeholder="New category name…" required />
+        <input id="newCatName" aria-label="New category name" class="input" placeholder="New category name…" required />
         <button type="submit" class="btn btn-primary">Add</button>
       </form>
       <div id="categoriesList" style="display:flex;gap:8px;flex-wrap:wrap;"></div>
@@ -647,7 +652,7 @@
     <div class="modal-box">
       <div class="modal-head"><h3>Monthly &amp; Range Reports</h3><button type="button" class="btn btn-xs" data-close-modal="reportModal"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
-        <input id="reportMonthInput" class="input" type="month" style="flex:1;" />
+        <input id="reportMonthInput" aria-label="Report month" class="input" type="month" style="flex:1;" />
         <button type="button" id="loadReportBtn" class="btn btn-primary">Load</button>
         <button type="button" id="emailReportBtn" class="btn">Email Report</button>
       </div>
@@ -688,7 +693,7 @@
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
           <input id="googleFontInput" class="input" style="flex:1;min-width:140px;" placeholder="e.g. Playfair Display, Outfit…" />
           <button type="button" id="applyGoogleFontBtn" class="btn btn-sm">Load Font</button>
-          <label class="btn btn-sm" style="cursor:pointer;">Upload Font <input id="customFontFile" type="file" accept=".ttf,.otf,.woff,.woff2" hidden /></label>
+          <label class="btn btn-sm" style="cursor:pointer;">Upload Font <input id="customFontFile" aria-label="Upload custom font file" type="file" accept=".ttf,.otf,.woff,.woff2" hidden /></label>
         </div>
       </div>
       <div class="field"><label for="wallpaperUrlInput">Wallpaper (Image, GIF, or MP4/WebM Video — Auto-Extracts 5 Colors)</label>
@@ -698,7 +703,7 @@
         </div>
       </div>
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px;">
-        <label class="btn btn-sm" style="cursor:pointer;">Upload Image / GIF / Video <input id="wallpaperFile" type="file" accept="image/*,video/mp4,video/webm,video/ogg,video/quicktime" hidden /></label>
+        <label class="btn btn-sm" style="cursor:pointer;">Upload Image / GIF / Video <input id="wallpaperFile" aria-label="Upload wallpaper image or video" type="file" accept="image/*,video/mp4,video/webm,video/ogg,video/quicktime" hidden /></label>
         <button type="button" id="clearWallpaperBtn" class="btn btn-sm">Clear Wallpaper</button>
       </div>
       <div class="field-row">
@@ -727,7 +732,7 @@
         <div class="field"><label for="profEmail">Email</label><input id="profEmail" class="input" disabled /></div>
         <div class="field"><label for="profCurrency">Preferred Currency</label><select id="profCurrency" class="select"><option>INR</option><option>USD</option><option>EUR</option><option>GBP</option><option>AED</option><option>SGD</option></select></div>
         <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0 14px;font-size:0.8rem;">
-          <label style="cursor:pointer;color:var(--c4);font-weight:600;">Upload Avatar Photo <input id="avatarFile" type="file" accept="image/*" hidden /></label>
+          <label style="cursor:pointer;color:var(--c4);font-weight:600;">Upload Avatar Photo <input id="avatarFile" aria-label="Upload profile avatar image" type="file" accept="image/*" hidden /></label>
           <button type="button" id="removeAvatarBtn" style="background:none;border:none;color:var(--muted);cursor:pointer;font:inherit;font-size:0.78rem;text-decoration:underline;">Remove photo</button>
         </div>
         <button type="button" id="saveProfBtn" class="btn btn-primary btn-block">Save Changes</button>
@@ -738,20 +743,31 @@
         <div style="padding:14px;border-radius:14px;border:1px solid var(--border);background:var(--surface-2);margin-bottom:12px;">
           <div class="eyebrow" style="margin-bottom:6px;">6-Digit Security PIN</div>
           <div style="display:flex;gap:8px;align-items:center;">
-            <input id="secPinInput" class="input mono" type="password" maxlength="6" placeholder="••••••" style="flex:1;" />
+            <input id="secPinInput" aria-label="Six-digit security PIN" class="input mono" type="password" maxlength="6" placeholder="••••••" style="flex:1;" />
             <button type="button" id="savePinBtn" class="btn btn-primary btn-sm">Update</button>
             <button type="button" id="verifyPinBtn" class="btn btn-sm">Verify</button>
           </div>
+          <div style="display:flex;gap:8px;align-items:center;margin-top:8px;">
+            <input id="secCurrentPinInput" aria-label="Current security PIN" class="input mono" type="password" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="Current PIN" style="flex:1;" />
+            <input id="secCurrentPasswordInput" aria-label="Account password, if you forgot your PIN" class="input" type="password" maxlength="128" autocomplete="current-password" placeholder="…or account password" style="flex:1;" />
+          </div>
+          <div style="margin-top:6px;font-size:0.78rem;color:var(--muted);">Changing an existing PIN needs your current PIN, or your account password if you forgot it. Leave both empty when setting your first PIN.</div>
         </div>
-        <div style="padding:14px;border-radius:14px;border:1px solid var(--border);background:var(--surface-2);display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
-          <div>
-            <div class="eyebrow">Biometric Passkeys</div>
-            <div style="font-size:0.78rem;color:var(--muted);margin-top:2px;">Sign in with fingerprint or device key</div>
+        <div style="padding:14px;border-radius:14px;border:1px solid var(--border);background:var(--surface-2);">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+            <div>
+              <div class="eyebrow">Biometric Passkeys</div>
+              <div id="passkeySummaryText" style="font-size:0.78rem;color:var(--muted);margin-top:2px;">Sign in with fingerprint, face, phone, or security key</div>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center;">
+              <button type="button" id="regPasskeyBtn" class="btn btn-sm btn-primary">Add Passkey</button>
+              <button type="button" id="delPasskeyBtn" style="background:none;border:none;color:var(--muted);cursor:pointer;font:inherit;font-size:0.76rem;text-decoration:underline;" hidden>Clear All</button>
+            </div>
           </div>
-          <div style="display:flex;gap:8px;align-items:center;">
-            <button type="button" id="regPasskeyBtn" class="btn btn-sm">Add Passkey</button>
-            <button type="button" id="delPasskeyBtn" style="background:none;border:none;color:var(--muted);cursor:pointer;font:inherit;font-size:0.76rem;text-decoration:underline;">Clear</button>
+          <div style="display:flex;gap:8px;align-items:center;margin-top:10px;">
+            <input id="passkeyLabelInput" aria-label="Optional passkey device label" class="input" type="text" maxlength="120" placeholder="Optional label (e.g. Pixel 9, Work Laptop)" style="flex:1;" />
           </div>
+          <div id="passkeyList" style="display:grid;gap:8px;margin-top:10px;"></div>
         </div>
       </div>
 
@@ -780,10 +796,12 @@
         <button type="button" id="markNotifReadBtn" class="btn btn-xs">Mark All Read</button>
         <button type="button" id="clearNotifBtn" class="btn btn-xs btn-danger">Clear All</button>
         <button type="button" id="sendTestNotifModalBtn" class="btn btn-xs">Send Test Alert</button>
+        <button type="button" id="notifEnableBrowserBtn" class="btn btn-xs btn-primary" hidden>Enable Browser Alerts</button>
       </div>
       <div style="padding:10px 12px;border-radius:10px;background:var(--surface-2);margin-bottom:12px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;font-size:0.78rem;">
-        <label style="display:inline-flex;gap:6px;align-items:center;"><input type="checkbox" id="prefEmailAlerts" checked /> Email Alerts</label>
-        <label style="display:inline-flex;gap:6px;align-items:center;"><input type="checkbox" id="prefWeeklyDigest" checked /> Weekly Digest</label>
+        <label style="display:inline-flex;gap:6px;align-items:center;"><input type="checkbox" id="prefEmailAlerts" aria-label="Enable email alerts" checked /> Email Alerts</label>
+        <label style="display:inline-flex;gap:6px;align-items:center;"><input type="checkbox" id="prefWeeklyDigest" aria-label="Enable weekly digest" checked /> Weekly Digest</label>
+        <label style="display:inline-flex;gap:6px;align-items:center;"><input type="checkbox" id="prefSoundFx" aria-label="Enable sound effects" checked /> Alert Sound</label>
         <button type="button" id="saveNotifPrefsBtn" class="btn btn-xs" style="margin-left:auto;">Save Prefs</button>
       </div>
       <div id="notifList" style="display:flex;flex-direction:column;gap:8px;max-height:280px;overflow-y:auto;"></div>
@@ -805,7 +823,7 @@
   <div id="aboutSystemModal" class="modal-backdrop" aria-hidden="true">
     <div class="modal-box">
       <div class="modal-head"><h3>About ExpenseTracker PRO</h3><button type="button" class="btn btn-xs" data-close-modal="aboutSystemModal"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div>
-      <p style="font-size:0.85rem;color:var(--ink-2);margin:0 0 10px;">Full-stack Personal Wealth Engine built on Java 27 + Spring Boot 4.1.2, Python 3.14 Dual-Engine ML, Neon Serverless PostgreSQL, and a zero-build SOLID Spatial 3D WebGL Frontend.</p>
+      <p style="font-size:0.85rem;color:var(--ink-2);margin:0 0 10px;">Full-stack Personal Wealth Engine built on Java 27 + Spring Boot 4.2.0, Python 3.14 Dual-Engine ML, Neon Serverless PostgreSQL, and a zero-build SOLID Spatial 3D WebGL Frontend.</p>
       <span class="badge badge-warn">Edition: 2026 Spatial Flagship · v26</span>
     </div>
   </div>
@@ -828,7 +846,7 @@
 
   <div id="cmdPalette" class="modal-backdrop" aria-hidden="true">
     <div class="modal-box">
-      <input id="cmdInput" class="input" type="text" placeholder="Type a command (e.g. expense, report, stealth, theme)…" />
+      <input id="cmdInput" aria-label="Command palette search" class="input" type="text" placeholder="Type a command (e.g. expense, report, stealth, theme)…" />
       <div id="cmdResults" class="cmd-results"></div>
     </div>
   </div>

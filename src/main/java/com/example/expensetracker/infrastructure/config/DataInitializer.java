@@ -12,6 +12,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.Optional;
 
 import com.example.expensetracker.domain.budget.model.Budget;
@@ -116,7 +117,7 @@ public class DataInitializer {
         Category entertainmentCat = categoryRepository.findByNameIgnoreCase("Entertainment").orElse(null);
         Category healthCat = categoryRepository.findByNameIgnoreCase("Health").orElse(null);
 
-        LocalDate now = LocalDate.now();
+        LocalDate now = LocalDate.now(ZoneOffset.UTC);
         LocalDate startOfMonth = now.withDayOfMonth(1);
         LocalDate prevMonth = now.minusMonths(1);
 
@@ -251,7 +252,7 @@ public class DataInitializer {
         rec.setDescription(desc);
         rec.setAmount(amount);
         rec.setFrequency("MONTHLY");
-        rec.setNextDueDate(LocalDate.now().plusDays(15));
+        rec.setNextDueDate(LocalDate.now(ZoneOffset.UTC).plusDays(15));
         rec.setCategory(cat);
         recurringExpenseRepository.save(rec);
     }

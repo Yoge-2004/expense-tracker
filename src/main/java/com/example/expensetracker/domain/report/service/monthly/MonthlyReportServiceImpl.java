@@ -22,7 +22,9 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.List;
+import java.util.Objects;
 import java.util.concurrent.Executor;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import com.example.expensetracker.domain.budget.repository.BudgetRepository;
@@ -39,6 +41,7 @@ import com.example.expensetracker.domain.user.model.User;
 import com.example.expensetracker.domain.user.repository.UserRepository;
 import com.example.expensetracker.infrastructure.concurrent.BoundedFanOut;
 import com.example.expensetracker.infrastructure.exception.EmailDeliveryException;
+import com.example.expensetracker.infrastructure.logging.LoggingUtils;
 
 /**
  * Production implementation of {@link MonthlyReportService}.
@@ -70,6 +73,7 @@ public class MonthlyReportServiceImpl implements MonthlyReportService {
     private final MonthlyReportDeliveryService deliveryService;
     private final TaskExecutor taskExecutor;
     private final Clock clock;
+    private final AtomicBoolean automatedJobRunning = new AtomicBoolean(false);
 
     @Value("${spring.mail.host:}")
     private String configuredMailHost;
@@ -111,18 +115,18 @@ public class MonthlyReportServiceImpl implements MonthlyReportService {
             MonthlyReportDeliveryService deliveryService,
             @Autowired(required = false) TaskExecutor taskExecutor,
             @Autowired(required = false) Clock clock) {
-        this.userRepository = userRepository;
-        this.expenseRepository = expenseRepository;
-        this.incomeRepository = incomeRepository;
-        this.savingsGoalRepository = savingsGoalRepository;
-        this.budgetRepository = budgetRepository;
-        this.reportLogRepository = reportLogRepository;
-        this.monthlyHtmlReportGenerator = monthlyHtmlReportGenerator;
+        this.userRepository = Objects.requireNonNull(userRepository, "userRepository");
+        this.expenseRepository = Objects.requireNonNull(expenseRepository, "expenseRepository");
+        this.incomeRepository = Objects.requireNonNull(incomeRepository, "incomeRepository");
+        this.savingsGoalRepository = Objects.requireNonNull(savingsGoalRepository, "savingsGoalRepository");
+        this.budgetRepository = Objects.requireNonNull(budgetRepository, "budgetRepository");
+        this.reportLogRepository = Objects.requireNonNull(reportLogRepository, "reportLogRepository");
+        this.monthlyHtmlReportGenerator = Objects.requireNonNull(monthlyHtmlReportGenerator, "monthlyHtmlReportGenerator");
         this.transactionManager = transactionManager;
-        this.insightBuilder = insightBuilder;
-        this.deliveryService = deliveryService;
+        this.insightBuilder = Objects.requireNonNull(insightBuilder, "insightBuilder");
+        this.deliveryService = Objects.requireNonNull(deliveryService, "deliveryService");
         this.taskExecutor = taskExecutor;
-        this.clock = clock != null ? clock : Clock.systemDefaultZone();
+        this.clock = clock != null ? clock : Clock.systemUTC();
     }
 
     /**
@@ -158,9 +162,9 @@ public class MonthlyReportServiceImpl implements MonthlyReportService {
                 monthlyHtmlReportGenerator,
                 transactionManager,
                 new MonthlyReportInsightBuilder(),
-                new MonthlyReportDeliveryService(reportLogRepository, mailSenderProvider, Clock.systemDefaultZone()),
+                new MonthlyReportDeliveryService(reportLogRepository, mailSenderProvider, Clock.systemUTC()),
                 null,
-                Clock.systemDefaultZone());
+                Clock.systemUTC());
     }
 
     private void validatePeriod(Long userId, int year, int month) {
@@ -184,21 +188,28 @@ public class MonthlyReportServiceImpl implements MonthlyReportService {
         validatePeriod(userId, year, month);
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new IllegalArgumentException("User not found: " + userId));
+        return buildReportForUser(user, year, month);
+    }
 
+    private MonthlyReportDto buildReportForUser(User user, int year, int month) {
         LocalDate startDate = LocalDate.of(year, month, 1);
         LocalDate endDate = startDate.withDayOfMonth(startDate.lengthOfMonth());
 
         List<Expense> expenses = expenseRepository.findByUserAndExpenseDateBetween(user, startDate, endDate);
         YearMonth reportMonth = YearMonth.of(year, month);
-        List<Income> incomes = incomeRepository.findByUserAndIncomeDateBetween(user,
-                        startDate.minusMonths(IncomeRules.MAX_MONTH_SHIFT), endDate.plusMonths(IncomeRules.MAX_MONTH_SHIFT))
-                .stream()
-                .filter(i -> reportMonth.equals(IncomeRules.effectiveMonth(i)))
+        List<Income> rawIncomes = incomeRepository.findByUserAndIncomeDateBetween(user,
+                startDate.minusMonths(IncomeRules.MAX_MONTH_SHIFT), endDate.plusMonths(IncomeRules.MAX_MONTH_SHIFT));
+        List<Income> incomes = (rawIncomes != null ? rawIncomes : List.<Income>of()).stream()
+                .filter(i -> i != null && reportMonth.equals(IncomeRules.effectiveMonth(i)))
                 .toList();
         List<SavingsGoal> savingsGoals = savingsGoalRepository.findByUser(user);
 
         return insightBuilder.buildReport(
-                user, year, month, expenses, incomes, savingsGoals, budgetRepository.findByUser(user));
+                user, year, month,
+                expenses != null ? expenses : List.of(),
+                incomes,
+                savingsGoals != null ? savingsGoals : List.of(),
+                budgetRepository.findByUser(user));
     }
 
     /**
@@ -218,7 +229,7 @@ public class MonthlyReportServiceImpl implements MonthlyReportService {
             throw new EmailDeliveryException("Email delivery is disabled or unconfigured on this server.");
         }
 
-        MonthlyReportDto report = generateMonthlyReport(userId, year, month);
+        MonthlyReportDto report = buildReportForUser(user, year, month);
         String htmlContent = monthlyHtmlReportGenerator.buildMonthlyReportHtml(user.getName(), report, user.getId());
         deliveryService.sendAndLog(user, year, month, report.period(), htmlContent);
     }
@@ -232,7 +243,7 @@ public class MonthlyReportServiceImpl implements MonthlyReportService {
         validatePeriod(userId, year, month);
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new IllegalArgumentException("User not found: " + userId));
-        MonthlyReportDto report = generateMonthlyReport(userId, year, month);
+        MonthlyReportDto report = buildReportForUser(user, year, month);
         return monthlyHtmlReportGenerator.buildMonthlyReportHtml(user.getName(), report, user.getId());
     }
 
@@ -252,36 +263,51 @@ public class MonthlyReportServiceImpl implements MonthlyReportService {
             log.debug("Email service is disabled or unconfigured. Automated monthly reports skipped.");
             return;
         }
-        log.info("Checking database for unsent monthly financial reports...");
-        LocalDate lastMonth = LocalDate.now(clock).minusMonths(1);
-        int year = lastMonth.getYear();
-        int month = lastMonth.getMonthValue();
-
-        AtomicInteger sentCount = new AtomicInteger(0);
-        Executor executor = taskExecutor != null ? taskExecutor : Runnable::run;
-        try {
-            Pageable pageable = PageRequest.of(0, USER_PAGE_SIZE, Sort.by("id"));
-            Page<User> page;
-            do {
-                page = userRepository.findAll(pageable);
-                BoundedFanOut.forEach(page.getContent(), batchConcurrency, executor, u -> {
-                    try {
-                        boolean alreadySent = reportLogRepository
-                                .existsByUserAndReportYearAndReportMonthAndSentSuccessfullyTrue(u, year, month);
-                        if (!alreadySent && sendInOwnTransaction(u.getId(), year, month)) {
-                            sentCount.incrementAndGet();
-                        }
-                    } catch (Exception e) {
-                        log.error("Error processing automated monthly report catch-up for user {}", u.getId(), e);
-                    }
-                });
-                pageable = page.nextPageable();
-            } while (page.hasNext());
-        } catch (Exception e) {
-            log.warn("Could not query users for automated monthly reports: {}", e.getMessage());
+        if (!automatedJobRunning.compareAndSet(false, true)) {
+            log.debug("Automated monthly report job is already running; skipping overlapping trigger.");
+            return;
         }
-        log.info("Automated monthly report check complete. Dispatched {} pending reports for {}/{}.",
-                sentCount.get(), month, year);
+        try {
+            log.info("Checking database for unsent monthly financial reports...");
+            LocalDate lastMonth = LocalDate.now(clock).minusMonths(1);
+            int year = lastMonth.getYear();
+            int month = lastMonth.getMonthValue();
+            int concurrency = Math.max(1, batchConcurrency);
+
+            AtomicInteger sentCount = new AtomicInteger(0);
+            Executor executor = taskExecutor != null ? taskExecutor : Runnable::run;
+            try {
+                Pageable pageable = PageRequest.of(0, USER_PAGE_SIZE, Sort.by("id"));
+                Page<User> page;
+                do {
+                    page = userRepository.findAll(pageable);
+                    if (page == null) {
+                        break;
+                    }
+                    BoundedFanOut.forEach(page.getContent(), concurrency, executor, u -> {
+                        if (u == null) {
+                            return;
+                        }
+                        try {
+                            boolean alreadySent = reportLogRepository
+                                    .existsByUserAndReportYearAndReportMonthAndSentSuccessfullyTrue(u, year, month);
+                            if (!alreadySent && sendInOwnTransaction(u.getId(), year, month)) {
+                                sentCount.incrementAndGet();
+                            }
+                        } catch (Exception e) {
+                            log.error("Error processing automated monthly report catch-up for user {}", u.getId(), e);
+                        }
+                    });
+                    pageable = page.nextPageable();
+                } while (page.hasNext());
+            } catch (Exception e) {
+                log.warn("Could not query users for automated monthly reports: {}", LoggingUtils.sanitize(e.getMessage()));
+            }
+            log.info("Automated monthly report check complete. Dispatched {} pending reports for {}/{}.",
+                    sentCount.get(), month, year);
+        } finally {
+            automatedJobRunning.set(false);
+        }
     }
 
     private boolean sendInOwnTransaction(Long userId, int year, int month) {

@@ -1,11 +1,10 @@
-/* ==========================================================================
-   components/slicers-bar.js — Executive Multi-Condition Cross-Filtering
-   Slicers for Expenses & Incomes (v97)
-   Supports Horizon, Commitment, Flow, Date Range, Amount Range, Category,
-   Payment Method, Sort Order, Weekend Only, Large Spends & With Notes.
-   ========================================================================== */
+/**
+ * @module components/slicers-bar
+ * @description Executive Multi-Condition Cross-Filtering Slicers for Expenses & Incomes (v97) Supports Horizon, Commitment, Flow, Date Range, Amount Range, Category, Payment Method, Sort Order, Weekend Only, Large Spends & With Notes.
+ * @exports SlicersBar
+ */
 import { esc } from "../core/formatters.js";
-import { effectiveMonth } from "../core/finance-math.js";
+import { effectiveMonth, parseIsoDay } from "../core/finance-math.js";
 
 export class SlicersBar {
   constructor(bus) {
@@ -79,8 +78,8 @@ export class SlicersBar {
     wrap.style.cssText = "margin-top:14px;padding-top:14px;border-top:1px solid var(--border);display:flex;flex-direction:column;gap:10px;";
     wrap.innerHTML = `
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:8px;align-items:end;">
-        <div><label class="eyebrow" for="fltFromDate" style="display:block;margin-bottom:4px;">From Date</label><input id="fltFromDate" class="input" type="date" style="padding:6px 10px;font-size:0.78rem;" /></div>
-        <div><label class="eyebrow" for="fltToDate" style="display:block;margin-bottom:4px;">To Date</label><input id="fltToDate" class="input" type="date" style="padding:6px 10px;font-size:0.78rem;" /></div>
+        <div><label class="eyebrow" for="fltFromDate" style="display:block;margin-bottom:4px;">From Date</label><input id="fltFromDate" class="input" type="date" style="width:100%;min-width:0;padding:6px 10px;font-size:0.78rem;" /></div>
+        <div><label class="eyebrow" for="fltToDate" style="display:block;margin-bottom:4px;">To Date</label><input id="fltToDate" class="input" type="date" style="width:100%;min-width:0;padding:6px 10px;font-size:0.78rem;" /></div>
         <div><label class="eyebrow" for="fltMinAmt" style="display:block;margin-bottom:4px;">Min Amount</label><input id="fltMinAmt" class="input mono" type="number" min="0" step="any" placeholder="0" style="padding:6px 10px;font-size:0.78rem;" /></div>
         <div><label class="eyebrow" for="fltMaxAmt" style="display:block;margin-bottom:4px;">Max Amount</label><input id="fltMaxAmt" class="input mono" type="number" min="0" step="any" placeholder="Any" style="padding:6px 10px;font-size:0.78rem;" /></div>
         <div><label class="eyebrow" for="fltCategory" style="display:block;margin-bottom:4px;">Category</label><select id="fltCategory" class="select" style="padding:6px 10px;font-size:0.78rem;"><option value="ALL">All Categories</option></select></div>
@@ -144,8 +143,10 @@ export class SlicersBar {
     if (key === this._catListKey) return;
     this._catListKey = key;
     const cur = this.state.category || "ALL";
+    const nextVal = sorted.includes(cur) ? cur : "ALL";
     sel.innerHTML = `<option value="ALL">All Categories</option>` + sorted.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join("");
-    sel.value = sorted.includes(cur) ? cur : "ALL";
+    sel.value = nextVal;
+    this.state.category = nextVal;
   }
 
   apply(snapshot) {
@@ -155,9 +156,9 @@ export class SlicersBar {
     const minA = st.minAmt !== "" ? Number(st.minAmt) : null;
     const maxA = st.maxAmt !== "" ? Number(st.maxAmt) : null;
 
-    const matchCommon = (iso, amt, cat, pay, desc, isRec) => {
-      const ds = String(iso || "").slice(0, 10);
-      if (st.horizon !== "all" && ds) {
+    const matchCommon = (iso, amt, cat, pay, desc, isRec, skipHorizon = false) => {
+      const ds = parseIsoDay(iso);
+      if (!skipHorizon && st.horizon !== "all" && ds) {
         const d = new Date(ds + "T00:00:00");
         if (!Number.isNaN(d.getTime())) {
           const diffDays = (now - d) / 86400000;
@@ -178,7 +179,7 @@ export class SlicersBar {
       }
       if (st.withNotes && !String(desc || "").trim()) return false;
       if (st.category !== "ALL" && String(cat || "").trim().toUpperCase() !== st.category) return false;
-      if (st.payMethod !== "ALL" && pay && String(pay).toUpperCase().replace(/\s+/g, "_") !== st.payMethod) return false;
+      if (st.payMethod !== "ALL" && String(pay || "").toUpperCase().replace(/\s+/g, "_") !== st.payMethod) return false;
       if (st.commitment === "onetime" && isRec) return false;
       if (st.commitment === "recurring" && !isRec) return false;
       return true;
@@ -192,11 +193,7 @@ export class SlicersBar {
       const effYm = effectiveMonth(x);
       if (st.horizon === "month" && x.countsTowardMonth) {
         if (effYm !== currentYm) return false;
-        const origHorizon = st.horizon;
-        st.horizon = "all";
-        const ok = matchCommon(x.incomeDate || x.date, Number(x.amount || 0), x.category || x.kind || "", "", x.description || x.source, Boolean(x.recurring || x.isRecurring));
-        st.horizon = origHorizon;
-        return ok;
+        return matchCommon(x.incomeDate || x.date, Number(x.amount || 0), x.category || x.kind || "", "", x.description || x.source, Boolean(x.recurring || x.isRecurring), true);
       }
       return matchCommon(x.incomeDate || x.date, Number(x.amount || 0), x.category || x.kind || "", "", x.description || x.source, Boolean(x.recurring || x.isRecurring));
     });
@@ -218,8 +215,8 @@ export class SlicersBar {
     const sortList = (arr, dateKey, catKey) => {
       const copy = [...arr];
       copy.sort((a, b) => {
-        const da = String(a[dateKey] || a.date || "");
-        const db = String(b[dateKey] || b.date || "");
+        const da = parseIsoDay(a[dateKey] || a.date) || "";
+        const db = parseIsoDay(b[dateKey] || b.date) || "";
         const aa = Number(a.amount || 0);
         const ab = Number(b.amount || 0);
         if (st.sort === "date_asc") return da.localeCompare(db);

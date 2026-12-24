@@ -4,6 +4,8 @@
  * plan into scheduled local notifications, the same way the 1:30 PM and 8:30 PM reminders are.
  */
 
+import { humanizeMinutes } from './naturalReminders';
+
 /** Every reminder this plan creates has an id with this prefix, so they can be found and replaced together. */
 export const REMINDER_ID_PREFIX = 'smart_';
 
@@ -49,8 +51,9 @@ function parseDay(value?: string | null): Date | null {
   return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
 }
 
-function atHour(day: Date, offsetDays: number, hour: number): Date {
-  return new Date(day.getFullYear(), day.getMonth(), day.getDate() + offsetDays, hour, 0, 0);
+function atHour(day: Date, offsetDays: number, hour: number, seed?: string): Date {
+  const base = new Date(day.getFullYear(), day.getMonth(), day.getDate() + offsetDays, hour, 0, 0);
+  return seed ? humanizeMinutes(base, seed, 8, 55) : base;
 }
 
 function dayKey(day: Date): string {
@@ -82,7 +85,7 @@ export function planMonthEndReminders(now: Date = new Date(), hour = 9, count = 
   for (let i = 0; planned.length < count && i < count + 2; i++) {
     // Day 0 of the following month is the last day of this one.
     const lastDay = new Date(now.getFullYear(), now.getMonth() + i + 1, 0);
-    const date = atHour(lastDay, 0, hour);
+    const date = atHour(lastDay, 0, hour, `month_end_${dayKey(lastDay)}`);
     if (date.getTime() <= now.getTime() + MIN_LEAD_MS) continue;
     planned.push({
       id: `${REMINDER_ID_PREFIX}month_end_${dayKey(lastDay).slice(0, 6)}`,
@@ -127,7 +130,7 @@ export function planDueReminders(
         id: `${REMINDER_ID_PREFIX}bill_${bill.id}_${dayKey(due)}_${offset}`,
         title: `${name} is due ${whenLabel(offset)}`,
         body: `${formatReminderMoney(currency, bill.amount)} is due on ${dayLabel(due)}. Make sure your balance can cover it.`,
-        date: atHour(due, -offset, hour),
+        date: atHour(due, -offset, hour, `bill_${bill.id}_${dayKey(due)}_${offset}`),
         screen: '/(tabs)/subscriptions',
       });
     }
@@ -142,7 +145,7 @@ export function planDueReminders(
       id: `${REMINDER_ID_PREFIX}income_${income.id}_${dayKey(due)}`,
       title: `${name} is expected today`,
       body: `${formatReminderMoney(currency, income.amount)} is due today. Open the app to check that it arrived.`,
-      date: atHour(due, 0, hour),
+      date: atHour(due, 0, hour, `income_${income.id}_${dayKey(due)}`),
       screen: '/(tabs)',
     });
   }
@@ -157,7 +160,7 @@ export function planDueReminders(
         id: `${REMINDER_ID_PREFIX}goal_${goal.id}_${dayKey(due)}_${offset}`,
         title: `Savings top-up due ${whenLabel(offset)}`,
         body: `Put ${formatReminderMoney(currency, goal.recurringAmount)} toward ${name}.`,
-        date: atHour(due, -offset, hour),
+        date: atHour(due, -offset, hour, `goal_${goal.id}_${dayKey(due)}_${offset}`),
         screen: '/(tabs)',
       });
     }

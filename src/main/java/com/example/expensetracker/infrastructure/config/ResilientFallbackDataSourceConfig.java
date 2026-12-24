@@ -3,15 +3,17 @@ package com.example.expensetracker.infrastructure.config;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Primary;
 import javax.sql.DataSource;
-import java.time.Clock;
 import java.io.File;
+import java.time.Clock;
 import java.util.TimeZone;
 
+import com.example.expensetracker.infrastructure.logging.LoggingUtils;
 import com.example.expensetracker.infrastructure.resilience.ResilientRoutingDataSource;
 
 /**
@@ -50,8 +52,10 @@ public class ResilientFallbackDataSourceConfig {
 
     @Bean
     @Primary
-    public DataSource dataSource(Clock clock) {
+    public DataSource dataSource(ObjectProvider<Clock> clockProvider) {
         TimeZone.setDefault(TimeZone.getTimeZone("UTC"));
+        Clock clock = clockProvider != null ? clockProvider.getIfAvailable(Clock::systemUTC) : Clock.systemUTC();
+
         HikariConfig primaryConfig = new HikariConfig();
         primaryConfig.setJdbcUrl(primaryUrl);
         primaryConfig.setDriverClassName(primaryDriver);
@@ -72,15 +76,21 @@ public class ResilientFallbackDataSourceConfig {
             primaryConfig.addDataSourceProperty("ApplicationName", "ExpenseTrackerPro");
         }
 
+        boolean isH2Primary = primaryUrl != null && primaryUrl.contains(":h2:");
         HikariDataSource primaryDs;
         try {
             primaryDs = new HikariDataSource(primaryConfig);
         } catch (Exception e) {
-            log.warn("Primary database pool could not initialize: {}", e.getMessage());
+            if (isH2Primary) {
+                throw new IllegalStateException(
+                        "Primary H2 database pool could not initialize: " + e.getClass().getSimpleName(), e);
+            }
+            log.warn("Primary database pool could not initialize ({}): {}",
+                    e.getClass().getSimpleName(), LoggingUtils.sanitize(e.getMessage()));
             primaryDs = null;
         }
 
-        if (primaryUrl != null && primaryUrl.contains(":h2:")) {
+        if (isH2Primary) {
             return primaryDs;
         }
 
