@@ -2,6 +2,7 @@ package com.example.expensetracker.infrastructure.security;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.mock.web.MockHttpServletRequest;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -174,5 +175,73 @@ class LoginAttemptGuardTest {
                 8, Duration.ofMinutes(15), Duration.ofSeconds(-1), 100, Duration.ofSeconds(30)));
         assertThrows(IllegalArgumentException.class, () -> new LoginAttemptGuardProperties(
                 8, Duration.ofMinutes(15), Duration.ofMinutes(15), 0, Duration.ofSeconds(30)));
+    }
+
+    private static MockHttpServletRequest from(String address) {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setRemoteAddr(address);
+        return request;
+    }
+
+    private void failFrom(String address, String id, int times) {
+        MockHttpServletRequest request = from(address);
+        for (int i = 0; i < times; i++) {
+            guard.checkAllowed(id, request);
+            guard.recordFailure(id, request);
+        }
+    }
+
+    @Test
+    void anAttackerOnlyLocksTheirOwnAddressOutOfTheAccount() {
+        failFrom("203.0.113.9", "jane@example.com", LoginAttemptGuard.MAX_FAILURES);
+
+        assertThrows(RateLimitExceededException.class,
+                () -> guard.checkAllowed("jane@example.com", from("203.0.113.9")));
+        // The real owner, on another address, can still sign in.
+        assertDoesNotThrow(() -> guard.checkAllowed("jane@example.com", from("198.51.100.4")));
+    }
+
+    @Test
+    void failuresSpreadAcrossAddressesStillLockTheWholeAccount() {
+        // Each address stops at its own limit; only after ACCOUNT_FAILURE_MULTIPLIER addresses has failed the
+        // maximum number of times does the account as a whole lock.
+        int addresses = LoginAttemptGuard.ACCOUNT_FAILURE_MULTIPLIER;
+        for (int i = 0; i < addresses - 1; i++) {
+            failFrom("203.0.113." + (10 + i), "jane@example.com", LoginAttemptGuard.MAX_FAILURES);
+        }
+        assertDoesNotThrow(() -> guard.checkAllowed("jane@example.com", from("198.51.100.4")));
+
+        failFrom("203.0.113." + (10 + addresses), "jane@example.com", LoginAttemptGuard.MAX_FAILURES);
+
+        assertThrows(RateLimitExceededException.class,
+                () -> guard.checkAllowed("jane@example.com", from("198.51.100.4")));
+    }
+
+    @Test
+    void aSuccessfulSignInClearsTheClientAndAccountCounters() {
+        failFrom("198.51.100.4", "jane@example.com", LoginAttemptGuard.MAX_FAILURES - 1);
+
+        guard.recordSuccess("jane@example.com", from("198.51.100.4"));
+        failFrom("198.51.100.4", "jane@example.com", LoginAttemptGuard.MAX_FAILURES - 1);
+
+        assertDoesNotThrow(() -> guard.checkAllowed("jane@example.com", from("198.51.100.4")));
+    }
+
+    @Test
+    void lockoutLiftsAfterTheCooldownForTheLockedAddress() {
+        failFrom("203.0.113.9", "jane@example.com", LoginAttemptGuard.MAX_FAILURES);
+        clock.advance(Duration.ofMinutes(16));
+
+        assertDoesNotThrow(() -> guard.checkAllowed("jane@example.com", from("203.0.113.9")));
+    }
+
+    @Test
+    void identifiersAreStillNormalisedAndMissingRequestsShareAnUnknownAddress() {
+        for (int i = 0; i < LoginAttemptGuard.MAX_FAILURES; i++) {
+            guard.recordFailure("  JANE@Example.com ", null);
+        }
+
+        assertThrows(RateLimitExceededException.class, () -> guard.checkAllowed("jane@example.com", null));
+        assertDoesNotThrow(() -> guard.checkAllowed("jane@example.com", from("198.51.100.4")));
     }
 }

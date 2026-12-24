@@ -162,7 +162,7 @@ public class AuthController {
             HttpServletResponse httpResponse) {
         String identifier = request.email() != null ? request.email().trim() : "";
         log.info("Login attempt received for user identifier={}", LoggingUtils.maskEmail(identifier));
-        loginAttemptGuard.checkAllowed(identifier);
+        loginAttemptGuard.checkAllowed(identifier, httpRequest);
         String canonicalLockKey = null;
         if (!identifier.contains("@") && !identifier.isBlank()) {
             canonicalLockKey = userProfileService.findByIdentifier(identifier)
@@ -170,7 +170,7 @@ public class AuthController {
                     .filter(e -> e != null && !e.isBlank())
                     .orElse(null);
             if (canonicalLockKey != null && !canonicalLockKey.equalsIgnoreCase(identifier)) {
-                loginAttemptGuard.checkAllowed(canonicalLockKey);
+                loginAttemptGuard.checkAllowed(canonicalLockKey, httpRequest);
             }
         }
         Authentication auth;
@@ -178,9 +178,9 @@ public class AuthController {
             auth = authenticationManager.authenticate(
                     new UsernamePasswordAuthenticationToken(identifier, request.password()));
         } catch (BadCredentialsException ex) {
-            loginAttemptGuard.recordFailure(identifier);
+            loginAttemptGuard.recordFailure(identifier, httpRequest);
             if (canonicalLockKey != null && !canonicalLockKey.equalsIgnoreCase(identifier)) {
-                loginAttemptGuard.recordFailure(canonicalLockKey);
+                loginAttemptGuard.recordFailure(canonicalLockKey, httpRequest);
             }
             throw ex;
         }
@@ -196,7 +196,7 @@ public class AuthController {
                     .or(() -> userProfileService.findByEmail(auth.getName()))
                     .orElseThrow(() -> new IllegalArgumentException("User not found"));
         }
-        clearLockoutKeys(identifier, canonicalLockKey, user);
+        clearLockoutKeys(identifier, canonicalLockKey, user, httpRequest);
 
         user = ensureAdminRole(user);
         log.info("User successfully authenticated; userId={}", user.getId());
@@ -446,23 +446,23 @@ public class AuthController {
                 user.getRole().name()));
     }
 
-    private void clearLockoutKeys(String identifier, String canonicalLockKey, User user) {
-        loginAttemptGuard.recordSuccess(identifier);
+    private void clearLockoutKeys(String identifier, String canonicalLockKey, User user, HttpServletRequest request) {
+        loginAttemptGuard.recordSuccess(identifier, request);
         if (canonicalLockKey != null && !canonicalLockKey.equalsIgnoreCase(identifier)) {
-            loginAttemptGuard.recordSuccess(canonicalLockKey);
+            loginAttemptGuard.recordSuccess(canonicalLockKey, request);
         }
         if (user != null) {
             String email = user.getEmail();
             if (email != null && !email.isBlank()
                     && !email.equalsIgnoreCase(identifier)
                     && (canonicalLockKey == null || !email.equalsIgnoreCase(canonicalLockKey))) {
-                loginAttemptGuard.recordSuccess(email);
+                loginAttemptGuard.recordSuccess(email, request);
             }
             String username = user.getUsername();
             if (username != null && !username.isBlank()
                     && !username.equalsIgnoreCase(identifier)
                     && (canonicalLockKey == null || !username.equalsIgnoreCase(canonicalLockKey))) {
-                loginAttemptGuard.recordSuccess(username);
+                loginAttemptGuard.recordSuccess(username, request);
             }
         }
     }

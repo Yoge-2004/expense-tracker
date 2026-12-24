@@ -1,5 +1,6 @@
 package com.example.expensetracker.domain.user.api;
 
+import jakarta.servlet.http.HttpServletRequest;
 import com.example.expensetracker.infrastructure.security.BrowserSessionCookieService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -308,15 +309,15 @@ class AuthControllerTest {
                                 """))
                 .andExpect(status().isUnauthorized());
 
-        verify(loginAttemptGuard).checkAllowed("jane@example.com");
-        verify(loginAttemptGuard).recordFailure("jane@example.com");
-        verify(loginAttemptGuard, never()).recordSuccess(any());
+        verify(loginAttemptGuard).checkAllowed(eq("jane@example.com"), any(HttpServletRequest.class));
+        verify(loginAttemptGuard).recordFailure(eq("jane@example.com"), any(HttpServletRequest.class));
+        verify(loginAttemptGuard, never()).recordSuccess(any(), any(HttpServletRequest.class));
     }
 
     @Test
     void lockedAccountIsRefusedBeforeThePasswordIsChecked() throws Exception {
         doThrow(new RateLimitExceededException("Too many failed sign-in attempts", 600))
-                .when(loginAttemptGuard).checkAllowed("jane@example.com");
+                .when(loginAttemptGuard).checkAllowed(eq("jane@example.com"), any(HttpServletRequest.class));
 
         mockMvc.perform(post("/api/auth/login")
                         .contentType("application/json")
@@ -345,9 +346,9 @@ class AuthControllerTest {
                                 """))
                 .andExpect(status().isOk());
 
-        verify(loginAttemptGuard).recordSuccess("jane@example.com");
-        verify(loginAttemptGuard).recordSuccess("jane_doe");
-        verify(loginAttemptGuard, never()).recordFailure(any());
+        verify(loginAttemptGuard).recordSuccess(eq("jane@example.com"), any(HttpServletRequest.class));
+        verify(loginAttemptGuard).recordSuccess(eq("jane_doe"), any(HttpServletRequest.class));
+        verify(loginAttemptGuard, never()).recordFailure(any(), any(HttpServletRequest.class));
     }
 
     @Test
