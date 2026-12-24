@@ -40,8 +40,9 @@ export const AnimatedCard: React.FC<AnimatedCardProps> = ({
     Animated.spring(scaleAnim, {
       toValue: scaleTo,
       useNativeDriver: true,
-      tension: 120,
-      friction: 6,
+      stiffness: 380,
+      damping: 26,
+      mass: 0.75,
     }).start();
   };
 
@@ -50,8 +51,9 @@ export const AnimatedCard: React.FC<AnimatedCardProps> = ({
     Animated.spring(scaleAnim, {
       toValue: 1,
       useNativeDriver: true,
-      tension: 100,
-      friction: 5,
+      stiffness: 320,
+      damping: 24,
+      mass: 0.75,
     }).start();
   };
 

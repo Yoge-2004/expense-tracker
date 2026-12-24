@@ -1,8 +1,15 @@
 package com.example.expensetracker.domain.admin.service.ops;
 
+import java.io.File;
+import java.lang.management.ManagementFactory;
+import java.lang.management.OperatingSystemMXBean;
+import java.sql.Connection;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.regex.Pattern;
+import javax.sql.DataSource;
 
-import com.example.expensetracker.domain.admin.service.audit.AdminAuditService;
-import com.example.expensetracker.domain.admin.service.audit.AdminMetricsService;
 import com.zaxxer.hikari.HikariDataSource;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -10,22 +17,17 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
-import javax.sql.DataSource;
-import java.io.File;
-import java.lang.management.ManagementFactory;
-import java.sql.Connection;
-import java.util.ArrayList;
-import java.util.List;
 
 import com.example.expensetracker.domain.admin.dto.AdminLogEntryDto;
 import com.example.expensetracker.domain.admin.dto.AdminTelemetryDto;
 import com.example.expensetracker.domain.admin.model.AdminAuditLog;
 import com.example.expensetracker.domain.admin.repository.AdminAuditLogRepository;
+import com.example.expensetracker.domain.admin.service.audit.AdminAuditService;
+import com.example.expensetracker.domain.admin.service.audit.AdminMetricsService;
 import com.example.expensetracker.domain.ai.service.MlInferenceClient;
 import com.example.expensetracker.domain.user.model.User;
+import com.example.expensetracker.infrastructure.logging.LoggingUtils;
 import com.example.expensetracker.infrastructure.logging.MemoryLogAppender;
-
-
 
 /**
  * Implementation of {@link AdminSystemOpsService}.
@@ -36,6 +38,10 @@ import com.example.expensetracker.infrastructure.logging.MemoryLogAppender;
 @Service
 @RequiredArgsConstructor
 public class AdminSystemOpsServiceImpl implements AdminSystemOpsService {
+
+    private static final long BYTES_PER_MB = 1024L * 1024L;
+    private static final long BYTES_PER_GB = 1024L * 1024L * 1024L;
+    private static final Pattern JDBC_USERINFO_PATTERN = Pattern.compile("(://)[^/@]*@");
 
     private final DataSource dataSource;
     private final AdminAuditLogRepository auditLogRepository;
@@ -50,15 +56,15 @@ public class AdminSystemOpsServiceImpl implements AdminSystemOpsService {
     @Override
     public AdminTelemetryDto getTelemetry() {
         Runtime rt = Runtime.getRuntime();
-        long totalMb = rt.totalMemory() / (1024 * 1024);
-        long freeMb = rt.freeMemory() / (1024 * 1024);
-        long maxMb = rt.maxMemory() / (1024 * 1024);
+        long totalMb = rt.totalMemory() / BYTES_PER_MB;
+        long freeMb = rt.freeMemory() / BYTES_PER_MB;
+        long maxMb = rt.maxMemory() / BYTES_PER_MB;
         if (maxMb <= 0 || maxMb > 100000) {
-            maxMb = Math.max(totalMb, 512);
+            maxMb = Math.max(totalMb, 512L);
         }
-        long usedMb = Math.max(1, totalMb - freeMb);
+        long usedMb = Math.max(1L, totalMb - freeMb);
 
-        long uptimeSec = Math.max(1, ManagementFactory.getRuntimeMXBean().getUptime() / 1000);
+        long uptimeSec = Math.max(1L, ManagementFactory.getRuntimeMXBean().getUptime() / 1000L);
         int activeThreads = ManagementFactory.getThreadMXBean().getThreadCount();
         int peakThreads = ManagementFactory.getThreadMXBean().getPeakThreadCount();
         String jvmVer = System.getProperty("java.version");
@@ -69,38 +75,38 @@ public class AdminSystemOpsServiceImpl implements AdminSystemOpsService {
         long totalPhysRam = 0;
         long freePhysRam = 0;
         try {
-            java.lang.management.OperatingSystemMXBean baseOs = ManagementFactory.getOperatingSystemMXBean();
+            OperatingSystemMXBean baseOs = ManagementFactory.getOperatingSystemMXBean();
             if (baseOs instanceof com.sun.management.OperatingSystemMXBean sunOs) {
                 double pLoad = sunOs.getProcessCpuLoad();
                 if (pLoad >= 0) processCpu = Math.round(pLoad * 1000.0) / 10.0;
                 double sLoad = sunOs.getCpuLoad();
                 if (sLoad >= 0) systemCpu = Math.round(sLoad * 1000.0) / 10.0;
-                totalPhysRam = sunOs.getTotalMemorySize() / (1024 * 1024);
-                freePhysRam = sunOs.getFreeMemorySize() / (1024 * 1024);
+                totalPhysRam = sunOs.getTotalMemorySize() / BYTES_PER_MB;
+                freePhysRam = sunOs.getFreeMemorySize() / BYTES_PER_MB;
             }
         } catch (Exception ex) {
-            log.debug("Notice reading OS physical memory: {}", ex.getMessage());
+            log.debug("Notice reading OS physical memory: {}", LoggingUtils.sanitize(ex.getMessage()));
         }
 
-        if (totalPhysRam <= 0) totalPhysRam = maxMb * 2;
+        if (totalPhysRam <= 0) totalPhysRam = maxMb * 2L;
         long usedPhysRam = Math.max(usedMb, totalPhysRam - freePhysRam);
 
         long diskTotalGb = 0;
         long diskFreeGb = 0;
         try {
             File root = new File(".");
-            diskTotalGb = root.getTotalSpace() / (1024 * 1024 * 1024);
-            diskFreeGb = root.getUsableSpace() / (1024 * 1024 * 1024);
+            diskTotalGb = root.getTotalSpace() / BYTES_PER_GB;
+            diskFreeGb = root.getUsableSpace() / BYTES_PER_GB;
         } catch (Exception ex) {
-            log.debug("Notice probing disk space: {}", ex.getMessage());
+            log.debug("Notice probing disk space: {}", LoggingUtils.sanitize(ex.getMessage()));
         }
-        long diskUsedGb = Math.max(0, diskTotalGb - diskFreeGb);
+        long diskUsedGb = Math.max(0L, diskTotalGb - diskFreeGb);
 
         long nonHeapMb = 0;
         try {
-            nonHeapMb = ManagementFactory.getMemoryMXBean().getNonHeapMemoryUsage().getUsed() / (1024 * 1024);
+            nonHeapMb = Math.max(0L, ManagementFactory.getMemoryMXBean().getNonHeapMemoryUsage().getUsed() / BYTES_PER_MB);
         } catch (Exception ex) {
-            log.debug("Notice reading non-heap memory: {}", ex.getMessage());
+            log.debug("Notice reading non-heap memory: {}", LoggingUtils.sanitize(ex.getMessage()));
         }
 
         String dbProduct = "PostgreSQL";
@@ -109,7 +115,7 @@ public class AdminSystemOpsServiceImpl implements AdminSystemOpsService {
             dbProduct = conn.getMetaData().getDatabaseProductName();
             dbUrl = maskJdbcUrl(conn.getMetaData().getURL());
         } catch (Exception ex) {
-            log.debug("Notice checking database metadata: {}", ex.getMessage());
+            log.debug("Notice checking database metadata: {}", LoggingUtils.sanitize(ex.getMessage()));
         }
 
         int activeConns = 1;
@@ -123,8 +129,9 @@ public class AdminSystemOpsServiceImpl implements AdminSystemOpsService {
                 idleConns = hikari.getHikariPoolMXBean().getIdleConnections();
                 totalConns = hikari.getHikariPoolMXBean().getTotalConnections();
             } else {
-                totalConns = Math.max(1, hikari.getHikariConfigMXBean() != null ? hikari.getHikariConfigMXBean().getMaximumPoolSize() : 10);
-                idleConns = totalConns - activeConns;
+                totalConns = Math.max(1, hikari.getHikariConfigMXBean() != null
+                        ? hikari.getHikariConfigMXBean().getMaximumPoolSize() : 10);
+                idleConns = Math.max(0, totalConns - activeConns);
             }
         }
 
@@ -158,15 +165,16 @@ public class AdminSystemOpsServiceImpl implements AdminSystemOpsService {
 
     @Override
     public List<AdminLogEntryDto> getApplicationLogs(int lines, String level, String query) {
-        List<AdminLogEntryDto> springLogs = memoryLogAppender.getRecentLogs(lines, level, query).stream()
-                .map(entry -> new AdminLogEntryDto(
-                        entry.timestamp(), entry.level(), entry.thread(), entry.logger(), entry.message()))
-                .toList();
-        List<AdminLogEntryDto> mlLogs = mlInferenceClient.getLogs(lines, level, query).stream()
-                .map(entry -> new AdminLogEntryDto(
-                        entry.timestamp(), entry.level(), entry.thread(), entry.logger(), entry.message()))
-                .toList();
+        int max = Math.clamp(lines, 10, 1000);
+        var recentSpring = memoryLogAppender.getRecentLogs(max, level, query);
+        List<AdminLogEntryDto> springLogs = recentSpring == null ? List.of()
+                : recentSpring.stream()
+                        .filter(Objects::nonNull)
+                        .map(entry -> new AdminLogEntryDto(
+                                entry.timestamp(), entry.level(), entry.thread(), entry.logger(), entry.message()))
+                        .toList();
 
+        List<AdminLogEntryDto> mlLogs = fetchMlLogsSafely(max, level, query);
         if (mlLogs.isEmpty()) {
             return springLogs;
         }
@@ -181,15 +189,32 @@ public class AdminSystemOpsServiceImpl implements AdminSystemOpsService {
             return tsA.compareTo(tsB);
         });
 
-        int max = Math.clamp(lines, 10, 1000);
         if (combined.size() > max) {
             return new ArrayList<>(combined.subList(combined.size() - max, combined.size()));
         }
         return combined;
     }
 
+    private List<AdminLogEntryDto> fetchMlLogsSafely(int max, String level, String query) {
+        try {
+            var entries = mlInferenceClient.getLogs(max, level, query);
+            if (entries == null || entries.isEmpty()) {
+                return List.of();
+            }
+            return entries.stream()
+                    .filter(Objects::nonNull)
+                    .map(entry -> new AdminLogEntryDto(
+                            entry.timestamp(), entry.level(), entry.thread(), entry.logger(), entry.message()))
+                    .toList();
+        } catch (Exception ex) {
+            log.debug("ML log fetch unavailable; returning Spring logs only: {}", LoggingUtils.sanitize(ex.getMessage()));
+            return List.of();
+        }
+    }
+
     @Override
     public void purgeCaches(User actor, String ipAddress, String userAgent) {
+        Objects.requireNonNull(actor, "actor must not be null");
         metricsService.refreshMetrics();
 
         auditService.recordAction(
@@ -202,7 +227,7 @@ public class AdminSystemOpsServiceImpl implements AdminSystemOpsService {
                 ipAddress,
                 userAgent
         );
-        log.info("Runtime cache purged by admin={}", actor.getEmail());
+        log.info("Runtime cache purged by admin={}", LoggingUtils.maskEmail(actor.getEmail()));
     }
 
     @Override
@@ -210,12 +235,15 @@ public class AdminSystemOpsServiceImpl implements AdminSystemOpsService {
         List<AdminAuditLog> logs = auditLogRepository.findAll(
                 PageRequest.of(0, 5000, Sort.by("createdAt").descending())).getContent();
 
-        StringBuilder csv = new StringBuilder();
+        StringBuilder csv = new StringBuilder(Math.max(256, logs.size() * 128));
         csv.append("ID,Timestamp,ActorUsername,Action,TargetResource,TargetID,IPAddress,Details\n");
 
         for (AdminAuditLog l : logs) {
-            csv.append(l.getId()).append(",")
-               .append(l.getCreatedAt()).append(",")
+            if (l == null) {
+                continue;
+            }
+            csv.append(l.getId() != null ? l.getId() : "").append(",")
+               .append(l.getCreatedAt() != null ? l.getCreatedAt() : "").append(",")
                .append(escapeCsv(l.getActorUsername())).append(",")
                .append(escapeCsv(l.getAction())).append(",")
                .append(escapeCsv(l.getTargetResource())).append(",")
@@ -251,6 +279,6 @@ public class AdminSystemOpsServiceImpl implements AdminSystemOpsService {
         if (query >= 0) masked = masked.substring(0, query);
         int options = masked.indexOf(';');
         if (options >= 0) masked = masked.substring(0, options);
-        return masked.replaceFirst("(://)[^/@]*@", "$1");
+        return JDBC_USERINFO_PATTERN.matcher(masked).replaceFirst("$1");
     }
 }

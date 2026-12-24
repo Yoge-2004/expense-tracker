@@ -1,14 +1,16 @@
 package com.example.expensetracker.domain.user.security;
 
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDateTime;
-import java.time.ZoneId;
+import java.util.Objects;
 
 import com.example.expensetracker.domain.user.model.User;
 import com.example.expensetracker.domain.user.repository.UserRepository;
@@ -26,7 +28,6 @@ import com.example.expensetracker.infrastructure.exception.BadRequestException;
  */
 @Slf4j
 @Component
-@RequiredArgsConstructor
 public class StepUpPinVerifier {
 
     static final int MAX_FAILED_ATTEMPTS = 5;
@@ -34,6 +35,26 @@ public class StepUpPinVerifier {
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
+    private final Clock clock;
+
+    @Autowired
+    public StepUpPinVerifier(
+            UserRepository userRepository,
+            PasswordEncoder passwordEncoder,
+            ObjectProvider<Clock> clockProvider) {
+        this(userRepository, passwordEncoder,
+                clockProvider != null ? clockProvider.getIfAvailable(Clock::systemUTC) : Clock.systemUTC());
+    }
+
+    public StepUpPinVerifier(UserRepository userRepository, PasswordEncoder passwordEncoder) {
+        this(userRepository, passwordEncoder, Clock.systemUTC());
+    }
+
+    public StepUpPinVerifier(UserRepository userRepository, PasswordEncoder passwordEncoder, Clock clock) {
+        this.userRepository = Objects.requireNonNull(userRepository, "userRepository");
+        this.passwordEncoder = Objects.requireNonNull(passwordEncoder, "passwordEncoder");
+        this.clock = clock != null ? clock : Clock.systemUTC();
+    }
 
     /**
      * Verifies the step-up Security PIN for an administrator action, tracking failed attempts
@@ -45,18 +66,23 @@ public class StepUpPinVerifier {
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW, noRollbackFor = BadRequestException.class)
     public void verify(User actor, String pin) {
-        User current = userRepository.findById(actor.getId()).orElse(actor);
+        if (actor == null) {
+            throw new BadRequestException("Authenticated administrator is required");
+        }
+        User current = actor.getId() != null
+                ? userRepository.findById(actor.getId()).orElse(actor)
+                : actor;
 
         if (!current.hasSecurityPin()) {
             throw new BadRequestException(
                     "You must configure a Security PIN on your administrator account before executing high-privilege actions");
         }
 
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now(clock);
         LocalDateTime lockedUntil = current.getPinLockedUntil();
         if (lockedUntil != null) {
             if (lockedUntil.isAfter(now)) {
-                long minutes = Math.max(1, Duration.between(now.atZone(ZoneId.systemDefault()), lockedUntil.atZone(ZoneId.systemDefault())).toMinutes() + 1);
+                long minutes = Math.max(1, Duration.between(now, lockedUntil).toMinutes() + 1);
                 throw new BadRequestException(
                         "Security PIN is temporarily locked after too many wrong attempts. Try again in about "
                                 + minutes + " minute(s).");

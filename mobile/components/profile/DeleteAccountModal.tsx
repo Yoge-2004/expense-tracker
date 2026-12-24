@@ -58,9 +58,9 @@ export const DeleteAccountModal = memo(function DeleteAccountModal({
       onRequestClose={onClose}
     >
       <View style={styles.modalBackdrop}>
-        <View style={[styles.deleteModalCard, { backgroundColor: c.card, borderColor: c.border }]}>
-          <View style={[styles.deleteIconBox, { backgroundColor: c.accent + '20' }]}>
-            <Ionicons name="warning" size={32} color={c.accent} />
+        <View style={[styles.deleteModalCard, { backgroundColor: c.card, borderColor: c.borderAccent }]}>
+          <View style={[styles.deleteIconBox, { backgroundColor: c.danger + '20' }]}>
+            <Ionicons name="warning" size={32} color={c.danger} />
           </View>
 
           <Text style={[styles.deleteModalTitle, { color: c.text }]}>Permanently Delete Account?</Text>
@@ -84,7 +84,7 @@ export const DeleteAccountModal = memo(function DeleteAccountModal({
           />
 
           <Text style={[styles.deleteConfirmLabel, { color: c.text }]}>
-            To confirm, type <Text style={{ color: c.accent, fontWeight: '900' }}>DELETE</Text> below:
+            To confirm, type <Text style={{ color: c.danger, fontWeight: '900' }}>DELETE</Text> below:
           </Text>
           <TextInput
             style={[
@@ -115,7 +115,7 @@ export const DeleteAccountModal = memo(function DeleteAccountModal({
               style={[
                 styles.confirmDeleteBtn,
                 {
-                  backgroundColor: isFormValid ? c.accent : c.inputBg,
+                  backgroundColor: isFormValid ? c.danger : c.inputBg,
                   opacity: isFormValid ? 1 : 0.45,
                 },
               ]}

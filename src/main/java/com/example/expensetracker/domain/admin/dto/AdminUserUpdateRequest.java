@@ -7,7 +7,7 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 import com.example.expensetracker.domain.user.model.Role;
-
+import com.example.expensetracker.infrastructure.logging.LoggingUtils;
 
 /**
  * Administrative payload for updating user profile, role, status, password, or PIN.
@@ -48,4 +48,18 @@ public record AdminUserUpdateRequest(
         @Schema(description = "Actor admin's 6-digit Security PIN for step-up verification", example = "123456")
         @NotBlank(message = "Step-up PIN is required for account modification")
         String stepUpPin
-) {}
+) {
+    @Override
+    public String toString() {
+        return "AdminUserUpdateRequest["
+                + "name=" + name
+                + ", username=" + username
+                + ", email=" + LoggingUtils.maskEmail(email)
+                + ", role=" + role
+                + ", accountLocked=" + accountLocked
+                + ", newPassword=" + (newPassword != null ? "[REDACTED]" : "null")
+                + ", newPin=" + (newPin != null ? "[REDACTED]" : "null")
+                + ", stepUpPin=" + (stepUpPin != null ? "[REDACTED]" : "null")
+                + "]";
+    }
+}

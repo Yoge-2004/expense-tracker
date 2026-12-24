@@ -99,7 +99,11 @@ function readableTextForSurfaces(...surfaces: string[]): string {
     return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
   };
   const minimumContrast = (foreground: string) => Math.min(...surfaces.map((surface) => contrast(foreground, surface)));
-  return minimumContrast('#FFFFFF') >= minimumContrast('#0F172A') ? '#FFFFFF' : '#0F172A';
+  const preferred = minimumContrast('#FFFFFF') >= minimumContrast('#0F172A') ? '#FFFFFF' : '#0F172A';
+  // Mid-tone colours (violet, orange...) can leave both white and slate under WCAG AA (4.5:1); pure black is the
+  // only option that still reads, so use it only when it actually improves on the preferred colour.
+  if (minimumContrast(preferred) >= 4.5) return preferred;
+  return minimumContrast('#000000') > minimumContrast(preferred) ? '#000000' : preferred;
 }
 
 const THEME_CACHE_LIMIT = 60;
@@ -117,7 +121,7 @@ function getThemeCacheKey(
   if (!customPalette) {
     return `${theme}::preset::${presetId}`;
   }
-  return `${theme}::custom::${customPalette.primary || ''}_${customPalette.accent || ''}_${customPalette.highlight || ''}_${customPalette.card || ''}_${customPalette.surface || ''}`;
+  return `${theme}::custom::${customPalette.primary || ''}_${customPalette.primaryGradientEnd || ''}_${customPalette.accent || ''}_${customPalette.highlight || ''}_${customPalette.card || ''}_${customPalette.surface || ''}_${(customPalette.paletteColors || []).join(',')}`;
 }
 
 export function createThemeColors(
@@ -165,19 +169,19 @@ export function createThemeColors(
     const surfaceMatchesMode = (color?: string) =>
       !!color && (isLight ? colorLuminance(color) >= 0.45 : colorLuminance(color) < 0.45);
     if (isLight) {
-      appSurface = activePalette.surface && activePalette.surface !== '#FFFFFF' && surfaceMatchesMode(activePalette.surface)
+      appSurface = activePalette.surface && surfaceMatchesMode(activePalette.surface)
         ? activePalette.surface
-        : blendThemeSurface('#F6F8FA', activePalette.primary || baseColors.primary, 0.12);
-      cardSurface = activePalette.card && !activePalette.card.startsWith('#FFFFFF') && surfaceMatchesMode(activePalette.card)
+        : blendThemeSurface('#F4F6FA', activePalette.primary || baseColors.primary, 0.08);
+      cardSurface = activePalette.card && surfaceMatchesMode(activePalette.card)
         ? activePalette.card
-        : blendThemeSurface('#FFFFFF', activePalette.primary || baseColors.primary, 0.09);
+        : 'rgba(255, 255, 255, 0.92)';
     } else {
-      appSurface = activePalette.surface && activePalette.surface !== '#10120E' && surfaceMatchesMode(activePalette.surface)
+      appSurface = activePalette.surface && surfaceMatchesMode(activePalette.surface)
         ? activePalette.surface
-        : blendThemeSurface('#0D1117', activePalette.primary || baseColors.primary, 0.25);
-      cardSurface = activePalette.card && activePalette.card !== '#161814' && surfaceMatchesMode(activePalette.card)
+        : blendThemeSurface('#090D12', activePalette.primary || baseColors.primary, 0.13);
+      cardSurface = activePalette.card && surfaceMatchesMode(activePalette.card)
         ? activePalette.card
-        : blendThemeSurface(baseColors.card, activePalette.primary || baseColors.card, 0.30);
+        : 'rgba(15, 21, 31, 0.88)';
     }
   } else {
     // Preset: Use preset-calibrated surface and card
@@ -186,26 +190,34 @@ export function createThemeColors(
     cardSurface = blendThemeSurface(baseColors.card, activePalette.card || baseColors.card, surfaceTint);
   }
 
+  // WCAG AA UI component contrast (3.1:1) preserves the real extracted image colors without bleaching them
   const primary = ensureColorContrast(
-    ensureColorContrast(activePalette.primary || baseColors.primary, appSurface),
-    cardSurface
+    ensureColorContrast(activePalette.primary || baseColors.primary, appSurface, 3.1),
+    cardSurface,
+    3.1
   );
   const accent = ensureColorContrast(
-    ensureColorContrast(activePalette.accent || baseColors.accent, appSurface),
-    cardSurface
+    ensureColorContrast(activePalette.accent || baseColors.accent, appSurface, 3.1),
+    cardSurface,
+    3.1
   );
   const highlight = ensureColorContrast(
-    ensureColorContrast(activePalette.highlight || baseColors.highlight, appSurface),
-    cardSurface
+    ensureColorContrast(activePalette.highlight || baseColors.highlight, appSurface, 3.1),
+    cardSurface,
+    3.1
   );
   // Semantic financial colors remain true to their financial meaning:
-  // Inflows/Success = Green, Savings/Warning = Amber, Outflows/Danger = Red
-  const success = ensureColorContrast(baseColors.success, cardSurface, 3.5);
-  const warning = ensureColorContrast(baseColors.warning, cardSurface, 3.5);
-  const danger = ensureColorContrast(baseColors.danger, cardSurface, 3.5);
+  // Inflows/Success = Green, Savings/Warning = Amber, Outflows/Danger = Rose/Red
+  const success = ensureColorContrast(baseColors.success, cardSurface, 4.5);
+  const warning = ensureColorContrast(baseColors.warning, cardSurface, 4.5);
+  const danger = ensureColorContrast(baseColors.danger, cardSurface, 4.5);
   const onPrimary = readableTextForSurfaces(primary);
   const textColor = readableTextForSurfaces(appSurface, cardSurface);
-  const mutedText = ensureColorContrast(baseColors.textMuted, appSurface, 4.5);
+  const mutedText = ensureColorContrast(
+    ensureColorContrast(baseColors.textMuted, appSurface, 5.5),
+    cardSurface,
+    5.5
+  );
   const primaryGradientEnd = ensureColorContrast(activePalette.primaryGradientEnd || baseColors.primaryGradientEnd, onPrimary);
   // Category/chart colours follow the user's theme colours plus fixed hues; the wallpaper's extracted swatches
   // (activePalette.paletteColors) are only a picker for the studio and must not recolour the app's data.
@@ -235,11 +247,9 @@ export function createThemeColors(
     surface: appSurface,
     surfaceHover: blendThemeSurface(baseColors.surfaceHover, primary, 0.08),
     bg: appSurface,
-    inputBg: isLight
-      ? blendThemeSurface(cardSurface, primary, 0.05)
-      : blendThemeSurface(cardSurface, primary, 0.12),
-    fillSubtle: blendThemeSurface(cardSurface, primary, isLight ? 0.07 : 0.14),
-    fillStrong: blendThemeSurface(cardSurface, primary, isLight ? 0.14 : 0.22),
+    inputBg: isLight ? blendThemeSurface('#F1F5F9', primary, 0.06) : blendThemeSurface('#0F151F', primary, 0.11),
+    fillSubtle: isLight ? 'rgba(15, 23, 42, 0.045)' : 'rgba(248, 250, 252, 0.06)',
+    fillStrong: isLight ? 'rgba(15, 23, 42, 0.09)' : 'rgba(248, 250, 252, 0.12)',
     keyBg: isLight ? cardSurface : blendThemeSurface(cardSurface, textColor, 0.08),
     onSuccess: readableTextForSurfaces(success),
     onWarning: readableTextForSurfaces(warning),

@@ -1,8 +1,11 @@
 package com.example.expensetracker.infrastructure.web;
 
+import com.example.expensetracker.common.ErrorResponse;
 import jakarta.servlet.RequestDispatcher;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.error.ErrorController;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.HttpHeaders;
@@ -15,27 +18,51 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Clock;
 import java.time.LocalDateTime;
+import java.util.Locale;
 import java.util.Set;
-
-import com.example.expensetracker.common.ErrorResponse;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
+import java.util.regex.Pattern;
 
 /**
- * Content-negotiated error controller that serves branded HTML error pages
- * ({@code 400.html}, {@code 403.html}, {@code 404.html}, {@code 500.html},
- * {@code 502.html}, {@code 503.html}) for browser navigations while preserving
- * structured JSON {@link ErrorResponse} payloads for {@code /api/**} clients.
+ * Content-negotiated error controller serving cached HTML error pages for browser navigations and
+ * structured JSON {@link ErrorResponse} payloads for API clients.
+ *
+ * <p>Caches the 6 static HTML templates in memory, sanitizes reflected request URIs, injects a UTC
+ * {@link Clock}, performs case-insensitive {@code Accept} negotiation, and emits
+ * {@code Cache-Control: no-store}, {@code X-Content-Type-Options: nosniff}, and {@code Vary: Accept}.</p>
  */
 @Slf4j
 @Controller
 public class BrowserErrorPageController implements ErrorController {
 
     private static final Set<Integer> SUPPORTED_ERROR_PAGES = Set.of(400, 403, 404, 500, 502, 503);
+    private static final MediaType TEXT_HTML_UTF8 = new MediaType(MediaType.TEXT_HTML, StandardCharsets.UTF_8);
+    private static final int MAX_URI_LENGTH = 256;
+    private static final Pattern HTML_ZERO_QUALITY = Pattern.compile("text/html\\s*;[^,]*q\\s*=\\s*0(?:\\.0+)?(?:\\s*(?:;|,|$))");
+    private static final ConcurrentMap<Integer, String> HTML_CACHE = new ConcurrentHashMap<>();
+
+    private final Clock clock;
+
+    @Autowired
+    public BrowserErrorPageController(ObjectProvider<Clock> clockProvider) {
+        this.clock = clockProvider != null ? clockProvider.getIfAvailable(Clock::systemUTC) : Clock.systemUTC();
+    }
+
+    public BrowserErrorPageController() {
+        this((Clock) null);
+    }
+
+    BrowserErrorPageController(Clock clock) {
+        this.clock = clock != null ? clock : Clock.systemUTC();
+    }
 
     @RequestMapping("/error")
     public ResponseEntity<?> handleError(HttpServletRequest request) {
         int statusCode = resolveStatusCode(request);
-        String originalUri = resolveOriginalUri(request);
+        String originalUri = sanitizePath(resolveOriginalUri(request));
         if (isBrowserHtmlRequest(request, originalUri)) {
             return buildHtmlErrorResponse(statusCode);
         }
@@ -43,8 +70,12 @@ public class BrowserErrorPageController implements ErrorController {
         HttpStatus effective = status != null ? status : HttpStatus.INTERNAL_SERVER_ERROR;
         return ResponseEntity.status(effective)
                 .contentType(MediaType.APPLICATION_JSON)
+                .header(HttpHeaders.CACHE_CONTROL, "no-store")
+                .header(HttpHeaders.PRAGMA, "no-cache")
+                .header("X-Content-Type-Options", "nosniff")
+                .header(HttpHeaders.VARY, HttpHeaders.ACCEPT)
                 .body(new ErrorResponse(
-                        LocalDateTime.now(),
+                        LocalDateTime.now(clock),
                         effective.value(),
                         effective.getReasonPhrase(),
                         effective.getReasonPhrase(),
@@ -60,12 +91,19 @@ public class BrowserErrorPageController implements ErrorController {
         if (request == null) {
             return false;
         }
-        String path = uri != null ? uri : "";
-        if (path.startsWith("/api/") || path.equals("/api")) {
+        String path = uri != null ? uri.trim() : "";
+        if (isJsonFirstPath(path)) {
             return false;
         }
         String accept = request.getHeader(HttpHeaders.ACCEPT);
-        return accept != null && accept.contains(MediaType.TEXT_HTML_VALUE);
+        if (accept == null || accept.isBlank()) {
+            return false;
+        }
+        String lower = accept.toLowerCase(Locale.ROOT);
+        if (!lower.contains(MediaType.TEXT_HTML_VALUE)) {
+            return false;
+        }
+        return !HTML_ZERO_QUALITY.matcher(lower).find();
     }
 
     public static ResponseEntity<String> buildHtmlErrorResponse(int statusCode) {
@@ -73,12 +111,21 @@ public class BrowserErrorPageController implements ErrorController {
         String html = loadErrorPageHtml(pageCode);
         HttpStatus status = HttpStatus.resolve(statusCode);
         return ResponseEntity.status(status != null ? status : HttpStatus.INTERNAL_SERVER_ERROR)
-                .contentType(MediaType.TEXT_HTML)
+                .contentType(TEXT_HTML_UTF8)
+                .header(HttpHeaders.CACHE_CONTROL, "no-store")
+                .header(HttpHeaders.PRAGMA, "no-cache")
+                .header("X-Content-Type-Options", "nosniff")
+                .header(HttpHeaders.VARY, HttpHeaders.ACCEPT)
                 .body(html);
     }
 
     public static String loadErrorPageHtml(int pageCode) {
-        String filename = mapToSupportedPage(pageCode) + ".html";
+        int mapped = mapToSupportedPage(pageCode);
+        return HTML_CACHE.computeIfAbsent(mapped, BrowserErrorPageController::readErrorPageHtml);
+    }
+
+    private static String readErrorPageHtml(int pageCode) {
+        String filename = pageCode + ".html";
         Path fsPath = Path.of("frontend", filename);
         try {
             if (Files.isRegularFile(fsPath)) {
@@ -108,6 +155,13 @@ public class BrowserErrorPageController implements ErrorController {
                 """.formatted(pageCode, pageCode);
     }
 
+    private static boolean isJsonFirstPath(String path) {
+        return path.equals("/api")
+                || path.startsWith("/api/")
+                || path.equals("/v3/api-docs")
+                || path.startsWith("/v3/api-docs/");
+    }
+
     private static int mapToSupportedPage(int statusCode) {
         if (SUPPORTED_ERROR_PAGES.contains(statusCode)) {
             return statusCode;
@@ -119,6 +173,9 @@ public class BrowserErrorPageController implements ErrorController {
     }
 
     private static int resolveStatusCode(HttpServletRequest request) {
+        if (request == null) {
+            return 500;
+        }
         Object attr = request.getAttribute(RequestDispatcher.ERROR_STATUS_CODE);
         if (attr instanceof Integer code) {
             return code;
@@ -134,7 +191,21 @@ public class BrowserErrorPageController implements ErrorController {
     }
 
     private static String resolveOriginalUri(HttpServletRequest request) {
+        if (request == null) {
+            return "/error";
+        }
         Object attr = request.getAttribute(RequestDispatcher.ERROR_REQUEST_URI);
         return attr instanceof String s && !s.isBlank() ? s : request.getRequestURI();
+    }
+
+    static String sanitizePath(String rawUri) {
+        if (rawUri == null || rawUri.isBlank()) {
+            return "/error";
+        }
+        String cleaned = rawUri.replaceAll("[\\r\\n\\t\\x00-\\x1F\\x7F]", "").trim();
+        if (cleaned.isEmpty()) {
+            return "/error";
+        }
+        return cleaned.length() > MAX_URI_LENGTH ? cleaned.substring(0, MAX_URI_LENGTH) : cleaned;
     }
 }

@@ -8,11 +8,17 @@ import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.util.Locale;
+import java.util.Objects;
+import java.util.Set;
+import java.util.regex.Pattern;
+
 import com.example.expensetracker.domain.user.dto.UserAppearanceDto;
 import com.example.expensetracker.domain.user.model.User;
 import com.example.expensetracker.domain.user.model.UserAppearance;
 import com.example.expensetracker.domain.user.repository.UserAppearanceRepository;
 import com.example.expensetracker.domain.user.repository.UserRepository;
+import com.example.expensetracker.infrastructure.logging.LoggingUtils;
 
 
 /**
@@ -30,9 +36,9 @@ public class UserAppearanceServiceImpl implements UserAppearanceService {
             UserAppearanceRepository userAppearanceRepository,
             UserRepository userRepository,
             PlatformTransactionManager transactionManager) {
-        this.userAppearanceRepository = userAppearanceRepository;
-        this.userRepository = userRepository;
-        this.requiresNewTx = new TransactionTemplate(transactionManager);
+        this.userAppearanceRepository = Objects.requireNonNull(userAppearanceRepository, "userAppearanceRepository");
+        this.userRepository = Objects.requireNonNull(userRepository, "userRepository");
+        this.requiresNewTx = new TransactionTemplate(Objects.requireNonNull(transactionManager, "transactionManager"));
         this.requiresNewTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
 
@@ -57,6 +63,9 @@ public class UserAppearanceServiceImpl implements UserAppearanceService {
     @Override
     @Transactional(readOnly = true)
     public UserAppearanceDto getAppearance(Long userId) {
+        if (userId == null) {
+            return DEFAULT_APPEARANCE;
+        }
         return userAppearanceRepository.findByUserId(userId)
                 .map(this::toDto)
                 .orElse(DEFAULT_APPEARANCE);
@@ -64,12 +73,18 @@ public class UserAppearanceServiceImpl implements UserAppearanceService {
 
     @Override
     public UserAppearanceDto updateAppearance(Long userId, UserAppearanceDto dto) {
+        if (userId == null) {
+            throw new IllegalArgumentException("User ID cannot be null");
+        }
+        if (dto == null) {
+            throw new IllegalArgumentException("Appearance payload cannot be null");
+        }
         try {
             return upsertAppearanceInNewTx(userId, dto);
         } catch (DataIntegrityViolationException ex) {
             // Concurrent first-save race on uk_user_appearance_user: retry once against the committed row.
             log.debug("Retrying appearance upsert for userId={} after concurrent insert conflict: {}",
-                    userId, ex.getMessage());
+                    userId, LoggingUtils.sanitize(ex.getMessage()));
             return upsertAppearanceInNewTx(userId, dto);
         }
     }
@@ -99,8 +114,8 @@ public class UserAppearanceServiceImpl implements UserAppearanceService {
             if (dto.borderAccent() != null) appearance.setBorderAccent(sanitizeColor(dto.borderAccent(), "borderAccent"));
             if (dto.wallpaperType() != null) appearance.setWallpaperType(sanitizeEnum(dto.wallpaperType(), "wallpaperType", ALLOWED_WALLPAPER_TYPES));
             if (dto.wallpaperUri() != null) appearance.setWallpaperUri(sanitizeWallpaperUri(dto.wallpaperUri()));
-            if (dto.overlayOpacity() != null) appearance.setOverlayOpacity(dto.overlayOpacity());
-            if (dto.blurIntensity() != null) appearance.setBlurIntensity(dto.blurIntensity());
+            if (dto.overlayOpacity() != null) appearance.setOverlayOpacity(sanitizeOpacity(dto.overlayOpacity()));
+            if (dto.blurIntensity() != null) appearance.setBlurIntensity(sanitizeBlurIntensity(dto.blurIntensity()));
 
             UserAppearance saved = userAppearanceRepository.saveAndFlush(appearance);
             log.info("Updated user appearance preferences for userId={}: font={}, preset={}, primary={}",
@@ -113,27 +128,42 @@ public class UserAppearanceServiceImpl implements UserAppearanceService {
         return savedDto;
     }
 
-    private static final java.util.Set<String> ALLOWED_FONT_CHOICES =
-            java.util.Set.of("grotesk", "fraunces", "mono", "system", "custom");
-    private static final java.util.Set<String> ALLOWED_WALLPAPER_TYPES =
-            java.util.Set.of("preset", "custom", "none");
-    private static final java.util.regex.Pattern SAFE_PRESET_ID =
-            java.util.regex.Pattern.compile("^[A-Za-z0-9_-]{1,50}$");
-    private static final java.util.regex.Pattern SAFE_FONT_FAMILY =
-            java.util.regex.Pattern.compile("^[A-Za-z0-9 _.-]{1,100}$");
-    private static final java.util.regex.Pattern SAFE_HEX_COLOR =
-            java.util.regex.Pattern.compile("^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{4}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$");
-    private static final java.util.regex.Pattern SAFE_RGB_COLOR =
-            java.util.regex.Pattern.compile("^rgba?\\(\\s*(?:25[0-5]|2[0-4]\\d|1?\\d?\\d)\\s*,\\s*(?:25[0-5]|2[0-4]\\d|1?\\d?\\d)\\s*,\\s*(?:25[0-5]|2[0-4]\\d|1?\\d?\\d)(?:\\s*,\\s*(?:0|1|0?\\.\\d+|1\\.0+))?\\s*\\)$", java.util.regex.Pattern.CASE_INSENSITIVE);
-    private static final java.util.regex.Pattern SAFE_HTTP_URL =
-            java.util.regex.Pattern.compile("^https?://[^\\s\"'<>()\\\\;{}]{1,2048}$", java.util.regex.Pattern.CASE_INSENSITIVE);
-    private static final java.util.regex.Pattern SAFE_IMAGE_DATA_URI =
-            java.util.regex.Pattern.compile("^data:image/(?:png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=\\s]+$", java.util.regex.Pattern.CASE_INSENSITIVE);
-    private static final java.util.regex.Pattern SAFE_FONT_DATA_URI =
-            java.util.regex.Pattern.compile("^(?:data:(?:font/[a-z0-9.+-]+|application/(?:font-[a-z0-9.+-]+|x-font-[a-z0-9.+-]+|vnd\\.ms-fontobject|octet-stream|font-sfnt))?;base64,)?[A-Za-z0-9+/=\\s]+$", java.util.regex.Pattern.CASE_INSENSITIVE);
+    private static final int MAX_DATA_URI_LENGTH = 5_000_000;
+    private static final Set<String> ALLOWED_FONT_CHOICES =
+            Set.of("grotesk", "fraunces", "mono", "system", "custom");
+    private static final Set<String> ALLOWED_WALLPAPER_TYPES =
+            Set.of("preset", "custom", "none");
+    private static final Pattern SAFE_PRESET_ID =
+            Pattern.compile("^[A-Za-z0-9_-]{1,50}$");
+    private static final Pattern SAFE_FONT_FAMILY =
+            Pattern.compile("^[A-Za-z0-9 _.-]{1,100}$");
+    private static final Pattern SAFE_HEX_COLOR =
+            Pattern.compile("^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{4}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$");
+    private static final Pattern SAFE_RGB_COLOR =
+            Pattern.compile("^rgba?\\(\\s*(?:25[0-5]|2[0-4]\\d|1?\\d?\\d)\\s*,\\s*(?:25[0-5]|2[0-4]\\d|1?\\d?\\d)\\s*,\\s*(?:25[0-5]|2[0-4]\\d|1?\\d?\\d)(?:\\s*,\\s*(?:0|1|0?\\.\\d+|1\\.0+))?\\s*\\)$", Pattern.CASE_INSENSITIVE);
+    private static final Pattern SAFE_HTTP_URL =
+            Pattern.compile("^https?://[^\\s\"'<>()\\\\;{}]{1,2048}$", Pattern.CASE_INSENSITIVE);
+    private static final Pattern SAFE_IMAGE_DATA_URI =
+            Pattern.compile("^data:image/(?:png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=\\s]+$", Pattern.CASE_INSENSITIVE);
+    private static final Pattern SAFE_FONT_DATA_URI =
+            Pattern.compile("^(?:data:(?:font/[a-z0-9.+-]+|application/(?:font-[a-z0-9.+-]+|x-font-[a-z0-9.+-]+|vnd\\.ms-fontobject|octet-stream|font-sfnt))?;base64,)?[A-Za-z0-9+/=\\s]+$", Pattern.CASE_INSENSITIVE);
 
-    private static String sanitizeEnum(String raw, String field, java.util.Set<String> allowed) {
-        String trimmed = raw.trim().toLowerCase(java.util.Locale.ROOT);
+    private static Double sanitizeOpacity(Double value) {
+        if (!Double.isFinite(value) || value < 0.0 || value > 1.0) {
+            throw new IllegalArgumentException("overlayOpacity must be between 0.0 and 1.0");
+        }
+        return value;
+    }
+
+    private static Integer sanitizeBlurIntensity(Integer value) {
+        if (value < 0 || value > 100) {
+            throw new IllegalArgumentException("blurIntensity must be between 0 and 100");
+        }
+        return value;
+    }
+
+    private static String sanitizeEnum(String raw, String field, Set<String> allowed) {
+        String trimmed = raw.trim().toLowerCase(Locale.ROOT);
         if (trimmed.isEmpty()) return null;
         if (!allowed.contains(trimmed)) {
             throw new IllegalArgumentException("Invalid " + field + " value");
@@ -171,6 +201,9 @@ public class UserAppearanceServiceImpl implements UserAppearanceService {
     private static String sanitizeWallpaperUri(String raw) {
         String trimmed = raw.trim();
         if (trimmed.isEmpty()) return "";
+        if (trimmed.length() > MAX_DATA_URI_LENGTH) {
+            throw new IllegalArgumentException("wallpaperUri exceeds maximum allowed size");
+        }
         if (SAFE_HTTP_URL.matcher(trimmed).matches() || SAFE_IMAGE_DATA_URI.matcher(trimmed).matches()) {
             return trimmed;
         }
@@ -180,6 +213,9 @@ public class UserAppearanceServiceImpl implements UserAppearanceService {
     private static String sanitizeFontData(String raw) {
         String trimmed = raw.trim();
         if (trimmed.isEmpty()) return "";
+        if (trimmed.length() > MAX_DATA_URI_LENGTH) {
+            throw new IllegalArgumentException("customFontData exceeds maximum allowed size");
+        }
         if (SAFE_HTTP_URL.matcher(trimmed).matches() || SAFE_FONT_DATA_URI.matcher(trimmed).matches()) {
             return trimmed;
         }

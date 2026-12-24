@@ -1,18 +1,5 @@
 package com.example.expensetracker.domain.admin.service.users;
 
-
-import com.example.expensetracker.domain.admin.service.audit.AdminAuditService;
-import com.example.expensetracker.domain.admin.service.audit.AdminMetricsService;
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
-import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
-import java.math.BigDecimal;
-import java.time.LocalDateTime;
-import java.util.Objects;
-
 import com.example.expensetracker.domain.admin.dto.AdminPermissionsDto;
 import com.example.expensetracker.domain.admin.dto.AdminUserCreateRequest;
 import com.example.expensetracker.domain.admin.dto.AdminUserDetailDto;
@@ -20,18 +7,38 @@ import com.example.expensetracker.domain.admin.dto.AdminUserDto;
 import com.example.expensetracker.domain.admin.dto.AdminUserRoleUpdateRequest;
 import com.example.expensetracker.domain.admin.dto.AdminUserStatusUpdateRequest;
 import com.example.expensetracker.domain.admin.dto.AdminUserUpdateRequest;
+import com.example.expensetracker.domain.admin.service.audit.AdminAuditService;
+import com.example.expensetracker.domain.admin.service.audit.AdminMetricsService;
 import com.example.expensetracker.domain.expense.repository.ExpenseRepository;
 import com.example.expensetracker.domain.income.repository.IncomeRepository;
 import com.example.expensetracker.domain.notification.repository.DeviceTokenRepository;
 import com.example.expensetracker.domain.user.model.Role;
 import com.example.expensetracker.domain.user.model.User;
 import com.example.expensetracker.domain.user.repository.UserRepository;
+import com.example.expensetracker.domain.user.security.StepUpPinVerifier;
 import com.example.expensetracker.domain.user.service.profile.UserAccountManagementService;
 import com.example.expensetracker.infrastructure.exception.BadRequestException;
 import com.example.expensetracker.infrastructure.exception.ForbiddenException;
 import com.example.expensetracker.infrastructure.exception.ResourceNotFoundException;
-import com.example.expensetracker.domain.user.security.StepUpPinVerifier;
 import com.example.expensetracker.infrastructure.logging.LoggingUtils;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
 
 /**
  * Implementation of {@link AdminUserService} with strict RBAC boundary checks,
@@ -51,10 +58,48 @@ public class AdminUserServiceImpl implements AdminUserService {
     private final AdminAuditService auditService;
     private final AdminMetricsService metricsService;
     private final PasswordEncoder passwordEncoder;
-    private final StepUpPinVerifier stepUpPinVerifier;
     private final AdminAuthorizationPolicy authorizationPolicy;
+    private final Clock clock;
 
-    @org.springframework.beans.factory.annotation.Autowired
+    @Autowired
+    public AdminUserServiceImpl(UserRepository userRepository,
+                                UserAccountManagementService userService,
+                                ExpenseRepository expenseRepository,
+                                IncomeRepository incomeRepository,
+                                DeviceTokenRepository deviceTokenRepository,
+                                AdminAuditService auditService,
+                                AdminMetricsService metricsService,
+                                PasswordEncoder passwordEncoder,
+                                AdminAuthorizationPolicy authorizationPolicy,
+                                ObjectProvider<Clock> clockProvider) {
+        this(userRepository, userService, expenseRepository, incomeRepository, deviceTokenRepository,
+                auditService, metricsService, passwordEncoder, authorizationPolicy,
+                clockProvider != null ? clockProvider.getIfAvailable(Clock::systemUTC) : Clock.systemUTC());
+    }
+
+    public AdminUserServiceImpl(UserRepository userRepository,
+                                UserAccountManagementService userService,
+                                ExpenseRepository expenseRepository,
+                                IncomeRepository incomeRepository,
+                                DeviceTokenRepository deviceTokenRepository,
+                                AdminAuditService auditService,
+                                AdminMetricsService metricsService,
+                                PasswordEncoder passwordEncoder,
+                                AdminAuthorizationPolicy authorizationPolicy,
+                                Clock clock) {
+        this.userRepository = Objects.requireNonNull(userRepository, "userRepository must not be null");
+        this.userService = Objects.requireNonNull(userService, "userService must not be null");
+        this.expenseRepository = Objects.requireNonNull(expenseRepository, "expenseRepository must not be null");
+        this.incomeRepository = Objects.requireNonNull(incomeRepository, "incomeRepository must not be null");
+        this.deviceTokenRepository = Objects.requireNonNull(deviceTokenRepository, "deviceTokenRepository must not be null");
+        this.auditService = Objects.requireNonNull(auditService, "auditService must not be null");
+        this.metricsService = Objects.requireNonNull(metricsService, "metricsService must not be null");
+        this.passwordEncoder = Objects.requireNonNull(passwordEncoder, "passwordEncoder must not be null");
+        this.authorizationPolicy = Objects.requireNonNull(authorizationPolicy, "authorizationPolicy must not be null");
+        this.clock = clock != null ? clock : Clock.systemUTC();
+    }
+
+    @Deprecated(forRemoval = false)
     public AdminUserServiceImpl(UserRepository userRepository,
                                 UserAccountManagementService userService,
                                 ExpenseRepository expenseRepository,
@@ -65,16 +110,8 @@ public class AdminUserServiceImpl implements AdminUserService {
                                 PasswordEncoder passwordEncoder,
                                 StepUpPinVerifier stepUpPinVerifier,
                                 AdminAuthorizationPolicy authorizationPolicy) {
-        this.userRepository = userRepository;
-        this.userService = userService;
-        this.expenseRepository = expenseRepository;
-        this.incomeRepository = incomeRepository;
-        this.deviceTokenRepository = deviceTokenRepository;
-        this.auditService = auditService;
-        this.metricsService = metricsService;
-        this.passwordEncoder = passwordEncoder;
-        this.stepUpPinVerifier = stepUpPinVerifier;
-        this.authorizationPolicy = authorizationPolicy;
+        this(userRepository, userService, expenseRepository, incomeRepository, deviceTokenRepository,
+                auditService, metricsService, passwordEncoder, authorizationPolicy, Clock.systemUTC());
     }
 
     @Deprecated(forRemoval = false)
@@ -88,8 +125,8 @@ public class AdminUserServiceImpl implements AdminUserService {
                                 PasswordEncoder passwordEncoder,
                                 StepUpPinVerifier stepUpPinVerifier) {
         this(userRepository, userService, expenseRepository, incomeRepository, deviceTokenRepository,
-                auditService, metricsService, passwordEncoder, stepUpPinVerifier,
-                new AdminAuthorizationPolicy(stepUpPinVerifier));
+                auditService, metricsService, passwordEncoder,
+                new AdminAuthorizationPolicy(stepUpPinVerifier), Clock.systemUTC());
     }
 
     @Override
@@ -97,28 +134,17 @@ public class AdminUserServiceImpl implements AdminUserService {
     public Page<AdminUserDto> getUsers(String query, Role role, Pageable pageable) {
         String cleanQuery = (query != null && !query.isBlank()) ? query.trim() : null;
         Page<User> page = userRepository.searchUsers(cleanQuery, role, pageable);
-        java.util.Map<Long, Long> expenseCounts = expenseCountsFor(page.getContent());
+        Map<Long, Long> expenseCounts = expenseCountsFor(page.getContent());
 
-        return page.map(u -> new AdminUserDto(
-                u.getId(),
-                u.getName(),
-                u.getUsername(),
-                u.getEmail(),
-                u.getRole().name(),
-                u.isEnabled(),
-                u.isAccountLocked(),
-                u.getCurrency(),
-                u.getCreatedAt(),
-                expenseCounts.getOrDefault(u.getId(), 0L)
-        ));
+        return page.map(u -> AdminUserInputValidator.toAdminUserDto(u, expenseCounts.getOrDefault(u.getId(), 0L)));
     }
 
     /** One grouped query for the whole page instead of one count per user. */
-    private java.util.Map<Long, Long> expenseCountsFor(java.util.List<User> users) {
+    private Map<Long, Long> expenseCountsFor(List<User> users) {
         if (users.isEmpty()) {
-            return java.util.Map.of();
+            return Map.of();
         }
-        java.util.Map<Long, Long> counts = new java.util.HashMap<>();
+        Map<Long, Long> counts = new HashMap<>(Math.max(16, users.size() * 2));
         for (Object[] row : expenseRepository.countByUserIds(users.stream().map(User::getId).toList())) {
             counts.put(((Number) row[0]).longValue(), ((Number) row[1]).longValue());
         }
@@ -128,6 +154,7 @@ public class AdminUserServiceImpl implements AdminUserService {
     @Override
     @Transactional(readOnly = true)
     public AdminUserDetailDto getUserDetails(Long targetUserId) {
+        Objects.requireNonNull(targetUserId, "targetUserId must not be null");
         User u = userRepository.findById(targetUserId)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found with id=" + targetUserId));
 
@@ -144,7 +171,7 @@ public class AdminUserServiceImpl implements AdminUserService {
                 u.getName(),
                 u.getUsername(),
                 u.getEmail(),
-                u.getRole().name(),
+                AdminUserInputValidator.roleName(u.getRole()),
                 u.isEnabled(),
                 u.isAccountLocked(),
                 u.getFailedPinAttempts(),
@@ -164,13 +191,19 @@ public class AdminUserServiceImpl implements AdminUserService {
     @Override
     @Transactional
     public AdminUserDto createUser(AdminUserCreateRequest request, User actor, String ipAddress, String userAgent) {
-        verifyStepUpPin(actor, request.stepUpPin());
+        Objects.requireNonNull(request, "request must not be null");
+        Objects.requireNonNull(actor, "actor must not be null");
+        authorizationPolicy.verifyStepUpPin(actor, request.stepUpPin());
 
         Role newRole = request.role() != null ? request.role() : Role.ROLE_USER;
-        requireSuperAdminForPrivilegedRole(actor, newRole);
+        authorizationPolicy.requireSuperAdminForPrivilegedRole(actor, newRole);
 
-        String email = request.email().trim().toLowerCase();
-        String username = request.username().trim();
+        String name = AdminUserInputValidator.requireNonBlank(request.name(), "Name");
+        String username = AdminUserInputValidator.requireNonBlank(request.username(), "Username");
+        String email = AdminUserInputValidator.requireValidEmail(request.email());
+
+        AdminUserInputValidator.validatePassword(request.password(), "Password");
+        AdminUserInputValidator.validateOptionalPin(request.initialPin());
 
         if (userRepository.existsByEmailIgnoreCase(email)) {
             throw new BadRequestException("User with this email already exists");
@@ -180,7 +213,7 @@ public class AdminUserServiceImpl implements AdminUserService {
         }
 
         User user = User.builder()
-                .name(request.name().trim())
+                .name(name)
                 .username(username)
                 .email(email)
                 .password(passwordEncoder.encode(request.password()))
@@ -188,7 +221,7 @@ public class AdminUserServiceImpl implements AdminUserService {
                 .enabled(true)
                 .accountLocked(false)
                 .failedPinAttempts(0)
-                .createdAt(LocalDateTime.now())
+                .createdAt(LocalDateTime.now(clock))
                 .build();
 
         if (request.initialPin() != null && !request.initialPin().isBlank()) {
@@ -199,11 +232,14 @@ public class AdminUserServiceImpl implements AdminUserService {
 
         auditService.recordAction(
                 actor.getId(),
-                actor.getUsername() != null ? actor.getUsername() : actor.getEmail(),
+                AdminUserInputValidator.actorLabel(actor),
                 "CREATE_USER",
                 "USER",
                 String.valueOf(saved.getId()),
-                String.format("Provisioned user '%s' (%s) with role %s", saved.getUsername(), saved.getEmail(), saved.getRole()),
+                String.format(Locale.ROOT, "Provisioned user '%s' (%s) with role %s",
+                        LoggingUtils.sanitize(saved.getUsername()),
+                        LoggingUtils.sanitize(saved.getEmail()),
+                        saved.getRole()),
                 ipAddress,
                 userAgent
         );
@@ -212,56 +248,57 @@ public class AdminUserServiceImpl implements AdminUserService {
         log.info("Admin actor={} successfully created new user id={}, email={}, role={}",
                 LoggingUtils.maskEmail(actor.getEmail()), saved.getId(), LoggingUtils.maskEmail(saved.getEmail()), saved.getRole());
 
-        return new AdminUserDto(
-                saved.getId(),
-                saved.getName(),
-                saved.getUsername(),
-                saved.getEmail(),
-                saved.getRole().name(),
-                saved.isEnabled(),
-                saved.isAccountLocked(),
-                saved.getCurrency(),
-                saved.getCreatedAt(),
-                0L
-        );
+        return AdminUserInputValidator.toAdminUserDto(saved, 0L);
     }
 
     @Override
     @Transactional
     public AdminUserDto updateUser(Long targetUserId, AdminUserUpdateRequest request, User actor, String ipAddress, String userAgent) {
-        verifyStepUpPin(actor, request.stepUpPin());
+        Objects.requireNonNull(targetUserId, "targetUserId must not be null");
+        Objects.requireNonNull(request, "request must not be null");
+        Objects.requireNonNull(actor, "actor must not be null");
+        authorizationPolicy.verifyStepUpPin(actor, request.stepUpPin());
 
         User target = userRepository.findById(targetUserId)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found with id=" + targetUserId));
 
-        requireCanManage(actor, target);
+        authorizationPolicy.requireCanManage(actor, target);
         if (request.role() != null && request.role() != target.getRole() && !actor.isSuperAdmin()) {
             throw new ForbiddenException("Only a Super Administrator can change a user's role");
         }
 
-        String email = request.email().trim().toLowerCase();
-        String username = request.username().trim();
+        boolean locking = Boolean.TRUE.equals(request.accountLocked());
+        if (Objects.equals(actor.getId(), targetUserId) && locking) {
+            throw new BadRequestException("You cannot lock your own administrative account");
+        }
 
-        if (!target.getEmail().equalsIgnoreCase(email) && userRepository.existsByEmailIgnoreCase(email)) {
+        String name = AdminUserInputValidator.requireNonBlank(request.name(), "Name");
+        String username = AdminUserInputValidator.requireNonBlank(request.username(), "Username");
+        String email = AdminUserInputValidator.requireValidEmail(request.email());
+        boolean emailChanged = !email.equalsIgnoreCase(target.getEmail());
+
+        if (emailChanged && userRepository.existsByEmailIgnoreCase(email)) {
             throw new BadRequestException("User with this email already exists");
         }
-        if (!target.getUsername().equalsIgnoreCase(username) && userRepository.existsByUsernameIgnoreCase(username)) {
+        if (!username.equalsIgnoreCase(target.getUsername()) && userRepository.existsByUsernameIgnoreCase(username)) {
             throw new BadRequestException("User with this username already exists");
         }
 
-        // Prevent locking or demoting the last remaining Super Admin
-        if (target.getRole() == Role.ROLE_SUPER_ADMIN) {
-            boolean isDemoting = request.role() != null && request.role() != Role.ROLE_SUPER_ADMIN;
-            boolean isLocking = Boolean.TRUE.equals(request.accountLocked());
-            if (isDemoting || isLocking) {
-                long superCount = userRepository.countByRole(Role.ROLE_SUPER_ADMIN);
-                if (superCount <= 1) {
-                    throw new BadRequestException("Cannot demote or lock the last remaining Super Admin account");
-                }
-            }
+        boolean roleChanged = request.role() != null && request.role() != target.getRole();
+        boolean isDemotingSuperAdmin = target.getRole() == Role.ROLE_SUPER_ADMIN
+                && request.role() != null
+                && request.role() != Role.ROLE_SUPER_ADMIN;
+        if (isDemotingSuperAdmin || locking) {
+            requireNotLastActiveSuperAdmin(target, "Cannot demote or lock the last remaining Super Admin account");
         }
 
-        target.setName(request.name().trim());
+        boolean passwordChanged = request.newPassword() != null && !request.newPassword().isBlank();
+        if (passwordChanged) {
+            AdminUserInputValidator.validatePassword(request.newPassword(), "New password");
+        }
+        AdminUserInputValidator.validateOptionalPin(request.newPin());
+
+        target.setName(name);
         target.setUsername(username);
         target.setEmail(email);
 
@@ -273,12 +310,12 @@ public class AdminUserServiceImpl implements AdminUserService {
             target.setAccountLocked(request.accountLocked());
         }
 
-        if (request.newPassword() != null && !request.newPassword().isBlank()) {
-            if (request.newPassword().length() < 8) {
-                throw new BadRequestException("New password must be at least 8 characters long");
-            }
+        if (passwordChanged) {
             target.setPassword(passwordEncoder.encode(request.newPassword()));
-            target.setTokensValidAfter(java.time.Instant.now());
+        }
+
+        if (passwordChanged || emailChanged || roleChanged || locking) {
+            target.setTokensValidAfter(Instant.now(clock));
         }
 
         if (request.newPin() != null && !request.newPin().isBlank()) {
@@ -291,11 +328,12 @@ public class AdminUserServiceImpl implements AdminUserService {
 
         auditService.recordAction(
                 actor.getId(),
-                actor.getUsername() != null ? actor.getUsername() : actor.getEmail(),
+                AdminUserInputValidator.actorLabel(actor),
                 "UPDATE_USER",
                 "USER",
                 String.valueOf(saved.getId()),
-                String.format("Updated profile, role=%s, locked=%s for user '%s'", saved.getRole(), saved.isAccountLocked(), saved.getEmail()),
+                String.format(Locale.ROOT, "Updated profile, role=%s, locked=%s for user '%s'",
+                        saved.getRole(), saved.isAccountLocked(), LoggingUtils.sanitize(saved.getEmail())),
                 ipAddress,
                 userAgent
         );
@@ -304,24 +342,15 @@ public class AdminUserServiceImpl implements AdminUserService {
         log.info("Admin actor={} updated user id={}, email={}",
                 LoggingUtils.maskEmail(actor.getEmail()), saved.getId(), LoggingUtils.maskEmail(saved.getEmail()));
 
-        return new AdminUserDto(
-                saved.getId(),
-                saved.getName(),
-                saved.getUsername(),
-                saved.getEmail(),
-                saved.getRole().name(),
-                saved.isEnabled(),
-                saved.isAccountLocked(),
-                saved.getCurrency(),
-                saved.getCreatedAt(),
-                expenseRepository.countByUser(saved)
-        );
+        return AdminUserInputValidator.toAdminUserDto(saved, expenseRepository.countByUser(saved));
     }
 
     @Override
     @Transactional
     public void deleteUser(Long targetUserId, String stepUpPin, User actor, String ipAddress, String userAgent) {
-        verifyStepUpPin(actor, stepUpPin);
+        Objects.requireNonNull(targetUserId, "targetUserId must not be null");
+        Objects.requireNonNull(actor, "actor must not be null");
+        authorizationPolicy.verifyStepUpPin(actor, stepUpPin);
 
         if (Objects.equals(actor.getId(), targetUserId)) {
             throw new BadRequestException("You cannot delete your own active administrator account");
@@ -330,14 +359,8 @@ public class AdminUserServiceImpl implements AdminUserService {
         User target = userRepository.findById(targetUserId)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found with id=" + targetUserId));
 
-        requireCanManage(actor, target);
-
-        if (target.getRole() == Role.ROLE_SUPER_ADMIN) {
-            long superCount = userRepository.countByRole(Role.ROLE_SUPER_ADMIN);
-            if (superCount <= 1) {
-                throw new BadRequestException("Cannot delete the last remaining Super Admin account");
-            }
-        }
+        authorizationPolicy.requireCanManage(actor, target);
+        requireNotLastActiveSuperAdmin(target, "Cannot delete the last remaining Super Admin account");
 
         String targetEmail = target.getEmail();
         Role targetRole = target.getRole();
@@ -347,11 +370,12 @@ public class AdminUserServiceImpl implements AdminUserService {
 
         auditService.recordAction(
                 actor.getId(),
-                actor.getUsername() != null ? actor.getUsername() : actor.getEmail(),
+                AdminUserInputValidator.actorLabel(actor),
                 "DELETE_USER",
                 "USER",
                 String.valueOf(targetUserId),
-                String.format("Permanently deleted user account '%s' (former role: %s)", targetEmail, targetRole),
+                String.format(Locale.ROOT, "Permanently deleted user account '%s' (former role: %s)",
+                        LoggingUtils.sanitize(targetEmail), targetRole),
                 ipAddress,
                 userAgent
         );
@@ -365,10 +389,13 @@ public class AdminUserServiceImpl implements AdminUserService {
     @Transactional
     public AdminUserDto updateUserStatus(Long targetUserId, AdminUserStatusUpdateRequest request,
                                          User actor, String ipAddress, String userAgent) {
+        Objects.requireNonNull(targetUserId, "targetUserId must not be null");
+        Objects.requireNonNull(request, "request must not be null");
+        Objects.requireNonNull(actor, "actor must not be null");
         User target = userRepository.findById(targetUserId)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found with id=" + targetUserId));
 
-        requireCanManage(actor, target);
+        authorizationPolicy.requireCanManage(actor, target);
 
         boolean locking = Boolean.TRUE.equals(request.accountLocked());
         boolean disabling = Boolean.FALSE.equals(request.enabled());
@@ -377,11 +404,8 @@ public class AdminUserServiceImpl implements AdminUserService {
             throw new BadRequestException("You cannot lock or disable your own administrative account");
         }
 
-        if (target.getRole() == Role.ROLE_SUPER_ADMIN && (locking || disabling)) {
-            long superAdminCount = userRepository.countByRole(Role.ROLE_SUPER_ADMIN);
-            if (superAdminCount <= 1) {
-                throw new BadRequestException("Cannot lock or disable the last remaining Super Administrator account");
-            }
+        if (locking || disabling) {
+            requireNotLastActiveSuperAdmin(target, "Cannot lock or disable the last remaining Super Administrator account");
         }
 
         if (request.accountLocked() != null) {
@@ -390,18 +414,22 @@ public class AdminUserServiceImpl implements AdminUserService {
         if (request.enabled() != null) {
             target.setEnabled(request.enabled());
         }
+        if (locking || disabling) {
+            target.setTokensValidAfter(Instant.now(clock));
+        }
 
         User saved = userRepository.save(target);
 
         String statusChangeSummary = String.format(
+                Locale.ROOT,
                 "Status update (locked=%s, enabled=%s) by admin. Reason: %s",
                 saved.isAccountLocked(),
                 saved.isEnabled(),
-                request.reason() != null && !request.reason().isBlank() ? request.reason() : "N/A"
+                AdminUserInputValidator.sanitizeAuditReason(request.reason())
         );
         auditService.recordAction(
                 actor.getId(),
-                actor.getUsername() != null ? actor.getUsername() : actor.getEmail(),
+                AdminUserInputValidator.actorLabel(actor),
                 "UPDATE_USER_STATUS",
                 "USER",
                 String.valueOf(targetUserId),
@@ -414,83 +442,71 @@ public class AdminUserServiceImpl implements AdminUserService {
         log.info("User id={} status updated: accountLocked={}, enabled={} by admin={}",
                 targetUserId, saved.isAccountLocked(), saved.isEnabled(), LoggingUtils.maskEmail(actor.getEmail()));
 
-        return new AdminUserDto(
-                saved.getId(),
-                saved.getName(),
-                saved.getUsername(),
-                saved.getEmail(),
-                saved.getRole().name(),
-                saved.isEnabled(),
-                saved.isAccountLocked(),
-                saved.getCurrency(),
-                saved.getCreatedAt(),
-                expenseRepository.countByUser(saved)
-        );
+        return AdminUserInputValidator.toAdminUserDto(saved, expenseRepository.countByUser(saved));
     }
 
     @Override
     @Transactional
     public AdminUserDto updateUserRole(Long targetUserId, AdminUserRoleUpdateRequest request,
                                        User actor, String ipAddress, String userAgent) {
+        Objects.requireNonNull(targetUserId, "targetUserId must not be null");
+        Objects.requireNonNull(request, "request must not be null");
+        Objects.requireNonNull(actor, "actor must not be null");
         if (!actor.isSuperAdmin()) {
             throw new ForbiddenException("Only a Super Administrator is authorized to modify user roles");
         }
+        if (request.role() == null) {
+            throw new BadRequestException("Target role is required");
+        }
 
-        verifyStepUpPin(actor, request.stepUpPin());
+        authorizationPolicy.verifyStepUpPin(actor, request.stepUpPin());
 
         User target = userRepository.findById(targetUserId)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found with id=" + targetUserId));
 
-        if (target.getRole() == Role.ROLE_SUPER_ADMIN && request.role() != Role.ROLE_SUPER_ADMIN) {
-            long superAdminCount = userRepository.countByRole(Role.ROLE_SUPER_ADMIN);
-            if (superAdminCount <= 1) {
-                throw new BadRequestException("Cannot demote the last remaining Super Administrator account");
-            }
+        if (request.role() != Role.ROLE_SUPER_ADMIN) {
+            requireNotLastActiveSuperAdmin(target, "Cannot demote the last remaining Super Administrator account");
         }
 
         Role oldRole = target.getRole();
         target.setRole(request.role());
+        if (request.role() != oldRole) {
+            target.setTokensValidAfter(Instant.now(clock));
+        }
         User saved = userRepository.save(target);
 
         auditService.recordAction(
                 actor.getId(),
-                actor.getUsername() != null ? actor.getUsername() : actor.getEmail(),
+                AdminUserInputValidator.actorLabel(actor),
                 "UPDATE_USER_ROLE",
                 "USER",
                 String.valueOf(targetUserId),
-                String.format("Role changed from %s to %s. Reason: %s",
-                        oldRole, request.role(), request.reason() != null ? request.reason() : "N/A"),
+                String.format(Locale.ROOT, "Role changed from %s to %s. Reason: %s",
+                        oldRole, request.role(), AdminUserInputValidator.sanitizeAuditReason(request.reason())),
                 ipAddress,
                 userAgent
         );
+        metricsService.refreshMetrics();
 
         log.info("User id={} role changed from {} to {} by admin={}",
                 targetUserId, oldRole, request.role(), LoggingUtils.maskEmail(actor.getEmail()));
 
-        return new AdminUserDto(
-                saved.getId(),
-                saved.getName(),
-                saved.getUsername(),
-                saved.getEmail(),
-                saved.getRole().name(),
-                saved.isEnabled(),
-                saved.isAccountLocked(),
-                saved.getCurrency(),
-                saved.getCreatedAt(),
-                expenseRepository.countByUser(saved)
-        );
+        return AdminUserInputValidator.toAdminUserDto(saved, expenseRepository.countByUser(saved));
     }
 
     @Override
     @Transactional
     public void resetPinLockout(Long targetUserId, User actor, String ipAddress, String userAgent) {
+        Objects.requireNonNull(targetUserId, "targetUserId must not be null");
+        Objects.requireNonNull(actor, "actor must not be null");
         User target = userRepository.findById(targetUserId)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found with id=" + targetUserId));
 
         if (Objects.equals(actor.getId(), targetUserId)) {
             throw new BadRequestException("You cannot reset your own PIN lockout; ask another administrator");
         }
-        if (!actor.isSuperAdmin() && rank(actor.getRole()) <= rank(target.getRole())) {
+        if (!actor.isSuperAdmin()
+                && AdminAuthorizationPolicy.rank(actor.getRole()) <= AdminAuthorizationPolicy.rank(target.getRole())) {
             throw new ForbiddenException("You can only reset the PIN lockout of accounts below your own role");
         }
 
@@ -500,11 +516,11 @@ public class AdminUserServiceImpl implements AdminUserService {
 
         auditService.recordAction(
                 actor.getId(),
-                actor.getUsername() != null ? actor.getUsername() : actor.getEmail(),
+                AdminUserInputValidator.actorLabel(actor),
                 "RESET_PIN_LOCKOUT",
                 "USER",
                 String.valueOf(targetUserId),
-                "Reset failed PIN counter and unlocked PIN lockout for user: " + target.getEmail(),
+                "Reset failed PIN counter and unlocked PIN lockout for user: " + LoggingUtils.sanitize(target.getEmail()),
                 ipAddress,
                 userAgent
         );
@@ -515,79 +531,40 @@ public class AdminUserServiceImpl implements AdminUserService {
     @Override
     @Transactional
     public void revokeUserSessions(Long targetUserId, User actor, String ipAddress, String userAgent) {
+        Objects.requireNonNull(targetUserId, "targetUserId must not be null");
+        Objects.requireNonNull(actor, "actor must not be null");
         User target = userRepository.findById(targetUserId)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found with id=" + targetUserId));
 
-        requireCanManage(actor, target);
+        authorizationPolicy.requireCanManage(actor, target);
 
         // Every login token issued before now stops working on its next request.
-        target.setTokensValidAfter(java.time.Instant.now());
+        target.setTokensValidAfter(Instant.now(clock));
         userRepository.save(target);
 
         auditService.recordAction(
                 actor.getId(),
-                actor.getUsername() != null ? actor.getUsername() : actor.getEmail(),
+                AdminUserInputValidator.actorLabel(actor),
                 "REVOKE_SESSIONS",
                 "USER",
                 String.valueOf(targetUserId),
-                "Administrative token invalidation triggered for user: " + target.getEmail(),
+                "Administrative token invalidation triggered for user: " + LoggingUtils.sanitize(target.getEmail()),
                 ipAddress,
                 userAgent
         );
-        log.info("Sessions administratively revoked for user id={}", targetUserId);
+        log.info("Sessions administratively revoked for user id={} by admin={}",
+                targetUserId, LoggingUtils.maskEmail(actor.getEmail()));
     }
 
     @Override
     public AdminPermissionsDto getPermissions(User actor) {
-        if (actor == null) {
-            return new AdminPermissionsDto(
-                    0L, "anonymous", "ROLE_USER",
-                    false, false, false, false, false, false, false, false,
-                    false, false, false, false, false, false, false, false
-            );
+        return AdminPermissionsFactory.buildFor(actor);
+    }
+
+    private void requireNotLastActiveSuperAdmin(User target, String violationMessage) {
+        if (target.getRole() == Role.ROLE_SUPER_ADMIN && target.isEnabled() && !target.isAccountLocked()) {
+            long activeSuperAdmins = userRepository.countByRoleAndEnabledTrueAndAccountLockedFalse(Role.ROLE_SUPER_ADMIN);
+            authorizationPolicy.checkNotLastSuperAdmin(activeSuperAdmins, violationMessage);
         }
-
-        Role r = actor.getRole();
-        boolean isSuper = r == Role.ROLE_SUPER_ADMIN;
-        boolean isAdminOrSuper = r == Role.ROLE_ADMIN || isSuper;
-        boolean isSupport = r == Role.ROLE_SUPPORT;
-
-        return new AdminPermissionsDto(
-                actor.getId(),
-                actor.getUsername() != null ? actor.getUsername() : actor.getEmail(),
-                r.name(),
-                isAdminOrSuper,               // canManageUsers (inspect, lock/unlock, revoke lower-tier sessions)
-                isSuper,                      // canModifyRoles
-                isAdminOrSuper || isSupport,  // canUnlockSecurityPin
-                isSuper,                      // canBroadcastNotifications (SUPER_ADMIN only)
-                isAdminOrSuper,               // canModerateMl (review feedback & test predictions)
-                isSuper,                      // canTriggerFailover (HF backup & failover)
-                isAdminOrSuper,               // canClearCache
-                isSuper,                      // canExportAudit (CSV export reserved for SUPER_ADMIN)
-                isSuper,                      // canProvisionUsers
-                isSuper,                      // canEditUsers
-                isSuper,                      // canDeleteUsers
-                isSuper,                      // canExportDatabase
-                isSuper,                      // canTriggerMlRetrain
-                isSuper,                      // canViewPlatformData (cross-tenant expenses/incomes)
-                isAdminOrSuper,               // canViewSystemLogs
-                isAdminOrSuper                // canViewAuditLogs
-        );
-    }
-
-    private void verifyStepUpPin(User actor, String stepUpPin) {
-        authorizationPolicy.verifyStepUpPin(actor, stepUpPin);
-    }
-
-    private static int rank(Role role) {
-        return AdminAuthorizationPolicy.rank(role);
-    }
-
-    private void requireCanManage(User actor, User target) {
-        authorizationPolicy.requireCanManage(actor, target);
-    }
-
-    private void requireSuperAdminForPrivilegedRole(User actor, Role role) {
-        authorizationPolicy.requireSuperAdminForPrivilegedRole(actor, role);
     }
 }

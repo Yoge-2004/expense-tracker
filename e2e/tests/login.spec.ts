@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { installVirtualAuthenticator } from './support/webauthn';
+import { fakeJwt } from './support/dashboard';
 
 function stubAuthApi(page: import('@playwright/test').Page, emailVerificationEnabled = false) {
   return page.route('**/api/**', async (route) => {
@@ -121,13 +122,14 @@ test.describe('Login page', () => {
     await expect(rememberBox).toBeChecked();
 
     const loginPayload: { rememberMe?: boolean } = {};
+    const sessionJwt = fakeJwt(7);
     await page.route('**/api/auth/login', async (route) => {
       Object.assign(loginPayload, JSON.parse(route.request().postData() || '{}'));
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
         body: JSON.stringify({
-          token: 'ephemeral-jwt-token',
+          token: sessionJwt,
           userId: 7,
           name: 'Session User',
           email: 'session@example.com',
@@ -153,7 +155,7 @@ test.describe('Login page', () => {
     expect(storageState.localUserId).toBeNull();
     expect(storageState.localToken).toBeNull();
     expect(storageState.sessionUserId).toBe('7');
-    expect(storageState.sessionToken).toBe('ephemeral-jwt-token');
+    expect(storageState.sessionToken).toBe(sessionJwt);
   });
 });
 

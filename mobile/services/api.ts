@@ -99,11 +99,27 @@ export const API_BASE_URL = process.env.EXPO_PUBLIC_API_URL || REMOTE_API_URL;
  * Resolves an avatar URL into a fully-qualified URI usable by React Native <Image />.
  * Handles relative paths (e.g. /api/users/3/avatar) by prefixing the backend origin.
  */
+const SAFE_RASTER_DATA_URI_RE = /^data:image\/(?:png|jpe?g|webp|gif);base64,[a-z0-9+/=\s]+$/i;
+
 export function resolveAvatarUrl(url?: string | null): string | null {
   if (!url) return null;
   const clean = url.trim();
   if (!clean) return null;
-  if (clean.startsWith("http://") || clean.startsWith("https://") || clean.startsWith("data:")) return clean;
+  if (SAFE_RASTER_DATA_URI_RE.test(clean)) return clean;
+  if (/^https?:\/\//i.test(clean)) {
+    try {
+      const parsed = new URL(clean);
+      const isLoopback = ['localhost', '127.0.0.1', '[::1]'].includes(parsed.hostname.toLowerCase());
+      if (parsed.protocol === 'https:' || (parsed.protocol === 'http:' && isLoopback)) {
+        return clean;
+      }
+    } catch {
+      return null;
+    }
+    return null;
+  }
+  // Reject protocol-relative (//evil.com) or arbitrary schemes (javascript:, file:, data:text/html, etc.)
+  if (clean.startsWith('//') || /^[a-z][a-z0-9+.-]*:/i.test(clean)) return null;
   const base = getEffectiveApiBaseUrl().replace(/\/api\/?$/, "");
   const path = clean.startsWith("/") ? clean : "/" + clean;
   return `${base}${path}`;
@@ -171,7 +187,27 @@ export class ApiError extends Error {
   }
 }
 
+const MAX_API_CACHE_ENTRIES = 100;
 const apiCache = new Map<string, { data: unknown; timestamp: number }>();
+
+function setBoundedApiCache(key: string, data: unknown): void {
+  const now = Date.now();
+  if (apiCache.has(key)) {
+    apiCache.delete(key);
+  } else if (apiCache.size >= MAX_API_CACHE_ENTRIES) {
+    for (const [k, v] of apiCache.entries()) {
+      if (now - v.timestamp >= CACHE_TTL_MS) {
+        apiCache.delete(k);
+      }
+    }
+    while (apiCache.size >= MAX_API_CACHE_ENTRIES) {
+      const oldestKey = apiCache.keys().next().value;
+      if (oldestKey === undefined) break;
+      apiCache.delete(oldestKey);
+    }
+  }
+  apiCache.set(key, { data, timestamp: now });
+}
 
 let storageLockChain: Promise<unknown> = Promise.resolve();
 function serializedStorageOp<T>(op: () => Promise<T>): Promise<T> {
@@ -272,7 +308,7 @@ export async function safeStorageGet(key: string): Promise<string | null> {
 
 function isSensitiveCredentialKey(key: string): boolean {
   const normalized = key.toLowerCase();
-  return key === TOKEN_KEY || normalized.includes('token') || normalized.includes('biometric');
+  return key === TOKEN_KEY || normalized.includes('token') || normalized.includes('biometric') || normalized.includes('pin') || normalized.includes('secret') || normalized.includes('password');
 }
 
 async function rawStorageDelete(key: string): Promise<void> {
@@ -800,7 +836,7 @@ export async function apiRequest<T = unknown>(
   }
 
   if (method === 'GET' && responseData !== null) {
-    apiCache.set(cacheKey, { data: responseData, timestamp: Date.now() });
+    setBoundedApiCache(cacheKey, responseData);
   }
 
   return responseData as T;
@@ -811,20 +847,21 @@ export async function apiRequest<T = unknown>(
  * Safe, lightweight probe using 5s timeout.
  */
 export async function checkServerHealth(): Promise<boolean> {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 5000);
   try {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 5000);
     const res = await fetch(`${getEffectiveApiBaseUrl()}/health`, {
       method: "GET",
       headers: { Accept: "application/json" },
       signal: controller.signal,
     });
-    clearTimeout(timeout);
     if (!res.ok) return false;
     const data = await res.json();
     return data.status === "UP" || data.database === "UP";
   } catch {
     return false;
+  } finally {
+    clearTimeout(timeout);
   }
 }
 
@@ -845,15 +882,14 @@ export interface SystemArchitectureSpec {
  * Falls back to canonical baseline if offline or unreachable.
  */
 export async function fetchSystemArchitecture(): Promise<SystemArchitectureSpec> {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 4000);
   try {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 4000);
     const res = await fetch(`${getEffectiveApiBaseUrl()}/health/architecture`, {
       method: 'GET',
       headers: { Accept: 'application/json' },
       signal: controller.signal,
     });
-    clearTimeout(timeout);
     if (res.ok) {
       const data = await res.json();
       if (data && data.springBootVersion) {
@@ -862,6 +898,8 @@ export async function fetchSystemArchitecture(): Promise<SystemArchitectureSpec>
     }
   } catch {
     // Offline or fallback to baseline
+  } finally {
+    clearTimeout(timeout);
   }
 
   return {

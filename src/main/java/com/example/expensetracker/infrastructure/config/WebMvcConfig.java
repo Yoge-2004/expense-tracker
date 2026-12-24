@@ -1,176 +1,176 @@
 package com.example.expensetracker.infrastructure.config;
 
+import com.example.expensetracker.infrastructure.security.RateLimitInterceptor;
+import java.net.http.HttpClient;
+import java.time.Clock;
+import java.time.Duration;
+import java.util.concurrent.TimeUnit;
+import org.jspecify.annotations.NonNull;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.jspecify.annotations.NonNull;
 import org.springframework.http.CacheControl;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
-import java.util.concurrent.TimeUnit;
-
-import com.example.expensetracker.infrastructure.security.RateLimitInterceptor;
-
-
 
 /**
- * WebMvc configuration that adds cache-control headers for static resources
- * served by Spring Boot, and configures resource handlers for frontend assets.
- *
- * <p>Static assets (CSS, JS, images, fonts) receive public cache headers so
- * browsers and CDNs can serve them from cache, dramatically reducing latency
- * for repeat visitors to the Hugging Face Spaces deployment.</p>
- *
- * <p>Also registers the {@link RateLimitInterceptor} for protecting API routes
- * against brute-force and request flooding attacks.</p>
+ * Configures Spring MVC static resource caching, rate-limit interception,
+ * non-redirecting outbound HTTP defaults, and a deterministic UTC {@link Clock}.
  */
 @Configuration
 public class WebMvcConfig implements WebMvcConfigurer {
 
-    private final long staticMaxAgeSeconds;
-    private final RateLimitInterceptor rateLimitInterceptor;
+    static final long MAX_STATIC_CACHE_SECONDS = 31_536_000L;
+    static final long DEFAULT_CONNECT_TIMEOUT_SECONDS = 3L;
+    static final long DEFAULT_READ_TIMEOUT_SECONDS = 6L;
+    static final long MAX_HTTP_TIMEOUT_SECONDS = 60L;
 
+    private static final String[] FRONTEND_LOCATIONS = {"file:frontend/", "classpath:/frontend/"};
+    private static final String[] FRONTEND_AND_STATIC_LOCATIONS = {
+            "file:frontend/", "classpath:/frontend/", "classpath:/static/"
+    };
+    private static final String[] MANIFEST_LOCATIONS = {
+            "file:frontend/", "classpath:/static/", "classpath:/frontend/"
+    };
+    private static final String[] ROOT_META_LOCATIONS = {"file:frontend/", "classpath:/static/"};
+
+    private final long staticMaxAgeSeconds;
+    private final long connectTimeoutSeconds;
+    private final long readTimeoutSeconds;
+    private final ObjectProvider<RateLimitInterceptor> rateLimitInterceptorProvider;
+    private final RateLimitInterceptor explicitRateLimitInterceptor;
+
+    @Autowired
     public WebMvcConfig(
             @Value("${app.cache.static-max-age:86400}") long staticMaxAgeSeconds,
-            @Autowired(required = false) RateLimitInterceptor rateLimitInterceptor) {
-        this.staticMaxAgeSeconds = staticMaxAgeSeconds;
-        this.rateLimitInterceptor = rateLimitInterceptor;
+            @Value("${app.http.connect-timeout-seconds:3}") long connectTimeoutSeconds,
+            @Value("${app.http.read-timeout-seconds:6}") long readTimeoutSeconds,
+            ObjectProvider<RateLimitInterceptor> rateLimitInterceptorProvider) {
+        this.staticMaxAgeSeconds = clampMaxAge(staticMaxAgeSeconds);
+        this.connectTimeoutSeconds = clampTimeout(connectTimeoutSeconds, DEFAULT_CONNECT_TIMEOUT_SECONDS);
+        this.readTimeoutSeconds = clampTimeout(readTimeoutSeconds, DEFAULT_READ_TIMEOUT_SECONDS);
+        this.rateLimitInterceptorProvider = rateLimitInterceptorProvider;
+        this.explicitRateLimitInterceptor = null;
+    }
+
+    WebMvcConfig(
+            long staticMaxAgeSeconds,
+            long connectTimeoutSeconds,
+            long readTimeoutSeconds,
+            RateLimitInterceptor rateLimitInterceptor) {
+        this.staticMaxAgeSeconds = clampMaxAge(staticMaxAgeSeconds);
+        this.connectTimeoutSeconds = clampTimeout(connectTimeoutSeconds, DEFAULT_CONNECT_TIMEOUT_SECONDS);
+        this.readTimeoutSeconds = clampTimeout(readTimeoutSeconds, DEFAULT_READ_TIMEOUT_SECONDS);
+        this.rateLimitInterceptorProvider = null;
+        this.explicitRateLimitInterceptor = rateLimitInterceptor;
     }
 
     @Bean
     @ConditionalOnMissingBean
     public RestClient.Builder restClientBuilder() {
-        org.springframework.http.client.SimpleClientHttpRequestFactory requestFactory =
-                new org.springframework.http.client.SimpleClientHttpRequestFactory();
-        requestFactory.setConnectTimeout(java.time.Duration.ofSeconds(3));
-        requestFactory.setReadTimeout(java.time.Duration.ofSeconds(6));
+        JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(createHttpClient());
+        requestFactory.setReadTimeout(Duration.ofSeconds(readTimeoutSeconds));
         return RestClient.builder().requestFactory(requestFactory);
+    }
+
+    HttpClient createHttpClient() {
+        return HttpClient.newBuilder()
+                .connectTimeout(Duration.ofSeconds(connectTimeoutSeconds))
+                .followRedirects(HttpClient.Redirect.NEVER)
+                .build();
     }
 
     @Bean
     @ConditionalOnMissingBean
-    public java.time.Clock clock() {
-        return java.time.Clock.systemDefaultZone();
+    public static Clock clock() {
+        return Clock.systemUTC();
     }
 
     @Override
     public void addInterceptors(@NonNull InterceptorRegistry registry) {
-        if (rateLimitInterceptor != null) {
-            registry.addInterceptor(rateLimitInterceptor)
-                    .addPathPatterns("/api/**");
+        RateLimitInterceptor interceptor = explicitRateLimitInterceptor != null
+                ? explicitRateLimitInterceptor
+                : (rateLimitInterceptorProvider != null ? rateLimitInterceptorProvider.getIfAvailable() : null);
+        if (interceptor != null) {
+            registry.addInterceptor(interceptor)
+                    .addPathPatterns("/api/**", "/lite/**");
         }
     }
 
-    /**
-     * Registers resource handlers for frontend static assets with appropriate
-     * Cache-Control headers.
-     *
-     * @param registry the resource handler registry
-     */
     @Override
     public void addResourceHandlers(@NonNull ResourceHandlerRegistry registry) {
-        CacheControl staticCache = staticMaxAgeSeconds <= 0
-                ? CacheControl.noCache().mustRevalidate()
-                : CacheControl.maxAge(staticMaxAgeSeconds, TimeUnit.SECONDS)
+        boolean cacheResources = staticMaxAgeSeconds > 0;
+        CacheControl staticCache = cacheResources
+                ? CacheControl.maxAge(staticMaxAgeSeconds, TimeUnit.SECONDS)
                         .cachePublic()
-                        .mustRevalidate();
+                        .mustRevalidate()
+                : CacheControl.noCache().mustRevalidate();
+        CacheControl revalidateCache = CacheControl.noCache().mustRevalidate();
 
-        // Unversioned JS/CSS bundles must revalidate with ETag so deployments take effect immediately
-        CacheControl unversionedCodeCache = CacheControl.noCache().mustRevalidate();
+        registerHandler(registry, "/static/**", staticCache, cacheResources, "classpath:/static/");
+        registerHandler(registry, "/frontend/**", revalidateCache, cacheResources, FRONTEND_LOCATIONS);
+        registerHandler(registry, "/css/**", revalidateCache, cacheResources,
+                "file:frontend/css/", "classpath:/frontend/css/");
+        registerHandler(registry, "/js/**", revalidateCache, cacheResources,
+                "file:frontend/js/", "classpath:/frontend/js/");
+        registerHandler(registry, "/assets/**", staticCache, cacheResources,
+                "file:frontend/assets/", "classpath:/frontend/assets/");
+        registerHandler(registry, "/images/**", staticCache, cacheResources,
+                "file:frontend/images/", "classpath:/frontend/images/");
+        registerHandler(registry, "/favicon.ico", staticCache, cacheResources, FRONTEND_AND_STATIC_LOCATIONS);
 
-        // Classpath static resources (default Spring Boot location)
-        registry.addResourceHandler("/static/**")
-                .addResourceLocations("classpath:/static/")
-                .setCacheControl(staticCache);
+        registerHandler(registry, "/sw.js", revalidateCache, cacheResources, FRONTEND_AND_STATIC_LOCATIONS);
+        registerHandler(registry, "/frontend/sw.js", revalidateCache, cacheResources, FRONTEND_AND_STATIC_LOCATIONS);
 
-        // Serve frontend HTML/CSS/JS from file system (dev) or classpath
-        registry.addResourceHandler("/frontend/**")
-                .addResourceLocations(
-                        "file:frontend/",
-                        "classpath:/frontend/"
-                )
-                .setCacheControl(unversionedCodeCache);
+        registerHandler(registry, "/*.html", revalidateCache, cacheResources, FRONTEND_LOCATIONS);
+        registerHandler(registry, "/error/**", revalidateCache, cacheResources, "classpath:/static/error/");
+        registerHandler(registry, "/manifest.json", revalidateCache, cacheResources, MANIFEST_LOCATIONS);
+        registerHandler(registry, "/frontend/manifest.json", revalidateCache, cacheResources, MANIFEST_LOCATIONS);
+        registerHandler(registry, "/robots.txt", revalidateCache, cacheResources, ROOT_META_LOCATIONS);
+        registerHandler(registry, "/sitemap.xml", revalidateCache, cacheResources, ROOT_META_LOCATIONS);
+    }
 
-        // Direct root-relative assets (/css/**, /js/**, /assets/**, /images/**, /favicon.ico)
-        registry.addResourceHandler("/css/**")
-                .addResourceLocations("file:frontend/css/", "classpath:/frontend/css/")
-                .setCacheControl(unversionedCodeCache);
+    long getStaticMaxAgeSeconds() {
+        return staticMaxAgeSeconds;
+    }
 
-        registry.addResourceHandler("/js/**")
-                .addResourceLocations("file:frontend/js/", "classpath:/frontend/js/")
-                .setCacheControl(unversionedCodeCache);
+    long getConnectTimeoutSeconds() {
+        return connectTimeoutSeconds;
+    }
 
-        registry.addResourceHandler("/assets/**")
-                .addResourceLocations("file:frontend/assets/", "classpath:/frontend/assets/")
-                .setCacheControl(staticCache);
+    long getReadTimeoutSeconds() {
+        return readTimeoutSeconds;
+    }
 
-        registry.addResourceHandler("/images/**")
-                .addResourceLocations("file:frontend/images/", "classpath:/frontend/images/")
-                .setCacheControl(staticCache);
+    private static void registerHandler(
+            ResourceHandlerRegistry registry,
+            String pattern,
+            CacheControl cacheControl,
+            boolean cacheResources,
+            String... locations) {
+        registry.addResourceHandler(pattern)
+                .addResourceLocations(locations)
+                .setCacheControl(cacheControl)
+                .resourceChain(cacheResources);
+    }
 
-        registry.addResourceHandler("/favicon.ico")
-                .addResourceLocations("file:frontend/", "classpath:/frontend/", "classpath:/static/")
-                .setCacheControl(staticCache);
+    private static long clampMaxAge(long seconds) {
+        if (seconds <= 0) {
+            return 0L;
+        }
+        return Math.min(seconds, MAX_STATIC_CACHE_SECONDS);
+    }
 
-        // Service Worker script handlers for root and frontend subpaths
-        registry.addResourceHandler("/sw.js")
-                .addResourceLocations("file:frontend/", "classpath:/frontend/", "classpath:/static/")
-                .setCacheControl(CacheControl.noCache().mustRevalidate());
-
-        registry.addResourceHandler("/frontend/sw.js")
-                .addResourceLocations("file:frontend/", "classpath:/frontend/", "classpath:/static/")
-                .setCacheControl(CacheControl.noCache().mustRevalidate());
-
-        // Always revalidate HTML entrypoints & error templates so module references stay in sync
-        CacheControl htmlCache = unversionedCodeCache;
-
-        registry.addResourceHandler("/*.html")
-                .addResourceLocations(
-                        "file:frontend/",
-                        "classpath:/frontend/"
-                )
-                .setCacheControl(htmlCache);
-
-        registry.addResourceHandler("/error/**")
-                .addResourceLocations(
-                        "file:frontend/",
-                        "classpath:/frontend/",
-                        "classpath:/static/error/"
-                )
-                .setCacheControl(htmlCache);
-
-        registry.addResourceHandler("/manifest.json")
-                .addResourceLocations(
-                        "file:frontend/",
-                        "classpath:/static/",
-                        "classpath:/frontend/"
-                )
-                .setCacheControl(htmlCache);
-
-        registry.addResourceHandler("/frontend/manifest.json")
-                .addResourceLocations(
-                        "file:frontend/",
-                        "classpath:/static/",
-                        "classpath:/frontend/"
-                )
-                .setCacheControl(htmlCache);
-
-        registry.addResourceHandler("/robots.txt")
-                .addResourceLocations(
-                        "file:frontend/",
-                        "classpath:/static/"
-                )
-                .setCacheControl(htmlCache);
-
-        registry.addResourceHandler("/sitemap.xml")
-                .addResourceLocations(
-                        "file:frontend/",
-                        "classpath:/static/"
-                )
-                .setCacheControl(htmlCache);
+    private static long clampTimeout(long seconds, long fallback) {
+        if (seconds <= 0) {
+            return fallback;
+        }
+        return Math.min(seconds, MAX_HTTP_TIMEOUT_SECONDS);
     }
 }

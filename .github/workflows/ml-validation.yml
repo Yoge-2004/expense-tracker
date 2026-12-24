@@ -11,6 +11,9 @@ on:
     paths:
       - 'ml/**'
 
+permissions:
+  contents: read
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -18,6 +21,7 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: ml
@@ -39,4 +43,24 @@ jobs:
         run: uv run ruff check src tests jobs --select E9,F,B,I,UP,SIM,C4,PIE,RET,PERF,PLR0915
 
       - name: Pytest
-        run: uv run pytest -q
+        shell: bash
+        run: uv run pytest -q -rfE --tb=short 2>&1 | tee pytest.log
+
+      # Job logs cannot always be downloaded (and "exit code 1" says nothing), so surface the failures as annotations.
+      - name: Surface pytest failures as annotations
+        if: failure()
+        shell: bash
+        run: |
+          [ -f pytest.log ] || exit 0
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+
+          def escape(text: str) -> str:
+              return text.replace("%", "%25").replace("\r", "").replace("\n", "%0A")
+
+          lines = Path("pytest.log").read_text(errors="replace").splitlines()
+          for line in [l for l in lines if re.match(r"^(FAILED|ERROR) ", l)][:25]:
+              print(f"::error title=pytest::{escape(line[:800])}")
+          print(f"::error title=pytest output (tail)::{escape(chr(10).join(lines[-120:]))[:60000]}")
+          PY

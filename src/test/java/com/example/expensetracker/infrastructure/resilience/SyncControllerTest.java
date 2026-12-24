@@ -5,6 +5,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpHeaders;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -309,5 +310,79 @@ class SyncControllerTest {
         verify(rateLimiterService, never()).tryAcquire(startsWith("sync:"), anyInt(), any(Duration.class));
         verify(rateLimiterService, never()).tryAcquire(startsWith("sync-status:"), anyInt(), any(Duration.class));
         verify(rateLimiterService, atLeastOnce()).tryAcquire(startsWith("sync-fail:"), eq(20), any(Duration.class));
+    }
+
+    @Test
+    void noStoreAndNosniffHeadersReturnedOnSuccessAndUnauthorized() throws Exception {
+        when(syncService.getHuggingFaceStatus()).thenReturn(Map.of("configured", true));
+
+        mockMvc.perform(get("/api/sync/hf-status").header("X-Sync-Token", "sync-secret"))
+                .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
+                .andExpect(header().string(HttpHeaders.PRAGMA, "no-cache"))
+                .andExpect(header().string("X-Content-Type-Options", "nosniff"));
+
+        mockMvc.perform(get("/api/sync/hf-status"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
+                .andExpect(header().string("X-Content-Type-Options", "nosniff"));
+    }
+
+    @Test
+    void rateLimitResponseIncludesRetryAfterAndNoStoreHeaders() throws Exception {
+        when(rateLimiterService.tryAcquire(anyString(), anyInt(), any(Duration.class))).thenReturn(false);
+
+        mockMvc.perform(post("/api/sync/file-to-db").header("X-Sync-Token", "sync-secret"))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(header().string(HttpHeaders.RETRY_AFTER, "60"))
+                .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
+                .andExpect(header().string("X-Content-Type-Options", "nosniff"));
+    }
+
+    @Test
+    void hfPullReturnsServerErrorWhenPostDownloadFileToDbImportFails() throws Exception {
+        when(syncService.downloadJsonBackupFromHuggingFace())
+                .thenReturn(Map.of("status", "success", "downloaded", true));
+        when(syncService.syncFileToDb())
+                .thenReturn(Map.of("status", "error", "message", "import failed"));
+
+        mockMvc.perform(post("/api/sync/pull-from-hf").header("X-Sync-Token", "sync-secret"))
+                .andExpect(status().isInternalServerError())
+                .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
+                .andExpect(jsonPath("$.status").value("error"))
+                .andExpect(jsonPath("$.message").value("import failed"));
+    }
+
+    @Test
+    void nullServiceResultReturnsServerErrorInsteadOfNpe() throws Exception {
+        when(syncService.syncFileToDb()).thenReturn(null);
+
+        mockMvc.perform(post("/api/sync/file-to-db").header("X-Sync-Token", "sync-secret"))
+                .andExpect(status().isInternalServerError())
+                .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
+                .andExpect(jsonPath("$.status").value("error"));
+    }
+
+    @Test
+    void loopbackBypassRejectsCdnAndViaProxyHeaders() throws Exception {
+        ReflectionTestUtils.setField(controller, "loopbackBypassEnabled", true);
+
+        mockMvc.perform(post("/api/sync/file-to-db")
+                        .header("CF-Connecting-IP", "198.51.100.4")
+                        .with(request -> {
+                            request.setRemoteAddr("127.0.0.1");
+                            return request;
+                        }))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(post("/api/sync/file-to-db")
+                        .header("Via", "1.1 varnish")
+                        .with(request -> {
+                            request.setRemoteAddr("127.0.0.1");
+                            return request;
+                        }))
+                .andExpect(status().isUnauthorized());
+
+        verify(syncService, never()).syncFileToDb();
     }
 }

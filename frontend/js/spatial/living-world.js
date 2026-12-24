@@ -160,11 +160,22 @@ export class LivingWorld {
         this._splash(this._w * (dy > 0 ? 0.22 : 0.78), Math.max(-9, Math.min(9, dy * 0.09)));
       }
     }, { passive: true });
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) {
+        if (this._raf) { cancelAnimationFrame(this._raf); this._raf = 0; }
+      } else if (!this._disposed && !this._raf) {
+        this._loop();
+      }
+    });
+    window.addEventListener("pagehide", () => {
+      this._disposed = true;
+      if (this._raf) { cancelAnimationFrame(this._raf); this._raf = 0; }
+    }, { once: true });
   }
 
   _loop() {
-    requestAnimationFrame(() => this._loop());
-    if (document.hidden) return;
+    if (this._disposed || document.hidden) { this._raf = 0; return; }
+    this._raf = requestAnimationFrame(() => this._loop());
 
     // Auto-hide if user has a custom wallpaper active
     const hasWp = document.documentElement.classList.contains("has-wallpaper");

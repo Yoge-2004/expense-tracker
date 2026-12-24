@@ -4,23 +4,27 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.task.TaskExecutor;
-import org.springframework.scheduling.annotation.Scheduled;
-import org.springframework.stereotype.Component;
-import java.time.Clock;
-import java.time.LocalDate;
-import java.time.LocalDateTime;
-import java.util.List;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+import java.time.Clock;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Objects;
+import java.util.concurrent.Executor;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import com.example.expensetracker.common.config.NotificationProperties;
 import com.example.expensetracker.domain.notification.repository.AppNotificationRepository;
 import com.example.expensetracker.domain.user.model.User;
 import com.example.expensetracker.domain.user.repository.UserRepository;
-
-
+import com.example.expensetracker.infrastructure.concurrent.BoundedFanOut;
+import com.example.expensetracker.infrastructure.logging.LoggingUtils;
 
 /**
  * Runs the notification detectors on a schedule. Times are in {@code app.notifications.zone}
@@ -32,10 +36,6 @@ import com.example.expensetracker.domain.user.repository.UserRepository;
 public class NotificationScheduler {
 
     private static final int KEEP_DAYS = 90;
-
-
-    /** Users read per query by the scheduled runs. */
-
     private static final int USER_PAGE_SIZE = 200;
 
     private final UserRepository userRepository;
@@ -46,7 +46,6 @@ public class NotificationScheduler {
     private final Clock clock;
     private final NotificationProperties notificationProperties;
 
-    /** Most users processed at once; keep it below the database pool size so live requests still get connections. */
     @Value("${app.async.batch-concurrency:4}")
     private int batchConcurrency = 4;
 
@@ -77,12 +76,12 @@ public class NotificationScheduler {
             @Autowired(required = false) TaskExecutor taskExecutor,
             @Autowired(required = false) Clock clock,
             @Autowired(required = false) NotificationProperties notificationProperties) {
-        this.userRepository = userRepository;
-        this.detector = detector;
-        this.notificationService = notificationService;
-        this.notificationRepository = notificationRepository;
+        this.userRepository = Objects.requireNonNull(userRepository, "userRepository must not be null");
+        this.detector = Objects.requireNonNull(detector, "detector must not be null");
+        this.notificationService = Objects.requireNonNull(notificationService, "notificationService must not be null");
+        this.notificationRepository = Objects.requireNonNull(notificationRepository, "notificationRepository must not be null");
         this.taskExecutor = taskExecutor;
-        this.clock = clock != null ? clock : Clock.systemDefaultZone();
+        this.clock = clock != null ? clock : Clock.systemUTC();
         this.notificationProperties = notificationProperties != null
                 ? notificationProperties
                 : NotificationProperties.defaults();
@@ -106,6 +105,7 @@ public class NotificationScheduler {
 
     /** Notifications older than {@value #KEEP_DAYS} days are removed. */
     @Scheduled(cron = "0 30 3 * * *", zone = "${app.notifications.zone:Asia/Kolkata}")
+    @Transactional
     public void purgeOld() {
         if (notificationProperties.schedulerEnabled()) {
             long removed = notificationRepository.deleteByCreatedAtBefore(LocalDateTime.now(clock).minusDays(KEEP_DAYS));
@@ -115,29 +115,37 @@ public class NotificationScheduler {
 
     /** @return how many notifications were created */
     int process(LocalDate today, boolean weekly) {
-        java.util.concurrent.atomic.AtomicInteger created = new java.util.concurrent.atomic.AtomicInteger(0);
-        java.util.concurrent.Executor executor = taskExecutor != null ? taskExecutor : Runnable::run;
-        // Users are read a page at a time so memory and query size stay flat as the user base grows.
+        AtomicInteger created = new AtomicInteger(0);
+        Executor executor = taskExecutor != null ? taskExecutor : Runnable::run;
+        int concurrency = Math.max(1, batchConcurrency);
         Pageable pageable = PageRequest.of(0, USER_PAGE_SIZE, Sort.by("id"));
         Page<User> page;
         do {
             page = userRepository.findAll(pageable);
-            com.example.expensetracker.infrastructure.concurrent.BoundedFanOut.forEach(
-                page.getContent(), batchConcurrency, executor, user -> {
+            if (page == null) {
+                break;
+            }
+            BoundedFanOut.forEach(page.getContent(), concurrency, executor, user -> {
+                if (user == null) {
+                    return;
+                }
                 try {
                     List<PendingNotification> due = weekly
                             ? detector.detectWeeklyDigest(user, today)
                             : detector.detectDaily(user, today);
+                    if (due == null) {
+                        return;
+                    }
                     for (PendingNotification notification : due) {
-                        if (notificationService.notify(user, notification)) {
+                        if (notification != null && notificationService.notify(user, notification)) {
                             created.incrementAndGet();
                         }
                     }
                 } catch (Exception e) {
-                    // One account's problem must never stop everyone else's notifications.
-                    log.warn("Notification run failed for userId={}: {}", user.getId(), e.getMessage());
+                    log.warn("Notification run failed for userId={}: {}",
+                            user.getId(), LoggingUtils.sanitize(e.getMessage()));
                 }
-                });
+            });
             pageable = page.nextPageable();
         } while (page.hasNext());
         return created.get();

@@ -121,6 +121,10 @@ export function initLiveNotifications({ finance, session, soundFx, toast, getSna
       const id = String(n?.id ?? "");
       if (!id || seenIds.has(id)) continue;
       seenIds.add(id);
+      if (seenIds.size > 2000) {
+        const oldest = seenIds.values().next().value;
+        if (oldest !== undefined) seenIds.delete(oldest);
+      }
       if (!n.read && !n.isRead) {
         if (!playedSound) {
           soundFx.notify();
@@ -156,8 +160,10 @@ export function initLiveNotifications({ finance, session, soundFx, toast, getSna
   syncPermissionUi();
   mountPermissionBar();
 
-  setInterval(async () => {
-    if (document.hidden || !session.isAuthed) return;
+  let pollInFlight = false;
+  const pollTimer = setInterval(async () => {
+    if (pollInFlight || document.hidden || !session.isAuthed) return;
+    pollInFlight = true;
     try {
       const list = (await finance.getNotifications?.()) || [];
       if (Array.isArray(list)) {
@@ -166,8 +172,13 @@ export function initLiveNotifications({ finance, session, soundFx, toast, getSna
         renderList();
         handleIncoming(list);
       }
-    } catch {}
+    } catch {} finally {
+      pollInFlight = false;
+    }
   }, 30000);
 
-  return { handleIncoming, showBrowserNotification };
+  const destroy = () => { clearInterval(pollTimer); };
+  window.addEventListener("pagehide", destroy, { once: true });
+
+  return { handleIncoming, showBrowserNotification, destroy };
 }

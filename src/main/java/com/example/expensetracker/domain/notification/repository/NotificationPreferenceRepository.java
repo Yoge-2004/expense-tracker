@@ -22,7 +22,7 @@ public interface NotificationPreferenceRepository extends JpaRepository<Notifica
 
     void deleteByUser(User user);
 
-    @Modifying(clearAutomatically = true)
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("DELETE FROM NotificationPreference p WHERE p.user.id = :userId")
     void deleteByUserId(@Param("userId") Long userId);
 }

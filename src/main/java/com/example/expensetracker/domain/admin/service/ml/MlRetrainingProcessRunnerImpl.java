@@ -1,10 +1,13 @@
 package com.example.expensetracker.domain.admin.service.ml;
 
 import com.example.expensetracker.domain.admin.config.MlRetrainingProperties;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import lombok.RequiredArgsConstructor;
+import com.example.expensetracker.infrastructure.logging.LoggingUtils;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.io.BufferedReader;
@@ -19,21 +22,83 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.ReentrantLock;
+import java.util.regex.Pattern;
 
 /** Runs the ML retraining script and translates its final JSON result. */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class MlRetrainingProcessRunnerImpl implements MlRetrainingProcessRunner {
 
     private static final int MAX_LOG_CHARS = 500_000;
     private static final int MAX_RESULT_CHARS = 1_000_000;
+    private static final int MAX_STATUS_LENGTH = 48;
     private static final String TRUNCATED_LOG_MARKER = "[Earlier process output truncated]\n";
+    private static final Pattern NON_STATUS_TOKEN_CHARS = Pattern.compile("[^A-Z0-9_]");
+    private static final Pattern LINE_BREAK_PATTERN = Pattern.compile("\\r?\\n");
+    private static final Set<String> PRESERVED_ENV_KEYS = Set.of(
+            "HF_TOKEN",
+            "EXPENSE_ML_CONFIG",
+            "EXPENSE_ML_PREPARED"
+    );
+
+    private static final List<String> SENSITIVE_ENV_PREFIXES = List.of(
+            "JWT_",
+            "SPRING_DATASOURCE_",
+            "ADMIN_BOOTSTRAP_",
+            "MAIL_",
+            "SPRING_MAIL_",
+            "GOOGLE_",
+            "OAUTH_",
+            "DATABASE_",
+            "DB_",
+            "POSTGRES_",
+            "PGPASSWORD",
+            "PGUSER",
+            "AWS_",
+            "OPENAI_",
+            "GEMINI_",
+            "STRIPE_",
+            "TWILIO_",
+            "ML_FEEDBACK_TOKEN",
+            "ML_API_KEY",
+            "APP_SECURITY_",
+            "SECURITY_"
+    );
+
+    private static final List<String> SENSITIVE_ENV_SUBSTRINGS = List.of(
+            "_SECRET",
+            "_PASSWORD",
+            "_PASSWD",
+            "_PRIVATE_KEY",
+            "API_KEY",
+            "ACCESS_TOKEN",
+            "REFRESH_TOKEN",
+            "CLIENT_SECRET"
+    );
 
     private final ObjectMapper objectMapper;
     private final MlRetrainingProperties properties;
     private final Clock clock;
+
+    @Autowired
+    public MlRetrainingProcessRunnerImpl(ObjectMapper objectMapper,
+                                         MlRetrainingProperties properties,
+                                         ObjectProvider<Clock> clockProvider) {
+        this(objectMapper, properties,
+                clockProvider != null ? clockProvider.getIfAvailable(Clock::systemUTC) : Clock.systemUTC());
+    }
+
+    public MlRetrainingProcessRunnerImpl(ObjectMapper objectMapper,
+                                         MlRetrainingProperties properties,
+                                         Clock clock) {
+        this.objectMapper = Objects.requireNonNull(objectMapper, "objectMapper must not be null");
+        this.properties = Objects.requireNonNull(properties, "properties must not be null");
+        this.clock = clock != null ? clock : Clock.systemUTC();
+    }
 
     @Override
     public RetrainingProcessResult executeRetraining(
@@ -45,16 +110,31 @@ public class MlRetrainingProcessRunnerImpl implements MlRetrainingProcessRunner 
             StringBuilder executionLogs
     ) {
         StringBuilder processOutput = new StringBuilder();
+        ReentrantLock outputLock = new ReentrantLock();
+        ReentrantLock logLock = new ReentrantLock();
         Process process = null;
         Thread outputReader = null;
         boolean timedOut = false;
-        long timeoutSeconds = properties.timeoutSeconds();
-        long terminationGraceSeconds = properties.terminationGraceSeconds();
+        long timeoutSeconds = Math.max(1L, properties.timeoutSeconds());
+        long terminationGraceSeconds = Math.max(1L, properties.terminationGraceSeconds());
+        List<String> secretsToRedact = new ArrayList<>(2);
 
         try {
             if (trainingToken == null || trainingToken.isBlank()) {
-                return configurationFailure(executionLogs, "ML_FEEDBACK_TOKEN is not configured.");
+                return configurationFailure(executionLogs, logLock, "ML_FEEDBACK_TOKEN is not configured.");
             }
+            if (pythonExe == null || pythonExe.getPath().isBlank()) {
+                return configurationFailure(executionLogs, logLock, "Python executable is not configured.");
+            }
+            if (retrainScript == null || !retrainScript.isFile()) {
+                return configurationFailure(executionLogs, logLock, "Retraining script does not exist or is not a file.");
+            }
+            if (serverPort < 1 || serverPort > 65535) {
+                return configurationFailure(executionLogs, logLock, "Server port must be between 1 and 65535.");
+            }
+
+            secretsToRedact.add(trainingToken);
+
             String pythonCommand = pythonExe.getParentFile() == null
                     ? pythonExe.getPath()
                     : pythonExe.getAbsolutePath();
@@ -65,14 +145,22 @@ public class MlRetrainingProcessRunnerImpl implements MlRetrainingProcessRunner 
             File mlDirectory = new File(projectRoot(retrainScript), "ml").getAbsoluteFile();
             processBuilder.directory(mlDirectory);
             Map<String, String> environment = processBuilder.environment();
+            scrubSensitiveEnvironment(environment);
+
             String hfToken = environment.get("HF_TOKEN");
             if (hfToken == null || hfToken.isBlank()) {
                 if (!properties.hfToken().isBlank()) {
-                    environment.put("HF_TOKEN", properties.hfToken());
+                    hfToken = properties.hfToken();
+                    environment.put("HF_TOKEN", hfToken);
                 } else {
                     environment.remove("HF_TOKEN");
+                    hfToken = null;
                 }
             }
+            if (hfToken != null && !hfToken.isBlank()) {
+                secretsToRedact.add(hfToken);
+            }
+
             environment.put("EXPENSE_ML_FEEDBACK_URL", "http://127.0.0.1:" + serverPort);
             environment.put("EXPENSE_ML_FEEDBACK_TOKEN", trainingToken);
             environment.put("EXPENSE_ML_FEEDBACK_THRESHOLD", String.valueOf(properties.feedbackThreshold()));
@@ -85,36 +173,36 @@ public class MlRetrainingProcessRunnerImpl implements MlRetrainingProcessRunner 
             putIfBlank(environment, "EXPENSE_ML_PREPARED",
                     mlDirectory.toPath().resolve("data/prepared/transactions.parquet").toString());
             Path outputDirectory = Path.of(properties.outputDirectory());
-            if (!outputDirectory.isAbsolute()) outputDirectory = mlDirectory.toPath().resolve(outputDirectory);
+            if (!outputDirectory.isAbsolute()) {
+                outputDirectory = mlDirectory.toPath().resolve(outputDirectory);
+            }
             environment.put("EXPENSE_ML_OUTPUT", outputDirectory.normalize().toString());
             processBuilder.redirectErrorStream(true);
 
+            List<String> redactionList = List.copyOf(secretsToRedact);
             process = processBuilder.start();
             process.getOutputStream().close();
             Process runningProcess = process;
             outputReader = Thread.ofVirtual().name("ml-retraining-output").start(
-                    () -> drainOutput(runningProcess, processOutput, executionLogs));
+                    () -> drainOutput(runningProcess, processOutput, outputLock, executionLogs, logLock, redactionList));
 
             boolean finished = process.waitFor(timeoutSeconds, TimeUnit.SECONDS);
             if (!finished) {
                 timedOut = true;
-                process.destroy();
-                if (!process.waitFor(terminationGraceSeconds, TimeUnit.SECONDS)) {
-                    process.destroyForcibly();
-                    process.waitFor(terminationGraceSeconds, TimeUnit.SECONDS);
-                }
+                terminateProcessTree(process, terminationGraceSeconds);
             }
 
             if (outputReader != null) {
-                outputReader.join(terminationGraceSeconds * 1_000);
+                long joinTimeoutMs = Math.multiplyExact(terminationGraceSeconds, 1_000L);
+                outputReader.join(joinTimeoutMs);
                 if (outputReader.isAlive()) {
                     process.getInputStream().close();
-                    outputReader.join(1_000);
+                    outputReader.join(1_000L);
                 }
             }
 
             if (timedOut) {
-                appendLog(executionLogs, "[" + Instant.now(clock) + "] [ERROR] Retraining process timed out after "
+                appendLog(executionLogs, logLock, "[" + Instant.now(clock) + "] [ERROR] Retraining process timed out after "
                         + timeoutSeconds + "s.\n");
                 return new RetrainingProcessResult(false, "TIMED_OUT",
                         "Retraining evaluation timed out after " + timeoutSeconds + " seconds",
@@ -122,22 +210,29 @@ public class MlRetrainingProcessRunnerImpl implements MlRetrainingProcessRunner 
             }
 
             String capturedOutput;
-            synchronized (processOutput) {
+            outputLock.lock();
+            try {
                 capturedOutput = processOutput.toString();
+            } finally {
+                outputLock.unlock();
             }
             return resultForExitCode(process.exitValue(), capturedOutput, initialFeedbackCount);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            appendLog(executionLogs, "[" + Instant.now(clock) + "] [ERROR] Retraining process was interrupted.\n");
+            appendLog(executionLogs, logLock, "[" + Instant.now(clock) + "] [ERROR] Retraining process was interrupted.\n");
             return new RetrainingProcessResult(false, "INTERRUPTED", "Retraining process was interrupted", initialFeedbackCount);
         } catch (Exception e) {
-            log.error("Failed to execute ML retraining process: {}", e.getMessage(), e);
-            appendLog(executionLogs, "[" + Instant.now(clock) + "] [ERROR] Process execution exception: "
-                    + e.getMessage() + "\n");
-            return new RetrainingProcessResult(false, "FAILED", "Execution failed: " + e.getMessage(), initialFeedbackCount);
+            String safeMessage = LoggingUtils.sanitize(redactSecrets(e.getMessage(), secretsToRedact));
+            log.error("Failed to execute ML retraining process: {}", safeMessage, e);
+            appendLog(executionLogs, logLock, "[" + Instant.now(clock) + "] [ERROR] Process execution exception: "
+                    + safeMessage + "\n");
+            return new RetrainingProcessResult(false, "FAILED", "Execution failed: " + safeMessage, initialFeedbackCount);
         } finally {
-            if (process != null && process.isAlive()) {
-                process.destroyForcibly();
+            if (process != null) {
+                forceTerminateDescendants(process);
+                if (process.isAlive()) {
+                    process.destroyForcibly();
+                }
             }
             if (outputReader != null && outputReader.isAlive()) {
                 outputReader.interrupt();
@@ -145,21 +240,92 @@ public class MlRetrainingProcessRunnerImpl implements MlRetrainingProcessRunner 
         }
     }
 
-    private void drainOutput(Process process, StringBuilder processOutput, StringBuilder executionLogs) {
+    public static void scrubSensitiveEnvironment(Map<String, String> environment) {
+        if (environment == null || environment.isEmpty()) {
+            return;
+        }
+        environment.keySet().removeIf(MlRetrainingProcessRunnerImpl::isSensitiveEnvKey);
+    }
+
+    private static boolean isSensitiveEnvKey(String key) {
+        if (key == null) {
+            return false;
+        }
+        String upper = key.toUpperCase(Locale.ROOT);
+        if (PRESERVED_ENV_KEYS.contains(upper)) {
+            return false;
+        }
+        for (String prefix : SENSITIVE_ENV_PREFIXES) {
+            if (upper.startsWith(prefix)) {
+                return true;
+            }
+        }
+        for (String token : SENSITIVE_ENV_SUBSTRINGS) {
+            if (upper.contains(token)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static void terminateProcessTree(Process process, long graceSeconds) throws InterruptedException {
+        process.descendants().forEach(ProcessHandle::destroy);
+        process.destroy();
+        if (!process.waitFor(graceSeconds, TimeUnit.SECONDS)) {
+            forceTerminateDescendants(process);
+            process.destroyForcibly();
+            process.waitFor(graceSeconds, TimeUnit.SECONDS);
+        } else {
+            forceTerminateDescendants(process);
+        }
+    }
+
+    private static void forceTerminateDescendants(Process process) {
+        process.descendants().forEach(descendant -> {
+            if (descendant.isAlive()) {
+                descendant.destroyForcibly();
+            }
+        });
+    }
+
+    private void drainOutput(Process process,
+                             StringBuilder processOutput,
+                             ReentrantLock outputLock,
+                             StringBuilder executionLogs,
+                             ReentrantLock logLock,
+                             List<String> secretsToRedact) {
         try (BufferedReader reader = new BufferedReader(
                 new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8))) {
             String line;
             while ((line = reader.readLine()) != null) {
-                synchronized (processOutput) {
-                    appendTail(processOutput, line + "\n", MAX_RESULT_CHARS, null);
+                String safeLine = redactSecrets(line, secretsToRedact);
+                outputLock.lock();
+                try {
+                    appendTail(processOutput, safeLine + "\n", MAX_RESULT_CHARS, null);
+                } finally {
+                    outputLock.unlock();
                 }
-                appendProcessLine(executionLogs, line);
+                appendProcessLine(executionLogs, logLock, safeLine);
             }
         } catch (IOException e) {
             if (process.isAlive()) {
-                log.warn("Could not continue reading ML retraining output: {}", e.getMessage());
+                log.warn("Could not continue reading ML retraining output: {}",
+                        LoggingUtils.sanitize(redactSecrets(e.getMessage(), secretsToRedact)));
             }
         }
+    }
+
+    private static String redactSecrets(String text, List<String> secrets) {
+        if (text == null || text.isEmpty() || secrets == null || secrets.isEmpty()) {
+            return text == null ? "" : text;
+        }
+        String sanitized = text;
+        for (String secret : secrets) {
+            if (secret != null && !secret.isBlank() && sanitized.contains(secret)) {
+                sanitized = sanitized.replace(secret, "[REDACTED]");
+            }
+        }
+        return sanitized;
     }
 
     private RetrainingProcessResult resultForExitCode(
@@ -179,7 +345,7 @@ public class MlRetrainingProcessRunnerImpl implements MlRetrainingProcessRunner 
                     "Retraining process exited normally, but did not print a result summary.", fallbackFeedbackCount);
         }
 
-        String summaryStatus = summary.path("status").asText("").toLowerCase(Locale.ROOT);
+        String summaryStatus = summary.path("status").asString("").trim().toLowerCase(Locale.ROOT);
         long feedbackCount = summary.path("feedback_consumed")
                 .asLong(summary.path("feedback_count").asLong(fallbackFeedbackCount));
         return switch (summaryStatus) {
@@ -192,10 +358,25 @@ public class MlRetrainingProcessRunnerImpl implements MlRetrainingProcessRunner 
                     "Retraining completed successfully and candidate models passed validation gates.", feedbackCount);
             case "rejected" -> new RetrainingProcessResult(true, "REJECTED_VALIDATION",
                     "Retraining completed, but the candidate did not pass the production validation gates.", feedbackCount);
-            default -> new RetrainingProcessResult(true, summaryStatus.isBlank() ? "EVALUATED" : summaryStatus.toUpperCase(),
-                    "Retraining evaluation completed with status: " + (summaryStatus.isBlank() ? "unknown" : summaryStatus),
-                    feedbackCount);
+            default -> {
+                String normalized = normalizeStatusToken(summaryStatus);
+                yield new RetrainingProcessResult(true, normalized,
+                        "Retraining evaluation completed with status: "
+                                + (summaryStatus.isBlank() ? "unknown" : normalized.toLowerCase(Locale.ROOT)),
+                        feedbackCount);
+            }
         };
+    }
+
+    private static String normalizeStatusToken(String rawStatus) {
+        if (rawStatus == null || rawStatus.isBlank()) {
+            return "EVALUATED";
+        }
+        String cleaned = NON_STATUS_TOKEN_CHARS.matcher(rawStatus.toUpperCase(Locale.ROOT)).replaceAll("_");
+        if (cleaned.length() > MAX_STATUS_LENGTH) {
+            cleaned = cleaned.substring(0, MAX_STATUS_LENGTH);
+        }
+        return cleaned.replace("_", "").isEmpty() ? "EVALUATED" : cleaned;
     }
 
     private JsonNode readFinalSummary(String output) {
@@ -203,13 +384,17 @@ public class MlRetrainingProcessRunnerImpl implements MlRetrainingProcessRunner 
         while (lineStart > 0) {
             int previousNewline = output.lastIndexOf('\n', lineStart - 1);
             int candidateStart = previousNewline + 1;
+            while (candidateStart < output.length()
+                    && (output.charAt(candidateStart) == ' ' || output.charAt(candidateStart) == '\t')) {
+                candidateStart++;
+            }
             if (candidateStart < output.length() && output.charAt(candidateStart) == '{') {
                 try {
                     JsonNode candidate = objectMapper.readTree(output.substring(candidateStart));
                     if (candidate != null && candidate.isObject() && candidate.has("status")) {
                         return candidate;
                     }
-                } catch (IOException _) {
+                } catch (JacksonException _) {
                     // Continue to an earlier top-level JSON block, if present.
                 }
             }
@@ -229,7 +414,7 @@ public class MlRetrainingProcessRunnerImpl implements MlRetrainingProcessRunner 
                 new File(System.getProperty("user.dir", "."), "ml/.venv/bin/python")
         };
         for (File candidate : candidates) {
-            if (candidate.exists() && candidate.canExecute()) {
+            if (candidate.isFile() && candidate.canExecute()) {
                 return candidate;
             }
         }
@@ -244,7 +429,7 @@ public class MlRetrainingProcessRunnerImpl implements MlRetrainingProcessRunner 
                 new File(System.getProperty("user.dir", "."), "ml/jobs/retrain.py")
         };
         for (File candidate : candidates) {
-            if (candidate.exists()) {
+            if (candidate.isFile()) {
                 return candidate;
             }
         }
@@ -265,8 +450,8 @@ public class MlRetrainingProcessRunnerImpl implements MlRetrainingProcessRunner 
         }
     }
 
-    private RetrainingProcessResult configurationFailure(StringBuilder logs, String message) {
-        appendLog(logs, "[" + Instant.now(clock) + "] [ERROR] " + message + "\n");
+    private RetrainingProcessResult configurationFailure(StringBuilder logs, ReentrantLock logLock, String message) {
+        appendLog(logs, logLock, "[" + Instant.now(clock) + "] [ERROR] " + message + "\n");
         return new RetrainingProcessResult(false, "FAILED_CONFIGURATION", message, 0);
     }
 
@@ -276,8 +461,10 @@ public class MlRetrainingProcessRunnerImpl implements MlRetrainingProcessRunner 
     }
 
     public static String collapseTqdm(String logText) {
-        if (logText == null || logText.isBlank()) return "";
-        String[] lines = logText.split("\\r?\\n");
+        if (logText == null || logText.isBlank()) {
+            return "";
+        }
+        String[] lines = LINE_BREAK_PATTERN.split(logText);
         List<String> result = new ArrayList<>();
         boolean inProgress = false;
 
@@ -299,14 +486,22 @@ public class MlRetrainingProcessRunnerImpl implements MlRetrainingProcessRunner 
     }
 
     public static boolean isTqdmLine(String line) {
-        if (line == null) return false;
+        if (line == null) {
+            return false;
+        }
         return line.contains("%|") || (line.contains("it/s") && line.contains("[")) || (line.contains("s/it") && line.contains("["));
     }
 
-    private void appendProcessLine(StringBuilder logs, String line) {
-        synchronized (logs) {
+    private void appendProcessLine(StringBuilder logs, ReentrantLock logLock, String line) {
+        if (logs == null) {
+            return;
+        }
+        logLock.lock();
+        try {
             String clean = line.replace("\r", "").stripTrailing();
-            if (clean.isBlank()) return;
+            if (clean.isBlank()) {
+                return;
+            }
 
             boolean isTqdm = isTqdmLine(clean);
             if (isTqdm && !logs.isEmpty()) {
@@ -320,12 +515,20 @@ public class MlRetrainingProcessRunnerImpl implements MlRetrainingProcessRunner 
                 }
             }
             appendTail(logs, "[" + Instant.now(clock) + "] " + clean + "\n", MAX_LOG_CHARS, TRUNCATED_LOG_MARKER);
+        } finally {
+            logLock.unlock();
         }
     }
 
-    private static void appendLog(StringBuilder logs, String line) {
-        synchronized (logs) {
+    private static void appendLog(StringBuilder logs, ReentrantLock logLock, String line) {
+        if (logs == null) {
+            return;
+        }
+        logLock.lock();
+        try {
             appendTail(logs, line, MAX_LOG_CHARS, TRUNCATED_LOG_MARKER);
+        } finally {
+            logLock.unlock();
         }
     }
 
@@ -335,13 +538,25 @@ public class MlRetrainingProcessRunnerImpl implements MlRetrainingProcessRunner 
         }
     }
 
-    private static void appendTail(StringBuilder target, String value, int maxChars, String marker) {
+    static void appendTail(StringBuilder target, String value, int maxChars, String marker) {
         target.append(value);
-        if (target.length() <= maxChars) return;
+        if (maxChars <= 0) {
+            target.setLength(0);
+            return;
+        }
+        if (target.length() <= maxChars) {
+            return;
+        }
 
-        int removeThrough = target.length() - maxChars + (marker == null ? 0 : marker.length());
+        int markerLen = marker == null ? 0 : marker.length();
+        if (markerLen >= maxChars) {
+            target.delete(0, target.length() - maxChars);
+            return;
+        }
+        int removeThrough = Math.min(target.length(), target.length() - maxChars + markerLen);
         int nextLine = target.indexOf("\n", Math.max(0, removeThrough));
-        target.delete(0, nextLine >= 0 ? nextLine + 1 : removeThrough);
+        int deleteEnd = (nextLine >= 0 && nextLine < target.length() - 1) ? nextLine + 1 : removeThrough;
+        target.delete(0, deleteEnd);
         if (marker != null && target.indexOf(marker) != 0) {
             target.insert(0, marker);
         }

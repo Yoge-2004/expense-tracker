@@ -97,7 +97,7 @@ class BudgetServiceTest {
     void setBudgetCreatesNewBudgetForUserAndCategory() {
         when(userService.findById(1L)).thenReturn(Optional.of(user));
         when(categoryRepository.findById(10L)).thenReturn(Optional.of(category));
-        when(budgetRepository.findByUserAndCategoryId(user, 10L)).thenReturn(Optional.empty());
+        when(budgetRepository.findAllByUserAndCategoryId(user, 10L)).thenReturn(List.of());
 
         BudgetDto dto = new BudgetDto(null, 10L, new BigDecimal("1200"), "MONTHLY", null, null, null);
         budgetService.setBudget(1L, dto);
@@ -107,6 +107,27 @@ class BudgetServiceTest {
                         && b.getCategory().equals(category)
                         && b.getLimitAmount().compareTo(new BigDecimal("1200")) == 0
                         && "MONTHLY".equals(b.getPeriod())));
+    }
+
+    @Test
+    void setBudgetKeepsTheOldestDuplicateAndDeletesTheRest() {
+        Budget oldest = new Budget();
+        oldest.setId(5L);
+        oldest.setUser(user);
+        oldest.setCategory(category);
+        Budget duplicate = new Budget();
+        duplicate.setId(6L);
+        duplicate.setUser(user);
+        duplicate.setCategory(category);
+        when(userService.findById(1L)).thenReturn(Optional.of(user));
+        when(categoryRepository.findById(10L)).thenReturn(Optional.of(category));
+        when(budgetRepository.findAllByUserAndCategoryId(user, 10L)).thenReturn(List.of(oldest, duplicate));
+
+        budgetService.setBudget(1L, new BudgetDto(null, 10L, new BigDecimal("900"), "MONTHLY", null, null, null));
+
+        verify(budgetRepository).deleteAll(List.of(duplicate));
+        verify(budgetRepository).save(oldest);
+        assertThat(oldest.getLimitAmount()).isEqualByComparingTo("900");
     }
 
     @Test
@@ -129,6 +150,32 @@ class BudgetServiceTest {
 
         verify(userSecurity).validateUserAccess(1L);
         verify(budgetRepository).delete(b);
+    }
+
+    @Test
+    void deleteBudgetByIdForUserDeletesWhenOwnerMatches() {
+        Budget b = new Budget();
+        b.setId(5L);
+        b.setUser(user);
+        when(budgetRepository.findById(5L)).thenReturn(Optional.of(b));
+
+        budgetService.deleteBudgetByIdForUser(5L, 1L);
+
+        verify(budgetRepository).delete(b);
+    }
+
+    @Test
+    void deleteBudgetByIdForUserThrowsAccessDeniedWhenOwnedByDifferentUser() {
+        Budget b = new Budget();
+        b.setId(5L);
+        b.setUser(user);
+        when(budgetRepository.findById(5L)).thenReturn(Optional.of(b));
+
+        assertThatThrownBy(() -> budgetService.deleteBudgetByIdForUser(5L, 2L))
+                .isInstanceOf(AccessDeniedException.class)
+                .hasMessageContaining("does not belong");
+
+        verify(budgetRepository, never()).delete(any());
     }
 
     @Test

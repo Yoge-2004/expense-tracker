@@ -22,11 +22,15 @@ object DebitMessageParser {
   )
 
   private val DEBIT_REGEX = Pattern.compile(
-    "\\b(debited|spent|paid|payment(?!\\s+(?:due|request|received|credited|deposited))|withdrawn|charged|purchase|txn of|sent|deducted|dr)\\b",
+    "\\b(debited|spent|paid|payment(?!\\s+(?:due|request|received|credited|deposited|refunded))|withdrawn|charged|purchase|txn of|sent|deducted|transferred(?!\\s+(?:to|into|in)\\s+your\\b)|autopay|auto-?debit(?:ed)?|dr)\\b",
+    Pattern.CASE_INSENSITIVE
+  )
+  private val STRONG_DEBIT_REGEX = Pattern.compile(
+    "\\b(debited|spent|paid|withdrawn|charged|purchase|txn of|sent|deducted|transferred(?!\\s+(?:to|into|in)\\s+your\\b)|autopay|auto-?debit(?:ed)?|dr)\\b",
     Pattern.CASE_INSENSITIVE
   )
   private val CREDIT_REGEX = Pattern.compile(
-    "\\b(credited|received|refunded|deposited|reversal|cashback|cr)\\b",
+    "\\b(credited|received|refunded|deposited|reversal|cashback|transferred\\s+(?:to|into|in)\\s+your\\b|cr)\\b",
     Pattern.CASE_INSENSITIVE
   )
 
@@ -45,7 +49,7 @@ object DebitMessageParser {
   private val BARE_NUMBER_REGEX = Pattern.compile("\\b\\d[\\d,]*(?:\\.\\d{1,2})?\\b")
 
   private val BALANCE_CONTEXT_REGEX = Pattern.compile(
-    "\\b(avl|avbl|available|bal|balance)\\b",
+    "\\b(avl|avbl|available|bal|balance|limit)\\b",
     Pattern.CASE_INSENSITIVE
   )
   private val NUMBER_EXCLUSION_CONTEXT_REGEX = Pattern.compile(
@@ -69,7 +73,7 @@ object DebitMessageParser {
   private const val MERCHANT_TOKEN = "(?:[A-Za-z0-9&'*_-]|\\.(?=[A-Za-z0-9&'-]))+"
   private const val MERCHANT_NAME = "$MERCHANT_TOKEN(?:\\s+$MERCHANT_TOKEN){0,4}?"
   private const val MERCHANT_STOP =
-    "(?:\\s+(?:on|using|via|with|ref|utr|rrn|bal|avbl|avl|dated|through|thru|card|a/c|ac|acct|account|ending|from|successfully|successful|not\\s+you|if\\s+not|call|to\\s+dispute|sms|block)\\b|\\s+(?:Rs\\.?|INR|USD|EUR|GBP|Amt|Amount)\\b|\\s*[₹$€£]|[.,;|]|$)"
+    "(?:\\s+(?:on|using|via|with|ref|utr|rrn|bal|avbl|avl|dated|through|thru|card|a/c|ac|acct|account|ending|from|successfully|successful|processed|completed|not\\s+you|if\\s+not|call|to\\s+dispute|sms|block)\\b|\\s+(?:Rs\\.?|INR|USD|EUR|GBP|Amt|Amount)\\b|\\s*[₹$€£]|[.,;|]|$)"
 
   private val MERCHANT_PATTERNS = listOf(
     Pattern.compile("\\bUPI/(?:DR|CR|P2M|P2A|PAY|REF|INT)/[^/\\s;]+/([A-Za-z][A-Za-z0-9 .&'*-]{1,40}?)(?:/|[.,;|]|\\s+(?:on|ref|utr|rrn|bal|avl|avbl)\\b|$)", Pattern.CASE_INSENSITIVE),
@@ -120,20 +124,28 @@ object DebitMessageParser {
     val isCredit = creditM.find()
     val creditIdx = if (isCredit) creditM.start() else -1
 
+    val strongDebitM = STRONG_DEBIT_REGEX.matcher(clean)
+    val hasStrongDebit = strongDebitM.find()
+    val strongDebitIdx = if (hasStrongDebit) strongDebitM.start() else -1
+
     val direction = when {
       isDebit && !isCredit -> "DEBIT"
       isCredit && !isDebit -> "CREDIT"
-      isDebit && isCredit -> if (debitIdx < creditIdx) "DEBIT" else "CREDIT"
+      isDebit && isCredit -> {
+        if (!hasStrongDebit) "CREDIT"
+        else if (strongDebitIdx < creditIdx) "DEBIT"
+        else "CREDIT"
+      }
       else -> "UNKNOWN"
     }
     val keywordIdx = when (direction) {
-      "DEBIT" -> debitIdx
+      "DEBIT" -> if (hasStrongDebit) strongDebitIdx else debitIdx
       "CREDIT" -> creditIdx
       else -> -1
     }
 
     fun isBalanceContext(idx: Int): Boolean {
-      val start = (idx - 20).coerceAtLeast(0)
+      val start = (idx - 28).coerceAtLeast(0)
       return BALANCE_CONTEXT_REGEX.matcher(clean.substring(start, idx)).find()
     }
 

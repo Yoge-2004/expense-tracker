@@ -2,8 +2,9 @@ package com.example.expensetracker.domain.report.service;
 
 
 import com.example.expensetracker.domain.report.service.transfer.ExportServiceImpl;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -35,6 +36,7 @@ import com.example.expensetracker.domain.user.model.User;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("ExportServiceImpl Unit Tests")
+@SuppressWarnings("deprecation")
 class ExportServiceImplTest {
 
     @Mock
@@ -61,7 +63,7 @@ class ExportServiceImplTest {
     void setUp() {
         exportService = new ExportServiceImpl(
                 expenseRepository, incomeRepository, savingsGoalRepository, budgetRepository);
-        objectMapper = new ObjectMapper();
+        objectMapper = JsonMapper.builder().build();
 
         testUser = new User();
         testUser.setId(1L);
@@ -140,7 +142,7 @@ class ExportServiceImplTest {
         assertEquals(1, root.size());
         assertEquals(101L, root.get(0).get("id").asLong());
         assertEquals(125.50, root.get(0).get("amount").asDouble());
-        assertEquals("Groceries", root.get(0).get("categoryName").asText());
+        assertEquals("Groceries", root.get(0).get("categoryName").asString());
     }
 
     @Test
@@ -195,7 +197,7 @@ class ExportServiceImplTest {
         assertTrue(root.isArray());
         assertEquals(1, root.size());
         assertEquals(201L, root.get(0).get("id").asLong());
-        assertEquals("Tech Corp Salary", root.get(0).get("source").asText());
+        assertEquals("Tech Corp Salary", root.get(0).get("source").asString());
     }
 
     @Test

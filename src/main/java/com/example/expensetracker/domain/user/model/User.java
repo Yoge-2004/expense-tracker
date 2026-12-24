@@ -5,6 +5,7 @@ import org.hibernate.annotations.ColumnDefault;
 import lombok.*;
 import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 
 /**
  * JPA entity representing a registered user of the Expense Tracker application.
@@ -160,10 +161,13 @@ public class User {
     @PrePersist
     protected void onCreate() {
         if (createdAt == null) {
-            createdAt = LocalDateTime.now();
+            createdAt = LocalDateTime.now(ZoneOffset.UTC);
         }
         if (role == null) {
             role = Role.ROLE_USER;
+        }
+        if (currency == null || currency.isBlank()) {
+            currency = "INR";
         }
     }
 

@@ -405,9 +405,15 @@
 
         // Default 30s
         autoRefreshTimer = setInterval(pollTelemetry, 30000);
+        window.addEventListener("pagehide", () => {
+            if (autoRefreshTimer) { clearInterval(autoRefreshTimer); autoRefreshTimer = null; }
+        }, { once: true });
     }
 
+    let telemetryInFlight = false;
     async function pollTelemetry() {
+        if (document.hidden || telemetryInFlight) return;
+        telemetryInFlight = true;
         try {
             const pill = document.getElementById("heartbeatPill");
             const text = document.getElementById("heartbeatText");
@@ -457,6 +463,8 @@
 
         } catch (e) {
             console.error("Mission control error:", e);
+        } finally {
+            telemetryInFlight = false;
         }
     }
 
@@ -2596,7 +2604,10 @@
             const url = `${apiBase}/admin/audit-logs/export`;
 
             window.BrowserSession.request(url)
-            .then(res => res.blob())
+            .then(res => {
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                return res.blob();
+            })
             .then(blob => {
                 const downloadUrl = window.URL.createObjectURL(blob);
                 const a = document.createElement("a");

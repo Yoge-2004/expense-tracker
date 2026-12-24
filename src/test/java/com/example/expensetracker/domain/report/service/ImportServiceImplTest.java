@@ -3,7 +3,8 @@ package com.example.expensetracker.domain.report.service;
 
 import com.example.expensetracker.domain.report.service.transfer.ImportServiceImpl;
 import java.util.Collections;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -137,7 +138,7 @@ class ImportServiceImplTest {
                 new ExpenseDto(null, new BigDecimal("45.00"), "Dinner", LocalDate.of(2026, 9, 12), 1L, "Food"),
                 new ExpenseDto(null, new BigDecimal("12.00"), "Snack", LocalDate.of(2026, 9, 13), 1L, "Food")
         );
-        byte[] bytes = new ObjectMapper().findAndRegisterModules().writeValueAsBytes(dtos);
+        byte[] bytes = JsonMapper.builder().findAndAddModules().build().writeValueAsBytes(dtos);
         MockMultipartFile file = new MockMultipartFile(
                 "file", "expenses.json", "application/json", bytes);
 
@@ -175,7 +176,7 @@ class ImportServiceImplTest {
                 new IncomeDto(null, new BigDecimal("2500.00"), "Client Payment", "Consulting",
                         LocalDate.of(2026, 9, 5), false, LocalDateTime.now())
         );
-        byte[] bytes = new ObjectMapper().findAndRegisterModules().writeValueAsBytes(dtos);
+        byte[] bytes = JsonMapper.builder().findAndAddModules().build().writeValueAsBytes(dtos);
         MockMultipartFile file = new MockMultipartFile(
                 "file", "incomes.json", "application/json", bytes);
 
@@ -205,7 +206,7 @@ class ImportServiceImplTest {
         List<ExpenseDto> dtosZero = List.of(
                 new ExpenseDto(null, BigDecimal.ZERO, "Free food", LocalDate.now(), null, "Food")
         );
-        byte[] bytesZero = new ObjectMapper().findAndRegisterModules().writeValueAsBytes(dtosZero);
+        byte[] bytesZero = JsonMapper.builder().findAndAddModules().build().writeValueAsBytes(dtosZero);
         MockMultipartFile fileZero = new MockMultipartFile("file", "expenses.json", "application/json", bytesZero);
 
         assertThrows(IllegalArgumentException.class, () -> importService.importExpensesFromJson(fileZero, testUser));
@@ -213,7 +214,7 @@ class ImportServiceImplTest {
         List<ExpenseDto> dtosNeg = List.of(
                 new ExpenseDto(null, new BigDecimal("-10.00"), "Negative", LocalDate.now(), null, "Food")
         );
-        byte[] bytesNeg = new ObjectMapper().findAndRegisterModules().writeValueAsBytes(dtosNeg);
+        byte[] bytesNeg = JsonMapper.builder().findAndAddModules().build().writeValueAsBytes(dtosNeg);
         MockMultipartFile fileNeg = new MockMultipartFile("file", "expenses.json", "application/json", bytesNeg);
 
         assertThrows(IllegalArgumentException.class, () -> importService.importExpensesFromJson(fileNeg, testUser));
@@ -225,7 +226,7 @@ class ImportServiceImplTest {
         List<IncomeDto> dtosZero = List.of(
                 new IncomeDto(null, BigDecimal.ZERO, "Zero Salary", "", LocalDate.now(), false, null)
         );
-        byte[] bytesZero = new ObjectMapper().findAndRegisterModules().writeValueAsBytes(dtosZero);
+        byte[] bytesZero = JsonMapper.builder().findAndAddModules().build().writeValueAsBytes(dtosZero);
         MockMultipartFile fileZero = new MockMultipartFile("file", "incomes.json", "application/json", bytesZero);
 
         assertThrows(IllegalArgumentException.class, () -> importService.importIncomesFromJson(fileZero, testUser));
@@ -233,7 +234,7 @@ class ImportServiceImplTest {
         List<IncomeDto> dtosBlankSource = List.of(
                 new IncomeDto(null, new BigDecimal("100.00"), "   ", "", LocalDate.now(), false, null)
         );
-        byte[] bytesBlankSource = new ObjectMapper().findAndRegisterModules().writeValueAsBytes(dtosBlankSource);
+        byte[] bytesBlankSource = JsonMapper.builder().findAndAddModules().build().writeValueAsBytes(dtosBlankSource);
         MockMultipartFile fileBlankSource = new MockMultipartFile(
                 "file", "incomes.json", "application/json", bytesBlankSource);
 

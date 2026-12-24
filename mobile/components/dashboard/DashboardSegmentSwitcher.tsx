@@ -18,14 +18,14 @@ export interface DashboardSegmentSwitcherProps {
   style?: StyleProp<ViewStyle>;
 }
 
-const TAB_GAP = 5;
+const TAB_GAP = 4;
 const CONTAINER_PADDING = 4;
 
 export const DashboardSegmentSwitcher = memo(function DashboardSegmentSwitcher({
   activeSegment,
   onSelectSegment,
   colors: c,
-  theme: _theme,
+  theme,
   goalsCount = 0,
   loansCount = 0,
   style,
@@ -33,6 +33,7 @@ export const DashboardSegmentSwitcher = memo(function DashboardSegmentSwitcher({
   const totalCommitments = (goalsCount || 0) + (loansCount || 0);
   const reducedMotion = useReducedMotion();
   const [containerWidth, setContainerWidth] = useState(0);
+  const isDark = theme === 'dark';
 
   const tabs: Array<{
     id: DashboardSegment;
@@ -40,11 +41,11 @@ export const DashboardSegmentSwitcher = memo(function DashboardSegmentSwitcher({
     icon: keyof typeof Ionicons.glyphMap;
     badge?: number;
   }> = [
-    { id: 'overview', label: 'Overview', icon: 'grid-outline' },
-    { id: 'analytics', label: 'Analytics', icon: 'pie-chart-outline' },
+    { id: 'overview', label: 'Overview', icon: 'sparkles-outline' },
+    { id: 'analytics', label: 'Analytics', icon: 'stats-chart-outline' },
     {
       id: 'goals',
-      label: 'Goals & Loans',
+      label: 'Goals',
       icon: 'flag-outline',
       badge: totalCommitments > 0 ? totalCommitments : undefined,
     },
@@ -65,8 +66,9 @@ export const DashboardSegmentSwitcher = memo(function DashboardSegmentSwitcher({
     } else {
       Animated.spring(slideAnim, {
         toValue: targetOffset,
-        tension: 70,
-        friction: 11,
+        stiffness: 340,
+        damping: 28,
+        mass: 0.8,
         useNativeDriver: true,
       }).start();
     }
@@ -90,14 +92,13 @@ export const DashboardSegmentSwitcher = memo(function DashboardSegmentSwitcher({
       style={[
         styles.container,
         {
-          backgroundColor: c.fillSubtle,
+          backgroundColor: c.card,
           borderColor: c.border,
         },
         style,
       ]}
       accessibilityRole="tablist"
     >
-      {/* Sliding Active Pill Background - Guaranteed clear gap prevents outline collision */}
       {tabWidth > 0 && (
         <Animated.View
           pointerEvents="none"
@@ -105,8 +106,7 @@ export const DashboardSegmentSwitcher = memo(function DashboardSegmentSwitcher({
             styles.activeIndicator,
             {
               width: tabWidth,
-              backgroundColor: c.card,
-              borderColor: c.borderAccent,
+              backgroundColor: c.primary,
               shadowColor: c.primary,
               transform: [{ translateX: slideAnim }],
             },
@@ -119,7 +119,7 @@ export const DashboardSegmentSwitcher = memo(function DashboardSegmentSwitcher({
         return (
           <TouchableOpacity
             key={tab.id}
-            activeOpacity={0.8}
+            activeOpacity={0.85}
             onPress={() => handlePress(tab.id)}
             accessibilityRole="tab"
             accessibilityState={{ selected: isActive }}
@@ -129,17 +129,15 @@ export const DashboardSegmentSwitcher = memo(function DashboardSegmentSwitcher({
             <Ionicons
               name={tab.icon}
               size={14}
-              color={isActive ? c.primary : c.textMuted}
+              color={isActive ? c.onPrimary : c.textMuted}
             />
             <Text
               style={[
                 styles.tabLabel,
-                { color: isActive ? c.text : c.textMuted },
+                { color: isActive ? c.onPrimary : c.textMuted },
                 isActive && styles.tabLabelActive,
               ]}
               numberOfLines={1}
-              adjustsFontSizeToFit
-              minimumFontScale={0.85}
             >
               {tab.label}
             </Text>
@@ -149,17 +147,17 @@ export const DashboardSegmentSwitcher = memo(function DashboardSegmentSwitcher({
                 style={[
                   styles.badge,
                   {
-                    backgroundColor: isActive ? c.primary : c.fillStrong,
+                    backgroundColor: isActive ? 'rgba(255,255,255,0.24)' : c.accent + '24',
                   },
                 ]}
               >
                 <Text
                   style={[
                     styles.badgeText,
-                    { color: isActive ? c.onPrimary : c.textMuted },
+                    { color: isActive ? c.onPrimary : c.accent },
                   ]}
                 >
-                  {tab.badge}
+                  {tab.badge > 99 ? '99+' : tab.badge}
                 </Text>
               </View>
             )}
@@ -170,17 +168,14 @@ export const DashboardSegmentSwitcher = memo(function DashboardSegmentSwitcher({
   );
 });
 
-DashboardSegmentSwitcher.displayName = 'DashboardSegmentSwitcher';
-
 const styles = StyleSheet.create({
   container: {
     flexDirection: 'row',
     alignItems: 'center',
+    borderRadius: 999,
+    borderWidth: 1,
     padding: CONTAINER_PADDING,
     gap: TAB_GAP,
-    borderRadius: 14,
-    borderWidth: 1,
-    marginHorizontal: 0,
     marginBottom: 16,
     position: 'relative',
   },
@@ -189,43 +184,40 @@ const styles = StyleSheet.create({
     top: CONTAINER_PADDING,
     bottom: CONTAINER_PADDING,
     left: CONTAINER_PADDING,
-    borderRadius: 10,
-    borderWidth: 1,
-    elevation: 2,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.14,
-    shadowRadius: 4,
+    borderRadius: 999,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.25,
+    shadowRadius: 8,
+    elevation: 4,
   },
   tabBtn: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 10,
-    paddingHorizontal: 4,
-    borderRadius: 10,
-    minHeight: 44, // Fitts's Law touch target minimum
-    gap: 4,
-    zIndex: 2,
+    gap: 6,
+    paddingVertical: 9,
+    paddingHorizontal: 8,
+    borderRadius: 999,
+    zIndex: 1,
   },
   tabLabel: {
-    fontSize: 12,
+    fontSize: 12.5,
     fontWeight: '600',
-    letterSpacing: -0.2,
   },
   tabLabelActive: {
-    fontWeight: '700',
+    fontWeight: '800',
   },
   badge: {
-    paddingHorizontal: 4,
-    height: 16,
-    minWidth: 16,
-    borderRadius: 8,
+    minWidth: 18,
+    height: 18,
+    borderRadius: 9,
+    paddingHorizontal: 5,
     alignItems: 'center',
     justifyContent: 'center',
   },
   badgeText: {
-    fontSize: 9.5,
-    fontWeight: '700',
+    fontSize: 10,
+    fontWeight: '800',
   },
 });

@@ -219,36 +219,39 @@ export const CapturePermissionBanner = memo(function CapturePermissionBanner({
           <Ionicons name="close" size={18} color={c.textMuted} />
         </TouchableOpacity>
       </View>
-      <View style={styles.actionRow}>
+      <View style={styles.actionStack}>
         <TouchableOpacity
-          activeOpacity={0.8}
+          activeOpacity={0.85}
           onPress={handleEnable}
           style={[styles.enableBtn, { backgroundColor: c.primary }]}
           accessibilityRole="button"
           accessibilityLabel="Enable automatic transaction capture"
         >
-          <Ionicons name="shield-checkmark-outline" size={16} color={c.onPrimary} style={{ marginRight: 6 }} />
-          <Text style={[styles.enableText, { color: c.onPrimary }]}>Enable Auto-Capture</Text>
+          <Ionicons name="shield-checkmark-outline" size={16} color={c.onPrimary} style={{ marginRight: 7 }} />
+          <Text style={[styles.enableText, { color: c.onPrimary }]} numberOfLines={1}>Enable Auto-Capture</Text>
         </TouchableOpacity>
-        <TouchableOpacity
-          activeOpacity={0.7}
-          onPress={() => {
-            setReturnedRestricted(false);
-            setGuideOpen(true);
-          }}
-          style={styles.dismissBtn}
-          accessibilityRole="button"
-        >
-          <Text style={[styles.dismissText, { color: c.primary }]}>Setup Guide</Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          activeOpacity={0.7}
-          onPress={handleDismiss}
-          style={styles.dismissBtn}
-          accessibilityRole="button"
-        >
-          <Text style={[styles.dismissText, { color: c.textMuted }]}>Not Now</Text>
-        </TouchableOpacity>
+        <View style={styles.secondaryRow}>
+          <TouchableOpacity
+            activeOpacity={0.75}
+            onPress={() => {
+              setReturnedRestricted(false);
+              setGuideOpen(true);
+            }}
+            style={[styles.secondaryBtn, { backgroundColor: c.fillSubtle, borderColor: c.primary + '45' }]}
+            accessibilityRole="button"
+          >
+            <Ionicons name="book-outline" size={14} color={c.primary} style={{ marginRight: 5 }} />
+            <Text style={[styles.dismissText, { color: c.primary }]} numberOfLines={1}>Setup Guide</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            activeOpacity={0.75}
+            onPress={handleDismiss}
+            style={[styles.secondaryBtn, { backgroundColor: c.fillSubtle, borderColor: c.border }]}
+            accessibilityRole="button"
+          >
+            <Text style={[styles.dismissText, { color: c.textMuted }]} numberOfLines={1}>Not Now</Text>
+          </TouchableOpacity>
+        </View>
       </View>
       <CaptureGuideModal
         visible={guideOpen}
@@ -303,29 +306,40 @@ const styles = StyleSheet.create({
   closeBtn: {
     padding: 2,
   },
-  actionRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
+  actionStack: {
     marginTop: 12,
-    gap: 12,
+    gap: 8,
   },
   enableBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 8,
+    justifyContent: 'center',
+    width: '100%',
+    paddingVertical: 10,
     paddingHorizontal: 16,
-    borderRadius: 10,
+    borderRadius: 12,
   },
   enableText: {
-    fontSize: 13,
-    fontWeight: '600',
+    fontSize: 13.5,
+    fontWeight: '700',
   },
-  dismissBtn: {
+  secondaryRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  secondaryBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
     paddingVertical: 8,
-    paddingHorizontal: 12,
+    paddingHorizontal: 10,
+    borderRadius: 10,
+    borderWidth: 1,
   },
   dismissText: {
-    fontSize: 13,
-    fontWeight: '500',
+    fontSize: 12.5,
+    fontWeight: '600',
   },
 });

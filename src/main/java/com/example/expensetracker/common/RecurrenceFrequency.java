@@ -1,6 +1,7 @@
 package com.example.expensetracker.common;
 
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.Locale;
 
 /**
@@ -15,62 +16,83 @@ import java.util.Locale;
 public enum RecurrenceFrequency {
     DAILY {
         @Override
-        public LocalDate nextOccurrence(LocalDate anchor, Integer intervalDays) {
-            return anchor.plusDays(1);
+        public LocalDate nextOccurrence(LocalDate current, Integer intervalDays, LocalDate anchor) {
+            return current.plusDays(1);
         }
     },
     WEEKLY {
         @Override
-        public LocalDate nextOccurrence(LocalDate anchor, Integer intervalDays) {
-            return anchor.plusWeeks(1);
+        public LocalDate nextOccurrence(LocalDate current, Integer intervalDays, LocalDate anchor) {
+            return current.plusWeeks(1);
         }
     },
     BIWEEKLY {
         @Override
-        public LocalDate nextOccurrence(LocalDate anchor, Integer intervalDays) {
-            return anchor.plusWeeks(2);
+        public LocalDate nextOccurrence(LocalDate current, Integer intervalDays, LocalDate anchor) {
+            return current.plusWeeks(2);
         }
     },
     MONTHLY {
         @Override
-        public LocalDate nextOccurrence(LocalDate anchor, Integer intervalDays) {
-            return anchor.plusMonths(1);
+        public LocalDate nextOccurrence(LocalDate current, Integer intervalDays, LocalDate anchor) {
+            return addMonthsKeepingDay(current, 1, anchor);
         }
     },
     QUARTERLY {
         @Override
-        public LocalDate nextOccurrence(LocalDate anchor, Integer intervalDays) {
-            return anchor.plusMonths(3);
+        public LocalDate nextOccurrence(LocalDate current, Integer intervalDays, LocalDate anchor) {
+            return addMonthsKeepingDay(current, 3, anchor);
         }
     },
     SEMI_ANNUALLY {
         @Override
-        public LocalDate nextOccurrence(LocalDate anchor, Integer intervalDays) {
-            return anchor.plusMonths(6);
+        public LocalDate nextOccurrence(LocalDate current, Integer intervalDays, LocalDate anchor) {
+            return addMonthsKeepingDay(current, 6, anchor);
         }
     },
     YEARLY {
         @Override
-        public LocalDate nextOccurrence(LocalDate anchor, Integer intervalDays) {
-            return anchor.plusYears(1);
+        public LocalDate nextOccurrence(LocalDate current, Integer intervalDays, LocalDate anchor) {
+            LocalDate reference = anchor != null ? anchor : current;
+            YearMonth target = YearMonth.of(current.getYear() + 1, reference.getMonth());
+            return target.atDay(Math.min(reference.getDayOfMonth(), target.lengthOfMonth()));
         }
     },
     CUSTOM {
         @Override
-        public LocalDate nextOccurrence(LocalDate anchor, Integer intervalDays) {
+        public LocalDate nextOccurrence(LocalDate current, Integer intervalDays, LocalDate anchor) {
             int days = (intervalDays != null && intervalDays > 0) ? intervalDays : 30;
-            return anchor.plusDays(days);
+            return current.plusDays(days);
         }
     };
 
     /**
-     * Calculates the subsequent occurrence from an anchor date.
+     * Calculates the subsequent occurrence.
+     * <p>
+     * Month-based frequencies clamp to the length of the target month, so a schedule that started on the 31st
+     * lands on Feb 28 and then returns to Mar 31 <em>only if</em> the original day is known. Deriving every date
+     * from the previous (already clamped) one would drift to the 28th forever, which is why callers should pass
+     * the {@code anchor}: the date the schedule originally started on.
      *
-     * @param anchor       starting/current due date
+     * @param current      the occurrence that was just processed (the current due date)
      * @param intervalDays optional custom interval in days
+     * @param anchor       the date the schedule originally started on, or {@code null} to use {@code current}
      * @return the calculated next occurrence date
      */
-    public abstract LocalDate nextOccurrence(LocalDate anchor, Integer intervalDays);
+    public abstract LocalDate nextOccurrence(LocalDate current, Integer intervalDays, LocalDate anchor);
+
+    /**
+     * Calculates the subsequent occurrence from {@code current} alone (no anchor day available).
+     */
+    public LocalDate nextOccurrence(LocalDate current, Integer intervalDays) {
+        return nextOccurrence(current, intervalDays, null);
+    }
+
+    private static LocalDate addMonthsKeepingDay(LocalDate current, int months, LocalDate anchor) {
+        int day = anchor != null ? anchor.getDayOfMonth() : current.getDayOfMonth();
+        YearMonth target = YearMonth.from(current).plusMonths(months);
+        return target.atDay(Math.min(day, target.lengthOfMonth()));
+    }
 
     /**
      * Parses a raw frequency string into a typed {@link RecurrenceFrequency}.

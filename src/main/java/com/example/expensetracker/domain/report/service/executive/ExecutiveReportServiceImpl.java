@@ -7,6 +7,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Objects;
 
 import com.example.expensetracker.domain.budget.model.Budget;
 import com.example.expensetracker.domain.budget.repository.BudgetRepository;
@@ -58,11 +59,11 @@ public class ExecutiveReportServiceImpl implements ExecutiveReportService {
             RecurringExpenseRepository recurringExpenseRepository,
             BudgetRepository budgetRepository,
             @Autowired(required = false) LoanAdjustmentRepository loanAdjustmentRepository) {
-        this.expenseRepository = expenseRepository;
-        this.incomeRepository = incomeRepository;
-        this.savingsGoalRepository = savingsGoalRepository;
-        this.recurringExpenseRepository = recurringExpenseRepository;
-        this.budgetRepository = budgetRepository;
+        this.expenseRepository = Objects.requireNonNull(expenseRepository, "expenseRepository");
+        this.incomeRepository = Objects.requireNonNull(incomeRepository, "incomeRepository");
+        this.savingsGoalRepository = Objects.requireNonNull(savingsGoalRepository, "savingsGoalRepository");
+        this.recurringExpenseRepository = Objects.requireNonNull(recurringExpenseRepository, "recurringExpenseRepository");
+        this.budgetRepository = Objects.requireNonNull(budgetRepository, "budgetRepository");
         this.loanAdjustmentRepository = loanAdjustmentRepository;
     }
 
@@ -93,7 +94,13 @@ public class ExecutiveReportServiceImpl implements ExecutiveReportService {
         List<LoanAdjustment> loans = loanAdjustmentRepository != null
                 ? loanAdjustmentRepository.findByUserOrderByAdjustmentDateDescIdDesc(user)
                 : List.of();
-        return new ExecutiveReportData(expenses, incomes, goals, recurring, budgets, loans);
+        return new ExecutiveReportData(
+                expenses != null ? expenses : List.of(),
+                incomes != null ? incomes : List.of(),
+                goals != null ? goals : List.of(),
+                recurring != null ? recurring : List.of(),
+                budgets != null ? budgets : List.of(),
+                loans != null ? loans : List.of());
     }
 
     /**
@@ -121,7 +128,11 @@ public class ExecutiveReportServiceImpl implements ExecutiveReportService {
         } else {
             candidates = incomeRepository.findByUserAndIncomeDateLessThanEqual(user, queryTo);
         }
+        if (candidates == null) {
+            return List.of();
+        }
         return candidates.stream()
+                .filter(Objects::nonNull)
                 .filter(income -> {
                     LocalDate counted = IncomeRules.effectiveDate(income);
                     return counted != null

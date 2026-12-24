@@ -1,6 +1,7 @@
 import {
   CROSS_SOURCE_WINDOW_MS,
   RETRY_MAX_AGE_MS,
+  SAME_KEY_WINDOW_MS,
   SEEN_TTL_MS,
   addSeen,
   fingerprint,
@@ -64,6 +65,37 @@ describe('duplicates', () => {
   it('never matches on an empty fingerprint', () => {
     const seen = addSeen([], item(), '', NOW);
     expect(isDuplicate(seen, item({ key: 'k2', pkg: 'com.gpay' }), '')).toBe(false);
+  });
+
+  it('drops identical key re-delivered within SAME_KEY_WINDOW_MS but keeps legitimate repeat same-text purchases later', () => {
+    const seen = addSeen([], item({ key: 'gpay|paid 50', pkg: 'com.gpay', at: NOW }), fingerprint('DEBIT', 50), NOW);
+    // Immediate Android notification re-post within 2 minutes -> duplicate
+    expect(
+      isDuplicate(seen, item({ key: 'gpay|paid 50', pkg: 'com.gpay', at: NOW + 45_000 }), fingerprint('DEBIT', 50))
+    ).toBe(true);
+    // Repeat coffee purchase 3 hours later with identical text -> NOT a duplicate
+    expect(
+      isDuplicate(
+        seen,
+        item({ key: 'gpay|paid 50', pkg: 'com.gpay', at: NOW + SAME_KEY_WINDOW_MS + 60_000 }),
+        fingerprint('DEBIT', 50)
+      )
+    ).toBe(false);
+    // Timestamp-suffixed queue collision key behaves identically
+    expect(
+      isDuplicate(
+        seen,
+        item({ key: `gpay|paid 50:${NOW + 30_000}`, pkg: 'com.gpay', at: NOW + 30_000 }),
+        fingerprint('DEBIT', 50)
+      )
+    ).toBe(true);
+    expect(
+      isDuplicate(
+        seen,
+        item({ key: `gpay|paid 50:${NOW + SAME_KEY_WINDOW_MS + 10_000}`, pkg: 'com.gpay', at: NOW + SAME_KEY_WINDOW_MS + 10_000 }),
+        fingerprint('DEBIT', 50)
+      )
+    ).toBe(false);
   });
 });
 

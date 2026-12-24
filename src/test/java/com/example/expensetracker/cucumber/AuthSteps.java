@@ -2,8 +2,8 @@ package com.example.expensetracker.cucumber;
 
 import com.example.expensetracker.cucumber.CucumberSpringConfig.TestContext;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import io.cucumber.java.Before;
 import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
@@ -132,7 +132,7 @@ public class AuthSteps {
         // Login returns 200 OK with an AuthResponse (token, userId, name, currency, hasSecurityPin)
         if (result.getResponse().getStatus() == 200) {
             JsonNode json = objectMapper.readTree(result.getResponse().getContentAsString());
-            ctx.authToken = json.has("token") ? json.get("token").asText() : null;
+            ctx.authToken = json.has("token") ? json.get("token").asString() : null;
             ctx.userId = json.has("userId") ? json.get("userId").asLong() : null;
             ctx.email = email;
         }
@@ -156,8 +156,8 @@ public class AuthSteps {
         assertNotNull(ctx.lastResponse, "No response captured");
         JsonNode json = objectMapper.readTree(ctx.lastResponse.getResponse().getContentAsString());
         assertTrue(json.has("token"), "Response should contain a 'token' field");
-        assertNotNull(json.get("token").asText(), "Token should not be null");
-        assertFalse(json.get("token").asText().isBlank(), "Token should not be blank");
+        assertNotNull(json.get("token").asString(), "Token should not be null");
+        assertFalse(json.get("token").asString().isBlank(), "Token should not be blank");
     }
 
     @Then("the response should contain a user id")
@@ -176,7 +176,7 @@ public class AuthSteps {
         // The error response may be JSON with a "message" field, or plain text.
         if (body.trim().startsWith("{")) {
             JsonNode json = objectMapper.readTree(body);
-            String message = json.has("message") ? json.get("message").asText() : "";
+            String message = json.has("message") ? json.get("message").asString() : "";
             assertTrue(message.toLowerCase().contains(fragment.toLowerCase()),
                     "Expected message to contain '" + fragment + "' but was: " + message);
         } else {

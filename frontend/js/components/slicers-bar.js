@@ -78,8 +78,8 @@ export class SlicersBar {
     wrap.style.cssText = "margin-top:14px;padding-top:14px;border-top:1px solid var(--border);display:flex;flex-direction:column;gap:10px;";
     wrap.innerHTML = `
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:8px;align-items:end;">
-        <div><label class="eyebrow" for="fltFromDate" style="display:block;margin-bottom:4px;">From Date</label><input id="fltFromDate" class="input" type="date" style="padding:6px 10px;font-size:0.78rem;" /></div>
-        <div><label class="eyebrow" for="fltToDate" style="display:block;margin-bottom:4px;">To Date</label><input id="fltToDate" class="input" type="date" style="padding:6px 10px;font-size:0.78rem;" /></div>
+        <div><label class="eyebrow" for="fltFromDate" style="display:block;margin-bottom:4px;">From Date</label><input id="fltFromDate" class="input" type="date" style="width:100%;min-width:0;padding:6px 10px;font-size:0.78rem;" /></div>
+        <div><label class="eyebrow" for="fltToDate" style="display:block;margin-bottom:4px;">To Date</label><input id="fltToDate" class="input" type="date" style="width:100%;min-width:0;padding:6px 10px;font-size:0.78rem;" /></div>
         <div><label class="eyebrow" for="fltMinAmt" style="display:block;margin-bottom:4px;">Min Amount</label><input id="fltMinAmt" class="input mono" type="number" min="0" step="any" placeholder="0" style="padding:6px 10px;font-size:0.78rem;" /></div>
         <div><label class="eyebrow" for="fltMaxAmt" style="display:block;margin-bottom:4px;">Max Amount</label><input id="fltMaxAmt" class="input mono" type="number" min="0" step="any" placeholder="Any" style="padding:6px 10px;font-size:0.78rem;" /></div>
         <div><label class="eyebrow" for="fltCategory" style="display:block;margin-bottom:4px;">Category</label><select id="fltCategory" class="select" style="padding:6px 10px;font-size:0.78rem;"><option value="ALL">All Categories</option></select></div>

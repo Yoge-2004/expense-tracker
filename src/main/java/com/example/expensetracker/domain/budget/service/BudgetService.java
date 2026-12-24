@@ -30,6 +30,14 @@ public interface BudgetService {
     void deleteBudgetById(Long budgetId);
 
     /**
+     * Deletes a budget limit by its primary key ID only if it is owned by {@code userId}.
+     *
+     * @param budgetId database ID of the budget to delete
+     * @param userId   the owning user ID that must match the budget's owner
+     */
+    void deleteBudgetByIdForUser(Long budgetId, Long userId);
+
+    /**
      * Deletes the budget configured for a specific user and category.
      *
      * @param userId     the owning user ID

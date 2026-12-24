@@ -191,4 +191,48 @@ class JwtAuthenticationFilterTest {
         verify(cookieService).clearLite(request, response);
         verify(filterChain).doFilter(request, response);
     }
+
+    @Test
+    @DisplayName("doFilterInternal uses ET_LITE_SESSION on /lite routes even when ET_SESSION is also present")
+    void doFilterInternal_dualCookiesOnLiteRoute_prefersLiteSession() throws ServletException, IOException {
+        String spaToken = "spa-user-a-jwt";
+        String liteToken = "lite-user-b-jwt";
+        String liteEmail = "userb@example.com";
+        request.setServletPath("/lite/budgets");
+        request.setCookies(
+                new jakarta.servlet.http.Cookie(BrowserSessionCookieService.SESSION_COOKIE, spaToken),
+                new jakarta.servlet.http.Cookie(BrowserSessionCookieService.LITE_SESSION_COOKIE, liteToken));
+
+        UserDetails liteUser = new User(liteEmail, "password", List.of(new SimpleGrantedAuthority("ROLE_USER")));
+        when(jwtService.extractUsername(liteToken)).thenReturn(liteEmail);
+        when(userDetailsService.loadUserByUsername(liteEmail)).thenReturn(liteUser);
+        when(jwtService.isTokenValid(liteToken, liteUser)).thenReturn(true);
+
+        filter.doFilterInternal(request, response, filterChain);
+
+        assertNotNull(SecurityContextHolder.getContext().getAuthentication());
+        assertEquals(liteEmail, SecurityContextHolder.getContext().getAuthentication().getName());
+        verify(jwtService, never()).extractUsername(spaToken);
+        verify(filterChain).doFilter(request, response);
+    }
+
+    @Test
+    @DisplayName("doFilterInternal clears only ET_LITE_SESSION on /lite routes when stale alongside ET_SESSION")
+    void doFilterInternal_staleLiteCookieWithSpaCookie_clearsOnlyLiteCookie() throws ServletException, IOException {
+        BrowserSessionCookieService cookieService = mock(BrowserSessionCookieService.class);
+        JwtAuthenticationFilter cookieFilter = new JwtAuthenticationFilter(jwtService, userDetailsService, cookieService);
+        request.setServletPath("/lite/dashboard");
+        request.setCookies(
+                new jakarta.servlet.http.Cookie(BrowserSessionCookieService.SESSION_COOKIE, "valid-spa-jwt"),
+                new jakarta.servlet.http.Cookie(BrowserSessionCookieService.LITE_SESSION_COOKIE, "stale-lite-jwt"));
+
+        when(jwtService.extractUsername("stale-lite-jwt")).thenThrow(new MalformedJwtException("stale"));
+
+        cookieFilter.doFilterInternal(request, response, filterChain);
+
+        assertNull(SecurityContextHolder.getContext().getAuthentication());
+        verify(cookieService).clearLite(request, response);
+        verify(cookieService, never()).clear(request, response);
+        verify(filterChain).doFilter(request, response);
+    }
 }

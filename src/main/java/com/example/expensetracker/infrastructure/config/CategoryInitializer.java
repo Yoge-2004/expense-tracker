@@ -7,6 +7,7 @@ import org.springframework.context.event.EventListener;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -59,18 +60,29 @@ public class CategoryInitializer {
             }
         }
 
+        List<Category> toCreate = new ArrayList<>();
         for (String catName : defaultCategories) {
+            String normalized = catName.trim().toLowerCase(Locale.ROOT);
+            if (existingNames.add(normalized)) {
+                Category cat = new Category();
+                cat.setName(catName);
+                cat.setUser(null); // Global category
+                toCreate.add(cat);
+            }
+        }
+        if (!toCreate.isEmpty()) {
             try {
-                String normalized = catName.trim().toLowerCase(Locale.ROOT);
-                if (existingNames.add(normalized)) {
-                    Category cat = new Category();
-                    cat.setName(catName);
-                    cat.setUser(null); // Global category
-                    categoryRepository.save(cat);
-                    log.info("Initialized global category: {}", catName);
-                }
+                categoryRepository.saveAll(toCreate);
+                log.info("Initialized {} global categories in batch", toCreate.size());
             } catch (Exception e) {
-                log.warn("Could not initialize default category {}: {}", catName, e.getMessage());
+                log.warn("Batch global category initialization failed ({}); falling back to per-category save", e.getMessage());
+                for (Category cat : toCreate) {
+                    try {
+                        categoryRepository.save(cat);
+                    } catch (Exception itemEx) {
+                        log.warn("Could not initialize default category {}: {}", cat.getName(), itemEx.getMessage());
+                    }
+                }
             }
         }
     }

@@ -1,5 +1,6 @@
 package com.example.expensetracker.infrastructure.resilience;
 
+import com.example.expensetracker.infrastructure.logging.LoggingUtils;
 import com.example.expensetracker.infrastructure.resilience.FallbackBaselineStore.Change;
 import com.example.expensetracker.infrastructure.resilience.FallbackBaselineStore.Conflict;
 import com.example.expensetracker.infrastructure.resilience.FallbackBaselineStore.TableDelta;
@@ -7,20 +8,27 @@ import com.example.expensetracker.infrastructure.resilience.FallbackSchemaManage
 import com.example.expensetracker.infrastructure.resilience.FallbackSchemaManager.Tbl;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import java.math.BigDecimal;
 import java.sql.Connection;
+import java.sql.Date;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Savepoint;
+import java.sql.Timestamp;
 import java.sql.Types;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 /**
@@ -51,6 +59,15 @@ public final class FallbackSyncEngine {
     /** Ids created in the fallback start this far above the highest id mirrored from the primary. */
     public static final long ID_GAP = 1_000_000L;
 
+    private static final String KEY_SEPARATOR = "\u001f";
+    private static final String NULL_MARK = "\u0000";
+    private static final String REDACTED_VALUE = "[REDACTED]";
+    private static final int MAX_LOG_REASON_LENGTH = 120;
+    private static final List<String> SENSITIVE_COLUMN_TOKENS = List.of(
+            "password", "passwd", "secret", "token", "otp", "pin", "hash", "salt",
+            "private_key", "recovery_code", "challenge", "credential", "api_key",
+            "apikey", "auth_key", "encryption_key", "backup_key");
+
     private final FallbackSchemaManager schemaManager;
     private final FallbackBaselineStore baselineStore;
 
@@ -59,9 +76,14 @@ public final class FallbackSyncEngine {
         this.baselineStore = new FallbackBaselineStore(this.schemaManager);
     }
 
+    FallbackSyncEngine(FallbackSchemaManager schemaManager, FallbackBaselineStore baselineStore) {
+        this.schemaManager = Objects.requireNonNull(schemaManager, "schemaManager must not be null");
+        this.baselineStore = Objects.requireNonNull(baselineStore, "baselineStore must not be null");
+    }
+
     /** Creates the bookkeeping tables in the fallback database (idempotent). */
     public void ensureSupportTables(Connection h2) throws SQLException {
-        schemaManager.ensureSupportTables(h2);
+        schemaManager.ensureSupportTables(Objects.requireNonNull(h2, "h2 connection must not be null"));
     }
 
     /**
@@ -69,7 +91,9 @@ public final class FallbackSyncEngine {
      * primary's metadata, so this works even when nothing ever created the entity tables in the fallback.
      */
     public void ensureSchema(Connection primary, Connection h2) throws SQLException {
-        schemaManager.ensureSchema(primary, h2);
+        schemaManager.ensureSchema(
+                Objects.requireNonNull(primary, "primary connection must not be null"),
+                Objects.requireNonNull(h2, "h2 connection must not be null"));
     }
 
     /**
@@ -77,12 +101,12 @@ public final class FallbackSyncEngine {
      * during an outage stay clear of ids the primary hands out in the meantime.
      */
     public int restartIdentities(Connection h2) throws SQLException {
-        return schemaManager.restartIdentities(h2);
+        return schemaManager.restartIdentities(Objects.requireNonNull(h2, "h2 connection must not be null"));
     }
 
     /** True when a baseline has been recorded, so changes can be detected. */
     public boolean hasBaseline(Connection h2) throws SQLException {
-        return baselineStore.hasBaseline(h2);
+        return baselineStore.hasBaseline(Objects.requireNonNull(h2, "h2 connection must not be null"));
     }
 
     /**
@@ -90,26 +114,55 @@ public final class FallbackSyncEngine {
      * data, so keeping it across a restore would make every restored row look edited or deleted.
      */
     public void clearBaseline(Connection h2) throws SQLException {
-        baselineStore.clearBaseline(h2);
+        baselineStore.clearBaseline(Objects.requireNonNull(h2, "h2 connection must not be null"));
     }
 
     /** Records the current state of every fallback table as the point later changes are measured against. */
     public int recordBaseline(Connection h2) throws SQLException {
-        return baselineStore.recordBaseline(h2);
+        return baselineStore.recordBaseline(Objects.requireNonNull(h2, "h2 connection must not be null"));
     }
 
     /** Number of rows that were created, edited or deleted in the fallback since the baseline. */
     public int pendingChanges(Connection h2) throws SQLException {
-        return baselineStore.pendingChanges(h2);
+        return baselineStore.pendingChanges(Objects.requireNonNull(h2, "h2 connection must not be null"));
     }
 
     /** Number of merge conflicts the fallback is holding for review. */
     public int conflictCount(Connection h2) throws SQLException {
-        return baselineStore.conflictCount(h2);
+        return baselineStore.conflictCount(Objects.requireNonNull(h2, "h2 connection must not be null"));
     }
 
     static String canon(Object v) {
         return FallbackRowCodec.canon(v);
+    }
+
+    static boolean isSensitiveColumn(String columnName) {
+        if (columnName == null || columnName.isBlank()) {
+            return false;
+        }
+        String lower = columnName.toLowerCase(Locale.ROOT);
+        for (String token : SENSITIVE_COLUMN_TOKENS) {
+            if (lower.contains(token)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    static Map<String, Object> redactSensitiveValues(Map<String, Object> values) {
+        if (values == null || values.isEmpty()) {
+            return Map.of();
+        }
+        Map<String, Object> sanitized = new LinkedHashMap<>(values.size());
+        for (Map.Entry<String, Object> entry : values.entrySet()) {
+            Object value = entry.getValue();
+            if (value != null && isSensitiveColumn(entry.getKey())) {
+                sanitized.put(entry.getKey(), REDACTED_VALUE);
+            } else {
+                sanitized.put(entry.getKey(), value);
+            }
+        }
+        return sanitized;
     }
 
     /**
@@ -119,6 +172,8 @@ public final class FallbackSyncEngine {
      * only sees writes made after the first call read the fallback.
      */
     public SyncResult syncBack(Connection h2, Connection primary) throws SQLException {
+        Objects.requireNonNull(h2, "h2 connection must not be null");
+        Objects.requireNonNull(primary, "primary connection must not be null");
         long startedNanos = System.nanoTime();
         schemaManager.ensureSupportTables(h2);
         if (!baselineStore.hasBaseline(h2)) {
@@ -137,15 +192,20 @@ public final class FallbackSyncEngine {
         }
         Map<String, Tbl> primaryTables = new LinkedHashMap<>();
         Map<String, TableDelta> byPrimary = new LinkedHashMap<>();
+        Map<String, TableDelta> syncedDelta = new LinkedHashMap<>();
         for (Map.Entry<String, TableDelta> e : delta.entrySet()) {
             String pgName = primaryNames.get(e.getKey().toLowerCase(Locale.ROOT));
             if (pgName == null) {
-                log.warn("Fallback sync: table {} does not exist in the primary database; {} change(s) skipped.",
-                        e.getKey(), e.getValue().size());
+                log.warn("Fallback sync: table {} does not exist in the primary database; {} change(s) deferred.",
+                        LoggingUtils.sanitize(e.getKey()), e.getValue().size());
                 continue;
             }
             primaryTables.put(pgName, schemaManager.loadTable(primary, pgName));
             byPrimary.put(pgName, e.getValue());
+            syncedDelta.put(e.getKey(), e.getValue());
+        }
+        if (syncedDelta.isEmpty()) {
+            return SyncResult.none();
         }
         List<String> order = schemaManager.dependencyOrder(primary, byPrimary.keySet());
 
@@ -158,6 +218,7 @@ public final class FallbackSyncEngine {
 
         boolean previous = primary.getAutoCommit();
         primary.setAutoCommit(false);
+        Throwable primaryFailure = null;
         try {
             for (String pgName : order) {
                 TableDelta d = byPrimary.get(pgName);
@@ -178,7 +239,7 @@ public final class FallbackSyncEngine {
                     } catch (SQLException ex) {
                         primary.rollback(sp);
                         conflicts.add(new Conflict(d.table.name(), change.key, change.isNew ? "INSERT" : "UPDATE",
-                                FallbackRowCodec.reason(ex), FallbackRowCodec.json(change.values)));
+                                FallbackRowCodec.reason(ex), FallbackRowCodec.json(redactSensitiveValues(change.values))));
                     }
                 }
             }
@@ -210,17 +271,32 @@ public final class FallbackSyncEngine {
             }
             primary.commit();
         } catch (SQLException | RuntimeException e) {
-            primary.rollback();
+            primaryFailure = e;
+            try {
+                primary.rollback();
+            } catch (SQLException rollbackEx) {
+                e.addSuppressed(rollbackEx);
+            }
             throw e;
         } finally {
-            primary.setAutoCommit(previous);
+            try {
+                primary.setAutoCommit(previous);
+            } catch (SQLException autoCommitEx) {
+                if (primaryFailure != null) {
+                    primaryFailure.addSuppressed(autoCommitEx);
+                } else {
+                    log.warn("Fallback sync: failed to restore primary autoCommit={}: {}",
+                            previous, LoggingUtils.sanitize(autoCommitEx.getMessage()));
+                }
+            }
         }
 
-        baselineStore.advanceBaseline(h2, delta, conflicts);
+        baselineStore.advanceBaseline(h2, syncedDelta, conflicts);
 
         for (Conflict c : conflicts) {
-            log.warn("Fallback sync conflict: {} {} on table {} was rejected by the primary database ({}); the row is kept in {}.",
-                    c.operation, "row", c.table, c.reason.length() > 40 ? c.reason.substring(0, 40) : c.reason, CONFLICT_TABLE);
+            String safeReason = sanitizeReasonForLog(c.reason);
+            log.warn("Fallback sync conflict: {} row on table {} was rejected by the primary database ({}); the row is kept in {}.",
+                    LoggingUtils.sanitize(c.operation), LoggingUtils.sanitize(c.table), safeReason, CONFLICT_TABLE);
         }
         SyncResult result = new SyncResult(inserted, updated, deleted, skipped, conflicts.size(),
                 (System.nanoTime() - startedNanos) / 1_000_000);
@@ -231,10 +307,7 @@ public final class FallbackSyncEngine {
 
     /** Returns 1 when a row was inserted, 2 when it was updated, 0 when it was already present. */
     private int upsert(Connection primary, Tbl target, Change change) throws SQLException {
-        List<Col> pkCols = new ArrayList<>();
-        for (String p : target.pk()) {
-            pkCols.add(target.col(p.toLowerCase(Locale.ROOT)));
-        }
+        List<Col> pkCols = resolvePkCols(target);
         boolean exists;
         try (PreparedStatement ps = primary.prepareStatement("SELECT 1 FROM "
                 + FallbackSchemaManager.q(target.name()) + " WHERE " + whereClause(pkCols))) {
@@ -255,14 +328,18 @@ public final class FallbackSyncEngine {
             throw new SQLException("primary key already used by a different row in the primary database", "23505");
         }
         if (exists) {
+            Set<String> pkLower = new HashSet<>(pkCols.size());
+            for (Col pk : pkCols) {
+                pkLower.add(pk.lower());
+            }
             List<Col> sets = new ArrayList<>();
             for (Col c : target.cols()) {
-                if (!target.pk().stream().anyMatch(p -> p.equalsIgnoreCase(c.name())) && change.values.containsKey(c.lower())) {
+                if (!pkLower.contains(c.lower()) && change.values.containsKey(c.lower())) {
                     sets.add(c);
                 }
             }
             if (sets.isEmpty()) {
-                return 2;
+                return 0;
             }
             List<String> assignments = sets.stream()
                     .map(c -> FallbackSchemaManager.q(c.name()) + " = ?")
@@ -286,6 +363,9 @@ public final class FallbackSyncEngine {
                 cols.add(c);
             }
         }
+        if (cols.isEmpty()) {
+            throw new SQLException("no matching columns to insert into primary table: " + target.name());
+        }
         List<String> names = new ArrayList<>();
         List<String> marks = new ArrayList<>();
         for (Col c : cols) {
@@ -304,8 +384,14 @@ public final class FallbackSyncEngine {
     }
 
     private boolean sameRowInPrimary(Connection primary, Tbl target, List<Col> pkCols, Change change) throws SQLException {
-        try (PreparedStatement ps = primary.prepareStatement("SELECT * FROM "
-                + FallbackSchemaManager.q(target.name()) + " WHERE " + whereClause(pkCols))) {
+        List<String> projection = target.cols().stream()
+                .map(c -> FallbackSchemaManager.q(c.name()))
+                .toList();
+        if (projection.isEmpty()) {
+            return false;
+        }
+        try (PreparedStatement ps = primary.prepareStatement("SELECT " + String.join(", ", projection)
+                + " FROM " + FallbackSchemaManager.q(target.name()) + " WHERE " + whereClause(pkCols))) {
             int i = 1;
             for (Col c : pkCols) {
                 bind(ps, i++, c, change.values.get(c.lower()));
@@ -327,16 +413,25 @@ public final class FallbackSyncEngine {
     }
 
     private int deleteByKey(Connection primary, Tbl target, String key) throws SQLException {
-        if (key.startsWith("k:")) {
-            log.warn("Fallback sync: cannot delete a row of {} whose key is too long to reconstruct.", target.name());
+        if (key == null || key.startsWith("k:")) {
+            log.warn("Fallback sync: cannot delete a row of {} whose key is too long to reconstruct.",
+                    LoggingUtils.sanitize(target.name()));
             return 0;
         }
-        List<String> parts = new ArrayList<>();
-        for (String p : target.pk()) {
-            Col c = target.col(p.toLowerCase(Locale.ROOT));
-            if (c != null) {
-                parts.add("CAST(" + FallbackSchemaManager.q(c.name()) + " AS VARCHAR(1000))");
+        List<Col> pkCols = resolvePkCols(target);
+        Object[] typedValues = tryParseKeyParts(pkCols, key);
+        if (typedValues != null) {
+            try (PreparedStatement ps = primary.prepareStatement("DELETE FROM "
+                    + FallbackSchemaManager.q(target.name()) + " WHERE " + whereClause(pkCols))) {
+                for (int i = 0; i < pkCols.size(); i++) {
+                    bind(ps, i + 1, pkCols.get(i), typedValues[i]);
+                }
+                return ps.executeUpdate();
             }
+        }
+        List<String> parts = new ArrayList<>(pkCols.size());
+        for (Col c : pkCols) {
+            parts.add("CAST(" + FallbackSchemaManager.q(c.name()) + " AS VARCHAR(1000))");
         }
         String expression = String.join(" || CHR(31) || ", parts);
         try (PreparedStatement ps = primary.prepareStatement("DELETE FROM "
@@ -344,6 +439,75 @@ public final class FallbackSyncEngine {
             ps.setString(1, key);
             return ps.executeUpdate();
         }
+    }
+
+    private static List<Col> resolvePkCols(Tbl target) throws SQLException {
+        if (target.pk().isEmpty()) {
+            throw new SQLException("primary table has no primary key columns: " + target.name());
+        }
+        List<Col> pkCols = new ArrayList<>(target.pk().size());
+        for (String p : target.pk()) {
+            Col col = target.col(p.toLowerCase(Locale.ROOT));
+            if (col == null) {
+                throw new SQLException("primary key column '" + p + "' not found on table: " + target.name());
+            }
+            pkCols.add(col);
+        }
+        return pkCols;
+    }
+
+    private static Object[] tryParseKeyParts(List<Col> pkCols, String key) {
+        String[] rawParts = key.split(KEY_SEPARATOR, -1);
+        if (rawParts.length != pkCols.size()) {
+            return null;
+        }
+        Object[] parsed = new Object[pkCols.size()];
+        for (int i = 0; i < pkCols.size(); i++) {
+            String raw = rawParts[i];
+            if (NULL_MARK.equals(raw)) {
+                parsed[i] = null;
+                continue;
+            }
+            Object value = parseKeyValue(pkCols.get(i), raw);
+            if (value == null) {
+                return null;
+            }
+            parsed[i] = value;
+        }
+        return parsed;
+    }
+
+    private static Object parseKeyValue(Col column, String raw) {
+        try {
+            return switch (column.type()) {
+                case Types.BIGINT -> Long.valueOf(raw);
+                case Types.INTEGER -> Integer.valueOf(raw);
+                case Types.SMALLINT, Types.TINYINT -> Short.valueOf(raw);
+                case Types.NUMERIC, Types.DECIMAL -> new BigDecimal(raw);
+                case Types.DOUBLE, Types.FLOAT -> Double.valueOf(raw);
+                case Types.REAL -> Float.valueOf(raw);
+                case Types.BOOLEAN, Types.BIT -> parseBooleanStrict(raw);
+                case Types.DATE -> Date.valueOf(raw);
+                case Types.TIMESTAMP, Types.TIMESTAMP_WITH_TIMEZONE -> Timestamp.valueOf(LocalDateTime.parse(raw));
+                case Types.BINARY, Types.VARBINARY, Types.LONGVARBINARY, Types.BLOB ->
+                        raw.startsWith("b:") ? Base64.getDecoder().decode(raw.substring(2)) : null;
+                case Types.VARCHAR, Types.NVARCHAR, Types.CHAR, Types.NCHAR,
+                        Types.LONGVARCHAR, Types.CLOB, Types.NCLOB, Types.OTHER -> raw;
+                default -> null;
+            };
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    private static Boolean parseBooleanStrict(String raw) {
+        if ("true".equalsIgnoreCase(raw)) {
+            return Boolean.TRUE;
+        }
+        if ("false".equalsIgnoreCase(raw)) {
+            return Boolean.FALSE;
+        }
+        return null;
     }
 
     private void fixSequence(Connection primary, Tbl t) {
@@ -366,11 +530,23 @@ public final class FallbackSyncEngine {
                 primary.releaseSavepoint(sp);
             } catch (SQLException e) {
                 primary.rollback(sp);
-                log.warn("Fallback sync: savepoint query failed to advance id sequence of {}: {}", t.name(), e.getMessage());
+                log.warn("Fallback sync: savepoint query failed to advance id sequence of {}: {}",
+                        LoggingUtils.sanitize(t.name()), LoggingUtils.sanitize(e.getMessage()));
             }
         } catch (SQLException e) {
-            log.warn("Fallback sync: savepoint setup failed for id sequence of {}: {}", t.name(), e.getMessage());
+            log.warn("Fallback sync: savepoint setup failed for id sequence of {}: {}",
+                    LoggingUtils.sanitize(t.name()), LoggingUtils.sanitize(e.getMessage()));
         }
+    }
+
+    private static String sanitizeReasonForLog(String reason) {
+        if (reason == null || reason.isBlank()) {
+            return "unknown error";
+        }
+        String clean = LoggingUtils.sanitize(reason);
+        return clean.length() > MAX_LOG_REASON_LENGTH
+                ? clean.substring(0, MAX_LOG_REASON_LENGTH) + "..."
+                : clean;
     }
 
     private static String whereClause(List<Col> pkCols) {

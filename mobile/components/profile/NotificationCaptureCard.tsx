@@ -86,16 +86,16 @@ export const NotificationCaptureCard = memo(function NotificationCaptureCard({
   const enableAll = useCallback(async () => {
     setCapturePaused(false);
 
-    // 1. If Android 13+ sideload restrictions likely apply and notification access isn't enabled yet,
-    // launch the guided setup sheet directly so users see restricted settings steps upfront.
-    if (getCaptureDiagnostics().restrictedSettingsPossible && !isNotificationAccessGranted()) {
+    // Always open the interactive guided wizard when either Notification Access or SMS isn't enabled yet
+    // so the user gets visual Android Restricted Settings steps, direct Settings deep-links, and auto-verification.
+    if (!isNotificationAccessGranted() || !hasSms) {
       setReturnedRestricted(false);
       setGuideOpen(true);
       return;
     }
 
     // 2. Request SMS permission only if not already granted
-    let smsOk = hasSms;
+    let smsOk: boolean = hasSms;
     let smsBlocked = false;
     if (!smsOk) {
       const smsStatus = await requestSmsPermissionWithStatus();
@@ -272,7 +272,7 @@ export const NotificationCaptureCard = memo(function NotificationCaptureCard({
 });
 
 const styles = StyleSheet.create({
-  block: { borderRadius: 18, borderWidth: 1, marginBottom: 20, overflow: 'hidden' },
+  block: { borderRadius: 22, borderWidth: StyleSheet.hairlineWidth, marginBottom: 14, overflow: 'hidden' },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 14, paddingHorizontal: 16, gap: 10 },
   secondaryRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 10, paddingHorizontal: 16, borderTopWidth: StyleSheet.hairlineWidth },
   left: { flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 },

@@ -91,4 +91,40 @@ class BrowserCsrfFilterTest {
         verify(chain, times(2)).doFilter(any(), any());
         verifyNoInteractions(cookieService);
     }
+
+    @Test
+    void skipsSpaSessionCsrfCheckOnLiteRoutesAndDelegatesToChannelValidator() throws Exception {
+        CsrfChannelValidator liteValidator = mock(CsrfChannelValidator.class);
+        BrowserCsrfFilter liteFilter = new BrowserCsrfFilter(cookieService, null, java.util.List.of(liteValidator));
+
+        MockHttpServletRequest req = new MockHttpServletRequest("POST", "/lite/expenses");
+        req.setServletPath("/lite/expenses");
+        req.setCookies(
+                new Cookie(BrowserSessionCookieService.SESSION_COOKIE, "spa-session-jwt"),
+                new Cookie(BrowserSessionCookieService.LITE_SESSION_COOKIE, "lite-session-jwt"));
+        MockHttpServletResponse res = new MockHttpServletResponse();
+
+        when(liteValidator.supports(req)).thenReturn(true);
+        when(liteValidator.isValid(req)).thenReturn(true);
+
+        liteFilter.doFilter(req, res, chain);
+
+        assertThat(res.getStatus()).isEqualTo(200);
+        verify(chain).doFilter(req, res);
+        verifyNoInteractions(cookieService);
+    }
+
+    @Test
+    void allowsLiteLoginPostEvenWhenStaleSpaSessionCookieIsPresent() throws Exception {
+        MockHttpServletRequest req = new MockHttpServletRequest("POST", "/lite/login");
+        req.setServletPath("/lite/login");
+        req.setCookies(new Cookie(BrowserSessionCookieService.SESSION_COOKIE, "stale-spa-jwt"));
+        MockHttpServletResponse res = new MockHttpServletResponse();
+
+        filter.doFilter(req, res, chain);
+
+        assertThat(res.getStatus()).isEqualTo(200);
+        verify(chain).doFilter(req, res);
+        verifyNoInteractions(cookieService);
+    }
 }

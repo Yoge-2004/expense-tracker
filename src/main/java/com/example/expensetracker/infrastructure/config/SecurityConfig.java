@@ -2,9 +2,12 @@ package com.example.expensetracker.infrastructure.config;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.http.HttpMethod;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -15,16 +18,15 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter;
-import org.springframework.boot.web.servlet.FilterRegistrationBean;
 
-import com.example.expensetracker.infrastructure.security.JwtAuthenticationFilter;
 import com.example.expensetracker.infrastructure.security.BrowserCsrfFilter;
+import com.example.expensetracker.infrastructure.security.JwtAuthenticationFilter;
 import com.example.expensetracker.infrastructure.security.RestAccessDeniedHandler;
 import com.example.expensetracker.infrastructure.security.RestAuthenticationEntryPoint;
 
-
 /**
- * Spring Security filter-chain, stateless session, CSP header, CSRF, and public-endpoint authorization configuration.
+ * Spring Security filter-chain, stateless session, externalized CSP header, CSRF,
+ * and extensible route authorization configuration.
  */
 @Slf4j
 @Configuration
@@ -32,90 +34,122 @@ import com.example.expensetracker.infrastructure.security.RestAuthenticationEntr
 @EnableMethodSecurity
 @RequiredArgsConstructor
 public class SecurityConfig {
-    private static final String CSP_POLICY =
-            "default-src 'self'; " +
-            "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://accounts.google.com; " +
-            "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com; " +
-            "font-src 'self' data: https://fonts.gstatic.com; " +
-            "img-src 'self' data: https://images.unsplash.com https://*.googleusercontent.com " +
-            "https://cozy-narwhal-3099ad.netlify.app; " +
-            "connect-src 'self' https://accounts.google.com https://ipapi.co " +
-            "https://yoge-2004-expense-tracker-backend.hf.space; " +
-            "frame-src 'self' https://accounts.google.com; " +
-            "frame-ancestors 'self'; " +
-            "object-src 'none'; " +
-            "base-uri 'self';";
 
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
     private final BrowserCsrfFilter browserCsrfFilter;
     private final RestAuthenticationEntryPoint restAuthenticationEntryPoint;
     private final RestAccessDeniedHandler restAccessDeniedHandler;
+    private final ObjectProvider<CspProperties> cspPropertiesProvider;
+    private final ObjectProvider<SecurityRouteContributor> routeContributors;
+
+    @Value("${app.security.swagger-public:true}")
+    private boolean swaggerPublic = true;
 
     @Bean
+    // Spring's default session-backed CSRF is replaced by BrowserCsrfFilter (HMAC double-submit) for cookie sessions.
     @SuppressWarnings("java:S4502")
     public SecurityFilterChain securityFilterChain(HttpSecurity http) {
+        String cspPolicy = cspPropertiesProvider.getIfAvailable(CspProperties::defaults).buildPolicyHeader();
         log.info("Configuring Spring SecurityFilterChain with stateless JWT authentication, RBAC, and security headers");
 
         http
                 .cors(Customizer.withDefaults())
                 .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .authorizeHttpRequests(auth -> auth
-                        .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/users/*/avatar", "/api/users/check-username").permitAll()
-                        .requestMatchers(
-                                "/",
-                                "/*.html",
-                                "/sw.js",
-                                "/frontend/**",
-                                "/lite",
-                                "/lite/**",
-                                "/css/**",
-                                "/js/**",
-                                "/assets/**",
-                                "/images/**",
-                                "/favicon.ico",
-                                "/manifest.json",
-                                "/robots.txt",
-                                "/sitemap.xml",
-                                "/error",
-                                "/error/**",
-                                "/api/auth/**",
-                                "/api/webauthn/login/**",
-                                "/api/webauthn/recovery/**",
-                                "/api/users/suggest-usernames",
-                                "/api/health",
-                                "/api/health/**",
-                                "/actuator/health",
-                                "/actuator/health/**",
-                                "/actuator/info",
-                                "/api/sync/**",
-                                "/api/internal/ml/**",
-                                "/swagger-ui/**",
-                                "/swagger-ui.html",
-                                "/v3/api-docs/**",
-                                "/v3/api-docs",
-                                "/swagger-resources/**",
-                                "/webjars/**"
-                        ).permitAll()
-                        .requestMatchers("/actuator/**").hasRole("SUPER_ADMIN")
-                        .requestMatchers(HttpMethod.POST, "/api/admin/users").hasRole("SUPER_ADMIN")
-                        .requestMatchers(HttpMethod.PUT, "/api/admin/users/*").hasRole("SUPER_ADMIN")
-                        .requestMatchers(HttpMethod.DELETE, "/api/admin/users/*").hasRole("SUPER_ADMIN")
-                        .requestMatchers(
-                                "/api/admin/users/*/role",
-                                "/api/admin/resilience/hf-backup",
-                                "/api/admin/notifications/broadcast",
-                                "/api/admin/ml/retrain/trigger",
-                                "/api/admin/audit-logs/export",
-                                "/api/admin/expenses",
-                                "/api/admin/incomes",
-                                "/api/admin/data/**",
-                                "/api/admin/database/**"
-                        ).hasRole("SUPER_ADMIN")
-                        .requestMatchers("/api/admin/**").hasAnyRole("ADMIN", "SUPER_ADMIN", "SUPPORT")
-                        .anyRequest().authenticated()
-                )
+                .authorizeHttpRequests(auth -> {
+                    auth
+                            .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
+                            .requestMatchers(HttpMethod.GET,
+                                    "/api/users/check-username",
+                                    "/api/users/suggest-usernames",
+                                    "/api/auth/config"
+                            ).permitAll()
+                            .requestMatchers(HttpMethod.POST,
+                                    "/api/auth/login",
+                                    "/api/auth/register",
+                                    "/api/auth/logout",
+                                    "/api/auth/signup/send-otp",
+                                    "/api/auth/forgot-password",
+                                    "/api/auth/oauth/google"
+                            ).permitAll()
+                            .requestMatchers(HttpMethod.PUT, "/api/auth/reset-password").permitAll()
+                            .requestMatchers(
+                                    "/",
+                                    "/*.html",
+                                    "/sw.js",
+                                    "/frontend/**",
+                                    "/lite",
+                                    "/lite/**",
+                                    "/css/**",
+                                    "/js/**",
+                                    "/assets/**",
+                                    "/images/**",
+                                    "/favicon.ico",
+                                    "/manifest.json",
+                                    "/robots.txt",
+                                    "/sitemap.xml",
+                                    "/error",
+                                    "/error/**",
+                                    "/api/webauthn/login/**",
+                                    "/api/webauthn/recovery/**",
+                                    "/api/health",
+                                    "/api/health/**",
+                                    "/actuator/health",
+                                    "/actuator/health/**",
+                                    "/actuator/info",
+                                    "/api/sync/**",
+                                    "/api/internal/ml/**"
+                            ).permitAll();
+
+                    var swaggerRoutes = auth.requestMatchers(
+                            "/swagger-ui/**",
+                            "/swagger-ui.html",
+                            "/v3/api-docs/**",
+                            "/v3/api-docs",
+                            "/swagger-resources/**",
+                            "/webjars/**"
+                    );
+                    if (swaggerPublic) {
+                        swaggerRoutes.permitAll();
+                    } else {
+                        swaggerRoutes.hasAnyRole("ADMIN", "SUPER_ADMIN");
+                    }
+
+                    auth
+                            .requestMatchers("/actuator/**").hasRole("SUPER_ADMIN")
+                            .requestMatchers(HttpMethod.POST, "/api/admin/users").hasRole("SUPER_ADMIN")
+                            .requestMatchers(HttpMethod.PUT, "/api/admin/users/*").hasRole("SUPER_ADMIN")
+                            .requestMatchers(HttpMethod.DELETE, "/api/admin/users/*").hasRole("SUPER_ADMIN")
+                            .requestMatchers(
+                                    "/api/admin/users/*/role",
+                                    "/api/admin/resilience/hf-backup",
+                                    "/api/admin/notifications/broadcast",
+                                    "/api/admin/ml/retrain/trigger",
+                                    "/api/admin/audit-logs/export",
+                                    "/api/admin/expenses",
+                                    "/api/admin/incomes",
+                                    "/api/admin/data/**",
+                                    "/api/admin/database/**"
+                            ).hasRole("SUPER_ADMIN")
+                            .requestMatchers(
+                                    "/api/admin/metrics/purge-cache",
+                                    "/api/admin/users/*/details",
+                                    "/api/admin/users/*/status",
+                                    "/api/admin/users/*/revoke-sessions",
+                                    "/api/admin/audit-logs",
+                                    "/api/admin/ml/feedback/*/review",
+                                    "/api/admin/ml/test-prediction",
+                                    "/api/admin/ml/retrain/logs",
+                                    "/api/admin/resilience/**",
+                                    "/api/admin/system/**"
+                            ).hasAnyRole("ADMIN", "SUPER_ADMIN")
+                            .requestMatchers("/api/admin/**").hasAnyRole("ADMIN", "SUPER_ADMIN", "SUPPORT");
+
+                    // OCP extension point: domain modules may register additional route rules as Spring beans.
+                    routeContributors.orderedStream().forEach(contributor -> contributor.configure(auth));
+
+                    auth.anyRequest().authenticated();
+                })
                 .exceptionHandling(ex -> ex
                         .authenticationEntryPoint(restAuthenticationEntryPoint)
                         .accessDeniedHandler(restAccessDeniedHandler)
@@ -126,10 +160,7 @@ public class SecurityConfig {
                         .frameOptions(HeadersConfigurer.FrameOptionsConfig::sameOrigin)
                         .httpStrictTransportSecurity(hsts -> hsts.includeSubDomains(true).maxAgeInSeconds(31536000).preload(true))
                         .referrerPolicy(referrer -> referrer.policy(ReferrerPolicyHeaderWriter.ReferrerPolicy.STRICT_ORIGIN_WHEN_CROSS_ORIGIN))
-                        .contentSecurityPolicy(csp -> csp.policyDirectives(CSP_POLICY))
-                        .addHeaderWriter(new org.springframework.security.web.header.writers.StaticHeadersWriter(
-                                "Alt-Svc", "h3=\":443\"; ma=86400, h3-29=\":443\"; ma=86400"
-                        ))
+                        .contentSecurityPolicy(csp -> csp.policyDirectives(cspPolicy))
                 )
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(browserCsrfFilter, JwtAuthenticationFilter.class);

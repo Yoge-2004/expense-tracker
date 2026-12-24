@@ -314,3 +314,34 @@ html.perf-lite :is(
 body.has-custom-wallpaper :is(.hero-orb, .mesh-wash, .light-ray-sweep, .dust-mote, .animated-mesh-canvas) {
   display: none !important;
 }
+
+/* 7. Respect OS prefers-reduced-motion across all legacy animations & transitions. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* 8. Solid opaque modal surface on mobile/tablet so background page text never bleeds through. */
+@media (max-width: 768px) {
+  .modal-overlay.active {
+    background: rgba(4, 6, 14, 0.88) !important;
+  }
+  .modal-overlay.active > .modal,
+  .modal-overlay.active .modal-content,
+  .modal-overlay.active .modal-card,
+  .modal-overlay.active .modal-dialog {
+    background-color: #171a14 !important;
+    background-image: none !important;
+  }
+  [data-theme="light"] .modal-overlay.active > .modal,
+  [data-theme="light"] .modal-overlay.active .modal-content,
+  [data-theme="light"] .modal-overlay.active .modal-card,
+  [data-theme="light"] .modal-overlay.active .modal-dialog {
+    background-color: #ffffff !important;
+    background-image: none !important;
+  }
+}

@@ -17,7 +17,6 @@ import com.example.expensetracker.domain.user.model.User;
  *
  * @author Yogeshwaran
  */
-@SuppressWarnings("unused")
 public interface SavingsGoalRepository extends JpaRepository<SavingsGoal, Long> {
 
     /**
@@ -43,7 +42,8 @@ public interface SavingsGoalRepository extends JpaRepository<SavingsGoal, Long> 
      * @param date threshold date
      * @return list of due recurring savings goals
      */
-    List<SavingsGoal> findByIsRecurringTrueAndNextDueDateLessThanEqual(LocalDate date);
+    @Query("SELECT s FROM SavingsGoal s JOIN FETCH s.user WHERE s.isRecurring = true AND s.nextDueDate <= :date")
+    List<SavingsGoal> findByIsRecurringTrueAndNextDueDateLessThanEqual(@Param("date") LocalDate date);
 
     /**
      * Retrieves all recurring savings goals configured for a specific user.
@@ -58,7 +58,7 @@ public interface SavingsGoalRepository extends JpaRepository<SavingsGoal, Long> 
      *
      * @param userId the ID of the owning user
      */
-    @Modifying(clearAutomatically = true)
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("DELETE FROM SavingsGoal s WHERE s.user.id = :userId")
     void deleteByUserId(@Param("userId") Long userId);
 
