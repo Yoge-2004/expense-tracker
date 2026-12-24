@@ -4,52 +4,59 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.PositiveOrZero;
+import jakarta.validation.constraints.Size;
+
 import java.math.BigDecimal;
 import java.time.LocalDate;
 
 /**
- * Request payload DTO for creating or updating an income transaction.
- *
- * @author Yogeshwaran
+ * Validated request payload for creating or updating an income transaction.
  */
-@Schema(description = "Request body for creating or updating an income entry")
+@Schema(description = "Request payload for creating or updating an income entry")
 public record IncomeRequest(
-        @Schema(description = "Monetary income amount received (positive)",
-                example = "75000.00", requiredMode = Schema.RequiredMode.REQUIRED)
+        @Schema(description = "Positive monetary amount received", example = "75000.00",
+                requiredMode = Schema.RequiredMode.REQUIRED)
         @NotNull(message = "Amount is required")
         @Positive(message = "Amount must be greater than zero")
         BigDecimal amount,
 
-        @Schema(description = "Origin or source channel of the income",
-                example = "Tech Corp Salary", requiredMode = Schema.RequiredMode.REQUIRED)
+        @Schema(description = "Origin or source of the income", example = "Tech Corp Salary",
+                requiredMode = Schema.RequiredMode.REQUIRED)
         @NotBlank(message = "Source is required")
+        @Size(max = 150, message = "Source must not exceed 150 characters")
         String source,
 
-        @Schema(description = "Optional context, description, or notes", example = "August monthly remuneration")
+        @Schema(description = "Optional notes or context", example = "Monthly remuneration")
+        @Size(max = 500, message = "Description must not exceed 500 characters")
         String description,
 
-        @Schema(description = "Calendar date when income was credited",
-                example = "2026-08-01", requiredMode = Schema.RequiredMode.REQUIRED)
+        @Schema(description = "Calendar date credited (yyyy-MM-dd)", example = "2026-08-01",
+                requiredMode = Schema.RequiredMode.REQUIRED)
         @NotNull(message = "Income date is required")
         LocalDate incomeDate,
 
-        @Schema(description = "Whether this income recurs periodically (e.g. monthly salary)", example = "true")
+        @Schema(description = "Whether this income recurs periodically", example = "true")
         Boolean isRecurring,
 
-        @Schema(description = "Recurrence frequency (DAILY, WEEKLY, MONTHLY, YEARLY, CUSTOM)", example = "MONTHLY")
+        @Schema(description = "Recurrence cadence (DAILY, WEEKLY, MONTHLY, YEARLY, CUSTOM)", example = "MONTHLY")
+        @Size(max = 32, message = "Frequency must not exceed 32 characters")
         String frequency,
 
-        @Schema(description = "Interval in days when frequency is CUSTOM", example = "14")
+        @Schema(description = "Interval in days for CUSTOM cadence", example = "14")
+        @Positive(message = "Interval days must be positive")
         Integer intervalDays,
-        @Schema(description = "SALARY, OTHER, REIMBURSEMENT or CUSTODY (safekeeping / non-accountable). Omit to leave unchanged "
-                + "(inferred from the source for new records); blank clears it.", example = "SALARY")
+
+        @Schema(description = "Income kind: SALARY, OTHER, REIMBURSEMENT, or CUSTODY", example = "SALARY")
+        @Size(max = 32, message = "Kind must not exceed 32 characters")
         String kind,
-        @Schema(description = "Month this money counts toward as YYYY-MM when it differs from the credit date "
-                + "(e.g. next month's salary credited early). Omit to leave unchanged; blank clears it.",
-                example = "2026-11")
+
+        @Schema(description = "Target accounting month as YYYY-MM when different from credit date", example = "2026-11")
+        @Size(max = 16, message = "Counts-toward month must not exceed 16 characters")
         String countsTowardMonth,
-        @Schema(description = "For a REIMBURSEMENT, the expense category it offsets. Omit to leave unchanged; "
-                + "0 clears it.", example = "3")
+
+        @Schema(description = "Offset expense category ID for REIMBURSEMENT entries (0 clears link)", example = "3")
+        @PositiveOrZero(message = "Reimbursed category ID must be zero or positive")
         Long reimbursedCategoryId
 ) {
     public IncomeRequest {
@@ -63,7 +70,6 @@ public record IncomeRequest(
         this(amount, source, description, incomeDate, isRecurring, null, null);
     }
 
-    /** Pre-classification shape, kept so existing callers compile unchanged. */
     public IncomeRequest(BigDecimal amount, String source, String description,
                          LocalDate incomeDate, Boolean isRecurring, String frequency, Integer intervalDays) {
         this(amount, source, description, incomeDate, isRecurring, frequency, intervalDays, null, null, null);

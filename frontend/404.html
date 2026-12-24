@@ -92,6 +92,7 @@
     display: flex; align-items: center; gap: 8px; text-decoration: none;
   }
   .brand-dot { width: 8px; height: 8px; border-radius: 50%; background: #4b9aab; box-shadow: 0 0 10px #4b9aab; }
+  a:focus-visible, button:focus-visible { outline: 2px solid #d4ae6d; outline-offset: 3px; }
 </style>
 </head>
 <body>
@@ -101,11 +102,11 @@
     <button type="button" id="soundBtn" class="pill-btn">🔇 Unmute Water</button>
   </div>
 
-  <header class="hud-top">
+  <main class="hud-top">
     <div class="hud-eyebrow">Error 404 · Sunken Route</div>
     <h1>This page sank</h1>
     <p>Glide your pointer or shake the window to stir the water — grab any floating digit to toss it back in.</p>
-  </header>
+  </main>
 
   <a href="/dashboard.html" id="homeFloat" class="home-float">Return to Vault &rarr;</a>
 
@@ -312,7 +313,8 @@
 
   // Detect browser window movement ("Give the window a shake to stir the water")
   let lastWinX = window.screenX, lastWinY = window.screenY;
-  setInterval(() => {
+  const shakeTimer = setInterval(() => {
+    if (document.hidden) return;
     const dx = window.screenX - lastWinX;
     const dy = window.screenY - lastWinY;
     if (Math.abs(dx) > 4 || Math.abs(dy) > 4) {
@@ -406,8 +408,13 @@
   });
 
   // --- 6. Physics & Rendering Loop ---
+  const leftD = new Float32Array(COLS + 1);
+  const rightD = new Float32Array(COLS + 1);
+  const prefersReducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
   let time = 0;
+  let rafId = 0;
   function step() {
+    if (document.hidden) { rafId = 0; return; }
     time += 0.016;
 
     // Gentle ambient swell + spring-column wave propagation
@@ -419,8 +426,8 @@
       cols[i].vy = (cols[i].vy + force) * damp;
       cols[i].y += cols[i].vy;
     }
-    const leftD = new Float32Array(COLS + 1);
-    const rightD = new Float32Array(COLS + 1);
+    leftD.fill(0);
+    rightD.fill(0);
     for (let pass = 0; pass < 3; pass++) {
       for (let i = 0; i <= COLS; i++) {
         if (i > 0) { leftD[i] = spread * (cols[i].y - cols[i - 1].y); cols[i - 1].vy += leftD[i]; }
@@ -540,7 +547,7 @@
     }
 
     draw();
-    requestAnimationFrame(step);
+    if (!prefersReducedMotion) rafId = requestAnimationFrame(step);
   }
 
   function drawDigit(d) {
@@ -746,7 +753,16 @@
     ctx.fill();
   }
 
-  requestAnimationFrame(step);
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) { if (rafId) { cancelAnimationFrame(rafId); rafId = 0; } }
+    else if (!rafId && !prefersReducedMotion) { rafId = requestAnimationFrame(step); }
+  });
+  window.addEventListener("pagehide", () => {
+    if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+    clearInterval(shakeTimer);
+    try { audioCtx?.close(); } catch {}
+  }, { once: true });
+  rafId = requestAnimationFrame(step);
 })();
 </script>
 </body>

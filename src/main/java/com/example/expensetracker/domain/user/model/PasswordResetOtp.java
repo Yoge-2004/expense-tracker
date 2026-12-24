@@ -30,7 +30,8 @@ import com.example.expensetracker.common.BaseEntity;
 @Entity
 @Table(name = "password_reset_otp", indexes = {
     @Index(name = "idx_otp_email_purpose", columnList = "email, purpose"),
-    @Index(name = "idx_otp_expires_at", columnList = "expiresAt")
+    @Index(name = "idx_otp_email_purpose_used_created", columnList = "email, purpose, used, created_at"),
+    @Index(name = "idx_otp_expires_at", columnList = "expires_at")
 })
 @Getter
 @Setter
@@ -43,13 +44,13 @@ public class PasswordResetOtp extends BaseEntity {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(nullable = false)
+    @Column(nullable = false, length = 254)
     private String email;
 
-    @Column(nullable = false)
+    @Column(name = "otp_hash", nullable = false, length = 100)
     private String otpHash;
 
-    @Column(nullable = false)
+    @Column(name = "expires_at", nullable = false)
     private LocalDateTime expiresAt;
 
     @Builder.Default

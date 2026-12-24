@@ -8,6 +8,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.ComponentScan;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -18,6 +19,8 @@ import java.util.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.same;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -32,6 +35,9 @@ import com.example.expensetracker.domain.budget.dto.BudgetStatusDto;
 import com.example.expensetracker.domain.budget.model.Budget;
 import com.example.expensetracker.domain.budget.service.BudgetService;
 import com.example.expensetracker.domain.expense.dto.ExpenseDto;
+import com.example.expensetracker.domain.expense.dto.ExpenseRequest;
+import com.example.expensetracker.domain.expense.dto.ExpenseUpdateRequest;
+import com.example.expensetracker.infrastructure.security.RateLimited;
 import com.example.expensetracker.domain.expense.model.Category;
 import com.example.expensetracker.domain.expense.model.Expense;
 import com.example.expensetracker.domain.expense.repository.CategoryRepository;
@@ -100,6 +106,9 @@ class ExpenseControllerTest {
                                 {"amount":199.99,"description":"Lunch","expenseDate":"2026-09-01","categoryId":1}
                                 """))
                 .andExpect(status().isCreated())
+                .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
+                .andExpect(header().string(HttpHeaders.PRAGMA, "no-cache"))
+                .andExpect(header().string("X-Content-Type-Options", "nosniff"))
                 .andExpect(jsonPath("$.id").value(42))
                 .andExpect(jsonPath("$.categoryName").value("Food"))
                 .andExpect(jsonPath("$.amount").value(199.99));
@@ -123,7 +132,7 @@ class ExpenseControllerTest {
                                 {"amount":-10,"description":"Bad","expenseDate":"2026-09-01","categoryId":1}
                                 """))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("amount")));
+                .andExpect(jsonPath("$.message").value(containsString("amount")));
 
         verifyNoInteractions(userSecurity, userService, expenseService);
     }
@@ -135,6 +144,7 @@ class ExpenseControllerTest {
 
         mockMvc.perform(get("/api/expenses/user/7"))
                 .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
                 .andExpect(jsonPath("$").isArray())
                 .andExpect(jsonPath("$").isEmpty());
 
@@ -172,6 +182,7 @@ class ExpenseControllerTest {
                                  "expenseDate":"2026-09-01","categoryId":1}
                                 """))
                 .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
                 .andExpect(jsonPath("$.id").value(42))
                 .andExpect(jsonPath("$.amount").value(225.0))
                 .andExpect(jsonPath("$.description").value("Lunch + dessert"));
@@ -213,6 +224,101 @@ class ExpenseControllerTest {
         verify(userSecurity).validateUserAccess(7L);
         verify(userService).findById(7L);
         verify(expenseService).deleteExpense(42L, user);
+    }
+
+    @Test
+    void createExpenseRejectsForeignCategoryBeforeCallingService() throws Exception {
+        User someoneElse = new User();
+        someoneElse.setId(99L);
+        Category foreignCategory = Category.builder().id(9L).name("Private").user(someoneElse).build();
+        when(userService.findById(7L)).thenReturn(Optional.of(user));
+        when(categoryService.getCategoryById(9L)).thenReturn(foreignCategory);
+
+        mockMvc.perform(post("/api/expenses/user/7")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"amount":50.00,"description":"Coffee","expenseDate":"2026-09-01","categoryId":9}
+                                """))
+                .andExpect(status().isForbidden());
+
+        verify(expenseService, never()).createExpense(any(Expense.class), any(User.class));
+    }
+
+    @Test
+    void createExpenseRejectsOversizedDescription() throws Exception {
+        String longDesc = "x".repeat(501);
+        mockMvc.perform(post("/api/expenses/user/7")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"amount\":25.00,\"description\":\"" + longDesc + "\",\"expenseDate\":\"2026-09-01\",\"categoryId\":1}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(containsString("description")));
+
+        verifyNoInteractions(userSecurity, userService, expenseService);
+    }
+
+    @Test
+    void updateExpenseRejectsNegativeAmountAndOversizedDescription() throws Exception {
+        mockMvc.perform(put("/api/expenses/42/user/7")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"amount\":-10.00}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(containsString("amount")));
+
+        String longDesc = "x".repeat(501);
+        mockMvc.perform(put("/api/expenses/42/user/7")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"description\":\"" + longDesc + "\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(containsString("description")));
+
+        verifyNoInteractions(userSecurity, userService, expenseService);
+    }
+
+    @Test
+    void updateExpenseAppliesRecurringFlagWhenProvided() throws Exception {
+        Expense updated = expense(42L, new BigDecimal("100.00"), "Gym", LocalDate.of(2026, 9, 1), food);
+        updated.setRecurring(true);
+        when(userService.findById(7L)).thenReturn(Optional.of(user));
+        when(expenseService.updateExpense(eq(42L), any(Expense.class), same(user))).thenReturn(updated);
+
+        mockMvc.perform(put("/api/expenses/42/user/7")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"isRecurring\":true}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.isRecurring").value(true));
+
+        verify(expenseService).updateExpense(eq(42L), argThat(Expense::isRecurring), same(user));
+    }
+
+    @Test
+    void getExpensesReturnsBadRequestWhenUserNotFound() throws Exception {
+        when(userService.findById(7L)).thenReturn(Optional.empty());
+
+        mockMvc.perform(get("/api/expenses/user/7"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("User not found"));
+
+        verifyNoInteractions(expenseService);
+    }
+
+    @Test
+    void expenseMutationEndpointsDeclareExplicitRateLimits() throws NoSuchMethodException {
+        var createLimit = ExpenseController.class
+                .getMethod("createExpense", Long.class, ExpenseRequest.class)
+                .getAnnotation(RateLimited.class);
+        var updateLimit = ExpenseController.class
+                .getMethod("updateExpense", Long.class, Long.class, ExpenseUpdateRequest.class)
+                .getAnnotation(RateLimited.class);
+        var deleteLimit = ExpenseController.class
+                .getMethod("deleteExpense", Long.class, Long.class)
+                .getAnnotation(RateLimited.class);
+
+        assertThat(createLimit).isNotNull();
+        assertThat(createLimit.key()).isEqualTo("expense-create");
+        assertThat(updateLimit).isNotNull();
+        assertThat(updateLimit.key()).isEqualTo("expense-update");
+        assertThat(deleteLimit).isNotNull();
+        assertThat(deleteLimit.key()).isEqualTo("expense-delete");
     }
 
     // ─── Budget Endpoints ───────────────────────────────────────────────

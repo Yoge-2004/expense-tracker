@@ -1,42 +1,16 @@
 package com.example.expensetracker.domain.admin.api;
 
-import io.swagger.v3.oas.annotations.Operation;
-import io.swagger.v3.oas.annotations.responses.ApiResponse;
-import io.swagger.v3.oas.annotations.responses.ApiResponses;
-import io.swagger.v3.oas.annotations.tags.Tag;
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
-import jakarta.validation.Valid;
-import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
-import org.springframework.http.ResponseEntity;
-import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.web.bind.annotation.*;
-import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
-import java.nio.charset.StandardCharsets;
-import java.io.IOException;
-import java.io.InputStream;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.util.List;
-import java.util.Map;
-
+import com.example.expensetracker.domain.admin.api.AdminControllerSupport.AdminRequestContext;
 import com.example.expensetracker.domain.admin.dto.AdminAuditLogDto;
 import com.example.expensetracker.domain.admin.dto.AdminBroadcastRequest;
 import com.example.expensetracker.domain.admin.dto.AdminBroadcastResultDto;
 import com.example.expensetracker.domain.admin.dto.AdminDatabaseTopologyDto;
 import com.example.expensetracker.domain.admin.dto.AdminLogEntryDto;
 import com.example.expensetracker.domain.admin.dto.AdminMlFeedbackItemDto;
+import com.example.expensetracker.domain.admin.dto.AdminMlFeedbackReviewRequest;
 import com.example.expensetracker.domain.admin.dto.AdminMlStatsDto;
 import com.example.expensetracker.domain.admin.dto.AdminPermissionsDto;
+import com.example.expensetracker.domain.admin.dto.AdminStepUpPinRequest;
 import com.example.expensetracker.domain.admin.dto.AdminSummaryMetricsDto;
 import com.example.expensetracker.domain.admin.dto.AdminTelemetryDto;
 import com.example.expensetracker.domain.admin.dto.AdminUserCreateRequest;
@@ -59,17 +33,44 @@ import com.example.expensetracker.domain.ai.dto.MlClassificationResponse;
 import com.example.expensetracker.domain.expense.dto.ExpenseDto;
 import com.example.expensetracker.domain.income.dto.IncomeDto;
 import com.example.expensetracker.domain.user.model.Role;
+import com.example.expensetracker.domain.user.security.CustomUserDetails;
 import com.example.expensetracker.infrastructure.exception.BadRequestException;
 import com.example.expensetracker.infrastructure.security.ClientIpResolver;
-import com.example.expensetracker.domain.user.security.CustomUserDetails;
+import com.example.expensetracker.infrastructure.security.RateLimited;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Sort;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
+
+import java.io.IOException;
+import java.nio.file.Path;
+import java.time.Clock;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 
 /**
- * Controller exposing administrative operations, system telemetry,
- * user moderation, full user CRUD, and non-repudiation audit trails.
+ * Controller exposing administrative operations, system telemetry, user moderation,
+ * full user CRUD, ML governance, resilience diagnostics, and audited platform exports.
  *
- * <p>Protected by RBAC method security: all endpoints require at least
- * {@code ROLE_ADMIN}. Destructive operations additionally require
- * {@code ROLE_SUPER_ADMIN} and mandatory step-up Security PIN verification.</p>
+ * <p>Protected by tiered RBAC method security: read-only operational views and PIN lockout
+ * resets require {@code ROLE_SUPPORT} or higher; administrative moderation and telemetry
+ * require {@code ROLE_ADMIN} or higher; destructive actions, role modifications, and bulk
+ * data exports require {@code ROLE_SUPER_ADMIN} with step-up Security PIN verification.</p>
  *
  * @author Yogeshwaran
  */
@@ -77,7 +78,6 @@ import com.example.expensetracker.domain.user.security.CustomUserDetails;
 @Slf4j
 @RestController
 @RequestMapping("/api/admin")
-@RequiredArgsConstructor
 public class AdminController {
 
     private final AdminMetricsService metricsService;
@@ -87,16 +87,42 @@ public class AdminController {
     private final AdminNotificationBroadcastService broadcastService;
     private final AdminResilienceService resilienceService;
     private final AdminSystemOpsService systemOpsService;
-    private final ClientIpResolver clientIpResolver;
     private final AdminDataService adminDataService;
+    private final AdminControllerSupport support;
+
+    /** Spring constructor wiring admin domain services, IP resolver, and optional UTC clock. */
+    @Autowired
+    public AdminController(
+            AdminMetricsService metricsService,
+            AdminUserService adminUserService,
+            AdminAuditService auditService,
+            AdminMlGovernanceService mlGovernanceService,
+            AdminNotificationBroadcastService broadcastService,
+            AdminResilienceService resilienceService,
+            AdminSystemOpsService systemOpsService,
+            ClientIpResolver clientIpResolver,
+            AdminDataService adminDataService,
+            ObjectProvider<Clock> clockProvider) {
+        this.metricsService = metricsService;
+        this.adminUserService = adminUserService;
+        this.auditService = auditService;
+        this.mlGovernanceService = mlGovernanceService;
+        this.broadcastService = broadcastService;
+        this.resilienceService = resilienceService;
+        this.systemOpsService = systemOpsService;
+        this.adminDataService = adminDataService;
+        this.support = new AdminControllerSupport(
+                clientIpResolver,
+                clockProvider != null ? clockProvider.getIfAvailable(Clock::systemUTC) : Clock.systemUTC()
+        );
+    }
 
     @Operation(summary = "Get admin permissions matrix", description = "Returns dynamic RBAC authority permissions for the active operator")
     @ApiResponse(responseCode = "200", description = "Operator permission matrix returned")
     @PreAuthorize("hasAnyRole('SUPPORT', 'ADMIN', 'SUPER_ADMIN')")
     @GetMapping("/me/permissions")
-    public ResponseEntity<AdminPermissionsDto> getPermissions(
-            @AuthenticationPrincipal CustomUserDetails principal) {
-        return ResponseEntity.ok(adminUserService.getPermissions(principal.getUser()));
+    public ResponseEntity<AdminPermissionsDto> getPermissions(@AuthenticationPrincipal CustomUserDetails principal) {
+        return support.noStoreOk(adminUserService.getPermissions(support.requireActor(principal)));
     }
 
     @Operation(summary = "Get high-level summary metrics", description = "Cached KPIs: Total users, total income, total expense, and locked users")
@@ -104,39 +130,34 @@ public class AdminController {
     @PreAuthorize("hasAnyRole('SUPPORT', 'ADMIN', 'SUPER_ADMIN')")
     @GetMapping("/metrics/summary")
     public ResponseEntity<AdminSummaryMetricsDto> getSummaryMetrics() {
-        return ResponseEntity.ok(metricsService.getSummaryMetrics());
+        return support.noStoreOk(metricsService.getSummaryMetrics());
     }
 
     @Operation(summary = "Purge and refresh summary metrics", description = "Forces eviction of in-memory metrics cache")
     @ApiResponse(responseCode = "200", description = "Refreshed summary metrics returned")
     @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
+    @RateLimited(key = "admin-purge-metrics", maxRequests = 10, windowSeconds = 60,
+                 message = "Too many metrics cache purge requests. Please try again in %d seconds.")
     @PostMapping("/metrics/purge-cache")
     public ResponseEntity<AdminSummaryMetricsDto> purgeMetricsCache(
-            @AuthenticationPrincipal CustomUserDetails principal,
-            HttpServletRequest httpRequest) {
+            @AuthenticationPrincipal CustomUserDetails principal, HttpServletRequest httpRequest) {
+        AdminRequestContext ctx = support.extractContext(principal, httpRequest);
         metricsService.refreshMetrics();
-        if (principal != null && principal.getUser() != null) {
-            auditService.recordAction(
-                    principal.getUser().getId(),
-                    principal.getUser().getUsername() != null ? principal.getUser().getUsername() : principal.getUser().getEmail(),
-                    "PURGE_METRICS_CACHE",
-                    "SYSTEM",
-                    "metrics",
-                    "Admin purged summary metrics cache",
-                    httpRequest != null ? extractClientIp(httpRequest) : "127.0.0.1",
-                    httpRequest != null ? httpRequest.getHeader("User-Agent") : null
-            );
-        }
-        return ResponseEntity.ok(metricsService.getSummaryMetrics());
+        auditService.recordAction(
+                ctx.actor().getId(),
+                ctx.actor().getUsername() != null ? ctx.actor().getUsername() : ctx.actor().getEmail(),
+                "PURGE_METRICS_CACHE", "SYSTEM", "metrics",
+                "Admin purged summary metrics cache",
+                ctx.clientIp(), ctx.userAgent());
+        return support.noStoreOk(metricsService.getSummaryMetrics());
     }
 
-    @Operation(summary = "Get platform volume trends", description = "Pre-aggregated daily volume trends for the requested time window (7, 30, 90 days)")
+    @Operation(summary = "Get platform volume trends", description = "Pre-aggregated daily volume trends for the requested time window (1-365 days)")
     @ApiResponse(responseCode = "200", description = "Volume trends returned")
     @PreAuthorize("hasAnyRole('SUPPORT', 'ADMIN', 'SUPER_ADMIN')")
     @GetMapping("/metrics/trends")
-    public ResponseEntity<List<AdminVolumeTrendDto>> getVolumeTrends(
-            @RequestParam(defaultValue = "30") int days) {
-        return ResponseEntity.ok(metricsService.getVolumeTrends(days));
+    public ResponseEntity<List<AdminVolumeTrendDto>> getVolumeTrends(@RequestParam(defaultValue = "30") int days) {
+        return support.noStoreOk(metricsService.getVolumeTrends(Math.clamp(days, 1, 365)));
     }
 
     @Operation(summary = "List users", description = "Returns paginated list of users with search and role filtering")
@@ -148,9 +169,8 @@ public class AdminController {
             @RequestParam(required = false) Role role,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
-        int boundedSize = Math.clamp(size, 1, 50);
-        Pageable pageable = PageRequest.of(Math.max(page, 0), boundedSize, Sort.by("id").descending());
-        return ResponseEntity.ok(adminUserService.getUsers(query, role, pageable));
+        return support.noStoreOk(adminUserService.getUsers(
+                query, role, support.clampedPage(page, size, 50, Sort.by("id").descending())));
     }
 
     @Operation(summary = "Deep inspect user profile", description = "Returns complete security state, failed PIN attempts, and financial summary for a user")
@@ -161,7 +181,7 @@ public class AdminController {
     @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
     @GetMapping("/users/{userId}/details")
     public ResponseEntity<AdminUserDetailDto> getUserDetails(@PathVariable Long userId) {
-        return ResponseEntity.ok(adminUserService.getUserDetails(userId));
+        return support.noStoreOk(adminUserService.getUserDetails(userId));
     }
 
     @Operation(summary = "Provision a new user account", description = "Creates a new user account with assigned role and credentials. Requires SUPER_ADMIN and valid step-up PIN.")
@@ -171,14 +191,14 @@ public class AdminController {
         @ApiResponse(responseCode = "403", description = "Requires SUPER_ADMIN role")
     })
     @PreAuthorize("hasRole('SUPER_ADMIN')")
+    @RateLimited(key = "admin-create-user", maxRequests = 10, windowSeconds = 300,
+                 message = "Too many user provisioning requests. Please try again in %d seconds.")
     @PostMapping("/users")
     public ResponseEntity<AdminUserDto> createUser(
             @RequestBody @Valid AdminUserCreateRequest request,
-            @AuthenticationPrincipal CustomUserDetails principal,
-            HttpServletRequest httpRequest) {
-        String ip = extractClientIp(httpRequest);
-        String ua = httpRequest.getHeader("User-Agent");
-        AdminUserDto created = adminUserService.createUser(request, principal.getUser(), ip, ua);
+            @AuthenticationPrincipal CustomUserDetails principal, HttpServletRequest httpRequest) {
+        AdminRequestContext ctx = support.extractContext(principal, httpRequest);
+        AdminUserDto created = adminUserService.createUser(request, ctx.actor(), ctx.clientIp(), ctx.userAgent());
         return ResponseEntity.status(HttpStatus.CREATED).body(created);
     }
 
@@ -189,15 +209,14 @@ public class AdminController {
         @ApiResponse(responseCode = "403", description = "Requires SUPER_ADMIN role")
     })
     @PreAuthorize("hasRole('SUPER_ADMIN')")
+    @RateLimited(key = "admin-update-user", maxRequests = 15, windowSeconds = 300,
+                 message = "Too many user update requests. Please try again in %d seconds.")
     @PutMapping("/users/{userId}")
     public ResponseEntity<AdminUserDto> updateUser(
-            @PathVariable Long userId,
-            @RequestBody @Valid AdminUserUpdateRequest request,
-            @AuthenticationPrincipal CustomUserDetails principal,
-            HttpServletRequest httpRequest) {
-        String ip = extractClientIp(httpRequest);
-        String ua = httpRequest.getHeader("User-Agent");
-        return ResponseEntity.ok(adminUserService.updateUser(userId, request, principal.getUser(), ip, ua));
+            @PathVariable Long userId, @RequestBody @Valid AdminUserUpdateRequest request,
+            @AuthenticationPrincipal CustomUserDetails principal, HttpServletRequest httpRequest) {
+        AdminRequestContext ctx = support.extractContext(principal, httpRequest);
+        return support.noStoreOk(adminUserService.updateUser(userId, request, ctx.actor(), ctx.clientIp(), ctx.userAgent()));
     }
 
     @Operation(summary = "Delete user account", description = "Permanently deletes a user and cascades deletion to child records. Requires SUPER_ADMIN and valid step-up PIN.")
@@ -207,19 +226,19 @@ public class AdminController {
         @ApiResponse(responseCode = "403", description = "Requires SUPER_ADMIN role")
     })
     @PreAuthorize("hasRole('SUPER_ADMIN')")
+    @RateLimited(key = "admin-delete-user", maxRequests = 5, windowSeconds = 300,
+                 message = "Too many admin account deletion attempts. Please try again in %d seconds.")
     @DeleteMapping("/users/{userId}")
     public ResponseEntity<Map<String, String>> deleteUser(
             @PathVariable Long userId,
             @RequestHeader(value = "X-Step-Up-Pin", required = false) String stepUpPin,
-            @AuthenticationPrincipal CustomUserDetails principal,
-            HttpServletRequest httpRequest) {
+            @AuthenticationPrincipal CustomUserDetails principal, HttpServletRequest httpRequest) {
         if (stepUpPin == null || stepUpPin.isBlank()) {
             throw new BadRequestException("Step-up Security PIN is required for account deletion");
         }
-        String ip = extractClientIp(httpRequest);
-        String ua = httpRequest.getHeader("User-Agent");
-        adminUserService.deleteUser(userId, stepUpPin, principal.getUser(), ip, ua);
-        return ResponseEntity.ok(Map.of("message", "User account and all associated data permanently deleted."));
+        AdminRequestContext ctx = support.extractContext(principal, httpRequest);
+        adminUserService.deleteUser(userId, stepUpPin, ctx.actor(), ctx.clientIp(), ctx.userAgent());
+        return support.noStoreOk(Map.of("message", "User account and all associated data permanently deleted."));
     }
 
     @Operation(summary = "Update user account status", description = "Lock or unlock a user account, with mandatory audit logging")
@@ -231,13 +250,10 @@ public class AdminController {
     @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
     @PatchMapping("/users/{userId}/status")
     public ResponseEntity<AdminUserDto> updateUserStatus(
-            @PathVariable Long userId,
-            @RequestBody @Valid AdminUserStatusUpdateRequest request,
-            @AuthenticationPrincipal CustomUserDetails principal,
-            HttpServletRequest httpRequest) {
-        String ip = extractClientIp(httpRequest);
-        String ua = httpRequest.getHeader("User-Agent");
-        return ResponseEntity.ok(adminUserService.updateUserStatus(userId, request, principal.getUser(), ip, ua));
+            @PathVariable Long userId, @RequestBody @Valid AdminUserStatusUpdateRequest request,
+            @AuthenticationPrincipal CustomUserDetails principal, HttpServletRequest httpRequest) {
+        AdminRequestContext ctx = support.extractContext(principal, httpRequest);
+        return support.noStoreOk(adminUserService.updateUserStatus(userId, request, ctx.actor(), ctx.clientIp(), ctx.userAgent()));
     }
 
     @Operation(summary = "Update user role", description = "Elevate or demote a user role. Requires SUPER_ADMIN and valid step-up PIN.")
@@ -247,15 +263,14 @@ public class AdminController {
         @ApiResponse(responseCode = "403", description = "Requires SUPER_ADMIN role")
     })
     @PreAuthorize("hasRole('SUPER_ADMIN')")
+    @RateLimited(key = "admin-update-role", maxRequests = 5, windowSeconds = 300,
+                 message = "Too many role change attempts. Please try again in %d seconds.")
     @PostMapping("/users/{userId}/role")
     public ResponseEntity<AdminUserDto> updateUserRole(
-            @PathVariable Long userId,
-            @RequestBody @Valid AdminUserRoleUpdateRequest request,
-            @AuthenticationPrincipal CustomUserDetails principal,
-            HttpServletRequest httpRequest) {
-        String ip = extractClientIp(httpRequest);
-        String ua = httpRequest.getHeader("User-Agent");
-        return ResponseEntity.ok(adminUserService.updateUserRole(userId, request, principal.getUser(), ip, ua));
+            @PathVariable Long userId, @RequestBody @Valid AdminUserRoleUpdateRequest request,
+            @AuthenticationPrincipal CustomUserDetails principal, HttpServletRequest httpRequest) {
+        AdminRequestContext ctx = support.extractContext(principal, httpRequest);
+        return support.noStoreOk(adminUserService.updateUserRole(userId, request, ctx.actor(), ctx.clientIp(), ctx.userAgent()));
     }
 
     @Operation(summary = "Reset failed Security PIN lockout", description = "Unlocks a user account locked due to consecutive wrong PIN attempts")
@@ -264,12 +279,10 @@ public class AdminController {
     @PostMapping("/users/{userId}/reset-pin-lockout")
     public ResponseEntity<Map<String, String>> resetPinLockout(
             @PathVariable Long userId,
-            @AuthenticationPrincipal CustomUserDetails principal,
-            HttpServletRequest httpRequest) {
-        String ip = extractClientIp(httpRequest);
-        String ua = httpRequest.getHeader("User-Agent");
-        adminUserService.resetPinLockout(userId, principal.getUser(), ip, ua);
-        return ResponseEntity.ok(Map.of("message", "User PIN lockout reset successfully"));
+            @AuthenticationPrincipal CustomUserDetails principal, HttpServletRequest httpRequest) {
+        AdminRequestContext ctx = support.extractContext(principal, httpRequest);
+        adminUserService.resetPinLockout(userId, ctx.actor(), ctx.clientIp(), ctx.userAgent());
+        return support.noStoreOk(Map.of("message", "User PIN lockout reset successfully"));
     }
 
     @Operation(summary = "Revoke user sessions", description = "Administratively invalidate active tokens for a user")
@@ -278,11 +291,9 @@ public class AdminController {
     @PostMapping("/users/{userId}/revoke-sessions")
     public ResponseEntity<Void> revokeSessions(
             @PathVariable Long userId,
-            @AuthenticationPrincipal CustomUserDetails principal,
-            HttpServletRequest httpRequest) {
-        String ip = extractClientIp(httpRequest);
-        String ua = httpRequest.getHeader("User-Agent");
-        adminUserService.revokeUserSessions(userId, principal.getUser(), ip, ua);
+            @AuthenticationPrincipal CustomUserDetails principal, HttpServletRequest httpRequest) {
+        AdminRequestContext ctx = support.extractContext(principal, httpRequest);
+        adminUserService.revokeUserSessions(userId, ctx.actor(), ctx.clientIp(), ctx.userAgent());
         return ResponseEntity.noContent().build();
     }
 
@@ -294,23 +305,25 @@ public class AdminController {
             @RequestParam(required = false) String query,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
-        int boundedSize = Math.clamp(size, 1, 50);
-        Pageable pageable = PageRequest.of(Math.max(page, 0), boundedSize, Sort.by("createdAt").descending());
-        return ResponseEntity.ok(auditService.getAuditLogs(query, pageable));
+        return support.noStoreOk(auditService.getAuditLogs(
+                query, support.clampedPage(page, size, 50, Sort.by("createdAt").descending())));
     }
 
     @Operation(summary = "Export audit logs CSV", description = "Streams immutable audit trail as a downloadable CSV for compliance. Requires SUPER_ADMIN.")
     @ApiResponse(responseCode = "200", description = "Audit log CSV returned")
     @PreAuthorize("hasRole('SUPER_ADMIN')")
+    @RateLimited(key = "admin-export-audit-csv", maxRequests = 5, windowSeconds = 300,
+                 message = "Too many audit log export requests. Please try again in %d seconds.")
     @GetMapping("/audit-logs/export")
-    public ResponseEntity<byte[]> exportAuditLogsCsv() {
-        String csv = systemOpsService.exportAuditLogsCsv();
-        byte[] bytes = csv.getBytes(StandardCharsets.UTF_8);
-
-        return ResponseEntity.ok()
-                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"audit-trail-" + java.time.Instant.now().toEpochMilli() + ".csv\"")
-                .contentType(MediaType.parseMediaType("text/csv"))
-                .body(bytes);
+    public ResponseEntity<byte[]> exportAuditLogsCsv(
+            @AuthenticationPrincipal CustomUserDetails principal, HttpServletRequest httpRequest) {
+        AdminRequestContext ctx = support.extractContext(principal, httpRequest);
+        auditService.recordAction(
+                ctx.actor().getId(),
+                ctx.actor().getUsername() != null ? ctx.actor().getUsername() : ctx.actor().getEmail(),
+                "EXPORT_AUDIT_LOGS_CSV", "SYSTEM", "audit_logs",
+                "Super admin exported audit logs CSV", ctx.clientIp(), ctx.userAgent());
+        return support.csvExportResponse(systemOpsService.exportAuditLogsCsv());
     }
 
     @Operation(summary = "Get ML model health & stats", description = "Returns categorization model health, feedback volumes, and accuracy")
@@ -318,7 +331,7 @@ public class AdminController {
     @PreAuthorize("hasAnyRole('SUPPORT', 'ADMIN', 'SUPER_ADMIN')")
     @GetMapping("/ml/stats")
     public ResponseEntity<AdminMlStatsDto> getMlStats() {
-        return ResponseEntity.ok(mlGovernanceService.getModelStats());
+        return support.noStoreOk(mlGovernanceService.getModelStats());
     }
 
     @Operation(summary = "Get ML feedback history", description = "Paginated list of all user category corrections for model retraining review")
@@ -326,11 +339,8 @@ public class AdminController {
     @PreAuthorize("hasAnyRole('SUPPORT', 'ADMIN', 'SUPER_ADMIN')")
     @GetMapping("/ml/feedback")
     public ResponseEntity<Page<AdminMlFeedbackItemDto>> getMlFeedback(
-            @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size) {
-        int boundedSize = Math.clamp(size, 1, 50);
-        Pageable pageable = PageRequest.of(Math.max(page, 0), boundedSize);
-        return ResponseEntity.ok(mlGovernanceService.getFeedbackQueue(pageable));
+            @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
+        return support.noStoreOk(mlGovernanceService.getFeedbackQueue(support.clampedPage(page, size, 50, null)));
     }
 
     @Operation(summary = "Get pending ML feedback queue", description = "Paginated list of unreviewed user category corrections awaiting moderation")
@@ -338,11 +348,8 @@ public class AdminController {
     @PreAuthorize("hasAnyRole('SUPPORT', 'ADMIN', 'SUPER_ADMIN')")
     @GetMapping("/ml/feedback/pending")
     public ResponseEntity<Page<AdminMlFeedbackItemDto>> getPendingMlFeedback(
-            @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size) {
-        int boundedSize = Math.clamp(size, 1, 50);
-        Pageable pageable = PageRequest.of(Math.max(page, 0), boundedSize);
-        return ResponseEntity.ok(mlGovernanceService.getPendingFeedbackQueue(pageable));
+            @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
+        return support.noStoreOk(mlGovernanceService.getPendingFeedbackQueue(support.clampedPage(page, size, 50, null)));
     }
 
     @Operation(summary = "Review ML feedback", description = "Approve or dismiss a user correction in the training queue")
@@ -353,15 +360,12 @@ public class AdminController {
     @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
     @PostMapping("/ml/feedback/{feedbackId}/review")
     public ResponseEntity<Map<String, String>> reviewMlFeedback(
-            @PathVariable Long feedbackId,
-            @RequestBody Map<String, String> body,
-            @AuthenticationPrincipal CustomUserDetails principal,
-            HttpServletRequest httpRequest) {
-        String decision = body != null ? body.get("decision") : null;
-        String ip = extractClientIp(httpRequest);
-        String ua = httpRequest.getHeader("User-Agent");
-        mlGovernanceService.reviewFeedback(feedbackId, decision, principal.getUser(), ip, ua);
-        return ResponseEntity.ok(Map.of("message", "Feedback marked as " + (decision != null ? decision.trim().toLowerCase(java.util.Locale.ROOT) : "")));
+            @PathVariable Long feedbackId, @Valid @RequestBody AdminMlFeedbackReviewRequest body,
+            @AuthenticationPrincipal CustomUserDetails principal, HttpServletRequest httpRequest) {
+        AdminRequestContext ctx = support.extractContext(principal, httpRequest);
+        String decision = body.decision().trim();
+        mlGovernanceService.reviewFeedback(feedbackId, decision, ctx.actor(), ctx.clientIp(), ctx.userAgent());
+        return support.noStoreOk(Map.of("message", "Feedback marked as " + decision.toLowerCase(Locale.ROOT)));
     }
 
     @Operation(summary = "Test ML prediction sandbox", description = "Executes real-time inference on a test description")
@@ -371,9 +375,8 @@ public class AdminController {
     })
     @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
     @PostMapping("/ml/test-prediction")
-    public ResponseEntity<MlClassificationResponse> testMlPrediction(
-            @Valid @RequestBody MlClassificationRequest request) {
-        return ResponseEntity.ok(mlGovernanceService.testPrediction(request));
+    public ResponseEntity<MlClassificationResponse> testMlPrediction(@Valid @RequestBody MlClassificationRequest request) {
+        return support.noStoreOk(mlGovernanceService.testPrediction(request));
     }
 
     @Operation(summary = "Get ML Retraining Automation Logs & History", description = "Returns retraining history, automated cron schedule status, evaluation benchmarks, and logs")
@@ -381,7 +384,7 @@ public class AdminController {
     @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
     @GetMapping("/ml/retrain/logs")
     public ResponseEntity<Map<String, Object>> getMlRetrainingLogs() {
-        return ResponseEntity.ok(mlGovernanceService.getRetrainingLogs());
+        return support.noStoreOk(mlGovernanceService.getRetrainingLogs());
     }
 
     @Operation(summary = "Trigger on-demand ML retraining", description = "Executes model retraining evaluation pipeline. Requires SUPER_ADMIN and valid step-up PIN.")
@@ -391,15 +394,15 @@ public class AdminController {
         @ApiResponse(responseCode = "403", description = "Requires SUPER_ADMIN role")
     })
     @PreAuthorize("hasRole('SUPER_ADMIN')")
+    @RateLimited(key = "admin-ml-retrain", maxRequests = 3, windowSeconds = 300,
+                 message = "Too many ML retraining requests. Please try again in %d seconds.")
     @PostMapping("/ml/retrain/trigger")
     public ResponseEntity<Map<String, Object>> triggerMlRetraining(
-            @RequestBody Map<String, String> body,
-            @AuthenticationPrincipal CustomUserDetails principal,
-            HttpServletRequest httpRequest) {
-        String pin = body != null ? body.get("stepUpPin") : null;
-        String ip = extractClientIp(httpRequest);
-        String ua = httpRequest.getHeader("User-Agent");
-        return ResponseEntity.ok(mlGovernanceService.triggerRetraining(pin, principal.getUser(), ip, ua));
+            @Valid @RequestBody(required = false) AdminStepUpPinRequest body,
+            @AuthenticationPrincipal CustomUserDetails principal, HttpServletRequest httpRequest) {
+        AdminRequestContext ctx = support.extractContext(principal, httpRequest);
+        return support.noStoreOk(mlGovernanceService.triggerRetraining(
+                pinFrom(body), ctx.actor(), ctx.clientIp(), ctx.userAgent()));
     }
 
     @Operation(summary = "Broadcast announcement", description = "Dispatches push notifications & inbox announcements to targeted users. Requires SUPER_ADMIN & PIN.")
@@ -409,14 +412,15 @@ public class AdminController {
         @ApiResponse(responseCode = "403", description = "Requires SUPER_ADMIN role")
     })
     @PreAuthorize("hasRole('SUPER_ADMIN')")
+    @RateLimited(key = "admin-broadcast", maxRequests = 5, windowSeconds = 300,
+                 message = "Too many broadcast attempts. Please try again in %d seconds.")
     @PostMapping("/notifications/broadcast")
     public ResponseEntity<AdminBroadcastResultDto> broadcastAnnouncement(
             @Valid @RequestBody AdminBroadcastRequest request,
-            @AuthenticationPrincipal CustomUserDetails principal,
-            HttpServletRequest httpRequest) {
-        String ip = extractClientIp(httpRequest);
-        String ua = httpRequest.getHeader("User-Agent");
-        return ResponseEntity.ok(broadcastService.broadcastAnnouncement(request, principal.getUser(), ip, ua));
+            @AuthenticationPrincipal CustomUserDetails principal, HttpServletRequest httpRequest) {
+        AdminRequestContext ctx = support.extractContext(principal, httpRequest);
+        return support.noStoreOk(broadcastService.broadcastAnnouncement(
+                request, ctx.actor(), ctx.clientIp(), ctx.userAgent()));
     }
 
     @Operation(summary = "Resilience diagnostics", description = "Check database status and Hugging Face snapshot health")
@@ -424,7 +428,7 @@ public class AdminController {
     @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
     @GetMapping("/resilience/status")
     public ResponseEntity<Map<String, Object>> getResilienceStatus() {
-        return ResponseEntity.ok(resilienceService.getResilienceStatus());
+        return support.noStoreOk(resilienceService.getResilienceStatus());
     }
 
     @Operation(summary = "Multi-cloud database cluster topology state", description = "Returns real-time health and connection metrics across Server Engine, Neon PostgreSQL, and Hugging Face Spaces")
@@ -432,7 +436,7 @@ public class AdminController {
     @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
     @GetMapping("/resilience/database-state")
     public ResponseEntity<AdminDatabaseTopologyDto> getDatabaseTopology() {
-        return ResponseEntity.ok(resilienceService.getDatabaseTopology());
+        return support.noStoreOk(resilienceService.getDatabaseTopology());
     }
 
     @Operation(summary = "Trigger on-demand Hugging Face backup", description = "Uploads encrypted database snapshot to Hugging Face. Requires SUPER_ADMIN & PIN.")
@@ -442,16 +446,15 @@ public class AdminController {
         @ApiResponse(responseCode = "403", description = "Requires SUPER_ADMIN role")
     })
     @PreAuthorize("hasRole('SUPER_ADMIN')")
+    @RateLimited(key = "admin-hf-backup", maxRequests = 5, windowSeconds = 300,
+                 message = "Too many backup trigger attempts. Please try again in %d seconds.")
     @PostMapping("/resilience/hf-backup")
     public ResponseEntity<Map<String, Object>> triggerBackup(
-            @RequestBody Map<String, String> body,
-            @AuthenticationPrincipal CustomUserDetails principal,
-            HttpServletRequest httpRequest) {
-        String pin = body != null ? body.get("stepUpPin") : null;
-        String ip = extractClientIp(httpRequest);
-        String ua = httpRequest.getHeader("User-Agent");
-        boolean ok = resilienceService.triggerSnapshotBackup(principal.getUser(), pin, ip, ua);
-        return ResponseEntity.ok(Map.of(
+            @Valid @RequestBody(required = false) AdminStepUpPinRequest body,
+            @AuthenticationPrincipal CustomUserDetails principal, HttpServletRequest httpRequest) {
+        AdminRequestContext ctx = support.extractContext(principal, httpRequest);
+        boolean ok = resilienceService.triggerSnapshotBackup(ctx.actor(), pinFrom(body), ctx.clientIp(), ctx.userAgent());
+        return support.noStoreOk(Map.of(
                 "success", ok,
                 "message", ok ? "Encrypted database snapshot successfully pushed to Hugging Face Space."
                               : "Backup procedure failed. Please verify Space token and write permissions."
@@ -466,7 +469,7 @@ public class AdminController {
             @RequestParam(defaultValue = "150") int lines,
             @RequestParam(defaultValue = "ALL") String level,
             @RequestParam(required = false) String query) {
-        return ResponseEntity.ok(systemOpsService.getApplicationLogs(lines, level, query));
+        return support.noStoreOk(systemOpsService.getApplicationLogs(Math.clamp(lines, 1, 1000), level, query));
     }
 
     @Operation(summary = "Get system runtime telemetry", description = "Live JVM memory, thread pool, and HikariCP connection status")
@@ -474,20 +477,20 @@ public class AdminController {
     @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
     @GetMapping("/system/telemetry")
     public ResponseEntity<AdminTelemetryDto> getTelemetry() {
-        return ResponseEntity.ok(systemOpsService.getTelemetry());
+        return support.noStoreOk(systemOpsService.getTelemetry());
     }
 
     @Operation(summary = "Purge runtime cache", description = "Clears and rebuilds platform in-memory caches")
     @ApiResponse(responseCode = "200", description = "Runtime cache purged")
     @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
+    @RateLimited(key = "admin-purge-cache", maxRequests = 10, windowSeconds = 60,
+                 message = "Too many cache purge requests. Please try again in %d seconds.")
     @PostMapping("/system/cache/purge")
     public ResponseEntity<Map<String, String>> purgeCache(
-            @AuthenticationPrincipal CustomUserDetails principal,
-            HttpServletRequest httpRequest) {
-        String ip = extractClientIp(httpRequest);
-        String ua = httpRequest.getHeader("User-Agent");
-        systemOpsService.purgeCaches(principal.getUser(), ip, ua);
-        return ResponseEntity.ok(Map.of("message", "Metrics and query cache purged successfully."));
+            @AuthenticationPrincipal CustomUserDetails principal, HttpServletRequest httpRequest) {
+        AdminRequestContext ctx = support.extractContext(principal, httpRequest);
+        systemOpsService.purgeCaches(ctx.actor(), ctx.clientIp(), ctx.userAgent());
+        return support.noStoreOk(Map.of("message", "Metrics and query cache purged successfully."));
     }
 
     @Operation(summary = "Get all platform expenses", description = "Paginated list of all expenses across all users. Requires SUPER_ADMIN.")
@@ -496,11 +499,9 @@ public class AdminController {
     @GetMapping({"/expenses", "/data/expenses"})
     public ResponseEntity<Page<ExpenseDto>> getAllExpenses(
             @RequestParam(required = false) Long userId,
-            @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "50") int size) {
-        int boundedSize = Math.clamp(size, 1, 100);
-        Pageable pageable = PageRequest.of(Math.max(page, 0), boundedSize, Sort.by("id").descending());
-        return ResponseEntity.ok(adminDataService.getAllExpenses(userId, pageable));
+            @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "50") int size) {
+        return support.noStoreOk(adminDataService.getAllExpenses(
+                userId, support.clampedPage(page, size, 100, Sort.by("id").descending())));
     }
 
     @Operation(summary = "Get all platform incomes", description = "Paginated list of all incomes across all users. Requires SUPER_ADMIN.")
@@ -509,68 +510,52 @@ public class AdminController {
     @GetMapping({"/incomes", "/data/incomes"})
     public ResponseEntity<Page<IncomeDto>> getAllIncomes(
             @RequestParam(required = false) Long userId,
-            @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "50") int size) {
-        int boundedSize = Math.clamp(size, 1, 100);
-        Pageable pageable = PageRequest.of(Math.max(page, 0), boundedSize, Sort.by("id").descending());
-        return ResponseEntity.ok(adminDataService.getAllIncomes(userId, pageable));
+            @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "50") int size) {
+        return support.noStoreOk(adminDataService.getAllIncomes(
+                userId, support.clampedPage(page, size, 100, Sort.by("id").descending())));
     }
 
     @Operation(summary = "Export complete platform ledger",
-            description = "Streams the complete multi-tenant ledger (users, expenses, incomes, categories) as "
-                    + "one JSON object. Rows are written page by page, so large databases do not exhaust memory. "
-                    + "Requires SUPER_ADMIN and the operator's security PIN (body field stepUpPin); every call is audited.")
+            description = "Streams the complete multi-tenant ledger as JSON. Requires SUPER_ADMIN and step-up Security PIN.")
     @ApiResponses({
         @ApiResponse(responseCode = "200", description = "Platform ledger JSON streamed"),
         @ApiResponse(responseCode = "400", description = "Invalid step-up PIN"),
         @ApiResponse(responseCode = "403", description = "Requires SUPER_ADMIN role")
     })
     @PreAuthorize("hasRole('SUPER_ADMIN')")
+    @RateLimited(key = "admin-export-ledger", maxRequests = 5, windowSeconds = 300,
+                 message = "Too many ledger export attempts. Please try again in %d seconds.")
     @PostMapping({"/database/export/json", "/data/export-ledger"})
     public void exportPlatformLedgerJson(
-            @RequestBody(required = false) Map<String, String> body,
+            @Valid @RequestBody(required = false) AdminStepUpPinRequest body,
             @AuthenticationPrincipal CustomUserDetails principal,
-            HttpServletRequest httpRequest,
-            HttpServletResponse response) throws IOException {
-        adminDataService.authorizeBulkExport(principal.getUser(), stepUpPinFrom(body),
-                "EXPORT_PLATFORM_LEDGER", extractClientIp(httpRequest), httpRequest.getHeader("User-Agent"));
-        response.setStatus(HttpServletResponse.SC_OK);
-        response.setContentType(MediaType.APPLICATION_JSON_VALUE);
-        response.setCharacterEncoding("UTF-8");
+            HttpServletRequest httpRequest, HttpServletResponse response) throws IOException {
+        AdminRequestContext ctx = support.extractContext(principal, httpRequest);
+        adminDataService.authorizeBulkExport(
+                ctx.actor(), pinFrom(body), "EXPORT_PLATFORM_LEDGER", ctx.clientIp(), ctx.userAgent());
+        support.prepareNoStoreJsonStream(response);
         adminDataService.writePlatformLedger(response.getOutputStream());
     }
 
     @Operation(summary = "Download portable SQLite database snapshot",
-            description = "Generates a portable SQLite snapshot and streams it from disk. "
-                    + "Requires SUPER_ADMIN and the operator's security PIN (body field stepUpPin); every call is audited.")
+            description = "Generates and streams a portable SQLite snapshot. Requires SUPER_ADMIN and step-up Security PIN.")
     @ApiResponses({
         @ApiResponse(responseCode = "200", description = "SQLite database snapshot streamed"),
         @ApiResponse(responseCode = "400", description = "Invalid step-up PIN"),
         @ApiResponse(responseCode = "403", description = "Requires SUPER_ADMIN role")
     })
     @PreAuthorize("hasRole('SUPER_ADMIN')")
+    @RateLimited(key = "admin-download-snapshot", maxRequests = 5, windowSeconds = 300,
+                 message = "Too many snapshot download attempts. Please try again in %d seconds.")
     @PostMapping({"/database/snapshot/download", "/data/snapshot"})
     public ResponseEntity<StreamingResponseBody> downloadDatabaseSnapshot(
-            @RequestBody(required = false) Map<String, String> body,
-            @AuthenticationPrincipal CustomUserDetails principal,
-            HttpServletRequest httpRequest) throws Exception {
-        adminDataService.authorizeBulkExport(principal.getUser(), stepUpPinFrom(body),
-                "EXPORT_DATABASE_SNAPSHOT", extractClientIp(httpRequest), httpRequest.getHeader("User-Agent"));
-
+            @Valid @RequestBody(required = false) AdminStepUpPinRequest body,
+            @AuthenticationPrincipal CustomUserDetails principal, HttpServletRequest httpRequest) throws Exception {
+        AdminRequestContext ctx = support.extractContext(principal, httpRequest);
+        adminDataService.authorizeBulkExport(
+                ctx.actor(), pinFrom(body), "EXPORT_DATABASE_SNAPSHOT", ctx.clientIp(), ctx.userAgent());
         Path file = adminDataService.createSqliteSnapshotFile();
-        long size = Files.size(file);
-        StreamingResponseBody stream = out -> {
-            try (InputStream in = Files.newInputStream(file)) {
-                in.transferTo(out);
-            } finally {
-                Files.deleteIfExists(file);
-            }
-        };
-        return ResponseEntity.ok()
-                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"expense_tracker_snapshot.sqlite\"")
-                .contentType(MediaType.parseMediaType("application/x-sqlite3"))
-                .contentLength(size)
-                .body(stream);
+        return support.sqliteSnapshotResponse(file);
     }
 
     @Operation(summary = "Trigger immediate database snapshot to Hugging Face",
@@ -581,20 +566,16 @@ public class AdminController {
         @ApiResponse(responseCode = "403", description = "Requires SUPER_ADMIN role")
     })
     @PreAuthorize("hasRole('SUPER_ADMIN')")
+    @RateLimited(key = "admin-trigger-snapshot", maxRequests = 5, windowSeconds = 300,
+                 message = "Too many snapshot trigger attempts. Please try again in %d seconds.")
     @PostMapping("/database/snapshot/trigger")
     public ResponseEntity<Map<String, Object>> triggerDatabaseSnapshot(
-            @RequestBody(required = false) Map<String, String> body,
-            @AuthenticationPrincipal CustomUserDetails principal,
-            HttpServletRequest httpRequest) {
+            @Valid @RequestBody(required = false) AdminStepUpPinRequest body,
+            @AuthenticationPrincipal CustomUserDetails principal, HttpServletRequest httpRequest) {
         return triggerBackup(body, principal, httpRequest);
     }
 
-    private static String stepUpPinFrom(Map<String, String> body) {
-        return body != null ? body.get("stepUpPin") : null;
-    }
-
-    private String extractClientIp(HttpServletRequest request) {
-        String ip = clientIpResolver.resolve(request);
-        return ip != null ? ip : "127.0.0.1";
+    private static String pinFrom(AdminStepUpPinRequest body) {
+        return body != null ? body.stepUpPin() : null;
     }
 }

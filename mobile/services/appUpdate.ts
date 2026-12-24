@@ -35,6 +35,20 @@ const AUTO_UPDATE_CONFIG_KEY = '@expense_tracker/auto_update_config_v1';
 const INSTALL_ONBOARDING_KEY = '@expense_tracker/install_perm_onboarding_v1';
 const FALLBACK_RELEASES_URL = 'https://github.com/Yoge-2004/expense-tracker/releases';
 
+/** Only allow HTTPS URLs hosted on GitHub or GitHub release asset CDNs (blocks intent:/file:/arbitrary hosts). */
+export function isTrustedGitHubUpdateUrl(url?: string | null): boolean {
+  if (!url || typeof url !== 'string') return false;
+  try {
+    const parsed = new URL(url.trim());
+    if (parsed.protocol !== 'https:') return false;
+    if (parsed.username || parsed.password) return false;
+    const host = parsed.hostname.toLowerCase();
+    return host === 'github.com' || host.endsWith('.githubusercontent.com');
+  } catch {
+    return false;
+  }
+}
+
 export const PLAY_PROTECT_GUIDANCE =
   'If Google Play Protect asks to scan this app before installing, choose "Scan app" or "Install anyway" — releases are built and signed directly from our GitHub pipeline.';
 
@@ -74,7 +88,7 @@ export function formatDownloadEta(seconds?: number | null): string {
   return mins > 0 ? `~${mins}m ${secs}s left` : `~${secs}s left`;
 }
 
-export const CURRENT_APP_VERSION = Constants.expoConfig?.version || '1.2.0';
+export const CURRENT_APP_VERSION = Constants.expoConfig?.version || '1.3.0';
 export const DISPLAY_VERSION = `v${CURRENT_APP_VERSION}`;
 
 /**
@@ -124,8 +138,8 @@ export function releaseInfoFromGitHub(data: GitHubReleaseResponse | null | undef
     currentVersion,
     latestVersion: latestTag || currentVersion,
     releaseName: data?.name || latestTag || 'Latest Release',
-    releaseUrl: data?.html_url || FALLBACK_RELEASES_URL,
-    apkDownloadUrl: apkAsset?.browser_download_url || null,
+    releaseUrl: isTrustedGitHubUpdateUrl(data?.html_url) ? data!.html_url! : FALLBACK_RELEASES_URL,
+    apkDownloadUrl: isTrustedGitHubUpdateUrl(apkAsset?.browser_download_url) ? apkAsset!.browser_download_url! : null,
     apkSize: apkAsset?.size || null,
     apkName: apkAsset?.name || 'expense-tracker.apk',
     releaseNotes: (data?.body || '').trim(),
@@ -553,6 +567,9 @@ export async function downloadUpdateApk(
   expectedBytes?: number | null,
   versionLabel: string = 'Latest'
 ): Promise<string> {
+  if (!isTrustedGitHubUpdateUrl(downloadUrl)) {
+    throw new Error('Blocked untrusted APK download URL. Updates must come from HTTPS GitHub releases.');
+  }
   if (onProgress) {
     progressListeners.add(onProgress);
   }
@@ -825,7 +842,7 @@ export async function downloadAndInstallApk(
   const localFileUri = await downloadUpdateApk(downloadUrl, onProgress, expectedBytes);
   if (Platform.OS === 'android') {
     await launchApkInstaller(localFileUri);
-  } else {
+  } else if (isTrustedGitHubUpdateUrl(downloadUrl)) {
     await Linking.openURL(downloadUrl);
   }
   return localFileUri;

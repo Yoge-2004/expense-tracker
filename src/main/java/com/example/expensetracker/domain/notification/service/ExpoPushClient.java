@@ -1,9 +1,10 @@
 package com.example.expensetracker.domain.notification.service;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ArrayNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -25,7 +26,7 @@ public final class ExpoPushClient {
 
     private static final String ENDPOINT = "https://exp.host/--/api/v2/push/send";
     private static final int MAX_BATCH = 100;   // Expo accepts at most 100 messages per request
-    private static final ObjectMapper MAPPER = new ObjectMapper();
+    private static final ObjectMapper MAPPER = JsonMapper.builder().build();
     private static final HttpClient HTTP = HttpClient.newBuilder()
             .version(HttpClient.Version.HTTP_2)
             .connectTimeout(Duration.ofSeconds(10))
@@ -60,8 +61,8 @@ public final class ExpoPushClient {
         JsonNode data = MAPPER.readTree(responseBody).path("data");
         for (int i = 0; i < data.size() && i < tokens.size(); i++) {
             JsonNode ticket = data.get(i);
-            if ("error".equals(ticket.path("status").asText())
-                    && "DeviceNotRegistered".equals(ticket.path("details").path("error").asText())) {
+            if ("error".equals(ticket.path("status").asString())
+                    && "DeviceNotRegistered".equals(ticket.path("details").path("error").asString())) {
                 dead.add(tokens.get(i));
             }
         }

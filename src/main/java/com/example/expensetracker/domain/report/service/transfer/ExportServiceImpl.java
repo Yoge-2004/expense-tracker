@@ -5,8 +5,8 @@ import com.example.expensetracker.domain.report.service.statement.FinancialState
 import com.example.expensetracker.domain.report.service.statement.FinancialStatementExportService;
 import com.example.expensetracker.domain.report.service.statement.FinancialStatementExportServiceImpl;
 import com.example.expensetracker.domain.report.service.statement.FinancialStatementPdfGenerator;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 
 import com.example.expensetracker.domain.budget.repository.BudgetRepository;
 import com.example.expensetracker.domain.expense.repository.ExpenseRepository;
@@ -68,7 +68,7 @@ public class ExportServiceImpl implements ExportService {
     }
 
     private static ObjectMapper legacyObjectMapper() {
-        return new ObjectMapper().registerModule(new JavaTimeModule());
+        return JsonMapper.builder().build();
     }
 
     @Override public byte[] exportExpensesToCsv(User user) { return expenseExports.exportExpensesToCsv(user); }

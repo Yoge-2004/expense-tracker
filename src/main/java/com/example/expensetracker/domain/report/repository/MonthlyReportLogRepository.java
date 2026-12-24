@@ -40,7 +40,7 @@ public interface MonthlyReportLogRepository extends JpaRepository<MonthlyReportL
      *
      * @param userId ID of the user whose report logs should be deleted
      */
-    @Modifying
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("DELETE FROM MonthlyReportLog m WHERE m.user.id = :userId")
     void deleteByUserId(@Param("userId") Long userId);
 }

@@ -146,7 +146,7 @@ export class ErrorBoundary extends Component<Props, State> {
               <Ionicons
                 name={showDetails ? 'chevron-up' : 'chevron-down'}
                 size={14}
-                color="#C79A3E"
+                color="#E0B454"
               />
             </TouchableOpacity>
 
@@ -257,7 +257,7 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   detailsToggleText: {
-    color: '#C79A3E',
+    color: '#E0B454',
     fontSize: 12,
     fontWeight: '700',
   },
@@ -272,7 +272,7 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   stackHeader: {
-    color: '#C79A3E',
+    color: '#E0B454',
     fontSize: 11,
     fontWeight: '800',
     marginTop: 8,
@@ -294,10 +294,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    backgroundColor: '#C79A3E',
+    backgroundColor: '#E0B454',
     height: 50,
     borderRadius: 16,
-    shadowColor: '#C79A3E',
+    shadowColor: '#E0B454',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.3,
     shadowRadius: 8,

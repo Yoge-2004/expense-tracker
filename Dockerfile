@@ -54,7 +54,8 @@ RUN chmod +x /app/entrypoint.sh \
 
 USER app
 
-EXPOSE 7860 8080 8000
+# Only Nginx gateway port 7860 is externally reachable; Spring Boot (8080) and ML (8000) bind 127.0.0.1 only.
+EXPOSE 7860
 
 HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=5 \
     CMD curl -fsS http://127.0.0.1:7860/actuator/health >/dev/null && curl -fsS http://127.0.0.1:7860/health | grep -q '"status"[[:space:]]*:[[:space:]]*"ok"' || exit 1

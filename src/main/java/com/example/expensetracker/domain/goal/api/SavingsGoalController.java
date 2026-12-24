@@ -1,5 +1,14 @@
 package com.example.expensetracker.domain.goal.api;
 
+import com.example.expensetracker.common.ErrorResponse;
+import com.example.expensetracker.domain.goal.dto.SavingsDepositRequest;
+import com.example.expensetracker.domain.goal.dto.SavingsGoalDto;
+import com.example.expensetracker.domain.goal.dto.SavingsGoalRequest;
+import com.example.expensetracker.domain.goal.service.SavingsGoalService;
+import com.example.expensetracker.domain.user.model.User;
+import com.example.expensetracker.domain.user.security.UserSecurity;
+import com.example.expensetracker.domain.user.service.profile.UserProfileService;
+import com.example.expensetracker.infrastructure.security.RateLimited;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.ArraySchema;
@@ -12,37 +21,32 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
 import java.math.BigDecimal;
 import java.util.List;
 
-import com.example.expensetracker.domain.goal.dto.SavingsDepositRequest;
-import com.example.expensetracker.domain.goal.dto.SavingsGoalDto;
-import com.example.expensetracker.domain.goal.dto.SavingsGoalRequest;
-import com.example.expensetracker.domain.goal.service.SavingsGoalService;
-import com.example.expensetracker.domain.user.model.User;
-import com.example.expensetracker.domain.user.service.profile.UserProfileService;
-import com.example.expensetracker.domain.user.security.UserSecurity;
-
 /**
- * REST controller exposing endpoints for managing savings goals, milestone targets, and deposit contributions.
+ * REST controller managing personal savings goals, recurring commitments, and deposit contributions.
  *
- * <p>Enables users to establish financial objectives, make progress contributions, and track progress
- * percentage towards achievement.</p>
- *
- * @author Yogeshwaran
+ * <p>Enforces rate limits on write endpoints, sanitizes logged goal names against CRLF injection,
+ * and emits {@code Cache-Control: no-store} and {@code X-Content-Type-Options: nosniff} headers.</p>
  */
 @Tag(
     name = "Savings",
-    description = """
-        Savings Goals and Milestones management for Expense Tracker.
-        Allows users to set financial targets (e.g. Emergency Fund, Travel, Gadgets),
-        record deposits towards them, track percentage progress, and manage target completion.
-        All endpoints require Bearer JWT authentication.
-        """
+    description = "Manage savings goals, recurring deposit commitments, and progress contributions."
 )
 @Slf4j
 @RequiredArgsConstructor
@@ -51,200 +55,271 @@ import com.example.expensetracker.domain.user.security.UserSecurity;
 @RequestMapping("/api/savings/goals")
 public class SavingsGoalController {
 
+    private static final String CACHE_CONTROL_NO_STORE = "no-store";
+    private static final String PRAGMA_NO_CACHE = "no-cache";
+    private static final String NOSNIFF_HEADER = "X-Content-Type-Options";
+    private static final String NOSNIFF_VALUE = "nosniff";
+    private static final int MAX_LOG_NAME_LENGTH = 64;
+    private static final int MAX_DEPOSIT_SCALE = 2;
+    private static final BigDecimal MAX_DEPOSIT_AMOUNT = new BigDecimal("999999999999999.99");
+
     private final SavingsGoalService savingsGoalService;
     private final UserProfileService userService;
-    private final com.example.expensetracker.domain.user.security.UserSecurity userSecurity;
+    private final UserSecurity userSecurity;
 
-    /**
-     * Creates a new savings goal for the authenticated user.
-     *
-     * @param userId user identifier
-     * @param request savings goal creation payload
-     * @return created savings goal with 201 Created status
-     */
-    @Operation(summary = "Create savings goal", description = "Creates a new savings goal target for the user.")
+    @Operation(summary = "Create savings goal",
+            description = "Creates a new savings goal target for the authenticated user.")
     @ApiResponses({
-        @ApiResponse(responseCode = "201", description = "Savings goal created successfully",
+        @ApiResponse(responseCode = "201", description = "Savings goal created",
             content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
-                    schema = @Schema(implementation = SavingsGoalDto.class))),
-        @ApiResponse(responseCode = "400", description = "Validation failed or user not found"),
-        @ApiResponse(responseCode = "401", description = "Unauthorized")
+                schema = @Schema(implementation = SavingsGoalDto.class))),
+        @ApiResponse(responseCode = "400", description = "Validation failed or user not found",
+            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                schema = @Schema(implementation = ErrorResponse.class))),
+        @ApiResponse(responseCode = "401", description = "Unauthorized",
+            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                schema = @Schema(implementation = ErrorResponse.class))),
+        @ApiResponse(responseCode = "403", description = "Forbidden — caller cannot create goals for another user",
+            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                schema = @Schema(implementation = ErrorResponse.class))),
+        @ApiResponse(responseCode = "429", description = "Too many savings goal creation requests",
+            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                schema = @Schema(implementation = ErrorResponse.class)))
     })
+    @RateLimited(key = "goal-create", maxRequests = 20, windowSeconds = 60,
+            message = "Too many savings goal creation requests. Please try again in %d seconds.")
     @PostMapping("/user/{userId}")
     public ResponseEntity<SavingsGoalDto> createGoal(
-            @Parameter(description = "ID of the authenticated user", required = true, example = "1")
+            @Parameter(description = "User ID", required = true, example = "1")
             @PathVariable Long userId,
             @Valid @RequestBody SavingsGoalRequest request) {
-        userSecurity.validateUserAccess(userId);
-        log.info("Received request to create savings goal for userId={}: name={}, targetAmount={}, targetDate={}",
-                userId, request.name(), request.targetAmount(), request.targetDate());
-        User user = userService.findById(userId)
-                .orElseThrow(() -> new IllegalArgumentException("User not found"));
+        User user = requireUser(userId);
+        log.info("Creating savings goal for userId={}: name='{}', targetAmount={}, targetDate={}",
+                userId, sanitizeForLog(request.name()), request.targetAmount(), request.targetDate());
         SavingsGoalDto created = savingsGoalService.createGoal(request, user);
-        log.info("Savings goal created with id={} for userId={}", created.id(), userId);
-        return new ResponseEntity<>(created, HttpStatus.CREATED);
+        log.info("Savings goal created with id={} for userId={}", created != null ? created.id() : null, userId);
+        return noStoreResponse(HttpStatus.CREATED, created);
     }
 
-    /**
-     * Retrieves all savings goals configured by the user.
-     *
-     * @param userId user identifier
-     * @return list of savings goals
-     */
-    @Operation(summary = "Get user savings goals", description = "Retrieves all savings goals for the user.")
+    @Operation(summary = "Get user savings goals",
+            description = "Returns all savings goals configured by the authenticated user.")
     @ApiResponses({
         @ApiResponse(responseCode = "200", description = "List of savings goals",
             content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
-                    array = @ArraySchema(schema = @Schema(implementation = SavingsGoalDto.class)))),
-        @ApiResponse(responseCode = "400", description = "User not found"),
-        @ApiResponse(responseCode = "401", description = "Unauthorized")
+                array = @ArraySchema(schema = @Schema(implementation = SavingsGoalDto.class)))),
+        @ApiResponse(responseCode = "400", description = "User not found",
+            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                schema = @Schema(implementation = ErrorResponse.class))),
+        @ApiResponse(responseCode = "401", description = "Unauthorized",
+            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                schema = @Schema(implementation = ErrorResponse.class))),
+        @ApiResponse(responseCode = "403", description = "Forbidden — caller cannot read another user's goals",
+            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                schema = @Schema(implementation = ErrorResponse.class)))
     })
     @GetMapping("/user/{userId}")
     public ResponseEntity<List<SavingsGoalDto>> getUserGoals(
-            @Parameter(description = "ID of the authenticated user", required = true, example = "1")
+            @Parameter(description = "User ID", required = true, example = "1")
             @PathVariable Long userId) {
-        userSecurity.validateUserAccess(userId);
+        User user = requireUser(userId);
         log.debug("Fetching savings goals for userId={}", userId);
-        User user = userService.findById(userId)
-                .orElseThrow(() -> new IllegalArgumentException("User not found"));
-        List<SavingsGoalDto> goals = savingsGoalService.getUserGoals(user);
-        log.info("Successfully fetched {} total savings goals for userId={}", goals.size(), userId);
-        return ResponseEntity.ok(goals);
+        List<SavingsGoalDto> raw = savingsGoalService.getUserGoals(user);
+        List<SavingsGoalDto> goals = raw != null ? raw : List.of();
+        log.info("Retrieved {} savings goals for userId={}", goals.size(), userId);
+        return noStoreResponse(HttpStatus.OK, goals);
     }
 
-    /**
-     * Updates an existing savings goal.
-     *
-     * @param goalId goal identifier
-     * @param userId user identifier
-     * @param request updated savings goal payload
-     * @return updated savings goal DTO
-     */
-    @Operation(summary = "Update savings goal", description = "Updates details of a savings goal.")
+    @Operation(summary = "Update savings goal",
+            description = "Updates an existing savings goal owned by the authenticated user.")
     @ApiResponses({
-        @ApiResponse(responseCode = "200", description = "Savings goal updated successfully",
+        @ApiResponse(responseCode = "200", description = "Savings goal updated",
             content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
-                    schema = @Schema(implementation = SavingsGoalDto.class))),
-        @ApiResponse(responseCode = "400", description = "Goal not found or does not belong to user"),
-        @ApiResponse(responseCode = "401", description = "Unauthorized")
+                schema = @Schema(implementation = SavingsGoalDto.class))),
+        @ApiResponse(responseCode = "400", description = "Validation failed, goal not found, or not owned by user",
+            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                schema = @Schema(implementation = ErrorResponse.class))),
+        @ApiResponse(responseCode = "401", description = "Unauthorized",
+            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                schema = @Schema(implementation = ErrorResponse.class))),
+        @ApiResponse(responseCode = "403", description = "Forbidden — caller cannot update another user's goal",
+            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                schema = @Schema(implementation = ErrorResponse.class))),
+        @ApiResponse(responseCode = "429", description = "Too many savings goal update requests",
+            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                schema = @Schema(implementation = ErrorResponse.class)))
     })
+    @RateLimited(key = "goal-update", maxRequests = 30, windowSeconds = 60,
+            message = "Too many savings goal update requests. Please try again in %d seconds.")
     @PutMapping("/{goalId}/user/{userId}")
     public ResponseEntity<SavingsGoalDto> updateGoal(
-            @Parameter(description = "ID of the savings goal", required = true, example = "1")
+            @Parameter(description = "Savings goal ID", required = true, example = "1")
             @PathVariable Long goalId,
-            @Parameter(description = "ID of the authenticated user", required = true, example = "1")
+            @Parameter(description = "User ID", required = true, example = "1")
             @PathVariable Long userId,
             @Valid @RequestBody SavingsGoalRequest request) {
-        userSecurity.validateUserAccess(userId);
-        log.info("Received request to update savings goal id={} for userId={}: name={}, targetAmount={}",
-                goalId, userId, request.name(), request.targetAmount());
-        User user = userService.findById(userId)
-                .orElseThrow(() -> new IllegalArgumentException("User not found"));
+        User user = requireUser(userId);
+        log.info("Updating savings goal id={} for userId={}: name='{}', targetAmount={}",
+                goalId, userId, sanitizeForLog(request.name()), request.targetAmount());
         SavingsGoalDto updated = savingsGoalService.updateGoal(goalId, request, user);
-        log.info("Savings goal id={} updated successfully for userId={}", goalId, userId);
-        return ResponseEntity.ok(updated);
+        log.info("Savings goal id={} updated for userId={}", goalId, userId);
+        return noStoreResponse(HttpStatus.OK, updated);
     }
 
-    /**
-     * Records a deposit contribution towards a savings goal.
-     * Accepts either a JSON request body ({"amount": ...}) or a query parameter (?amount=...).
-     *
-     * @param goalId goal identifier
-     * @param userId user identifier
-     * @param request deposit amount payload (optional if amount query param provided)
-     * @param amount deposit amount query param (optional if request body provided)
-     * @return updated savings goal with updated balance and progress percentage
-     */
     @Operation(summary = "Deposit to savings goal",
-            description = "Adds a contribution towards the savings goal. "
-                    + "Automatically sets status to COMPLETED if target reached.")
+            description = "Records a positive contribution toward a savings goal via JSON body or query parameter.")
     @ApiResponses({
-        @ApiResponse(responseCode = "200", description = "Deposit recorded successfully",
+        @ApiResponse(responseCode = "200", description = "Deposit recorded",
             content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
-                    schema = @Schema(implementation = SavingsGoalDto.class))),
-        @ApiResponse(responseCode = "400",
-                description = "Goal not found, deposit non-positive, or does not belong to user"),
-        @ApiResponse(responseCode = "401", description = "Unauthorized")
+                schema = @Schema(implementation = SavingsGoalDto.class))),
+        @ApiResponse(responseCode = "400", description = "Invalid deposit amount, goal not found, or not owned by user",
+            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                schema = @Schema(implementation = ErrorResponse.class))),
+        @ApiResponse(responseCode = "401", description = "Unauthorized",
+            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                schema = @Schema(implementation = ErrorResponse.class))),
+        @ApiResponse(responseCode = "403", description = "Forbidden — caller cannot deposit to another user's goal",
+            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                schema = @Schema(implementation = ErrorResponse.class))),
+        @ApiResponse(responseCode = "429", description = "Too many deposit requests",
+            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                schema = @Schema(implementation = ErrorResponse.class)))
     })
+    @RateLimited(key = "goal-deposit", maxRequests = 30, windowSeconds = 60,
+            message = "Too many deposit requests. Please try again in %d seconds.")
     @PostMapping("/{goalId}/deposit/user/{userId}")
     public ResponseEntity<SavingsGoalDto> depositToGoal(
-            @Parameter(description = "ID of the savings goal", required = true, example = "1")
+            @Parameter(description = "Savings goal ID", required = true, example = "1")
             @PathVariable Long goalId,
-            @Parameter(description = "ID of the authenticated user", required = true, example = "1")
+            @Parameter(description = "User ID", required = true, example = "1")
             @PathVariable Long userId,
             @Valid @RequestBody(required = false) SavingsDepositRequest request,
             @RequestParam(required = false) BigDecimal amount) {
         userSecurity.validateUserAccess(userId);
-        BigDecimal effectiveAmount = null;
-        if (request != null && request.amount() != null) {
-            effectiveAmount = request.amount();
-        } else if (amount != null) {
-            effectiveAmount = amount;
-        }
-        if (effectiveAmount == null || effectiveAmount.compareTo(BigDecimal.ZERO) <= 0) {
-            throw new IllegalArgumentException("Deposit amount must be positive");
-        }
-        log.info("Received deposit contribution to savings goal id={} for userId={}: depositAmount={}",
+        BigDecimal effectiveAmount = resolveDepositAmount(request, amount);
+        log.info("Recording deposit to savings goal id={} for userId={}: amount={}",
                 goalId, userId, effectiveAmount);
         User user = userService.findById(userId)
                 .orElseThrow(() -> new IllegalArgumentException("User not found"));
         SavingsGoalDto updated = savingsGoalService.depositToGoal(goalId, effectiveAmount, user);
-        log.info("Deposit applied to savings goal id={} for userId={}, newSavedAmount={}, status={}",
-                goalId, userId, updated.currentAmount(), updated.status());
-        return ResponseEntity.ok(updated);
+        log.info("Deposit applied to savings goal id={} for userId={}: currentAmount={}, status={}",
+                goalId, userId,
+                updated != null ? updated.currentAmount() : null,
+                updated != null ? updated.status() : null);
+        return noStoreResponse(HttpStatus.OK, updated);
     }
 
-    /**
-     * Permanently deletes a savings goal.
-     *
-     * @param goalId goal identifier
-     * @param userId user identifier
-     * @return HTTP 204 No Content
-     */
-    @Operation(summary = "Delete savings goal", description = "Permanently removes a savings goal.")
+    @Operation(summary = "Delete savings goal",
+            description = "Permanently deletes a savings goal owned by the authenticated user.")
     @ApiResponses({
-        @ApiResponse(responseCode = "204", description = "Savings goal deleted successfully"),
-        @ApiResponse(responseCode = "400", description = "Goal not found or does not belong to user"),
-        @ApiResponse(responseCode = "401", description = "Unauthorized")
+        @ApiResponse(responseCode = "204", description = "Savings goal deleted"),
+        @ApiResponse(responseCode = "400", description = "Goal not found or not owned by user",
+            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                schema = @Schema(implementation = ErrorResponse.class))),
+        @ApiResponse(responseCode = "401", description = "Unauthorized",
+            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                schema = @Schema(implementation = ErrorResponse.class))),
+        @ApiResponse(responseCode = "403", description = "Forbidden — caller cannot delete another user's goal",
+            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                schema = @Schema(implementation = ErrorResponse.class))),
+        @ApiResponse(responseCode = "429", description = "Too many savings goal deletion requests",
+            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                schema = @Schema(implementation = ErrorResponse.class)))
     })
+    @RateLimited(key = "goal-delete", maxRequests = 20, windowSeconds = 60,
+            message = "Too many savings goal deletion requests. Please try again in %d seconds.")
     @DeleteMapping("/{goalId}/user/{userId}")
     public ResponseEntity<Void> deleteGoal(
-            @Parameter(description = "ID of the savings goal", required = true, example = "1")
+            @Parameter(description = "Savings goal ID", required = true, example = "1")
             @PathVariable Long goalId,
-            @Parameter(description = "ID of the authenticated user", required = true, example = "1")
+            @Parameter(description = "User ID", required = true, example = "1")
             @PathVariable Long userId) {
-        userSecurity.validateUserAccess(userId);
-        log.info("Received request to delete savings goal id={} for userId={}", goalId, userId);
-        User user = userService.findById(userId)
-                .orElseThrow(() -> new IllegalArgumentException("User not found"));
+        User user = requireUser(userId);
+        log.info("Deleting savings goal id={} for userId={}", goalId, userId);
         savingsGoalService.deleteGoal(goalId, user);
-        log.info("Savings goal id={} deleted successfully for userId={}", goalId, userId);
-        return ResponseEntity.noContent().build();
+        log.info("Savings goal id={} deleted for userId={}", goalId, userId);
+        return noStoreNoContent();
     }
 
-    /**
-     * Retrieves all recurring savings goals (chits, recurring deposits, SIPs) configured by the user.
-     *
-     * @param userId user identifier
-     * @return list of recurring savings goals
-     */
     @Operation(summary = "Get recurring savings goals",
-            description = "Retrieves all recurring savings goals and chits for the user.")
+            description = "Returns all recurring savings goals and commitments configured by the user.")
     @ApiResponses({
-        @ApiResponse(responseCode = "200", description = "Recurring savings goals returned"),
-        @ApiResponse(responseCode = "400", description = "User not found"),
-        @ApiResponse(responseCode = "401", description = "Unauthorized")
+        @ApiResponse(responseCode = "200", description = "List of recurring savings goals",
+            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                array = @ArraySchema(schema = @Schema(implementation = SavingsGoalDto.class)))),
+        @ApiResponse(responseCode = "400", description = "User not found",
+            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                schema = @Schema(implementation = ErrorResponse.class))),
+        @ApiResponse(responseCode = "401", description = "Unauthorized",
+            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                schema = @Schema(implementation = ErrorResponse.class))),
+        @ApiResponse(responseCode = "403", description = "Forbidden — caller cannot read another user's goals",
+            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                schema = @Schema(implementation = ErrorResponse.class)))
     })
     @GetMapping("/recurring/user/{userId}")
     public ResponseEntity<List<SavingsGoalDto>> getRecurringGoals(
-            @Parameter(description = "ID of the authenticated user", required = true, example = "1")
+            @Parameter(description = "User ID", required = true, example = "1")
             @PathVariable Long userId) {
-        userSecurity.validateUserAccess(userId);
+        User user = requireUser(userId);
         log.debug("Fetching recurring savings goals for userId={}", userId);
-        User user = userService.findById(userId)
+        List<SavingsGoalDto> raw = savingsGoalService.getRecurringGoals(user);
+        List<SavingsGoalDto> goals = raw != null ? raw : List.of();
+        log.info("Retrieved {} recurring savings goals for userId={}", goals.size(), userId);
+        return noStoreResponse(HttpStatus.OK, goals);
+    }
+
+    private User requireUser(Long userId) {
+        userSecurity.validateUserAccess(userId);
+        return userService.findById(userId)
                 .orElseThrow(() -> new IllegalArgumentException("User not found"));
-        List<SavingsGoalDto> goals = savingsGoalService.getRecurringGoals(user);
-        log.info("Successfully fetched {} recurring commitment goals for userId={}", goals.size(), userId);
-        return ResponseEntity.ok(goals);
+    }
+
+    private static BigDecimal resolveDepositAmount(SavingsDepositRequest request, BigDecimal queryAmount) {
+        BigDecimal effectiveAmount = (request != null && request.amount() != null)
+                ? request.amount()
+                : queryAmount;
+        if (effectiveAmount == null || effectiveAmount.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new IllegalArgumentException("Deposit amount must be positive");
+        }
+        BigDecimal normalized = effectiveAmount.stripTrailingZeros();
+        if (normalized.scale() > MAX_DEPOSIT_SCALE || effectiveAmount.compareTo(MAX_DEPOSIT_AMOUNT) > 0) {
+            throw new IllegalArgumentException(
+                    "Deposit amount must have at most 15 integer digits and 2 decimal places");
+        }
+        return effectiveAmount;
+    }
+
+    private static <T> ResponseEntity<T> noStoreResponse(HttpStatus status, T body) {
+        return ResponseEntity.status(status)
+                .header(HttpHeaders.CACHE_CONTROL, CACHE_CONTROL_NO_STORE)
+                .header(HttpHeaders.PRAGMA, PRAGMA_NO_CACHE)
+                .header(NOSNIFF_HEADER, NOSNIFF_VALUE)
+                .body(body);
+    }
+
+    private static ResponseEntity<Void> noStoreNoContent() {
+        return ResponseEntity.noContent()
+                .header(HttpHeaders.CACHE_CONTROL, CACHE_CONTROL_NO_STORE)
+                .header(HttpHeaders.PRAGMA, PRAGMA_NO_CACHE)
+                .header(NOSNIFF_HEADER, NOSNIFF_VALUE)
+                .build();
+    }
+
+    static String sanitizeForLog(String value) {
+        if (value == null) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder(Math.min(value.length(), MAX_LOG_NAME_LENGTH));
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            if (!Character.isISOControl(c)) {
+                if (sb.length() >= MAX_LOG_NAME_LENGTH) {
+                    sb.append("...");
+                    break;
+                }
+                sb.append(c);
+            }
+        }
+        return sb.toString();
     }
 }

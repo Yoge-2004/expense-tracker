@@ -1011,3 +1011,22 @@ body:has(.dashboard-container) .server-status-badge.offline {
   background: #e5e7eb;
   border-color: #9ca3af;
 }
+
+/* Prevent underlying page text from bleeding through open modals on mobile/tablet */
+@media (max-width: 768px) {
+  .modal-overlay.active {
+    background: rgba(4, 6, 14, 0.86) !important;
+  }
+  .modal-overlay.active .modal,
+  .modal-overlay.active .modal-content,
+  .modal-overlay.active .modal-card,
+  .modal-overlay.active .modal-dialog {
+    background: var(--card-bg, #171a14) !important;
+  }
+  [data-theme="light"] .modal-overlay.active .modal,
+  .modal-overlay.active .modal-content,
+  [data-theme="light"] .modal-overlay.active .modal-card,
+  [data-theme="light"] .modal-overlay.active .modal-dialog {
+    background: #ffffff !important;
+  }
+}

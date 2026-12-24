@@ -4,7 +4,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
-import org.springframework.cache.annotation.Caching;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.util.ArrayList;
@@ -13,31 +12,28 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 
 import com.example.expensetracker.domain.expense.model.Category;
 import com.example.expensetracker.domain.expense.repository.CategoryRepository;
 import com.example.expensetracker.domain.expense.repository.ExpenseRepository;
 import com.example.expensetracker.domain.expense.repository.RecurringExpenseRepository;
 import com.example.expensetracker.domain.user.model.User;
+import com.example.expensetracker.infrastructure.logging.LoggingUtils;
 
 /**
  * Concrete implementation of {@link CategoryService} that provides
  * business logic for managing expense categories.
  *
- * <p>This service interacts with {@link CategoryRepository} to perform
- * database operations for creating user-specific categories and retrieving
- * both user-owned and global (system-level) categories.</p>
- *
  * <p>Key rules enforced in this implementation:</p>
  * <ul>
- *   <li>Category names must be unique per user — if a user already has a category
- *       with the same name, an {@link IllegalArgumentException} is thrown.</li>
+ *   <li>Category names must be unique per user (case-insensitively).</li>
  *   <li>Global categories are identified by a {@code null} user reference and
- *       are retrieved separately from user-owned categories.</li>
+ *       cannot be deleted by users.</li>
  * </ul>
  *
  * @author Yogeshwaran
- * @version 1.0
+ * @version 1.1
  * @see CategoryService
  * @see CategoryRepository
  */
@@ -46,7 +42,74 @@ import com.example.expensetracker.domain.user.model.User;
 @Transactional(readOnly = true)
 public class CategoryServiceImpl implements CategoryService {
 
-    /** Repository used for category persistence and querying. */
+    private static final Map<String, String> GLOBAL_CANONICAL_ALIASES = Map.ofEntries(
+            Map.entry("food & dining", "food"),
+            Map.entry("food and dining", "food"),
+            Map.entry("food & drink", "food"),
+            Map.entry("dining", "food"),
+            Map.entry("restaurants", "food"),
+            Map.entry("meals", "food"),
+            Map.entry("eating out", "food"),
+            Map.entry("transportation", "transport"),
+            Map.entry("transport & transit", "transport"),
+            Map.entry("transit", "transport"),
+            Map.entry("commute", "transport"),
+            Map.entry("fuel", "transport"),
+            Map.entry("utilities & services", "utilities"),
+            Map.entry("bills & utilities", "utilities"),
+            Map.entry("utilities & bills", "utilities"),
+            Map.entry("bills", "utilities"),
+            Map.entry("entertainment & recreation", "entertainment"),
+            Map.entry("entertainment & leisure", "entertainment"),
+            Map.entry("recreation", "entertainment"),
+            Map.entry("leisure", "entertainment"),
+            Map.entry("healthcare & medical", "health"),
+            Map.entry("healthcare", "health"),
+            Map.entry("health & medical", "health"),
+            Map.entry("health & wellness", "health"),
+            Map.entry("medical", "health"),
+            Map.entry("shopping & retail", "shopping"),
+            Map.entry("shopping & apparel", "shopping"),
+            Map.entry("online shopping", "shopping"),
+            Map.entry("retail", "shopping"),
+            Map.entry("financial services", "finance"),
+            Map.entry("finance & banking", "finance"),
+            Map.entry("banking", "finance"),
+            Map.entry("fees & charges", "finance"),
+            Map.entry("other", "general"),
+            Map.entry("others", "general"),
+            Map.entry("misc", "general"),
+            Map.entry("miscellaneous", "general"),
+            Map.entry("uncategorized", "general"),
+            Map.entry("housing & rent", "housing"),
+            Map.entry("rent", "housing"),
+            Map.entry("home", "housing"),
+            Map.entry("grocery", "groceries"),
+            Map.entry("supermarket", "groceries"),
+            Map.entry("loans", "loan"),
+            Map.entry("debt", "loan"),
+            Map.entry("emi", "loan"),
+            Map.entry("saving", "savings"),
+            Map.entry("investment", "investments"),
+            Map.entry("charity", "charity & donations"),
+            Map.entry("donations", "charity & donations"),
+            Map.entry("donation", "charity & donations"),
+            Map.entry("government", "government & legal"),
+            Map.entry("legal", "government & legal"),
+            Map.entry("taxes", "government & legal"),
+            Map.entry("tax", "government & legal"),
+            Map.entry("personal", "personal care"),
+            Map.entry("self care", "personal care")
+    );
+
+    public static String canonicalKey(String name) {
+        if (name == null) {
+            return "";
+        }
+        String normalized = name.trim().toLowerCase(Locale.ROOT).replaceAll("\\s+", " ");
+        return GLOBAL_CANONICAL_ALIASES.getOrDefault(normalized, normalized);
+    }
+
     private final CategoryRepository categoryRepository;
     private final ExpenseRepository expenseRepository;
     private final RecurringExpenseRepository recurringExpenseRepository;
@@ -58,51 +121,34 @@ public class CategoryServiceImpl implements CategoryService {
             ExpenseRepository expenseRepository,
             RecurringExpenseRepository recurringExpenseRepository,
             @Autowired(required = false) List<CategoryUsageChecker> usageCheckers) {
-        this.categoryRepository = categoryRepository;
-        this.expenseRepository = expenseRepository;
-        this.recurringExpenseRepository = recurringExpenseRepository;
-        this.usageCheckers = usageCheckers != null ? usageCheckers : Collections.emptyList();
+        this.categoryRepository = Objects.requireNonNull(categoryRepository, "categoryRepository must not be null");
+        this.expenseRepository = Objects.requireNonNull(expenseRepository, "expenseRepository must not be null");
+        this.recurringExpenseRepository = Objects.requireNonNull(recurringExpenseRepository, "recurringExpenseRepository must not be null");
+        this.usageCheckers = usageCheckers != null
+                ? usageCheckers.stream().filter(Objects::nonNull).toList()
+                : Collections.emptyList();
     }
 
     /**
      * {@inheritDoc}
-     *
-     * <p>Before creating the category, checks whether a category with the same name
-     * already exists for the specified user using
-     * {@link CategoryRepository#existsByNameAndUser(String, User)}.
-     * If a duplicate is found, an {@link IllegalArgumentException} is thrown
-     * to enforce per-user uniqueness of category names.</p>
-     *
-     * <p>After a successful save, both the per-user cache and the global categories
-     * cache are evicted to ensure freshness on the next fetch.</p>
-     *
-     * @param name the name of the new category; must not be blank
-     * @param user the owner of the new category; must not be {@code null}
-     * @return the saved {@link Category} entity with a generated ID
-     * @throws IllegalArgumentException if a category with this name already exists for the user
      */
     @Override
     @Transactional
-    @Caching(evict = {
-        @CacheEvict(value = "userCategories", key = "#user.id"),
-        @CacheEvict(value = "globalCategories", allEntries = true)
-    })
+    @CacheEvict(value = "userCategories", key = "#user.id", condition = "#user != null && #user.id != null")
     public Category createCategory(String name, User user) {
-        if (user == null || user.getId() == null) {
-            log.warn("Rejected category creation with null user context");
-            throw new IllegalArgumentException("User must be specified");
-        }
+        validateUser(user);
         if (name == null || name.isBlank()) {
             log.warn("Rejected category creation with blank name for userId={}", user.getId());
             throw new IllegalArgumentException("Category name cannot be blank");
         }
 
         String trimmedName = name.trim();
-        log.info("Creating category '{}' for userId={}", trimmedName, user.getId());
+        String safeName = LoggingUtils.sanitize(trimmedName);
+        log.info("Creating category '{}' for userId={}", safeName, user.getId());
         if (categoryRepository.existsByNameAndUser(trimmedName, user)
                 || categoryRepository.findByUserAndNameIgnoreCase(user, trimmedName).isPresent()) {
             log.warn("Duplicate category creation attempt: '{}' already exists for userId={}",
-                    trimmedName, user.getId());
+                    safeName, user.getId());
             throw new IllegalArgumentException(
                     "Category '" + trimmedName + "' already exists for this user"
             );
@@ -112,54 +158,42 @@ public class CategoryServiceImpl implements CategoryService {
         category.setName(trimmedName);
         category.setUser(user);
 
-        // CONCURRENCY NOTE: there is still a small TOCTOU window between existsByNameAndUser
-        // and save(). The DB-level unique constraint (uk_category_user_name on Category) is
-        // the source of truth — if two concurrent inserts slip through, the second one will
-        // throw DataIntegrityViolationException. GlobalExceptionHandler maps that to 409.
+        // DB-level unique constraint (uk_category_user_name) guards concurrent inserts -> 409.
         Category saved = categoryRepository.save(category);
-        log.info("Saved category '{}' with id={} for userId={}", trimmedName, saved.getId(), user.getId());
+        log.info("Saved category '{}' with id={} for userId={}", safeName, saved.getId(), user.getId());
         return saved;
     }
 
-    private static final Map<String, String> GLOBAL_CANONICAL_ALIASES = Map.of(
-            "food & dining", "food",
-            "transportation", "transport",
-            "utilities & services", "utilities",
-            "entertainment & recreation", "entertainment",
-            "healthcare & medical", "health",
-            "shopping & retail", "shopping",
-            "financial services", "finance"
-    );
-
     /**
      * {@inheritDoc}
-     *
-     * <p>Result is cached in {@code userCategories} by {@code user.id}.
-     * Cache is evicted whenever a category is created for this user.</p>
-     *
-     * @param user the {@link User} whose categories are to be retrieved
-     * @return a list of user-owned {@link Category} entities; empty list if none exist
      */
     @Override
-    @Cacheable(value = "userCategories", key = "#user.id")
+    @Cacheable(value = "userCategories", key = "#user.id", condition = "#user != null && #user.id != null")
     public List<Category> getUserCategories(User user) {
-        if (user == null || user.getId() == null) {
-            throw new IllegalArgumentException("User must be specified");
-        }
+        validateUser(user);
         log.debug("Loading categories for userId={}", user.getId());
-        List<Category> categories = dedupeByName(categoryRepository.findByUser(user), false);
+        List<Category> userRaw = categoryRepository.findByUser(user);
+        List<Category> globalsRaw = categoryRepository.findByUserIsNull();
+        java.util.Set<String> globalKeys = new java.util.HashSet<>();
+        if (globalsRaw != null) {
+            for (Category g : globalsRaw) {
+                if (g != null && g.getName() != null) {
+                    globalKeys.add(canonicalKey(g.getName()));
+                }
+            }
+        }
+        List<Category> dedupedUser = dedupeByName(userRaw, true);
+        List<Category> categories = globalKeys.isEmpty()
+                ? dedupedUser
+                : dedupedUser.stream()
+                        .filter(c -> c != null && c.getName() != null && !globalKeys.contains(canonicalKey(c.getName())))
+                        .toList();
         log.debug("Loaded {} categories for userId={}", categories.size(), user.getId());
         return categories;
     }
 
     /**
      * {@inheritDoc}
-     *
-     * <p>Global categories change infrequently; this result is cached in
-     * {@code globalCategories}. The cache is evicted when any new category
-     * is created (since global categories can only be seeded at startup).</p>
-     *
-     * @return a list of global {@link Category} entities; empty list if none are defined
      */
     @Override
     @Cacheable(value = "globalCategories")
@@ -181,7 +215,9 @@ public class CategoryServiceImpl implements CategoryService {
                 String nb = b != null && b.getName() != null ? b.getName().trim().toLowerCase(Locale.ROOT) : "";
                 int wa = GLOBAL_CANONICAL_ALIASES.containsKey(na) ? 1 : 0;
                 int wb = GLOBAL_CANONICAL_ALIASES.containsKey(nb) ? 1 : 0;
-                if (wa != wb) return Integer.compare(wa, wb);
+                if (wa != wb) {
+                    return Integer.compare(wa, wb);
+                }
                 Long ia = a != null && a.getId() != null ? a.getId() : Long.MAX_VALUE;
                 Long ib = b != null && b.getId() != null ? b.getId() : Long.MAX_VALUE;
                 return Long.compare(ia, ib);
@@ -192,7 +228,7 @@ public class CategoryServiceImpl implements CategoryService {
             if (category == null || category.getName() == null) {
                 continue;
             }
-            String normalized = category.getName().trim().toLowerCase(Locale.ROOT);
+            String normalized = category.getName().trim().toLowerCase(Locale.ROOT).replaceAll("\\s+", " ");
             String key = collapseSemanticAliases
                     ? GLOBAL_CANONICAL_ALIASES.getOrDefault(normalized, normalized)
                     : normalized;
@@ -212,27 +248,15 @@ public class CategoryServiceImpl implements CategoryService {
 
     /**
      * {@inheritDoc}
-     *
-     * <p>Ownership and the global-category guard are checked before the usage
-     * check, so a user attempting to delete someone else's category (or a
-     * global one) gets a clear "not found/not yours" error rather than a
-     * confusing "in use" message. Both {@link ExpenseRepository},
-     * {@link RecurringExpenseRepository}, and registered {@link CategoryUsageChecker}
-     * beans are checked before allowing deletion.</p>
      */
     @Override
     @Transactional
-    @Caching(evict = {
-        @CacheEvict(value = "userCategories", key = "#user.id"),
-        @CacheEvict(value = "globalCategories", allEntries = true)
-    })
+    @CacheEvict(value = "userCategories", key = "#user.id", condition = "#user != null && #user.id != null")
     public void deleteCategory(Long categoryId, User user) {
         if (categoryId == null) {
             throw new IllegalArgumentException("Category ID cannot be null");
         }
-        if (user == null || user.getId() == null) {
-            throw new IllegalArgumentException("User must be specified");
-        }
+        validateUser(user);
         log.info("Deleting category id={} for userId={}", categoryId, user.getId());
         Category category = categoryRepository.findById(categoryId)
                 .orElseThrow(() -> new IllegalArgumentException("Category not found"));
@@ -241,7 +265,7 @@ public class CategoryServiceImpl implements CategoryService {
             log.warn("Attempt to delete global category id={}", categoryId);
             throw new IllegalArgumentException("Global categories cannot be deleted");
         }
-        if (!category.getUser().getId().equals(user.getId())) {
+        if (!Objects.equals(category.getUser().getId(), user.getId())) {
             log.warn("Ownership mismatch: category id={} does not belong to userId={}", categoryId, user.getId());
             throw new IllegalArgumentException("Category not found");
         }
@@ -258,5 +282,12 @@ public class CategoryServiceImpl implements CategoryService {
 
         categoryRepository.delete(category);
         log.info("Category id={} deleted successfully for userId={}", categoryId, user.getId());
+    }
+
+    private void validateUser(User user) {
+        if (user == null || user.getId() == null) {
+            log.warn("Rejected category operation with null user context");
+            throw new IllegalArgumentException("User must be specified");
+        }
     }
 }

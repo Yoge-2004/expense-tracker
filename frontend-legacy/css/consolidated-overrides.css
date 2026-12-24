@@ -1171,7 +1171,7 @@ body.has-custom-wallpaper .top-bar {
   border: 1px dashed var(--border);
   border-radius: 8px;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
 }
 .btn-period-switch-view {
   margin-top: 10px;
@@ -1187,7 +1187,7 @@ body.has-custom-wallpaper .top-bar {
   border: 1px dashed var(--border);
   border-radius: 8px;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
 }
 .btn-row-gap12 {
   display: flex;
@@ -1827,7 +1827,7 @@ body.has-custom-wallpaper .top-bar {
 }
 .period-summary-text {
   font-size: 13px;
-  color: var(--text);
+  color: var(--text-main);
 }
 .period-switch-btn {
   margin-top: 10px;
@@ -1917,7 +1917,7 @@ body.has-custom-wallpaper .top-bar {
   margin-right: 3px;
 }
 .text-bold-main {
-  color: var(--text);
+  color: var(--text-main);
   font-weight: 700;
 }
 .text-danger {
@@ -2183,7 +2183,7 @@ body.has-custom-wallpaper .top-bar {
   border: 1px dashed var(--border);
   border-radius: 14px;
   background: rgba(255, 255, 255, 0.02);
-  transition: all 0.3s ease;
+  transition: transform 0.3s ease, opacity 0.3s ease, background-color 0.3s ease, border-color 0.3s ease, color 0.3s ease, box-shadow 0.3s ease;
 }
 .loan-empty-icon-wrap {
   display: inline-flex;

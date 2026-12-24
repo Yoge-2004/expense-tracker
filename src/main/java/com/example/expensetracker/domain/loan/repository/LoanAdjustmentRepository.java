@@ -36,7 +36,7 @@ public interface LoanAdjustmentRepository extends JpaRepository<LoanAdjustment, 
 
     void deleteByUser(User user);
 
-    @Modifying(clearAutomatically = true)
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("DELETE FROM LoanAdjustment l WHERE l.user.id = :userId")
     void deleteByUserId(@Param("userId") Long userId);
 }

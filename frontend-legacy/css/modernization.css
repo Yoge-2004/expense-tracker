@@ -279,7 +279,7 @@
   background: rgba(var(--primary-rgb, 199, 154, 62), 0.05);
   border: 1px dashed rgba(var(--primary-rgb, 199, 154, 62), 0.35);
   padding: 10px 14px;
-  transition: all 0.2s ease;
+  transition: transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
 }
 .receipt-ocr-widget:hover,
 .receipt-ocr-widget.dragover {
@@ -531,7 +531,7 @@
   border: 1px solid rgba(255, 255, 255, 0.14);
   color: var(--text-muted, #8e8d8a);
   cursor: pointer;
-  transition: all 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.22s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.22s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.22s cubic-bezier(0.16, 1, 0.3, 1), color 0.22s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.22s cubic-bezier(0.16, 1, 0.3, 1);
   outline: none;
 }
 .command-palette-close-btn:hover {
@@ -552,7 +552,7 @@
   color: var(--text-muted, #8e8d8a);
   cursor: pointer;
   user-select: none;
-  transition: all 0.18s ease;
+  transition: transform 0.18s ease, opacity 0.18s ease, background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
 }
 .command-palette-kbd:hover {
   background: rgba(255, 255, 255, 0.18);
@@ -877,7 +877,7 @@
   border: 1px solid var(--border, rgba(255, 255, 255, 0.12));
   color: var(--text-muted, #8e8d8a);
   cursor: var(--cursor-pointer, pointer);
-  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.2s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s cubic-bezier(0.16, 1, 0.3, 1), color 0.2s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.2s cubic-bezier(0.16, 1, 0.3, 1);
   padding: 0;
 }
 .header-action-btn:hover {
@@ -1044,7 +1044,7 @@
 .stealth-toggle-btn {
   color: var(--primary, #c79a3e) !important;
   border-color: rgba(var(--primary-rgb, 199, 154, 62), 0.35) !important;
-  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.2s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s cubic-bezier(0.16, 1, 0.3, 1), color 0.2s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.2s cubic-bezier(0.16, 1, 0.3, 1);
 }
 [data-theme="light"] .stealth-toggle-btn {
   color: #b8860b !important;
@@ -1182,7 +1182,7 @@
   font-size: 14px;
   cursor: var(--cursor-pointer, pointer);
   line-height: 1;
-  transition: all 0.15s ease;
+  transition: transform 0.15s ease, opacity 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
   padding: 0;
   margin: 0;
   flex-shrink: 0;
@@ -1240,7 +1240,7 @@
   background: rgba(255, 255, 255, 0.08);
   border: 1px solid rgba(255, 255, 255, 0.15);
   color: var(--text-main);
-  transition: all 0.15s ease;
+  transition: transform 0.15s ease, opacity 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
   user-select: none;
 }
 .receipt-breakdown-pill:hover {
@@ -1416,7 +1416,7 @@
   height: 5px;
   border-color: var(--primary);
   border-style: solid;
-  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.2s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s cubic-bezier(0.16, 1, 0.3, 1), color 0.2s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.2s cubic-bezier(0.16, 1, 0.3, 1);
   opacity: 0.85;
 }
 .executive-reticle .reticle-tl {
@@ -1454,7 +1454,7 @@
   border-radius: 1px;
   transform: translate(-50%, -50%) rotate(45deg);
   opacity: 0.7;
-  transition: all 0.2s ease;
+  transition: transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
 }
 
 /* Hovering Interactive Element: Soft Circular Luxury Golden Aura Cursor */
@@ -1825,7 +1825,7 @@ body:has(input:focus, textarea:focus) .executive-reticle {
   background: rgba(255, 255, 255, 0.05);
   border: 1px solid var(--border);
   color: var(--text-muted);
-  transition: all 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.18s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.18s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.18s cubic-bezier(0.16, 1, 0.3, 1), color 0.18s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.18s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .loan-tab-btn:hover {
@@ -1869,7 +1869,7 @@ body:has(input:focus, textarea:focus) .executive-reticle {
   font-weight: 700;
   cursor: var(--cursor-pointer, pointer);
   text-align: center;
-  transition: all 0.2s ease;
+  transition: transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
 }
 
 .loan-type-btn.active#loanTypeLentBtn {

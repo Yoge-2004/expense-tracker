@@ -6,13 +6,17 @@
 const K = { id: "userId", name: "userName", email: "userEmail", role: "userRole", cur: "userCurrency", tok: "authToken" };
 
 export class SessionStore {
-  _get(k)      { return sessionStorage.getItem(k) ?? localStorage.getItem(k); }
+  _get(k) {
+    try { return sessionStorage.getItem(k) ?? localStorage.getItem(k); } catch { return null; }
+  }
   get userId()   { return this._get(K.id); }
   get userName() { return this._get(K.name) || "User"; }
   get email()    { return this._get(K.email) || ""; }
   get role()     { return (this._get(K.role) || "USER").toUpperCase(); }
   get currency() { return this._get(K.cur) || "INR"; }
-  get token()    { return this._get(K.tok) || sessionStorage.getItem("jwtToken") || localStorage.getItem("jwtToken") || sessionStorage.getItem("token") || localStorage.getItem("token") || ""; }
+  get token() {
+    return this._get(K.tok) || this._get("jwtToken") || this._get("token") || "";
+  }
   get isAdmin()  { return this.role === "ADMIN" || this.role === "SUPER_ADMIN" || this.role === "ROLE_ADMIN" || this.role === "ROLE_SUPER_ADMIN"; }
 
   get isTokenExpired() {
@@ -20,13 +24,13 @@ export class SessionStore {
     if (!t) return false; // May be using HttpOnly cookie mode; HttpClient 401 handler verifies live
     try {
       const parts = t.split(".");
-      if (parts.length !== 3) return false;
+      if (parts.length !== 3) return true;
       const b64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
       const padded = b64.padEnd(Math.ceil(b64.length / 4) * 4, "=");
       const payload = JSON.parse(atob(padded));
       return typeof payload.exp === "number" && Date.now() >= (payload.exp * 1000 - 15000);
     } catch {
-      return false;
+      return true;
     }
   }
 
@@ -40,9 +44,11 @@ export class SessionStore {
   }
 
   _clearFrom(store) {
-    Object.values(K).forEach(k => store.removeItem(k));
-    store.removeItem("jwtToken");
-    store.removeItem("token");
+    try {
+      Object.values(K).forEach(k => store.removeItem(k));
+      store.removeItem("jwtToken");
+      store.removeItem("token");
+    } catch {}
   }
 
   save(p = {}, opts = {}) {

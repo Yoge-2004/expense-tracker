@@ -7,19 +7,70 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlparse
 from urllib.request import Request, urlopen
 
+_MAX_HEALTH_RESPONSE_BYTES = 1024 * 1024  # 1 MiB
+_PROTECTED_REPO_FILES = frozenset({".gitattributes", "README.md"})
+_REQUIRED_CANDIDATE_METADATA = ("manifest.json", "metrics.json")
+_TRANSIENT_HTTP_CODES = frozenset({408, 429, 500, 502, 503, 504})
 
-def _commit_operations(model_dir: Path, candidate_dir: Path, metadata_files: tuple[str, ...]):
-    from huggingface_hub import CommitOperationAdd
 
-    operations: list[CommitOperationAdd] = []
+def _validate_revision(name: str, label: str) -> str:
+    cleaned = name.strip()
+    if not cleaned or any(ch.isspace() or ord(ch) < 32 for ch in cleaned):
+        raise ValueError(f"{label} must be a non-empty revision without whitespace or control characters")
+    return cleaned
+
+
+def _commit_operations(
+    model_dir: Path,
+    candidate_dir: Path,
+    metadata_files: tuple[str, ...],
+    *,
+    existing_repo_files: set[str] | None = None,
+):
+    from huggingface_hub import CommitOperationAdd, CommitOperationDelete
+
+    operations: list[CommitOperationAdd | CommitOperationDelete] = []
+    staged_paths: set[str] = set()
     for file_path in sorted(p for p in model_dir.rglob("*") if p.is_file()):
         rel_path = file_path.relative_to(model_dir).as_posix()
         operations.append(CommitOperationAdd(path_in_repo=rel_path, path_or_fileobj=str(file_path)))
+        staged_paths.add(rel_path)
     for filename in metadata_files:
         meta_path = candidate_dir / filename
         if meta_path.is_file():
             operations.append(CommitOperationAdd(path_in_repo=filename, path_or_fileobj=str(meta_path)))
+            staged_paths.add(filename)
+
+    if existing_repo_files:
+        stale_paths = sorted(existing_repo_files - staged_paths - _PROTECTED_REPO_FILES)
+        operations.extend(CommitOperationDelete(path_in_repo=stale_path) for stale_path in stale_paths)
     return operations
+
+
+def _list_existing_files(api, repo_id: str, revision: str) -> set[str]:
+    try:
+        return set(api.list_repo_files(repo_id=repo_id, repo_type="model", revision=revision))
+    except Exception:  # noqa: BLE001 - new or empty branch has no files yet
+        return set()
+
+
+def _create_commit_with_retry(api, *, repo_id: str, revision: str, operations, commit_message: str, attempts: int = 3) -> None:
+    for attempt in range(1, attempts + 1):
+        try:
+            api.create_commit(
+                repo_id=repo_id,
+                repo_type="model",
+                revision=revision,
+                operations=operations,
+                commit_message=commit_message,
+            )
+            return
+        except Exception as exc:  # noqa: BLE001
+            response = getattr(exc, "response", None)
+            status_code = getattr(response, "status_code", None)
+            if attempt == attempts or (status_code is not None and status_code not in _TRANSIENT_HTTP_CODES):
+                raise
+            time.sleep(2 * attempt)
 
 
 def publish_candidate(
@@ -34,61 +85,88 @@ def publish_candidate(
     space_url: str | None = None,
     model_type: str | None = None,
 ) -> dict:
-    """Publish a versioned candidate atomically, advance production, and restart the Space."""
+    """Publish a versioned candidate atomically, prune stale production files, and restart the Space."""
     if not candidate_dir.exists():
         raise FileNotFoundError(f"Candidate directory does not exist: {candidate_dir}")
     model_dir = candidate_dir / "model"
     if not model_dir.exists():
         raise FileNotFoundError(f"Candidate model directory does not exist: {model_dir}")
+    for required_meta in _REQUIRED_CANDIDATE_METADATA:
+        if not (candidate_dir / required_meta).is_file():
+            raise FileNotFoundError(f"Candidate metadata file missing: {candidate_dir / required_meta}")
     if not token.strip():
         raise ValueError("Hugging Face token must be non-empty")
+    revision = _validate_revision(revision, "revision")
+    production_revision = _validate_revision(production_revision, "production_revision")
 
     from huggingface_hub import HfApi
 
     api = HfApi(token=token)
     api.create_repo(repo_id=repo_id, repo_type="model", private=private, exist_ok=True)
 
-    for target_revision in (revision, production_revision):
-        api.create_branch(
-            repo_id=repo_id,
-            repo_type="model",
-            branch=target_revision,
-            revision="main",
-            exist_ok=True,
-        )
+    for target_revision in dict.fromkeys((revision, production_revision)):
+        if target_revision != "main":
+            api.create_branch(
+                repo_id=repo_id,
+                repo_type="model",
+                branch=target_revision,
+                revision="main",
+                exist_ok=True,
+            )
 
-    candidate_ops = _commit_operations(model_dir, candidate_dir, ("manifest.json", "metrics.json", "promotion.json"))
-    api.create_commit(
+    existing_candidate_files = _list_existing_files(api, repo_id, revision)
+    candidate_ops = _commit_operations(
+        model_dir,
+        candidate_dir,
+        ("manifest.json", "metrics.json", "promotion.json"),
+        existing_repo_files=existing_candidate_files,
+    )
+    _create_commit_with_retry(
+        api,
         repo_id=repo_id,
-        repo_type="model",
         revision=revision,
         operations=candidate_ops,
         commit_message=f"Publish Expense Tracker candidate {revision}",
     )
 
-    production_ops = _commit_operations(model_dir, candidate_dir, ("manifest.json", "metrics.json"))
-    api.create_commit(
+    existing_production_files = _list_existing_files(api, repo_id, production_revision)
+    production_ops = _commit_operations(
+        model_dir,
+        candidate_dir,
+        ("manifest.json", "metrics.json"),
+        existing_repo_files=existing_production_files,
+    )
+    _create_commit_with_retry(
+        api,
         repo_id=repo_id,
-        repo_type="model",
         revision=production_revision,
         operations=production_ops,
         commit_message=f"Promote Expense Tracker candidate {revision} to {production_revision}",
     )
 
     restarted = False
-    if space_repo_id:
-        values = api.get_space_variables(repo_id=space_repo_id)
+    cleaned_space_repo = (space_repo_id or "").strip() or None
+    if cleaned_space_repo:
+        values = api.get_space_variables(repo_id=cleaned_space_repo)
         desired = {
             "MODEL_ID": repo_id,
             "MODEL_REVISION": production_revision,
         }
         if model_type:
             desired["MODEL_TYPE"] = model_type
+        vars_updated = False
         for key, value in desired.items():
             existing = values.get(key)
             if existing is None or str(existing.value) != value:
-                api.add_space_variable(repo_id=space_repo_id, key=key, value=value)
-        api.restart_space(repo_id=space_repo_id, token=token)
+                api.add_space_variable(repo_id=cleaned_space_repo, key=key, value=value)
+                vars_updated = True
+        try:
+            api.restart_space(repo_id=cleaned_space_repo, token=token)
+        except Exception as exc:  # noqa: BLE001
+            # Updating Space variables already queues a restart; tolerate 409 conflict if restart is already in progress.
+            response = getattr(exc, "response", None)
+            if not (vars_updated and getattr(response, "status_code", None) == 409):
+                raise
         restarted = True
 
     return {
@@ -96,7 +174,7 @@ def publish_candidate(
         "revision": revision,
         "production_revision": production_revision,
         "model_ref": f"hf://{repo_id}@{production_revision}",
-        "space_repo_id": space_repo_id,
+        "space_repo_id": cleaned_space_repo,
         "space_url": space_url,
         "space_restarted": restarted,
     }
@@ -127,7 +205,10 @@ def wait_for_space_revision(
         try:
             with urlopen(request, timeout=min(30, interval_seconds + 10)) as response:  # nosec B310
                 if response.status == 200:
-                    payload = json.loads(response.read().decode("utf-8"))
+                    raw = response.read(_MAX_HEALTH_RESPONSE_BYTES + 1)
+                    if len(raw) > _MAX_HEALTH_RESPONSE_BYTES:
+                        raise RuntimeError("Space health response exceeded maximum allowed size")
+                    payload = json.loads(raw.decode("utf-8"))
                     model = payload.get("model", {}) if isinstance(payload, dict) else {}
                     revision_ok = model.get("revision") == expected_revision
                     run_ok = expected_run_id is None or model.get("run_id") == expected_run_id

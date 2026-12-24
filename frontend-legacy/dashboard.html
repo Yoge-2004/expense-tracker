@@ -665,21 +665,21 @@
                             <span>Discretionary Spend Reduction</span>
                             <span class="bi-slider-val" id="valSpendCut">0%</span>
                         </div>
-                        <input type="range" class="bi-range-input" id="sliderSpendCut" min="-30" max="30" value="0" step="5">
+                        <input type="range" class="bi-range-input" id="sliderSpendCut" min="-30" max="30" value="0" step="5" aria-label="Spending cut simulation percentage">
                     </div>
                     <div class="bi-slider-control">
                         <div class="bi-slider-label-row">
                             <span>Operating Inflow Shock</span>
                             <span class="bi-slider-val" id="valRevShock">0%</span>
                         </div>
-                        <input type="range" class="bi-range-input" id="sliderRevShock" min="-20" max="30" value="0" step="5">
+                        <input type="range" class="bi-range-input" id="sliderRevShock" min="-20" max="30" value="0" step="5" aria-label="Revenue shock simulation percentage">
                     </div>
                     <div class="bi-slider-control">
                         <div class="bi-slider-label-row">
                             <span>Inflation / Fixed Cost Delta</span>
                             <span class="bi-slider-val" id="valInflation">0%</span>
                         </div>
-                        <input type="range" class="bi-range-input" id="sliderInflation" min="0" max="15" value="0" step="1">
+                        <input type="range" class="bi-range-input" id="sliderInflation" min="0" max="15" value="0" step="1" aria-label="Inflation simulation percentage">
                     </div>
                 </div>
                 <div class="bi-whatif-results-grid">
@@ -1233,6 +1233,14 @@
                 <!-- Injected dynamically -->
             </div>
             <form id="securityPinForm">
+                <div class="form-group" id="currentSecurityPinGroup" style="display:none;">
+                    <label for="currentSecurityPin">Current 6-Digit PIN</label>
+                    <input autocomplete="off" class="pin-input-large" type="password" id="currentSecurityPin" maxlength="6" inputmode="numeric" placeholder="••••••">
+                </div>
+                <div class="form-group" id="currentSecurityPasswordGroup" style="display:none;">
+                    <label for="currentSecurityPassword">Forgot it? Enter your account password instead</label>
+                    <input autocomplete="current-password" type="password" id="currentSecurityPassword" maxlength="128">
+                </div>
                 <div class="form-group">
                     <label for="newSecurityPin">New 6-Digit PIN</label>
                     <input autocomplete="new-password" class="pin-input-large" type="password" id="newSecurityPin" maxlength="6" inputmode="numeric" placeholder="••••••" required>
@@ -2020,7 +2028,7 @@
                     <circle cx="11" cy="11" r="8"></circle>
                     <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
                 </svg>
-                <input type="text" id="commandPaletteInput" class="command-palette-input" placeholder="Type a command or search actions..." autocomplete="off" spellcheck="false">
+                <input type="text" id="commandPaletteInput" class="command-palette-input" placeholder="Type a command or search actions..." aria-label="Command palette search" autocomplete="off" spellcheck="false">
                 <kbd class="command-palette-kbd" id="commandPaletteEscHint">ESC</kbd>
                 <button type="button" class="command-palette-close-btn" id="commandPaletteCloseBtn" aria-label="Close command palette">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">

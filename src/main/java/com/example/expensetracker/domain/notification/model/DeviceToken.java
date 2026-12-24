@@ -13,7 +13,11 @@ import com.example.expensetracker.domain.user.model.User;
 
 /** A phone (Expo push token) that should receive a user's push notifications. */
 @Entity
-@Table(name = "device_tokens", uniqueConstraints = @UniqueConstraint(name = "uk_device_token", columnNames = "token"))
+@Table(name = "device_tokens",
+        uniqueConstraints = @UniqueConstraint(name = "uk_device_token", columnNames = "token"),
+        indexes = {
+            @Index(name = "idx_device_token_user", columnList = "user_id")
+        })
 @Getter
 @Setter
 @NoArgsConstructor

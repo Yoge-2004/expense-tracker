@@ -14,6 +14,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 /**
@@ -24,11 +25,13 @@ final class FallbackBaselineStore {
 
     private static final Logger log = LoggerFactory.getLogger(FallbackBaselineStore.class);
     private static final int BATCH = 200;
+    private static final int MAX_KEY_OR_REASON_LEN = 1000;
+    private static final int MAX_ROW_JSON_LEN = 100_000;
 
     private final FallbackSchemaManager schemaManager;
 
     FallbackBaselineStore(FallbackSchemaManager schemaManager) {
-        this.schemaManager = schemaManager;
+        this.schemaManager = Objects.requireNonNull(schemaManager, "schemaManager must not be null");
     }
 
     static final class Change {
@@ -142,7 +145,7 @@ final class FallbackBaselineStore {
             }
             h2.commit();
         } catch (SQLException | RuntimeException e) {
-            h2.rollback();
+            rollbackSafely(h2, e);
             throw e;
         } finally {
             h2.setAutoCommit(previous);
@@ -169,7 +172,8 @@ final class FallbackBaselineStore {
                      + FallbackSchemaManager.q(FallbackSyncEngine.BASELINE_TABLES_TABLE))) {
             while (rs.next()) {
                 String cols = rs.getString(2);
-                baselineColumns.put(rs.getString(1), cols.isEmpty() ? List.of() : List.of(cols.split(",")));
+                baselineColumns.put(rs.getString(1),
+                        (cols == null || cols.isEmpty()) ? List.of() : List.of(cols.split(",")));
             }
         }
         for (String name : schemaManager.tableNames(h2)) {
@@ -230,41 +234,59 @@ final class FallbackBaselineStore {
                  PreparedStatement remove = h2.prepareStatement("DELETE FROM "
                          + FallbackSchemaManager.q(FallbackSyncEngine.BASELINE_TABLE)
                          + " WHERE \"table_name\" = ? AND \"row_key\" = ?")) {
+                int pendingMerge = 0;
+                int pendingRemove = 0;
                 for (Map.Entry<String, TableDelta> e : delta.entrySet()) {
                     for (Change c : e.getValue().upserts) {
                         merge.setString(1, e.getKey());
                         merge.setString(2, c.key);
                         merge.setString(3, c.hash);
                         merge.addBatch();
+                        if (++pendingMerge % BATCH == 0) {
+                            merge.executeBatch();
+                        }
                     }
                     for (String key : e.getValue().deletedKeys) {
                         remove.setString(1, e.getKey());
                         remove.setString(2, key);
                         remove.addBatch();
+                        if (++pendingRemove % BATCH == 0) {
+                            remove.executeBatch();
+                        }
                     }
                 }
-                merge.executeBatch();
-                remove.executeBatch();
+                if (pendingMerge % BATCH != 0) {
+                    merge.executeBatch();
+                }
+                if (pendingRemove % BATCH != 0) {
+                    remove.executeBatch();
+                }
             }
-            if (!conflicts.isEmpty()) {
+            if (conflicts != null && !conflicts.isEmpty()) {
                 try (PreparedStatement ps = h2.prepareStatement("INSERT INTO "
                         + FallbackSchemaManager.q(FallbackSyncEngine.CONFLICT_TABLE)
                         + " (\"table_name\", \"row_key\", \"operation\", \"reason\", \"row_json\", \"recorded_at\")"
                         + " VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)")) {
+                    int pendingConflicts = 0;
                     for (Conflict c : conflicts) {
                         ps.setString(1, c.table);
-                        ps.setString(2, c.key.length() > 1000 ? c.key.substring(0, 1000) : c.key);
+                        ps.setString(2, clip(c.key, MAX_KEY_OR_REASON_LEN));
                         ps.setString(3, c.operation);
-                        ps.setString(4, c.reason.length() > 1000 ? c.reason.substring(0, 1000) : c.reason);
-                        ps.setString(5, c.rowJson);
+                        ps.setString(4, clip(c.reason, MAX_KEY_OR_REASON_LEN));
+                        ps.setString(5, clip(c.rowJson, MAX_ROW_JSON_LEN));
                         ps.addBatch();
+                        if (++pendingConflicts % BATCH == 0) {
+                            ps.executeBatch();
+                        }
                     }
-                    ps.executeBatch();
+                    if (pendingConflicts % BATCH != 0) {
+                        ps.executeBatch();
+                    }
                 }
             }
             h2.commit();
         } catch (SQLException | RuntimeException e) {
-            h2.rollback();
+            rollbackSafely(h2, e);
             throw e;
         } finally {
             h2.setAutoCommit(previous);
@@ -277,6 +299,21 @@ final class FallbackBaselineStore {
              ResultSet rs = s.executeQuery("SELECT COUNT(*) FROM "
                      + FallbackSchemaManager.q(FallbackSyncEngine.CONFLICT_TABLE))) {
             return rs.next() ? rs.getInt(1) : 0;
+        }
+    }
+
+    private static String clip(String value, int maxLen) {
+        if (value == null) {
+            return null;
+        }
+        return value.length() > maxLen ? value.substring(0, maxLen) : value;
+    }
+
+    private static void rollbackSafely(Connection h2, Throwable primary) {
+        try {
+            h2.rollback();
+        } catch (SQLException rollbackEx) {
+            primary.addSuppressed(rollbackEx);
         }
     }
 }

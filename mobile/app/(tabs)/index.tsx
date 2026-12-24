@@ -1169,27 +1169,16 @@ export default function DashboardScreen() {
             />
 
             <StaggeredView delay={60} direction="up">
-              <View style={styles.sectionHeader}>
-                <View>
-                  <Text style={[styles.sectionTitle, { color: c.text }]}>
-                    {analyticsTab === 'ai'
-                      ? 'Spend Trajectory & Forecast Charts'
-                      : analyticsTab === 'wealth'
-                        ? 'Allocation & Wealth Charts'
-                        : analyticsTab === 'habits'
-                          ? 'Behavioral & Budget Charts'
-                          : 'Visual Analytics'}
-                  </Text>
-                  <Text style={[styles.sectionSub, { color: c.textMuted }]}>
-                    {analyticsTab === 'ai'
-                      ? 'Daily spending pace paired with AI forecasting'
-                      : analyticsTab === 'wealth'
-                        ? 'Category outflow distribution supporting cash flow'
-                        : analyticsTab === 'habits'
-                          ? 'Recurring split, day-of-week cadence & budget caps'
-                          : 'Dynamic trend breakdown & category distributions'}
-                  </Text>
-                </View>
+              <View style={[styles.sectionHeader, { marginTop: 2, marginBottom: 10 }]}>
+                <Text style={[styles.sectionTitle, { color: c.text, fontSize: 13, textTransform: 'uppercase', letterSpacing: 0.6, opacity: 0.72 }]}>
+                  {analyticsTab === 'ai'
+                    ? 'Spend Velocity'
+                    : analyticsTab === 'wealth'
+                      ? 'Category Allocation'
+                      : analyticsTab === 'habits'
+                        ? 'Breakdown & Budgets'
+                        : 'Charts & Breakdown'}
+                </Text>
               </View>
             </StaggeredView>
 

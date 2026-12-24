@@ -1,20 +1,5 @@
 package com.example.expensetracker.domain.report.api;
 
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
-import org.mockito.Mock;
-import org.mockito.Spy;
-import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpStatus;
-import java.math.BigDecimal;
-import java.time.LocalDate;
-import java.util.List;
-import java.util.Optional;
-import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.Mockito.*;
-
 import com.example.expensetracker.domain.budget.model.Budget;
 import com.example.expensetracker.domain.budget.repository.BudgetRepository;
 import com.example.expensetracker.domain.expense.model.Category;
@@ -28,22 +13,52 @@ import com.example.expensetracker.domain.income.model.Income;
 import com.example.expensetracker.domain.income.repository.IncomeRepository;
 import com.example.expensetracker.domain.report.service.executive.ExecutiveExcelReportGenerator;
 import com.example.expensetracker.domain.report.service.executive.ExecutivePdfReportGenerator;
+import com.example.expensetracker.domain.report.service.executive.ExecutiveReportData;
+import com.example.expensetracker.domain.report.service.executive.ExecutiveReportDateRange;
+import com.example.expensetracker.domain.report.service.executive.ExecutiveReportServiceImpl;
+import com.example.expensetracker.domain.report.service.transfer.ReportExportRegistry;
+import com.example.expensetracker.domain.report.service.transfer.ReportExportStrategy;
 import com.example.expensetracker.domain.user.model.User;
-import com.example.expensetracker.domain.user.service.profile.UserService;
 import com.example.expensetracker.domain.user.security.UserSecurity;
+import com.example.expensetracker.domain.user.service.profile.UserService;
+import com.example.expensetracker.infrastructure.security.RateLimited;
+import org.hibernate.LazyInitializationException;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.Spy;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.transaction.annotation.Transactional;
 
+import java.lang.reflect.Method;
+import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Optional;
 
-
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class RangeReportControllerTest {
 
     @Mock ExpenseRepository expenses;
     @Mock IncomeRepository incomes;
-    // FIXED: RangeReportController has 7 constructor dependencies. The original test only
-    // mocked 4 (expenses, incomes, users, security), leaving savingsGoals, recurringExpenses,
-    // and budgets as null. When the controller called savingsGoals.findByUser(user), it NPE'd.
-    // Now all repository dependencies are mocked so the controller's export paths work.
     @Mock SavingsGoalRepository savingsGoals;
     @Mock RecurringExpenseRepository recurringExpenses;
     @Mock BudgetRepository budgets;
@@ -53,38 +68,31 @@ class RangeReportControllerTest {
     @Spy ExecutivePdfReportGenerator pdfReportGenerator = new ExecutivePdfReportGenerator();
     RangeReportController controller;
 
-    /**
-     * RangeReportController now delegates report assembly to ExecutiveReportService instead of reading
-     * the repositories itself, so the real implementation is wired over the mocked repositories.
-     */
-    @org.junit.jupiter.api.BeforeEach
+    @BeforeEach
     void wireController() {
         controller = new RangeReportController(
-                new com.example.expensetracker.domain.report.service.executive.ExecutiveReportServiceImpl(
-                        expenses, incomes, savingsGoals, recurringExpenses, budgets),
-                users, security,
-                new com.example.expensetracker.domain.report.service.transfer.ReportExportRegistry(
-                        java.util.List.of(excelReportGenerator, pdfReportGenerator)));
+                new ExecutiveReportServiceImpl(expenses, incomes, savingsGoals, recurringExpenses, budgets),
+                users,
+                security,
+                new ReportExportRegistry(List.of(excelReportGenerator, pdfReportGenerator)));
     }
 
     @Test
     void invalidFromDateFormat_screamsIllegalArgumentException() {
-        when(users.findById(11L)).thenReturn(Optional.of(user(11L, "Range User")));
-
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
                 () -> controller.excel(11L, "invalid-date", "2026-09-30", "INR"));
         assertTrue(ex.getMessage().contains("Invalid 'from' date format"));
-        verifyNoInteractions(expenses, incomes);
+        verify(security).validateUserAccess(11L);
+        verifyNoInteractions(users, expenses, incomes);
     }
 
     @Test
     void invalidToDateFormat_screamsIllegalArgumentException() {
-        when(users.findById(12L)).thenReturn(Optional.of(user(12L, "Range User")));
-
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
                 () -> controller.pdf(12L, "2026-09-01", "not-a-date", "INR"));
         assertTrue(ex.getMessage().contains("Invalid 'to' date format"));
-        verifyNoInteractions(expenses, incomes);
+        verify(security).validateUserAccess(12L);
+        verifyNoInteractions(users, expenses, incomes);
     }
 
     @Test
@@ -96,7 +104,6 @@ class RangeReportControllerTest {
                 .thenReturn(List.of(expense(100, LocalDate.of(2026, 9, 1), "Lunch", food)));
         when(incomes.findByUserAndIncomeDateBetween(user, LocalDate.of(2026, 6, 1), LocalDate.of(2026, 12, 30)))
                 .thenReturn(List.of(income(3000, LocalDate.of(2026, 9, 5), "Salary")));
-        // Stub the additional repository mocks so the controller's export path doesn't NPE.
         when(savingsGoals.findByUser(user)).thenReturn(List.of());
         when(recurringExpenses.findByUser(user)).thenReturn(List.of());
         when(budgets.findByUser(user)).thenReturn(List.of());
@@ -104,6 +111,9 @@ class RangeReportControllerTest {
         var response = controller.excel(7L, "2026-09-01", "2026-09-30", "INR");
 
         assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertEquals("no-store", response.getHeaders().getFirst(HttpHeaders.CACHE_CONTROL));
+        assertEquals("no-cache", response.getHeaders().getFirst(HttpHeaders.PRAGMA));
+        assertEquals("nosniff", response.getHeaders().getFirst("X-Content-Type-Options"));
         assertEquals("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                 response.getHeaders().getContentType().toString());
         assertEquals("attachment; filename=\"ExpenseTracker_Executive_Dashboard.xlsx\"",
@@ -112,7 +122,6 @@ class RangeReportControllerTest {
         assertTrue(response.getBody().length > 1000);
         verify(security).validateUserAccess(7L);
         verify(expenses).findByUserAndExpenseDateBetween(user, LocalDate.of(2026, 9, 1), LocalDate.of(2026, 9, 30));
-        // Incomes are fetched with the allowed month-shift margin on each side, then placed by their effective date.
         verify(incomes).findByUserAndIncomeDateBetween(user, LocalDate.of(2026, 6, 1), LocalDate.of(2026, 12, 30));
     }
 
@@ -122,7 +131,6 @@ class RangeReportControllerTest {
         when(users.findById(8L)).thenReturn(Optional.of(user));
         when(expenses.findByUser(user)).thenReturn(List.of(expense(250, LocalDate.of(2026, 1, 2), "Groceries", null)));
         when(incomes.findByUser(user)).thenReturn(List.of(income(1000, LocalDate.of(2026, 1, 1), "Salary")));
-        // Stub the additional repository mocks so the controller's export path doesn't NPE.
         when(savingsGoals.findByUser(user)).thenReturn(List.of());
         when(recurringExpenses.findByUser(user)).thenReturn(List.of());
         when(budgets.findByUser(user)).thenReturn(List.of());
@@ -130,6 +138,9 @@ class RangeReportControllerTest {
         var response = controller.pdf(8L, null, null, "USD");
 
         assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertEquals("no-store", response.getHeaders().getFirst(HttpHeaders.CACHE_CONTROL));
+        assertEquals("no-cache", response.getHeaders().getFirst(HttpHeaders.PRAGMA));
+        assertEquals("nosniff", response.getHeaders().getFirst("X-Content-Type-Options"));
         assertEquals("application/pdf", response.getHeaders().getContentType().toString());
         assertEquals("attachment; filename=\"ExpenseTracker_Executive_Report.pdf\"",
                 response.getHeaders().getFirst(HttpHeaders.CONTENT_DISPOSITION));
@@ -143,12 +154,11 @@ class RangeReportControllerTest {
 
     @Test
     void reversedDateRangeIsRejectedBeforeDatabaseQueries() {
-        when(users.findById(9L)).thenReturn(Optional.of(user(9L, "Range User")));
-
         assertThrows(IllegalArgumentException.class,
                 () -> controller.excel(9L, "2026-09-30", "2026-09-01", "INR"));
 
-        verifyNoInteractions(expenses, incomes);
+        verify(security).validateUserAccess(9L);
+        verifyNoInteractions(users, expenses, incomes);
     }
 
     @Test
@@ -161,7 +171,6 @@ class RangeReportControllerTest {
         verify(security).validateUserAccess(10L);
         verifyNoInteractions(expenses, incomes);
     }
-
 
     @Test
     void excelWithPopulatedBudgetsSubscriptionsAndGoalsSucceeds() {
@@ -207,10 +216,12 @@ class RangeReportControllerTest {
     void excelGracefullyHandlesLazyInitializationExceptionOnProxyCategory() {
         User user = user(16L, "Lazy User");
         Category mockLazyCategory = mock(Category.class);
-        when(mockLazyCategory.getName()).thenThrow(new org.hibernate.LazyInitializationException("Could not initialize proxy - no session"));
+        when(mockLazyCategory.getName())
+                .thenThrow(new LazyInitializationException("Could not initialize proxy - no session"));
 
         when(users.findById(16L)).thenReturn(Optional.of(user));
-        when(expenses.findByUser(user)).thenReturn(List.of(expense(200, LocalDate.of(2026, 9, 2), "Coffee", mockLazyCategory)));
+        when(expenses.findByUser(user))
+                .thenReturn(List.of(expense(200, LocalDate.of(2026, 9, 2), "Coffee", mockLazyCategory)));
         when(incomes.findByUser(user)).thenReturn(List.of());
         when(savingsGoals.findByUser(user)).thenReturn(List.of());
 
@@ -237,10 +248,12 @@ class RangeReportControllerTest {
     void pdfGracefullyHandlesLazyInitializationExceptionOnProxyCategory() {
         User user = user(17L, "Lazy User PDF");
         Category mockLazyCategory = mock(Category.class);
-        when(mockLazyCategory.getName()).thenThrow(new org.hibernate.LazyInitializationException("Could not initialize proxy - no session"));
+        when(mockLazyCategory.getName())
+                .thenThrow(new LazyInitializationException("Could not initialize proxy - no session"));
 
         when(users.findById(17L)).thenReturn(Optional.of(user));
-        when(expenses.findByUser(user)).thenReturn(List.of(expense(200, LocalDate.of(2026, 9, 2), "Coffee", mockLazyCategory)));
+        when(expenses.findByUser(user))
+                .thenReturn(List.of(expense(200, LocalDate.of(2026, 9, 2), "Coffee", mockLazyCategory)));
         when(incomes.findByUser(user)).thenReturn(List.of());
         when(savingsGoals.findByUser(user)).thenReturn(List.of());
 
@@ -273,36 +286,118 @@ class RangeReportControllerTest {
         when(recurringExpenses.findByUser(user)).thenReturn(List.of());
         when(budgets.findByUser(user)).thenReturn(List.of());
 
-        com.example.expensetracker.domain.report.service.transfer.ReportExportStrategy csvStrategy =
-                new com.example.expensetracker.domain.report.service.transfer.ReportExportStrategy() {
-                    @Override public String format() { return "csv"; }
-                    @Override public org.springframework.http.MediaType mediaType() {
-                        return org.springframework.http.MediaType.TEXT_PLAIN;
-                    }
-                    @Override public String filename(com.example.expensetracker.domain.report.service.executive.ExecutiveReportDateRange range) {
-                        return "custom-report.csv";
-                    }
-                    @Override public byte[] generate(
-                            com.example.expensetracker.domain.report.service.executive.ExecutiveReportData data,
-                            com.example.expensetracker.domain.report.service.executive.ExecutiveReportDateRange range,
-                            String currency,
-                            String userName) {
-                        return ("user," + userName + ",currency," + currency).getBytes(java.nio.charset.StandardCharsets.UTF_8);
-                    }
-                };
+        ReportExportStrategy csvStrategy = new ReportExportStrategy() {
+            @Override public String format() { return "csv"; }
+            @Override public MediaType mediaType() { return MediaType.TEXT_PLAIN; }
+            @Override public String filename(ExecutiveReportDateRange range) { return "custom-report.csv"; }
+            @Override public byte[] generate(
+                    ExecutiveReportData data, ExecutiveReportDateRange range, String currency, String userName) {
+                return ("user," + userName + ",currency," + currency).getBytes(StandardCharsets.UTF_8);
+            }
+        };
         RangeReportController extensibleController = new RangeReportController(
-                new com.example.expensetracker.domain.report.service.executive.ExecutiveReportServiceImpl(
-                        expenses, incomes, savingsGoals, recurringExpenses, budgets),
-                users, security,
-                new com.example.expensetracker.domain.report.service.transfer.ReportExportRegistry(List.of(csvStrategy)));
+                new ExecutiveReportServiceImpl(expenses, incomes, savingsGoals, recurringExpenses, budgets),
+                users,
+                security,
+                new ReportExportRegistry(List.of(csvStrategy)));
 
-        var response = extensibleController.exportByFormat(18L, "csv", null, null, "USD");
+        var response = extensibleController.exportByFormat(18L, "csv", null, null, " usd ");
         assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertEquals("no-store", response.getHeaders().getFirst(HttpHeaders.CACHE_CONTROL));
         assertEquals("text/plain", response.getHeaders().getContentType().toString());
         assertEquals("attachment; filename=\"custom-report.csv\"",
                 response.getHeaders().getFirst(HttpHeaders.CONTENT_DISPOSITION));
         assertEquals("user,Extensible User,currency,USD",
-                new String(response.getBody(), java.nio.charset.StandardCharsets.UTF_8));
+                new String(response.getBody(), StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void unsupportedFormatIsRejectedBeforeUserLookupWithSanitizedMessage() {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> controller.exportByFormat(19L, "bad\r\nfmt", null, null, "INR"));
+
+        assertEquals("Unsupported report format: badfmt", ex.getMessage());
+        assertFalse(ex.getMessage().contains("\r"));
+        assertFalse(ex.getMessage().contains("\n"));
+        verify(security).validateUserAccess(19L);
+        verifyNoInteractions(users, expenses, incomes);
+    }
+
+    @Test
+    void invalidCurrencyIsRejectedBeforeUserLookup() {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> controller.excel(20L, null, null, "US$1"));
+
+        assertEquals("Currency must be a 3-letter ISO 4217 code", ex.getMessage());
+        verify(security).validateUserAccess(20L);
+        verifyNoInteractions(users, expenses, incomes);
+    }
+
+    @Test
+    void foreignUserAccessDeniedBeforeValidationOrLookup() {
+        doThrow(new AccessDeniedException("Access denied")).when(security).validateUserAccess(99L);
+
+        assertThrows(AccessDeniedException.class,
+                () -> controller.exportByFormat(99L, "excel", null, null, "INR"));
+
+        verifyNoInteractions(users, expenses, incomes);
+    }
+
+    @Test
+    void nullStrategyPayloadAndBlankFilenameUseSafeFallbacks() {
+        User user = user(21L, "Fallback User");
+        when(users.findById(21L)).thenReturn(Optional.of(user));
+        when(expenses.findByUser(user)).thenReturn(List.of());
+        when(incomes.findByUser(user)).thenReturn(List.of());
+        when(savingsGoals.findByUser(user)).thenReturn(List.of());
+        when(recurringExpenses.findByUser(user)).thenReturn(List.of());
+        when(budgets.findByUser(user)).thenReturn(List.of());
+
+        ReportExportStrategy emptyStrategy = new ReportExportStrategy() {
+            @Override public String format() { return "csv"; }
+            @Override public MediaType mediaType() { return MediaType.TEXT_PLAIN; }
+            @Override public String filename(ExecutiveReportDateRange range) { return "   "; }
+            @Override public byte[] generate(
+                    ExecutiveReportData data, ExecutiveReportDateRange range, String currency, String userName) {
+                return null;
+            }
+        };
+        RangeReportController fallbackController = new RangeReportController(
+                new ExecutiveReportServiceImpl(expenses, incomes, savingsGoals, recurringExpenses, budgets),
+                users,
+                security,
+                new ReportExportRegistry(List.of(emptyStrategy)));
+
+        var response = fallbackController.exportByFormat(21L, "csv", null, null, null);
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertEquals(0, response.getBody().length);
+        assertEquals(0L, response.getHeaders().getContentLength());
+        assertEquals("attachment; filename=\"executive-report.csv\"",
+                response.getHeaders().getFirst(HttpHeaders.CONTENT_DISPOSITION));
+    }
+
+    @Test
+    void endpointsDeclareExpectedRateLimitsAndNoClassLevelTransactional() throws NoSuchMethodException {
+        assertNull(RangeReportController.class.getAnnotation(Transactional.class));
+
+        Method byFormat = RangeReportController.class.getMethod(
+                "exportByFormat", Long.class, String.class, String.class, String.class, String.class);
+        Method excel = RangeReportController.class.getMethod(
+                "excel", Long.class, String.class, String.class, String.class);
+        Method pdf = RangeReportController.class.getMethod(
+                "pdf", Long.class, String.class, String.class, String.class);
+
+        assertRateLimit(byFormat, "report-range-export", 10, 60);
+        assertRateLimit(excel, "report-range-excel", 10, 60);
+        assertRateLimit(pdf, "report-range-pdf", 10, 60);
+    }
+
+    private static void assertRateLimit(Method method, String key, int maxRequests, int windowSeconds) {
+        RateLimited rl = method.getAnnotation(RateLimited.class);
+        assertNotNull(rl);
+        assertEquals(key, rl.key());
+        assertEquals(maxRequests, rl.maxRequests());
+        assertEquals(windowSeconds, rl.windowSeconds());
     }
 
     private static User user(Long id, String name) {

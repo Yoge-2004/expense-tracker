@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import gc
 import json
 import os
 import shutil
@@ -50,7 +51,9 @@ def _copy_selected_model(run_dir: Path, model_name: str, candidate_dir: Path) ->
     if not source.exists():
         raise FileNotFoundError(f"Selected model artifact does not exist: {source}")
     target = candidate_dir / "model"
-    shutil.copytree(source, target, dirs_exist_ok=True)
+    if target.exists():
+        shutil.rmtree(target)
+    shutil.copytree(source, target)
 
     # Bundle all auxiliary fleet models trained in the run
     auxiliary_names = [
@@ -63,8 +66,9 @@ def _copy_selected_model(run_dir: Path, model_name: str, candidate_dir: Path) ->
         aux_source = run_dir / "models" / aux_name
         if aux_source.exists():
             aux_target = target / aux_name
-            if not aux_target.exists():
-                shutil.copytree(aux_source, aux_target)
+            if aux_target.exists():
+                shutil.rmtree(aux_target)
+            shutil.copytree(aux_source, aux_target)
     return target
 
 
@@ -74,13 +78,13 @@ def _write_latest_summary(output: Path, summary: dict) -> dict:
     return summary
 
 
-def _collect_feedback_records(feedback_url: str, feedback_token: str) -> list:
+def _collect_feedback_records(feedback_url: str, feedback_token: str, max_pages: int = 500) -> list:
     records = []
     cursor = None
     seen_cursors: set[str] = set()
     if not (feedback_url and feedback_token):
         return records
-    while True:
+    for _ in range(max_pages):
         page, cursor = fetch_training_feedback(
             feedback_url,
             feedback_token,
@@ -105,10 +109,12 @@ def _parse_feedback_threshold() -> int:
 def _evaluate_and_stage_candidate(
     run_dir: Path,
     manifest: dict,
-    training_frame,
+    data_fingerprint: str,
     config_object,
     repo_id: str,
     token: str,
+    *,
+    production_revision: str = "production",
 ):
     selected = manifest["selected_model"]["name"]
     revision = f"v{run_dir.name}"
@@ -124,7 +130,7 @@ def _evaluate_and_stage_candidate(
     }
     decision = evaluate_candidate(
         candidate_metrics,
-        _load_current_metrics(repo_id, token),
+        _load_current_metrics(repo_id, token, revision=production_revision),
         minimum_accuracy=config_object.minimum_accuracy,
         minimum_macro_f1=config_object.minimum_macro_f1,
     )
@@ -134,7 +140,7 @@ def _evaluate_and_stage_candidate(
     )
     build_candidate_manifest(
         run_id=run_dir.name,
-        training_data_fingerprint=training_data_fingerprint(training_frame),
+        training_data_fingerprint=data_fingerprint,
         model_name=selected,
         model_revision=revision,
         validation_metrics=manifest["selected_model"],
@@ -175,6 +181,7 @@ def run_automated_retraining() -> dict:
     token = os.getenv("HF_TOKEN", "").strip()
     if not repo_id or not token:
         raise RuntimeError("HF_MODEL_REPO and HF_TOKEN are required before running retraining")
+    production_revision = os.getenv("HF_MODEL_PRODUCTION_REVISION", "production").strip() or "production"
 
     records = _collect_feedback_records(feedback_url, feedback_token)
 
@@ -182,9 +189,13 @@ def run_automated_retraining() -> dict:
 
     base_frame, config_object, dataset_manifest = load_input(config, prepared)
     training_frame = build_training_frame(base_frame, records)
+    del base_frame
+    data_fingerprint = training_data_fingerprint(training_frame)
     augmented = output / "working" / "augmented-training.parquet"
     augmented.parent.mkdir(parents=True, exist_ok=True)
     training_frame.to_parquet(augmented, index=False)
+    del training_frame
+    gc.collect()
 
     manifest = run_training_job(
         config,
@@ -195,7 +206,13 @@ def run_automated_retraining() -> dict:
     )
     run_dir = Path(manifest["run_directory"])
     selected, revision, candidate_dir, decision = _evaluate_and_stage_candidate(
-        run_dir, manifest, training_frame, config_object, repo_id, token
+        run_dir,
+        manifest,
+        data_fingerprint,
+        config_object,
+        repo_id,
+        token,
+        production_revision=production_revision,
     )
     if not decision.promote:
         return _write_latest_summary(output, {
@@ -210,26 +227,27 @@ def run_automated_retraining() -> dict:
     except ImportError:
         from publish import publish_candidate, wait_for_space_revision
 
-    space_repo = os.getenv("HF_SPACE_REPO", "Yoge-2004/expense-tracker-backend")
-    space_url = os.getenv("HF_SPACE_URL", "https://yoge-2004-expense-tracker-backend.hf.space")
+    space_repo = os.getenv("HF_SPACE_REPO", "Yoge-2004/expense-tracker-backend").strip() or None
+    space_url = os.getenv("HF_SPACE_URL", "https://yoge-2004-expense-tracker-backend.hf.space").strip()
     published = publish_candidate(
         candidate_dir,
         repo_id=repo_id,
         revision=revision,
         token=token,
         private=os.getenv("HF_MODEL_PRIVATE", "1") == "1",
-        production_revision=os.getenv("HF_MODEL_PRODUCTION_REVISION", "production"),
+        production_revision=production_revision,
         space_repo_id=space_repo,
-        space_url=space_url,
+        space_url=space_url or None,
         model_type=selected,
     )
-    wait_for_space_revision(
-        space_url,
-        published["production_revision"],
-        expected_run_id=run_dir.name,
-        timeout_seconds=int(os.getenv("EXPENSE_ML_SPACE_HEALTH_TIMEOUT", "600")),
-        interval_seconds=int(os.getenv("EXPENSE_ML_SPACE_HEALTH_INTERVAL", "10")),
-    )
+    if published.get("space_restarted") and space_url:
+        wait_for_space_revision(
+            space_url,
+            published["production_revision"],
+            expected_run_id=run_dir.name,
+            timeout_seconds=int(os.getenv("EXPENSE_ML_SPACE_HEALTH_TIMEOUT", "600")),
+            interval_seconds=int(os.getenv("EXPENSE_ML_SPACE_HEALTH_INTERVAL", "10")),
+        )
     if records and feedback_url and feedback_token:
         mark_feedback_consumed(feedback_url, feedback_token, [record.feedback_id for record in records])
 

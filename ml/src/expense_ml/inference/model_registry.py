@@ -4,8 +4,11 @@ import json
 import logging
 import os
 import threading
+from collections import OrderedDict
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TypeVar
 
 from ..models.auxiliary import (
     DuplicateSimilarityModel,
@@ -18,6 +21,7 @@ from ..models.transformer import TransformerCategoryModel
 
 logger = logging.getLogger(__name__)
 
+_T = TypeVar("_T")
 DEFAULT_MODEL_ID = "Yoge-2004/expense-intelligence-model"
 DEFAULT_MODEL_REVISION = "production"
 
@@ -41,6 +45,42 @@ class ModelRegistry:
         self._duplicate_model: DuplicateSimilarityModel | None = None
         self._anomaly_model: TransactionAnomalyModel | None = None
         self._forecast_model: SpendingForecastModel | None = None
+        # LoadedModel is frozen; cache provenance once to avoid disk JSON reads on every /health poll.
+        self._provenance: tuple[str | None, float | None] = self._read_artifact_provenance()
+        self._predict_cache_lock = threading.Lock()
+        self._predict_cache: OrderedDict[tuple[str, int], dict] = OrderedDict()
+        self._predict_cache_max = 1024
+
+    def predict_cached(self, normalized_text: str, top_n: int = 3) -> dict:
+        key = (normalized_text, int(top_n))
+        with self._predict_cache_lock:
+            cached = self._predict_cache.get(key)
+            if cached is not None:
+                self._predict_cache.move_to_end(key)
+                return {
+                    **cached,
+                    "top_k": [dict(item) for item in cached["top_k"]],
+                }
+        prediction = self.loaded.model.predict([normalized_text], top_n=top_n)
+        result = {
+            "category": prediction.labels[0],
+            "confidence": prediction.confidence[0],
+            "top_k": [
+                {"category": label, "confidence": confidence}
+                for label, confidence in prediction.top_k[0]
+            ],
+            "model_revision": self.loaded.revision,
+            "model_type": self.loaded.model_type,
+        }
+        with self._predict_cache_lock:
+            self._predict_cache[key] = {
+                **result,
+                "top_k": [dict(item) for item in result["top_k"]],
+            }
+            self._predict_cache.move_to_end(key)
+            while len(self._predict_cache) > self._predict_cache_max:
+                self._predict_cache.popitem(last=False)
+        return result
 
     @classmethod
     def from_environment(cls) -> ModelRegistry:
@@ -64,6 +104,8 @@ class ModelRegistry:
         return cls(LoadedModel(model, model_type, resolved_revision, source, path=path))
 
     def _find_auxiliary_artifact(self, folder_name: str) -> Path | None:
+        if not folder_name or "/" in folder_name or "\\" in folder_name or folder_name in {".", ".."}:
+            raise ValueError(f"Invalid auxiliary model folder name: {folder_name!r}")
         aux_env = os.getenv("AUXILIARY_MODEL_DIR", "").strip()
         candidates: list[Path] = []
         if aux_env:
@@ -83,65 +125,65 @@ class ModelRegistry:
                 return candidate
         return None
 
-    def get_merchant_index(self) -> MerchantSimilarityIndex:
-        if self._merchant_index is None:
+    def _get_or_load_auxiliary(
+        self,
+        attr_name: str,
+        folder_name: str,
+        label: str,
+        loader: Callable[[Path], _T],
+        fallback: Callable[[], _T],
+    ) -> _T:
+        cached = getattr(self, attr_name)
+        if cached is None:
             with self._aux_lock:
-                if self._merchant_index is None:
-                    path = self._find_auxiliary_artifact("merchant-similarity")
+                cached = getattr(self, attr_name)
+                if cached is None:
+                    path = self._find_auxiliary_artifact(folder_name)
                     if path:
                         try:
-                            self._merchant_index = MerchantSimilarityIndex.load(path)
+                            cached = loader(path)
                         except Exception as exc:  # noqa: BLE001
-                            logger.warning("Failed to load merchant index from %s: %s", path, exc)
-                    if self._merchant_index is None:
-                        self._merchant_index = MerchantSimilarityIndex.fit(
-                            ["amazon", "swiggy", "uber", "netflix", "walmart"]
-                        )
-        return self._merchant_index
+                            logger.warning("Failed to load %s from %s: %s", label, path, exc)
+                    if cached is None:
+                        cached = fallback()
+                    setattr(self, attr_name, cached)
+        return cached
+
+    def get_merchant_index(self) -> MerchantSimilarityIndex:
+        return self._get_or_load_auxiliary(
+            "_merchant_index",
+            "merchant-similarity",
+            "merchant index",
+            MerchantSimilarityIndex.load,
+            lambda: MerchantSimilarityIndex.fit(["amazon", "swiggy", "uber", "netflix", "walmart"]),
+        )
 
     def get_duplicate_model(self) -> DuplicateSimilarityModel:
-        if self._duplicate_model is None:
-            with self._aux_lock:
-                if self._duplicate_model is None:
-                    path = self._find_auxiliary_artifact("duplicate-similarity")
-                    if path:
-                        try:
-                            self._duplicate_model = DuplicateSimilarityModel.load(path)
-                        except Exception as exc:  # noqa: BLE001
-                            logger.warning("Failed to load duplicate model from %s: %s", path, exc)
-                    if self._duplicate_model is None:
-                        self._duplicate_model = DuplicateSimilarityModel.fit(
-                            ["payment", "transfer", "purchase"]
-                        )
-        return self._duplicate_model
+        return self._get_or_load_auxiliary(
+            "_duplicate_model",
+            "duplicate-similarity",
+            "duplicate model",
+            DuplicateSimilarityModel.load,
+            lambda: DuplicateSimilarityModel.fit(["payment", "transfer", "purchase"]),
+        )
 
     def get_anomaly_model(self) -> TransactionAnomalyModel:
-        if self._anomaly_model is None:
-            with self._aux_lock:
-                if self._anomaly_model is None:
-                    path = self._find_auxiliary_artifact("transaction-anomaly")
-                    if path:
-                        try:
-                            self._anomaly_model = TransactionAnomalyModel.load(path)
-                        except Exception as exc:  # noqa: BLE001
-                            logger.warning("Failed to load anomaly model from %s: %s", path, exc)
-                    if self._anomaly_model is None:
-                        self._anomaly_model = TransactionAnomalyModel.default_baseline()
-        return self._anomaly_model
+        return self._get_or_load_auxiliary(
+            "_anomaly_model",
+            "transaction-anomaly",
+            "anomaly model",
+            TransactionAnomalyModel.load,
+            TransactionAnomalyModel.default_baseline,
+        )
 
     def get_forecast_model(self) -> SpendingForecastModel:
-        if self._forecast_model is None:
-            with self._aux_lock:
-                if self._forecast_model is None:
-                    path = self._find_auxiliary_artifact("spending-forecast")
-                    if path:
-                        try:
-                            self._forecast_model = SpendingForecastModel.load(path)
-                        except Exception as exc:  # noqa: BLE001
-                            logger.warning("Failed to load forecast model from %s: %s", path, exc)
-                    if self._forecast_model is None:
-                        self._forecast_model = SpendingForecastModel.default_baseline()
-        return self._forecast_model
+        return self._get_or_load_auxiliary(
+            "_forecast_model",
+            "spending-forecast",
+            "forecast model",
+            SpendingForecastModel.load,
+            SpendingForecastModel.default_baseline,
+        )
 
     def auxiliary_status(self) -> dict[str, dict[str, object]]:
         """Describe loaded auxiliary models without loading large artifacts as a side effect."""
@@ -208,9 +250,24 @@ class ModelRegistry:
             local_path = snapshot_download(repo_id=model_id, revision=revision, token=token)
             return Path(local_path), revision, f"hf://{model_id}@{revision}"
         except Exception as primary_exc:
-            raise RuntimeError(
-                f"Unable to load model repository '{model_id}' at revision '{revision}'"
-            ) from primary_exc
+            try:
+                cached_path = snapshot_download(
+                    repo_id=model_id,
+                    revision=revision,
+                    token=token,
+                    local_files_only=True,
+                )
+                logger.warning(
+                    "Hugging Face Hub unreachable for '%s@%s' (%s); serving cached snapshot.",
+                    model_id,
+                    revision,
+                    type(primary_exc).__name__,
+                )
+                return Path(cached_path), revision, f"hf://{model_id}@{revision} (cached)"
+            except Exception:
+                raise RuntimeError(
+                    f"Unable to load model repository '{model_id}' at revision '{revision}'"
+                ) from primary_exc
 
     def _read_artifact_provenance(self) -> tuple[str | None, float | None]:
         run_id: str | None = None
@@ -243,7 +300,7 @@ class ModelRegistry:
     def metadata(self) -> dict:
         model_metadata = getattr(self.loaded.model, "labels", None)
         auxiliary = self.auxiliary_status()
-        run_id, test_accuracy = self._read_artifact_provenance()
+        run_id, test_accuracy = self._provenance
         meta: dict[str, object] = {
             "model_type": self.loaded.model_type,
             "revision": self.loaded.revision,

@@ -29,12 +29,13 @@ class TransformerCategoryModel:
             raise ValueError("TransformerCategoryModel.build requires at least two labels.")
         label2id = {label: i for i, label in enumerate(labels)}
         id2label = {i: label for label, i in label2id.items()}
-        tokenizer = AutoTokenizer.from_pretrained(model_name)
+        tokenizer = AutoTokenizer.from_pretrained(model_name, trust_remote_code=False)
         model = AutoModelForSequenceClassification.from_pretrained(
             model_name,
             num_labels=len(labels),
             label2id=label2id,
             id2label=id2label,
+            trust_remote_code=False,
         )
         return cls(model, tokenizer, labels, max_length)
 
@@ -96,12 +97,17 @@ class TransformerCategoryModel:
         labels = metadata["labels"]
         if len(labels) < 2:
             raise ValueError("Saved transformer metadata must contain at least two labels.")
-        model = AutoModelForSequenceClassification.from_pretrained(path)
+        local_only = path.is_dir()
+        model = AutoModelForSequenceClassification.from_pretrained(
+            path,
+            local_files_only=local_only,
+            trust_remote_code=False,
+        )
         if getattr(model.config, "num_labels", len(labels)) != len(labels):
             raise ValueError("Saved transformer model label count does not match metadata.")
         return cls(
             model,
-            AutoTokenizer.from_pretrained(path),
+            AutoTokenizer.from_pretrained(path, local_files_only=local_only, trust_remote_code=False),
             labels,
             metadata["max_length"],
         )

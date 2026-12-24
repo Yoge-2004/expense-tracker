@@ -32,8 +32,10 @@ public interface AppNotificationRepository extends JpaRepository<AppNotification
 
     List<AppNotification> findByUserAndIdIn(User user, Collection<Long> ids);
 
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Transactional
-    long deleteByCreatedAtBefore(LocalDateTime cutoff);
+    @Query("DELETE FROM AppNotification n WHERE n.createdAt < :cutoff")
+    long deleteByCreatedAtBefore(@Param("cutoff") LocalDateTime cutoff);
 
     @Transactional
     long deleteByUserAndId(User user, Long id);
@@ -41,7 +43,7 @@ public interface AppNotificationRepository extends JpaRepository<AppNotification
     @Transactional
     long deleteByUser(User user);
 
-    @Modifying(clearAutomatically = true)
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Transactional
     @Query("DELETE FROM AppNotification n WHERE n.user.id = :userId")
     void deleteByUserId(@Param("userId") Long userId);

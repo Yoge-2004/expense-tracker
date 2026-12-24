@@ -236,7 +236,7 @@ export default function RegisterScreen() {
     }
   };
 
-  const inputBorder = (field: string) => (focusedField === field ? c.primary : c.border);
+  const inputBorder = (field: string) => (focusedField === field ? c.highlight : c.border);
   const selectedCurrItem = WORLD_CURRENCIES.find((item) => item.code === currency) || WORLD_CURRENCIES[0];
 
   return (
@@ -437,7 +437,7 @@ export default function RegisterScreen() {
               <View style={styles.fieldGroup}>
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                   <Text style={[styles.label, { color: c.textMuted }]}>6-Digit Security PIN (Recovery)</Text>
-                  <Text style={{ fontSize: 11, color: c.primary, fontWeight: '600' }}>Recommended</Text>
+                  <Text style={{ fontSize: 11, color: c.accent, fontWeight: '600' }}>Recommended</Text>
                 </View>
                 <View style={[styles.inputBox, { backgroundColor: c.inputBg, borderColor: inputBorder('securityPin') }]}>
                   <Ionicons name="shield-outline" size={18} color={focusedField === 'securityPin' ? c.primary : c.textMuted} style={styles.inputIcon} />
@@ -547,7 +547,7 @@ export default function RegisterScreen() {
           <View style={styles.footer}>
             <Text style={[styles.footerText, { color: c.textMuted }]}>Already have an account? </Text>
             <TouchableOpacity onPress={() => router.replace('/login')}>
-              <Text style={[styles.footerLink, { color: c.primary }]}>Sign In</Text>
+              <Text style={[styles.footerLink, { color: c.accent }]}>Sign In</Text>
             </TouchableOpacity>
           </View>
         </Animated.View>

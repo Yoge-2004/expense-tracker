@@ -1203,7 +1203,7 @@
         } catch (e) {
           // Fallback data URI for classic webkit
           var uri = "data:text/csv;charset=utf-8," + encodeURIComponent(csv);
-          window.open(uri, "_blank");
+          window.open(uri, "_blank", "noopener,noreferrer");
         }
       }
 

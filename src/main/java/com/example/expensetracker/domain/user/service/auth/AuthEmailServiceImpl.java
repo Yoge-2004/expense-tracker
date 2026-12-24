@@ -56,6 +56,14 @@ public class AuthEmailServiceImpl implements AuthEmailService {
 
     @Override
     public void sendOtpEmail(User user, String otp, String purpose) {
+        if (user == null || user.getEmail() == null || user.getEmail().isBlank()) {
+            throw new IllegalArgumentException("Recipient user email is required");
+        }
+        if (otp == null || otp.isBlank()) {
+            throw new IllegalArgumentException("OTP code is required");
+        }
+        String safePurpose = LoggingUtils.sanitize(purpose != null ? purpose : "VERIFICATION");
+
         if (otpDeliveryListenerProvider != null) {
             OtpDeliveryListener listener = otpDeliveryListenerProvider.getIfAvailable();
             if (listener != null) {
@@ -65,7 +73,7 @@ public class AuthEmailServiceImpl implements AuthEmailService {
 
         if (!mailEnabled || configuredMailHost == null || configuredMailHost.isBlank()) {
             log.info("[Email Delivery Disabled] Generated {} OTP for email={} (delivery simulated/disabled)",
-                    purpose, LoggingUtils.maskEmail(user.getEmail()));
+                    safePurpose, LoggingUtils.maskEmail(user.getEmail()));
             return;
         }
 
@@ -87,32 +95,32 @@ public class AuthEmailServiceImpl implements AuthEmailService {
             helper.setText(htmlBody, true);
 
             try {
-                if (configuredMailHost != null && !configuredMailHost.isBlank()) {
-                    helper.setFrom("noreply@" + configuredMailHost);
+                String host = configuredMailHost.trim();
+                if (!host.isEmpty()) {
+                    helper.setFrom("noreply@" + host);
                 }
             } catch (Exception _) {
                 // Keep default if setFrom fails
             }
 
             mailSender.send(mimeMessage);
-            log.info("Successfully dispatched {} OTP email to {}", purpose,
+            log.info("Successfully dispatched {} OTP email to {}", safePurpose,
                     LoggingUtils.maskEmail(user.getEmail()));
         } catch (MailException e) {
-            log.error("Failed to deliver {} OTP email to {}: {}", purpose,
-                    LoggingUtils.maskEmail(user.getEmail()), e.getMessage());
-            throw new EmailDeliveryException("Failed to deliver " + purpose + " verification email: "
-                    + e.getMessage(), e);
+            log.error("Failed to deliver {} OTP email to {}: {}", safePurpose,
+                    LoggingUtils.maskEmail(user.getEmail()), LoggingUtils.sanitize(e.getMessage()));
+            throw new EmailDeliveryException("Failed to deliver verification email.", e);
         } catch (Exception e) {
-            log.error("Unexpected error constructing {} email for {}: {}", purpose,
-                    LoggingUtils.maskEmail(user.getEmail()), e.getMessage(), e);
-            throw new EmailDeliveryException("Failed to send " + purpose + " verification email: "
-                    + e.getMessage(), e);
+            log.error("Unexpected error constructing {} email for {}: {}", safePurpose,
+                    LoggingUtils.maskEmail(user.getEmail()), LoggingUtils.sanitize(e.getMessage()), e);
+            throw new EmailDeliveryException("Failed to send verification email.", e);
         }
     }
 
     @Override
     public String buildOtpHtml(String recipientName, String otp, String purpose) {
         String safeName = recipientName != null ? HtmlUtils.htmlEscape(recipientName, "UTF-8") : "there";
+        String safeOtp = otp != null ? HtmlUtils.htmlEscape(otp, "UTF-8") : "";
         String headline = "PASSWORD_RESET".equals(purpose)
                 ? "Password Reset Verification"
                 : "Confirm Your Email Address";
@@ -143,6 +151,6 @@ public class AuthEmailServiceImpl implements AuthEmailService {
                 </div>
             </body>
             </html>
-            """.formatted(headline, safeName, instructions, otp);
+            """.formatted(headline, safeName, instructions, safeOtp);
     }
 }

@@ -28,6 +28,7 @@ export interface RetryEntry {
 
 export const SEEN_TTL_MS = 3 * 24 * 60 * 60 * 1000;
 export const SEEN_MAX = 300;
+export const SAME_KEY_WINDOW_MS = 2 * 60 * 1000;
 export const CROSS_SOURCE_WINDOW_MS = 10 * 60 * 1000;
 export const RETRY_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 export const RETRY_MAX = 50;
@@ -67,9 +68,24 @@ export function pruneSeen(seen: SeenEntry[], now: number): SeenEntry[] {
   return seen.filter((s) => now - s.at <= SEEN_TTL_MS).slice(-SEEN_MAX);
 }
 
+function baseDedupeKey(key: string): string {
+  const sep = key.lastIndexOf(':');
+  if (sep > 0 && /^\d{10,}$/.test(key.slice(sep + 1))) {
+    return key.slice(0, sep);
+  }
+  return key;
+}
+
 export function isDuplicate(seen: SeenEntry[], item: CapturedItem, fp: string): boolean {
+  const itemBaseKey = baseDedupeKey(item.key);
   return seen.some((s) => {
-    if (s.key === item.key) return true;
+    if (s.key === item.key || baseDedupeKey(s.key) === itemBaseKey) {
+      // Drop exact re-deliveries within 2 minutes (or untimestamped legacy entries),
+      // while keeping legitimate repeat purchases of identical amount/text later in the day.
+      if (!s.at || !item.at || Math.abs(s.at - item.at) <= SAME_KEY_WINDOW_MS) {
+        return true;
+      }
+    }
     return (
       fp !== '' &&
       s.fp === fp &&

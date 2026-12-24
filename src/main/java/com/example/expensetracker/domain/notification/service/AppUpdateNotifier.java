@@ -1,24 +1,32 @@
 package com.example.expensetracker.domain.notification.service;
 
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.Executor;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Collectors;
+
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.task.TaskExecutor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
-import java.util.List;
-import java.util.Optional;
-import java.util.Set;
 
 import com.example.expensetracker.domain.notification.model.DeviceToken;
 import com.example.expensetracker.domain.notification.model.NotificationType;
 import com.example.expensetracker.domain.notification.repository.DeviceTokenRepository;
 import com.example.expensetracker.domain.user.model.User;
 import com.example.expensetracker.domain.user.repository.UserRepository;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
+import com.example.expensetracker.infrastructure.concurrent.BoundedFanOut;
+import com.example.expensetracker.infrastructure.logging.LoggingUtils;
 
 /**
  * Tells people with the mobile app installed when a newer version has been published, even while the app is closed.
@@ -58,10 +66,10 @@ public class AppUpdateNotifier {
             DeviceTokenRepository deviceTokenRepository,
             NotificationService notificationService,
             @Autowired(required = false) TaskExecutor taskExecutor) {
-        this.releases = releases;
-        this.userRepository = userRepository;
-        this.deviceTokenRepository = deviceTokenRepository;
-        this.notificationService = notificationService;
+        this.releases = Objects.requireNonNull(releases, "releases must not be null");
+        this.userRepository = Objects.requireNonNull(userRepository, "userRepository must not be null");
+        this.deviceTokenRepository = Objects.requireNonNull(deviceTokenRepository, "deviceTokenRepository must not be null");
+        this.notificationService = Objects.requireNonNull(notificationService, "notificationService must not be null");
         this.taskExecutor = taskExecutor;
     }
 
@@ -83,48 +91,75 @@ public class AppUpdateNotifier {
     }
 
     int announce(AppReleaseService.Release release) {
-        java.util.concurrent.atomic.AtomicInteger notified = new java.util.concurrent.atomic.AtomicInteger(0);
-        java.util.concurrent.Executor executor = taskExecutor != null ? taskExecutor : Runnable::run;
-        // Users are read a page at a time so memory and query size stay flat as the user base grows.
+        if (release == null || release.version() == null || release.version().isBlank()) {
+            return 0;
+        }
+        AtomicInteger notified = new AtomicInteger(0);
+        Executor executor = taskExecutor != null ? taskExecutor : Runnable::run;
+        int concurrency = Math.max(1, batchConcurrency);
+        // Users are read a page at a time and device tokens are batch-loaded per page to eliminate N+1 queries.
         Pageable pageable = PageRequest.of(0, USER_PAGE_SIZE, Sort.by("id"));
         Page<User> page;
         do {
             page = userRepository.findAll(pageable);
-            com.example.expensetracker.infrastructure.concurrent.BoundedFanOut.forEach(
-                page.getContent(), batchConcurrency, executor, user -> {
-                try {
-                    List<DeviceToken> due = deviceTokenRepository.findByUser(user).stream()
-                            .filter(device -> needsNotice(device, release))
-                            .toList();
-                    if (due.isEmpty()) {
-                        return;
-                    }
-                    Set<Long> dueIds = due.stream()
-                            .map(DeviceToken::getId)
-                            .collect(java.util.stream.Collectors.toUnmodifiableSet());
+            if (page == null) {
+                break;
+            }
+            List<User> pageUsers = page.getContent().stream().filter(Objects::nonNull).toList();
+            if (!pageUsers.isEmpty()) {
+                Map<Long, List<DeviceToken>> tokensByUserId = loadTokensByUserId(pageUsers);
+                BoundedFanOut.forEach(pageUsers, concurrency, executor, user -> {
+                    try {
+                        List<DeviceToken> userDevices = tokensByUserId.getOrDefault(user.getId(), List.of());
+                        List<DeviceToken> due = userDevices.stream()
+                                .filter(device -> needsNotice(device, release))
+                                .toList();
+                        if (due.isEmpty()) {
+                            return;
+                        }
+                        Set<Long> dueIds = due.stream()
+                                .map(DeviceToken::getId)
+                                .filter(Objects::nonNull)
+                                .collect(Collectors.toUnmodifiableSet());
 
-                    PendingNotification notice = new PendingNotification(
-                            NotificationType.APP_UPDATE,
-                            "Update available",
-                            "Expense Tracker " + release.tag() + " is ready. Open the app to update.",
-                            "app-update",
-                            "app-update:" + release.version());
-                    if (notificationService.notifyDevices(user, notice, device -> dueIds.contains(device.getId()))) {
-                        due.forEach(device -> device.setUpdateAnnouncedVersion(release.version()));
-                        deviceTokenRepository.saveAll(due);
-                        notified.incrementAndGet();
+                        PendingNotification notice = new PendingNotification(
+                                NotificationType.APP_UPDATE,
+                                "Update available",
+                                "Expense Tracker " + release.tag() + " is ready. Open the app to update.",
+                                "app-update",
+                                "app-update:" + release.version());
+                        if (notificationService.notifyDevices(user, notice,
+                                device -> device != null && dueIds.contains(device.getId()))) {
+                            due.forEach(device -> device.setUpdateAnnouncedVersion(release.version()));
+                            deviceTokenRepository.saveAll(due);
+                            notified.incrementAndGet();
+                        }
+                    } catch (RuntimeException e) {
+                        log.warn("Could not send the app update notice for userId={}: {}",
+                                user.getId(), LoggingUtils.sanitize(e.getMessage()));
                     }
-                } catch (RuntimeException e) {
-                    log.warn("Could not send the app update notice for userId={}: {}", user.getId(), e.getMessage());
-                }
                 });
+            }
             pageable = page.nextPageable();
         } while (page.hasNext());
         return notified.get();
     }
 
+    private Map<Long, List<DeviceToken>> loadTokensByUserId(List<User> pageUsers) {
+        List<DeviceToken> batch = deviceTokenRepository.findByUserIn(pageUsers);
+        if (batch != null && !batch.isEmpty()) {
+            return batch.stream()
+                    .filter(d -> d != null && d.getUser() != null && d.getUser().getId() != null)
+                    .collect(Collectors.groupingBy(d -> d.getUser().getId()));
+        }
+        return Map.of();
+    }
+
     /** True when this phone is behind the release and has not been told about it yet. */
     static boolean needsNotice(DeviceToken device, AppReleaseService.Release release) {
+        if (device == null || release == null || release.version() == null || release.version().isBlank()) {
+            return false;
+        }
         String installed = device.getAppVersion();
         boolean behind = installed == null || installed.isBlank() || AppVersion.isNewer(installed, release.version());
         return behind && !release.version().equals(device.getUpdateAnnouncedVersion());

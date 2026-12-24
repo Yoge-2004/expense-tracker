@@ -1,9 +1,21 @@
 package com.example.expensetracker.domain.user.service.recovery;
 
-
+import com.example.expensetracker.domain.user.model.PasswordResetOtp;
+import com.example.expensetracker.domain.user.model.User;
+import com.example.expensetracker.domain.user.repository.PasswordResetOtpRepository;
+import com.example.expensetracker.domain.user.repository.UserRepository;
 import com.example.expensetracker.domain.user.service.auth.AuthEmailService;
 import com.example.expensetracker.domain.user.service.auth.AuthEmailServiceImpl;
 import com.example.expensetracker.domain.user.service.auth.OtpDeliveryListener;
+import com.example.expensetracker.infrastructure.logging.LoggingUtils;
+import java.nio.charset.StandardCharsets;
+import java.security.SecureRandom;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.util.Locale;
+import java.util.Optional;
+import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -12,66 +24,30 @@ import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import java.security.SecureRandom;
-import java.time.LocalDateTime;
-import java.util.Optional;
-import java.util.UUID;
-
-import com.example.expensetracker.domain.user.model.PasswordResetOtp;
-import com.example.expensetracker.domain.user.model.User;
-import com.example.expensetracker.domain.user.repository.PasswordResetOtpRepository;
-import com.example.expensetracker.domain.user.repository.UserRepository;
-import com.example.expensetracker.infrastructure.logging.LoggingUtils;
-
-
 
 /**
- * Implements {@link PasswordResetService} — see that interface for the
- * public contract. This class documents implementation-specific behaviour
- * the interface doesn't cover:
- *
- * <ul>
- *   <li><b>Rate limiting &amp; expiry:</b> each OTP is valid for {@value
- *   #OTP_TTL_MINUTES} minutes and allows at most {@value #MAX_ATTEMPTS}
- *   verification attempts before being rejected outright, even if the
- *   correct code is later supplied.</li>
- *   <li><b>Zero-Email Recovery via 6-Digit Security PIN:</b> users can recover
- *   their account directly using their 6-digit Security PIN without requiring
- *   external SMTP/email delivery. Includes brute-force lockout protection (5 attempts).</li>
- * </ul>
+ * Implements {@link PasswordResetService} with constant-work anti-enumeration
+ * recovery, BCrypt length guards, bulk OTP invalidation, and deterministic UTC
+ * clock handling.
  */
 @Slf4j
 @Service
 @Transactional(readOnly = true)
 public class PasswordResetServiceImpl implements PasswordResetService {
 
+    static final int MAX_PASSWORD_BYTES = 72;
+    static final int MAX_OTP_LENGTH = 32;
+    static final int MAX_SIGNUP_NAME_LENGTH = 120;
+
+    private static final String PURPOSE_PASSWORD_RESET = "PASSWORD_RESET";
+    private static final String PURPOSE_SIGNUP = "SIGNUP";
+
     private static final int OTP_TTL_MINUTES = 10;
     private static final int MAX_ATTEMPTS = 5;
-
-    /** Consecutive failed reset attempts that lock recovery for an account. */
     private static final int MAX_FAILED_ATTEMPTS = 5;
-    /** How long recovery stays locked once {@link #MAX_FAILED_ATTEMPTS} is reached. */
     private static final int LOCK_MINUTES = 15;
-
-    /**
-     * Number of password-hash comparisons every reset attempt performs, whatever
-     * the outcome. BCrypt dominates the cost of an attempt, so a fixed count means
-     * an unknown email, a locked account, an account with no PIN and no pending
-     * OTP, and an account with both all take (to within DB latency) the same time.
-     * Two = one for the Security PIN and one for the emailed OTP.
-     */
     private static final int HASH_COMPARISONS_PER_ATTEMPT = 2;
 
-    /**
-     * The single client-facing failure message for EVERY "cannot authorise this
-     * reset" outcome: wrong code, wrong PIN, rejected BYPASS token, an email that
-     * has no account, and an account that is currently locked. Deliberately one
-     * constant and deliberately silent about which case applied — if these ever
-     * differ (an "account not found" here, a "locked, try in N minutes" there) the
-     * difference becomes an account-enumeration oracle, because an unknown email
-     * can never be locked. The policy is stated instead so a legitimate user who
-     * has been locked out still knows what to do.
-     */
     private static final String INVALID_CODE_MESSAGE =
             "Invalid verification code or Security PIN. Recovery is temporarily locked for "
                     + LOCK_MINUTES + " minutes after " + MAX_FAILED_ATTEMPTS + " failed attempts.";
@@ -80,38 +56,60 @@ public class PasswordResetServiceImpl implements PasswordResetService {
     private final PasswordResetOtpRepository otpRepository;
     private final PasswordEncoder passwordEncoder;
     private final AuthEmailService authEmailService;
+    private final Clock clock;
     private final SecureRandom random = new SecureRandom();
-
-    /**
-     * A genuine hash produced by the live {@link PasswordEncoder}, so comparing
-     * against it costs exactly what comparing against a real stored hash costs
-     * (same algorithm, same work factor — including if either is changed later).
-     * Only used to burn equivalent time; its result is always discarded.
-     */
     private final String dummyHash;
 
     @Autowired
-    public PasswordResetServiceImpl(UserRepository userRepository,
-                                    PasswordResetOtpRepository otpRepository,
-                                    PasswordEncoder passwordEncoder,
-                                    @Autowired(required = false) AuthEmailService authEmailService) {
-        this.userRepository = userRepository;
-        this.otpRepository = otpRepository;
-        this.passwordEncoder = passwordEncoder;
-        this.authEmailService = authEmailService != null ? authEmailService
-                : new AuthEmailServiceImpl(null, null);
-        this.dummyHash = passwordEncoder.encode(UUID.randomUUID().toString());
+    public PasswordResetServiceImpl(
+            UserRepository userRepository,
+            PasswordResetOtpRepository otpRepository,
+            PasswordEncoder passwordEncoder,
+            @Autowired(required = false) AuthEmailService authEmailService,
+            ObjectProvider<Clock> clockProvider) {
+        this(
+                userRepository,
+                otpRepository,
+                passwordEncoder,
+                authEmailService,
+                clockProvider != null ? clockProvider.getIfAvailable(Clock::systemUTC) : Clock.systemUTC());
     }
 
-    public PasswordResetServiceImpl(UserRepository userRepository,
-                                    PasswordResetOtpRepository otpRepository,
-                                    PasswordEncoder passwordEncoder,
-                                    ObjectProvider<JavaMailSender> mailSenderProvider,
-                                    ObjectProvider<OtpDeliveryListener> otpDeliveryListenerProvider) {
+    public PasswordResetServiceImpl(
+            UserRepository userRepository,
+            PasswordResetOtpRepository otpRepository,
+            PasswordEncoder passwordEncoder,
+            AuthEmailService authEmailService) {
+        this(userRepository, otpRepository, passwordEncoder, authEmailService, Clock.systemUTC());
+    }
+
+    public PasswordResetServiceImpl(
+            UserRepository userRepository,
+            PasswordResetOtpRepository otpRepository,
+            PasswordEncoder passwordEncoder,
+            ObjectProvider<JavaMailSender> mailSenderProvider,
+            ObjectProvider<OtpDeliveryListener> otpDeliveryListenerProvider) {
+        this(
+                userRepository,
+                otpRepository,
+                passwordEncoder,
+                new AuthEmailServiceImpl(mailSenderProvider, otpDeliveryListenerProvider),
+                Clock.systemUTC());
+    }
+
+    PasswordResetServiceImpl(
+            UserRepository userRepository,
+            PasswordResetOtpRepository otpRepository,
+            PasswordEncoder passwordEncoder,
+            AuthEmailService authEmailService,
+            Clock clock) {
         this.userRepository = userRepository;
         this.otpRepository = otpRepository;
         this.passwordEncoder = passwordEncoder;
-        this.authEmailService = new AuthEmailServiceImpl(mailSenderProvider, otpDeliveryListenerProvider);
+        this.authEmailService = authEmailService != null
+                ? authEmailService
+                : new AuthEmailServiceImpl(null, null);
+        this.clock = clock != null ? clock : Clock.systemUTC();
         this.dummyHash = passwordEncoder.encode(UUID.randomUUID().toString());
     }
 
@@ -122,38 +120,29 @@ public class PasswordResetServiceImpl implements PasswordResetService {
             throw new IllegalArgumentException("Email address is required.");
         }
 
-        User user = userRepository.findByEmailIgnoreCase(email.trim())
-                .orElse(null);
-
+        User user = userRepository.findByEmailIgnoreCase(email.trim()).orElse(null);
         if (user == null) {
             log.info("Password reset requested for non-existent email: {}", LoggingUtils.maskEmail(email));
+            // Equalize BCrypt work with registered accounts to prevent timing-based enumeration.
+            passwordEncoder.matches("000000", dummyHash);
             return;
         }
 
         log.info("Generating password reset OTP for email={}", LoggingUtils.maskEmail(email));
-
-        otpRepository.findFirstByEmailAndPurposeAndUsedFalseOrderByCreatedAtDesc(user.getEmail(), "PASSWORD_RESET")
-                .ifPresent(existing -> {
-                    existing.setUsed(true);
-                    otpRepository.save(existing);
-                });
+        invalidatePendingOtps(user.getEmail(), PURPOSE_PASSWORD_RESET);
 
         String otp = generateOtp();
-
         PasswordResetOtp record = new PasswordResetOtp();
         record.setEmail(user.getEmail());
-        record.setPurpose("PASSWORD_RESET");
+        record.setPurpose(PURPOSE_PASSWORD_RESET);
         record.setOtpHash(passwordEncoder.encode(otp));
-        record.setExpiresAt(LocalDateTime.now().plusMinutes(OTP_TTL_MINUTES));
+        record.setExpiresAt(nowLocal().plusMinutes(OTP_TTL_MINUTES));
         otpRepository.save(record);
 
-        sendOtpEmail(user, otp, "PASSWORD_RESET");
+        sendOtpEmail(user, otp, PURPOSE_PASSWORD_RESET);
     }
 
     @Override
-    // Failed attempts are recorded (attempt counters, lockout, spent OTP) and then reported with a
-    // BadCredentialsException. A plain @Transactional rolls back on that RuntimeException, which silently
-    // discarded every counter, so the lockout never engaged. Keep the writes when this exception is thrown.
     @Transactional(noRollbackFor = BadCredentialsException.class)
     public void resetPassword(String email, String otp, String newPassword) {
         if (email == null || otp == null || newPassword == null
@@ -161,23 +150,22 @@ public class PasswordResetServiceImpl implements PasswordResetService {
             throw new IllegalArgumentException("Email, verification code, and new password are required.");
         }
 
-        if (newPassword.length() < 8) {
-            throw new IllegalArgumentException("New password must be at least 8 characters long.");
-        }
+        validateNewPassword(newPassword);
 
-        if ("BYPASS".equalsIgnoreCase(otp.trim())) {
+        String inputCode = otp.trim();
+        if ("BYPASS".equalsIgnoreCase(inputCode)) {
             log.warn("Security violation: Rejected deprecated BYPASS token attempt for email={}",
                     LoggingUtils.maskEmail(email));
             throw new BadCredentialsException(INVALID_CODE_MESSAGE);
         }
 
-        String inputCode = otp.trim();
+        if (inputCode.length() > MAX_OTP_LENGTH) {
+            log.warn("Password reset rejected: oversized verification code for email={}",
+                    LoggingUtils.maskEmail(email));
+            burnHashWork(inputCode.substring(0, MAX_OTP_LENGTH), 0);
+            throw new BadCredentialsException(INVALID_CODE_MESSAGE);
+        }
 
-        // An unknown email must be indistinguishable from a known email with a
-        // wrong code — same exception, same message, same amount of hashing work.
-        // requestReset() already hides whether an account exists; throwing
-        // NoSuchElementException here (mapped to a 404 that echoed the address back)
-        // let anyone probe which emails are registered just by comparing 404 to 401.
         Optional<User> account = userRepository.findByEmailIgnoreCase(email.trim());
         if (account.isEmpty()) {
             log.warn("Password reset rejected: no account for email={}", LoggingUtils.maskEmail(email));
@@ -186,25 +174,18 @@ public class PasswordResetServiceImpl implements PasswordResetService {
         }
         User user = account.get();
 
+        LocalDateTime now = nowLocal();
         if (user.getPinLockedUntil() != null) {
-            if (user.getPinLockedUntil().isAfter(LocalDateTime.now())) {
-                // Still locked. Refuse without touching the counters (so attempts made
-                // while locked can never extend the lock), and answer exactly like any
-                // other failure — see INVALID_CODE_MESSAGE.
+            if (user.getPinLockedUntil().isAfter(now)) {
                 log.warn("Recovery attempt blocked for locked account email={}; lockedUntil={}",
                         LoggingUtils.maskEmail(email), user.getPinLockedUntil());
                 burnHashWork(inputCode, 0);
                 throw new BadCredentialsException(INVALID_CODE_MESSAGE);
             }
-            // The lock has been served: start from a clean slate. Without this the
-            // counter stayed at >= 5, so ONE wrong guess after expiry re-locked the
-            // account for another full period.
             user.setPinLockedUntil(null);
             user.setFailedPinAttempts(0);
         }
 
-        // Always do HASH_COMPARISONS_PER_ATTEMPT comparisons: real ones first (for
-        // whichever credentials actually exist), then dummy ones to make up the count.
         int comparisons = 0;
 
         boolean pinOk = false;
@@ -214,9 +195,8 @@ public class PasswordResetServiceImpl implements PasswordResetService {
             comparisons++;
         }
 
-        LocalDateTime now = LocalDateTime.now();
         PasswordResetOtp eligibleOtp = otpRepository
-                .findFirstByEmailAndPurposeAndUsedFalseOrderByCreatedAtDesc(user.getEmail(), "PASSWORD_RESET")
+                .findFirstByEmailAndPurposeAndUsedFalseOrderByCreatedAtDesc(user.getEmail(), PURPOSE_PASSWORD_RESET)
                 .filter(r -> !r.getExpiresAt().isBefore(now) && r.getAttempts() < MAX_ATTEMPTS)
                 .orElse(null);
         boolean otpOk = false;
@@ -228,23 +208,30 @@ public class PasswordResetServiceImpl implements PasswordResetService {
         burnHashWork(inputCode, comparisons);
 
         if (pinOk) {
+            if (eligibleOtp != null) {
+                eligibleOtp.setUsed(true);
+                otpRepository.save(eligibleOtp);
+            }
+            otpRepository.markAllUnusedAsUsed(user.getEmail(), PURPOSE_PASSWORD_RESET);
             clearRecoveryFailures(user);
             log.info("Password reset authorized via 6-digit Security PIN for email={}",
                     LoggingUtils.maskEmail(email));
         } else if (otpOk) {
             eligibleOtp.setUsed(true);
             otpRepository.save(eligibleOtp);
+            otpRepository.markAllUnusedAsUsed(user.getEmail(), PURPOSE_PASSWORD_RESET);
             clearRecoveryFailures(user);
             log.info("Password reset authorized via Email OTP for email={}", LoggingUtils.maskEmail(email));
         } else {
             if (eligibleOtp != null) {
-                eligibleOtp.setAttempts(eligibleOtp.getAttempts() + 1);
+                int attempts = eligibleOtp.getAttempts() + 1;
+                eligibleOtp.setAttempts(attempts);
                 otpRepository.save(eligibleOtp);
             }
-            int failed = user.getFailedPinAttempts() + 1; // entity getter already maps a null column to 0
+            int failed = user.getFailedPinAttempts() + 1;
             user.setFailedPinAttempts(failed);
             if (failed >= MAX_FAILED_ATTEMPTS) {
-                user.setPinLockedUntil(LocalDateTime.now().plusMinutes(LOCK_MINUTES));
+                user.setPinLockedUntil(nowLocal().plusMinutes(LOCK_MINUTES));
                 log.warn("Account recovery locked for {} minutes after {} consecutive failed attempts for email={}",
                         LOCK_MINUTES, failed, LoggingUtils.maskEmail(email));
             }
@@ -253,7 +240,7 @@ public class PasswordResetServiceImpl implements PasswordResetService {
         }
 
         user.setPassword(passwordEncoder.encode(newPassword));
-        user.setTokensValidAfter(java.time.Instant.now());
+        user.setTokensValidAfter(Instant.now(clock));
         userRepository.save(user);
         log.info("Password reset successfully applied for email={}", LoggingUtils.maskEmail(email));
     }
@@ -267,20 +254,12 @@ public class PasswordResetServiceImpl implements PasswordResetService {
         if (newPassword == null || newPassword.isBlank()) {
             throw new IllegalArgumentException("New password is required.");
         }
-        if (newPassword.length() < 8) {
-            throw new IllegalArgumentException("New password must be at least 8 characters long.");
-        }
+        validateNewPassword(newPassword);
 
-        // A reset code requested earlier must not stay usable once the password has been changed another way.
-        otpRepository.findFirstByEmailAndPurposeAndUsedFalseOrderByCreatedAtDesc(user.getEmail(), "PASSWORD_RESET")
-                .ifPresent(pending -> {
-                    pending.setUsed(true);
-                    otpRepository.save(pending);
-                });
-
+        invalidatePendingOtps(user.getEmail(), PURPOSE_PASSWORD_RESET);
         clearRecoveryFailures(user);
         user.setPassword(passwordEncoder.encode(newPassword));
-        user.setTokensValidAfter(java.time.Instant.now());
+        user.setTokensValidAfter(Instant.now(clock));
         userRepository.save(user);
         log.info("Password reset applied via verified passkey for email={}", LoggingUtils.maskEmail(user.getEmail()));
     }
@@ -292,12 +271,6 @@ public class PasswordResetServiceImpl implements PasswordResetService {
             throw new IllegalArgumentException("Email address is required.");
         }
 
-        // registerUser() trims and rejects duplicates case-insensitively, so this
-        // check must too — an exact-match lookup let "User@x.com" through for an
-        // account registered as "user@x.com" (a pointless OTP email, then a
-        // rejection at the very last step). OTP rows are keyed on the lower-cased
-        // address so the code still verifies if the client changes the casing
-        // between the "send" and "verify" steps.
         String recipient = email.trim();
         String otpKey = signupOtpKey(email);
 
@@ -307,49 +280,46 @@ public class PasswordResetServiceImpl implements PasswordResetService {
         }
 
         log.info("Generating signup OTP for email={}", LoggingUtils.maskEmail(email));
-
-        otpRepository.findFirstByEmailAndPurposeAndUsedFalseOrderByCreatedAtDesc(otpKey, "SIGNUP")
-                .ifPresent(existing -> {
-                    existing.setUsed(true);
-                    otpRepository.save(existing);
-                });
+        invalidatePendingOtps(otpKey, PURPOSE_SIGNUP);
 
         String otp = generateOtp();
-
         PasswordResetOtp record = new PasswordResetOtp();
         record.setEmail(otpKey);
-        record.setPurpose("SIGNUP");
+        record.setPurpose(PURPOSE_SIGNUP);
         record.setOtpHash(passwordEncoder.encode(otp));
-        record.setExpiresAt(LocalDateTime.now().plusMinutes(OTP_TTL_MINUTES));
+        record.setExpiresAt(nowLocal().plusMinutes(OTP_TTL_MINUTES));
         otpRepository.save(record);
 
         User tempUser = new User();
-        tempUser.setName(name != null && !name.isBlank() ? name : recipient);
+        tempUser.setName(sanitizeRecipientName(name, recipient));
         tempUser.setEmail(recipient);
-        sendOtpEmail(tempUser, otp, "SIGNUP");
+        sendOtpEmail(tempUser, otp, PURPOSE_SIGNUP);
         return true;
     }
 
     @Override
-    // Failed attempts are recorded (attempt counters, lockout, spent OTP) and then reported with a
-    // BadCredentialsException. A plain @Transactional rolls back on that RuntimeException, which silently
-    // discarded every counter, so the lockout never engaged. Keep the writes when this exception is thrown.
     @Transactional(noRollbackFor = BadCredentialsException.class)
     public void verifySignupOtp(String email, String otp) {
-        if (email == null || otp == null || otp.isBlank()) {
+        if (email == null || otp == null || email.isBlank() || otp.isBlank()) {
             log.warn("Signup OTP verification rejected: missing parameters");
             throw new BadCredentialsException("Invalid or expired code.");
         }
 
+        String trimmedOtp = otp.trim();
+        if (trimmedOtp.length() > MAX_OTP_LENGTH) {
+            log.warn("Signup OTP verification rejected: oversized code for email={}", LoggingUtils.maskEmail(email));
+            throw new BadCredentialsException("Invalid or expired code.");
+        }
+
         PasswordResetOtp record = otpRepository
-                .findFirstByEmailAndPurposeAndUsedFalseOrderByCreatedAtDesc(signupOtpKey(email), "SIGNUP")
+                .findFirstByEmailAndPurposeAndUsedFalseOrderByCreatedAtDesc(signupOtpKey(email), PURPOSE_SIGNUP)
                 .orElseThrow(() -> {
                     log.warn("Signup OTP verification failed: no active OTP found for email={}",
                             LoggingUtils.maskEmail(email));
                     return new BadCredentialsException("Invalid or expired verification code.");
                 });
 
-        if (record.getExpiresAt().isBefore(LocalDateTime.now())) {
+        if (record.getExpiresAt().isBefore(nowLocal())) {
             record.setUsed(true);
             otpRepository.save(record);
             log.warn("Signup OTP verification failed: expired for email={}", LoggingUtils.maskEmail(email));
@@ -364,17 +334,60 @@ public class PasswordResetServiceImpl implements PasswordResetService {
             throw new BadCredentialsException("Too many incorrect attempts. Please request a new verification code.");
         }
 
-        if (!passwordEncoder.matches(otp.trim(), record.getOtpHash())) {
-            record.setAttempts(record.getAttempts() + 1);
+        if (!passwordEncoder.matches(trimmedOtp, record.getOtpHash())) {
+            int attempts = record.getAttempts() + 1;
+            record.setAttempts(attempts);
+            if (attempts >= MAX_ATTEMPTS) {
+                record.setUsed(true);
+            }
             otpRepository.save(record);
             log.warn("Signup OTP verification failed: incorrect OTP for email={}, attempt={}",
-                    LoggingUtils.maskEmail(email), record.getAttempts());
+                    LoggingUtils.maskEmail(email), attempts);
             throw new BadCredentialsException("Invalid verification code.");
         }
 
         record.setUsed(true);
         otpRepository.save(record);
+        otpRepository.markAllUnusedAsUsed(signupOtpKey(email), PURPOSE_SIGNUP);
         log.info("Signup OTP verified successfully for email={}", LoggingUtils.maskEmail(email));
+    }
+
+    private void invalidatePendingOtps(String email, String purpose) {
+        otpRepository.findFirstByEmailAndPurposeAndUsedFalseOrderByCreatedAtDesc(email, purpose)
+                .ifPresent(existing -> {
+                    existing.setUsed(true);
+                    otpRepository.save(existing);
+                });
+        otpRepository.markAllUnusedAsUsed(email, purpose);
+    }
+
+    private static void validateNewPassword(String newPassword) {
+        if (newPassword.length() < 8) {
+            throw new IllegalArgumentException("New password must be at least 8 characters long.");
+        }
+        if (newPassword.getBytes(StandardCharsets.UTF_8).length > MAX_PASSWORD_BYTES) {
+            throw new IllegalArgumentException(
+                    "New password must not exceed " + MAX_PASSWORD_BYTES + " bytes.");
+        }
+    }
+
+    static String sanitizeRecipientName(String name, String fallback) {
+        if (name == null) {
+            return fallback;
+        }
+        StringBuilder cleaned = new StringBuilder(Math.min(name.length(), MAX_SIGNUP_NAME_LENGTH));
+        for (int i = 0; i < name.length() && cleaned.length() < MAX_SIGNUP_NAME_LENGTH; i++) {
+            char ch = name.charAt(i);
+            if (ch >= 0x20 && ch != 0x7F) {
+                cleaned.append(ch);
+            }
+        }
+        String result = cleaned.toString().trim();
+        return result.isEmpty() ? fallback : result;
+    }
+
+    private LocalDateTime nowLocal() {
+        return LocalDateTime.now(clock);
     }
 
     private static void clearRecoveryFailures(User user) {
@@ -382,11 +395,6 @@ public class PasswordResetServiceImpl implements PasswordResetService {
         user.setPinLockedUntil(null);
     }
 
-    /**
-     * Performs however many dummy hash comparisons are needed to bring an attempt
-     * that has already done {@code alreadyDone} real ones up to
-     * {@link #HASH_COMPARISONS_PER_ATTEMPT}. The results are discarded.
-     */
     private void burnHashWork(String inputCode, int alreadyDone) {
         for (int i = alreadyDone; i < HASH_COMPARISONS_PER_ATTEMPT; i++) {
             passwordEncoder.matches(inputCode, dummyHash);
@@ -395,12 +403,11 @@ public class PasswordResetServiceImpl implements PasswordResetService {
 
     /** Trimmed, lower-cased key under which a SIGNUP OTP row is stored and looked up. */
     public static String signupOtpKey(String email) {
-        return email.trim().toLowerCase(java.util.Locale.ROOT);
+        return email.trim().toLowerCase(Locale.ROOT);
     }
 
     private String generateOtp() {
-        int code = 100000 + random.nextInt(900000);
-        return String.valueOf(code);
+        return String.format(Locale.ROOT, "%06d", random.nextInt(1_000_000));
     }
 
     private void sendOtpEmail(User user, String otp, String purpose) {
@@ -408,7 +415,6 @@ public class PasswordResetServiceImpl implements PasswordResetService {
     }
 
     /**
-     * Package-private (not private) so the escaping can be unit-tested directly.
      * Delegates to {@link AuthEmailService#buildOtpHtml(String, String, String)}.
      */
     public String buildOtpHtml(String recipientName, String otp, String purpose) {

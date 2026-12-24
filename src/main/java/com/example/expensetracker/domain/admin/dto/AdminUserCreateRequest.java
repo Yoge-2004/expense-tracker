@@ -8,7 +8,7 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 import com.example.expensetracker.domain.user.model.Role;
-
+import com.example.expensetracker.infrastructure.logging.LoggingUtils;
 
 /**
  * Administrative payload for directly provisioning a new user account.
@@ -48,4 +48,17 @@ public record AdminUserCreateRequest(
         @Schema(description = "Actor admin's 6-digit Security PIN for step-up verification", example = "123456")
         @NotBlank(message = "Step-up PIN is required for account provisioning")
         String stepUpPin
-) {}
+) {
+    @Override
+    public String toString() {
+        return "AdminUserCreateRequest["
+                + "name=" + name
+                + ", username=" + username
+                + ", email=" + LoggingUtils.maskEmail(email)
+                + ", password=" + (password != null ? "[REDACTED]" : "null")
+                + ", role=" + role
+                + ", initialPin=" + (initialPin != null ? "[REDACTED]" : "null")
+                + ", stepUpPin=" + (stepUpPin != null ? "[REDACTED]" : "null")
+                + "]";
+    }
+}

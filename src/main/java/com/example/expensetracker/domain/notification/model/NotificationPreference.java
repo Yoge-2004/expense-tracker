@@ -7,6 +7,7 @@ import lombok.Setter;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.EnumSet;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -58,6 +59,15 @@ public class NotificationPreference extends BaseEntity {
     }
 
     public void setDisabled(Collection<NotificationType> types) {
-        this.disabledTypes = types.stream().map(Enum::name).sorted().collect(Collectors.joining(","));
+        if (types == null || types.isEmpty()) {
+            this.disabledTypes = "";
+            return;
+        }
+        this.disabledTypes = types.stream()
+                .filter(Objects::nonNull)
+                .map(Enum::name)
+                .distinct()
+                .sorted()
+                .collect(Collectors.joining(","));
     }
 }

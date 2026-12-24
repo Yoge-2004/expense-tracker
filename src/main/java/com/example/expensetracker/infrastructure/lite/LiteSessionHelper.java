@@ -1,6 +1,5 @@
 package com.example.expensetracker.infrastructure.lite;
 
-import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
@@ -18,8 +17,8 @@ import com.example.expensetracker.infrastructure.security.BrowserSessionCookieSe
 import com.example.expensetracker.infrastructure.security.JwtService;
 
 /**
- * Single-responsibility helper managing the HTTP-only JWT session cookie
- * for the zero-JS {@code /lite} web mode.
+ * Single-responsibility helper managing the HTTP-only JWT session cookie and
+ * session-bound CSRF form tokens for the zero-JS {@code /lite} web mode.
  */
 @Component
 @RequiredArgsConstructor
@@ -29,28 +28,40 @@ public class LiteSessionHelper {
 
     private final JwtService jwtService;
     private final UserProfileService userProfileService;
+    private final BrowserSessionCookieService browserSessionCookieService;
 
     public Optional<User> resolveUser(HttpServletRequest request) {
-        Cookie[] cookies = request.getCookies();
-        if (cookies == null) {
+        String liteToken = BrowserSessionCookieService.extractCookie(request, LITE_COOKIE);
+        if (liteToken == null) {
             return Optional.empty();
         }
-        for (Cookie cookie : cookies) {
-            if (LITE_COOKIE.equals(cookie.getName()) && cookie.getValue() != null && !cookie.getValue().isBlank()) {
-                try {
-                    String email = jwtService.extractUsername(cookie.getValue());
-                    if (email != null) {
-                        Optional<User> optUser = userProfileService.findByEmail(email);
-                        if (optUser.isPresent() && jwtService.isTokenValid(cookie.getValue(), new CustomUserDetails(optUser.get()))) {
-                            return optUser;
-                        }
-                    }
-                } catch (Exception _) {
-                    return Optional.empty();
+        try {
+            String email = jwtService.extractUsername(liteToken);
+            if (email != null) {
+                Optional<User> optUser = userProfileService.findByEmail(email);
+                if (optUser.isPresent() && jwtService.isTokenValid(liteToken, new CustomUserDetails(optUser.get()))) {
+                    return optUser;
                 }
             }
+        } catch (Exception _) {
+            return Optional.empty();
         }
         return Optional.empty();
+    }
+
+    /**
+     * Creates an HKDF-signed CSRF token bound to the caller's {@code ET_LITE_SESSION} cookie
+     * for embedding in hidden {@code _csrf} form inputs.
+     *
+     * @param request the HTTP servlet request carrying the lite session cookie
+     * @return signed CSRF token, or an empty string if no lite session cookie is present
+     */
+    public String createCsrfToken(HttpServletRequest request) {
+        String liteToken = BrowserSessionCookieService.extractCookie(request, LITE_COOKIE);
+        if (liteToken == null) {
+            return "";
+        }
+        return browserSessionCookieService.createSignedCsrfToken(liteToken);
     }
 
     public void issueCookie(User user, HttpServletRequest request, HttpServletResponse response) {

@@ -1,29 +1,5 @@
 package com.example.expensetracker.domain.admin.api;
 
-import com.example.expensetracker.infrastructure.security.BrowserSessionCookieService;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
-import org.springframework.data.domain.PageImpl;
-import org.springframework.data.domain.Pageable;
-import org.springframework.http.MediaType;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.springframework.test.web.servlet.MockMvc;
-import java.math.BigDecimal;
-import java.time.LocalDate;
-import java.time.LocalDateTime;
-import java.util.List;
-import java.util.Map;
-import static org.mockito.ArgumentMatchers.*;
-import static org.mockito.Mockito.when;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
-
 import com.example.expensetracker.domain.admin.dto.AdminAuditLogDto;
 import com.example.expensetracker.domain.admin.dto.AdminBroadcastRequest;
 import com.example.expensetracker.domain.admin.dto.AdminBroadcastResultDto;
@@ -47,22 +23,57 @@ import com.example.expensetracker.domain.admin.service.ops.AdminSystemOpsService
 import com.example.expensetracker.domain.admin.service.users.AdminUserService;
 import com.example.expensetracker.domain.user.model.Role;
 import com.example.expensetracker.domain.user.model.User;
-import com.example.expensetracker.infrastructure.exception.ForbiddenException;
-import com.example.expensetracker.infrastructure.security.ClientIpResolver;
 import com.example.expensetracker.domain.user.security.CustomUserDetails;
 import com.example.expensetracker.domain.user.security.CustomUserDetailsService;
+import com.example.expensetracker.infrastructure.exception.BadRequestException;
+import com.example.expensetracker.infrastructure.exception.ForbiddenException;
+import com.example.expensetracker.infrastructure.security.BrowserSessionCookieService;
+import com.example.expensetracker.infrastructure.security.ClientIpResolver;
 import com.example.expensetracker.infrastructure.security.JwtService;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 
+import java.io.OutputStream;
+import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Map;
 
-
+import static org.hamcrest.Matchers.containsString;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @WebMvcTest(AdminController.class)
 @AutoConfigureMockMvc(addFilters = false)
 class AdminControllerTest {
+
+    private static final String PIN_BODY = "{\"stepUpPin\":\"123456\"}";
+
     @MockitoBean BrowserSessionCookieService browserSessionCookieService;
 
     @Autowired MockMvc mockMvc;
-    private final ObjectMapper objectMapper = new ObjectMapper().findAndRegisterModules();
+    private final ObjectMapper objectMapper = JsonMapper.builder().build();
 
     @MockitoBean AdminMetricsService metricsService;
     @MockitoBean AdminUserService adminUserService;
@@ -105,8 +116,19 @@ class AdminControllerTest {
 
         mockMvc.perform(get("/api/admin/me/permissions"))
                 .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
                 .andExpect(jsonPath("$.canModifyRoles").value(true))
                 .andExpect(jsonPath("$.canTriggerFailover").value(true));
+    }
+
+    @Test
+    void getMyPermissionsReturnsUnauthorizedWhenPrincipalIsMissing() throws Exception {
+        SecurityContextHolder.clearContext();
+
+        mockMvc.perform(get("/api/admin/me/permissions"))
+                .andExpect(status().isUnauthorized());
+
+        verifyNoInteractions(adminUserService);
     }
 
     @Test
@@ -125,6 +147,24 @@ class AdminControllerTest {
     }
 
     @Test
+    void purgeMetricsCacheRefreshesAndRecordsAudit() throws Exception {
+        AdminSummaryMetricsDto dto = new AdminSummaryMetricsDto(
+                100, 2, 500, new BigDecimal("12500.00"), new BigDecimal("25000.00"),
+                98, "HEALTHY", "H2", true, LocalDateTime.now()
+        );
+        when(metricsService.getSummaryMetrics()).thenReturn(dto);
+
+        mockMvc.perform(post("/api/admin/metrics/purge-cache"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalUsers").value(100));
+
+        verify(metricsService).refreshMetrics();
+        verify(auditService).recordAction(
+                eq(1L), eq("superadmin"), eq("PURGE_METRICS_CACHE"), eq("SYSTEM"), eq("metrics"),
+                anyString(), any(), any());
+    }
+
+    @Test
     void getVolumeTrendsReturnsOk() throws Exception {
         AdminVolumeTrendDto trend = new AdminVolumeTrendDto(
                 LocalDate.now(), 100, 20, new BigDecimal("500.00"), new BigDecimal("1000.00")
@@ -135,6 +175,19 @@ class AdminControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].users").value(100))
                 .andExpect(jsonPath("$[0].expenseCount").value(20));
+    }
+
+    @Test
+    void getVolumeTrendsClampsOutOfRangeDays() throws Exception {
+        when(metricsService.getVolumeTrends(anyInt())).thenReturn(List.of());
+
+        mockMvc.perform(get("/api/admin/metrics/trends").queryParam("days", "999"))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/admin/metrics/trends").queryParam("days", "0"))
+                .andExpect(status().isOk());
+
+        verify(metricsService).getVolumeTrends(365);
+        verify(metricsService).getVolumeTrends(1);
     }
 
     @Test
@@ -163,6 +216,8 @@ class AdminControllerTest {
 
         mockMvc.perform(get("/api/admin/users/2/details"))
                 .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
+                .andExpect(header().string("X-Content-Type-Options", "nosniff"))
                 .andExpect(jsonPath("$.expenseCount").value(10))
                 .andExpect(jsonPath("$.hasSecurityPin").value(true));
     }
@@ -172,6 +227,14 @@ class AdminControllerTest {
         mockMvc.perform(post("/api/admin/users/2/reset-pin-lockout"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.message").value("User PIN lockout reset successfully"));
+    }
+
+    @Test
+    void revokeSessionsReturnsNoContent() throws Exception {
+        mockMvc.perform(post("/api/admin/users/2/revoke-sessions"))
+                .andExpect(status().isNoContent());
+
+        verify(adminUserService).revokeUserSessions(eq(2L), eq(adminUser), any(), any());
     }
 
     @Test
@@ -212,7 +275,7 @@ class AdminControllerTest {
     void roleChangeByANonSuperAdminIsAnHttp403NotA400() throws Exception {
         AdminUserRoleUpdateRequest req = new AdminUserRoleUpdateRequest(Role.ROLE_ADMIN, "123456", "Promotion");
         when(adminUserService.updateUserRole(eq(2L), any(), any(), any(), any()))
-                .thenThrow(new com.example.expensetracker.infrastructure.exception.ForbiddenException(
+                .thenThrow(new ForbiddenException(
                         "Only a Super Administrator is authorized to modify user roles"));
 
         mockMvc.perform(post("/api/admin/users/2/role")
@@ -234,18 +297,26 @@ class AdminControllerTest {
 
         mockMvc.perform(get("/api/admin/audit-logs"))
                 .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
                 .andExpect(jsonPath("$.content[0].action").value("UPDATE_USER_STATUS"))
                 .andExpect(jsonPath("$.content[0].actorUsername").value("superadmin"));
     }
 
     @Test
-    void exportAuditLogsCsvReturnsAttachment() throws Exception {
+    void exportAuditLogsCsvReturnsAttachmentWithNoStoreAndAuditTrail() throws Exception {
         when(systemOpsService.exportAuditLogsCsv()).thenReturn("ID,Timestamp,Actor\n1,now,admin\n");
 
         mockMvc.perform(get("/api/admin/audit-logs/export"))
                 .andExpect(status().isOk())
-                .andExpect(header().string("Content-Disposition", org.hamcrest.Matchers.containsString("attachment; filename=")))
+                .andExpect(header().string(HttpHeaders.CONTENT_DISPOSITION, containsString("attachment; filename=")))
+                .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
+                .andExpect(header().string(HttpHeaders.PRAGMA, "no-cache"))
+                .andExpect(header().string("X-Content-Type-Options", "nosniff"))
                 .andExpect(content().contentType("text/csv"));
+
+        verify(auditService).recordAction(
+                eq(1L), eq("superadmin"), eq("EXPORT_AUDIT_LOGS_CSV"), eq("SYSTEM"), eq("audit_logs"),
+                anyString(), any(), any());
     }
 
     @Test
@@ -256,6 +327,34 @@ class AdminControllerTest {
         mockMvc.perform(get("/api/admin/ml/stats"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.activeModelVersion").value("v2"));
+    }
+
+    @Test
+    void reviewMlFeedbackAcceptsValidDecisionAndRejectsBlankDecision() throws Exception {
+        mockMvc.perform(post("/api/admin/ml/feedback/7/review")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"decision\":\"APPROVED\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.message").value("Feedback marked as approved"));
+
+        verify(mlGovernanceService).reviewFeedback(eq(7L), eq("APPROVED"), eq(adminUser), any(), any());
+
+        mockMvc.perform(post("/api/admin/ml/feedback/7/review")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"decision\":\"   \"}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void triggerMlRetrainingForwardsStepUpPin() throws Exception {
+        when(mlGovernanceService.triggerRetraining(eq("123456"), eq(adminUser), any(), any()))
+                .thenReturn(Map.of("status", "TRIGGERED"));
+
+        mockMvc.perform(post("/api/admin/ml/retrain/trigger")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(PIN_BODY))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("TRIGGERED"));
     }
 
     @Test
@@ -280,6 +379,7 @@ class AdminControllerTest {
 
         mockMvc.perform(get("/api/admin/system/telemetry"))
                 .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
                 .andExpect(jsonPath("$.virtualThreadsEnabled").value(true));
     }
 
@@ -289,11 +389,34 @@ class AdminControllerTest {
                 .thenReturn(List.of(new AdminLogEntryDto("2026-10-22T22:00:00Z", "INFO", "main", "TestLogger", "System online")));
 
         mockMvc.perform(get("/api/admin/system/logs")
-                .param("lines", "50")
-                .param("level", "INFO"))
+                        .param("lines", "50")
+                        .param("level", "INFO"))
                 .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
                 .andExpect(jsonPath("$").isArray())
                 .andExpect(jsonPath("$[0].message").value("System online"));
+    }
+
+    @Test
+    void getApplicationLogsClampsOutOfRangeLines() throws Exception {
+        when(systemOpsService.getApplicationLogs(anyInt(), anyString(), any())).thenReturn(List.of());
+
+        mockMvc.perform(get("/api/admin/system/logs").param("lines", "5000"))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/admin/system/logs").param("lines", "-5"))
+                .andExpect(status().isOk());
+
+        verify(systemOpsService).getApplicationLogs(1000, "ALL", null);
+        verify(systemOpsService).getApplicationLogs(1, "ALL", null);
+    }
+
+    @Test
+    void purgeCacheReturnsOk() throws Exception {
+        mockMvc.perform(post("/api/admin/system/cache/purge"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.message").value("Metrics and query cache purged successfully."));
+
+        verify(systemOpsService).purgeCaches(eq(adminUser), any(), any());
     }
 
     @Test
@@ -301,8 +424,7 @@ class AdminControllerTest {
         mockMvc.perform(delete("/api/admin/users/2").header("X-Step-Up-Pin", "123456"))
                 .andExpect(status().isOk());
 
-        org.mockito.Mockito.verify(adminUserService)
-                .deleteUser(eq(2L), eq("123456"), any(), any(), any());
+        verify(adminUserService).deleteUser(eq(2L), eq("123456"), any(), any(), any());
     }
 
     @Test
@@ -310,35 +432,48 @@ class AdminControllerTest {
         mockMvc.perform(delete("/api/admin/users/2").queryParam("stepUpPin", "123456"))
                 .andExpect(status().isBadRequest());
 
-        org.mockito.Mockito.verifyNoInteractions(adminUserService);
+        verifyNoInteractions(adminUserService);
     }
+
     @Test
     void getAllExpensesReturnsPaginatedList() throws Exception {
         when(adminDataService.getAllExpenses(any(), any())).thenReturn(new PageImpl<>(List.of()));
 
         mockMvc.perform(get("/api/admin/expenses"))
                 .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
                 .andExpect(jsonPath("$.content").isArray());
     }
 
-    private static final String PIN_BODY = "{\"stepUpPin\":\"123456\"}";
+    @Test
+    void getAllIncomesReturnsPaginatedListWithNoStore() throws Exception {
+        when(adminDataService.getAllIncomes(any(), any())).thenReturn(new PageImpl<>(List.of()));
+
+        mockMvc.perform(get("/api/admin/incomes"))
+                .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
+                .andExpect(jsonPath("$.content").isArray());
+    }
 
     @Test
     void exportPlatformLedgerJsonStreamsDump() throws Exception {
-        org.mockito.Mockito.doAnswer(invocation -> {
-            java.io.OutputStream out = invocation.getArgument(0);
-            out.write("{\"totalUsers\":12}".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        doAnswer(invocation -> {
+            OutputStream out = invocation.getArgument(0);
+            out.write("{\"totalUsers\":12}".getBytes(StandardCharsets.UTF_8));
             return null;
         }).when(adminDataService).writePlatformLedger(any());
 
         mockMvc.perform(post("/api/admin/database/export/json")
-                        .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                        .contentType(MediaType.APPLICATION_JSON)
                         .content(PIN_BODY))
                 .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
+                .andExpect(header().string(HttpHeaders.PRAGMA, "no-cache"))
+                .andExpect(header().string("X-Content-Type-Options", "nosniff"))
                 .andExpect(content().contentTypeCompatibleWith("application/json"))
                 .andExpect(jsonPath("$.totalUsers").value(12));
 
-        org.mockito.Mockito.verify(adminDataService).authorizeBulkExport(
+        verify(adminDataService).authorizeBulkExport(
                 any(), eq("123456"), eq("EXPORT_PLATFORM_LEDGER"), any(), any());
     }
 
@@ -350,39 +485,42 @@ class AdminControllerTest {
 
     @Test
     void exportPlatformLedgerJsonWritesNothingWhenAuthorisationFails() throws Exception {
-        org.mockito.Mockito.doThrow(new com.example.expensetracker.infrastructure.exception.BadRequestException("Invalid security PIN"))
+        doThrow(new BadRequestException("Invalid security PIN"))
                 .when(adminDataService).authorizeBulkExport(any(), any(), any(), any(), any());
 
         mockMvc.perform(post("/api/admin/database/export/json")
-                        .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                        .contentType(MediaType.APPLICATION_JSON)
                         .content("{}"))
                 .andExpect(status().is4xxClientError());
 
-        org.mockito.Mockito.verify(adminDataService, org.mockito.Mockito.never()).writePlatformLedger(any());
+        verify(adminDataService, never()).writePlatformLedger(any());
     }
 
     @Test
     void downloadDatabaseSnapshotStreamsSqliteFileAndDeletesIt() throws Exception {
-        java.nio.file.Path temp = java.nio.file.Files.createTempFile("et_snapshot_test_", ".sqlite");
-        java.nio.file.Files.writeString(temp, "SQLite format 3");
+        Path temp = Files.createTempFile("et_snapshot_test_", ".sqlite");
+        Files.writeString(temp, "SQLite format 3");
         when(adminDataService.createSqliteSnapshotFile()).thenReturn(temp);
 
-        org.springframework.test.web.servlet.MvcResult started = mockMvc.perform(
+        MvcResult started = mockMvc.perform(
                         post("/api/admin/database/snapshot/download")
-                                .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                                .contentType(MediaType.APPLICATION_JSON)
                                 .content(PIN_BODY))
                 .andExpect(request().asyncStarted())
                 .andReturn();
 
         mockMvc.perform(asyncDispatch(started))
                 .andExpect(status().isOk())
-                .andExpect(header().string("Content-Disposition", org.hamcrest.Matchers.containsString("expense_tracker_snapshot.sqlite")))
+                .andExpect(header().string(HttpHeaders.CONTENT_DISPOSITION, containsString("expense_tracker_snapshot.sqlite")))
+                .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
+                .andExpect(header().string(HttpHeaders.PRAGMA, "no-cache"))
+                .andExpect(header().string("X-Content-Type-Options", "nosniff"))
                 .andExpect(content().contentType("application/x-sqlite3"))
                 .andExpect(content().string("SQLite format 3"));
 
-        org.junit.jupiter.api.Assertions.assertFalse(java.nio.file.Files.exists(temp),
+        assertFalse(Files.exists(temp),
                 "the temporary snapshot must be removed once it has been sent");
-        org.mockito.Mockito.verify(adminDataService).authorizeBulkExport(
+        verify(adminDataService).authorizeBulkExport(
                 any(), eq("123456"), eq("EXPORT_DATABASE_SNAPSHOT"), any(), any());
     }
 
@@ -397,7 +535,7 @@ class AdminControllerTest {
         when(resilienceService.triggerSnapshotBackup(any(), eq("123456"), any(), any())).thenReturn(true);
 
         mockMvc.perform(post("/api/admin/database/snapshot/trigger")
-                        .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                        .contentType(MediaType.APPLICATION_JSON)
                         .content(PIN_BODY))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true));

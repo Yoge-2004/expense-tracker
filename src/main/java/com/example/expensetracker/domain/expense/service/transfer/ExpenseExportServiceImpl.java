@@ -7,8 +7,8 @@ import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -93,7 +93,7 @@ public class ExpenseExportServiceImpl implements ExpenseExportService {
                 .toList();
         try {
             return objectMapper.writerWithDefaultPrettyPrinter().writeValueAsBytes(rows);
-        } catch (JsonProcessingException exception) {
+        } catch (JacksonException exception) {
             throw new ExportException("Error exporting expenses to JSON", exception);
         }
     }
