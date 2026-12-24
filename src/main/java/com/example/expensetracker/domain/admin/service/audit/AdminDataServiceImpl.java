@@ -1,10 +1,11 @@
 package com.example.expensetracker.domain.admin.service.audit;
 
-import com.fasterxml.jackson.core.JsonEncoding;
-import com.fasterxml.jackson.core.JsonGenerator;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import lombok.RequiredArgsConstructor;
+import tools.jackson.core.JsonEncoding;
+import tools.jackson.core.JsonGenerator;
+import tools.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -17,8 +18,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.sql.SQLException;
+import java.time.Clock;
 import java.time.Instant;
-import java.util.*;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Objects;
 import java.util.function.Function;
 
 import com.example.expensetracker.domain.expense.dto.ExpenseDto;
@@ -47,7 +51,6 @@ import com.example.expensetracker.domain.user.security.StepUpPinVerifier;
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class AdminDataServiceImpl implements AdminDataService {
 
     private final ExpenseRepository expenseRepository;
@@ -58,6 +61,57 @@ public class AdminDataServiceImpl implements AdminDataService {
     private final AdminAuditService auditService;
     private final StepUpPinVerifier stepUpPinVerifier;
     private final ObjectMapper objectMapper;
+    private final Clock clock;
+
+    @Autowired
+    public AdminDataServiceImpl(
+            ExpenseRepository expenseRepository,
+            IncomeRepository incomeRepository,
+            UserRepository userRepository,
+            CategoryRepository categoryRepository,
+            DatabaseSnapshotService snapshotService,
+            AdminAuditService auditService,
+            StepUpPinVerifier stepUpPinVerifier,
+            ObjectMapper objectMapper,
+            ObjectProvider<Clock> clockProvider) {
+        this(expenseRepository, incomeRepository, userRepository, categoryRepository,
+                snapshotService, auditService, stepUpPinVerifier, objectMapper,
+                clockProvider != null ? clockProvider.getIfAvailable(Clock::systemUTC) : Clock.systemUTC());
+    }
+
+    public AdminDataServiceImpl(
+            ExpenseRepository expenseRepository,
+            IncomeRepository incomeRepository,
+            UserRepository userRepository,
+            CategoryRepository categoryRepository,
+            DatabaseSnapshotService snapshotService,
+            AdminAuditService auditService,
+            StepUpPinVerifier stepUpPinVerifier,
+            ObjectMapper objectMapper) {
+        this(expenseRepository, incomeRepository, userRepository, categoryRepository,
+                snapshotService, auditService, stepUpPinVerifier, objectMapper, Clock.systemUTC());
+    }
+
+    public AdminDataServiceImpl(
+            ExpenseRepository expenseRepository,
+            IncomeRepository incomeRepository,
+            UserRepository userRepository,
+            CategoryRepository categoryRepository,
+            DatabaseSnapshotService snapshotService,
+            AdminAuditService auditService,
+            StepUpPinVerifier stepUpPinVerifier,
+            ObjectMapper objectMapper,
+            Clock clock) {
+        this.expenseRepository = Objects.requireNonNull(expenseRepository, "expenseRepository");
+        this.incomeRepository = Objects.requireNonNull(incomeRepository, "incomeRepository");
+        this.userRepository = Objects.requireNonNull(userRepository, "userRepository");
+        this.categoryRepository = Objects.requireNonNull(categoryRepository, "categoryRepository");
+        this.snapshotService = Objects.requireNonNull(snapshotService, "snapshotService");
+        this.auditService = Objects.requireNonNull(auditService, "auditService");
+        this.stepUpPinVerifier = Objects.requireNonNull(stepUpPinVerifier, "stepUpPinVerifier");
+        this.objectMapper = Objects.requireNonNull(objectMapper, "objectMapper");
+        this.clock = clock != null ? clock : Clock.systemUTC();
+    }
 
     /** Rows read per query when streaming the platform ledger. */
     private static final int LEDGER_PAGE_SIZE = 500;
@@ -86,28 +140,29 @@ public class AdminDataServiceImpl implements AdminDataService {
 
     @Override
     public void writePlatformLedger(OutputStream out) throws IOException {
+        Objects.requireNonNull(out, "out");
         // No wrapping transaction on purpose: each repository call below runs in its own short one,
         // so loaded rows are released after every page instead of piling up in memory.
-        try (JsonGenerator json = objectMapper.getFactory().createGenerator(out, JsonEncoding.UTF8)) {
+        try (JsonGenerator json = objectMapper.createGenerator(out, JsonEncoding.UTF8)) {
             json.writeStartObject();
-            json.writeStringField("timestamp", Instant.now().toString());
+            json.writeStringProperty("timestamp", Instant.now(clock).toString());
 
             long users = writePaged(json, "users", Sort.by("id"),
                     userRepository::findAll, AdminDataServiceImpl::toLedgerUser);
-            json.writeNumberField("totalUsers", users);
+            json.writeNumberProperty("totalUsers", users);
 
             // These two queries already define their own ORDER BY, so no extra sort is applied.
             long expenses = writePaged(json, "expenses", Sort.unsorted(),
                     expenseRepository::findAllWithCategory, ExpenseMapper::toDto);
-            json.writeNumberField("totalExpensesCount", expenses);
+            json.writeNumberProperty("totalExpensesCount", expenses);
 
             long incomes = writePaged(json, "incomes", Sort.unsorted(),
                     incomeRepository::findAllIncomes, IncomeMapper::toDto);
-            json.writeNumberField("totalIncomesCount", incomes);
+            json.writeNumberProperty("totalIncomesCount", incomes);
 
             long categories = writePaged(json, "categories", Sort.by("id"),
                     categoryRepository::findAll, AdminDataServiceImpl::toLedgerCategory);
-            json.writeNumberField("totalCategoriesCount", categories);
+            json.writeNumberProperty("totalCategoriesCount", categories);
 
             json.writeEndObject();
         }
@@ -121,7 +176,7 @@ public class AdminDataServiceImpl implements AdminDataService {
     private <T, R> long writePaged(JsonGenerator json, String field, Sort sort,
                                    Function<Pageable, Page<T>> source,
                                    Function<T, R> mapper) throws IOException {
-        json.writeArrayFieldStart(field);
+        json.writeArrayPropertyStart(field);
         long written = 0;
         int pageIndex = 0;
         Page<T> page;
@@ -174,7 +229,11 @@ public class AdminDataServiceImpl implements AdminDataService {
             log.info("Administrative snapshot generated with {} rows at {}", rows, temp);
             return temp;
         } catch (IOException | SQLException | RuntimeException e) {
-            Files.deleteIfExists(temp);
+            try {
+                Files.deleteIfExists(temp);
+            } catch (IOException deleteEx) {
+                e.addSuppressed(deleteEx);
+            }
             throw e;
         }
     }

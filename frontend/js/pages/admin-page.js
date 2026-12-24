@@ -6,7 +6,9 @@ import { EventBus } from "../core/event-bus.js";
 import { SessionStore } from "../core/session-store.js";
 import { HttpClient } from "../core/http-client.js";
 import { esc, todayISO } from "../core/formatters.js";
-import { FinanceService } from "../services/finance-service.js";
+import { AdminService } from "../services/admin-service.js";
+import { unwrapList, renderLogEntry, renderStructuredLogLine, formatUptime, formatPredictionOutput } from "./admin/admin-logs.js";
+import { createAdminTabRegistry, applyRbacMatrix } from "./admin/admin-tabs.js";
 import { ThemeEngine } from "../services/theme-engine.js";
 import { ToastService } from "../ui/toast.js";
 import { uiPrompt } from "../ui/dialog.js";
@@ -21,7 +23,7 @@ const bus = new EventBus();
 const session = new SessionStore();
 if (!session.isAuthed) window.location.replace("index.html");
 
-const finance = new FinanceService(new HttpClient(session), session);
+const admin = new AdminService(new HttpClient(session));
 const theme = new ThemeEngine(bus);
 const toast = new ToastService();
 
@@ -36,25 +38,7 @@ document.querySelectorAll("[data-toggle-theme]").forEach(b => b.addEventListener
 
 let activeRole = "ALL";
 
-function classifyLogLevel(levelRaw = "", text = "") {
-  const s = `${levelRaw} ${text}`.toUpperCase();
-  if (/ERROR|FATAL|EXCEPTION|FAIL|DELETE|REVOKE|DENIED|5\d\d/.test(s)) return { cls: "lvl-error", label: levelRaw || "ERROR" };
-  if (/WARN|LOCK|DISABLE|TIMEOUT|4\d\d|RETRY/.test(s)) return { cls: "lvl-warn", label: levelRaw || "WARN" };
-  if (/SUCCESS|APPROVED|CREATE|READY|LOADED|STARTED|200|201|ONLINE/.test(s)) return { cls: "lvl-ok", label: levelRaw || "OK" };
-  if (/DEBUG|TRACE/.test(s)) return { cls: "lvl-debug", label: levelRaw || "DEBUG" };
-  return { cls: "lvl-info", label: levelRaw || "INFO" };
-}
 
-function renderLogEntry({ level = "", ts = "", logger = "", msg = "" }) {
-  const meta = classifyLogLevel(level, msg);
-  return `<div class="log-entry ${meta.cls}" data-log-lvl="${meta.cls}">
-    <span class="log-badge">${esc(meta.label)}</span>
-    <span class="log-ts">${esc(ts)}</span>
-    <span class="log-msg">${logger ? `<span class="log-logger">${esc(logger)}</span>` : ""}${esc(msg)}</span>
-  </div>`;
-}
-
-const unwrapList = (data) => Array.isArray(data) ? data : (Array.isArray(data?.content) ? data.content : (Array.isArray(data?.users) ? data.users : []));
 
 function applyUserFilter() {
   const q = (document.getElementById("adminUserSearch")?.value || "").trim().toLowerCase();
@@ -83,20 +67,11 @@ document.getElementById("adminRoleFilters")?.addEventListener("click", (e) => {
   return true;
 });
 
-document.getElementById("adminTabs")?.addEventListener("click", (e) => {
-  const btn = e.target.closest("[data-adm-tab]");
-  if (!btn) return;
-  const tab = btn.dataset.admTab;
-  document.querySelectorAll("#adminTabs [data-adm-tab]").forEach(b => b.classList.toggle("active", b === btn));
-  document.querySelectorAll("[data-adm-panel]").forEach(p => {
-    const show = p.dataset.admPanel === tab;
-    p.hidden = !show;
-    if (show) { p.classList.remove("tab-panel-enter"); void p.offsetWidth; p.classList.add("tab-panel-enter"); }
-  });
-  if (tab === "audit") loadAudit();
-  if (tab === "ml") loadMlStats();
-  if (tab === "resilience") loadResilience();
-});
+const adminTabs = createAdminTabRegistry("adminTabs")
+  .register("audit", loadAudit)
+  .register("ml", loadMlStats)
+  .register("resilience", loadResilience);
+adminTabs.bind();
 
 async function loadAdmin() {
   let summary = {};
@@ -104,8 +79,8 @@ async function loadAdmin() {
   let forbidden = false;
   try {
     [summary, usersRaw] = await Promise.all([
-      finance.adminSummary(),
-      finance.adminUsers(),
+      admin.summary(),
+      admin.users(),
     ]);
   } catch (err) {
     if (err?.status === 403) {
@@ -151,7 +126,7 @@ async function loadAdmin() {
               <button type="button" class="btn btn-xs" data-adm-menu-btn="${esc(u.id)}" aria-haspopup="menu" aria-expanded="false">Actions &#9662;</button>
               <div class="adm-act-menu" hidden style="display:none;position:absolute;right:0;top:calc(100% + 6px);z-index:60;min-width:180px;padding:6px;border-radius:12px;background:var(--surface,#121a1e);border:1px solid rgba(212,174,109,0.32);box-shadow:0 18px 40px -10px rgba(0,0,0,0.75);gap:4px;">
                 <button type="button" class="btn btn-xs" style="justify-content:flex-start;border:none;background:transparent;" data-toggle-user="${esc(u.id)}" data-next="${!active}">${active ? "Disable Account" : "Enable Account"}</button>
-                <button type="button" class="btn btn-xs" style="justify-content:flex-start;border:none;background:transparent;" data-role-user="${esc(u.id)}" data-next-role="${isAdmin ? "USER" : "ADMIN"}">${isAdmin ? "Demote to User" : "Promote to Admin"}</button>
+                <button type="button" class="btn btn-xs" style="justify-content:flex-start;border:none;background:transparent;" data-role-user="${esc(u.id)}" data-next-role="${isAdmin ? "ROLE_USER" : "ROLE_ADMIN"}">${isAdmin ? "Demote to User" : "Promote to Admin"}</button>
                 <button type="button" class="btn btn-xs" style="justify-content:flex-start;border:none;background:transparent;" data-reset-pin="${esc(u.id)}">Reset PIN Lockout</button>
                 <button type="button" class="btn btn-xs" style="justify-content:flex-start;border:none;background:transparent;" data-revoke-sess="${esc(u.id)}">Revoke Sessions</button>
                 <div style="height:1px;background:var(--border);margin:2px 4px;"></div>
@@ -168,7 +143,7 @@ async function loadAdmin() {
 
 async function loadAudit() {
   const el = document.getElementById("auditLogsBody"); if (!el) return;
-  const raw = await finance.adminAuditLogs().catch(() => []);
+  const raw = await admin.auditLogs().catch(() => []);
   const list = unwrapList(raw);
   el.innerHTML = list.length
     ? `<div class="log-console">` + list.slice(0, 80).map(l => renderLogEntry({
@@ -183,9 +158,9 @@ async function loadAudit() {
 async function loadMlStats() {
   const el = document.getElementById("adminMlStats"); if (!el) return;
   const [stats, pendingRaw, logsMap] = await Promise.all([
-    finance.adminMlStats().catch(() => ({})),
-    finance.adminPendingFeedback().catch(() => []),
-    finance.adminRetrainLogs().catch(() => ({})),
+    admin.mlStats().catch(() => ({})),
+    admin.pendingFeedback().catch(() => []),
+    admin.retrainLogs().catch(() => ({})),
   ]);
   const pending = unwrapList(pendingRaw);
   const conf = stats.averageConfidence != null ? `${(Number(stats.averageConfidence) * 100).toFixed(1)}%` : "--";
@@ -295,10 +270,10 @@ async function loadMlStats() {
 async function loadResilience() {
   const el = document.getElementById("resilienceBody"); if (!el) return;
   const [st, tel, sysLogsRaw, hfSt] = await Promise.all([
-    finance.adminResilienceStatus().catch(() => ({})),
-    finance.adminTelemetry().catch(() => ({})),
-    finance.adminSystemLogs().catch(() => []),
-    finance.syncHfStatus().catch(() => ({})),
+    admin.resilienceStatus().catch(() => ({})),
+    admin.telemetry().catch(() => ({})),
+    admin.systemLogs().catch(() => []),
+    admin.syncHfStatus().catch(() => ({})),
   ]);
   const sysLogs = unwrapList(sysLogsRaw);
   el.innerHTML = `
@@ -342,8 +317,8 @@ function triggerBlobDownload(blob, filename) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 document.getElementById("adminRefreshBtn")?.addEventListener("click", async () => { await initAdminConsole(); toast.show("Admin telemetry refreshed"); });
-document.getElementById("purgeCacheBtn")?.addEventListener("click", async () => { try { await finance.adminPurgeCache(); toast.show("Backend cache purged"); } catch (err) { toast.error(err.message); } });
-document.getElementById("exportAuditBtn")?.addEventListener("click", async () => { try { const b = await finance.adminExportAuditLogs(); triggerBlobDownload(b, "audit-logs.csv"); toast.show("Audit logs exported"); } catch (err) { toast.error(err.message); } });
+document.getElementById("purgeCacheBtn")?.addEventListener("click", async () => { try { await admin.purgeCache(); toast.show("Backend cache purged"); } catch (err) { toast.error(err.message); } });
+document.getElementById("exportAuditBtn")?.addEventListener("click", async () => { try { const b = await admin.exportAuditLogs(); triggerBlobDownload(b, "audit-logs.csv"); toast.show("Audit logs exported"); } catch (err) { toast.error(err.message); } });
 
 async function askStepUpPin(actionLabel, danger = false) {
   return uiPrompt({
@@ -357,9 +332,9 @@ async function askStepUpPin(actionLabel, danger = false) {
     danger
   });
 }
-document.getElementById("triggerRetrainBtn")?.addEventListener("click", async () => { try { const pin = await askStepUpPin("trigger ML retraining"); if (pin === null) return; await finance.adminMlRetrain(pin); toast.show("ML retraining triggered"); } catch (err) { toast.error(err.message); } });
-document.getElementById("hfBackupBtn")?.addEventListener("click", async () => { try { const pin = await askStepUpPin("trigger HF cloud backup"); if (pin === null) return; await finance.adminHfBackup(pin); toast.show("HF cloud backup triggered"); } catch (err) { toast.error(err.message); } });
-document.getElementById("dbSnapshotBtn")?.addEventListener("click", async () => { try { const pin = await askStepUpPin("download DB snapshot"); if (pin === null) return; const b = await finance.adminDbSnapshot(pin); triggerBlobDownload(b, "expense_tracker_snapshot.sqlite"); toast.show("DB snapshot downloaded"); } catch (err) { toast.error(err.message); } });
+document.getElementById("triggerRetrainBtn")?.addEventListener("click", async () => { try { const pin = await askStepUpPin("trigger ML retraining"); if (pin === null) return; await admin.mlRetrain(pin); toast.show("ML retraining triggered"); } catch (err) { toast.error(err.message); } });
+document.getElementById("hfBackupBtn")?.addEventListener("click", async () => { try { const pin = await askStepUpPin("trigger HF cloud backup"); if (pin === null) return; await admin.hfBackup(pin); toast.show("HF cloud backup triggered"); } catch (err) { toast.error(err.message); } });
+document.getElementById("dbSnapshotBtn")?.addEventListener("click", async () => { try { const pin = await askStepUpPin("download DB snapshot"); if (pin === null) return; const b = await admin.dbSnapshot(pin); triggerBlobDownload(b, "expense_tracker_snapshot.sqlite"); toast.show("DB snapshot downloaded"); } catch (err) { toast.error(err.message); } });
 
 document.getElementById("bcTemplates")?.addEventListener("click", (e) => {
   const b = e.target.closest("[data-bct]");
@@ -371,21 +346,21 @@ document.getElementById("bcTemplates")?.addEventListener("click", (e) => {
 
 document.getElementById("broadcastForm")?.addEventListener("submit", async (e) => {
   e.preventDefault();
-  try { const pin = await askStepUpPin("dispatch broadcast alert"); if (pin === null) return; await finance.adminBroadcast(document.getElementById("bcTitle").value.trim(), document.getElementById("bcMessage").value.trim(), pin); e.target.reset(); toast.show("Broadcast dispatched to all users"); }
+  try { const pin = await askStepUpPin("dispatch broadcast alert"); if (pin === null) return; await admin.broadcast(document.getElementById("bcTitle").value.trim(), document.getElementById("bcMessage").value.trim(), pin, document.getElementById("bcAudience")?.value || "ALL"); e.target.reset(); toast.show("Broadcast dispatched to all users"); }
   catch (err) { toast.error(err.message); }
 });
 
 document.getElementById("adminUsersBody")?.addEventListener("click", async (e) => {
   const tog = e.target.closest("[data-toggle-user]");
-  if (tog) { try { await finance.adminSetUserStatus(tog.dataset.toggleUser, tog.dataset.next === "true"); toast.show("Status updated"); await loadAdmin(); } catch (err) { toast.error(err.message); } return; }
+  if (tog) { try { await admin.setUserStatus(tog.dataset.toggleUser, tog.dataset.next === "true"); toast.show("Status updated"); await loadAdmin(); } catch (err) { toast.error(err.message); } return; }
   const role = e.target.closest("[data-role-user]");
-  if (role) { try { const pin = await askStepUpPin("update this user's role"); if (pin === null) return; await finance.adminSetRole(role.dataset.roleUser, role.dataset.nextRole, pin.trim()); toast.show("Role updated"); await loadAdmin(); } catch (err) { toast.error(err.message); } return; }
+  if (role) { try { const pin = await askStepUpPin("update this user's role"); if (pin === null) return; await admin.setRole(role.dataset.roleUser, role.dataset.nextRole, pin.trim()); toast.show("Role updated"); await loadAdmin(); } catch (err) { toast.error(err.message); } return; }
   const rst = e.target.closest("[data-reset-pin]");
-  if (rst) { try { await finance.adminResetPinLockout(rst.dataset.resetPin); toast.show("PIN lockout cleared"); } catch (err) { toast.error(err.message); } return; }
+  if (rst) { try { await admin.resetPinLockout(rst.dataset.resetPin); toast.show("PIN lockout cleared"); } catch (err) { toast.error(err.message); } return; }
   const rev = e.target.closest("[data-revoke-sess]");
-  if (rev) { try { await finance.adminRevokeSessions(rev.dataset.revokeSess); toast.show("User sessions revoked"); } catch (err) { toast.error(err.message); } return; }
+  if (rev) { try { await admin.revokeSessions(rev.dataset.revokeSess); toast.show("User sessions revoked"); } catch (err) { toast.error(err.message); } return; }
   const del = e.target.closest("[data-del-user]");
-  if (del) { try { const pin = await askStepUpPin("permanently delete this user", true); if (pin === null) return; await finance.adminDeleteUser(del.dataset.delUser, pin); toast.show("User deleted"); await loadAdmin(); } catch (err) { toast.error(err.message); } }
+  if (del) { try { const pin = await askStepUpPin("permanently delete this user", true); if (pin === null) return; await admin.deleteUser(del.dataset.delUser, pin); toast.show("User deleted"); await loadAdmin(); } catch (err) { toast.error(err.message); } }
 });
 
 async function initAdminConsole() {
@@ -397,7 +372,7 @@ initAdminConsole();
 document.getElementById("adminMlStats")?.addEventListener("click", async (e) => {
   const rev = e.target.closest("[data-fb-review]");
   if (rev) {
-    try { await finance.adminReviewFeedback(rev.dataset.fbReview, rev.dataset.fbOk === "true"); toast.show("ML feedback reviewed"); await loadMlStats(); }
+    try { await admin.reviewFeedback(rev.dataset.fbReview, rev.dataset.fbOk === "true"); toast.show("ML feedback reviewed"); await loadMlStats(); }
     catch (err) { toast.error(err.message); }
     return;
   }
@@ -406,14 +381,14 @@ document.getElementById("adminMlStats")?.addEventListener("click", async (e) => 
     const q = document.getElementById("mlTestPredInput")?.value.trim();
     if (!q) return;
     try {
-      const r = await finance.adminTestPrediction(q);
-      document.getElementById("mlTestPredOut").textContent = JSON.stringify(r);
+      const r = await admin.testPrediction(q);
+      document.getElementById("mlTestPredOut").textContent = formatPredictionOutput(r);
     } catch (err) { toast.error(err.message); }
   }
 });
 document.getElementById("resilienceBody")?.addEventListener("click", async (e) => {
-  if (e.target.closest("#syncPushHfBtn")) { try { await finance.syncPushHf(); toast.show("Pushed database to HF"); } catch (err) { toast.error(err.message); } }
-  if (e.target.closest("#syncPullHfBtn")) { try { await finance.syncPullHf(); toast.show("Pulled database from HF"); } catch (err) { toast.error(err.message); } }
+  if (e.target.closest("#syncPushHfBtn")) { try { await admin.syncPushHf(); toast.show("Pushed database to HF"); } catch (err) { toast.error(err.message); } }
+  if (e.target.closest("#syncPullHfBtn")) { try { await admin.syncPullHf(); toast.show("Pulled database from HF"); } catch (err) { toast.error(err.message); } }
 });
 
 document.addEventListener("click", (e) => {
@@ -442,7 +417,7 @@ document.getElementById("openCreateUserBtn")?.addEventListener("click", () => op
 document.getElementById("createUserForm")?.addEventListener("submit", async (e) => {
   e.preventDefault();
   try {
-    await finance.adminCreateUser({
+    await admin.createUser({
       name: document.getElementById("cuName").value.trim(),
       username: document.getElementById("cuUsername").value.trim(),
       email: document.getElementById("cuEmail").value.trim(),
@@ -471,7 +446,7 @@ document.getElementById("adminUsersBody")?.addEventListener("click", async (e) =
   if (titleEl) titleEl.textContent = `User #${uid} Forensics`;
   if (bodyEl) bodyEl.innerHTML = `<p style="color:var(--muted);">Loading full profile &amp; metrics…</p>`;
   try {
-    const d = await finance.adminUserDetails(uid);
+    const d = await admin.userDetails(uid);
     const rows = Object.entries(d || {}).filter(([, v]) => v !== null && typeof v !== "object").map(([k, v]) =>
       `<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border);font-size:0.82rem;"><span style="color:var(--muted);">${esc(k)}</span><strong class="mono">${esc(String(v))}</strong></div>`
     ).join("");
@@ -484,22 +459,16 @@ document.getElementById("adminUsersBody")?.addEventListener("click", async (e) =
 
 
 async function loadExtendedAdminUtilities() {
-  // 1. Admin permissions badge
+  // 1. Admin permissions badge & RBAC UI gating
   try {
-    const perm = await finance.adminMePermissions();
-    const rb = document.getElementById("admRoleBadge");
-    const pb = document.getElementById("admPermBadge");
-    if (rb && perm?.role) rb.textContent = String(perm.role).replace(/^ROLE_/i, "");
-    const perms = Array.isArray(perm?.permissions) ? perm.permissions : [];
-    if (pb) pb.textContent = perms.length ? `${perms.length} active clearances` : "Verified Admin";
+    applyRbacMatrix(await admin.mePermissions(), session.role || "ADMIN");
   } catch {
-    const pb = document.getElementById("admPermBadge");
-    if (pb) pb.textContent = session.role || "ADMIN";
+    applyRbacMatrix(null, session.role || "ADMIN");
   }
 
   // 2. Live Trends Chart (/api/admin/metrics/trends)
   try {
-    const tr = await finance.adminTrends();
+    const tr = await admin.trends();
     const list = Array.isArray(tr) ? tr : (tr?.series || tr?.trends || tr?.monthly || []);
     const labels = list.length ? list.map((x, i) => x.label || x.month || x.date || `P${i + 1}`) : ["Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
     const expData = list.length ? list.map(x => Number(x.expenses ?? x.expenseCount ?? x.totalExpenses ?? x.value ?? 0)) : [0, 0, 0, 0, 0, 0];
@@ -532,7 +501,7 @@ async function loadExtendedAdminUtilities() {
 
   // 3. Global Platform Ledger (/api/admin/expenses & /api/admin/incomes)
   try {
-    const [exRaw, inRaw] = await Promise.all([finance.adminExpenses().catch(() => []), finance.adminIncomes().catch(() => [])]);
+    const [exRaw, inRaw] = await Promise.all([admin.expenses().catch(() => []), admin.incomes().catch(() => [])]);
     const exps = unwrapList(exRaw);
     const incs = unwrapList(inRaw);
     const ec = document.getElementById("admExpCount");
@@ -548,9 +517,9 @@ async function loadExtendedAdminUtilities() {
   // 4. Dedicated System Telemetry & Spring Logs Tab + Top KPI Sync
   try {
     const [tel, logsRaw, pendRaw] = await Promise.all([
-      finance.adminTelemetry().catch(() => ({})),
-      finance.adminSystemLogs().catch(() => []),
-      finance.adminPendingFeedback().catch(() => [])
+      admin.telemetry().catch(() => ({})),
+      admin.systemLogs().catch(() => []),
+      admin.pendingFeedback().catch(() => [])
     ]);
     const pend = unwrapList(pendRaw);
     const mq = document.getElementById("admMlQueue");
@@ -563,7 +532,8 @@ async function loadExtendedAdminUtilities() {
     if (jm && usedMb != null) jm.textContent = `${Math.round(usedMb)} MB`;
     if (js && maxMb != null) js.textContent = `of ${Math.round(maxMb)} MB heap`;
     const up = document.getElementById("admUptimeSub");
-    if (up && tel?.uptime) up.textContent = `Uptime: ${tel.uptime}`;
+    const upText = formatUptime(tel);
+    if (up && upText) up.textContent = upText;
 
     const tg = document.getElementById("sysTelemetryGrid");
     if (tg) {
@@ -574,11 +544,7 @@ async function loadExtendedAdminUtilities() {
     const lines = Array.isArray(logsRaw) ? logsRaw : (Array.isArray(logsRaw?.logs) ? logsRaw.logs : String(logsRaw?.content || logsRaw || "").split(/\r?\n/).filter(Boolean));
     const con = document.getElementById("sysLogsConsole");
     if (con) {
-      con.innerHTML = lines.slice(-160).reverse().map(line => {
-        const txt = typeof line === "string" ? line : JSON.stringify(line);
-        const m = txt.match(/^(\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}[^\s]*)\s+(ERROR|WARN|INFO|DEBUG|TRACE)\s+(.*)$/i);
-        return m ? renderLogEntry({ ts: m[1], level: m[2].toUpperCase(), msg: m[3] }) : renderLogEntry({ msg: txt });
-      }).join("") || `<div class="plan-sub">No system logs available yet.</div>`;
+      con.innerHTML = lines.slice(-160).reverse().map(renderStructuredLogLine).join("") || `<div class="plan-sub">No system logs available yet.</div>`;
     }
   } catch {}
 }
@@ -603,7 +569,7 @@ document.getElementById("exportLedgerJsonBtn")?.addEventListener("click", async 
   const pin = await askStepUpPin("export the full platform JSON ledger");
   if (pin === null) return;
   try {
-    const data = await finance.adminExportJson(pin.trim());
+    const data = await admin.exportJson(pin.trim());
     const blob = new Blob([typeof data === "string" ? data : JSON.stringify(data, null, 2)], { type: "application/json" });
     triggerBlobDownload(blob, `expense-tracker-ledger-${todayISO()}.json`);
     toast.show("Exported full platform JSON ledger");
@@ -614,7 +580,7 @@ document.getElementById("triggerSnapshotBtn")?.addEventListener("click", async (
   const pin = await askStepUpPin("trigger a database snapshot");
   if (!pin) return;
   try {
-    await finance.adminTriggerSnapshot(pin.trim());
+    await admin.triggerSnapshot(pin.trim());
     toast.show("Database snapshot triggered");
   } catch (err) { toast.error(err.message || "Snapshot trigger failed"); }
 });

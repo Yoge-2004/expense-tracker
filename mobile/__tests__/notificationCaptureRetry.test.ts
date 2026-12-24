@@ -191,5 +191,27 @@ describe('notificationCapture retry & deduplication', () => {
     expect(mockNative.drainQueue).not.toHaveBeenCalled();
     expect(mockProcessIncoming).not.toHaveBeenCalled();
   });
+
+  it('acks and drops permanent client (4xx) validation failures without poisoning subsequent queued items', async () => {
+    const now = Date.now();
+    const peekQueue = jest.fn(() =>
+      JSON.stringify([
+        { k: 'bad-400', t: 'Rs 100 debited at BadMerchant', p: 'AD-HDFCBK', at: now - 30_000 },
+        { k: 'good-200', t: 'Rs 250 debited at Swiggy', p: 'AD-HDFCBK', at: now - 10_000 },
+      ])
+    );
+    const removeQueueKeys = jest.fn();
+    mockNative.peekQueue = peekQueue;
+    mockNative.removeQueueKeys = removeQueueKeys;
+
+    mockProcessIncoming
+      .mockResolvedValueOnce({ isFinancial: true, direction: 'DEBIT', amount: 100, currency: 'INR', addedToExpense: false, failureKind: 'client' })
+      .mockResolvedValueOnce({ isFinancial: true, direction: 'DEBIT', amount: 250, currency: 'INR', addedToExpense: true });
+
+    const recorded = await processCapturedNotifications('user-1');
+
+    expect(recorded).toBe(1);
+    expect(removeQueueKeys).toHaveBeenCalledWith(JSON.stringify(['bad-400', 'good-200']));
+  });
 });
 

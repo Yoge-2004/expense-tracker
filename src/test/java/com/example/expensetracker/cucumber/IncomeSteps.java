@@ -2,8 +2,8 @@ package com.example.expensetracker.cucumber;
 
 import com.example.expensetracker.cucumber.CucumberSpringConfig.TestContext;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
@@ -62,7 +62,7 @@ public class IncomeSteps {
     @Then("the income should have source {string}")
     public void verifyIncomeSource(String expected) throws Exception {
         JsonNode json = objectMapper.readTree(ctx.lastResponseBody);
-        assertEquals(expected, json.get("source").asText());
+        assertEquals(expected, json.get("source").asString());
     }
 
     @Given("I have {int} income records")
@@ -214,7 +214,7 @@ public class IncomeSteps {
                 .andReturn();
 
         JsonNode loginJson = objectMapper.readTree(loginResult.getResponse().getContentAsString());
-        String otherToken = loginJson.get("token").asText();
+        String otherToken = loginJson.get("token").asString();
         Long otherUserId = loginJson.get("userId").asLong();
 
         Map<String, Object> body = Map.of(

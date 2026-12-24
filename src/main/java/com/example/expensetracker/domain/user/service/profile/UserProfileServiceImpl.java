@@ -95,6 +95,27 @@ public class UserProfileServiceImpl implements UserProfileService {
 
     @Override
     @Transactional
+    public void updateNameAndCurrency(Long userId, String name, String currency) {
+        if (userId == null) {
+            throw new IllegalArgumentException("User ID cannot be null");
+        }
+        if (name == null || name.trim().length() < 2 || name.trim().length() > 50) {
+            throw new IllegalArgumentException("Display name must be between 2 and 50 characters.");
+        }
+        if (currency == null || !currency.matches("^[A-Za-z]{3}$")) {
+            throw new IllegalArgumentException("Currency must be a 3-letter ISO 4217 code.");
+        }
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new IllegalArgumentException("User not found"));
+        user.setName(name.trim());
+        user.setCurrency(currency.toUpperCase(Locale.ROOT));
+        userRepository.save(user);
+        log.info("Display name and currency updated atomically for userId={} to '{}' ({})",
+                userId, user.getName(), user.getCurrency());
+    }
+
+    @Override
+    @Transactional
     public void updateProfilePicture(Long userId, String profilePictureUrl) {
         if (userId == null) {
             throw new IllegalArgumentException("User ID cannot be null");

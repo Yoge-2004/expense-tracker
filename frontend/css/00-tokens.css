@@ -41,7 +41,8 @@
   --outflow: var(--c3); --outflow-rgb: var(--c3-rgb);
   --warn: var(--c4); --warn-rgb: var(--c4-rgb);
   --text-main: var(--ink); --text-secondary: var(--ink-2); --text-muted: var(--muted);
-  --border-subtle: var(--line-soft); --border-strong: var(--line);
+  --border: var(--line); --border-subtle: var(--line-soft); --border-strong: var(--line);
+  --surface-1: var(--surface); --text: var(--ink);
   --glass-rim-top: var(--rim); --glass-rim-bottom: rgba(0,0,0,0.35);
   --glass-blur: blur(22px) saturate(145%);
   --shadow-3d: var(--shadow);
@@ -185,17 +186,17 @@ html[data-theme="light"], html[data-theme="light"] body {
 /* Guaranteed Light-Mode Contrast Across ALL 6 Palettes (Highest Specificity) */
 html[data-palette][data-theme="light"],
 html[data-theme="light"] {
-  --ink: #1a2326 !important;
-  --ink-2: #3b494d !important;
-  --muted: #5a696d !important;
-  --text-main: #1a2326 !important;
-  --text-secondary: #3b494d !important;
-  --text-muted: #5a696d !important;
-  --bg-input: #ffffff !important;
-  --line: rgba(26, 35, 38, 0.16) !important;
-  --line-soft: rgba(26, 35, 38, 0.09) !important;
-  --rim: rgba(255, 255, 255, 0.96) !important;
-  --btn-ink: #ffffff !important;
+  --ink: #1a2326;
+  --ink-2: #3b494d;
+  --muted: #5a696d;
+  --text-main: #1a2326;
+  --text-secondary: #3b494d;
+  --text-muted: #5a696d;
+  --bg-input: #ffffff;
+  --line: rgba(26, 35, 38, 0.16);
+  --line-soft: rgba(26, 35, 38, 0.09);
+  --rim: rgba(255, 255, 255, 0.96);
+  --btn-ink: #ffffff;
 }
 html[data-theme="light"] body,
 html[data-theme="light"] .rail-brand strong,
@@ -209,7 +210,7 @@ html[data-theme="light"] .cselect-btn {
 }
 html[data-theme="light"] .input,
 html[data-theme="light"] .cselect-btn {
-  background-color: #ffffff !important;
+  background-color: var(--bg-input, #ffffff);
 }
 
 /* v87-true-4k-proportional-scale */

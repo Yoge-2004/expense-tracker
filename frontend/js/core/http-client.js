@@ -6,9 +6,19 @@
 import { buildApiUrl } from "./api-config.js";
 import { TransferProgress } from "../ui/transfer-progress.js";
 
+const DEFAULT_REQUEST_TIMEOUT_MS = 30000;
+const DEFAULT_DOWNLOAD_TIMEOUT_MS = 120000;
+
 function readCookie(name) {
-  const m = document.cookie.match(new RegExp(`(?:^|; )${name}=([^;]*)`));
-  return m ? decodeURIComponent(m[1]) : "";
+  if (!name || typeof document === "undefined" || !document.cookie) return "";
+  const prefix = `${name}=`;
+  for (const part of document.cookie.split(";")) {
+    const trimmed = part.trim();
+    if (trimmed.startsWith(prefix)) {
+      try { return decodeURIComponent(trimmed.slice(prefix.length)); } catch { return ""; }
+    }
+  }
+  return "";
 }
 
 export class HttpClient {
@@ -37,7 +47,7 @@ export class HttpClient {
     }
   }
 
-  async request(url, { method = "GET", body, isForm = false, responseType = "json", headers = {}, signal, timeoutMs = 0 } = {}) {
+  async request(url, { method = "GET", body, isForm = false, responseType = "json", headers = {}, signal, timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS } = {}) {
     const target = buildApiUrl(url);
     const controller = timeoutMs > 0 && typeof AbortController !== "undefined" ? new AbortController() : null;
     let timer = null;
@@ -136,12 +146,20 @@ export class HttpClient {
       xhr.send(formData);
     });
   }
-  async download(url, label = "Preparing export…") {
+  async download(url, label = "Preparing export…", timeoutMs = DEFAULT_DOWNLOAD_TIMEOUT_MS) {
     TransferProgress.start(label);
     let failureReported = false;
+    const controller = timeoutMs > 0 && typeof AbortController !== "undefined" ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+    let reader = null;
     try {
       const target = buildApiUrl(url);
-      const res = await fetch(target, { method: "GET", credentials: "include", headers: this._headers(false, "GET") });
+      const res = await fetch(target, {
+        method: "GET",
+        credentials: "include",
+        headers: this._headers(false, "GET"),
+        ...(controller ? { signal: controller.signal } : {}),
+      });
       if (!res.ok) {
         if (res.status === 401) this._handleUnauthorized(url);
         let msg = `Export failed (${res.status})`;
@@ -158,7 +176,7 @@ export class HttpClient {
       const total = Number(res.headers.get("content-length") || 0);
       const ct = res.headers.get("content-type") || "application/octet-stream";
       if (res.body && typeof res.body.getReader === "function") {
-        const reader = res.body.getReader();
+        reader = res.body.getReader();
         const chunks = [];
         let loaded = 0;
         while (true) {
@@ -169,6 +187,7 @@ export class HttpClient {
           if (total > 0) TransferProgress.update((loaded / total) * 100, `${Math.round(loaded / 1024)} KB`);
           else TransferProgress.update(Math.min(92, 25 + Math.round(loaded / 2048)), `${Math.round(loaded / 1024)} KB`);
         }
+        reader = null;
         TransferProgress.done("Ready to preview");
         return new Blob(chunks, { type: ct });
       }
@@ -176,9 +195,12 @@ export class HttpClient {
       TransferProgress.done("Ready to preview");
       return b;
     } catch (err) {
-      if (!failureReported) TransferProgress.fail("Export failed");
+      if (reader) { try { await reader.cancel(); } catch {} }
+      if (!failureReported) TransferProgress.fail(err?.name === "AbortError" ? "Export timed out" : "Export failed");
       throw err;
+    } finally {
+      if (timer) clearTimeout(timer);
     }
   }
-  downloadPost(url, body = {}) { return this.request(url, { method: "POST", body, responseType: "blob" }); }
+  downloadPost(url, body = {}) { return this.request(url, { method: "POST", body, responseType: "blob", timeoutMs: DEFAULT_DOWNLOAD_TIMEOUT_MS }); }
 }

@@ -262,14 +262,39 @@ function applyNavGroup(g = "overview") {
     setTimeout(() => window.dispatchEvent(new Event("resize")), 60);
   }
 }
+function switchNavGroupSmooth(group) {
+  const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+  if (!reduced && typeof document.startViewTransition === "function") {
+    document.startViewTransition(() => applyNavGroup(group));
+  } else {
+    applyNavGroup(group);
+  }
+}
 document.getElementById("railNav")?.addEventListener("click", (e) => {
   const btn = e.target.closest("[data-nav-group]");
-  if (btn) applyNavGroup(btn.dataset.navGroup);
+  if (btn) switchNavGroupSmooth(btn.dataset.navGroup);
 });
 document.getElementById("workspaceTabs")?.addEventListener("click", (e) => {
   const btn = e.target.closest("[data-nav-group]");
-  if (btn) applyNavGroup(btn.dataset.navGroup);
+  if (btn) switchNavGroupSmooth(btn.dataset.navGroup);
 });
+
+// Passive cursor-follow specular sheen on cards & KPI tiles (zero layout thrashing)
+const shellEl = document.querySelector(".shell");
+if (shellEl && !window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) {
+  let rafSpot = 0;
+  shellEl.addEventListener("pointermove", (ev) => {
+    const card = ev.target?.closest?.(".card, .kpi-tile");
+    if (!card || rafSpot) return;
+    const x = ev.clientX, y = ev.clientY;
+    rafSpot = requestAnimationFrame(() => {
+      rafSpot = 0;
+      const rect = card.getBoundingClientRect();
+      card.style.setProperty("--mx", `${Math.round(x - rect.left)}px`);
+      card.style.setProperty("--my", `${Math.round(y - rect.top)}px`);
+    });
+  }, { passive: true });
+}
 applyNavGroup("overview");
 
 // 3D Ring Click -> Cross-Filters Ledger Category Dropdown

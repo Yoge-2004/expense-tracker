@@ -52,7 +52,7 @@ public class FinancialStatementExcelGenerator {
     @Deprecated(forRemoval = false)
     public FinancialStatementExcelGenerator() {
         FinancialStatementExcelStyles styles = new FinancialStatementExcelStyles();
-        Clock clock = Clock.systemDefaultZone();
+        Clock clock = Clock.systemUTC();
         this.styles = styles;
         this.analysisService = new FinancialStatementAnalysisService(clock);
         this.ledgerSheetWriter = new FinancialStatementLedgerSheetWriter(styles);

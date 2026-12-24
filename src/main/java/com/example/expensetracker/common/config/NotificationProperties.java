@@ -31,6 +31,14 @@ public record NotificationProperties(
         return new NotificationProperties("", new Scheduler(true));
     }
 
+    /**
+     * Returns {@code clock} moved to the application's business zone (blank keeps the clock's own zone).
+     * Use it for "what day is it for the user" decisions, never for persisted timestamps, which stay on UTC.
+     */
+    public static Clock inZone(Clock clock, String zone) {
+        return zone == null || zone.isBlank() ? clock : clock.withZone(ZoneId.of(zone.strip()));
+    }
+
     /** Resolves today's calendar date in the configured zone, or the clock's own zone when blank. */
     public LocalDate today(Clock clock) {
         return zone.isBlank()

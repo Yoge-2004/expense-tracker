@@ -1,29 +1,27 @@
 package com.example.expensetracker.infrastructure.resilience;
 
+import com.example.expensetracker.common.io.RestrictedTempFiles;
+
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
-import javax.crypto.Cipher;
-import javax.crypto.SecretKeyFactory;
-import javax.crypto.spec.GCMParameterSpec;
-import javax.crypto.spec.PBEKeySpec;
-import javax.crypto.spec.SecretKeySpec;
+
 import javax.sql.DataSource;
 import java.io.IOException;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.security.GeneralSecurityException;
-import java.security.NoSuchAlgorithmException;
-import java.security.SecureRandom;
-import java.security.spec.InvalidKeySpecException;
 import java.sql.*;
+import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.*;
 import java.util.regex.Pattern;
-
-
 
 /**
  * Implementation of DatabaseSnapshotService that creates/imports a portable SQLite snapshot
@@ -33,18 +31,13 @@ import java.util.regex.Pattern;
 @Service
 public class DatabaseSnapshotServiceImpl implements DatabaseSnapshotService {
 
-    private static final byte[] MAGIC = {'E', 'T', 'D', 'B', '1'};
-    private static final int ITERATIONS = 600_000;
-    private static final int KEY_BITS = 256;
-    private static final int SALT_LENGTH = 16;
-    private static final int IV_LENGTH = 12;
     private static final int BATCH_SIZE = 100;
     private static final String COLUMN_NAME = "COLUMN_NAME";
-    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
     private static final Pattern SAFE_SQL_IDENTIFIER = Pattern.compile("^[a-zA-Z0-9_]+$");
 
     private final DataSource dataSource;
     private final String fallbackDbPath;
+    private final Clock clock;
 
     /**
      * Credentials for the local H2 failover store, resolved from Spring config
@@ -53,17 +46,29 @@ public class DatabaseSnapshotServiceImpl implements DatabaseSnapshotService {
      * stay source-compatible; defaults to empty, matching H2's default trust
      * model for a local file database.
      */
-    @org.springframework.beans.factory.annotation.Value("${app.fallback-db.password:}")
+    @Value("${app.fallback-db.password:${FALLBACK_DB_PASSWORD:}}")
     private String fallbackDbPassword = "";
 
-    @org.springframework.beans.factory.annotation.Value("${app.admin.bootstrap.email:${ADMIN_EMAIL:}}")
+    @Value("${app.admin.bootstrap.email:${ADMIN_EMAIL:}}")
     private String adminEmail = "";
 
+    @Autowired
     public DatabaseSnapshotServiceImpl(
             DataSource dataSource,
-            @Value("${app.fallback-db-path:${DATA_DIR:/data}/expensetracker_fallback}") String fallbackDbPath) {
+            @Value("${app.fallback-db-path:${DATA_DIR:/data}/expensetracker_fallback}") String fallbackDbPath,
+            ObjectProvider<Clock> clockProvider) {
+        this(dataSource, fallbackDbPath,
+                clockProvider != null ? clockProvider.getIfAvailable(Clock::systemUTC) : Clock.systemUTC());
+    }
+
+    public DatabaseSnapshotServiceImpl(DataSource dataSource, String fallbackDbPath) {
+        this(dataSource, fallbackDbPath, Clock.systemUTC());
+    }
+
+    public DatabaseSnapshotServiceImpl(DataSource dataSource, String fallbackDbPath, Clock clock) {
         this.dataSource = dataSource;
         this.fallbackDbPath = fallbackDbPath;
+        this.clock = clock != null ? clock : Clock.systemUTC();
     }
 
     @Override
@@ -71,19 +76,30 @@ public class DatabaseSnapshotServiceImpl implements DatabaseSnapshotService {
         if (sqliteFile == null) {
             throw new IllegalArgumentException("SQLite file path cannot be null");
         }
+        Path targetAbs = sqliteFile.toAbsolutePath().normalize();
+        Path parent = targetAbs.getParent();
+        if (parent != null) {
+            Files.createDirectories(parent);
+        }
         log.info("Starting export of current database to SQLite snapshot: {}", sqliteFile);
-        Files.deleteIfExists(sqliteFile);
         loadSqliteDriver();
+
+        Path tempSqlite = RestrictedTempFiles.createTempFile(parent != null ? parent : Path.of("."), ".snapshot-export-", ".sqlite.tmp");
         int rows = 0;
-        try (Connection source = dataSource.getConnection();
-             Connection target = DriverManager.getConnection("jdbc:sqlite:" + sqliteFile.toAbsolutePath())) {
-            target.setAutoCommit(false);
-            for (String table : tableNames(source)) {
-                List<Column> columns = columns(source, table);
-                createTable(target, table, columns);
-                rows += copyRows(source, target, table, columns);
+        try {
+            try (Connection source = dataSource.getConnection();
+                 Connection target = DriverManager.getConnection("jdbc:sqlite:" + tempSqlite.toAbsolutePath())) {
+                target.setAutoCommit(false);
+                for (String table : tableNames(source)) {
+                    List<Column> columns = columns(source, table);
+                    createTable(target, table, columns);
+                    rows += copyRows(source, target, table, columns);
+                }
+                target.commit();
             }
-            target.commit();
+            moveAtomically(tempSqlite, targetAbs);
+        } finally {
+            Files.deleteIfExists(tempSqlite);
         }
         log.info("Exported {} rows into SQLite snapshot {}", rows, sqliteFile);
         return rows;
@@ -96,25 +112,17 @@ public class DatabaseSnapshotServiceImpl implements DatabaseSnapshotService {
         if (sqliteFile == null) {
             throw new IllegalArgumentException("SQLite file path cannot be null");
         }
-        if (!Files.exists(sqliteFile)) {
-            throw new IllegalArgumentException("SQLite file does not exist: " + sqliteFile);
+        if (!Files.isRegularFile(sqliteFile)) {
+            throw new IllegalArgumentException("SQLite file does not exist or is not a regular file: " + sqliteFile);
         }
         log.info("Importing SQLite snapshot into fallback database: {}", sqliteFile);
         loadSqliteDriver();
         int rows = 0;
-        Path path = Path.of(fallbackDbPath).toAbsolutePath();
-        Path parent = path.getParent();
-        if (parent != null) {
-            Files.createDirectories(parent);
-        }
-        String h2Url = "jdbc:h2:file:" + path + ";MODE=PostgreSQL;AUTO_SERVER=TRUE";
-        Properties props = new Properties();
-        props.setProperty("user", "sa");
-        // Null-safe: outside the Spring context (plain unit tests) the field is
-        // only guaranteed by its initializer.
-        props.setProperty("password", fallbackDbPassword != null ? fallbackDbPassword : "");
-        try (Connection source = DriverManager.getConnection("jdbc:sqlite:" + sqliteFile.toAbsolutePath());
-             Connection target = DriverManager.getConnection(h2Url, props)) {
+        Properties sqliteProps = new Properties();
+        sqliteProps.setProperty("open_mode", "1"); // SQLITE_OPEN_READONLY
+
+        try (Connection source = DriverManager.getConnection("jdbc:sqlite:" + sqliteFile.toAbsolutePath(), sqliteProps);
+             Connection target = openFallbackConnection()) {
             target.setAutoCommit(false);
             // SET REFERENTIAL_INTEGRITY is database-wide in H2. It must be switched back on even when the import
             // fails half-way, otherwise the fallback database keeps running with foreign keys unenforced.
@@ -126,12 +134,13 @@ public class DatabaseSnapshotServiceImpl implements DatabaseSnapshotService {
                 integrityDisabled = true;
                 Map<String, String> actualTables = actualTableNames(target);
                 for (String sourceTable : tableNames(source)) {
-                    String targetTable = actualTables.get(sourceTable.toLowerCase(Locale.ROOT));
+                    String lowerTable = sourceTable.toLowerCase(Locale.ROOT);
+                    String targetTable = actualTables.get(lowerTable);
                     List<Column> sourceColumns = columns(source, sourceTable);
-                    if (targetTable == null) {
+                    if (targetTable == null && !sourceColumns.isEmpty()) {
                         createH2Table(target, sourceTable, sourceColumns);
-                        actualTables = actualTableNames(target);
-                        targetTable = actualTables.get(sourceTable.toLowerCase(Locale.ROOT));
+                        targetTable = sourceTable.toUpperCase(Locale.ROOT);
+                        actualTables.put(lowerTable, targetTable);
                     }
                     if (targetTable != null) {
                         Map<String, TargetColumn> initialCols = actualColumns(target, targetTable);
@@ -178,6 +187,26 @@ public class DatabaseSnapshotServiceImpl implements DatabaseSnapshotService {
         }
         log.info("Imported {} rows into fallback H2 database", rows);
         return rows;
+    }
+
+    /**
+     * Reuses the managed fallback pool when running under {@link ResilientRoutingDataSource} to avoid
+     * duplicate raw H2 AUTO_SERVER file locks or credential mismatches; falls back to direct JDBC in unit tests.
+     */
+    private Connection openFallbackConnection() throws IOException, SQLException {
+        if (dataSource instanceof ResilientRoutingDataSource routing) {
+            return routing.fallbackDataSource().getConnection();
+        }
+        Path path = Path.of(fallbackDbPath).toAbsolutePath();
+        Path parent = path.getParent();
+        if (parent != null) {
+            Files.createDirectories(parent);
+        }
+        String h2Url = "jdbc:h2:file:" + path + ";MODE=PostgreSQL;AUTO_SERVER=TRUE";
+        Properties h2Props = new Properties();
+        h2Props.setProperty("user", "sa");
+        h2Props.setProperty("password", fallbackDbPassword != null ? fallbackDbPassword : "");
+        return DriverManager.getConnection(h2Url, h2Props);
     }
 
     @SuppressWarnings("java:S2077") // Dynamic DDL/DML safely uses validated identifiers from DatabaseMetaData
@@ -246,7 +275,9 @@ public class DatabaseSnapshotServiceImpl implements DatabaseSnapshotService {
                                 log.debug("Notice reading uppercase EMAIL column: {}", e2.getMessage());
                             }
                         }
-                        if (email != null && adminEmail != null && email.trim().equalsIgnoreCase(adminEmail.trim())) {
+                        if (email != null && !email.isBlank()
+                                && adminEmail != null && !adminEmail.isBlank()
+                                && email.trim().equalsIgnoreCase(adminEmail.trim())) {
                             return "ROLE_SUPER_ADMIN";
                         }
                     } catch (Exception ex) {
@@ -266,7 +297,7 @@ public class DatabaseSnapshotServiceImpl implements DatabaseSnapshotService {
             return "INR";
         }
         if (colName.contains("date") || colName.contains("time") || colName.equals("created_at") || colName.equals("updated_at")) {
-            return java.time.LocalDateTime.now().toString();
+            return LocalDateTime.now(clock).toString();
         }
         if (colName.equals("enabled")) {
             return true;
@@ -346,7 +377,7 @@ public class DatabaseSnapshotServiceImpl implements DatabaseSnapshotService {
                 .map(c -> q(c.name))
                 .toList();
         String orderClause = pks.isEmpty() ? "" : (" ORDER BY " + String.join(", ", pks));
-        String selectSql = /* language=none */ "SELECT * FROM " + q(table) + orderClause;
+        String selectSql = /* language=none */ "SELECT " + names + " FROM " + q(table) + orderClause;
         try (PreparedStatement p = target.prepareStatement(sql);
              Statement s = source.createStatement();
              ResultSet rs = s.executeQuery(selectSql)) {
@@ -409,6 +440,9 @@ public class DatabaseSnapshotServiceImpl implements DatabaseSnapshotService {
                     continue;
                 }
                 String name = rs.getString("TABLE_NAME");
+                if (name == null) {
+                    continue;
+                }
                 String lower = name.toLowerCase(Locale.ROOT);
                 if (!lower.startsWith("flyway") && !lower.startsWith("pg_") && !lower.startsWith("sql_")) {
                     tables.add(name);
@@ -427,7 +461,9 @@ public class DatabaseSnapshotServiceImpl implements DatabaseSnapshotService {
         try (ResultSet rs = md.getColumns(conn.getCatalog(), currentSchema, table, "%")) {
             while (rs.next()) {
                 String name = rs.getString(COLUMN_NAME);
-                list.add(new Column(name, rs.getInt("DATA_TYPE"), pks.contains(name)));
+                if (name != null) {
+                    list.add(new Column(name, rs.getInt("DATA_TYPE"), pks.contains(name)));
+                }
             }
         }
         return list;
@@ -439,7 +475,10 @@ public class DatabaseSnapshotServiceImpl implements DatabaseSnapshotService {
         String currentSchema = conn.getSchema();
         try (ResultSet rs = md.getPrimaryKeys(conn.getCatalog(), currentSchema, table)) {
             while (rs.next()) {
-                set.add(rs.getString(COLUMN_NAME));
+                String col = rs.getString(COLUMN_NAME);
+                if (col != null) {
+                    set.add(col);
+                }
             }
         }
         return set;
@@ -558,88 +597,24 @@ public class DatabaseSnapshotServiceImpl implements DatabaseSnapshotService {
         }
     }
 
+    private static void moveAtomically(Path source, Path target) throws IOException {
+        try {
+            Files.move(source, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        } catch (AtomicMoveNotSupportedException _) {
+            Files.move(source, target, StandardCopyOption.REPLACE_EXISTING);
+        }
+    }
+
     private record Column(String name, int jdbcType, boolean pk) {}
     private record ColumnPair(String source, String target) {}
     private record TargetColumn(String name, int jdbcType, boolean nullable, String columnDef) {}
     private record MissingColumnDefault(String targetName, java.util.function.Function<ResultSet, Object> valueProvider) {}
 
     public static void encrypt(Path input, Path output, String password) throws IOException, GeneralSecurityException {
-        if (input == null || output == null) {
-            throw new IllegalArgumentException("Input and output paths cannot be null");
-        }
-        if (!Files.exists(input)) {
-            throw new IllegalArgumentException("Input file does not exist: " + input);
-        }
-        if (password == null || password.isBlank()) {
-            throw new IllegalArgumentException("Encryption password cannot be null or blank");
-        }
-        byte[] salt = new byte[SALT_LENGTH];
-        byte[] iv = new byte[IV_LENGTH];
-        SECURE_RANDOM.nextBytes(salt);
-        SECURE_RANDOM.nextBytes(iv);
-        Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-        cipher.init(Cipher.ENCRYPT_MODE, key(password, salt), new GCMParameterSpec(128, iv));
-        // Streamed, so memory use no longer grows with the database. The file layout is unchanged:
-        // MAGIC | salt | iv | ciphertext+tag, so existing snapshots still decrypt.
-        try (var out = Files.newOutputStream(output)) {
-            out.write(MAGIC);
-            out.write(salt);
-            out.write(iv);
-            try (var in = Files.newInputStream(input);
-                 var encrypted = new javax.crypto.CipherOutputStream(out, cipher)) {
-                in.transferTo(encrypted);
-            }
-        }
+        SnapshotCrypto.encrypt(input, output, password);
     }
 
     public static void decrypt(Path input, Path output, String password) throws IOException, GeneralSecurityException {
-        if (input == null || output == null) {
-            throw new IllegalArgumentException("Input and output paths cannot be null");
-        }
-        if (!Files.exists(input)) {
-            throw new IllegalArgumentException("Input file does not exist: " + input);
-        }
-        if (password == null || password.isBlank()) {
-            throw new IllegalArgumentException("Decryption password cannot be null or blank");
-        }
-        int headerLength = MAGIC.length + SALT_LENGTH + IV_LENGTH;
-        if (Files.size(input) < headerLength + 16) {
-            throw new SecurityException("Invalid encrypted database snapshot");
-        }
-        try (var raw = Files.newInputStream(input)) {
-            byte[] header = raw.readNBytes(headerLength);
-            for (int i = 0; i < MAGIC.length; i++) {
-                if (header[i] != MAGIC[i]) {
-                    throw new SecurityException("Invalid encrypted database snapshot header");
-                }
-            }
-            byte[] salt = Arrays.copyOfRange(header, MAGIC.length, MAGIC.length + SALT_LENGTH);
-            byte[] iv = Arrays.copyOfRange(header, MAGIC.length + SALT_LENGTH, headerLength);
-            Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-            cipher.init(Cipher.DECRYPT_MODE, key(password, salt), new GCMParameterSpec(128, iv));
-            // Streamed instead of reading the whole file and copying it twice. GCM only releases plaintext once the
-            // tag has verified, so a wrong password or tampered file fails here, and the partial output is removed.
-            try (var decrypted = new javax.crypto.CipherInputStream(raw, cipher);
-                 var out = Files.newOutputStream(output)) {
-                decrypted.transferTo(out);
-            } catch (IOException failure) {
-                Files.deleteIfExists(output);
-                if (failure.getCause() instanceof GeneralSecurityException security) {
-                    throw security;
-                }
-                throw failure;
-            }
-        }
-    }
-
-    private static SecretKeySpec key(String password, byte[] salt)
-            throws NoSuchAlgorithmException, InvalidKeySpecException {
-        PBEKeySpec spec = new PBEKeySpec(password.toCharArray(), salt, ITERATIONS, KEY_BITS);
-        try {
-            return new SecretKeySpec(SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
-                    .generateSecret(spec).getEncoded(), "AES");
-        } finally {
-            spec.clearPassword();
-        }
+        SnapshotCrypto.decrypt(input, output, password);
     }
 }

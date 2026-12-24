@@ -1,12 +1,12 @@
 /**
  * @file AiForecastCard.tsx
- * @description Dedicated Forward Spending AI Forecast Card featuring interactive time-series SVG visualization
- * and honest zero-fabrication calibration state.
+ * @description Refined Forward Spending AI Forecast Card featuring smooth cubic SVG area spline
+ * and honest zero-fabrication calibration progress state.
  */
 
 import React, { useMemo } from 'react';
 import { StyleSheet, View, TouchableOpacity } from 'react-native';
-import Svg, { Circle, Line, Path } from 'react-native-svg';
+import Svg, { Circle, Defs, Line, LinearGradient, Path, Stop } from 'react-native-svg';
 import { Ionicons } from '@expo/vector-icons';
 import { ThemedText as Text } from '../ThemedText';
 import { ThemeColors } from '../../constants/theme';
@@ -30,8 +30,8 @@ export const AiForecastCard: React.FC<AiForecastCardProps> = React.memo(({
   const chart = useMemo(() => {
     if (!forecast?.points?.length) return null;
     const width = 280;
-    const height = 64;
-    const baseline = 54;
+    const height = 84;
+    const baseline = 74;
     const amounts = forecast.points.map((p) => p.amount);
     const min = Math.min(...amounts);
     const max = Math.max(...amounts);
@@ -41,12 +41,16 @@ export const AiForecastCard: React.FC<AiForecastCardProps> = React.memo(({
       x: forecast.points.length === 1
         ? width / 2
         : 10 + (idx / (forecast.points.length - 1)) * (width - 20),
-      y: baseline - ((p.amount - min) / span) * 38,
+      y: baseline - ((p.amount - min) / span) * 52 - 6,
     }));
 
-    const line = coords
-      .map((p, idx) => `${idx === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`)
-      .join(' ');
+    let line = `M ${coords[0].x.toFixed(1)} ${coords[0].y.toFixed(1)}`;
+    for (let i = 1; i < coords.length; i++) {
+      const prev = coords[i - 1];
+      const curr = coords[i];
+      const cpX = (prev.x + curr.x) / 2;
+      line += ` C ${cpX.toFixed(1)} ${prev.y.toFixed(1)}, ${cpX.toFixed(1)} ${curr.y.toFixed(1)}, ${curr.x.toFixed(1)} ${curr.y.toFixed(1)}`;
+    }
     const area = `${line} L ${coords[coords.length - 1].x.toFixed(1)} ${baseline} L ${coords[0].x.toFixed(1)} ${baseline} Z`;
 
     return { coords, line, area, width, height, baseline };
@@ -54,13 +58,13 @@ export const AiForecastCard: React.FC<AiForecastCardProps> = React.memo(({
 
   return (
     <TouchableOpacity
-      activeOpacity={0.88}
+      activeOpacity={0.86}
       onPress={onPress}
       style={[
         styles.heroCard,
         {
           backgroundColor: c.card,
-          borderColor: status.isCalibrated ? c.primary + '35' : c.border,
+          borderColor: c.border,
         },
       ]}
       accessibilityRole="button"
@@ -68,49 +72,60 @@ export const AiForecastCard: React.FC<AiForecastCardProps> = React.memo(({
     >
       <View style={styles.cardHeader}>
         <View style={styles.headerLeft}>
-          <View style={[styles.iconBox, { backgroundColor: c.primary + '18' }]}>
-            <Ionicons name="trending-up-outline" size={20} color={c.primary} />
+          <View style={[styles.iconBox, { backgroundColor: c.primary + '1A' }]}>
+            <Ionicons name="sparkles-outline" size={18} color={c.primary} />
           </View>
           <View>
             <Text style={[styles.cardTag, { color: c.primary }]}>
-              {status.isCalibrated ? 'ML Forecast • 7-Day Horizon' : 'AI Model Calibrating'}
+              {status.isCalibrated ? 'ML Forecast · 7-Day Horizon' : 'Model Calibrating'}
             </Text>
             <Text style={[styles.cardTitle, { color: c.text }]}>Forward Spend Projection</Text>
           </View>
         </View>
-        <Ionicons name="chevron-forward" size={18} color={c.textMuted} />
+        <View style={[styles.modelBadge, { backgroundColor: c.highlight + '18' }]}>
+          <Text style={[styles.modelBadgeText, { color: c.highlight }]}>
+            {status.isCalibrated ? 'Time-Series' : `${Math.min(100, Math.round((status.daysRecorded / status.requiredDays) * 100))}%`}
+          </Text>
+        </View>
       </View>
 
       {status.isCalibrated && forecast ? (
         <View style={styles.calibratedBody}>
           <View style={styles.kpiRow}>
             <View>
-              <Text style={[styles.primaryVal, { color: c.primary }]}>
+              <Text style={[styles.primaryVal, { color: c.text }]}>
                 {formatAmt(forecast.total)}
               </Text>
               <Text style={[styles.subText, { color: c.textMuted }]}>
-                Projected next {forecast.days} days
-                {forecast.days > 0 ? ` (${formatAmt(forecast.total / forecast.days)}/day)` : ''}
+                Next {forecast.days} days
+                {forecast.days > 0 ? ` · ${formatAmt(forecast.total / forecast.days)}/day avg` : ''}
               </Text>
             </View>
-            <View style={[styles.modelBadge, { backgroundColor: c.primary + '15', borderColor: c.primary + '30' }]}>
-              <Text style={[styles.modelBadgeText, { color: c.primary }]}>Time-Series</Text>
-            </View>
+            <Ionicons name="chevron-forward" size={18} color={c.textMuted} />
           </View>
 
           {chart && (
-            <View style={styles.chartWrap} accessibilityLabel={`7-day spending forecast trajectory chart`}>
+            <View style={styles.chartWrap} accessibilityLabel="7-day spending forecast trajectory chart">
               <Svg width="100%" height={chart.height} viewBox={`0 0 ${chart.width} ${chart.height}`} preserveAspectRatio="none">
+                <Defs>
+                  <LinearGradient id="aiForecastGrad" x1="0" y1="0" x2="0" y2="1">
+                    <Stop offset="0" stopColor={c.primary} stopOpacity="0.32" />
+                    <Stop offset="1" stopColor={c.primary} stopOpacity="0.01" />
+                  </LinearGradient>
+                </Defs>
+                <Line x1={0} y1={chart.baseline * 0.5} x2={chart.width} y2={chart.baseline * 0.5} stroke={c.border} strokeDasharray="3,4" strokeWidth={1} />
                 <Line x1={0} y1={chart.baseline} x2={chart.width} y2={chart.baseline} stroke={c.border} strokeWidth={1} />
-                <Path d={chart.area} fill={c.primary} fillOpacity={0.12} />
+                <Path d={chart.area} fill="url(#aiForecastGrad)" />
                 <Path d={chart.line} fill="none" stroke={c.primary} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" />
                 {chart.coords.map((pt, idx) => (
                   <Circle
                     key={`${forecast.points[idx]?.date || idx}`}
                     cx={pt.x}
                     cy={pt.y}
-                    r={idx === 0 || idx === chart.coords.length - 1 ? 3.5 : 2.5}
-                    fill={c.primary}
+                    r={idx === 0 || idx === chart.coords.length - 1 ? 3.8 : 2.5}
+                    fill={idx === chart.coords.length - 1 ? c.highlight : c.primary}
+                    stroke={c.card}
+                    strokeWidth={1.5}
                   />
                 ))}
               </Svg>
@@ -118,7 +133,7 @@ export const AiForecastCard: React.FC<AiForecastCardProps> = React.memo(({
                 <Text style={[styles.axisText, { color: c.textMuted }]}>
                   {forecast.points[0]?.date?.slice(5) || 'Start'}
                 </Text>
-                <Text style={[styles.axisText, { color: c.textMuted }]}>
+                <Text style={[styles.axisText, { color: c.primary }]}>
                   {forecast.points[forecast.points.length - 1]?.date?.slice(5) || 'End'}
                 </Text>
               </View>
@@ -127,27 +142,25 @@ export const AiForecastCard: React.FC<AiForecastCardProps> = React.memo(({
         </View>
       ) : (
         <View style={styles.calibratingBody}>
-          <View style={styles.progressHeader}>
-            <Text style={[styles.calibratingVal, { color: c.text }]}>
-              {status.daysRecorded} <Text style={{ fontSize: 13, color: c.textMuted }}>/ {status.requiredDays} Days Logged</Text>
+          <Text style={[styles.calibratingVal, { color: c.text }]}>
+            {status.daysRecorded}{' '}
+            <Text style={{ fontSize: 13, fontWeight: '600', color: c.textMuted }}>
+              / {status.requiredDays} days logged
             </Text>
-            <Text style={[styles.calibratingPct, { color: c.primary }]}>
-              {Math.min(100, Math.round((status.daysRecorded / status.requiredDays) * 100))}%
-            </Text>
-          </View>
-          <View style={[styles.progressBarTrack, { backgroundColor: c.border }]}>
+          </Text>
+          <View style={[styles.progressBarTrack, { backgroundColor: c.trackBg }]}>
             <View
               style={[
                 styles.progressBarFill,
                 {
                   backgroundColor: c.primary,
-                  width: `${Math.min(100, Math.max(5, (status.daysRecorded / status.requiredDays) * 100))}%`,
+                  width: `${Math.min(100, Math.max(6, (status.daysRecorded / status.requiredDays) * 100))}%`,
                 },
               ]}
             />
           </View>
           <Text style={[styles.calibratingDesc, { color: c.textMuted }]}>
-            HistGradientBoosting time-series model requires 28 days of daily spending to build 7-day and 28-day seasonal lags without fabricated data.
+            Needs 28 days of daily spending to compute seasonal lags without fabricated estimates.
           </Text>
         </View>
       )}
@@ -160,26 +173,21 @@ AiForecastCard.displayName = 'AiForecastCard';
 const styles = StyleSheet.create({
   heroCard: {
     width: '100%',
-    borderRadius: 20,
-    borderWidth: 1,
-    padding: 16,
-    marginBottom: 12,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.08,
-    shadowRadius: 10,
-    elevation: 3,
+    borderRadius: 24,
+    borderWidth: StyleSheet.hairlineWidth,
+    padding: 20,
   },
   cardHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 12,
+    marginBottom: 14,
+    gap: 8,
   },
   headerLeft: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: 10,
     flex: 1,
   },
   iconBox: {
@@ -193,12 +201,12 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: '800',
     textTransform: 'uppercase',
-    letterSpacing: 0.5,
+    letterSpacing: 0.6,
   },
   cardTitle: {
-    fontSize: 14,
-    fontWeight: '700',
-    marginTop: 2,
+    fontSize: 15,
+    fontWeight: '800',
+    marginTop: 1,
   },
   calibratedBody: {
     gap: 10,
@@ -206,72 +214,64 @@ const styles = StyleSheet.create({
   kpiRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'flex-start',
+    alignItems: 'center',
   },
   primaryVal: {
-    fontSize: 22,
+    fontSize: 28,
     fontWeight: '900',
-    letterSpacing: -0.6,
+    letterSpacing: -0.8,
+    fontVariant: ['tabular-nums'],
   },
   subText: {
-    fontSize: 11,
+    fontSize: 12,
     marginTop: 2,
     fontWeight: '500',
   },
   modelBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 8,
-    borderWidth: 1,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
   },
   modelBadgeText: {
-    fontSize: 10,
-    fontWeight: '700',
-    textTransform: 'uppercase',
-    letterSpacing: 0.4,
+    fontSize: 10.5,
+    fontWeight: '800',
+    letterSpacing: 0.3,
+    fontVariant: ['tabular-nums'],
   },
   chartWrap: {
     width: '100%',
-    marginTop: 6,
+    marginTop: 4,
   },
   axisRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    marginTop: 3,
+    marginTop: 4,
   },
   axisText: {
-    fontSize: 10,
-    fontWeight: '600',
+    fontSize: 11,
+    fontWeight: '700',
+    fontVariant: ['tabular-nums'],
   },
   calibratingBody: {
-    gap: 8,
-  },
-  progressHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'baseline',
+    gap: 10,
   },
   calibratingVal: {
-    fontSize: 18,
-    fontWeight: '800',
-  },
-  calibratingPct: {
-    fontSize: 13,
-    fontWeight: '800',
+    fontSize: 20,
+    fontWeight: '900',
+    fontVariant: ['tabular-nums'],
   },
   progressBarTrack: {
-    height: 6,
-    borderRadius: 3,
+    height: 7,
+    borderRadius: 999,
     overflow: 'hidden',
   },
   progressBarFill: {
     height: '100%',
-    borderRadius: 3,
+    borderRadius: 999,
   },
   calibratingDesc: {
-    fontSize: 11,
-    lineHeight: 16,
+    fontSize: 12,
+    lineHeight: 17,
     fontWeight: '500',
-    marginTop: 2,
   },
 });

@@ -1,5 +1,7 @@
 package com.example.expensetracker.infrastructure.exception;
 
+import java.util.Locale;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.ResponseStatus;
 
@@ -14,6 +16,6 @@ public class ResourceNotFoundException extends RuntimeException {
     }
 
     public ResourceNotFoundException(String resourceName, String fieldName, Object fieldValue) {
-        super(String.format("%s not found with %s: '%s'", resourceName, fieldName, fieldValue));
+        super(String.format(Locale.ROOT, "%s not found with %s: '%s'", resourceName, fieldName, fieldValue));
     }
 }

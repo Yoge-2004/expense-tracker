@@ -8,6 +8,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Timestamp;
 import java.sql.Types;
 import java.util.ArrayList;
 import java.util.Base64;
@@ -17,6 +18,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 /**
  * Pure row reading, canonical formatting, SHA-256 baseline hashing, and conflict payload
@@ -27,6 +29,8 @@ final class FallbackRowCodec {
     private static final String SEP = "\u001f";
     private static final String NULL_MARK = "\u0000";
     private static final int MAX_KEY_LENGTH = 900;
+    private static final int MAX_JSON_LENGTH = 90_000;
+    private static final Pattern NEWLINES = Pattern.compile("[\\r\\n]+");
 
     private FallbackRowCodec() {}
 
@@ -75,35 +79,41 @@ final class FallbackRowCodec {
             case null -> NULL_MARK;
             case BigDecimal b -> b.signum() == 0 ? "0" : b.stripTrailingZeros().toPlainString();
             case byte[] bytes -> "b:" + Base64.getEncoder().encodeToString(bytes);
-            case java.sql.Timestamp ts -> ts.toLocalDateTime().toString();
+            case Timestamp ts -> ts.toLocalDateTime().toString();
             case Object obj -> obj.toString();
         };
     }
 
     static String json(Map<String, Object> values) {
+        if (values == null || values.isEmpty()) {
+            return "{}";
+        }
         StringBuilder sb = new StringBuilder("{");
         boolean first = true;
         for (Map.Entry<String, Object> e : values.entrySet()) {
+            String keyPart = "\"" + escape(e.getKey()) + "\":";
+            Object v = e.getValue();
+            String valPart = v == null ? "null" : "\"" + escape(canon(v)) + "\"";
+            int added = (first ? 0 : 1) + keyPart.length() + valPart.length();
+            if (sb.length() + added > MAX_JSON_LENGTH) {
+                break;
+            }
             if (!first) {
                 sb.append(',');
             }
             first = false;
-            sb.append('"').append(escape(e.getKey())).append("\":");
-            Object v = e.getValue();
-            if (v == null) {
-                sb.append("null");
-            } else {
-                sb.append('"').append(escape(canon(v))).append('"');
-            }
-            if (sb.length() > 90_000) {
-                break;
-            }
+            sb.append(keyPart).append(valPart);
         }
         return sb.append('}').toString();
     }
 
     static String reason(SQLException e) {
-        String message = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage().replaceAll("[\\r\\n]+", " ");
+        if (e == null) {
+            return "Unknown SQL error";
+        }
+        String message = e.getMessage() == null
+                ? e.getClass().getSimpleName()
+                : NEWLINES.matcher(e.getMessage()).replaceAll(" ");
         String state = e.getSQLState() == null ? "" : "[" + e.getSQLState() + "] ";
         return state + message;
     }
@@ -119,7 +129,10 @@ final class FallbackRowCodec {
     }
 
     private static String escape(String s) {
-        StringBuilder sb = new StringBuilder();
+        if (s == null) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder(s.length());
         for (char ch : s.toCharArray()) {
             switch (ch) {
                 case '"' -> sb.append("\\\"");
@@ -129,7 +142,7 @@ final class FallbackRowCodec {
                 case '\t' -> sb.append("\\t");
                 default -> {
                     if (ch < 0x20) {
-                        sb.append(String.format("\\u%04x", (int) ch));
+                        sb.append(String.format(Locale.ROOT, "\\u%04x", (int) ch));
                     } else {
                         sb.append(ch);
                     }

@@ -137,11 +137,31 @@ export class SpatialEngine {
       const max = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
       this.scrollRatio = Math.min(1, Math.max(0, window.scrollY / max));
     }, { passive: true });
+
+    document.addEventListener("visibilitychange", () => {
+      if (!this.active) return;
+      if (document.hidden) {
+        if (this._raf) { cancelAnimationFrame(this._raf); this._raf = 0; }
+      } else if (!this._raf && (!this.inspectOnly || document.body.classList.contains("spatial-inspect"))) {
+        this.clock.getDelta();
+        this._loop();
+      }
+    });
+
+    window.addEventListener("pagehide", () => this.dispose(), { once: true });
+  }
+
+  dispose() {
+    this.active = false;
+    if (this._raf) { cancelAnimationFrame(this._raf); this._raf = 0; }
+    if (this._inspectObs) { this._inspectObs.disconnect(); this._inspectObs = null; }
+    this._updaters.clear();
+    try { this.renderer?.dispose(); } catch {}
   }
 
   _loop() {
     if (!this.active) return;
-    if (this.inspectOnly && !document.body.classList.contains("spatial-inspect")) {
+    if (document.hidden || (this.inspectOnly && !document.body.classList.contains("spatial-inspect"))) {
       this._raf = 0;
       return;
     }

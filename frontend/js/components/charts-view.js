@@ -51,7 +51,12 @@ export class ChartsView {
     const c3 = cs.getPropertyValue("--c3").trim() || "#d67b63";
     const c4 = cs.getPropertyValue("--c4").trim() || "#d4ae6d";
     const c5 = cs.getPropertyValue("--c5").trim() || "#a88389";
-    const richPalette = [c1, c3, c2, c4, c5, "#5c80bc", "#b86b86", "#4da38b"];
+    const p6 = cs.getPropertyValue("--palette-6").trim() || "#5c80bc";
+    const p7 = cs.getPropertyValue("--palette-7").trim() || "#b86b86";
+    const p8 = cs.getPropertyValue("--palette-8").trim() || "#4da38b";
+    const p2 = cs.getPropertyValue("--palette-2").trim() || c2;
+    const p3 = cs.getPropertyValue("--palette-3").trim() || c3;
+    const richPalette = [c1, c4, c5, p2, p3, p6, p7, p8];
     const baseScales = {
       x: { ticks: { color: textColor }, grid: { color: gridColor } },
       y: { ticks: { color: textColor }, grid: { color: gridColor } },
@@ -107,7 +112,7 @@ export class ChartsView {
       type: "bar",
       data: {
         labels: dowLabels,
-        datasets: [{ data: dowTotals, backgroundColor: [c3, c1, c1, c1, c1, c4, c3], borderRadius: 10, maxBarThickness: 44, borderSkipped: false }],
+        datasets: [{ data: dowTotals, backgroundColor: [c5, c1, c1, c4, c1, c4, c5], borderRadius: 10, maxBarThickness: 44, borderSkipped: false }],
       },
       options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: baseScales },
     }, animate);

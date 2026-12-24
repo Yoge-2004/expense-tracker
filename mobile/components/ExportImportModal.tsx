@@ -21,6 +21,15 @@ import { useAuth } from '../context/AuthContext';
 import { useAlert } from '../context/AlertContext';
 import { Colors } from '../constants/theme';
 import { apiRequest, getEffectiveApiBaseUrl } from '../services/api';
+import {
+  TransferJob,
+  cancelTransferJob,
+  downloadTransferJobToDevice,
+  getTransferJob,
+  isTerminalJobStatus,
+  listTransferJobs,
+  startExportJob,
+} from '../services/transferJobs';
 import { applyRestore, computeRestorePlan, exportDeviceCopy, importDeviceCopyFile } from '../services/ledgerVault';
 import { planSamples } from '../utils/ledgerReconcile';
 import { toDateOnly, toLocalDateString } from '../utils/date';
@@ -88,6 +97,26 @@ export const ExportImportModal: React.FC<Props> = ({ visible, onClose, onDataImp
   const [json, setJson] = useState('');
   const [showJson, setShowJson] = useState(false);
   const [transferProgress, setTransferProgress] = useState<TransferProgressInfo | null>(null);
+  const [serverJobs, setServerJobs] = useState<TransferJob[]>([]);
+
+  const refreshServerJobs = useCallback(async () => {
+    if (!userId) return;
+    try {
+      const jobs = await listTransferJobs(userId);
+      setServerJobs(jobs.slice(0, 6));
+    } catch {
+      // Ignore if backend does not support /transfers yet
+    }
+  }, [userId]);
+
+  useEffect(() => {
+    if (!visible || !userId) return;
+    void refreshServerJobs();
+    const timer = setInterval(() => {
+      void refreshServerJobs();
+    }, 2500);
+    return () => clearInterval(timer);
+  }, [visible, userId, refreshServerJobs]);
 
   // Synchronize and persist transfer status so that OS low-power suspension or screen locks never lose transfer state
   const updateProgress = useCallback((info: TransferProgressInfo | null) => {
@@ -211,6 +240,66 @@ export const ExportImportModal: React.FC<Props> = ({ visible, onClose, onDataImp
         percent: 15,
         detail: `Aggregating period: ${range.label}`,
       });
+      // Submit as an asynchronous server-side job so closing or backgrounding the app never loses the export
+      try {
+        const queued = await startExportJob(userId, {
+          scope: 'range',
+          format: type,
+          from: range.from || undefined,
+          to: range.to || undefined,
+          currency: currency || 'INR',
+        });
+        void refreshServerJobs();
+        let current = queued;
+        const deadline = Date.now() + 180_000;
+        while (!isTerminalJobStatus(current.status) && Date.now() < deadline) {
+          updateProgress({
+            active: true,
+            type: 'export',
+            filename: current.filename || filename,
+            stage: current.stage || 'Building report on server (safe to close app)...',
+            percent: Math.max(15, Math.min(92, current.progress || 40)),
+            detail: 'Running in background on server',
+          });
+          await new Promise((r) => setTimeout(r, 1400));
+          current = await getTransferJob(userId, queued.jobId);
+        }
+        void refreshServerJobs();
+        if (current.status === 'COMPLETED' && current.downloadReady && token) {
+          updateProgress({
+            active: true,
+            type: 'export',
+            filename: current.filename || filename,
+            stage: 'Saving completed export to device...',
+            percent: 96,
+          });
+          await downloadTransferJobToDevice(userId, token, current);
+          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+          updateProgress({
+            active: true,
+            type: 'export',
+            filename: current.filename || filename,
+            stage: 'Report downloaded!',
+            percent: 100,
+            done: true,
+          });
+          setTimeout(() => updateProgress(null), 3500);
+          return;
+        }
+        if (current.status === 'CANCELLED') {
+          updateProgress(null);
+          return;
+        }
+        if (current.status === 'FAILED') {
+          throw new Error(current.error || 'Background export failed.');
+        }
+      } catch (bgErr: unknown) {
+        const status = (bgErr as { status?: number })?.status;
+        if (status && status !== 404 && status !== 405 && status !== 501) {
+          throw bgErr;
+        }
+      }
+
       const params = new URLSearchParams();
       if (range.from) params.set('from', range.from);
       if (range.to) params.set('to', range.to);
@@ -790,6 +879,92 @@ export const ExportImportModal: React.FC<Props> = ({ visible, onClose, onDataImp
             </TouchableOpacity>
           </View>
           <ScrollView showsVerticalScrollIndicator={false}>
+            {serverJobs.length > 0 && (
+              <View
+                style={[
+                  styles.transferCard,
+                  {
+                    backgroundColor: c.inputBg,
+                    borderColor: c.borderAccent,
+                    marginBottom: 12,
+                  },
+                ]}
+              >
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontSize: 13, fontWeight: '800', color: c.text }}>
+                      Background Server Transfers
+                    </Text>
+                    <Text style={{ fontSize: 11, color: c.textMuted }}>
+                      Safe to close app — completed exports stay ready for 2 hours
+                    </Text>
+                  </View>
+                  <TouchableOpacity onPress={() => void refreshServerJobs()} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                    <Ionicons name="refresh" size={16} color={c.primary} />
+                  </TouchableOpacity>
+                </View>
+                {serverJobs.map((job) => {
+                  const active = job.status === 'QUEUED' || job.status === 'RUNNING';
+                  return (
+                    <View
+                      key={job.jobId}
+                      style={{
+                        padding: 10,
+                        borderRadius: 10,
+                        backgroundColor: c.surface,
+                        borderWidth: 1,
+                        borderColor: c.border,
+                        marginTop: 6,
+                      }}
+                    >
+                      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                        <View style={{ flex: 1, minWidth: 0 }}>
+                          <Text style={{ fontSize: 12, fontWeight: '700', color: c.text }} numberOfLines={1}>
+                            {job.filename || `${job.type} · ${job.scope} (${job.format})`}
+                          </Text>
+                          <Text style={{ fontSize: 11, color: job.status === 'FAILED' ? c.danger : c.textMuted }} numberOfLines={1}>
+                            {job.status} · {job.error || job.stage}
+                          </Text>
+                        </View>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                          {job.downloadReady && token && userId && (
+                            <TouchableOpacity
+                              onPress={async () => {
+                                try {
+                                  await downloadTransferJobToDevice(userId, token, job);
+                                  showAlert('Download Ready', `${job.filename || 'Export'} saved to your device.`);
+                                } catch (err: unknown) {
+                                  showAlert('Download Failed', err instanceof Error ? err.message : 'Please try again.');
+                                }
+                              }}
+                              style={{ paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8, backgroundColor: c.primary }}
+                            >
+                              <Text style={{ fontSize: 11, fontWeight: '800', color: c.onPrimary }}>Save</Text>
+                            </TouchableOpacity>
+                          )}
+                          <TouchableOpacity
+                            onPress={async () => {
+                              if (!userId) return;
+                              try {
+                                await cancelTransferJob(userId, job.jobId);
+                                void refreshServerJobs();
+                              } catch {
+                                // ignore
+                              }
+                            }}
+                            style={{ paddingHorizontal: 8, paddingVertical: 5, borderRadius: 8, backgroundColor: c.fillSubtle }}
+                          >
+                            <Text style={{ fontSize: 11, fontWeight: '700', color: c.textMuted }}>
+                              {active ? 'Cancel' : 'Clear'}
+                            </Text>
+                          </TouchableOpacity>
+                        </View>
+                      </View>
+                    </View>
+                  );
+                })}
+              </View>
+            )}
             {transferProgress && transferProgress.active && (
               <View
                 style={[

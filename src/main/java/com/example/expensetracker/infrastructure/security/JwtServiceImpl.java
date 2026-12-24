@@ -6,47 +6,64 @@ import io.jsonwebtoken.io.Decoders;
 import io.jsonwebtoken.security.Keys;
 import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.env.Environment;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Service;
+
 import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
+import java.security.SecureRandom;
+import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
-import java.security.SecureRandom;
 import java.util.Arrays;
 import java.util.Date;
+import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.function.Function;
 
-
-
 /**
- * Standard implementation of {@link JwtService} using HMAC-SHA256.
+ * Standard implementation of {@link JwtService} using HMAC-SHA signing with
+ * single-pass claim verification and extensible {@link JwtClaimValidator} hooks.
  */
 @Slf4j
 @Service
 public class JwtServiceImpl implements JwtService {
 
-    /**
-     * Base64 encoded secret key from application.properties.
-     */
+    /** Base64 encoded secret key from application.properties. */
     @Value("${jwt.secret:}")
     private String secretKey;
 
-    /**
-     * Token expiration duration in milliseconds.
-     */
+    /** Token expiration duration in milliseconds. */
     @Value("#{T(org.springframework.util.StringUtils).hasText('${jwt.expiration:}') ? T(Long).parseLong('${jwt.expiration:}'.trim()) : 2592000000L}")
     private long jwtExpiration;
 
     @Value("${spring.profiles.active:}")
     private String activeProfiles;
 
-    /**
-     * Cached signing key.
-     */
-    private SecretKey signingKey;
+    private final Clock clock;
+    private final Environment environment;
+    private final List<JwtClaimValidator> customValidators;
+
+    /** Cached signing key. */
+    private volatile SecretKey signingKey;
+
+    public JwtServiceImpl() {
+        this(Clock.systemUTC(), null, List.of());
+    }
+
+    @Autowired
+    public JwtServiceImpl(
+            @Autowired(required = false) Clock clock,
+            @Autowired(required = false) Environment environment,
+            @Autowired(required = false) List<JwtClaimValidator> customValidators) {
+        this.clock = clock != null ? clock : Clock.systemUTC();
+        this.environment = environment;
+        this.customValidators = customValidators != null ? List.copyOf(customValidators) : List.of();
+    }
 
     /**
      * Initializes the signing key once during bean creation.
@@ -54,10 +71,7 @@ public class JwtServiceImpl implements JwtService {
     @PostConstruct
     public void init() {
         if (secretKey == null || secretKey.isBlank()) {
-            boolean development = activeProfiles != null && Arrays.stream(activeProfiles.split(","))
-                    .map(String::trim)
-                    .anyMatch("dev"::equals);
-            if (!development) {
+            if (!isDevOnlyEnvironment()) {
                 throw new IllegalStateException(
                         "JWT secret key is not configured. Set the JWT_SECRET environment variable.");
             }
@@ -83,7 +97,8 @@ public class JwtServiceImpl implements JwtService {
         }
 
         signingKey = Keys.hmacShaKeyFor(keyBytes);
-        log.info("JwtService successfully initialized with HMAC-SHA signing key (algorithm: HS256).");
+        log.info("JwtService successfully initialized with HMAC-SHA signing key (algorithm: {}).",
+                signingKey.getAlgorithm());
     }
 
     @Override
@@ -109,13 +124,15 @@ public class JwtServiceImpl implements JwtService {
 
     @Override
     public String generateToken(Map<String, Object> extraClaims, String userEmail) {
-        Date now = new Date();
-        Date expiryDate = new Date(now.getTime() + jwtExpiration);
+        Instant now = clock.instant();
+        Date issuedAt = Date.from(now);
+        Date expiryDate = Date.from(now.plusMillis(jwtExpiration));
 
         return Jwts.builder()
+                .id(UUID.randomUUID().toString())
                 .claims(extraClaims)
                 .subject(userEmail)
-                .issuedAt(now)
+                .issuedAt(issuedAt)
                 .expiration(expiryDate)
                 .signWith(signingKey)
                 .compact();
@@ -123,26 +140,52 @@ public class JwtServiceImpl implements JwtService {
 
     @Override
     public boolean isTokenValid(String token, UserDetails userDetails) {
-        final String username = extractUsername(token);
-        return username.equals(userDetails.getUsername())
-                && !isTokenExpired(token)
-                && userDetails.isEnabled()
-                && userDetails.isAccountNonExpired()
-                && userDetails.isAccountNonLocked()
-                && userDetails.isCredentialsNonExpired()
-                && hasMatchingUserId(token, userDetails)
-                && !isRevoked(token, userDetails);
+        Claims claims = extractAllClaims(token);
+        String username = claims.getSubject();
+        Date expiration = claims.getExpiration();
+        if (username == null || expiration == null) {
+            return false;
+        }
+        if (!username.equals(userDetails.getUsername())
+                || expiration.before(Date.from(clock.instant()))
+                || !userDetails.isEnabled()
+                || !userDetails.isAccountNonExpired()
+                || !userDetails.isAccountNonLocked()
+                || !userDetails.isCredentialsNonExpired()
+                || !hasMatchingUserId(claims, userDetails)
+                || isRevoked(claims, userDetails)) {
+            return false;
+        }
+        for (JwtClaimValidator validator : customValidators) {
+            if (!validator.isValid(claims, userDetails)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private boolean isDevOnlyEnvironment() {
+        if (environment != null) {
+            return environment.matchesProfiles("dev & !prod");
+        }
+        if (activeProfiles == null || activeProfiles.isBlank()) {
+            return false;
+        }
+        List<String> profiles = Arrays.stream(activeProfiles.split(","))
+                .map(String::trim)
+                .toList();
+        return profiles.contains("dev") && !profiles.contains("prod");
     }
 
     /**
      * When the token carries a {@code uid} claim, it must match the loaded user's persistent ID
      * so deleting an account and re-registering the same email can never resurrect the old JWT.
      */
-    private boolean hasMatchingUserId(String token, UserDetails userDetails) {
+    private boolean hasMatchingUserId(Claims claims, UserDetails userDetails) {
         if (!(userDetails instanceof RevocableUserDetails details) || details.getUserId() == null) {
             return true;
         }
-        Object rawUid = extractClaim(token, claims -> claims.get("uid"));
+        Object rawUid = claims.get("uid");
         if (rawUid == null) {
             return true;
         }
@@ -158,12 +201,8 @@ public class JwtServiceImpl implements JwtService {
 
     /**
      * Whether the token predates the user's session cut-off ({@code tokensValidAfter}).
-     *
-     * <p>Token issue times have one-second precision, so the cut-off is compared at second
-     * precision too: a token issued in the same second as the revocation is still accepted,
-     * which keeps a login made right after a password reset working.</p>
      */
-    private boolean isRevoked(String token, UserDetails userDetails) {
+    private boolean isRevoked(Claims claims, UserDetails userDetails) {
         if (!(userDetails instanceof RevocableUserDetails details)) {
             return false;
         }
@@ -171,12 +210,8 @@ public class JwtServiceImpl implements JwtService {
         if (cutoff == null) {
             return false;
         }
-        Date issuedAt = extractClaim(token, Claims::getIssuedAt);
+        Date issuedAt = claims.getIssuedAt();
         return issuedAt == null || issuedAt.toInstant().isBefore(cutoff.truncatedTo(ChronoUnit.SECONDS));
-    }
-
-    private boolean isTokenExpired(String token) {
-        return extractExpiration(token).before(new Date());
     }
 
     private Claims extractAllClaims(String token) {

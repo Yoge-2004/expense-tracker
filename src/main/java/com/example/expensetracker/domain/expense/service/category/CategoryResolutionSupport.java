@@ -37,7 +37,8 @@ public final class CategoryResolutionSupport {
             throw new IllegalArgumentException("User context required for category resolution");
         }
         String trimmed = name.trim();
-        String cacheKey = trimmed.toLowerCase(Locale.ROOT);
+        String canonical = CategoryServiceImpl.canonicalKey(trimmed);
+        String cacheKey = canonical.isEmpty() ? trimmed.toLowerCase(Locale.ROOT) : canonical;
         if (categoryCache != null && categoryCache.containsKey(cacheKey)) {
             return categoryCache.get(cacheKey);
         }
@@ -58,6 +59,25 @@ public final class CategoryResolutionSupport {
                 categoryCache.put(cacheKey, cat);
             }
             return cat;
+        }
+
+        if (!canonical.isEmpty() && !canonical.equals(trimmed.toLowerCase(Locale.ROOT))) {
+            Optional<Category> canonicalGlobal = categoryRepository.findByUserIsNullAndNameIgnoreCase(canonical);
+            if (canonicalGlobal.isPresent()) {
+                Category cat = canonicalGlobal.get();
+                if (categoryCache != null) {
+                    categoryCache.put(cacheKey, cat);
+                }
+                return cat;
+            }
+            Optional<Category> canonicalUser = categoryRepository.findByUserAndNameIgnoreCase(user, canonical);
+            if (canonicalUser.isPresent()) {
+                Category cat = canonicalUser.get();
+                if (categoryCache != null) {
+                    categoryCache.put(cacheKey, cat);
+                }
+                return cat;
+            }
         }
 
         Category newCat = new Category();

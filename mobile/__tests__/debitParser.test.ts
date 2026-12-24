@@ -187,4 +187,44 @@ describe("DebitParser", () => {
     expect(processorSuffix.isFinancial).toBe(true);
     expect(processorSuffix.merchant).toBe("SWIGGY");
   });
+
+  test("handles transferred, autopay, incoming payment received, and available limit context accurately", () => {
+    const outgoingTransfer = parseFinancialMessage("Rs 500 transferred to Rahul via UPI");
+    expect(outgoingTransfer.isFinancial).toBe(true);
+    expect(outgoingTransfer.direction).toBe("DEBIT");
+    expect(outgoingTransfer.amount).toBe(500);
+    expect(outgoingTransfer.merchant).toBe("Rahul");
+
+    const incomingTransfer = parseFinancialMessage("Rs 2,500 transferred to your A/c XX1234 via IMPS");
+    expect(incomingTransfer.isFinancial).toBe(true);
+    expect(incomingTransfer.direction).toBe("CREDIT");
+    expect(incomingTransfer.amount).toBe(2500);
+
+    const autopay = parseFinancialMessage("Rs 199 AutoPay for Netflix successful");
+    expect(autopay.isFinancial).toBe(true);
+    expect(autopay.direction).toBe("DEBIT");
+    expect(autopay.amount).toBe(199);
+    expect(autopay.merchant).toBe("Netflix");
+
+    const autoDebit = parseFinancialMessage("Auto-debit of Rs 499 for Spotify processed");
+    expect(autoDebit.isFinancial).toBe(true);
+    expect(autoDebit.direction).toBe("DEBIT");
+    expect(autoDebit.amount).toBe(499);
+    expect(autoDebit.merchant).toBe("Spotify");
+
+    const incomingPayment = parseFinancialMessage("Payment of Rs 500 received from Rahul");
+    expect(incomingPayment.isFinancial).toBe(true);
+    expect(incomingPayment.direction).toBe("CREDIT");
+    expect(incomingPayment.amount).toBe(500);
+
+    const refundForPayment = parseFinancialMessage("Payment of Rs 299 at Amazon has been refunded to your account");
+    expect(refundForPayment.isFinancial).toBe(true);
+    expect(refundForPayment.direction).toBe("CREDIT");
+    expect(refundForPayment.amount).toBe(299);
+
+    const withAvailableLimit = parseFinancialMessage("Spent Rs 1,250 at Swiggy. Available limit is INR 50,000.00");
+    expect(withAvailableLimit.isFinancial).toBe(true);
+    expect(withAvailableLimit.direction).toBe("DEBIT");
+    expect(withAvailableLimit.amount).toBe(1250);
+  });
 });

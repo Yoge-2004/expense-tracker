@@ -1,7 +1,7 @@
 /**
  * @file InsightCard.tsx
- * @description Standard reusable insight card component supporting 2-column grid and full-width layouts
- * with accessible contrast and micro-interactions.
+ * @description Refined neobank metric tile supporting 2-column grid and full-width layouts
+ * with tabular numerals and subtle tap affordance.
  */
 
 import React from 'react';
@@ -37,7 +37,7 @@ export const InsightCard: React.FC<InsightCardProps> = React.memo(({
 }) => {
   return (
     <TouchableOpacity
-      activeOpacity={0.85}
+      activeOpacity={0.82}
       onPress={onPress}
       style={[
         styles.card,
@@ -51,22 +51,34 @@ export const InsightCard: React.FC<InsightCardProps> = React.memo(({
       accessibilityLabel={`${title}: ${primaryVal}`}
     >
       <View style={styles.cardHeader}>
-        <View style={[styles.iconBox, { backgroundColor: iconColor + '18' }]}>
-          <Ionicons name={icon} size={18} color={iconColor} />
+        <View style={[styles.iconBox, { backgroundColor: iconColor + '1A' }]}>
+          <Ionicons name={icon} size={17} color={iconColor} />
         </View>
-        <Text style={[styles.cardTag, { color: iconColor }]}>
-          {tag}
-        </Text>
+        <View style={styles.headerRight}>
+          <View style={[styles.tagPill, { backgroundColor: iconColor + '14' }]}>
+            <Text style={[styles.cardTag, { color: iconColor }]} numberOfLines={1}>
+              {tag}
+            </Text>
+          </View>
+          {fullWidth && <Ionicons name="chevron-forward" size={16} color={c.textMuted} />}
+        </View>
       </View>
-      <Text style={[styles.cardTitle, { color: c.text }]}>{title}</Text>
+
+      <Text style={[styles.cardTitle, { color: c.textMuted }]} numberOfLines={1}>
+        {title}
+      </Text>
+
       <Text
         style={[
           styles.cardPrimaryVal,
           { color: primaryValColor || c.text },
         ]}
+        numberOfLines={1}
+        adjustsFontSizeToFit
       >
         {primaryVal}
       </Text>
+
       {typeof subText === 'string' ? (
         <Text style={[styles.cardSubText, { color: c.textMuted }]} numberOfLines={1}>
           {subText}
@@ -82,53 +94,62 @@ InsightCard.displayName = 'InsightCard';
 
 const styles = StyleSheet.create({
   card: {
-    borderRadius: 20,
-    borderWidth: 1,
-    padding: 14,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.08,
-    shadowRadius: 10,
-    elevation: 3,
+    borderRadius: 22,
+    borderWidth: StyleSheet.hairlineWidth,
+    padding: 16,
   },
   halfCard: {
-    width: '48%',
+    width: '48.2%',
   },
   fullCard: {
     width: '100%',
-    marginBottom: 12,
   },
   cardHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 10,
+    marginBottom: 12,
+    gap: 6,
+  },
+  headerRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    flexShrink: 1,
   },
   iconBox: {
-    width: 32,
-    height: 32,
-    borderRadius: 10,
+    width: 34,
+    height: 34,
+    borderRadius: 11,
     justifyContent: 'center',
     alignItems: 'center',
   },
+  tagPill: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+    maxWidth: 105,
+  },
   cardTag: {
-    fontSize: 10,
+    fontSize: 9.5,
     fontWeight: '800',
     textTransform: 'uppercase',
-    letterSpacing: 0.5,
+    letterSpacing: 0.4,
   },
   cardTitle: {
     fontSize: 12,
     fontWeight: '700',
-    marginBottom: 4,
+    marginBottom: 3,
   },
   cardPrimaryVal: {
-    fontSize: 18,
+    fontSize: 20,
     fontWeight: '900',
     letterSpacing: -0.5,
     marginBottom: 4,
+    fontVariant: ['tabular-nums'],
   },
   cardSubText: {
-    fontSize: 10.5,
+    fontSize: 11,
+    fontWeight: '600',
   },
 });

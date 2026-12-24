@@ -4816,12 +4816,22 @@ const closeSecurityPinModalBtn = document.getElementById("closeSecurityPinModalB
 const securityPinForm = document.getElementById("securityPinForm");
 const pinStatusIndicator = document.getElementById("pinStatusIndicator");
 
+// Changing an existing PIN needs proof of identity: the current PIN, or the account password if it was forgotten.
+function setCurrentPinFieldsVisible(visible) {
+    ["currentSecurityPinGroup", "currentSecurityPasswordGroup"].forEach((id) => {
+        const group = document.getElementById(id);
+        if (group) group.style.display = visible ? "" : "none";
+    });
+}
+
 async function openSecurityPinDialog() {
     toggleProfileMenu(false);
     if (!securityPinModal) return;
+    setCurrentPinFieldsVisible(false);
     try {
         const userProf = await apiRequest(`/users/${userId}`);
         const hasPin = !!(userProf && userProf.hasSecurityPin);
+        setCurrentPinFieldsVisible(hasPin);
         if (pinStatusIndicator) {
             pinStatusIndicator.style.background = hasPin ? "rgba(76, 122, 120, 0.15)" : "rgba(230, 162, 60, 0.15)";
             pinStatusIndicator.style.border = `1px solid ${hasPin ? "#4C7A78" : "#E6A23C"}`;
@@ -4837,6 +4847,10 @@ async function openSecurityPinDialog() {
     const confirmPinEl = document.getElementById("confirmSecurityPin");
     if (newPinEl) newPinEl.value = "";
     if (confirmPinEl) confirmPinEl.value = "";
+    ["currentSecurityPin", "currentSecurityPassword"].forEach((id) => {
+        const field = document.getElementById(id);
+        if (field) field.value = "";
+    });
     openModal(securityPinModal);
 }
 
@@ -4865,17 +4879,25 @@ securityPinForm?.addEventListener("submit", async (e) => {
         return showToast("PINs do not match.", "error");
     }
 
+    const currentPin = (document.getElementById("currentSecurityPin")?.value || "").trim();
+    const currentPassword = document.getElementById("currentSecurityPassword")?.value || "";
+    const payload = { pin: newPin };
+    if (currentPin) payload.currentPin = currentPin;
+    else if (currentPassword) payload.currentPassword = currentPassword;
+
     const submitBtn = securityPinForm.querySelector('button[type="submit"]');
     if (submitBtn) submitBtn.disabled = true;
 
     try {
         await apiRequest(`/users/${userId}/security-pin`, {
             method: "PUT",
-            body: JSON.stringify({ securityPin: newPin })
+            body: JSON.stringify(payload)
         });
         showToast("Security PIN updated successfully!", "success");
         closeModal(securityPinModal);
     } catch (err) {
+        // The server is the source of truth for "a PIN already exists": reveal the fields if it asks for them.
+        if (/current (security )?pin|current password/i.test(err.message || "")) setCurrentPinFieldsVisible(true);
         showToast(err.message || "Failed to update Security PIN", "error");
     } finally {
         if (submitBtn) submitBtn.disabled = false;

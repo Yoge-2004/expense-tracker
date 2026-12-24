@@ -14,9 +14,11 @@ import com.example.expensetracker.domain.user.model.WebAuthnChallenge;
  */
 public interface WebAuthnChallengeRepository extends JpaRepository<WebAuthnChallenge, String> {
     Optional<WebAuthnChallenge> findByIdAndCeremony(String id, String ceremony);
-    void deleteByExpiresAtBefore(LocalDateTime cutoff);
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("DELETE FROM WebAuthnChallenge c WHERE c.expiresAt < :cutoff")
+    void deleteByExpiresAtBefore(@Param("cutoff") LocalDateTime cutoff);
 
-    @Modifying
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("DELETE FROM WebAuthnChallenge c WHERE c.userId = :userId")
     void deleteByUserId(@Param("userId") Long userId);
 }

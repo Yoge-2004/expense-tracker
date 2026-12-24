@@ -43,8 +43,10 @@ object BackgroundTransactionSync {
   private val executor = Executors.newSingleThreadExecutor { runnable ->
     Thread(runnable, "et-bg-txn-sync").apply { isDaemon = true }
   }
-  private val running = AtomicBoolean(false)
-  private val pendingRescan = AtomicBoolean(false)
+  private val syncLock = Any()
+  private var running = false
+  private var pendingRescan = false
+  private val pendingCallbacks = ArrayList<() -> Unit>()
 
   @Volatile
   private var cachedCategoriesUserId: String? = null
@@ -59,25 +61,60 @@ object BackgroundTransactionSync {
 
   fun syncAsync(context: Context, onComplete: (() -> Unit)? = null) {
     val appCtx = context.applicationContext
-    if (!running.compareAndSet(false, true)) {
-      pendingRescan.set(true)
-      onComplete?.invoke()
-      return
+    val shouldStart: Boolean
+    synchronized(syncLock) {
+      if (onComplete != null) pendingCallbacks.add(onComplete)
+      if (running) {
+        pendingRescan = true
+        shouldStart = false
+      } else {
+        running = true
+        pendingRescan = false
+        shouldStart = true
+      }
     }
+    if (!shouldStart) return
     executor.execute {
       try {
-        do {
-          pendingRescan.set(false)
+        while (true) {
           drainAndRecord(appCtx)
-        } while (pendingRescan.get())
+          val callbacks = synchronized(syncLock) {
+            if (pendingRescan) {
+              pendingRescan = false
+              null
+            } else {
+              running = false
+              val copy = ArrayList(pendingCallbacks)
+              pendingCallbacks.clear()
+              copy
+            }
+          }
+          if (callbacks != null) {
+            for (cb in callbacks) {
+              try {
+                cb.invoke()
+              } catch (_: Throwable) {
+                // Ignore callback failures.
+              }
+            }
+            break
+          }
+        }
       } catch (_: Throwable) {
         // Never crash background receivers or services.
-      } finally {
-        running.set(false)
-        try {
-          onComplete?.invoke()
-        } catch (_: Throwable) {
-          // Ignore callback failures.
+        val callbacks = synchronized(syncLock) {
+          running = false
+          pendingRescan = false
+          val copy = ArrayList(pendingCallbacks)
+          pendingCallbacks.clear()
+          copy
+        }
+        for (cb in callbacks) {
+          try {
+            cb.invoke()
+          } catch (_: Throwable) {
+            // Ignore callback failures.
+          }
         }
       }
     }
@@ -128,6 +165,13 @@ object BackgroundTransactionSync {
         val description = DebitMessageParser.buildDescription(parsed, catName, isCredit)
         val dateStr = localIsoDate(item.at)
 
+        if (!isCredit && (catId == null || catId <= 0L)) {
+          // Backend ExpenseRequest requires @NotNull @Positive categoryId; keep queued until categories load.
+          consecutiveFailures++
+          if (consecutiveFailures >= 2) break
+          continue
+        }
+
         val status = if (isCredit) {
           postIncome(session, parsed, description, dateStr)
         } else {
@@ -143,6 +187,9 @@ object BackgroundTransactionSync {
         } else if (status == 401 || status == 403) {
           // Session unauthorized or forbidden; stop hammering and keep remaining items queued.
           break
+        } else if (status in 400..499 && status != 408 && status != 429) {
+          // Permanent 4xx validation error: drop so a malformed item does not poison the queue head.
+          ackedKeys.add(item.key)
         } else {
           consecutiveFailures++
           if (consecutiveFailures >= 2) break
@@ -318,7 +365,7 @@ object BackgroundTransactionSync {
   ): Int {
     val payload = JSONObject()
       .put("amount", parsed.amount)
-      .put("description", description)
+      .put("description", description.take(500))
       .put("expenseDate", expenseDate)
       .put("isRecurring", false)
     if (categoryId != null && categoryId > 0L) {
@@ -333,11 +380,11 @@ object BackgroundTransactionSync {
     description: String,
     incomeDate: String
   ): Int {
-    val source = parsed.merchant?.trim().takeUnless { it.isNullOrEmpty() } ?: "Bank Credit"
+    val source = (parsed.merchant?.trim().takeUnless { it.isNullOrEmpty() } ?: "Bank Credit").take(150)
     val payload = JSONObject()
       .put("amount", parsed.amount)
       .put("source", source)
-      .put("description", description)
+      .put("description", description.take(500))
       .put("incomeDate", incomeDate)
       .put("isRecurring", false)
     return postJson("${session.baseUrl}/incomes/user/${session.userId}", session.token, payload.toString())
@@ -357,7 +404,14 @@ object BackgroundTransactionSync {
       }
       val bytes = jsonBody.toByteArray(Charsets.UTF_8)
       conn.outputStream.use { it.write(bytes) }
-      conn.responseCode
+      val code = conn.responseCode
+      try {
+        val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+        stream?.use { it.readBytes() }
+      } catch (_: Exception) {
+        // Best-effort drain so Android HttpURLConnection can cleanly release/reuse the socket.
+      }
+      code
     } finally {
       conn?.disconnect()
     }

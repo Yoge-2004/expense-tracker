@@ -31,10 +31,11 @@ class CategoryInitializerTest {
 
         categoryInitializer.initGlobalCategories();
 
-        ArgumentCaptor<Category> captor = ArgumentCaptor.forClass(Category.class);
-        verify(categoryRepository, times(27)).save(captor.capture());
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<Category>> captor = ArgumentCaptor.forClass(List.class);
+        verify(categoryRepository, times(1)).saveAll(captor.capture());
 
-        var savedCategories = captor.getAllValues();
+        var savedCategories = captor.getValue();
         assertEquals(27, savedCategories.size());
 
         // Verify ML Canonical Categories are present
@@ -79,7 +80,10 @@ class CategoryInitializerTest {
 
         categoryInitializer.initGlobalCategories();
 
-        // 26 should be saved, Food skipped cleanly without NonUniqueResultException
-        verify(categoryRepository, times(26)).save(any(Category.class));
+        // 26 should be batch-saved, Food skipped cleanly without NonUniqueResultException
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<Category>> captor = ArgumentCaptor.forClass(List.class);
+        verify(categoryRepository, times(1)).saveAll(captor.capture());
+        assertEquals(26, captor.getValue().size());
     }
 }

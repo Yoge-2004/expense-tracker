@@ -94,6 +94,7 @@ export const InsightCards: React.FC<InsightCardsProps> = React.memo(({
   const [internalTab, setInternalTab] = useState<InsightTab>('ai');
   const activeTab = controlledTab ?? internalTab;
   const [selectedInsight, setSelectedInsight] = useState<DetailedInsightModalData | null>(null);
+  const [showAllHabits, setShowAllHabits] = useState(false);
 
   const [mlForecast, setMlForecast] = useState<MlForecastData | null>(null);
   const [mlForecastStatus, setMlForecastStatus] = useState<MlForecastStatus>({
@@ -940,91 +941,38 @@ export const InsightCards: React.FC<InsightCardsProps> = React.memo(({
 
   return (
     <View style={styles.container}>
-      {/* 1. CATEGORY SEGMENTS FILTER BAR */}
-      <View style={[styles.filterBar, { backgroundColor: c.fillSubtle, borderColor: c.border }]}>
-        <TouchableOpacity
-          onPress={() => handleTabChange('ai')}
-          style={[
-            styles.filterTab,
-            activeTab === 'ai' && { backgroundColor: c.primary },
-          ]}
-          accessibilityRole="tab"
-          accessibilityState={{ selected: activeTab === 'ai' }}
-        >
-          <Text
-            style={[
-              styles.filterTabText,
-              { color: activeTab === 'ai' ? c.onPrimary : c.textMuted },
-            ]}
-            numberOfLines={1}
-            adjustsFontSizeToFit
-          >
-            AI Intelligence
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          onPress={() => handleTabChange('wealth')}
-          style={[
-            styles.filterTab,
-            activeTab === 'wealth' && { backgroundColor: c.accent },
-          ]}
-          accessibilityRole="tab"
-          accessibilityState={{ selected: activeTab === 'wealth' }}
-        >
-          <Text
-            style={[
-              styles.filterTabText,
-              { color: activeTab === 'wealth' ? '#FFFFFF' : c.textMuted },
-            ]}
-            numberOfLines={1}
-            adjustsFontSizeToFit
-          >
-            Wealth & Flow
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          onPress={() => handleTabChange('habits')}
-          style={[
-            styles.filterTab,
-            activeTab === 'habits' && { backgroundColor: c.teal },
-          ]}
-          accessibilityRole="tab"
-          accessibilityState={{ selected: activeTab === 'habits' }}
-        >
-          <Text
-            style={[
-              styles.filterTabText,
-              { color: activeTab === 'habits' ? '#FFFFFF' : c.textMuted },
-            ]}
-            numberOfLines={1}
-            adjustsFontSizeToFit
-          >
-            Habits & Governance
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          onPress={() => handleTabChange('all')}
-          style={[
-            styles.filterTab,
-            activeTab === 'all' && { backgroundColor: c.highlight },
-          ]}
-          accessibilityRole="tab"
-          accessibilityState={{ selected: activeTab === 'all' }}
-        >
-          <Text
-            style={[
-              styles.filterTabText,
-              { color: activeTab === 'all' ? '#FFFFFF' : c.textMuted },
-            ]}
-            numberOfLines={1}
-            adjustsFontSizeToFit
-          >
-            All Insights
-          </Text>
-        </TouchableOpacity>
+      {/* 1. REFINED FULL-PILL ANALYTICS FILTER RAIL */}
+      <View style={[styles.filterBar, { backgroundColor: c.card, borderColor: c.border }]}>
+        {[
+          { key: 'ai' as const, label: 'AI', color: c.primary, textColor: c.onPrimary },
+          { key: 'wealth' as const, label: 'Wealth', color: c.accent, textColor: c.onAccent || '#FFFFFF' },
+          { key: 'habits' as const, label: 'Habits', color: c.highlight, textColor: c.onPrimary },
+          { key: 'all' as const, label: 'All', color: c.teal, textColor: '#FFFFFF' },
+        ].map((tab) => {
+          const isActive = activeTab === tab.key;
+          return (
+            <TouchableOpacity
+              key={tab.key}
+              onPress={() => handleTabChange(tab.key)}
+              style={[
+                styles.filterTab,
+                isActive && { backgroundColor: tab.color },
+              ]}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: isActive }}
+            >
+              <Text
+                style={[
+                  styles.filterTabText,
+                  { color: isActive ? tab.textColor : c.textMuted },
+                ]}
+                numberOfLines={1}
+              >
+                {tab.label}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
       </View>
 
       {/* 2. STRUCTURED INTELLIGENCE CARDS */}
@@ -1106,13 +1054,13 @@ export const InsightCards: React.FC<InsightCardsProps> = React.memo(({
                 title="Tri-Domain Flow"
                 tag="Wealth Loop"
                 icon="pie-chart-outline"
-                iconColor="#3B82F6"
+                iconColor={c.highlight}
                 primaryVal={
                   activeInflow > 0
                     ? (savingsRate >= 0 ? `${savingsRate}% saved` : `${Math.abs(savingsRate)}% deficit`)
                     : (currentMonthSpent > 0 ? `-${formatAmt(currentMonthSpent)}` : 'Balanced')
                 }
-                primaryValColor="#3B82F6"
+                primaryValColor={c.highlight}
                 subText={`Chits/Goals: ${formatAmt(totalGoalsCurrent)}`}
                 onPress={openTriDomainDetail}
                 colors={c}
@@ -1271,6 +1219,8 @@ export const InsightCards: React.FC<InsightCardsProps> = React.memo(({
                 colors={c}
               />
 
+{showAllHabits && (
+                <>
               {/* Weekend Multiplier Card */}
               <InsightCard
                 title="Weekend Multiplier"
@@ -1321,7 +1271,24 @@ export const InsightCards: React.FC<InsightCardsProps> = React.memo(({
                 onPress={openPeakOutflowDetail}
                 colors={c}
               />
+                </>
+              )}
             </View>
+            <TouchableOpacity
+              onPress={() => setShowAllHabits((prev) => !prev)}
+              activeOpacity={0.75}
+              style={[styles.moreToggleBtn, { backgroundColor: c.card, borderColor: c.border }]}
+              accessibilityRole="button"
+            >
+              <Text style={[styles.moreToggleText, { color: c.textMuted }]}>
+                {showAllHabits ? 'Show fewer habit metrics' : 'Show 4 more habit metrics'}
+              </Text>
+              <Ionicons
+                name={showAllHabits ? 'chevron-up' : 'chevron-down'}
+                size={14}
+                color={c.textMuted}
+              />
+            </TouchableOpacity>
           </View>
         )}
       </View>
@@ -1344,23 +1311,36 @@ const styles = StyleSheet.create({
   },
   filterBar: {
     flexDirection: 'row',
-    borderRadius: 14,
-    borderWidth: 1,
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
     padding: 4,
-    marginBottom: 14,
+    marginBottom: 16,
     gap: 4,
   },
   filterTab: {
     flex: 1,
-    paddingVertical: 8,
-    borderRadius: 10,
+    paddingVertical: 9,
+    borderRadius: 999,
     alignItems: 'center',
     justifyContent: 'center',
   },
   filterTabText: {
-    fontSize: 10.5,
+    fontSize: 12.5,
     fontWeight: '800',
     letterSpacing: 0.1,
+  },
+  moreToggleBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 11,
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  moreToggleText: {
+    fontSize: 12,
+    fontWeight: '700',
   },
   cardsContent: {
     gap: 16,

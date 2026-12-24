@@ -52,7 +52,8 @@ public interface RecurringExpenseRepository extends JpaRepository<RecurringExpen
      * Retrieves all recurring expense subscriptions belonging to a specific user.
      * Uses LEFT JOIN FETCH to eagerly initialize category and avoid LazyInitializationException.
      *
-     * <p>Used by the {@code GET /api/expenses/recurring/user/{userId}} endpoint\n     * to display all active subscriptions in the user's dashboard.</p>
+     * <p>Used by the {@code GET /api/expenses/recurring/user/{userId}} endpoint
+     * to display all active subscriptions in the user's dashboard.</p>
      *
      * @param user the {@link User} whose recurring expenses are to be retrieved
      * @return a list of {@link RecurringExpense} records owned by the user;
@@ -75,7 +76,7 @@ public interface RecurringExpenseRepository extends JpaRepository<RecurringExpen
      *
      * @param userId the ID of the owning user
      */
-    @Modifying
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("DELETE FROM RecurringExpense r WHERE r.user.id = :userId")
     void deleteByUserId(@Param("userId") Long userId);
 }

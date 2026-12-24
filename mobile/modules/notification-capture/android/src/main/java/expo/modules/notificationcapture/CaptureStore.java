@@ -27,6 +27,7 @@ final class CaptureStore {
   static final int MAX_ITEMS = 200;
   static final int SEEN_MAX = 300;
   static final long SEEN_TTL_MS = 3L * 24L * 60L * 60L * 1000L;
+  static final long SAME_KEY_WINDOW_MS = 2L * 60L * 1000L;
   static final long CROSS_SOURCE_WINDOW_MS = 10L * 60L * 1000L;
 
   private static final Object LOCK = new Object();
@@ -110,19 +111,43 @@ final class CaptureStore {
     return trimmed;
   }
 
+  private static String baseDedupeKey(String key) {
+    if (key == null) return "";
+    int sep = key.lastIndexOf(':');
+    if (sep > 0 && key.length() - sep - 1 >= 10) {
+      boolean allDigits = true;
+      for (int i = sep + 1; i < key.length(); i++) {
+        char c = key.charAt(i);
+        if (c < '0' || c > '9') {
+          allDigits = false;
+          break;
+        }
+      }
+      if (allDigits) return key.substring(0, sep);
+    }
+    return key;
+  }
+
   static boolean isSeenDuplicate(Context context, String key, String fp, String pkg, long at) {
     long now = System.currentTimeMillis();
     synchronized (LOCK) {
       JSONArray seen = pruneSeenLocked(loadArray(context, KEY_SEEN), now);
       String safePkg = pkg == null ? "" : pkg;
+      String itemBaseKey = baseDedupeKey(key);
       for (int i = 0; i < seen.length(); i++) {
         JSONObject s = seen.optJSONObject(i);
         if (s == null) continue;
-        if (key != null && key.equals(s.optString("k", ""))) return true;
+        String seenKey = s.optString("k", "");
+        long seenAt = s.optLong("at", 0L);
+        if (key != null && (key.equals(seenKey) || (!itemBaseKey.isEmpty() && itemBaseKey.equals(baseDedupeKey(seenKey))))) {
+          if (seenAt <= 0L || at <= 0L || Math.abs(seenAt - at) <= SAME_KEY_WINDOW_MS) {
+            return true;
+          }
+        }
         if (fp != null && !fp.isEmpty()
             && fp.equals(s.optString("fp", ""))
             && !safePkg.equals(s.optString("p", ""))
-            && Math.abs(s.optLong("at", 0L) - at) <= CROSS_SOURCE_WINDOW_MS) {
+            && Math.abs(seenAt - at) <= CROSS_SOURCE_WINDOW_MS) {
           return true;
         }
       }
@@ -149,18 +174,29 @@ final class CaptureStore {
     }
   }
 
-  /** Adds a text unless an identical one is already queued; drops the oldest beyond the cap. */
+  /** Adds a text unless an identical one is already queued within SAME_KEY_WINDOW_MS; drops the oldest beyond the cap. */
   static void add(Context context, String key, String text, String packageName, long postedAt) {
     int newSize = -1;
     synchronized (LOCK) {
       JSONArray current = load(context);
+      String baseKey = baseDedupeKey(key);
+      boolean hasKeyCollision = false;
       for (int i = 0; i < current.length(); i++) {
         JSONObject item = current.optJSONObject(i);
-        if (item != null && key.equals(item.optString("k"))) return;
+        if (item == null) continue;
+        String existingKey = item.optString("k", "");
+        if (key.equals(existingKey) || (!baseKey.isEmpty() && baseKey.equals(baseDedupeKey(existingKey)))) {
+          long existingAt = item.optLong("at", 0L);
+          if (existingAt <= 0L || postedAt <= 0L || Math.abs(existingAt - postedAt) <= SAME_KEY_WINDOW_MS) {
+            return;
+          }
+          hasKeyCollision = true;
+        }
       }
+      String storedKey = hasKeyCollision ? (baseKey + ":" + postedAt) : key;
       try {
         JSONObject item = new JSONObject();
-        item.put("k", key);
+        item.put("k", storedKey);
         item.put("t", text);
         item.put("p", packageName == null ? "" : packageName);
         item.put("at", postedAt);

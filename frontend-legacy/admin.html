@@ -741,12 +741,12 @@
                             <div>
                                 <label class="admin-adm-5" for="dupAmount1">Transaction 1:</label>
                                 <input type="number" id="dupAmount1" class="command-search-input admin-input-3 mb-1" placeholder="Amount (e.g. 450.00)">
-                                <input type="text" id="dupDesc1" class="command-search-input admin-input-3" placeholder="Description (e.g. Dining)">
+                                <input type="text" id="dupDesc1" class="command-search-input admin-input-3" placeholder="Description (e.g. Dining)" aria-label="First transaction description">
                             </div>
                             <div>
                                 <label class="admin-adm-5" for="dupAmount2">Transaction 2:</label>
                                 <input type="number" id="dupAmount2" class="command-search-input admin-input-3 mb-1" placeholder="Amount (e.g. 450.00)">
-                                <input type="text" id="dupDesc2" class="command-search-input admin-input-3" placeholder="Description (e.g. Dining)">
+                                <input type="text" id="dupDesc2" class="command-search-input admin-input-3" placeholder="Description (e.g. Dining)" aria-label="Second transaction description">
                             </div>
                         </div>
                         <button type="button" id="runDuplicateCheckBtn" class="btn-primary admin-flex-btn-5 mt-2">
@@ -1352,7 +1352,7 @@
                     </div>
                     <div>
                         <label class="admin-form-label-bold" for="createUserStatus">Account Status</label>
-                        <select id="createUserStatus" class="form-select admin-input-1">
+                        <select id="createUserStatus" class="form-select admin-input-1" disabled aria-disabled="true">
                             <option value="ACTIVE" selected>Active / Unlocked</option>
                         </select>
                     </div>

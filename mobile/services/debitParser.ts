@@ -22,8 +22,11 @@ export interface ParsedTransaction {
 
 // Regex patterns for debit and credit keywords
 const DEBIT_REGEX =
-  /\b(debited|spent|paid|payment(?!\s+(?:due|request|received|credited|deposited))|withdrawn|charged|purchase|txn of|sent|deducted|dr)\b/i;
-const CREDIT_REGEX = /\b(credited|received|refunded|deposited|reversal|cashback|cr)\b/i;
+  /\b(debited|spent|paid|payment(?!\s+(?:due|request|received|credited|deposited|refunded))|withdrawn|charged|purchase|txn of|sent|deducted|transferred(?!\s+(?:to|into|in)\s+your\b)|autopay|auto-?debit(?:ed)?|dr)\b/i;
+const STRONG_DEBIT_REGEX =
+  /\b(debited|spent|paid|withdrawn|charged|purchase|txn of|sent|deducted|transferred(?!\s+(?:to|into|in)\s+your\b)|autopay|auto-?debit(?:ed)?|dr)\b/i;
+const CREDIT_REGEX =
+  /\b(credited|received|refunded|deposited|reversal|cashback|transferred\s+(?:to|into|in)\s+your\b|cr)\b/i;
 
 // Regex patterns for currency and amounts (e.g. INR 500, USD 18.50, Rs. 1,200.50, ₹450, $15.99)
 // Global flag: a message can contain more than one currency-tagged number
@@ -42,7 +45,7 @@ const BARE_NUMBER_REGEX = /\b\d[\d,]*(?:\.\d{1,2})?\b/g;
 
 // A number preceded by these words is an account balance, not the
 // transaction amount, and should be skipped.
-const BALANCE_CONTEXT_REGEX = /\b(avl|avbl|available|bal|balance)\b/i;
+const BALANCE_CONTEXT_REGEX = /\b(avl|avbl|available|bal|balance|limit)\b/i;
 
 // A bare number preceded by these words is an account/card/reference digit
 // or a date component, not an amount.
@@ -53,7 +56,7 @@ const NUMBER_EXCLUSION_CONTEXT_REGEX =
 const MERCHANT_TOKEN = "(?:[A-Za-z0-9&'*_-]|\\.(?=[A-Za-z0-9&'-]))+";
 const MERCHANT_NAME = `${MERCHANT_TOKEN}(?:\\s+${MERCHANT_TOKEN}){0,4}?`;
 const MERCHANT_STOP =
-  "(?:\\s+(?:on|using|via|with|ref|utr|rrn|bal|avbl|avl|dated|through|thru|card|a\\/c|ac|acct|account|ending|from|successfully|successful|not\\s+you|if\\s+not|call|to\\s+dispute|sms|block)\\b|\\s+(?:Rs\\.?|INR|USD|EUR|GBP|Amt|Amount)\\b|\\s*[₹$€£]|[.,;|]|$)";
+  "(?:\\s+(?:on|using|via|with|ref|utr|rrn|bal|avbl|avl|dated|through|thru|card|a\\/c|ac|acct|account|ending|from|successfully|successful|processed|completed|not\\s+you|if\\s+not|call|to\\s+dispute|sms|block)\\b|\\s+(?:Rs\\.?|INR|USD|EUR|GBP|Amt|Amount)\\b|\\s*[₹$€£]|[.,;|]|$)";
 const MERCHANT_PATTERNS = [
   // Structured Indian UPI narration: "UPI/DR/123456/SWIGGY/YESB/..." or "Info: UPI/P2M/123/ZOMATO"
   /\bUPI\/(?:DR|CR|P2M|P2A|PAY|REF|INT)\/[^/\s;]+\/([A-Za-z][A-Za-z0-9 .&'*-]{1,40}?)(?:\/|[.,;|]|\s+(?:on|ref|utr|rrn|bal|avl|avbl)\b|$)/i,
@@ -176,9 +179,15 @@ export function parseFinancialMessage(text: string): ParsedTransaction {
   } else if (isCredit && !isDebit) {
     result.direction = "CREDIT";
   } else if (isDebit && isCredit) {
-    const debitIdx = cleanText.search(DEBIT_REGEX);
-    const creditIdx = cleanText.search(CREDIT_REGEX);
-    result.direction = debitIdx < creditIdx ? "DEBIT" : "CREDIT";
+    // If the only debit token is the ambiguous noun "payment" (e.g. "Payment of Rs 500 received from Rahul"),
+    // the explicit credit verb takes precedence so incoming payments are never misclassified as expenses.
+    if (!STRONG_DEBIT_REGEX.test(cleanText)) {
+      result.direction = "CREDIT";
+    } else {
+      const debitIdx = cleanText.search(STRONG_DEBIT_REGEX);
+      const creditIdx = cleanText.search(CREDIT_REGEX);
+      result.direction = debitIdx < creditIdx ? "DEBIT" : "CREDIT";
+    }
   }
 
   // 2. Extract Amount and Currency
@@ -192,7 +201,7 @@ export function parseFinancialMessage(text: string): ParsedTransaction {
         : -1;
 
   const isBalanceContext = (idx: number) =>
-    BALANCE_CONTEXT_REGEX.test(cleanText.slice(Math.max(0, idx - 20), idx));
+    BALANCE_CONTEXT_REGEX.test(cleanText.slice(Math.max(0, idx - 28), idx));
 
   const taggedMatches = [
     ...cleanText.matchAll(AMOUNT_PREFIX_REGEX),

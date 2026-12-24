@@ -9,6 +9,9 @@ from urllib.request import Request, urlopen
 from .schema import FeedbackRecord
 from .validation import eligible_feedback
 
+_MAX_RESPONSE_BYTES = 10 * 1024 * 1024  # 10 MiB
+_MAX_CONSUME_BATCH_SIZE = 1000  # Matches Spring Boot POST /api/internal/ml/feedback/consume limit
+
 
 class FeedbackClientError(RuntimeError):
     """Raised when the Spring Boot feedback endpoint cannot be consumed safely."""
@@ -38,7 +41,9 @@ def _request_json(
     request = Request(url, headers=headers, method=method, data=body)
     try:
         with urlopen(request, timeout=timeout) as response:  # nosec B310 - scheme checked above
-            raw = response.read()
+            raw = response.read(_MAX_RESPONSE_BYTES + 1)
+            if len(raw) > _MAX_RESPONSE_BYTES:
+                raise FeedbackClientError("Feedback endpoint response exceeded maximum allowed size")
     except HTTPError as exc:
         raise FeedbackClientError(f"Feedback endpoint returned HTTP {exc.code}") from exc
     except URLError as exc:
@@ -126,16 +131,23 @@ def mark_feedback_consumed(
     feedback_ids: list[str],
     *,
     timeout: float = 30.0,
+    batch_size: int = _MAX_CONSUME_BATCH_SIZE,
 ) -> None:
-    """Mark successfully published feedback as consumed by the training job."""
-    if not feedback_ids:
+    """Mark successfully published feedback as consumed in <=1000-ID batches."""
+    if not 1 <= batch_size <= _MAX_CONSUME_BATCH_SIZE:
+        raise ValueError(f"batch_size must be between 1 and {_MAX_CONSUME_BATCH_SIZE}")
+    unique_ids = list(dict.fromkeys(fid.strip() for fid in feedback_ids if isinstance(fid, str) and fid.strip()))
+    if not unique_ids:
         return
-    payload = _request_json(
-        f"{base_url.rstrip('/')}/api/internal/ml/feedback/consume",
-        token,
-        method="POST",
-        payload={"feedbackIds": feedback_ids},
-        timeout=timeout,
-    )
-    if not isinstance(payload, Mapping) or payload.get("status") != "ok":
-        raise FeedbackClientError("Feedback endpoint did not acknowledge consumption")
+    endpoint = f"{base_url.rstrip('/')}/api/internal/ml/feedback/consume"
+    for start in range(0, len(unique_ids), batch_size):
+        chunk = unique_ids[start : start + batch_size]
+        payload = _request_json(
+            endpoint,
+            token,
+            method="POST",
+            payload={"feedbackIds": chunk},
+            timeout=timeout,
+        )
+        if not isinstance(payload, Mapping) or payload.get("status") != "ok":
+            raise FeedbackClientError("Feedback endpoint did not acknowledge consumption")

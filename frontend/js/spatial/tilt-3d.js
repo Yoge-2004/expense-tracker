@@ -106,14 +106,22 @@ function initDockMagnification(containerSel, itemSel, radius = 110, maxBoost = 0
 }
 
 function initMagneticButtons(selector) {
+  let magRaf = 0, lastEvt = null;
   document.addEventListener("pointermove", (e) => {
     if (window.innerWidth <= 900) return;
-    const btn = e.target.closest?.(selector);
-    if (!btn) return;
-    const r = btn.getBoundingClientRect();
-    const dx = ((e.clientX - (r.left + r.width * 0.5)) / Math.max(1, r.width * 0.5)) * 4.2;
-    const dy = ((e.clientY - (r.top + r.height * 0.5)) / Math.max(1, r.height * 0.5)) * 3.2;
-    btn.style.transform = `translate3d(${dx.toFixed(2)}px, ${dy.toFixed(2)}px, 0)`;
+    lastEvt = e;
+    if (magRaf) return;
+    magRaf = requestAnimationFrame(() => {
+      magRaf = 0;
+      const ev = lastEvt;
+      if (!ev) return;
+      const btn = ev.target?.closest?.(selector);
+      if (!btn) return;
+      const r = btn.getBoundingClientRect();
+      const dx = ((ev.clientX - (r.left + r.width * 0.5)) / Math.max(1, r.width * 0.5)) * 4.2;
+      const dy = ((ev.clientY - (r.top + r.height * 0.5)) / Math.max(1, r.height * 0.5)) * 3.2;
+      btn.style.transform = `translate3d(${dx.toFixed(2)}px, ${dy.toFixed(2)}px, 0)`;
+    });
   }, { passive: true });
 
   document.addEventListener("pointerout", (e) => {

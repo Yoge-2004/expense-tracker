@@ -215,15 +215,16 @@ function RootLayoutNav() {
               screenOptions={{
                 headerShown: false,
                 contentStyle: { backgroundColor: themeColors.bg },
-                animation: 'none',
+                animation: 'fade_from_bottom',
+                animationDuration: 240,
               }}
             >
               <Stack.Screen name="login" options={{ animation: 'fade' }} />
               <Stack.Screen name="register" options={{ animation: 'slide_from_right' }} />
               <Stack.Screen name="forgot-password" options={{ animation: 'slide_from_right' }} />
               <Stack.Screen name="notifications" options={{ animation: 'slide_from_right' }} />
-              <Stack.Screen name="expo-auth-session" options={{ animation: 'none' }} />
-              <Stack.Screen name="(tabs)" options={{ animation: 'none' }} />
+              <Stack.Screen name="expo-auth-session" options={{ animation: 'fade' }} />
+              <Stack.Screen name="(tabs)" options={{ animation: 'fade' }} />
             </Stack>
           </View>
         </SafeAreaInsetsContext.Provider>

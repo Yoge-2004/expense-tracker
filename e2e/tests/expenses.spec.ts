@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { mockDashboardApi, openExpenseModal, openProfileModal, seedSession } from './support/dashboard';
+import { mockDashboardApi, openExpenseModal, openProfileModal, seedSession, openWorkspaceGroup } from './support/dashboard';
 
 test.describe('Expense & Ledger management flows', () => {
   test.beforeEach(async ({ page }) => {
@@ -75,7 +75,7 @@ test.describe('Expense & Ledger management flows', () => {
   });
 
   test('opens planning goals, subscriptions, and profile security controls', async ({ page }) => {
-    await page.locator('#workspaceTabs [data-nav-group="planning"]').click();
+    await openWorkspaceGroup(page, 'planning');
     await page.locator('#addGoalBtn').click();
     await expect(page.locator('#goalModal')).toHaveClass(/open/);
     await page.locator('#goalModal [data-close-modal="goalModal"]').first().click();

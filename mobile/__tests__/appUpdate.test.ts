@@ -36,8 +36,8 @@ const release = (over: Record<string, unknown> = {}) => ({
   body: '## What is new\n- Faster ledger\n- Update notices',
   published_at: '2026-10-21T10:00:00Z',
   assets: [
-    { name: 'notes.txt', browser_download_url: 'https://example.test/notes.txt', size: 10 },
-    { name: 'expense-tracker-1.0.5.apk', browser_download_url: 'https://example.test/app.apk', size: 52_428_800 },
+    { name: 'notes.txt', browser_download_url: 'https://github.com/Yoge-2004/expense-tracker/releases/download/v1.0.5/notes.txt', size: 10 },
+    { name: 'expense-tracker-1.0.5.apk', browser_download_url: 'https://github.com/Yoge-2004/expense-tracker/releases/download/v1.0.5/app.apk', size: 52_428_800 },
   ],
   ...over,
 });
@@ -56,7 +56,7 @@ describe('releaseInfoFromGitHub', () => {
     const info = releaseInfoFromGitHub(release(), '1.0.4');
     expect(info.hasUpdate).toBe(true);
     expect(info.latestVersion).toBe('v1.0.5');
-    expect(info.apkDownloadUrl).toBe('https://example.test/app.apk');
+    expect(info.apkDownloadUrl).toBe('https://github.com/Yoge-2004/expense-tracker/releases/download/v1.0.5/app.apk');
     expect(info.apkSize).toBe(52_428_800);
   });
 

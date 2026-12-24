@@ -4,6 +4,7 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.AppenderBase;
 import jakarta.annotation.PostConstruct;
+import jakarta.annotation.PreDestroy;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 import java.time.Instant;
@@ -25,6 +26,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 public class MemoryLogAppender extends AppenderBase<ILoggingEvent> {
 
     static final int MAX_CAPACITY = 1000;
+    static final int MAX_MESSAGE_LENGTH = 2048;
     private final ConcurrentLinkedDeque<LogEntryDto> buffer = new ConcurrentLinkedDeque<>();
     private final AtomicInteger bufferSize = new AtomicInteger(0);
     private static final DateTimeFormatter ISO_FMT = DateTimeFormatter.ISO_INSTANT.withZone(ZoneOffset.UTC);
@@ -38,6 +40,15 @@ public class MemoryLogAppender extends AppenderBase<ILoggingEvent> {
         root.addAppender(this);
     }
 
+    @PreDestroy
+    public void unregister() {
+        Logger root = (Logger) LoggerFactory.getLogger(Logger.ROOT_LOGGER_NAME);
+        root.detachAppender(this);
+        stop();
+        buffer.clear();
+        bufferSize.set(0);
+    }
+
     @Override
     protected void append(ILoggingEvent event) {
         if (event == null) {
@@ -49,12 +60,16 @@ public class MemoryLogAppender extends AppenderBase<ILoggingEvent> {
         if ("CRITICAL".equals(lvl) || "FATAL".equals(lvl)) lvl = "ERROR";
 
         String maskedMessage = SensitiveDataMasker.mask(event.getFormattedMessage());
+        String boundedMessage = maskedMessage == null ? ""
+                : (maskedMessage.length() > MAX_MESSAGE_LENGTH
+                        ? maskedMessage.substring(0, MAX_MESSAGE_LENGTH) + "..."
+                        : maskedMessage);
         buffer.addLast(new LogEntryDto(
                 formattedTime,
                 lvl,
                 event.getThreadName(),
                 event.getLoggerName(),
-                maskedMessage != null ? maskedMessage : ""
+                boundedMessage
         ));
         bufferSize.incrementAndGet();
         while (bufferSize.get() > MAX_CAPACITY && buffer.pollFirst() != null) {
@@ -94,7 +109,7 @@ public class MemoryLogAppender extends AppenderBase<ILoggingEvent> {
         if (level == null || level.isBlank() || "ALL".equalsIgnoreCase(level)) {
             return 0;
         }
-        return switch (level.trim().toUpperCase()) {
+        return switch (level.trim().toUpperCase(Locale.ROOT)) {
             case "CRITICAL", "FATAL", "ERROR" -> 40;
             case "WARN", "WARNING" -> 30;
             case "INFO" -> 20;

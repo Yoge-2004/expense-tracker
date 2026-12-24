@@ -101,4 +101,10 @@ class TfidfCategoryModel:
 
     @classmethod
     def load(cls, path: Path) -> "TfidfCategoryModel":
-        return joblib.load(path / "model.joblib")
+        artifact = path / "model.joblib"
+        if not artifact.is_file():
+            raise FileNotFoundError(f"TF-IDF model artifact not found: {artifact}")
+        loaded = joblib.load(artifact)
+        if not isinstance(loaded, cls):
+            raise TypeError(f"Expected {cls.__name__} artifact, got {type(loaded).__name__}")
+        return loaded

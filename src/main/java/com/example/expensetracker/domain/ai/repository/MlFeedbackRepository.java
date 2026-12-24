@@ -40,7 +40,7 @@ public interface MlFeedbackRepository extends JpaRepository<MlFeedback, Long> {
 
     void deleteByUser(User user);
 
-    @Modifying(clearAutomatically = true)
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("DELETE FROM MlFeedback f WHERE f.user.id = :userId")
     void deleteByUserId(@Param("userId") Long userId);
 }

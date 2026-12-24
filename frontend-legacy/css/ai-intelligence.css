@@ -157,7 +157,7 @@
   color: #10120e;
   border: none;
   cursor: var(--cursor-pointer, pointer);
-  transition: all 0.15s ease;
+  transition: transform 0.15s ease, opacity 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
 }
 
 .ai-apply-btn:hover {
@@ -199,7 +199,7 @@
   color: var(--text-main, #ece7d8);
   border: 1px solid rgba(255, 255, 255, 0.1);
   cursor: var(--cursor-pointer, pointer);
-  transition: all 0.15s ease;
+  transition: transform 0.15s ease, opacity 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
 }
 
 [data-theme="light"] .ai-pill-chip {
@@ -400,7 +400,7 @@
   border-radius: 8px;
   border: 1px solid var(--border);
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
 }
 .ml-suite-tab-btn.active {
   font-weight: 700;
@@ -542,7 +542,7 @@
   background: transparent;
   color: var(--text-muted);
   cursor: pointer;
-  transition: all 0.18s ease;
+  transition: transform 0.18s ease, opacity 0.18s ease, background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
   white-space: nowrap;
 }
 .ml-forecast-horizon:hover {
@@ -566,7 +566,7 @@
   font-weight: 700;
   border-radius: 8px;
   cursor: pointer;
-  transition: all 0.18s ease;
+  transition: transform 0.18s ease, opacity 0.18s ease, background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
   display: inline-flex;
   align-items: center;
   justify-content: center;

@@ -55,7 +55,7 @@ export class CashflowBars3D {
   }
 
   _mountCard() {
-    const grid = document.querySelector('.charts-grid[data-group="analytics"]');
+    const grid = document.querySelector('.charts-grid[data-group="analytics"], [data-group="analytics"] .charts-grid, .charts-grid');
     if (!grid || document.getElementById("cashflow3dCanvas")) return;
 
     const card = document.createElement("div");
@@ -162,8 +162,10 @@ export class CashflowBars3D {
     });
 
     if ("ResizeObserver" in window) {
-      new ResizeObserver(() => this._resize()).observe(this._canvas.parentElement);
+      this._ro = new ResizeObserver(() => this._resize());
+      this._ro.observe(this._canvas.parentElement);
     }
+    window.addEventListener("pagehide", () => this.dispose(), { once: true });
   }
 
   _pickPillar(e) {
@@ -290,5 +292,25 @@ export class CashflowBars3D {
     this._camera.position.set(cx, cy, cz);
     this._camera.lookAt(0, 1.2, 0);
     this._renderer.render(this._scene, this._camera);
+  }
+
+  dispose() {
+    this._animFrames = 0;
+    this._ro?.disconnect();
+    this._ro = null;
+    if (this._group) {
+      while (this._group.children.length) {
+        const ch = this._group.children.pop();
+        ch.geometry?.dispose();
+        ch.material?.dispose();
+      }
+    }
+    if (this._grid) {
+      this._grid.geometry?.dispose();
+      const mats = Array.isArray(this._grid.material) ? this._grid.material : [this._grid.material];
+      mats.forEach(m => m?.dispose());
+    }
+    this._renderer?.dispose();
+    this._renderer = null;
   }
 }

@@ -21,11 +21,9 @@ import com.example.expensetracker.infrastructure.exception.RateLimitExceededExce
 import com.example.expensetracker.infrastructure.security.LoginAttemptGuard;
 
 
-
-
 /**
  * Concurrency, Race Condition, and Multithreaded Stress Tests.
- * Ensures the system maintains ACID transactional integrity and rate-limiting
+ * Ensures the system maintains exact ACID transactional integrity and rate-limiting
  * invariants under simultaneous multi-core contention.
  */
 @SpringBootTest
@@ -71,7 +69,7 @@ class ConcurrencyAndRaceConditionTest {
     }
 
     @Test
-    @DisplayName("Concurrent deposits to SavingsGoal correctly accumulate without deadlock or dropped writes")
+    @DisplayName("Concurrent deposits to SavingsGoal accumulate exact committed total with zero lost updates")
     void concurrentSavingsGoalDeposits_accumulateSafely() throws Exception {
         int threadCount = 10;
         BigDecimal depositPerThread = new BigDecimal("25.00");
@@ -87,7 +85,7 @@ class ConcurrencyAndRaceConditionTest {
                     savingsGoalService.depositToGoal(testGoal.getId(), depositPerThread, testUser);
                     successCount.incrementAndGet();
                 } catch (Exception e) {
-                    // Contention tracked
+                    // Optimistic/pessimistic lock contention tracked; only committed deposits count
                 } finally {
                     endGate.countDown();
                 }
@@ -102,8 +100,11 @@ class ConcurrencyAndRaceConditionTest {
         assertTrue(successCount.get() > 0, "At least some deposits must succeed under contention");
 
         SavingsGoal reloaded = savingsGoalRepository.findById(testGoal.getId()).orElseThrow();
-        assertTrue(reloaded.getCurrentAmount().compareTo(BigDecimal.ZERO) > 0,
-                "Final balance must reflect successful deposits");
+        BigDecimal expectedExactTotal = depositPerThread.multiply(BigDecimal.valueOf(successCount.get()));
+        assertEquals(0, reloaded.getCurrentAmount().compareTo(expectedExactTotal),
+                "Lost update detected! Expected exact committed sum " + expectedExactTotal
+                        + " (" + successCount.get() + " committed deposits) but persisted balance was "
+                        + reloaded.getCurrentAmount());
     }
 
     @Test

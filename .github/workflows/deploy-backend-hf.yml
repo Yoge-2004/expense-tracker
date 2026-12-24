@@ -23,6 +23,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: deploy-backend-hf
+  cancel-in-progress: false
+
 env:
   HF_SPACE_REPO: Yoge-2004/expense-tracker-backend
 
@@ -30,6 +34,7 @@ jobs:
   build-and-deploy:
     name: Build Spring Boot JAR and deploy combined Space
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -60,6 +65,8 @@ jobs:
           cp .dockerignore hf-space-payload/.dockerignore
           cp -R docker hf-space-payload/docker
           cp -R ml hf-space-payload/ml
+          rm -rf hf-space-payload/ml/tests hf-space-payload/ml/notebooks hf-space-payload/ml/artifacts hf-space-payload/ml/data hf-space-payload/ml/docs hf-space-payload/ml/jobs hf-space-payload/ml/.venv hf-space-payload/ml/.pytest_cache hf-space-payload/ml/.ruff_cache
+          find hf-space-payload/ml -type d -name '__pycache__' -exec rm -rf {} +
           cp hf-space/README.md hf-space-payload/README.md
           ls -lah hf-space-payload
 

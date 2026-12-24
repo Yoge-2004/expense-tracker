@@ -656,33 +656,31 @@ export async function detectAndAddExpenseFromMessage(
 
         if (!matchedCategoryId && allCats.length > 0) {
           const other = allCats.find((c) => /other|misc|general/i.test(c.name || ''));
-          if (other?.id) {
-            matchedCategoryId = other.id;
-            matchedCategoryName = other.name || null;
+          const fallbackCat = other?.id ? other : allCats.find((c) => typeof c.id === 'number' && c.id > 0);
+          if (fallbackCat?.id) {
+            matchedCategoryId = fallbackCat.id;
+            matchedCategoryName = fallbackCat.name || null;
           }
         }
       } catch (e) {
         console.debug('[Notifications] Category matching failed:', e);
       }
 
-      const description = buildTransactionDescription(parsed, matchedCategoryName, false);
+      // Backend ExpenseRequest enforces @NotNull @Positive categoryId; if categories could not be fetched
+      // (e.g. transient network/server outage), defer instead of sending an invalid HTTP 400 payload.
+      if (matchedCategoryId == null || matchedCategoryId <= 0) {
+        return { ...parsed, addedToExpense: false, failureKind: 'network', mlFailed };
+      }
 
-      const payload: {
-        amount: number;
-        description: string;
-        expenseDate: string;
-        isRecurring: boolean;
-        categoryId?: number;
-      } = {
+      const description = buildTransactionDescription(parsed, matchedCategoryName, false).slice(0, 500);
+
+      const payload = {
         amount: parsed.amount,
         description,
         expenseDate: localDateString(options?.capturedAt),
         isRecurring: false,
+        categoryId: matchedCategoryId,
       };
-      // Only attach categoryId when resolved from the user's real category list (backend treats null safely as uncategorized).
-      if (matchedCategoryId != null && matchedCategoryId > 0) {
-        payload.categoryId = matchedCategoryId;
-      }
 
       await apiRequest(`/expenses/user/${uid}`, {
         method: 'POST',
@@ -749,8 +747,8 @@ export async function detectAndAddCreditFromMessage(
     }
 
     if (uid) {
-      const source = (parsed.merchant || '').trim() || 'Bank Credit';
-      const description = buildTransactionDescription(parsed, 'Bank Credit', true);
+      const source = ((parsed.merchant || '').trim() || 'Bank Credit').slice(0, 150);
+      const description = buildTransactionDescription(parsed, 'Bank Credit', true).slice(0, 500);
 
       const payload = {
         amount: parsed.amount,
@@ -856,7 +854,7 @@ export function registerIncomingNotificationListener(userId?: string | null) {
       const body = notification?.request?.content?.body || '';
       const fullText = `${title} ${body}`.trim();
 
-      if (/Auto-Added Debit|Debit recorded:|Credit recorded:|Synced \d+ Transactions?|Budget Warning:|Budget Exceeded:|Goal Accomplished:|Upcoming Renewal:|ExpenseTracker|Midday Expense Check|Daily Ledger Wrap-up|Recorded to your expenses automatically|Recorded to your ledger|Allocate to savings goals/i.test(fullText)) {
+      if (/Auto-Added (?:Debit|Expense|Income)|Debit recorded:|Credit recorded:|Synced \d+ Transactions?|Budget Warning:|Budget Exceeded:|Goal Accomplished:|Upcoming Renewal:|ExpenseTracker|Midday Expense Check|Daily Ledger Wrap-up|Recorded to your expenses automatically|Recorded to your ledger|Allocate to savings goals/i.test(fullText)) {
         return;
       }
 

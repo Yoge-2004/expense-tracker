@@ -2,6 +2,7 @@ package com.example.expensetracker.domain.budget.model;
 
 import java.time.DayOfWeek;
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.time.temporal.TemporalAdjusters;
 import java.util.Locale;
 
@@ -32,10 +33,20 @@ public enum BudgetPeriod {
         public LocalDate[] calculateWindow(Budget budget, LocalDate anchor) {
             if (budget.getStartDate() != null && budget.getEndDate() != null) {
                 return new LocalDate[]{budget.getStartDate(), budget.getEndDate()};
-            } else if (budget.getStartDate() != null && budget.getIntervalDays() != null && budget.getIntervalDays() > 0) {
-                return new LocalDate[]{budget.getStartDate(), budget.getStartDate().plusDays(budget.getIntervalDays())};
-            } else if (budget.getIntervalDays() != null && budget.getIntervalDays() > 0) {
-                return new LocalDate[]{anchor, anchor.plusDays(budget.getIntervalDays())};
+            }
+            Integer interval = budget.getIntervalDays();
+            if (interval != null && interval > 0) {
+                if (budget.getStartDate() != null) {
+                    // Repeating cycles of exactly `interval` days (both ends inclusive) counted from the start date,
+                    // so the window moves on once a cycle is over instead of staying frozen in the past.
+                    LocalDate start = budget.getStartDate();
+                    long elapsedDays = ChronoUnit.DAYS.between(start, anchor);
+                    long cycle = elapsedDays <= 0 ? 0 : elapsedDays / interval;
+                    LocalDate cycleStart = start.plusDays(cycle * interval);
+                    return new LocalDate[]{cycleStart, cycleStart.plusDays(interval - 1L)};
+                }
+                // No start date: a rolling window covering the last `interval` days, today included.
+                return new LocalDate[]{anchor.minusDays(interval - 1L), anchor};
             }
             LocalDate start = budget.getStartDate() != null ? budget.getStartDate() : anchor.withDayOfMonth(1);
             LocalDate end = budget.getEndDate() != null ? budget.getEndDate() : anchor.with(TemporalAdjusters.lastDayOfMonth());

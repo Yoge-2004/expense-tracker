@@ -2,8 +2,8 @@ package com.example.expensetracker.cucumber;
 
 import com.example.expensetracker.cucumber.CucumberSpringConfig.TestContext;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
@@ -74,10 +74,10 @@ public class ExpenseSteps {
                     + result.getResponse().getContentAsString());
         }
         JsonNode json = objectMapper.readTree(result.getResponse().getContentAsString());
-        if (!json.has("token") || json.get("token").asText().isBlank()) {
+        if (!json.has("token") || json.get("token").asString().isBlank()) {
             throw new IllegalStateException("Login response missing token: " + json);
         }
-        ctx.authToken = json.get("token").asText();
+        ctx.authToken = json.get("token").asString();
         ctx.userId = json.has("userId") ? json.get("userId").asLong() : null;
         ctx.email = email;
     }
@@ -104,7 +104,7 @@ public class ExpenseSteps {
                     .andReturn();
             JsonNode cats = objectMapper.readTree(listResult.getResponse().getContentAsString());
             for (JsonNode cat : cats) {
-                if (categoryName.equalsIgnoreCase(cat.get("name").asText())) {
+                if (categoryName.equalsIgnoreCase(cat.get("name").asString())) {
                     ctx.categoryId = cat.get("id").asLong();
                     return;
                 }
@@ -148,7 +148,7 @@ public class ExpenseSteps {
     public void verifyExpenseDescription(String expectedDescription) throws Exception {
         assertNotNull(ctx.lastResponse, "No response captured");
         JsonNode json = objectMapper.readTree(ctx.lastResponse.getResponse().getContentAsString());
-        assertEquals(expectedDescription, json.get("description").asText());
+        assertEquals(expectedDescription, json.get("description").asString());
     }
 
     @Given("I have {int} expenses")
@@ -256,7 +256,7 @@ public class ExpenseSteps {
                 .andReturn();
 
         JsonNode loginJson = objectMapper.readTree(loginResult.getResponse().getContentAsString());
-        String otherToken = loginJson.get("token").asText();
+        String otherToken = loginJson.get("token").asString();
         Long otherUserId = loginJson.get("userId").asLong();
 
         // Other user creates category

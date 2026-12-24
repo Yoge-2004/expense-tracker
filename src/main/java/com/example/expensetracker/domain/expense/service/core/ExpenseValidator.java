@@ -1,18 +1,17 @@
 package com.example.expensetracker.domain.expense.service.core;
 
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Component;
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 import com.example.expensetracker.domain.expense.model.Category;
 import com.example.expensetracker.domain.expense.model.Expense;
 import com.example.expensetracker.domain.expense.repository.CategoryRepository;
 import com.example.expensetracker.domain.user.model.User;
-
-
 
 /**
  * Dedicated validator enforcing domain invariants and security ownership policies for expenses.
@@ -25,10 +24,13 @@ import com.example.expensetracker.domain.user.model.User;
  */
 @Slf4j
 @Component
-@RequiredArgsConstructor
 public class ExpenseValidator {
 
     private final CategoryRepository categoryRepository;
+
+    public ExpenseValidator(CategoryRepository categoryRepository) {
+        this.categoryRepository = Objects.requireNonNull(categoryRepository, "categoryRepository must not be null");
+    }
 
     /**
      * Validates that the user context is present and has an assigned ID.
@@ -81,7 +83,7 @@ public class ExpenseValidator {
         Category category = categoryRepository.findById(categoryId)
                 .orElseThrow(() -> new IllegalArgumentException("Category not found"));
 
-        if (category.getUser() != null && !category.getUser().getId().equals(userId)) {
+        if (category.getUser() != null && !Objects.equals(category.getUser().getId(), userId)) {
             log.warn("Category ownership violation: categoryId={} does not belong to userId={}", categoryId, userId);
             throw new IllegalArgumentException("Category does not belong to this user");
         }
@@ -100,7 +102,7 @@ public class ExpenseValidator {
             log.warn("Rejected null existing expense ownership verification for userId={}", userId);
             throw new IllegalArgumentException("Expense cannot be null");
         }
-        if (existing.getUser() == null || !existing.getUser().getId().equals(userId)) {
+        if (existing.getUser() == null || !Objects.equals(existing.getUser().getId(), userId)) {
             log.warn("Ownership mismatch: expense id={} does not belong to userId={}",
                     existing.getId(), userId);
             throw new AccessDeniedException("Expense does not belong to this user");
@@ -114,7 +116,7 @@ public class ExpenseValidator {
      * @param user          the owner context
      * @param categoryCache in-memory cache for resolved categories
      */
-    public void validateBatch(java.util.List<Expense> expenses, User user, Map<Long, Category> categoryCache) {
+    public void validateBatch(List<Expense> expenses, User user, Map<Long, Category> categoryCache) {
         validateUser(user);
         if (expenses == null || expenses.isEmpty()) {
             return;
@@ -122,12 +124,15 @@ public class ExpenseValidator {
 
         for (Expense exp : expenses) {
             validateExpenseBasic(exp, user.getId());
+            if (exp.getDescription() != null) {
+                exp.setDescription(exp.getDescription().trim());
+            }
             if (exp.getCategory() != null && exp.getCategory().getId() != null) {
                 Long catId = exp.getCategory().getId();
                 Category category = categoryCache.computeIfAbsent(catId, id -> {
                     Category c = categoryRepository.findById(id)
                             .orElseThrow(() -> new IllegalArgumentException("Category not found with id: " + id));
-                    if (c.getUser() != null && !c.getUser().getId().equals(user.getId())) {
+                    if (c.getUser() != null && !Objects.equals(c.getUser().getId(), user.getId())) {
                         throw new IllegalArgumentException("Category does not belong to this user");
                     }
                     return c;

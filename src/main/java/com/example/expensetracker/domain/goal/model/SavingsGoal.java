@@ -24,7 +24,8 @@ import com.example.expensetracker.domain.user.model.User;
  */
 @Entity
 @Table(name = "savings_goals", indexes = {
-    @Index(name = "idx_savings_user", columnList = "user_id")
+    @Index(name = "idx_savings_user", columnList = "user_id"),
+    @Index(name = "idx_savings_recurring_due", columnList = "is_recurring, next_due_date")
 })
 @Getter
 @Setter
@@ -102,6 +103,14 @@ public class SavingsGoal extends BaseEntity {
      */
     @Column(name = "next_due_date")
     private LocalDate nextDueDate;
+
+    /**
+     * The date the schedule originally started on. Month-based frequencies clamp to the end of short months, so the
+     * original day-of-month has to be remembered or a schedule that started on the 31st would drift to the 28th.
+     * {@code null} on rows created before this column existed.
+     */
+    @Column(name = "recurrence_anchor")
+    private LocalDate recurrenceAnchor;
 
     /**
      * Optional end date when recurring contributions should cease.

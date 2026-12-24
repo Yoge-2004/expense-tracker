@@ -1,12 +1,14 @@
 package com.example.expensetracker.infrastructure.config;
 
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
-
+import java.util.Objects;
 
 /**
  * Configuration class that exposes core Spring Security beans.
@@ -17,29 +19,47 @@ import org.springframework.security.crypto.password.PasswordEncoder;
  * and user registration flows.</p>
  *
  * <p>{@link BCryptPasswordEncoder} is used as the password hashing strategy,
- * providing adaptive one-way hashing with built-in salting to protect stored
- * credentials against brute-force and rainbow table attacks.</p>
+ * with a configurable work factor ({@code app.security.bcrypt.strength}, default {@code 10})
+ * validated within BCrypt's supported {@code [4, 31]} range.</p>
  *
  * @author Yogeshwaran
- * @version 1.0
+ * @version 1.1
  * @see org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder
  * @see org.springframework.security.authentication.AuthenticationManager
  */
-@Configuration
+@Slf4j
+@Configuration(proxyBeanMethods = false)
 public class SecurityBeansConfig {
+
+    static final int MIN_BCRYPT_STRENGTH = 4;
+    static final int MAX_BCRYPT_STRENGTH = 31;
+    static final int RECOMMENDED_MIN_STRENGTH = 10;
+    static final int DEFAULT_BCRYPT_STRENGTH = 10;
 
     /**
      * Creates a {@link PasswordEncoder} bean using the BCrypt hashing algorithm.
      *
-     * <p>BCrypt automatically handles salt generation and includes a work factor
-     * that can be increased over time to remain resistant to brute-force attacks
-     * as hardware becomes faster.</p>
+     * <p>BCrypt automatically handles salt generation and uses the configured work factor
+     * ({@code app.security.bcrypt.strength}, default {@code 10}) so operators can increase
+     * hashing cost as hardware improves without code changes, while preserving compatibility
+     * with existing {@code $2a$}/{@code $2b$} hashes.</p>
      *
-     * @return a {@link BCryptPasswordEncoder} instance
+     * @param strength BCrypt log rounds in {@code [4, 31]}
+     * @return a configured {@link BCryptPasswordEncoder} instance
      */
     @Bean
-    public PasswordEncoder passwordEncoder() {
-        return new BCryptPasswordEncoder();
+    public PasswordEncoder passwordEncoder(
+            @Value("${app.security.bcrypt.strength:" + DEFAULT_BCRYPT_STRENGTH + "}") int strength) {
+        if (strength < MIN_BCRYPT_STRENGTH || strength > MAX_BCRYPT_STRENGTH) {
+            throw new IllegalArgumentException(
+                    "BCrypt strength must be between " + MIN_BCRYPT_STRENGTH
+                            + " and " + MAX_BCRYPT_STRENGTH + ", got: " + strength);
+        }
+        if (strength < RECOMMENDED_MIN_STRENGTH) {
+            log.warn("BCrypt work factor {} is below the recommended minimum of {}; use only in non-production environments.",
+                    strength, RECOMMENDED_MIN_STRENGTH);
+        }
+        return new BCryptPasswordEncoder(strength);
     }
 
     /**
@@ -57,6 +77,7 @@ public class SecurityBeansConfig {
     @Bean
     public AuthenticationManager authenticationManager(
             AuthenticationConfiguration config) {
+        Objects.requireNonNull(config, "AuthenticationConfiguration must not be null");
         return config.getAuthenticationManager();
     }
 }

@@ -3,6 +3,7 @@ package com.example.expensetracker.domain.admin.service.users;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
+import java.util.Locale;
 import java.util.Objects;
 
 import com.example.expensetracker.domain.user.model.Role;
@@ -36,16 +37,27 @@ public class AdminAuthorizationPolicy {
      * Super admins manage everyone; anyone else only themselves or accounts ranked strictly below them.
      */
     public void requireCanManage(User actor, User target) {
+        if (actor == null) {
+            throw new ForbiddenException("Authenticated actor is required");
+        }
+        if (target == null) {
+            throw new BadRequestException("Target user is required");
+        }
         if (actor.isSuperAdmin() || Objects.equals(actor.getId(), target.getId())) {
             return;
         }
         if (rank(actor.getRole()) <= rank(target.getRole())) {
+            String targetRoleLabel = (target.getRole() != null ? target.getRole().name() : "ROLE_USER")
+                    .replace("ROLE_", "").toLowerCase(Locale.ROOT).replace('_', ' ');
             throw new ForbiddenException("You do not have permission to manage an account with the "
-                    + target.getRole().name().replace("ROLE_", "").toLowerCase().replace('_', ' ') + " role");
+                    + targetRoleLabel + " role");
         }
     }
 
     public void requireSuperAdminForPrivilegedRole(User actor, Role role) {
+        if (actor == null) {
+            throw new ForbiddenException("Authenticated actor is required");
+        }
         if (rank(role) >= rank(Role.ROLE_ADMIN) && !actor.isSuperAdmin()) {
             throw new ForbiddenException("Only a Super Administrator can create Administrator or Super Administrator accounts");
         }

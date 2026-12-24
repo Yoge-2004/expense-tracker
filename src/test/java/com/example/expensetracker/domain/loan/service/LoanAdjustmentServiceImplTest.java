@@ -8,12 +8,21 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.*;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import com.example.expensetracker.domain.expense.model.Expense;
 import com.example.expensetracker.domain.expense.repository.ExpenseRepository;
@@ -26,9 +35,6 @@ import com.example.expensetracker.domain.loan.repository.LoanAdjustmentRepositor
 import com.example.expensetracker.domain.user.model.User;
 import com.example.expensetracker.domain.user.repository.UserRepository;
 import com.example.expensetracker.infrastructure.exception.ResourceNotFoundException;
-
-
-
 
 @ExtendWith(MockitoExtension.class)
 class LoanAdjustmentServiceImplTest {
@@ -91,6 +97,23 @@ class LoanAdjustmentServiceImplTest {
     }
 
     @Test
+    @DisplayName("createLoan rejects null loan type and null adjustmentDate")
+    void createLoan_rejectsNullTypeAndAdjustmentDate() {
+        LoanAdjustmentRequest nullType = new LoanAdjustmentRequest(
+                "Alex", null, new BigDecimal("500.00"),
+                LocalDate.of(2026, 10, 20), null, null, false
+        );
+        assertThrows(IllegalArgumentException.class, () -> loanAdjustmentService.createLoan(nullType, 1L));
+
+        LoanAdjustmentRequest nullDate = new LoanAdjustmentRequest(
+                "Alex", LoanType.LENT, new BigDecimal("500.00"),
+                null, null, null, false
+        );
+        assertThrows(IllegalArgumentException.class, () -> loanAdjustmentService.createLoan(nullDate, 1L));
+        verify(loanAdjustmentRepository, never()).save(any());
+    }
+
+    @Test
     @DisplayName("createLoan connects existing expense and configures customized reminder")
     void createLoan_withExpenseAndReminder() {
         when(userRepository.findById(1L)).thenReturn(Optional.of(user));
@@ -142,8 +165,11 @@ class LoanAdjustmentServiceImplTest {
     }
 
     @Test
-    @DisplayName("toggleSettleLoan switches unsettled to settled with today's date")
-    void toggleSettleLoan_marksSettled() {
+    @DisplayName("toggleSettleLoan switches unsettled to settled using injected Clock")
+    void toggleSettleLoan_marksSettledWithInjectedClock() {
+        Clock fixedClock = Clock.fixed(Instant.parse("2026-11-15T10:00:00Z"), ZoneOffset.UTC);
+        LoanAdjustmentServiceImpl clockedService = new LoanAdjustmentServiceImpl(
+                loanAdjustmentRepository, userRepository, expenseRepository, fixedClock);
         when(userRepository.findById(1L)).thenReturn(Optional.of(user));
 
         LoanAdjustment existing = LoanAdjustment.builder()
@@ -159,10 +185,10 @@ class LoanAdjustmentServiceImplTest {
         when(loanAdjustmentRepository.findByIdAndUser(102L, user)).thenReturn(Optional.of(existing));
         when(loanAdjustmentRepository.save(any(LoanAdjustment.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        LoanAdjustmentDto toggled = loanAdjustmentService.toggleSettleLoan(102L, 1L);
+        LoanAdjustmentDto toggled = clockedService.toggleSettleLoan(102L, 1L);
 
         assertTrue(toggled.isSettled());
-        assertEquals(LocalDate.now(), toggled.settledDate());
+        assertEquals(LocalDate.of(2026, 11, 15), toggled.settledDate());
     }
 
     @Test
@@ -189,7 +215,6 @@ class LoanAdjustmentServiceImplTest {
         assertEquals(new BigDecimal("2000.00"), metrics.totalBorrowed());
         assertEquals(new BigDecimal("3000.00"), metrics.lentPending());
         assertEquals(new BigDecimal("1200.00"), metrics.borrowedPending());
-        // Net Balance = lentPending (3000) - borrowedPending (1200) = +1800
         assertEquals(new BigDecimal("1800.00"), metrics.netBalance());
         assertEquals(4, metrics.totalCount());
         assertEquals(2, metrics.pendingCount());

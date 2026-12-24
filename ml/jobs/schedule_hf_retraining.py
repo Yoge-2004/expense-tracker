@@ -9,8 +9,8 @@ SCRIPT_URL = (
 
 
 def create_or_replace_schedule() -> object:
-    """Create the unattended HF retraining schedule using encrypted secrets."""
-    from huggingface_hub import create_scheduled_uv_job, list_scheduled_jobs
+    """Create the unattended HF retraining schedule using encrypted secrets without downtime."""
+    from huggingface_hub import create_scheduled_uv_job, delete_scheduled_job, list_scheduled_jobs
 
     token = os.environ["HF_TOKEN"]
     feedback_token = os.environ["EXPENSE_ML_FEEDBACK_TOKEN"]
@@ -18,14 +18,14 @@ def create_or_replace_schedule() -> object:
     name = os.getenv("EXPENSE_ML_SCHEDULE_NAME", "expense-tracker-ml-retrain")
 
     existing = list(list_scheduled_jobs(labels={"name": name}, token=token))
-    for job in existing:
-        job_id = getattr(job, "id", None) or getattr(job, "scheduled_job_id", None)
-        if job_id:
-            from huggingface_hub import delete_scheduled_job
+    existing_ids = [
+        job_id
+        for job in existing
+        if (job_id := getattr(job, "id", None) or getattr(job, "scheduled_job_id", None))
+    ]
 
-            delete_scheduled_job(job_id, token=token)
-
-    return create_scheduled_uv_job(
+    # Create the replacement schedule first so a transient failure never leaves zero active schedules.
+    created = create_scheduled_uv_job(
         SCRIPT_URL,
         schedule=schedule,
         name=name,
@@ -33,7 +33,7 @@ def create_or_replace_schedule() -> object:
         timeout=os.getenv("EXPENSE_ML_JOB_TIMEOUT", "30m"),
         concurrency=False,
         env={
-            "EXPENSE_ML_REPO_REF": "main",
+            "EXPENSE_ML_REPO_REF": os.getenv("EXPENSE_ML_REPO_REF", "main"),
             "EXPENSE_ML_SCHEDULED": "1",
             "EXPENSE_ML_NO_TRANSFORMER": "1",
             "HF_MODEL_REPO": os.getenv(
@@ -59,6 +59,13 @@ def create_or_replace_schedule() -> object:
         },
         token=token,
     )
+
+    new_job_id = getattr(created, "id", None) or getattr(created, "scheduled_job_id", None)
+    for old_job_id in existing_ids:
+        if old_job_id != new_job_id:
+            delete_scheduled_job(old_job_id, token=token)
+
+    return created
 
 
 if __name__ == "__main__":

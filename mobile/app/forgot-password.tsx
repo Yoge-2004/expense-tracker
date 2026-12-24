@@ -217,7 +217,7 @@ export default function ForgotPasswordScreen() {
     }
   };
 
-  const inputBorder = (field: string) => (focusedField === field ? c.primary : c.border);
+  const inputBorder = (field: string) => (focusedField === field ? c.highlight : c.border);
 
   return (
     <KeyboardAvoidingView
@@ -392,15 +392,15 @@ export default function ForgotPasswordScreen() {
 
                 {fingerprintReady && (
                   <TouchableOpacity
-                    style={[styles.fingerprintBtn, { borderColor: c.primary, backgroundColor: c.inputBg }]}
+                    style={[styles.fingerprintBtn, { borderColor: c.highlight, backgroundColor: c.inputBg }]}
                     onPress={handleFingerprintReset}
                     disabled={isLoading}
                     activeOpacity={0.8}
                     accessibilityRole="button"
                     accessibilityLabel="Reset password with fingerprint"
                   >
-                    <Ionicons name="finger-print-outline" size={20} color={c.primary} />
-                    <Text style={[styles.fingerprintText, { color: c.primary }]}>Use fingerprint instead of typing the PIN</Text>
+                    <Ionicons name="finger-print-outline" size={20} color={c.highlight} />
+                    <Text style={[styles.fingerprintText, { color: c.highlight }]}>Use fingerprint instead of typing the PIN</Text>
                   </TouchableOpacity>
                 )}
 
