@@ -217,7 +217,8 @@ public final class HuggingFaceFileClient {
     /**
      * Creates the repository when it does not exist yet. Only datasets and models
      * can be created this way (a Space needs an SDK and is created in the Hub UI),
-     * so a Space is a no-op. "Already exists" (HTTP 409) counts as success.
+     * so a Space is a no-op. Existing repositories are detected via metadata lookup
+     * first so fine-grained tokens without repo-creation permissions still succeed.
      */
     public static void ensureRepo(String repoType, String repo, boolean isPrivate, String token)
             throws IOException, InterruptedException {
@@ -225,11 +226,15 @@ public final class HuggingFaceFileClient {
         if ("spaces".equals(apiSegment(repoType))) {
             return;
         }
+        if (repoExists(repoType, repo, token)) {
+            return;
+        }
+        String authenticatedUser = fetchWhoamiUsername(token);
         HttpRequest request = HttpRequest.newBuilder(URI.create("https://huggingface.co/api/repos/create"))
                 .timeout(REQUEST_TIMEOUT)
                 .header("Authorization", "Bearer " + token)
                 .header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(createRepoBody(repoType, repo, isPrivate)))
+                .POST(HttpRequest.BodyPublishers.ofString(createRepoBody(repoType, repo, isPrivate, authenticatedUser)))
                 .build();
         HttpResponse<String> response = HTTP.send(request, HttpResponse.BodyHandlers.ofString());
         int status = response.statusCode();
@@ -245,14 +250,73 @@ public final class HuggingFaceFileClient {
                 + truncateBody(response.body()));
     }
 
+    private static boolean repoExists(String repoType, String repo, String token)
+            throws IOException, InterruptedException {
+        HttpRequest request = HttpRequest.newBuilder(URI.create(repoMetadataUrl(repoType, repo)))
+                .timeout(CONNECT_TIMEOUT)
+                .header("Authorization", "Bearer " + token)
+                .GET()
+                .build();
+        HttpResponse<Void> response = HTTP.send(request, HttpResponse.BodyHandlers.discarding());
+        int status = response.statusCode();
+        return status >= 200 && status < 300;
+    }
+
+    private static String fetchWhoamiUsername(String token) throws InterruptedException {
+        try {
+            HttpRequest request = HttpRequest.newBuilder(URI.create("https://huggingface.co/api/whoami-v2"))
+                    .timeout(CONNECT_TIMEOUT)
+                    .header("Authorization", "Bearer " + token)
+                    .GET()
+                    .build();
+            HttpResponse<String> response = HTTP.send(request, HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() == 200) {
+                return extractWhoamiUsername(response.body());
+            }
+        } catch (IOException _) {
+            // Best-effort lookup; fall back to explicit organization payload if whoami is unreachable.
+        }
+        return null;
+    }
+
+    /** Extracts the authenticated Hugging Face username from a whoami-v2 JSON response. */
+    static String extractWhoamiUsername(String body) {
+        if (body == null || body.isBlank()) {
+            return null;
+        }
+        try {
+            String name = MAPPER.readTree(body).path("name").asString("").trim();
+            return name.isEmpty() ? null : name;
+        } catch (JacksonException _) {
+            return null;
+        }
+    }
+
     /** JSON body for POST /api/repos/create. Package-private so it is unit-testable offline. */
     static String createRepoBody(String repoType, String repo, boolean isPrivate) {
+        return createRepoBody(repoType, repo, isPrivate, null);
+    }
+
+    /**
+     * JSON body for POST /api/repos/create. Omits {@code organization} when the repo owner
+     * matches the authenticated user's personal namespace, because Hugging Face Hub expects
+     * {@code organization} only for organization repositories.
+     */
+    static String createRepoBody(String repoType, String repo, boolean isPrivate, String authenticatedUser) {
         String validated = requireRepo(repo);
         int slash = validated.indexOf('/');
+        String owner = validated.substring(0, slash);
+        String name = validated.substring(slash + 1);
         String type = "datasets".equals(apiSegment(repoType)) ? "dataset" : "model";
-        return "{\"type\":\"" + type + "\",\"name\":\"" + jsonEscape(validated.substring(slash + 1))
-                + "\",\"organization\":\"" + jsonEscape(validated.substring(0, slash))
-                + "\",\"private\":" + isPrivate + "}";
+        StringBuilder json = new StringBuilder();
+        json.append("{\"type\":\"").append(type)
+                .append("\",\"name\":\"").append(jsonEscape(name)).append("\"");
+        if (authenticatedUser == null || authenticatedUser.isBlank()
+                || !owner.equalsIgnoreCase(authenticatedUser.trim())) {
+            json.append(",\"organization\":\"").append(jsonEscape(owner)).append("\"");
+        }
+        json.append(",\"private\":").append(isPrivate).append("}");
+        return json.toString();
     }
 
     /**
@@ -497,6 +561,11 @@ public final class HuggingFaceFileClient {
             case REPO_TYPE_MODEL -> "models";
             default -> throw new IllegalArgumentException("Invalid Hugging Face repository type");
         };
+    }
+
+    /** Metadata endpoint for checking whether a repo exists, e.g. https://huggingface.co/api/datasets/owner/name. */
+    static String repoMetadataUrl(String repoType, String repo) {
+        return "https://huggingface.co/api/" + apiSegment(repoType) + "/" + requireRepo(repo);
     }
 
     /** Commit endpoint for the repo type, e.g. https://huggingface.co/api/spaces/owner/name/commit/main. */

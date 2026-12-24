@@ -134,6 +134,9 @@ public class DatabaseSnapshotServiceImpl implements DatabaseSnapshotService {
                 integrityDisabled = true;
                 Map<String, String> actualTables = actualTableNames(target);
                 for (String sourceTable : tableNames(source)) {
+                    if (isExcludedTable(sourceTable)) {
+                        continue;
+                    }
                     String lowerTable = sourceTable.toLowerCase(Locale.ROOT);
                     String targetTable = actualTables.get(lowerTable);
                     List<Column> sourceColumns = columns(source, sourceTable);
@@ -428,6 +431,17 @@ public class DatabaseSnapshotServiceImpl implements DatabaseSnapshotService {
         };
     }
 
+    static boolean isExcludedTable(String tableName) {
+        if (tableName == null || tableName.isBlank()) {
+            return true;
+        }
+        String lower = tableName.toLowerCase(Locale.ROOT);
+        return lower.startsWith("flyway")
+                || lower.startsWith("pg_")
+                || lower.startsWith("sql_")
+                || lower.startsWith("fb_");
+    }
+
     private List<String> tableNames(Connection conn) throws SQLException {
         List<String> tables = new ArrayList<>();
         DatabaseMetaData md = conn.getMetaData();
@@ -440,11 +454,7 @@ public class DatabaseSnapshotServiceImpl implements DatabaseSnapshotService {
                     continue;
                 }
                 String name = rs.getString("TABLE_NAME");
-                if (name == null) {
-                    continue;
-                }
-                String lower = name.toLowerCase(Locale.ROOT);
-                if (!lower.startsWith("flyway") && !lower.startsWith("pg_") && !lower.startsWith("sql_")) {
+                if (!isExcludedTable(name)) {
                     tables.add(name);
                 }
             }

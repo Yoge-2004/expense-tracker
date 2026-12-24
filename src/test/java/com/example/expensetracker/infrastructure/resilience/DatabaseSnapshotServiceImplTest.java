@@ -18,6 +18,8 @@ import java.sql.Statement;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.HashSet;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -141,6 +143,42 @@ class DatabaseSnapshotServiceImplTest {
     }
 
     @Test
+    @DisplayName("exportCurrentDatabase: excludes internal fb_* fallback metadata and flyway tables")
+    void exportCurrentDatabase_excludesInternalFallbackAndFlywayTables() throws Exception {
+        try (Connection conn = dataSource.getConnection(); Statement stmt = conn.createStatement()) {
+            stmt.execute("CREATE TABLE fb_baseline (table_name VARCHAR(128) PRIMARY KEY, row_json TEXT)");
+            stmt.execute("INSERT INTO fb_baseline VALUES ('users', '{}')");
+            stmt.execute("CREATE TABLE fb_baseline_tables (table_name VARCHAR(128) PRIMARY KEY)");
+            stmt.execute("INSERT INTO fb_baseline_tables VALUES ('users')");
+            stmt.execute("CREATE TABLE fb_conflicts (id BIGINT PRIMARY KEY, table_name VARCHAR(128))");
+            stmt.execute("INSERT INTO fb_conflicts VALUES (1, 'users')");
+            stmt.execute("CREATE TABLE flyway_schema_history (installed_rank INT PRIMARY KEY)");
+            stmt.execute("INSERT INTO flyway_schema_history VALUES (1)");
+        }
+
+        Path sqlitePath = tempDir.resolve("filtered_snapshot.sqlite");
+        int rows = snapshotService.exportCurrentDatabase(sqlitePath);
+
+        assertEquals(2, rows);
+
+        Class.forName("org.sqlite.JDBC");
+        Set<String> exportedTables = new HashSet<>();
+        try (Connection sqConn = DriverManager.getConnection("jdbc:sqlite:" + sqlitePath.toAbsolutePath());
+             Statement stmt = sqConn.createStatement();
+             ResultSet rs = stmt.executeQuery("SELECT name FROM sqlite_master WHERE type = 'table'")) {
+            while (rs.next()) {
+                exportedTables.add(rs.getString("name").toLowerCase(java.util.Locale.ROOT));
+            }
+        }
+
+        assertTrue(exportedTables.contains("users"));
+        assertFalse(exportedTables.contains("fb_baseline"));
+        assertFalse(exportedTables.contains("fb_baseline_tables"));
+        assertFalse(exportedTables.contains("fb_conflicts"));
+        assertFalse(exportedTables.contains("flyway_schema_history"));
+    }
+
+    @Test
     @DisplayName("exportCurrentDatabase: null path throws IllegalArgumentException")
     void exportCurrentDatabase_nullPath_throwsException() {
         assertThrows(IllegalArgumentException.class, () -> snapshotService.exportCurrentDatabase(null));
@@ -153,6 +191,51 @@ class DatabaseSnapshotServiceImplTest {
         Path nonExistent = tempDir.resolve("does_not_exist.sqlite");
         assertThrows(IllegalArgumentException.class, () -> snapshotService.importIntoFallback(nonExistent));
         assertThrows(IllegalArgumentException.class, () -> snapshotService.importIntoFallback(tempDir));
+    }
+
+    @Test
+    @DisplayName("importIntoFallback: skips pre-existing fb_* tables in older snapshots and preserves local baseline")
+    void importIntoFallback_skipsPreExistingFbTablesInSnapshot() throws Exception {
+        Path sqlitePath = tempDir.resolve("legacy_with_fb.sqlite");
+        Class.forName("org.sqlite.JDBC");
+        try (Connection sqConn = DriverManager.getConnection("jdbc:sqlite:" + sqlitePath.toAbsolutePath());
+             Statement stmt = sqConn.createStatement()) {
+            stmt.execute("CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT, email TEXT)");
+            stmt.execute("INSERT INTO users VALUES (1, 'Restored User', 'restored@example.com')");
+            stmt.execute("CREATE TABLE fb_baseline (table_name TEXT PRIMARY KEY, row_json TEXT)");
+            stmt.execute("INSERT INTO fb_baseline VALUES ('stale', '{\"stale\":true}')");
+            stmt.execute("CREATE TABLE fb_conflicts (id INTEGER PRIMARY KEY, detail TEXT)");
+            stmt.execute("INSERT INTO fb_conflicts VALUES (99, 'stale-conflict')");
+        }
+
+        Path fallbackDbPath = tempDir.resolve("fallback_fb_guard_db");
+        String fallbackUrl = "jdbc:h2:file:" + fallbackDbPath.toAbsolutePath() + ";MODE=PostgreSQL";
+        try (Connection h2Conn = DriverManager.getConnection(fallbackUrl, "sa", "");
+             Statement stmt = h2Conn.createStatement()) {
+            stmt.execute("CREATE TABLE users (id BIGINT PRIMARY KEY, name VARCHAR(255), email VARCHAR(255))");
+            stmt.execute("CREATE TABLE fb_baseline (table_name VARCHAR(128) PRIMARY KEY, row_json TEXT)");
+            stmt.execute("INSERT INTO fb_baseline VALUES ('local', 'keep-local-baseline')");
+        }
+
+        DatabaseSnapshotServiceImpl testService = new DatabaseSnapshotServiceImpl(dataSource, fallbackDbPath.toString(), FIXED_CLOCK);
+        int imported = testService.importIntoFallback(sqlitePath);
+
+        assertEquals(1, imported);
+
+        try (Connection h2Conn = DriverManager.getConnection(fallbackUrl, "sa", "");
+             Statement stmt = h2Conn.createStatement()) {
+            try (ResultSet rs = stmt.executeQuery("SELECT table_name, row_json FROM fb_baseline")) {
+                assertTrue(rs.next());
+                assertEquals("local", rs.getString("table_name"));
+                assertEquals("keep-local-baseline", rs.getString("row_json"));
+                assertFalse(rs.next());
+            }
+            try (ResultSet rs = stmt.executeQuery(
+                    "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE LOWER(TABLE_NAME) = 'fb_conflicts'")) {
+                assertTrue(rs.next());
+                assertEquals(0, rs.getInt(1));
+            }
+        }
     }
 
     @Test

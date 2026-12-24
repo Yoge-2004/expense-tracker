@@ -13,6 +13,7 @@ import java.sql.Statement;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -80,6 +81,55 @@ class HuggingFaceDatabaseFailoverServiceImplTest {
                 .doesNotContain("\r")
                 .doesNotContain("\n")
                 .contains("[REDACTED]");
+    }
+
+    @Test
+    @DisplayName("isTransientTokenDiagnosis treats network failures, interruptions, and 429/5xx as non-cacheable")
+    void isTransientTokenDiagnosisClassifiesTransientAndStableResponses() {
+        assertThat(HuggingFaceDatabaseFailoverServiceImpl.isTransientTokenDiagnosis(
+                "Failed to verify HF_TOKEN with Hugging Face API: connect timed out")).isTrue();
+        assertThat(HuggingFaceDatabaseFailoverServiceImpl.isTransientTokenDiagnosis(
+                "Failed to verify HF_TOKEN with Hugging Face API: interrupted")).isTrue();
+        assertThat(HuggingFaceDatabaseFailoverServiceImpl.isTransientTokenDiagnosis(
+                "Hugging Face whoami returned HTTP 503")).isTrue();
+        assertThat(HuggingFaceDatabaseFailoverServiceImpl.isTransientTokenDiagnosis(
+                "Hugging Face whoami returned HTTP 429")).isTrue();
+
+        assertThat(HuggingFaceDatabaseFailoverServiceImpl.isTransientTokenDiagnosis(
+                "HF_TOKEN is VALID with WRITE scope.")).isFalse();
+        assertThat(HuggingFaceDatabaseFailoverServiceImpl.isTransientTokenDiagnosis(
+                "HF_TOKEN is INVALID or EXPIRED (HTTP 401).")).isFalse();
+    }
+
+    @Test
+    @DisplayName("buildDownloadCandidates falls back to legacy Space repo when dataset repo is configured")
+    void buildDownloadCandidatesIncludesSpaceFallbackWithoutDuplicates() {
+        List<HuggingFaceDatabaseFailoverServiceImpl.RepoTarget> datasetWithLegacy =
+                HuggingFaceDatabaseFailoverServiceImpl.buildDownloadCandidates(
+                        "dataset", "Yoge-2004/expense-tracker-db-snapshots", "Yoge-2004/expense-tracker-backend");
+        assertThat(datasetWithLegacy).containsExactly(
+                new HuggingFaceDatabaseFailoverServiceImpl.RepoTarget("dataset", "Yoge-2004/expense-tracker-db-snapshots", true),
+                new HuggingFaceDatabaseFailoverServiceImpl.RepoTarget("space", "Yoge-2004/expense-tracker-backend", false),
+                new HuggingFaceDatabaseFailoverServiceImpl.RepoTarget("space", "Yoge-2004/expense-tracker-db-snapshots", false));
+
+        List<HuggingFaceDatabaseFailoverServiceImpl.RepoTarget> datasetMatchingLegacy =
+                HuggingFaceDatabaseFailoverServiceImpl.buildDownloadCandidates(
+                        "dataset", "Yoge-2004/expense-tracker-backend", "Yoge-2004/expense-tracker-backend");
+        assertThat(datasetMatchingLegacy).containsExactly(
+                new HuggingFaceDatabaseFailoverServiceImpl.RepoTarget("dataset", "Yoge-2004/expense-tracker-backend", true),
+                new HuggingFaceDatabaseFailoverServiceImpl.RepoTarget("space", "Yoge-2004/expense-tracker-backend", false));
+
+        List<HuggingFaceDatabaseFailoverServiceImpl.RepoTarget> spaceMatchingLegacy =
+                HuggingFaceDatabaseFailoverServiceImpl.buildDownloadCandidates(
+                        "space", "Yoge-2004/expense-tracker-backend", "Yoge-2004/expense-tracker-backend");
+        assertThat(spaceMatchingLegacy).containsExactly(
+                new HuggingFaceDatabaseFailoverServiceImpl.RepoTarget("space", "Yoge-2004/expense-tracker-backend", true));
+
+        DatabaseSnapshotService snapshotService = mock(DatabaseSnapshotService.class);
+        HuggingFaceDatabaseFailoverServiceImpl unconfigured =
+                new HuggingFaceDatabaseFailoverServiceImpl(snapshotService, null, null, null, FIXED_CLOCK);
+        assertThat(unconfigured.restoreFromHuggingFace()).isFalse();
+        assertThat(String.valueOf(unconfigured.getDiagnostics().get("lastError"))).contains("not configured");
     }
 
     @Test

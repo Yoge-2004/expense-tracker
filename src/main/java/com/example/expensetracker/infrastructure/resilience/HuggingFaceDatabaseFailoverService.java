@@ -37,6 +37,17 @@ public interface HuggingFaceDatabaseFailoverService {
     }
 
     /**
+     * Downloads the encrypted database snapshot from Hugging Face (checking the configured
+     * repository first and falling back to the legacy Space repository if needed) and restores
+     * it into the local fallback database.
+     *
+     * @return {@code true} if a snapshot was downloaded and restored, {@code false} otherwise
+     */
+    default boolean restoreFromHuggingFace() {
+        return false;
+    }
+
+    /**
      * Diagnoses configuration status and token permissions.
      *
      * @return map with configuration status and diagnostic message

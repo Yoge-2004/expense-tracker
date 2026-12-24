@@ -113,11 +113,17 @@ public class FallbackRecoveryCoordinator implements ResilientRoutingDataSource.R
         lock.lock();
         try (Connection fallback = routing.fallbackDataSource().getConnection()) {
             engine.ensureSupportTables(fallback);
-            boolean primaryUp = routing.mode() == ResilientRoutingDataSource.Mode.PRIMARY;
+            boolean primaryUp = routing.mode() == ResilientRoutingDataSource.Mode.PRIMARY
+                    && routing.primaryDataSource() != null;
             if (primaryUp) {
                 try (Connection primary = routing.primaryDataSource().getConnection()) {
                     repairPostgresSchema(primary);
                     engine.ensureSchema(primary, fallback);
+                } catch (SQLException e) {
+                    primaryUp = false;
+                    lastError = message(e);
+                    log.warn("Primary database unreachable during startup fallback preparation ({}); "
+                            + "continuing with local fallback check.", lastError);
                 }
             }
             if (engine.hasBaseline(fallback)) {
