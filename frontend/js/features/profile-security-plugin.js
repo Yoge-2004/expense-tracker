@@ -86,10 +86,17 @@ export function initProfileSecurity({
 
   document.getElementById("savePinBtn")?.addEventListener("click", async () => {
     const pin = document.getElementById("secPinInput").value.trim();
-    if (pin.length < 4) return toast.error("Enter 4–8 digits");
+    if (!/^\d{6}$/.test(pin)) return toast.error("Enter exactly 6 digits");
+    const currentPin = document.getElementById("secCurrentPinInput")?.value.trim() || "";
+    const currentPassword = document.getElementById("secCurrentPasswordInput")?.value || "";
+    // The server requires one of these only when a PIN already exists; send whichever the user filled in.
+    const current = currentPin ? { currentPin } : currentPassword ? { currentPassword } : {};
     try {
-      await finance.updateSecurityPin(pin);
-      document.getElementById("secPinInput").value = "";
+      await finance.updateSecurityPin(pin, current);
+      ["secPinInput", "secCurrentPinInput", "secCurrentPasswordInput"].forEach((id) => {
+        const field = document.getElementById(id);
+        if (field) field.value = "";
+      });
       toast.show("Security PIN updated");
     } catch (err) {
       toast.error(err.message);

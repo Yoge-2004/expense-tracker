@@ -325,7 +325,7 @@ export const DashboardLedger = memo(function DashboardLedger({
       <View
         style={[
           styles.streamBar,
-          { backgroundColor: isDark ? 'rgba(255,255,255,0.04)' : 'rgba(15,23,42,0.04)' },
+          { backgroundColor: c.fillSubtle },
         ]}
         {...streamTabsResponder.panHandlers}
       >

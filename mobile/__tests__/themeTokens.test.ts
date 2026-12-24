@@ -2,8 +2,10 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { createThemeColors } from '../context/PreferencesContext';
 
-const hexToRgb = (hex: string) => {
-  const h = hex.replace('#', '');
+const hexToRgb = (color: string) => {
+  const rgba = color.match(/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
+  if (rgba) return [Number(rgba[1]), Number(rgba[2]), Number(rgba[3])];
+  const h = color.replace('#', '');
   return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16));
 };
 const luminance = (hex: string) => {

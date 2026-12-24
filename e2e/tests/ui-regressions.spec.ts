@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { mockDashboardApi, openProfileModal, seedSession } from './support/dashboard';
+import { mockDashboardApi, openProfileModal, seedSession, openWorkspaceGroup } from './support/dashboard';
 
 test.describe('Targeted UI regressions', () => {
   test.beforeEach(async ({ page }) => {
@@ -15,15 +15,15 @@ test.describe('Targeted UI regressions', () => {
     await expect(page.locator('.hero-bento')).toBeVisible();
     await expect(page.locator('#trendChart')).toBeHidden();
 
-    await page.locator('#workspaceTabs [data-nav-group="analytics"]').click();
+    await openWorkspaceGroup(page, 'analytics');
     await expect(page.locator('#trendChart')).toBeVisible();
     await expect(page.locator('.hero-bento')).toBeHidden();
 
-    await page.locator('#workspaceTabs [data-nav-group="planning"]').click();
+    await openWorkspaceGroup(page, 'planning');
     await expect(page.locator('#budgetsGrid')).toBeVisible();
     await expect(page.locator('#trendChart')).toBeHidden();
 
-    await page.locator('#workspaceTabs [data-nav-group="all"]').click();
+    await openWorkspaceGroup(page, 'all');
     await expect(page.locator('.hero-bento')).toBeVisible();
     await expect(page.locator('#trendChart')).toBeVisible();
     await expect(page.locator('#budgetsGrid')).toBeVisible();

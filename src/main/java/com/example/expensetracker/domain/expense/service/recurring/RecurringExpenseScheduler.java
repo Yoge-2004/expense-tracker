@@ -168,6 +168,6 @@ public class RecurringExpenseScheduler {
     private LocalDate nextOccurrence(RecurringExpense rec) {
         return RecurrenceFrequency
                 .fromString(rec.getFrequency())
-                .nextOccurrence(rec.getNextDueDate(), rec.getIntervalDays());
+                .nextOccurrence(rec.getNextDueDate(), rec.getIntervalDays(), rec.getRecurrenceAnchor());
     }
 }

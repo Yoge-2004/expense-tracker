@@ -75,6 +75,25 @@ public class UserSecurityPinServiceImpl implements UserSecurityPinService {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public boolean hasSecurityPin(Long userId) {
+        return userId != null && userRepository.findById(userId).map(User::hasSecurityPin).orElse(false);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean verifyAccountPassword(Long userId, String password) {
+        if (userId == null || password == null || password.isEmpty()) {
+            return false;
+        }
+        return userRepository.findById(userId)
+                .map(User::getPassword)
+                .filter(hash -> !hash.isBlank())
+                .map(hash -> passwordEncoder.matches(password, hash))
+                .orElse(false);
+    }
+
+    @Override
     @Transactional
     public boolean verifySecurityPin(Long userId, String pin) {
         if (userId == null) {
@@ -84,7 +103,8 @@ public class UserSecurityPinServiceImpl implements UserSecurityPinService {
             throw new IllegalArgumentException("Security PIN must be exactly 6 numeric digits");
         }
 
-        User user = userRepository.findById(userId)
+        // Row lock: concurrent guesses for the same user must not read the same failure count (see the repository).
+        User user = userRepository.findByIdForUpdate(userId)
                 .orElseThrow(() -> new IllegalArgumentException("User not found"));
 
         LocalDateTime now = LocalDateTime.now(clock);

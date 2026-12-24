@@ -1233,6 +1233,14 @@
                 <!-- Injected dynamically -->
             </div>
             <form id="securityPinForm">
+                <div class="form-group" id="currentSecurityPinGroup" style="display:none;">
+                    <label for="currentSecurityPin">Current 6-Digit PIN</label>
+                    <input autocomplete="off" class="pin-input-large" type="password" id="currentSecurityPin" maxlength="6" inputmode="numeric" placeholder="••••••">
+                </div>
+                <div class="form-group" id="currentSecurityPasswordGroup" style="display:none;">
+                    <label for="currentSecurityPassword">Forgot it? Enter your account password instead</label>
+                    <input autocomplete="current-password" type="password" id="currentSecurityPassword" maxlength="128">
+                </div>
                 <div class="form-group">
                     <label for="newSecurityPin">New 6-Digit PIN</label>
                     <input autocomplete="new-password" class="pin-input-large" type="password" id="newSecurityPin" maxlength="6" inputmode="numeric" placeholder="••••••" required>

@@ -83,7 +83,7 @@ export const DashboardMetricsMatrix = memo(function DashboardMetricsMatrix({
           {
             backgroundColor: c.card,
             borderColor: c.borderAccent,
-            shadowColor: isDark ? '#000' : c.primary,
+            shadowColor: isDark ? c.bg : c.primary,
             shadowOpacity: isDark ? 0.35 : 0.14,
           },
         ]}
@@ -110,7 +110,7 @@ export const DashboardMetricsMatrix = memo(function DashboardMetricsMatrix({
             style={[
               styles.periodSwitch,
               {
-                backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.06)',
+                backgroundColor: c.fillSubtle,
                 borderColor: c.border,
               },
             ]}
@@ -194,7 +194,7 @@ export const DashboardMetricsMatrix = memo(function DashboardMetricsMatrix({
           style={[
             styles.flowStrip,
             {
-              backgroundColor: isDark ? 'rgba(255,255,255,0.045)' : 'rgba(15,23,42,0.035)',
+              backgroundColor: c.fillSubtle,
               borderColor: c.border,
             },
           ]}

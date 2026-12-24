@@ -7,10 +7,10 @@ Runnable live under both pytest (`cd ml && uv run pytest`) and stdlib unittest
 from __future__ import annotations
 
 import concurrent.futures
+import contextlib
 import gc
 import logging
 import os
-import statistics
 import sys
 import tempfile
 import threading
@@ -219,6 +219,9 @@ class TestConcurrentStressAndLoad(unittest.TestCase):
                     for item in logs:
                         assert item["level"] in {"WARN", "ERROR"}
                         assert "secret_" not in item["message"]
+                    # Poll like a real client. A bare spin loop starves the writers of the GIL and the buffer lock, which
+                    # makes this test measure the CI machine's core count instead of the handler.
+                    stop_readers.wait(0.001)
             except Exception as exc:  # noqa: BLE001
                 errors.append(exc)
 
@@ -279,11 +282,9 @@ class TestConcurrentStressAndLoad(unittest.TestCase):
 
             def reloader_worker():
                 for _ in range(10):
-                    try:
+                    # Expected on alternating failure cycles; must NEVER take down active readers
+                    with contextlib.suppress(Exception):
                         mgr.reload()
-                    except Exception:  # noqa: BLE001
-                        # Expected on alternating failure cycles; must NEVER take down active readers
-                        pass
                     time.sleep(0.005)
 
             readers = [threading.Thread(target=reader_worker) for _ in range(6)]

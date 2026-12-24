@@ -135,21 +135,21 @@ public class LiteWebController {
         }
         String canonicalLockKey = null;
         try {
-            loginAttemptGuard.checkAllowed(id);
+            loginAttemptGuard.checkAllowed(id, req);
             if (!id.contains("@")) {
                 canonicalLockKey = userProfileService.findByIdentifier(id)
                         .map(User::getEmail)
                         .filter(e -> e != null && !e.isBlank())
                         .orElse(null);
                 if (canonicalLockKey != null && !canonicalLockKey.equalsIgnoreCase(id)) {
-                    loginAttemptGuard.checkAllowed(canonicalLockKey);
+                    loginAttemptGuard.checkAllowed(canonicalLockKey, req);
                 }
             }
             Authentication auth = authenticationManager.authenticate(
                     new UsernamePasswordAuthenticationToken(id, password));
-            loginAttemptGuard.recordSuccess(id);
+            loginAttemptGuard.recordSuccess(id, req);
             if (canonicalLockKey != null && !canonicalLockKey.equalsIgnoreCase(id)) {
-                loginAttemptGuard.recordSuccess(canonicalLockKey);
+                loginAttemptGuard.recordSuccess(canonicalLockKey, req);
             }
             User user = auth.getPrincipal() instanceof CustomUserDetails cud
                     ? cud.getUser()
@@ -161,9 +161,9 @@ public class LiteWebController {
         } catch (RateLimitExceededException ex) {
             return "redirect:/lite/login?err=" + enc(ex.getMessage());
         } catch (BadCredentialsException ex) {
-            loginAttemptGuard.recordFailure(id);
+            loginAttemptGuard.recordFailure(id, req);
             if (canonicalLockKey != null && !canonicalLockKey.equalsIgnoreCase(id)) {
-                loginAttemptGuard.recordFailure(canonicalLockKey);
+                loginAttemptGuard.recordFailure(canonicalLockKey, req);
             }
             log.debug("Lite login failed for {}: {}", LoggingUtils.maskEmail(id), LoggingUtils.sanitize(ex.getMessage()));
             return "redirect:/lite/login?err=" + enc("Invalid credentials");

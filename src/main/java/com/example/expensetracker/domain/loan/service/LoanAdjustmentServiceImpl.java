@@ -3,6 +3,7 @@ package com.example.expensetracker.domain.loan.service;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
@@ -11,6 +12,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Objects;
 
+import com.example.expensetracker.common.config.NotificationProperties;
 import com.example.expensetracker.domain.expense.model.Expense;
 import com.example.expensetracker.domain.expense.repository.ExpenseRepository;
 import com.example.expensetracker.domain.loan.dto.LoanAdjustmentDto;
@@ -45,9 +47,11 @@ public class LoanAdjustmentServiceImpl implements LoanAdjustmentService {
             LoanAdjustmentRepository loanAdjustmentRepository,
             UserRepository userRepository,
             ExpenseRepository expenseRepository,
-            ObjectProvider<Clock> clockProvider) {
+            ObjectProvider<Clock> clockProvider,
+            @Value("${app.notifications.zone:Asia/Kolkata}") String zone) {
         this(loanAdjustmentRepository, userRepository, expenseRepository,
-                clockProvider != null ? clockProvider.getIfAvailable(Clock::systemUTC) : Clock.systemUTC());
+                NotificationProperties.inZone(
+                        clockProvider != null ? clockProvider.getIfAvailable(Clock::systemUTC) : Clock.systemUTC(), zone));
     }
 
     public LoanAdjustmentServiceImpl(

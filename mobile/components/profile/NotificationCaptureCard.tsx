@@ -95,7 +95,7 @@ export const NotificationCaptureCard = memo(function NotificationCaptureCard({
     }
 
     // 2. Request SMS permission only if not already granted
-    let smsOk = hasSms;
+    let smsOk: boolean = hasSms;
     let smsBlocked = false;
     if (!smsOk) {
       const smsStatus = await requestSmsPermissionWithStatus();

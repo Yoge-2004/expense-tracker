@@ -48,7 +48,7 @@ class UserServiceImplPinLockoutTest {
         u.setSecurityPinHash("PINHASH");
         u.setFailedPinAttempts(failed);
         u.setPinLockedUntil(lockedUntil);
-        when(userRepository.findById(ID)).thenReturn(Optional.of(u));
+        when(userRepository.findByIdForUpdate(ID)).thenReturn(Optional.of(u));
         return u;
     }
 
@@ -169,5 +169,17 @@ class UserServiceImplPinLockoutTest {
         LocalDateTime expectedLockUntil = LocalDateTime.ofInstant(fixedInstant, utc).plusMinutes(15);
         assertEquals(expectedLockUntil, u.getPinLockedUntil());
         assertThrows(IllegalStateException.class, () -> pinService.verifySecurityPin(ID, "000000"));
+    }
+
+    @Test
+    @DisplayName("PIN verification takes the user row lock instead of an unlocked read")
+    void verificationUsesTheLockingLookup() {
+        userWithPin(0, null);
+        when(passwordEncoder.matches("000000", "PINHASH")).thenReturn(false);
+
+        assertFalse(service.verifySecurityPin(ID, "000000"));
+
+        verify(userRepository).findByIdForUpdate(ID);
+        verify(userRepository, never()).findById(ID);
     }
 }

@@ -206,6 +206,101 @@ class UserControllerTest {
     }
 
     @Test
+    void updateSecurityPinAcceptsTheSecurityPinKeyTheMobileAppSends() throws Exception {
+        mockMvc.perform(put("/api/users/7/security-pin")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"securityPin\":\"123456\"}"))
+                .andExpect(status().isOk());
+
+        verify(userService).updateSecurityPin(7L, "123456");
+    }
+
+    @Test
+    void changingAnExistingPinRequiresTheCurrentPinOrPassword() throws Exception {
+        when(userService.hasSecurityPin(7L)).thenReturn(true);
+
+        mockMvc.perform(put("/api/users/7/security-pin")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"pin\":\"123456\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message")
+                        .value("Enter your current Security PIN (or your account password) to change your PIN"));
+
+        verify(userService, never()).updateSecurityPin(anyLong(), anyString());
+        verify(userService, never()).verifySecurityPin(anyLong(), anyString());
+    }
+
+    @Test
+    void changingAnExistingPinWorksWithTheCorrectCurrentPin() throws Exception {
+        when(userService.hasSecurityPin(7L)).thenReturn(true);
+        when(userService.verifySecurityPin(7L, "654321")).thenReturn(true);
+
+        mockMvc.perform(put("/api/users/7/security-pin")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"pin\":\"123456\",\"currentPin\":\"654321\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.message").value("Security PIN updated successfully"));
+
+        verify(userService).updateSecurityPin(7L, "123456");
+    }
+
+    @Test
+    void changingAnExistingPinIsRejectedForAWrongCurrentPin() throws Exception {
+        when(userService.hasSecurityPin(7L)).thenReturn(true);
+        when(userService.verifySecurityPin(7L, "000000")).thenReturn(false);
+
+        mockMvc.perform(put("/api/users/7/security-pin")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"pin\":\"123456\",\"currentPin\":\"000000\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Current Security PIN is incorrect"));
+
+        verify(userService, never()).updateSecurityPin(anyLong(), anyString());
+    }
+
+    @Test
+    void changingAnExistingPinRejectsAMalformedCurrentPinWithoutCheckingIt() throws Exception {
+        when(userService.hasSecurityPin(7L)).thenReturn(true);
+
+        mockMvc.perform(put("/api/users/7/security-pin")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"pin\":\"123456\",\"currentPin\":\"12ab\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Current Security PIN must be exactly 6 numeric digits"));
+
+        verify(userService, never()).verifySecurityPin(anyLong(), anyString());
+        verify(userService, never()).updateSecurityPin(anyLong(), anyString());
+    }
+
+    @Test
+    void aForgottenPinCanBeReplacedWithTheAccountPassword() throws Exception {
+        when(userService.hasSecurityPin(7L)).thenReturn(true);
+        when(userService.verifyAccountPassword(7L, "S3cret!pass")).thenReturn(true);
+
+        mockMvc.perform(put("/api/users/7/security-pin")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"pin\":\"123456\",\"currentPassword\":\"S3cret!pass\"}"))
+                .andExpect(status().isOk());
+
+        verify(userService).updateSecurityPin(7L, "123456");
+        verify(userService, never()).verifySecurityPin(anyLong(), anyString());
+    }
+
+    @Test
+    void aWrongAccountPasswordDoesNotReplaceTheForgottenPin() throws Exception {
+        when(userService.hasSecurityPin(7L)).thenReturn(true);
+        when(userService.verifyAccountPassword(7L, "nope")).thenReturn(false);
+
+        mockMvc.perform(put("/api/users/7/security-pin")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"pin\":\"123456\",\"currentPassword\":\"nope\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Current password is incorrect"));
+
+        verify(userService, never()).updateSecurityPin(anyLong(), anyString());
+    }
+
+    @Test
     void verifySecurityPinReturnsFalseForIncorrectPinWithNoStoreHeaders() throws Exception {
         when(userService.verifySecurityPin(7L, "654321")).thenReturn(false);
 

@@ -95,4 +95,70 @@ class ReceiptTextParserTest {
         assertNotNull(items);
         assertEquals(200, items.size());
     }
+
+    @Test
+    @DisplayName("reads Indian lakh/crore and European grouped totals in full")
+    void readsGroupedTotalsInFull() {
+        ReceiptTextParser parser = new ReceiptTextParser(null, FIXED_CLOCK);
+        assertEquals(123456.00, (Double) parser.parseReceiptText("""
+                APOLLO HOSPITAL
+                Grand Total Rs. 1,23,456.00
+                """).get("amount"), 0.001);
+        assertEquals(12345678.00, (Double) parser.parseReceiptText("""
+                BUILDER
+                Grand Total Rs 1,23,45,678.00
+                """).get("amount"), 0.001);
+        assertEquals(100000.00, (Double) parser.parseReceiptText("""
+                SHOWROOM
+                Total: 1,00,000
+                """).get("amount"), 0.001);
+        assertEquals(1234567.89, (Double) parser.parseReceiptText("""
+                SHOP
+                Total 1.234.567,89
+                """).get("amount"), 0.001);
+        assertEquals(12345.00, (Double) parser.parseReceiptText("""
+                SHOP
+                Grand Total Rs. 12,345.00
+                """).get("amount"), 0.001);
+    }
+
+    @Test
+    @DisplayName("never mistakes a printed tax rate for a tax amount")
+    void ignoresTaxRatesWithoutAmounts() {
+        ReceiptTextParser parser = new ReceiptTextParser(null, FIXED_CLOCK);
+        Map<String, Object> ratesOnly = parser.parseReceiptText("""
+                FOO TRADERS
+                Sub Total 100.00
+                CGST 9%
+                SGST 9.5%
+                """);
+        assertEquals(100.00, (Double) ratesOnly.get("amount"), 0.001);
+        @SuppressWarnings("unchecked")
+        Map<String, Object> breakdown = (Map<String, Object>) ratesOnly.get("breakdown");
+        assertTrue(breakdown == null || breakdown.get("totalTax") == null);
+
+        Map<String, Object> withAmounts = parser.parseReceiptText("""
+                FOO TRADERS
+                Sub Total 200.00
+                CGST 9.5% 19.00
+                SGST 9.5% 19.00
+                Grand Total 238.00
+                """);
+        assertEquals(238.00, (Double) withAmounts.get("amount"), 0.001);
+        @SuppressWarnings("unchecked")
+        Map<String, Object> amountBreakdown = (Map<String, Object>) withAmounts.get("breakdown");
+        assertEquals(38.00, (Double) amountBreakdown.get("totalTax"), 0.001);
+    }
+
+    @Test
+    @DisplayName("equal keyword matches resolve to the first listed category")
+    void categoryTiesAreDeterministic() {
+        ReceiptTextParser parser = new ReceiptTextParser(null, FIXED_CLOCK);
+        Map<String, Object> parsed = parser.parseReceiptText("""
+                JOE'S PIZZA STORE NO 12
+                Coca-Cola 2 x 40.00
+                Total 120.00
+                """);
+        assertEquals("Food & Dining", parsed.get("category"));
+    }
 }

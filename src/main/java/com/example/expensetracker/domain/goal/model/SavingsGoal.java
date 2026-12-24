@@ -105,6 +105,14 @@ public class SavingsGoal extends BaseEntity {
     private LocalDate nextDueDate;
 
     /**
+     * The date the schedule originally started on. Month-based frequencies clamp to the end of short months, so the
+     * original day-of-month has to be remembered or a schedule that started on the 31st would drift to the 28th.
+     * {@code null} on rows created before this column existed.
+     */
+    @Column(name = "recurrence_anchor")
+    private LocalDate recurrenceAnchor;
+
+    /**
      * Optional end date when recurring contributions should cease.
      */
     @Column(name = "end_date")

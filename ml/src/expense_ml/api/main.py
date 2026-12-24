@@ -27,15 +27,17 @@ from .schemas import (  # noqa: F401 - re-exported for backwards compatibility
     DuplicateMatchItem,
     ForecastDayItem,
     MerchantMatchItem,
-    MerchantMatchResponse,
     MerchantMatchRequest,
+    MerchantMatchResponse,
     SpendingForecastRequest,
     SpendingForecastResponse,
 )
 from .security import (
     RequestLoggingMiddleware,
-    require_internal_token as _require_internal_token,  # noqa: F401
     unhandled_exception_handler,
+)
+from .security import (
+    require_internal_token as _require_internal_token,  # noqa: F401
 )
 from .state import registry_manager
 

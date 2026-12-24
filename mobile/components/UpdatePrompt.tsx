@@ -28,6 +28,7 @@ import {
   PLAY_PROTECT_GUIDANCE,
   formatDownloadEta,
   formatDownloadSpeed,
+  isTrustedGitHubUpdateUrl,
   warmUpDownload,
 } from '../services/appUpdate';
 
@@ -63,7 +64,6 @@ export default function UpdatePrompt({ visible, info, setupOnly = false, onClose
     installLater,
     dismissError,
     openUnknownAppsSettings,
-  isTrustedGitHubUpdateUrl,
     setAutoUpdateEnabled,
   } = useUpdate();
 
