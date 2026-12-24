@@ -47,7 +47,7 @@ export const ML_CATEGORY_ALIASES = {
  * @returns {Array<{id?: number|string, name?: string}>}
  */
 export function dedupeCategories(categories = []) {
-  const ordered = [...categories].sort((a, b) => {
+  const ordered = categories.toSorted((a, b) => {
     const na = String(a?.name || "").trim().toLowerCase().replace(/\s+/g, " ");
     const nb = String(b?.name || "").trim().toLowerCase().replace(/\s+/g, " ");
     return (canonicalCategoryKey(na) !== na ? 1 : 0) - (canonicalCategoryKey(nb) !== nb ? 1 : 0);

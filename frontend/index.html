@@ -3,7 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="theme-color" content="#0f1619" />
-  <meta name="color-scheme" content="dark light" />
+  <meta name="color-scheme" content="light dark" />
+  <script src="js/core/theme-boot.js"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Sign In — ExpenseTracker Pro</title>
   <meta name="description" content="Sign in to ExpenseTracker Pro — privacy-first personal finance and expense intelligence with receipt OCR, 5-mode ML analytics, and passkey security." />
@@ -56,8 +57,8 @@
       <h2>Sign In</h2>
       <p class="auth-sub">Sign in with your email or username to unlock your cockpit.</p>
       <form id="loginForm">
-        <div class="field"><label for="loginEmail">Email or Username</label><input id="loginEmail" class="input" type="text" required autocomplete="username" placeholder="you@domain.com or username" /></div>
-        <div class="field"><label for="loginPassword">Password</label><input id="loginPassword" class="input" type="password" required minlength="8" autocomplete="current-password" placeholder="••••••••" /></div>
+        <div class="field"><label for="loginEmail">Email or Username</label><input id="loginEmail" class="input" type="text" required autocomplete="username" spellcheck="false" autocapitalize="none" autocorrect="off" enterkeyhint="next" placeholder="you@domain.com or username" /></div>
+        <div class="field"><label for="loginPassword">Password</label><input id="loginPassword" class="input" type="password" required minlength="8" autocomplete="current-password" enterkeyhint="done" placeholder="••••••••" /></div>
         <div class="auth-remember-row">
           <label class="auth-check" for="loginRemember">
             <input id="loginRemember" type="checkbox" checked />

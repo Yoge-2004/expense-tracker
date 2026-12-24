@@ -11,12 +11,20 @@ function ensureDialogStyles() {
   const st = document.createElement("style");
   st.id = "etDialogStyles";
   st.textContent = `
-    .et-dialog-backdrop {
-      position: fixed; inset: 0; z-index: 9990;
-      display: grid; place-items: center; padding: 18px;
+    dialog.et-dialog {
+      border: 0; padding: 18px; margin: 0;
+      width: 100%; height: 100%; max-width: none; max-height: none;
+      background: transparent; color: inherit;
+    }
+    dialog.et-dialog[open] {
+      display: grid; place-items: center;
+      animation: etDlgFade 0.16s ease;
+    }
+    dialog.et-dialog::backdrop {
       background: rgba(6, 10, 14, 0.72);
       backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
-      animation: etDlgFade 0.16s ease;
+      overflow: hidden;
+      overscroll-behavior: contain;
     }
     @keyframes etDlgFade { from { opacity: 0; } to { opacity: 1; } }
     .et-dialog-card {
@@ -50,33 +58,50 @@ function ensureDialogStyles() {
 
 const CLOSE_SVG = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`;
 
+function bindLightDismissFallback(dlg, onDismiss) {
+  if ("closedBy" in HTMLDialogElement.prototype) return;
+  const outside = (e) => {
+    const card = dlg.querySelector(".et-dialog-card");
+    const r = (card || dlg).getBoundingClientRect();
+    return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+  };
+  let pressedOutside = false;
+  dlg.addEventListener("pointerdown", (e) => { pressedOutside = outside(e); });
+  dlg.addEventListener("pointerup", (e) => { if (pressedOutside && outside(e)) onDismiss(); });
+}
+
 export function uiPrompt({
   eyebrow = "Security Verification",
   title = "Confirm Action",
   message = "",
   placeholder = "Enter 6-digit Security PIN",
   inputType = "password",
+  inputMode = "",
   maxLength = 64,
   confirmText = "Verify & Continue",
   danger = false
 } = {}) {
   ensureDialogStyles();
   return new Promise((resolve) => {
-    const bd = document.createElement("div");
-    bd.className = "et-dialog-backdrop";
-    bd.innerHTML = `
-      <div class="et-dialog-card" role="dialog" aria-modal="true" aria-labelledby="etDlgTitle">
+    const titleId = `etDlgTitle_${Math.random().toString(36).slice(2, 8)}`;
+    const resolvedMode = inputMode || (Number(maxLength) === 6 && /pin/i.test(placeholder) ? "numeric" : "");
+    const dlg = document.createElement("dialog");
+    dlg.className = "et-dialog";
+    dlg.setAttribute("closedby", "any");
+    dlg.setAttribute("aria-labelledby", titleId);
+    dlg.innerHTML = `
+      <div class="et-dialog-card">
         <div class="et-dialog-head">
           <div>
             <span class="eyebrow" style="color:${danger ? "var(--outflow, #e06c75)" : "var(--c4, #d4ae6d)"};">${esc(eyebrow)}</span>
-            <h3 id="etDlgTitle" class="serif" style="margin:3px 0 0;font-size:1.35rem;">${esc(title)}</h3>
+            <h2 id="${titleId}" class="serif" style="margin:3px 0 0;font-size:1.35rem;">${esc(title)}</h2>
           </div>
           <button type="button" class="et-dialog-close" data-dlg-cancel aria-label="Close">${CLOSE_SVG}</button>
         </div>
         ${message ? `<p style="margin:0 0 14px;font-size:0.86rem;line-height:1.5;color:var(--muted);">${esc(message)}</p>` : ""}
         <form id="etDlgForm">
           <div class="field" style="margin:0;">
-            <input id="etDlgInput" class="input mono" type="${esc(inputType)}" maxlength="${Number(maxLength)}" placeholder="${esc(placeholder)}" autocomplete="off" required style="font-size:0.96rem;letter-spacing:${inputType === "password" ? "0.14em" : "0"};" />
+            <input id="etDlgInput" class="input mono" type="${esc(inputType)}"${resolvedMode ? ` inputmode="${esc(resolvedMode)}"` : ""} maxlength="${Number(maxLength)}" placeholder="${esc(placeholder)}" autocomplete="off" autofocus required style="font-size:0.96rem;letter-spacing:${inputType === "password" ? "0.14em" : "0"};" />
           </div>
           <div class="et-dialog-actions">
             <button type="button" class="btn btn-sm" data-dlg-cancel>Cancel</button>
@@ -85,26 +110,33 @@ export function uiPrompt({
         </form>
       </div>
     `;
-    document.body.appendChild(bd);
+    document.body.appendChild(dlg);
 
-    const inp = bd.querySelector("#etDlgInput");
-    setTimeout(() => inp?.focus(), 30);
-
-    const finish = (val) => {
-      document.removeEventListener("keydown", onKey);
-      bd.remove();
-      resolve(val);
+    const inp = dlg.querySelector("#etDlgInput");
+    let settled = false;
+    let pendingVal = null;
+    const closeAndResolve = (val) => {
+      if (settled) return;
+      settled = true;
+      pendingVal = val;
+      if (dlg.open && typeof dlg.close === "function") dlg.close();
+      else { dlg.remove(); resolve(val); }
     };
-    const onKey = (e) => { if (e.key === "Escape") finish(null); };
-    document.addEventListener("keydown", onKey);
-
-    bd.addEventListener("click", (e) => { if (e.target === bd || e.target.closest("[data-dlg-cancel]")) finish(null); });
-    bd.querySelector("#etDlgForm")?.addEventListener("submit", (e) => {
+    dlg.addEventListener("close", () => {
+      dlg.returnValue = "";
+      dlg.remove();
+      resolve(settled ? pendingVal : null);
+    });
+    bindLightDismissFallback(dlg, () => closeAndResolve(null));
+    dlg.addEventListener("click", (e) => { if (e.target.closest("[data-dlg-cancel]")) closeAndResolve(null); });
+    dlg.querySelector("#etDlgForm")?.addEventListener("submit", (e) => {
       e.preventDefault();
       const v = (inp?.value || "").trim();
       if (!v) { inp?.focus(); return; }
-      finish(v);
+      closeAndResolve(v);
     });
+    if (typeof dlg.showModal === "function") dlg.showModal();
+    else dlg.setAttribute("open", "");
   });
 }
 
@@ -117,37 +149,49 @@ export function uiConfirm({
 } = {}) {
   ensureDialogStyles();
   return new Promise((resolve) => {
-    const bd = document.createElement("div");
-    bd.className = "et-dialog-backdrop";
-    bd.innerHTML = `
-      <div class="et-dialog-card" role="dialog" aria-modal="true" aria-labelledby="etDlgTitle">
+    const titleId = `etDlgTitle_${Math.random().toString(36).slice(2, 8)}`;
+    const dlg = document.createElement("dialog");
+    dlg.className = "et-dialog";
+    dlg.setAttribute("closedby", "any");
+    dlg.setAttribute("aria-labelledby", titleId);
+    dlg.innerHTML = `
+      <div class="et-dialog-card">
         <div class="et-dialog-head">
           <div>
             <span class="eyebrow" style="color:${danger ? "var(--outflow, #e06c75)" : "var(--c4, #d4ae6d)"};">${esc(eyebrow)}</span>
-            <h3 id="etDlgTitle" class="serif" style="margin:3px 0 0;font-size:1.35rem;">${esc(title)}</h3>
+            <h2 id="${titleId}" class="serif" style="margin:3px 0 0;font-size:1.35rem;">${esc(title)}</h2>
           </div>
           <button type="button" class="et-dialog-close" data-dlg-cancel aria-label="Close">${CLOSE_SVG}</button>
         </div>
         ${message ? `<p style="margin:0 0 6px;font-size:0.86rem;line-height:1.5;color:var(--muted);">${esc(message)}</p>` : ""}
         <div class="et-dialog-actions">
-          <button type="button" class="btn btn-sm" data-dlg-cancel>Cancel</button>
-          <button type="button" class="btn btn-sm ${danger ? "btn-danger" : "btn-primary"}" data-dlg-ok>${esc(confirmText)}</button>
+          <button type="button" class="btn btn-sm" data-dlg-cancel${danger ? " autofocus" : ""}>Cancel</button>
+          <button type="button" class="btn btn-sm ${danger ? "btn-danger" : "btn-primary"}" data-dlg-ok${!danger ? " autofocus" : ""}>${esc(confirmText)}</button>
         </div>
       </div>
     `;
-    document.body.appendChild(bd);
+    document.body.appendChild(dlg);
 
-    const finish = (val) => {
-      document.removeEventListener("keydown", onKey);
-      bd.remove();
-      resolve(val);
+    let settled = false;
+    let pendingVal = false;
+    const closeAndResolve = (val) => {
+      if (settled) return;
+      settled = true;
+      pendingVal = val;
+      if (dlg.open && typeof dlg.close === "function") dlg.close();
+      else { dlg.remove(); resolve(val); }
     };
-    const onKey = (e) => { if (e.key === "Escape") finish(false); };
-    document.addEventListener("keydown", onKey);
-
-    bd.addEventListener("click", (e) => {
-      if (e.target === bd || e.target.closest("[data-dlg-cancel]")) finish(false);
-      else if (e.target.closest("[data-dlg-ok]")) finish(true);
+    dlg.addEventListener("close", () => {
+      dlg.returnValue = "";
+      dlg.remove();
+      resolve(settled ? pendingVal : false);
     });
+    bindLightDismissFallback(dlg, () => closeAndResolve(false));
+    dlg.addEventListener("click", (e) => {
+      if (e.target.closest("[data-dlg-cancel]")) closeAndResolve(false);
+      else if (e.target.closest("[data-dlg-ok]")) closeAndResolve(true);
+    });
+    if (typeof dlg.showModal === "function") dlg.showModal();
+    else dlg.setAttribute("open", "");
   });
 }

@@ -1029,7 +1029,15 @@ export class ThemeEngine {
       ? this._harmonizeTabBg(this.state.extractedColors[0], isLight)
       : (tabColors[this.state.presetId]?.[isLight ? "light" : "dark"] || (isLight ? "#f3efe6" : "#0f1619"));
 
-    document.documentElement.style.colorScheme = isLight ? "light" : "dark";
+    const scheme = isLight ? "light" : "dark";
+    document.documentElement.style.colorScheme = scheme;
+    let schemeMeta = document.querySelector('meta[name="color-scheme"]');
+    if (!schemeMeta) {
+      schemeMeta = document.createElement("meta");
+      schemeMeta.name = "color-scheme";
+      document.head.appendChild(schemeMeta);
+    }
+    schemeMeta.content = scheme;
     const metas = Array.from(document.querySelectorAll('meta[name="theme-color"]'));
     if (metas.length === 0) {
       const meta = document.createElement("meta");

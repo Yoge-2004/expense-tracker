@@ -1,5 +1,5 @@
-/* Network-First Service Worker — Flagship Spatial v111 */
-const CACHE_NAME = "expense-tracker-flagship-v112";
+/* Network-First Service Worker — Flagship Spatial v113 */
+const CACHE_NAME = "expense-tracker-flagship-v113";
 
 self.addEventListener("install", () => {
   self.skipWaiting();
@@ -33,6 +33,14 @@ self.addEventListener("fetch", (event) => {
         }
         return res;
       })
-      .catch(() => caches.match(req))
+      .catch(async () => {
+        const cached = await caches.match(req);
+        if (cached) return cached;
+        if (req.mode === "navigate") {
+          const fallback = await caches.match("/index.html");
+          if (fallback) return fallback;
+        }
+        return Response.error();
+      })
   );
 });

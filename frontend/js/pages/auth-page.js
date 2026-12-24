@@ -35,6 +35,7 @@ if (new URLSearchParams(location.search).get("expired") === "1") {
   if (sub && !document.getElementById("sessionExpiredBanner")) {
     const b = document.createElement("div");
     b.id = "sessionExpiredBanner";
+    b.setAttribute("role", "alert");
     b.style.cssText = "margin:10px 0 12px;padding:10px 12px;border-radius:10px;border:1px solid rgba(212,174,109,0.45);background:rgba(212,174,109,0.12);color:#f3d79e;font-size:0.8rem;line-height:1.4;";
     b.textContent = "Your session expired or requires re-authentication. Please sign in again to load your vault.";
     sub.after(b);
@@ -107,7 +108,7 @@ function renderGoogleFallbackButton() {
       }, 150);
     }, { passive: true });
   }
-  host.innerHTML = "";
+  host.replaceChildren();
   const shell = document.createElement("div");
   shell.className = "google-gsi-shell";
   host.appendChild(shell);
@@ -241,11 +242,14 @@ initCustomSelects();
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "pw-eye-btn";
-    btn.setAttribute("aria-label", "Show or hide password");
+    btn.setAttribute("aria-label", "Show password");
+    btn.setAttribute("aria-pressed", "false");
     btn.innerHTML = eyeSvg;
     btn.addEventListener("click", () => {
       const show = inp.type === "password";
       inp.type = show ? "text" : "password";
+      btn.setAttribute("aria-pressed", show ? "true" : "false");
+      btn.setAttribute("aria-label", show ? "Hide password" : "Show password");
       btn.innerHTML = show ? eyeOffSvg : eyeSvg;
     });
     wrap.appendChild(btn);
@@ -315,12 +319,22 @@ initCustomSelects();
     if (!h && msg) {
       h = document.createElement("span");
       h.className = "auth-hint";
+      h.id = `${inp.id || "field"}-hint-err`;
       h.style.cssText = "display:block;margin-top:4px;font-size:0.74rem;font-weight:500;color:#ff6b7a;";
       field.appendChild(h);
     }
     const touched = inp.dataset.touched === "1";
-    if (h) h.textContent = (touched && msg) ? msg : "";
-    inp.classList.toggle("is-invalid", Boolean(touched && msg));
+    const showErr = Boolean(touched && msg);
+    if (h) {
+      if (!h.id) h.id = `${inp.id || "field"}-hint-err`;
+      h.textContent = showErr ? msg : "";
+      const ids = (inp.getAttribute("aria-describedby") || "").split(/\s+/).filter(id => id && id !== h.id);
+      if (showErr) ids.push(h.id);
+      if (ids.length) inp.setAttribute("aria-describedby", ids.join(" "));
+      else inp.removeAttribute("aria-describedby");
+    }
+    inp.setAttribute("aria-invalid", showErr ? "true" : "false");
+    inp.classList.toggle("is-invalid", showErr);
     inp.classList.toggle("is-valid", Boolean(touched && !msg && inp.value.trim()));
   };
 
@@ -528,7 +542,7 @@ initCustomSelects();
   nameInp?.addEventListener("input", () => {
     clearTimeout(sTimer);
     const v = nameInp.value.trim();
-    if (v.length < 2) { chips.innerHTML = ""; return; }
+    if (v.length < 2) { chips.replaceChildren(); return; }
     sTimer = setTimeout(async () => {
       try {
         const r = await fetch(buildApiUrl(`/api/users/suggest-usernames?base=${encodeURIComponent(v)}`));

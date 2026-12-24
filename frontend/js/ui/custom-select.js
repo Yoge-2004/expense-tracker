@@ -94,16 +94,32 @@ export function initCustomSelects() {
       : `${Math.min(offsetTop + vh - estH - 8, r.bottom + 6)}px`;
   };
 
-  const closePortal = () => {
+  const closePortal = (restoreFocus = false) => {
+    const prevBtn = activeBtn;
     portal.classList.remove("open");
     activeWrap?.classList.remove("open");
+    activeBtn?.setAttribute("aria-expanded", "false");
     activeWrap = activeSel = activeBtn = activeSync = null;
+    if (restoreFocus && prevBtn && prevBtn.isConnected) prevBtn.focus();
   };
 
   document.addEventListener("click", (e) => {
-    if (!e.target?.closest?.(".cselect-wrap") && !e.target?.closest?.("#cselectPortalMenu")) closePortal();
+    if (!e.target?.closest?.(".cselect-wrap") && !e.target?.closest?.("#cselectPortalMenu")) closePortal(false);
   });
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape") closePortal(); });
+  document.addEventListener("keydown", (e) => {
+    if (!portal.classList.contains("open")) return;
+    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closePortal(true); return; }
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      const items = Array.from(portal.querySelectorAll(".cselect-opt"));
+      if (!items.length) return;
+      e.preventDefault();
+      const idx = items.indexOf(document.activeElement);
+      const next = e.key === "ArrowDown"
+        ? items[(idx + 1) % items.length]
+        : items[(idx - 1 + items.length) % items.length];
+      next?.focus();
+    }
+  }, { capture: true });
   // Only close on external user scroll (never self-scroll or soft-keyboard scroll shifts while search is focused)
   window.addEventListener("scroll", (e) => {
     if (!portal.classList.contains("open")) return;
@@ -132,7 +148,7 @@ export function initCustomSelects() {
     activeSel.value = opt.dataset.val;
     activeSel.dispatchEvent(new Event("change", { bubbles: true }));
     activeSync?.();
-    closePortal();
+    closePortal(true);
   });
 
   const renderOptions = (sel, query = "") => {
@@ -142,9 +158,9 @@ export function initCustomSelects() {
     if (!listEl) return;
     listEl.innerHTML = opts.length
       ? opts.map(o => `
-        <button type="button" class="cselect-opt ${o.value === sel.value ? "selected" : ""}" data-val="${esc(o.value)}">
+        <button type="button" role="option" aria-selected="${o.value === sel.value ? "true" : "false"}" class="cselect-opt ${o.value === sel.value ? "selected" : ""}" data-val="${esc(o.value)}">
           <span>${esc(o.textContent)}</span>
-          ${o.value === sel.value ? `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M20 6 9 17l-5-5"/></svg>` : ""}
+          ${o.value === sel.value ? `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>` : ""}
         </button>`).join("")
       : `<div style="padding:10px;font-size:0.78rem;color:var(--muted);text-align:center;">No matches</div>`;
   };
@@ -166,29 +182,37 @@ export function initCustomSelects() {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "cselect-btn";
-    btn.innerHTML = `<span class="cselect-label"></span><svg class="cselect-chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>`;
+    btn.setAttribute("aria-haspopup", "listbox");
+    btn.setAttribute("aria-expanded", "false");
+    const nativeAriaLabel = sel.getAttribute("aria-label");
+    const linkedLabel = sel.id ? document.querySelector(`label[for="${CSS.escape(sel.id)}"]`)?.textContent?.trim() : "";
+    const labelPrefix = nativeAriaLabel || linkedLabel || "";
+    btn.innerHTML = `<span class="cselect-label"></span><svg class="cselect-chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>`;
     wrap.appendChild(btn);
 
     const sync = () => {
       const opts = Array.from(sel.options);
       const cur = opts[sel.selectedIndex] || opts[0];
-      btn.querySelector(".cselect-label").textContent = cur ? cur.textContent : "";
+      const text = cur ? cur.textContent : "";
+      btn.querySelector(".cselect-label").textContent = text;
+      if (labelPrefix) btn.setAttribute("aria-label", `${labelPrefix}: ${text}`);
     };
 
     btn.addEventListener("click", (e) => {
       e.stopPropagation();
-      if (activeWrap === wrap) { closePortal(); return; }
-      closePortal();
+      if (activeWrap === wrap) { closePortal(true); return; }
+      closePortal(false);
       activeWrap = wrap; activeSel = sel; activeBtn = btn; activeSync = sync;
       openScrollY = window.scrollY;
       openStamp = performance.now();
       wrap.classList.add("open");
+      btn.setAttribute("aria-expanded", "true");
 
       const opts = Array.from(sel.options);
       const needsSearch = opts.length > 8;
       portal.innerHTML = (needsSearch
         ? `<div class="cselect-search-wrap"><input type="search" class="cselect-search" placeholder="Search options…" aria-label="Filter options" /></div>`
-        : "") + `<div class="cselect-list" style="display:flex;flex-direction:column;gap:2px;"></div>`;
+        : "") + `<div class="cselect-list" role="listbox"${labelPrefix ? ` aria-label="${esc(labelPrefix)}"` : ""} style="display:flex;flex-direction:column;gap:2px;"></div>`;
 
       renderOptions(sel);
       if (needsSearch) {

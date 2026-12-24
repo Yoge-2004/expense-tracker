@@ -223,13 +223,35 @@ export function initProfileSecurity({
     }
   });
 
-  document.getElementById("profileTabs")?.addEventListener("click", (e) => {
-    const b = e.target.closest("[data-prof-tab]");
-    if (!b) return;
-    const tab = b.dataset.profTab;
-    document.querySelectorAll("#profileTabs [data-prof-tab]").forEach((x) => x.classList.toggle("active", x === b));
+  const activateProfileTab = (btn) => {
+    const tab = btn.dataset.profTab;
+    document.querySelectorAll("#profileTabs [data-prof-tab]").forEach((x) => {
+      const active = x === btn;
+      x.classList.toggle("active", active);
+      x.setAttribute("aria-selected", active ? "true" : "false");
+      x.setAttribute("tabindex", active ? "0" : "-1");
+    });
     document.querySelectorAll("#profileModal [data-prof-panel]").forEach((p) => { p.hidden = p.dataset.profPanel !== tab; });
     if (tab === "security") loadPasskeysList();
+  };
+  document.getElementById("profileTabs")?.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-prof-tab]");
+    if (b) activateProfileTab(b);
+  });
+  document.getElementById("profileTabs")?.addEventListener("keydown", (e) => {
+    const tabs = Array.from(e.currentTarget.querySelectorAll('[role="tab"]'));
+    const idx = tabs.indexOf(document.activeElement);
+    if (idx < 0) return;
+    let nextIdx = -1;
+    if (e.key === "ArrowRight") nextIdx = (idx + 1) % tabs.length;
+    else if (e.key === "ArrowLeft") nextIdx = (idx - 1 + tabs.length) % tabs.length;
+    else if (e.key === "Home") nextIdx = 0;
+    else if (e.key === "End") nextIdx = tabs.length - 1;
+    if (nextIdx >= 0) {
+      e.preventDefault();
+      tabs[nextIdx].focus();
+      activateProfileTab(tabs[nextIdx]);
+    }
   });
 
   return { loadPasskeysList };

@@ -140,13 +140,6 @@ export class ThemeStudio {
         this._toast?.show(`Applied saved theme "${applied.name}"`);
       }
     });
-    savedGrid?.addEventListener("keydown", (e) => {
-      if (e.key !== "Enter" && e.key !== " ") return;
-      const btn = e.target.closest("[data-apply-saved-theme]");
-      if (!btn || e.target.closest("[data-del-saved-theme]")) return;
-      e.preventDefault();
-      btn.click();
-    });
 
     this._renderSavedThemes();
   }
@@ -160,13 +153,15 @@ export class ThemeStudio {
       return;
     }
     el.innerHTML = list.map(t => `
-      <div class="preset-btn ${this._theme.state.activeSavedThemeId === t.id ? "active" : ""}" data-apply-saved-theme="${esc(t.id)}" role="button" tabindex="0" style="position:relative;cursor:pointer;">
-        <span class="preset-bar">${(t.colors || []).slice(0, 5).map(c => `<span style="background:${/^#[0-9a-f]{3,8}$/i.test(String(c || "")) ? esc(c) : "var(--c1)"}"></span>`).join("")}</span>
-        <span style="min-width:0;flex:1;">
-          <strong style="display:block;font-size:0.84rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(t.name)}</strong>
-          <small style="color:var(--muted);font-size:0.68rem;">${esc((t.state?.mode || "dark").toUpperCase())} · ${esc(t.state?.fontChoice || "editorial")}</small>
-        </span>
-        <button type="button" class="btn btn-icon" data-del-saved-theme="${esc(t.id)}" aria-label="Delete saved theme" title="Delete" style="width:24px;height:24px;font-size:0.85rem;">&times;</button>
+      <div class="saved-theme-card ${this._theme.state.activeSavedThemeId === t.id ? "active" : ""}">
+        <button type="button" class="saved-theme-apply" data-apply-saved-theme="${esc(t.id)}">
+          <span class="preset-bar">${(t.colors || []).slice(0, 5).map(c => `<span style="background:${/^#[0-9a-f]{3,8}$/i.test(String(c || "")) ? esc(c) : "var(--c1)"}"></span>`).join("")}</span>
+          <span style="min-width:0;width:100%;">
+            <strong style="display:block;font-size:0.84rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(t.name)}</strong>
+            <small style="color:var(--muted);font-size:0.68rem;">${esc((t.state?.mode || "dark").toUpperCase())} · ${esc(t.state?.fontChoice || "editorial")}</small>
+          </span>
+        </button>
+        <button type="button" class="btn btn-icon" data-del-saved-theme="${esc(t.id)}" aria-label="Delete saved theme ${esc(t.name)}" title="Delete" style="width:24px;height:24px;font-size:0.85rem;">&times;</button>
       </div>
     `).join("");
   }

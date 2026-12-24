@@ -68,9 +68,9 @@ export function initSubscriptionsAndCategories({
         <div style="display:flex;gap:6px;align-items:center;">
           <span class="mono">${esc(formatMoney(r.amount, session.currency))}</span>
           ${hasRealSubs
-            ? `<button type="button" class="btn btn-xs" data-edit-sub="${esc(r.id)}" title="Edit Subscription">&#9998;</button>
-               <button type="button" class="btn btn-xs btn-danger" data-del-sub="${esc(r.id)}" title="Cancel Subscription">&times;</button>`
-            : `<button type="button" class="btn btn-xs" data-edit-rec-exp="${esc(r.id)}" title="Edit Expense">&#9998;</button>`}
+            ? `<button type="button" class="btn btn-xs" data-edit-sub="${esc(r.id)}" title="Edit Subscription" aria-label="Edit ${esc(r.description || "subscription")}">&#9998;</button>
+               <button type="button" class="btn btn-xs btn-danger" data-del-sub="${esc(r.id)}" title="Cancel Subscription" aria-label="Cancel ${esc(r.description || "subscription")}">&times;</button>`
+            : `<button type="button" class="btn btn-xs" data-edit-rec-exp="${esc(r.id)}" title="Edit Expense" aria-label="Edit ${esc(r.description || "recurring expense")}">&#9998;</button>`}
         </div>
       </div>`).join("") : `<p class="plan-sub">No active recurring subscriptions.</p>`;
   }
@@ -79,7 +79,7 @@ export function initSubscriptionsAndCategories({
     const el = document.getElementById("categoriesList");
     if (!el) return;
     const cats = dedupeCategories(getSnapshot().categories || []);
-    el.innerHTML = cats.map((c) => `<span class="badge" style="gap:8px;padding:6px 11px;">${esc(c.name)}<button type="button" style="background:none;border:0;color:inherit;cursor:pointer;padding:0;" data-del-cat="${esc(c.id)}">&times;</button></span>`).join("") || `<p class="plan-sub">Default categories active.</p>`;
+    el.innerHTML = cats.map((c) => `<span class="badge" style="gap:8px;padding:6px 11px;">${esc(c.name)}<button type="button" style="background:none;border:0;color:inherit;cursor:pointer;padding:0;" data-del-cat="${esc(c.id)}" aria-label="Delete category ${esc(c.name)}">&times;</button></span>`).join("") || `<p class="plan-sub">Default categories active.</p>`;
   }
 
   document.getElementById("subsList")?.addEventListener("click", async (e) => {

@@ -68,7 +68,7 @@ export class PlanningView {
               </div>
               <div style="display:flex;gap:6px;align-items:center;">
                 <span class="badge ${over ? "badge-outflow" : ""}">${pct}%</span>
-                <button type="button" class="btn btn-xs btn-danger" data-del-budget="${esc(b.budgetId ?? b.id)}" title="Delete Budget">${UI_ICONS.trash}</button>
+                <button type="button" class="btn btn-xs btn-danger" data-del-budget="${esc(b.budgetId ?? b.id)}" title="Delete Budget" aria-label="Delete ${esc(cat)} budget">${UI_ICONS.trash}</button>
               </div>
             </div>
             <div class="progress-track"><div class="progress-fill ${over ? "over" : ""}" style="width:${pct}%;${over ? "" : `background:${meta.color};`}"></div></div>
@@ -101,9 +101,9 @@ export class PlanningView {
             <div class="plan-top">
               <span class="plan-sub mono stealth-val">${esc(formatMoney(cur, currency))} / ${esc(formatMoney(tgt, currency))}</span>
               <div style="display:flex;gap:5px;">
-                <button type="button" class="btn btn-xs" data-deposit-goal="${esc(g.id)}">${UI_ICONS.deposit} Deposit</button>
-                <button type="button" class="btn btn-xs" data-edit-goal="${esc(g.id)}" title="Edit Goal">${UI_ICONS.edit}</button>
-                <button type="button" class="btn btn-xs btn-danger" data-del-goal="${esc(g.id)}" title="Delete Goal">${UI_ICONS.trash}</button>
+                <button type="button" class="btn btn-xs" data-deposit-goal="${esc(g.id)}" aria-label="Deposit to ${esc(g.name || "goal")}">${UI_ICONS.deposit} Deposit</button>
+                <button type="button" class="btn btn-xs" data-edit-goal="${esc(g.id)}" title="Edit Goal" aria-label="Edit ${esc(g.name || "goal")}">${UI_ICONS.edit}</button>
+                <button type="button" class="btn btn-xs btn-danger" data-del-goal="${esc(g.id)}" title="Delete Goal" aria-label="Delete ${esc(g.name || "goal")}">${UI_ICONS.trash}</button>
               </div>
             </div>
           </div>`;
@@ -152,9 +152,9 @@ export class PlanningView {
           <div class="plan-top">
             <span class="plan-sub">${esc(l.notes || l.description || l.note || (settled ? "Settled" : "Pending"))}</span>
             <div style="display:flex;gap:5px;">
-              ${settled ? `<span class="badge badge-sec">${UI_ICONS.check} Settled</span>` : `<button type="button" class="btn btn-xs" data-settle-loan="${esc(l.id)}">${UI_ICONS.check} Settle</button>`}
-              <button type="button" class="btn btn-xs" data-edit-loan="${esc(l.id)}" title="Edit Loan">${UI_ICONS.edit}</button>
-              <button type="button" class="btn btn-xs btn-danger" data-del-loan="${esc(l.id)}" title="Delete Loan">${UI_ICONS.trash}</button>
+              ${settled ? `<span class="badge badge-sec">${UI_ICONS.check} Settled</span>` : `<button type="button" class="btn btn-xs" data-settle-loan="${esc(l.id)}" aria-label="Settle loan with ${esc(l.counterparty || l.personName || "peer")}">${UI_ICONS.check} Settle</button>`}
+              <button type="button" class="btn btn-xs" data-edit-loan="${esc(l.id)}" title="Edit Loan" aria-label="Edit loan with ${esc(l.counterparty || l.personName || "peer")}">${UI_ICONS.edit}</button>
+              <button type="button" class="btn btn-xs btn-danger" data-del-loan="${esc(l.id)}" title="Delete Loan" aria-label="Delete loan with ${esc(l.counterparty || l.personName || "peer")}">${UI_ICONS.trash}</button>
             </div>
           </div>
         </div>`;

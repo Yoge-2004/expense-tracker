@@ -22,13 +22,27 @@ function ensureViewerStyles() {
   st.id = "etReportViewerStyles";
   st.textContent = `
     #reportPreviewOverlay {
-      position: fixed; inset: 0; z-index: 9960;
-      display: none; align-items: center; justify-content: center;
+      border: 0;
       padding: 18px;
+      margin: 0;
+      width: 100%;
+      height: 100%;
+      max-width: none;
+      max-height: none;
+      background: transparent;
+      color: inherit;
+    }
+    #reportPreviewOverlay[open] {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    #reportPreviewOverlay::backdrop {
       background: rgba(6, 10, 14, 0.84);
       backdrop-filter: blur(12px);
+      overflow: hidden;
+      overscroll-behavior: contain;
     }
-    #reportPreviewOverlay.open { display: flex; }
     .rpv-shell {
       width: min(1240px, 96vw);
       height: min(900px, 90dvh);
@@ -143,7 +157,8 @@ function ensureViewerStyles() {
     .rpv-xlsx-tbl.rpv-csv-tbl tr.r-hdr td:not(.rn) { background: rgba(75, 154, 171, 0.16); font-weight: 700; color: #f6f1e6; }
     .rpv-xlsx-tbl td.num { text-align: right; font-family: "IBM Plex Mono", monospace; }
     @media (max-width: 768px) {
-      #reportPreviewOverlay { padding: 0; backdrop-filter: none; background: #0b1114; }
+      #reportPreviewOverlay { padding: 0; }
+      #reportPreviewOverlay::backdrop { backdrop-filter: none; background: #0b1114; }
       .rpv-shell { width: 100vw; height: 100dvh; border-radius: 0; border: none; box-shadow: none; }
       .rpv-bar { flex-direction: column; align-items: stretch; gap: 10px; padding: 10px 12px; }
       .rpv-bar-actions { justify-content: space-between; width: 100%; }
@@ -270,8 +285,9 @@ registerPreviewRenderer("xlsx", async ({ content, overlay, frame, xlsxWrap, xlsx
   const downloadBlob = content instanceof Blob ? content : new Blob([content], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
   setBlob(downloadBlob);
   xlsxTabs.innerHTML = `<span class="badge badge-sec">Parsing workbook…</span>`;
-  xlsxScroll.innerHTML = "";
+  xlsxScroll.replaceChildren();
   overlay.classList.add("open");
+  if (!overlay.open && typeof overlay.showModal === "function") overlay.showModal();
 
   try {
     const sheets = await parseXlsxBlob(downloadBlob);
@@ -343,10 +359,12 @@ registerPreviewRenderer("xlsx", async ({ content, overlay, frame, xlsxWrap, xlsx
 function ensureOverlay() {
   let overlay = document.getElementById("reportPreviewOverlay");
   if (overlay) return overlay;
-  overlay = document.createElement("div");
+  overlay = document.createElement("dialog");
   overlay.id = "reportPreviewOverlay";
+  overlay.setAttribute("closedby", "any");
+  overlay.setAttribute("aria-labelledby", "rpvTitle");
   overlay.innerHTML = `
-    <div class="rpv-shell" role="dialog" aria-modal="true" aria-labelledby="rpvTitle">
+    <div class="rpv-shell">
       <div class="rpv-bar">
         <div class="rpv-bar-head">
           <span id="rpvBadge" class="badge badge-warn mono">HTML</span>
@@ -389,17 +407,31 @@ function ensureOverlay() {
   `;
   document.body.appendChild(overlay);
 
-  const close = () => {
+  const cleanup = () => {
     overlay.classList.remove("open");
+    overlay.returnValue = "";
     const fr = overlay.querySelector("#rpvFrame");
     if (fr) { fr.removeAttribute("srcdoc"); fr.src = "about:blank"; }
     const sc = overlay.querySelector("#rpvXlsxScroll");
-    if (sc) sc.innerHTML = "";
+    if (sc) sc.replaceChildren();
     if (_activeBlobUrl) { URL.revokeObjectURL(_activeBlobUrl); _activeBlobUrl = null; }
   };
+  const close = () => {
+    if (overlay.open && typeof overlay.close === "function") overlay.close();
+    else cleanup();
+  };
+  overlay.addEventListener("close", cleanup);
   overlay.querySelector("#rpvCloseBtn")?.addEventListener("click", close);
-  overlay.addEventListener("click", (e) => { if (e.target === overlay) close(); });
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && overlay.classList.contains("open")) close(); });
+  if (!("closedBy" in HTMLDialogElement.prototype)) {
+    const outside = (e) => {
+      const shell = overlay.querySelector(".rpv-shell");
+      const r = (shell || overlay).getBoundingClientRect();
+      return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+    };
+    let pressedOutside = false;
+    overlay.addEventListener("pointerdown", (e) => { pressedOutside = outside(e); });
+    overlay.addEventListener("pointerup", (e) => { if (pressedOutside && outside(e)) close(); });
+  }
   overlay.querySelector("#rpvVwPills")?.addEventListener("click", (e) => {
     const b = e.target.closest("[data-rpv-vw]");
     if (!b) return;
@@ -459,4 +491,5 @@ export async function openReportPreview({ title = "Financial Report", kind = "ht
   };
 
   overlay.classList.add("open");
+  if (!overlay.open && typeof overlay.showModal === "function") overlay.showModal();
 }
