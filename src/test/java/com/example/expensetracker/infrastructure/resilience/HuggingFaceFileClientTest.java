@@ -20,6 +20,13 @@ class HuggingFaceFileClientTest {
         assertEquals("https://huggingface.co/api/models/owner/model/commit/main",
                 HuggingFaceFileClient.commitUrl("model", "owner/model"));
 
+        assertEquals("https://huggingface.co/api/spaces/owner/app",
+                HuggingFaceFileClient.repoMetadataUrl("space", "owner/app"));
+        assertEquals("https://huggingface.co/api/datasets/owner/data",
+                HuggingFaceFileClient.repoMetadataUrl("dataset", "owner/data"));
+        assertEquals("https://huggingface.co/api/models/owner/model",
+                HuggingFaceFileClient.repoMetadataUrl("model", "owner/model"));
+
         assertEquals("https://huggingface.co/spaces/owner/app/resolve/main/db/snap.enc?download=true",
                 HuggingFaceFileClient.resolveUrl("space", "owner/app", "db/snap.enc"));
         assertEquals("https://huggingface.co/datasets/owner/data/resolve/main/db/snap.enc?download=true",
@@ -36,6 +43,32 @@ class HuggingFaceFileClientTest {
     void createRepoBodyBuildsValidJson() {
         String body = HuggingFaceFileClient.createRepoBody("dataset", "my-org/my-data", true);
         assertEquals("{\"type\":\"dataset\",\"name\":\"my-data\",\"organization\":\"my-org\",\"private\":true}", body);
+    }
+
+    @Test
+    void createRepoBodyOmitsOrganizationForPersonalUserNamespace() {
+        String personalBody = HuggingFaceFileClient.createRepoBody(
+                "dataset", "Yoge-2004/expense-tracker-db-snapshots", true, "Yoge-2004");
+        assertEquals("{\"type\":\"dataset\",\"name\":\"expense-tracker-db-snapshots\",\"private\":true}", personalBody);
+
+        String caseInsensitiveBody = HuggingFaceFileClient.createRepoBody(
+                "dataset", "yoge-2004/expense-tracker-db-snapshots", true, "Yoge-2004");
+        assertEquals("{\"type\":\"dataset\",\"name\":\"expense-tracker-db-snapshots\",\"private\":true}",
+                caseInsensitiveBody);
+
+        String orgBody = HuggingFaceFileClient.createRepoBody(
+                "dataset", "my-org/my-data", true, "Yoge-2004");
+        assertEquals("{\"type\":\"dataset\",\"name\":\"my-data\",\"organization\":\"my-org\",\"private\":true}", orgBody);
+    }
+
+    @Test
+    void extractWhoamiUsernameHandlesValidAndInvalidPayloads() {
+        assertEquals("Yoge-2004",
+                HuggingFaceFileClient.extractWhoamiUsername("{\"name\":\"Yoge-2004\",\"type\":\"user\"}"));
+        assertNull(HuggingFaceFileClient.extractWhoamiUsername("{\"type\":\"user\"}"));
+        assertNull(HuggingFaceFileClient.extractWhoamiUsername("{\"name\":\"   \"}"));
+        assertNull(HuggingFaceFileClient.extractWhoamiUsername("not-json"));
+        assertNull(HuggingFaceFileClient.extractWhoamiUsername(null));
     }
 
     @Test
