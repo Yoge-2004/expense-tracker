@@ -180,8 +180,11 @@ public class ResilientFallbackDataSourceConfig {
         if (url == null) {
             return false;
         }
-        String lower = url.toLowerCase(Locale.ROOT);
-        return lower.startsWith("jdbc:postgresql:") || lower.contains("postgresql") || lower.contains("neon.tech");
+        String lower = url.trim().toLowerCase(Locale.ROOT);
+        if (lower.startsWith("jdbc:h2:")) {
+            return false;
+        }
+        return lower.startsWith("jdbc:postgresql:") || lower.contains("neon.tech");
     }
 
     static String resolveDriverClassName(String url, String configuredDriver) {

@@ -26,10 +26,14 @@ class ResilientFallbackDataSourceConfigTest {
     }
 
     @Test
-    @DisplayName("resolveDriverClassName: preserves H2 driver for H2 URLs")
+    @DisplayName("resolveDriverClassName: preserves H2 driver for H2 URLs including MODE=PostgreSQL")
     void resolveDriverClassName_h2Url_preservesH2Driver() {
+        assertFalse(ResilientFallbackDataSourceConfig.isPostgresUrl("jdbc:h2:mem:testdb;MODE=PostgreSQL"));
+        assertFalse(ResilientFallbackDataSourceConfig.isPostgresUrl("jdbc:h2:file:./expensetracker_db;MODE=PostgreSQL;AUTO_SERVER=TRUE"));
         assertEquals("org.h2.Driver",
                 ResilientFallbackDataSourceConfig.resolveDriverClassName("jdbc:h2:mem:expensetrackerdb", "org.h2.Driver"));
+        assertEquals("org.h2.Driver",
+                ResilientFallbackDataSourceConfig.resolveDriverClassName("jdbc:h2:mem:testdb;MODE=PostgreSQL", "org.h2.Driver"));
     }
 
     @Test

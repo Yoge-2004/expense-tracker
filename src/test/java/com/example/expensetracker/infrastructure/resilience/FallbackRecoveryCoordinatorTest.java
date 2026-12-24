@@ -138,6 +138,31 @@ class FallbackRecoveryCoordinatorTest {
     }
 
     @Test
+    @DisplayName("allows cold-boot HF snapshot restore when primary is unreachable and fallback has no unmerged writes")
+    void prepareFallbackAllowsColdBootRestoreWhenPrimaryIsDown() throws Exception {
+        start();
+        primaryDown.set(true);
+
+        // Fresh container boot with Neon down: routing starts in PRIMARY until first query,
+        // so prepareFallback() must not abort and block HF snapshot restoration.
+        assertFalse(coordinator.prepareFallback());
+    }
+
+    @Test
+    @DisplayName("protects unmerged local fallback writes when primary is unreachable at startup")
+    void prepareFallbackProtectsUnmergedWritesWhenPrimaryIsDown() throws Exception {
+        start();
+        mirror();
+
+        try (Connection f = routing.fallbackDataSource().getConnection()) {
+            exec(f, "INSERT INTO users (email, name) VALUES ('offline@example.com', 'Offline User')");
+        }
+        primaryDown.set(true);
+
+        assertTrue(coordinator.prepareFallback());
+    }
+
+    @Test
     @DisplayName("carries writes made during an outage back to the primary and re-mirrors afterwards")
     void fullOutageCycle() throws Exception {
         start();

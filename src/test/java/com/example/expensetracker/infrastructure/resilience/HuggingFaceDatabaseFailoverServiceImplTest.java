@@ -83,6 +83,24 @@ class HuggingFaceDatabaseFailoverServiceImplTest {
     }
 
     @Test
+    @DisplayName("isTransientTokenDiagnosis treats network failures, interruptions, and 429/5xx as non-cacheable")
+    void isTransientTokenDiagnosisClassifiesTransientAndStableResponses() {
+        assertThat(HuggingFaceDatabaseFailoverServiceImpl.isTransientTokenDiagnosis(
+                "Failed to verify HF_TOKEN with Hugging Face API: connect timed out")).isTrue();
+        assertThat(HuggingFaceDatabaseFailoverServiceImpl.isTransientTokenDiagnosis(
+                "Failed to verify HF_TOKEN with Hugging Face API: interrupted")).isTrue();
+        assertThat(HuggingFaceDatabaseFailoverServiceImpl.isTransientTokenDiagnosis(
+                "Hugging Face whoami returned HTTP 503")).isTrue();
+        assertThat(HuggingFaceDatabaseFailoverServiceImpl.isTransientTokenDiagnosis(
+                "Hugging Face whoami returned HTTP 429")).isTrue();
+
+        assertThat(HuggingFaceDatabaseFailoverServiceImpl.isTransientTokenDiagnosis(
+                "HF_TOKEN is VALID with WRITE scope.")).isFalse();
+        assertThat(HuggingFaceDatabaseFailoverServiceImpl.isTransientTokenDiagnosis(
+                "HF_TOKEN is INVALID or EXPIRED (HTTP 401).")).isFalse();
+    }
+
+    @Test
     @DisplayName("contentHash is invariant to column creation order, row order, and excluded volatile tables")
     void contentHashIsColumnOrderAndVolatileTableInvariant(@TempDir Path tempDir) throws Exception {
         Path db1 = tempDir.resolve("db1.sqlite");

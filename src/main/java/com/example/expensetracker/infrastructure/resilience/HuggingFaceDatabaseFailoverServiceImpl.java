@@ -639,13 +639,15 @@ public class HuggingFaceDatabaseFailoverServiceImpl implements HuggingFaceDataba
         }
     }
 
-    private static boolean isTransientTokenDiagnosis(String diagnosis) {
+    static boolean isTransientTokenDiagnosis(String diagnosis) {
         if (diagnosis == null || diagnosis.isBlank()) {
             return true;
         }
         String lower = diagnosis.toLowerCase(Locale.ROOT);
-        return lower.contains("unreachable") || lower.contains("timeout") || lower.contains("failed to reach")
-                || lower.contains("connection") || lower.contains("network");
+        return lower.contains("unreachable") || lower.contains("timeout") || lower.contains("timed out")
+                || lower.contains("failed to reach") || lower.contains("failed to verify")
+                || lower.contains("interrupted") || lower.contains("connection") || lower.contains("network")
+                || lower.contains("http 429") || lower.contains("http 5");
     }
 
     @PreDestroy
