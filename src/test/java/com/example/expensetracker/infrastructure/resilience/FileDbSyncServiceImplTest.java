@@ -11,8 +11,6 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 
-
-
 @ExtendWith(MockitoExtension.class)
 @DisplayName("FileDbSyncServiceImpl Unit Tests")
 class FileDbSyncServiceImplTest {
@@ -42,7 +40,7 @@ class FileDbSyncServiceImplTest {
     }
 
     @Test
-    @DisplayName("syncDbToFile: handles backup failure cleanly")
+    @DisplayName("syncDbToFile: handles backup failure cleanly and prefers lastError when present")
     void syncDbToFile_failure() {
         when(failoverService.forceBackupCurrentDatabase()).thenReturn(false);
         when(failoverService.getDiagnostics()).thenReturn(
@@ -52,9 +50,17 @@ class FileDbSyncServiceImplTest {
 
         assertNotNull(result);
         assertEquals("error", result.get("status"));
-        // The message now carries the concrete reason from getDiagnostics(), not a generic line.
         assertTrue(result.get("message").toString().contains("failed. Diagnosis: HF_TOKEN is missing or blank."),
                 result.get("message").toString());
+
+        when(failoverService.getDiagnostics()).thenReturn(
+                Map.of("configured", true,
+                        "statusMessage", "HF_TOKEN is VALID with WRITE scope.",
+                        "lastError", "Skipped: the database export had 0 rows."));
+        Map<String, Object> withLastError = syncService.syncDbToFile();
+        assertEquals("error", withLastError.get("status"));
+        assertTrue(withLastError.get("message").toString().contains("0 rows"),
+                withLastError.get("message").toString());
     }
 
     @Test
@@ -80,12 +86,33 @@ class FileDbSyncServiceImplTest {
     }
 
     @Test
-    @DisplayName("downloadJsonBackupFromHuggingFace: returns managed status message")
-    void downloadJsonBackupFromHuggingFace_managed() {
+    @DisplayName("downloadJsonBackupFromHuggingFace: restores snapshot from Hugging Face and returns success")
+    void downloadJsonBackupFromHuggingFace_success() {
+        when(failoverService.restoreFromHuggingFace()).thenReturn(true);
+        when(failoverService.getDiagnostics()).thenReturn(
+                Map.of("isConfigured", true, "lastRestoredFrom", "space:Yoge-2004/expense-tracker-backend"));
+
         Map<String, Object> result = syncService.downloadJsonBackupFromHuggingFace();
 
         assertNotNull(result);
-        assertEquals("managed", result.get("status"));
+        assertEquals("success", result.get("status"));
+        assertTrue(result.get("message").toString().contains("restored successfully"));
+        verify(failoverService).restoreFromHuggingFace();
+    }
+
+    @Test
+    @DisplayName("downloadJsonBackupFromHuggingFace: returns error with diagnosis when restore fails")
+    void downloadJsonBackupFromHuggingFace_failure() {
+        when(failoverService.restoreFromHuggingFace()).thenReturn(false);
+        when(failoverService.getDiagnostics()).thenReturn(
+                Map.of("isConfigured", true, "lastError", "No encrypted snapshot found in Hugging Face repository."));
+
+        Map<String, Object> result = syncService.downloadJsonBackupFromHuggingFace();
+
+        assertNotNull(result);
+        assertEquals("error", result.get("status"));
+        assertTrue(result.get("message").toString().contains("No encrypted snapshot found"));
+        verify(failoverService).restoreFromHuggingFace();
     }
 
     @Test

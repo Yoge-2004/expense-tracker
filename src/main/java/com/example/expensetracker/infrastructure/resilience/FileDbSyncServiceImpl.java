@@ -59,16 +59,30 @@ public class FileDbSyncServiceImpl implements FileDbSyncService {
         }
     }
 
-    /** Legacy endpoint compatibility: hydration is managed by the failover service. */
+    /** Pulls the encrypted snapshot from Hugging Face and restores it into the fallback store. */
     @Override
     public Map<String, Object> downloadJsonBackupFromHuggingFace() {
-        log.info("downloadJsonBackupFromHuggingFace invoked; hydration managed by failover service at startup");
-        Map<String, Object> result = new LinkedHashMap<>();
-        result.put("status", "managed");
-        result.put("message",
-                "Encrypted Hugging Face snapshot hydration is managed "
-                        + "by the failover service during application startup.");
-        return result;
+        backupLock.lock();
+        try {
+            log.info("Triggered downloadJsonBackupFromHuggingFace via facade");
+            boolean restored = failoverService.restoreFromHuggingFace();
+            Map<String, Object> diag = failoverService.getDiagnostics();
+            Object lastError = diag != null ? diag.get("lastError") : null;
+            Object statusMsg = diag != null ? diag.get("statusMessage") : null;
+            String diagnosis = (lastError != null && !"none".equals(String.valueOf(lastError)))
+                    ? String.valueOf(lastError)
+                    : (statusMsg != null ? String.valueOf(statusMsg) : "Unknown error");
+
+            Map<String, Object> result = new LinkedHashMap<>();
+            result.put("status", restored ? "success" : "error");
+            result.put("diagnostics", diag != null ? diag : Map.of());
+            result.put("message", restored
+                    ? "Encrypted database snapshot pulled from Hugging Face and restored successfully."
+                    : "Encrypted database snapshot pull from Hugging Face failed. Diagnosis: " + diagnosis);
+            return result;
+        } finally {
+            backupLock.unlock();
+        }
     }
 
     @Override
@@ -82,11 +96,15 @@ public class FileDbSyncServiceImpl implements FileDbSyncService {
         // response describe the attempt that was just made.
         boolean success = failoverService.forceBackupCurrentDatabase();
         Map<String, Object> diag = failoverService.getDiagnostics();
+        Object lastError = diag != null ? diag.get("lastError") : null;
         Object statusMsg = diag != null ? diag.get("statusMessage") : null;
+        String diagnosis = (lastError != null && !"none".equals(String.valueOf(lastError)))
+                ? String.valueOf(lastError)
+                : (statusMsg != null ? String.valueOf(statusMsg) : "Unknown error");
         result.put("status", success ? "success" : "error");
         result.put("diagnostics", diag != null ? diag : Map.of());
         result.put("message", success ? operation + " completed successfully."
-                : operation + " failed. Diagnosis: " + (statusMsg != null ? statusMsg : "Unknown error"));
+                : operation + " failed. Diagnosis: " + diagnosis);
         return result;
     }
 }

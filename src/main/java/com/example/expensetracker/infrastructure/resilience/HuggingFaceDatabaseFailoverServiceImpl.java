@@ -5,6 +5,7 @@ import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.event.ApplicationStartedEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -63,6 +64,10 @@ public class HuggingFaceDatabaseFailoverServiceImpl implements HuggingFaceDataba
     /** space (default, matches existing deployments), dataset or model. */
     private volatile String repoType;
 
+    /** Legacy Space repository checked as a read fallback when the configured dataset repo has no snapshot yet. */
+    @Value("${hf.db.legacy-space:${HF_SPACE_REPO:Yoge-2004/expense-tracker-backend}}")
+    private volatile String legacySpace = "Yoge-2004/expense-tracker-backend";
+
     private volatile String encryptionKey;
 
     /** Largest drop in row count, in percent, a routine backup may cause before it is refused. */
@@ -95,6 +100,7 @@ public class HuggingFaceDatabaseFailoverServiceImpl implements HuggingFaceDataba
     private volatile String lastError = null;
     private volatile String lastPushedChecksum = null;
     private volatile String lastMirroredChecksum = null;
+    private volatile String lastRestoredFrom = null;
     private volatile String tokenDiagnosis;
 
     /** Optional: absent when the app runs against a single database, as in unit tests. */
@@ -182,19 +188,32 @@ public class HuggingFaceDatabaseFailoverServiceImpl implements HuggingFaceDataba
                     // The local fallback holds writes Neon has not accepted yet. Restoring would DELETE them.
                     restoreSkipped = true;
                     log.warn("Snapshot restore skipped: the local fallback holds unmerged writes that must not be overwritten.");
-                } else if (HuggingFaceFileClient.download(repoType, space, path, encrypted, token)) {
-                    DatabaseSnapshotService.decrypt(encrypted, sqlite, encryptionKey);
-                    lastPushedChecksum = computeSha256(sqlite);
-                    lastPushedContentHash = contentHash(sqlite, volatileTables());
-                    snapshotFound = true;
-                    int rows = snapshotService.importIntoFallback(sqlite);
-                    knownSnapshotRows = rows;
-                    lastMirroredChecksum = lastPushedChecksum;
-                    lastError = null;
-                    log.info("HF encrypted DB snapshot loaded into local failover store: {} rows (SHA-256: {}).",
-                            rows, lastPushedChecksum);
                 } else {
-                    log.info("No HF database snapshot exists yet; will replicate database to HF spaces immediately.");
+                    RepoTarget restoredFrom = downloadSnapshotWithFallback(encrypted);
+                    if (restoredFrom != null) {
+                        DatabaseSnapshotService.decrypt(encrypted, sqlite, encryptionKey);
+                        String sqliteChecksum = computeSha256(sqlite);
+                        String sqliteContentHash = contentHash(sqlite, volatileTables());
+                        if (restoredFrom.primary()) {
+                            lastPushedChecksum = sqliteChecksum;
+                            lastPushedContentHash = sqliteContentHash;
+                            snapshotFound = true;
+                        } else {
+                            log.info("Restored encrypted DB snapshot from fallback {} repository {} "
+                                    + "(configured {} repository {} had no snapshot yet); will replicate to configured repo.",
+                                    restoredFrom.repoType(), restoredFrom.repo(),
+                                    repoType == null ? "space" : repoType, space);
+                        }
+                        int rows = snapshotService.importIntoFallback(sqlite);
+                        knownSnapshotRows = rows;
+                        lastMirroredChecksum = sqliteChecksum;
+                        lastRestoredFrom = restoredFrom.repoType() + ":" + restoredFrom.repo();
+                        lastError = null;
+                        log.info("HF encrypted DB snapshot loaded into local failover store from {}:{}: {} rows (SHA-256: {}).",
+                                restoredFrom.repoType(), restoredFrom.repo(), rows, sqliteChecksum);
+                    } else {
+                        log.info("No HF database snapshot exists yet; will replicate database to HF spaces immediately.");
+                    }
                 }
             } finally {
                 Files.deleteIfExists(encrypted);
@@ -255,6 +274,131 @@ public class HuggingFaceDatabaseFailoverServiceImpl implements HuggingFaceDataba
     public boolean forceBackupCurrentDatabase() {
         log.info("Forcefully initiating Hugging Face database snapshot backup, overriding fallback lock guards.");
         return backupCurrentDatabase(true);
+    }
+
+    @Override
+    public boolean restoreFromHuggingFace() {
+        backupLock.lock();
+        try {
+            if (isNotConfigured()) {
+                lastError = "HF database failover is not configured. " + missingSettings();
+                log.warn("HF snapshot restore skipped: {}", lastError);
+                return false;
+            }
+            lastAttemptAt = Instant.now(clock);
+            Path encrypted = createSecureTempFile(".enc");
+            Path sqlite = createSecureTempFile(".sqlite");
+            try {
+                RepoTarget restoredFrom = downloadSnapshotWithFallback(encrypted);
+                if (restoredFrom == null) {
+                    lastError = "No encrypted snapshot found in Hugging Face repository " + space
+                            + (legacySpace != null && !legacySpace.isBlank() && !legacySpace.equalsIgnoreCase(space)
+                            ? " (or fallback Space " + legacySpace + ")" : "") + ".";
+                    log.warn("Manual HF snapshot restore found no file: {}", lastError);
+                    return false;
+                }
+                DatabaseSnapshotService.decrypt(encrypted, sqlite, encryptionKey);
+                String sqliteChecksum = computeSha256(sqlite);
+                String sqliteContentHash = contentHash(sqlite, volatileTables());
+                int rows = snapshotService.importIntoFallback(sqlite);
+                knownSnapshotRows = rows;
+                lastMirroredChecksum = sqliteChecksum;
+                lastRestoredFrom = restoredFrom.repoType() + ":" + restoredFrom.repo();
+                if (restoredFrom.primary()) {
+                    lastPushedChecksum = sqliteChecksum;
+                    lastPushedContentHash = sqliteContentHash;
+                }
+                lastSuccessAt = Instant.now(clock);
+                lastError = null;
+                log.info("Manual HF snapshot restore loaded {} rows from {}:{} (SHA-256: {}).",
+                        rows, restoredFrom.repoType(), restoredFrom.repo(), sqliteChecksum);
+            } finally {
+                Files.deleteIfExists(encrypted);
+                Files.deleteIfExists(sqlite);
+            }
+            if (fallbackCoordinator != null) {
+                fallbackCoordinator.afterSnapshotRestored();
+            }
+            if (postRestoreHook != null) {
+                try {
+                    postRestoreHook.onDatabaseRestored();
+                } catch (Exception e) {
+                    log.warn("Post-restore hook notice after manual HF restore: {}", summarize(e));
+                }
+            }
+            return true;
+        } catch (InterruptedException ie) {
+            Thread.currentThread().interrupt();
+            lastError = "Manual HF snapshot restore interrupted.";
+            log.error("Manual HF snapshot restore interrupted", ie);
+            return false;
+        } catch (Exception e) {
+            lastError = summarize(e);
+            log.error("Manual HF snapshot restore failed", e);
+            return false;
+        } finally {
+            backupLock.unlock();
+        }
+    }
+
+    record RepoTarget(String repoType, String repo, boolean primary) {}
+
+    /**
+     * Builds the ordered list of Hugging Face repositories to check when downloading a snapshot.
+     * Checks the configured primary repository first, then falls back to the Space repository so
+     * existing Space-hosted snapshots remain restorable after migrating to a dataset repository
+     * or when {@code HF_REPO_TYPE} is left at its default.
+     */
+    static List<RepoTarget> buildDownloadCandidates(
+            String configuredRepoType, String configuredRepo, String legacySpaceRepo) {
+        List<RepoTarget> candidates = new ArrayList<>();
+        String normalizedType = (configuredRepoType == null || configuredRepoType.isBlank())
+                ? HuggingFaceFileClient.REPO_TYPE_SPACE
+                : configuredRepoType.trim().toLowerCase(Locale.ROOT);
+        String trimmedRepo = configuredRepo == null ? "" : configuredRepo.trim();
+        String trimmedLegacy = legacySpaceRepo == null ? "" : legacySpaceRepo.trim();
+
+        if (!trimmedRepo.isEmpty()) {
+            candidates.add(new RepoTarget(normalizedType, trimmedRepo, true));
+        }
+        if (!HuggingFaceFileClient.REPO_TYPE_SPACE.equals(normalizedType)) {
+            if (!trimmedLegacy.isEmpty()) {
+                candidates.add(new RepoTarget(HuggingFaceFileClient.REPO_TYPE_SPACE, trimmedLegacy, false));
+            }
+            if (!trimmedRepo.isEmpty() && !trimmedRepo.equalsIgnoreCase(trimmedLegacy)) {
+                candidates.add(new RepoTarget(HuggingFaceFileClient.REPO_TYPE_SPACE, trimmedRepo, false));
+            }
+        } else if (!trimmedLegacy.isEmpty() && !trimmedLegacy.equalsIgnoreCase(trimmedRepo)) {
+            candidates.add(new RepoTarget(HuggingFaceFileClient.REPO_TYPE_SPACE, trimmedLegacy, false));
+        }
+        return candidates;
+    }
+
+    private RepoTarget downloadSnapshotWithFallback(Path destination) throws IOException, InterruptedException {
+        List<RepoTarget> candidates = buildDownloadCandidates(repoType, space, legacySpace);
+        Exception firstFailure = null;
+        for (RepoTarget candidate : candidates) {
+            try {
+                if (HuggingFaceFileClient.download(candidate.repoType(), candidate.repo(), path, destination, token)) {
+                    return candidate;
+                }
+            } catch (InterruptedException ie) {
+                throw ie;
+            } catch (IOException | IllegalStateException e) {
+                if (firstFailure == null) {
+                    firstFailure = e;
+                }
+                log.warn("HF snapshot download from {}:{} failed ({}); trying fallback candidate if available.",
+                        candidate.repoType(), candidate.repo(), summarize(e));
+            }
+        }
+        if (firstFailure instanceof IOException ioe) {
+            throw ioe;
+        }
+        if (firstFailure instanceof IllegalStateException ise) {
+            throw ise;
+        }
+        return null;
     }
 
     public boolean backupCurrentDatabase(boolean force) {
@@ -592,6 +736,9 @@ public class HuggingFaceDatabaseFailoverServiceImpl implements HuggingFaceDataba
 
         diag.put("space", space != null ? space : "unset");
         diag.put("repoType", repoType != null ? repoType : "space");
+        diag.put("legacySpace", legacySpace != null && !legacySpace.isBlank() ? legacySpace : "unset");
+        diag.put("lastRestoredFrom", lastRestoredFrom != null ? lastRestoredFrom : "none");
+        diag.put("knownSnapshotRows", knownSnapshotRows);
         diag.put("tokenConfigured", tokenPresent);
         diag.put("encryptionKeyConfigured", keyPresent);
         diag.put("isConfigured", !isNotConfigured());
