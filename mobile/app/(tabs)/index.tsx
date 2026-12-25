@@ -14,7 +14,7 @@
  * - Pull-to-refresh and local cache hydration with exception recovery.
  */
 
-import React, { useState, useEffect, useCallback, useRef, useMemo, startTransition } from 'react';
+import React, { useState, useEffect, useCallback, useRef, useMemo, startTransition, useDeferredValue } from 'react';
 import {
   View,
   TouchableOpacity,
@@ -67,6 +67,8 @@ import { forecastMonth } from '../../utils/subscriptionPlan';
 import { OfflineBanner } from '../../components/OfflineBanner';
 import { CapturePermissionBanner } from '../../components/dashboard/CapturePermissionBanner';
 import { DashboardSkeleton, SyncStatusRibbon } from '../../components/ui';
+import { ErrorBoundary } from '../../components/ErrorBoundary';
+import { parseSmartSearch } from '../../utils/smartEntry';
 import { LoansSection } from '../../components/LoansSection';
 import {
   LoanAdjustment,
@@ -661,9 +663,12 @@ export default function DashboardScreen() {
     );
   };
 
-  // Filtered Expenses List (memoized across theme changes)
+  // Filtered Expenses List (deferred search keeps typing 60fps across large ledgers + smart >500/<200 operators)
+  const deferredSearch = useDeferredValue(searchQuery);
+  const parsedSearch = useMemo(() => parseSmartSearch(deferredSearch), [deferredSearch]);
+
   const filteredExpenses = useMemo(() => {
-    const q = searchQuery.toLowerCase().trim();
+    const { text: q, minAmount, maxAmount } = parsedSearch;
     const isToday = datePreset === 'today';
     const isMonth = datePreset === 'month';
     const isLast30 = datePreset === 'last30';
@@ -673,6 +678,10 @@ export default function DashboardScreen() {
     const thirtyAgo = isLast30 ? new Date(nowD.getFullYear(), nowD.getMonth(), nowD.getDate() - 30) : null;
 
     return expenses.filter((e) => {
+      const amt = Math.abs(Number(e.amount || 0));
+      if (minAmount !== undefined && amt < minAmount) return false;
+      if (maxAmount !== undefined && amt > maxAmount) return false;
+
       const matchSearch =
         !q ||
         (e.description && e.description.toLowerCase().includes(q)) ||
@@ -705,11 +714,11 @@ export default function DashboardScreen() {
 
       return matchSearch && matchCategory && matchDate;
     });
-  }, [expenses, searchQuery, selectedCategory, datePreset, startDate, endDate]);
+  }, [expenses, parsedSearch, selectedCategory, datePreset, startDate, endDate]);
 
   // Filtered Incomes List (memoized across theme changes)
   const filteredIncomes = useMemo(() => {
-    const q = searchQuery.toLowerCase().trim();
+    const { text: q, minAmount, maxAmount } = parsedSearch;
     const isToday = datePreset === 'today';
     const isMonth = datePreset === 'month';
     const isLast30 = datePreset === 'last30';
@@ -720,6 +729,10 @@ export default function DashboardScreen() {
     const thirtyAgo = isLast30 ? new Date(nowD.getFullYear(), nowD.getMonth(), nowD.getDate() - 30) : null;
 
     return incomes.filter((inc) => {
+      const amt = Math.abs(Number(inc.amount || 0));
+      if (minAmount !== undefined && amt < minAmount) return false;
+      if (maxAmount !== undefined && amt > maxAmount) return false;
+
       const matchSearch =
         !q ||
         (inc.source && inc.source.toLowerCase().includes(q)) ||
@@ -749,7 +762,7 @@ export default function DashboardScreen() {
 
       return matchSearch && matchDate;
     });
-  }, [incomes, searchQuery, datePreset, startDate, endDate]);
+  }, [incomes, parsedSearch, datePreset, startDate, endDate]);
 
   const dashboardExpenses = filteredExpenses;
   const dashboardIncomes = filteredIncomes;
@@ -1253,14 +1266,14 @@ export default function DashboardScreen() {
             VIEW 2: VISUAL ANALYTICS & INSIGHTS
            ========================================= */}
         {activeSegment === 'analytics' && (
-          <>
+          <ErrorBoundary compact sectionName="analytics charts" colors={c}>
             <InsightCards
               expenses={dashboardExpenses}
               budgets={budgets}
               incomes={incomes}
               savingsGoals={savingsGoals}
               activeTab={analyticsTab}
-              onTabChange={setAnalyticsTab}
+              onTabChange={(next) => startTransition(() => setAnalyticsTab(next))}
             />
 
             {analyticsTab !== 'ai' && (
@@ -1308,7 +1321,7 @@ export default function DashboardScreen() {
                 </StaggeredView>
               </>
             )}
-          </>
+          </ErrorBoundary>
         )}
 
         {/* =========================================

@@ -1,56 +1,60 @@
 /**
  * @file forgot-password.tsx
- * @description Open editorial password recovery screen matching Login/Register.
+ * @description Single-accent password recovery screen with inline validation errors,
+ * live password strength meter, and SignaturePulseMark loading feedback.
  */
 
-import React, { useState, useEffect } from "react";
+import React, { useEffect, useMemo, useState } from 'react';
 import {
-  StyleSheet,
-  View,
-  Pressable,
-  ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
+  Pressable,
   ScrollView,
-} from "react-native";
-import { ThemedTextInput as TextInput, ThemedText as Text } from '../components/ThemedText';
-import { useAuth } from "../context/AuthContext";
-import { useAlert } from "../context/AlertContext";
-import { apiRequest, ApiError } from "../services/api";
-import { useRouter } from "expo-router";
-import { Ionicons } from "@expo/vector-icons";
-import { Colors, ensureColorContrast, hitSlop, radius, spacing } from "../constants/theme";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
-import * as Haptics from "expo-haptics";
-import { AmbientAura } from "../components/AmbientAura";
-import { ThemeToggleBtn } from "../components/ThemeToggleBtn";
-import { readPinWithFingerprint, savedPinEmail } from "../utils/pinVault";
-
-function isValidEmail(email: string): boolean {
-  return /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/.test(email);
-}
+  StyleSheet,
+  View,
+} from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import * as Haptics from 'expo-haptics';
+import { ThemedText as Text, ThemedTextInput as TextInput } from '../components/ThemedText';
+import { PressScale, SignaturePulseMark } from '../components/ui';
+import { AmbientAura } from '../components/AmbientAura';
+import { ThemeToggleBtn } from '../components/ThemeToggleBtn';
+import { useAuth } from '../context/AuthContext';
+import { useAlert } from '../context/AlertContext';
+import { apiRequest } from '../services/api';
+import { readPinWithFingerprint, savedPinEmail } from '../utils/pinVault';
+import { getErrorMessage } from '../utils/errorMessage';
+import { evaluatePasswordStrength, isValidEmailFormat } from '../utils/smartEntry';
+import { Colors, ensureColorContrast, hitSlop, radius, spacing } from '../constants/theme';
 
 export default function ForgotPasswordScreen() {
   const { theme, themeColors } = useAuth();
   const { showAlert } = useAlert();
   const router = useRouter();
   const c = themeColors || Colors[theme];
-  const primaryInk = ensureColorContrast(c.primary, c.bg, 5.2);
-  const linkInk = ensureColorContrast(c.highlight, c.bg, 4.8);
+  const primaryInk = ensureColorContrast(c.primary, c.bg, 4.5);
+  const linkInk = ensureColorContrast(c.highlight, c.bg, 4.5);
+  const dangerInk = ensureColorContrast(c.danger, c.cardCountBg, 4.5);
   const insets = useSafeAreaInsets();
 
-  const [email, setEmail] = useState("");
-  const [code, setCode] = useState("");
-  const [newPassword, setNewPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
+  const [email, setEmail] = useState('');
+  const [code, setCode] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [hasSecurityPin, setHasSecurityPin] = useState(false);
   const [isEmailVerificationEnabled, setIsEmailVerificationEnabled] = useState(false);
-  const [step, setStep] = useState<"request" | "verify">("request");
+  const [step, setStep] = useState<'request' | 'verify'>('request');
   const [savedEmail, setSavedEmail] = useState<string | null>(null);
   const [focusedField, setFocusedField] = useState<string | null>(null);
+  const [inlineError, setInlineError] = useState<string | null>(null);
+
+  const strength = useMemo(() => evaluatePasswordStrength(newPassword), [newPassword]);
+  const strengthColor = c[strength.toneKey];
 
   useEffect(() => {
     let active = true;
@@ -61,21 +65,26 @@ export default function ForgotPasswordScreen() {
   }, []);
 
   const fingerprintReady =
-    step === "verify" && hasSecurityPin && !!savedEmail && savedEmail === email.trim().toLowerCase();
+    step === 'verify' && hasSecurityPin && !!savedEmail && savedEmail === email.trim().toLowerCase();
+
+  const clearError = () => {
+    if (inlineError) setInlineError(null);
+  };
 
   const handleInitiateRecovery = async () => {
     const trimmedEmail = email.trim();
-    if (!trimmedEmail || !isValidEmail(trimmedEmail)) {
-      showAlert("Invalid Email", "Please enter your registered email address.");
+    if (!isValidEmailFormat(trimmedEmail)) {
+      setInlineError('Enter the email address registered to your account.');
       return;
     }
 
+    setInlineError(null);
     setIsLoading(true);
     try {
       const res = await apiRequest<{ hasSecurityPin?: boolean; emailVerificationEnabled?: boolean }>(
-        "/auth/forgot-password",
+        '/auth/forgot-password',
         {
-          method: "POST",
+          method: 'POST',
           body: JSON.stringify({ email: trimmedEmail }),
         }
       );
@@ -86,35 +95,30 @@ export default function ForgotPasswordScreen() {
       setIsEmailVerificationEnabled(emailEnabled);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
 
-      if (pinConfigured) {
-        showAlert("Security PIN Verification", "Enter your 6-digit Security PIN to continue.", [{ text: "Continue", onPress: () => setStep("verify") }], "info");
-      } else if (emailEnabled) {
-        showAlert("Verification Code Sent", `A 6-digit code has been sent to ${trimmedEmail}.`, [{ text: "Enter Code", onPress: () => setStep("verify") }], "success");
-      } else {
-        showAlert("Security PIN Required", "No 6-digit Security PIN was found and email service is inactive. Please contact support.", undefined, "error");
+      if (!pinConfigured && !emailEnabled) {
+        setInlineError('No recovery PIN is set on this account and email recovery is offline right now.');
         return;
       }
-      setStep("verify");
+      setStep('verify');
     } catch (e: unknown) {
-      const msg = e instanceof ApiError ? e.message : "Could not process password recovery.";
-      showAlert("Request Failed", msg, undefined, "error");
+      setInlineError(getErrorMessage(e, 'Could not start password recovery. Please try again.'));
     } finally {
       setIsLoading(false);
     }
   };
 
   const handleFingerprintReset = async () => {
-    if (!newPassword || newPassword.length < 6) {
-      showAlert("Weak Password", "Choose a new password of at least 6 characters first.");
+    if (newPassword.length < 6) {
+      setInlineError('Choose a new password (at least 6 characters) first.');
       return;
     }
     if (newPassword !== confirmPassword) {
-      showAlert("Password Mismatch", "New password and confirmation password do not match.");
+      setInlineError('Passwords do not match.');
       return;
     }
     const pin = await readPinWithFingerprint();
     if (!pin) {
-      showAlert("Fingerprint not confirmed", "Enter your Security PIN instead.", undefined, "warning");
+      setInlineError('Fingerprint wasn’t confirmed. Enter your 6-digit PIN instead.');
       return;
     }
     setCode(pin);
@@ -123,29 +127,30 @@ export default function ForgotPasswordScreen() {
 
   const handleResetPassword = async (codeOverride?: unknown) => {
     const trimmedEmail = email.trim();
-    const trimmedCode = (typeof codeOverride === "string" ? codeOverride : code).trim();
+    const trimmedCode = (typeof codeOverride === 'string' ? codeOverride : code).trim();
 
-    if (!trimmedEmail) {
-      showAlert("Missing Email", "Please enter your account email address.");
+    if (!isValidEmailFormat(trimmedEmail)) {
+      setInlineError('Enter your account email address.');
       return;
     }
-    if (!trimmedCode || !/^[0-9]{6}$/.test(trimmedCode)) {
-      showAlert("Invalid Code / PIN", hasSecurityPin ? "Enter your 6-digit Security PIN." : "Enter the 6-digit verification code.");
+    if (!/^[0-9]{6}$/.test(trimmedCode)) {
+      setInlineError(hasSecurityPin ? 'Enter your 6-digit recovery PIN.' : 'Enter the 6-digit code from your email.');
       return;
     }
-    if (!newPassword || newPassword.length < 6) {
-      showAlert("Weak Password", "Password must be at least 6 characters.");
+    if (newPassword.length < 6) {
+      setInlineError('New password must be at least 6 characters.');
       return;
     }
     if (newPassword !== confirmPassword) {
-      showAlert("Password Mismatch", "Passwords do not match.");
+      setInlineError('Passwords do not match.');
       return;
     }
 
+    setInlineError(null);
     setIsLoading(true);
     try {
-      await apiRequest("/auth/reset-password", {
-        method: "PUT",
+      await apiRequest('/auth/reset-password', {
+        method: 'PUT',
         body: JSON.stringify({
           email: trimmedEmail,
           securityPin: trimmedCode,
@@ -154,22 +159,21 @@ export default function ForgotPasswordScreen() {
         }),
       });
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-      showAlert("Password Updated", "Your password has been reset. Please sign in.", [
-        { text: "Sign In", onPress: () => router.replace("/login") },
-      ], "success");
+      showAlert('Password updated', 'Sign in with your new password to continue.', [
+        { text: 'Sign in', onPress: () => router.replace('/login') },
+      ], 'success');
     } catch (e: unknown) {
-      const msg = e instanceof ApiError ? e.message : "Password update failed. Please check your credentials.";
-      showAlert("Reset Failed", msg, undefined, "error");
+      setInlineError(getErrorMessage(e, 'Could not update password. Double-check your PIN or code.'));
     } finally {
       setIsLoading(false);
     }
   };
 
-  const underlineColor = (field: string) => (focusedField === field ? c.primary : c.border);
+  const fieldBorder = (field: string) => (focusedField === field ? c.primary : 'transparent');
 
   return (
     <KeyboardAvoidingView
-      behavior={Platform.OS === "ios" ? "padding" : "height"}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       style={[styles.container, { backgroundColor: c.bg }]}
     >
       <AmbientAura />
@@ -184,180 +188,201 @@ export default function ForgotPasswordScreen() {
       >
         <View style={styles.inner}>
           <View style={styles.topBar}>
-            <Pressable
-              onPress={() => router.replace("/login")}
+            <PressScale
+              onPress={() => router.replace('/login')}
               hitSlop={hitSlop.md}
-              accessibilityRole="button"
               accessibilityLabel="Back to Sign in"
-              style={({ pressed }) => [
-                styles.backCircle,
-                { borderColor: c.border, backgroundColor: c.fillSubtle },
-                pressed && { opacity: 0.7 },
-              ]}
+              style={[styles.backCircle, { backgroundColor: c.card }]}
             >
               <Ionicons name="arrow-back" size={18} color={c.text} />
-            </Pressable>
+            </PressScale>
             <ThemeToggleBtn />
           </View>
 
           <View style={styles.stepRow}>
             <View style={[styles.stepDot, { backgroundColor: c.primary }]} />
-            <View style={[styles.stepDot, { backgroundColor: step === "verify" ? c.primary : c.fillStrong }]} />
-            <Text style={[styles.stepText, { color: c.textMuted }]}>
-              Step {step === "request" ? "1" : "2"} of 2
+            <View style={[styles.stepDot, { backgroundColor: step === 'verify' ? c.primary : c.trackBg }]} />
+            <Text style={[styles.stepText, { color: c.textMuted }]} numeric>
+              Step {step === 'request' ? '1' : '2'} of 2
             </Text>
           </View>
 
           <View style={styles.heroBlock}>
             <Text display style={[styles.title, { color: c.text }]}>
-              {step === "request" ? "Reset\npassword." : "Choose a new\npassword."}
+              {step === 'request' ? 'Reset password' : 'Choose a new password'}
             </Text>
             <Text style={[styles.subtitle, { color: c.textMuted }]}>
-              {step === "request"
-                ? "Enter your account email to verify with your Security PIN or OTP."
+              {step === 'request'
+                ? 'Enter your account email to verify with your Security PIN or OTP.'
                 : hasSecurityPin
-                  ? "Enter your 6-digit Security PIN below."
-                  : "Enter the 6-digit code sent to your email."}
+                  ? 'Enter your 6-digit Security PIN below.'
+                  : 'Enter the 6-digit code sent to your email.'}
             </Text>
           </View>
 
-          {step === "request" ? (
+          {step === 'request' ? (
             <View style={styles.formStack}>
-              <View style={[styles.fieldBlock, { borderBottomColor: underlineColor("email") }]}>
-                <Text style={[styles.label, { color: c.textMuted }]}>Registered email</Text>
+              <View style={styles.fieldGroup}>
+                <Text style={[styles.label, { color: c.text }]}>Registered email</Text>
                 <TextInput
                   nativeID="forgot-email"
-                  style={[styles.input, { color: c.text }]}
+                  style={[styles.inputBox, { backgroundColor: c.inputBg, borderColor: fieldBorder('email'), color: c.text }]}
                   placeholder="name@example.com"
                   placeholderTextColor={c.textMuted}
                   keyboardType="email-address"
                   autoCapitalize="none"
                   autoComplete="email"
                   value={email}
-                  onChangeText={setEmail}
-                  onFocus={() => setFocusedField("email")}
+                  onChangeText={(v) => { setEmail(v); clearError(); }}
+                  onFocus={() => setFocusedField('email')}
                   onBlur={() => setFocusedField(null)}
                 />
               </View>
 
-              <Pressable
-                style={({ pressed }) => [
-                  styles.submitBtn,
-                  { backgroundColor: c.primary, opacity: isLoading ? 0.7 : pressed ? 0.88 : 1 },
-                ]}
-                onPress={handleInitiateRecovery}
+              {inlineError && (
+                <View accessibilityLiveRegion="polite" style={[styles.errorBanner, { backgroundColor: c.cardCountBg }]}>
+                  <Ionicons name="alert-circle-outline" size={16} color={dangerInk} />
+                  <Text style={[styles.errorText, { color: dangerInk }]}>{inlineError}</Text>
+                </View>
+              )}
+
+              <PressScale
                 disabled={isLoading}
-                accessibilityRole="button"
+                onPress={() => void handleInitiateRecovery()}
+                style={[styles.submitBtn, { backgroundColor: c.primary, opacity: isLoading ? 0.72 : 1 }]}
+                accessibilityLabel="Continue"
               >
                 {isLoading ? (
-                  <ActivityIndicator color={c.onPrimary} size="small" />
+                  <SignaturePulseMark size="sm" color={c.onPrimary} />
                 ) : (
                   <View style={styles.btnInner}>
                     <Text style={[styles.btnText, { color: c.onPrimary }]}>Continue</Text>
                     <Ionicons name="arrow-forward" size={18} color={c.onPrimary} />
                   </View>
                 )}
-              </Pressable>
+              </PressScale>
             </View>
           ) : (
             <View style={styles.formStack}>
-              <View style={[styles.fieldBlock, { borderBottomColor: underlineColor("code") }]}>
-                <Text style={[styles.label, { color: c.textMuted }]}>
-                  {hasSecurityPin ? "6-digit Security PIN" : "6-digit verification code"}
+              <View style={styles.fieldGroup}>
+                <Text style={[styles.label, { color: c.text }]}>
+                  {hasSecurityPin ? '6-digit Security PIN' : '6-digit verification code'}
                 </Text>
                 <TextInput
                   nativeID="forgot-code"
-                  style={[styles.input, { color: c.text, letterSpacing: 6, fontSize: 22, fontWeight: "700", fontVariant: ["tabular-nums"] }]}
+                  style={[styles.inputBox, { backgroundColor: c.inputBg, borderColor: fieldBorder('code'), color: c.text, letterSpacing: 6, fontSize: 20, fontWeight: '700', fontVariant: ['tabular-nums'] }]}
                   placeholder="••••••"
                   placeholderTextColor={c.textMuted}
                   keyboardType="number-pad"
                   maxLength={6}
                   value={code}
-                  onChangeText={setCode}
+                  onChangeText={(v) => { setCode(v.replace(/[^0-9]/g, '')); clearError(); }}
                   secureTextEntry={hasSecurityPin}
-                  onFocus={() => setFocusedField("code")}
+                  onFocus={() => setFocusedField('code')}
                   onBlur={() => setFocusedField(null)}
                 />
               </View>
 
-              <View style={[styles.fieldBlock, { borderBottomColor: underlineColor("newPass") }]}>
-                <Text style={[styles.label, { color: c.textMuted }]}>New password</Text>
-                <View style={styles.inputRow}>
+              <View style={styles.fieldGroup}>
+                <Text style={[styles.label, { color: c.text }]}>New password</Text>
+                <View style={[styles.passwordWrap, { backgroundColor: c.inputBg, borderColor: fieldBorder('newPass') }]}>
                   <TextInput
                     nativeID="forgot-new-password"
-                    style={[styles.input, { color: c.text }]}
+                    style={[styles.passwordInput, { color: c.text }]}
                     placeholder="Min 6 characters"
                     placeholderTextColor={c.textMuted}
                     secureTextEntry={!showPassword}
                     value={newPassword}
-                    onChangeText={setNewPassword}
-                    onFocus={() => setFocusedField("newPass")}
+                    onChangeText={(v) => { setNewPassword(v); clearError(); }}
+                    onFocus={() => setFocusedField('newPass')}
                     onBlur={() => setFocusedField(null)}
                   />
                   <Pressable onPress={() => setShowPassword(!showPassword)} hitSlop={hitSlop.md} accessibilityRole="button" style={styles.eyeBtn}>
-                    <Ionicons name={showPassword ? "eye-off-outline" : "eye-outline"} size={20} color={c.textMuted} />
+                    <Ionicons name={showPassword ? 'eye-off-outline' : 'eye-outline'} size={19} color={c.textMuted} />
                   </Pressable>
                 </View>
+                {newPassword.length > 0 && (
+                  <View style={styles.strengthWrap}>
+                    <View style={styles.strengthBars}>
+                      {[1, 2, 3, 4].map((s) => (
+                        <View
+                          key={s}
+                          style={[
+                            styles.strengthBar,
+                            { backgroundColor: s <= strength.score ? strengthColor : c.trackBg },
+                          ]}
+                        />
+                      ))}
+                    </View>
+                    <Text style={[styles.strengthLabel, { color: ensureColorContrast(strengthColor, c.bg, 4.5) }]}>
+                      {strength.label} · <Text style={{ color: c.textMuted }}>{strength.hint}</Text>
+                    </Text>
+                  </View>
+                )}
               </View>
 
-              <View style={[styles.fieldBlock, { borderBottomColor: underlineColor("confPass") }]}>
-                <Text style={[styles.label, { color: c.textMuted }]}>Confirm new password</Text>
-                <View style={styles.inputRow}>
+              <View style={styles.fieldGroup}>
+                <Text style={[styles.label, { color: c.text }]}>Confirm new password</Text>
+                <View style={[styles.passwordWrap, { backgroundColor: c.inputBg, borderColor: fieldBorder('confPass') }]}>
                   <TextInput
                     nativeID="forgot-confirm-password"
-                    style={[styles.input, { color: c.text }]}
+                    style={[styles.passwordInput, { color: c.text }]}
                     placeholder="Re-enter password"
                     placeholderTextColor={c.textMuted}
                     secureTextEntry={!showConfirmPassword}
                     value={confirmPassword}
-                    onChangeText={setConfirmPassword}
-                    onFocus={() => setFocusedField("confPass")}
+                    onChangeText={(v) => { setConfirmPassword(v); clearError(); }}
+                    onFocus={() => setFocusedField('confPass')}
                     onBlur={() => setFocusedField(null)}
                   />
                   <Pressable onPress={() => setShowConfirmPassword(!showConfirmPassword)} hitSlop={hitSlop.md} accessibilityRole="button" style={styles.eyeBtn}>
-                    <Ionicons name={showConfirmPassword ? "eye-off-outline" : "eye-outline"} size={20} color={c.textMuted} />
+                    <Ionicons name={showConfirmPassword ? 'eye-off-outline' : 'eye-outline'} size={19} color={c.textMuted} />
                   </Pressable>
                 </View>
               </View>
 
               <View style={styles.rowBetween}>
-                <Pressable onPress={() => setStep("request")} hitSlop={hitSlop.md} accessibilityRole="button">
+                <Pressable onPress={() => { setStep('request'); clearError(); }} hitSlop={hitSlop.md} accessibilityRole="button">
                   <Text style={[styles.linkText, { color: c.textMuted }]}>Change email</Text>
                 </Pressable>
                 {isEmailVerificationEnabled && !hasSecurityPin && (
-                  <Pressable onPress={handleInitiateRecovery} disabled={isLoading} hitSlop={hitSlop.md} accessibilityRole="button">
+                  <Pressable onPress={() => void handleInitiateRecovery()} disabled={isLoading} hitSlop={hitSlop.md} accessibilityRole="button">
                     <Text style={[styles.linkText, { color: primaryInk }]}>Resend code</Text>
                   </Pressable>
                 )}
               </View>
 
+              {inlineError && (
+                <View accessibilityLiveRegion="polite" style={[styles.errorBanner, { backgroundColor: c.cardCountBg }]}>
+                  <Ionicons name="alert-circle-outline" size={16} color={dangerInk} />
+                  <Text style={[styles.errorText, { color: dangerInk }]}>{inlineError}</Text>
+                </View>
+              )}
+
               {fingerprintReady && (
-                <Pressable
-                  style={[styles.altBtn, { borderColor: c.highlight + "66" }]}
-                  onPress={handleFingerprintReset}
+                <PressScale
                   disabled={isLoading}
-                  accessibilityRole="button"
+                  onPress={() => void handleFingerprintReset()}
+                  style={[styles.altBtn, { backgroundColor: c.cardTotalBg }]}
+                  accessibilityLabel="Use fingerprint instead"
                 >
                   <Ionicons name="finger-print-outline" size={19} color={linkInk} />
                   <Text style={[styles.altBtnText, { color: linkInk }]}>Use fingerprint instead</Text>
-                </Pressable>
+                </PressScale>
               )}
 
-              <Pressable
-                style={({ pressed }) => [
-                  styles.submitBtn,
-                  { backgroundColor: c.primary, opacity: isLoading ? 0.7 : pressed ? 0.88 : 1 },
-                ]}
-                onPress={handleResetPassword}
+              <PressScale
                 disabled={isLoading}
-                accessibilityRole="button"
+                onPress={() => void handleResetPassword()}
+                style={[styles.submitBtn, { backgroundColor: c.primary, opacity: isLoading ? 0.72 : 1 }]}
+                accessibilityLabel="Update password"
               >
                 {isLoading ? (
-                  <ActivityIndicator color={c.onPrimary} size="small" />
+                  <SignaturePulseMark size="sm" color={c.onPrimary} />
                 ) : (
                   <Text style={[styles.btnText, { color: c.onPrimary }]}>Update password</Text>
                 )}
-              </Pressable>
+              </PressScale>
             </View>
           )}
         </View>
@@ -367,28 +392,56 @@ export default function ForgotPasswordScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, overflow: "hidden" },
-  scrollContent: { flexGrow: 1, paddingHorizontal: spacing.xxl },
-  inner: { flex: 1, width: "100%", maxWidth: 420, alignSelf: "center" },
-  topBar: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: spacing.xxl },
-  backCircle: { width: 36, height: 36, borderRadius: radius.pill, borderWidth: 1, alignItems: "center", justifyContent: "center" },
-  stepRow: { flexDirection: "row", alignItems: "center", gap: 6, marginBottom: spacing.md },
-  stepDot: { width: 18, height: 3, borderRadius: 2 },
-  stepText: { fontSize: 12, fontWeight: "600", marginLeft: 4 },
-  heroBlock: { marginBottom: 28 },
-  title: { fontSize: 38, fontWeight: "700", letterSpacing: -1.3, lineHeight: 42, marginBottom: 10 },
-  subtitle: { fontSize: 15, lineHeight: 22 },
-  formStack: { gap: 20 },
-  fieldBlock: { borderBottomWidth: 1.5, paddingBottom: 6 },
-  label: { fontSize: 12.5, fontWeight: "600", marginBottom: 2 },
-  inputRow: { flexDirection: "row", alignItems: "center", minHeight: 42 },
-  input: { flex: 1, fontSize: 17, fontWeight: "500", minHeight: 42, paddingVertical: 6 },
-  eyeBtn: { width: 38, height: 38, alignItems: "center", justifyContent: "center" },
-  rowBetween: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  linkText: { fontSize: 13.5, fontWeight: "600" },
-  altBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, height: 50, borderRadius: radius.pill, borderWidth: 1 },
-  altBtnText: { fontSize: 14.5, fontWeight: "600" },
-  submitBtn: { height: 54, borderRadius: radius.pill, justifyContent: "center", alignItems: "center", marginTop: 4 },
-  btnInner: { flexDirection: "row", alignItems: "center", gap: 8 },
-  btnText: { fontSize: 16, fontWeight: "700" },
+  container: { flex: 1, overflow: 'hidden' },
+  scrollContent: { flexGrow: 1, paddingHorizontal: spacing.xl },
+  inner: { flex: 1, width: '100%', maxWidth: 420, alignSelf: 'center' },
+  topBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: spacing.xxl },
+  backCircle: { width: 40, height: 40, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
+  stepRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: spacing.md },
+  stepDot: { width: 18, height: 3.5, borderRadius: 2 },
+  stepText: { fontSize: 12, fontWeight: '600', marginLeft: 4 },
+  heroBlock: { marginBottom: 24, gap: 6 },
+  title: { fontSize: 34, letterSpacing: -0.9, lineHeight: 39 },
+  subtitle: { fontSize: 14.5, lineHeight: 21 },
+  formStack: { gap: 16 },
+  fieldGroup: { gap: 6 },
+  label: { fontSize: 13, fontWeight: '600' },
+  inputBox: {
+    height: 48,
+    borderRadius: radius.md,
+    borderWidth: 1.5,
+    paddingHorizontal: 14,
+    fontSize: 15.5,
+    fontWeight: '500',
+  },
+  passwordWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    height: 48,
+    borderRadius: radius.md,
+    borderWidth: 1.5,
+    paddingLeft: 14,
+    paddingRight: 4,
+  },
+  passwordInput: { flex: 1, fontSize: 15.5, fontWeight: '500', height: '100%' },
+  eyeBtn: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
+  strengthWrap: { gap: 5, marginTop: 2 },
+  strengthBars: { flexDirection: 'row', gap: 5 },
+  strengthBar: { flex: 1, height: 4, borderRadius: 2 },
+  strengthLabel: { fontSize: 11.5, fontWeight: '600' },
+  errorBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    padding: 12,
+    borderRadius: radius.md,
+  },
+  errorText: { flex: 1, fontSize: 12.5, lineHeight: 17, fontWeight: '600' },
+  rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  linkText: { fontSize: 13.5, fontWeight: '600' },
+  altBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, height: 48, borderRadius: radius.pill },
+  altBtnText: { fontSize: 14.5, fontWeight: '600' },
+  submitBtn: { height: 52, borderRadius: radius.pill, justifyContent: 'center', alignItems: 'center', marginTop: 4 },
+  btnInner: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  btnText: { fontSize: 15.5, fontWeight: '700' },
 });

@@ -12,23 +12,25 @@ import java.util.Optional;
  */
 final class DataIntegrityMessageCatalog {
 
-    static final String DEFAULT_CONFLICT_MESSAGE = "A record with these details already exists.";
+    static final String DEFAULT_CONFLICT_MESSAGE = "A matching record already exists. Check your details and try again.";
 
     private static final List<DataIntegrityMessageResolver> DEFAULT_RESOLVERS = List.of(
             msg -> (msg.contains("uk_category") || msg.contains("into categories") || msg.contains("on public.categories"))
-                    ? Optional.of("A category with this name already exists for this user.") : Optional.empty(),
+                    ? Optional.of("You already have a category with that name.") : Optional.empty(),
             msg -> (msg.contains("monthly_report_log") || msg.contains("uk_monthly_report"))
-                    ? Optional.of("A report for this period has already been generated.") : Optional.empty(),
+                    ? Optional.of("A report for that month has already been generated.") : Optional.empty(),
             msg -> (msg.contains("user_appearance") || msg.contains("uk_user_appearance"))
-                    ? Optional.of("Appearance preferences are being updated concurrently; please retry.") : Optional.empty(),
+                    ? Optional.of("Your theme is updating from another session — please try again in a moment.") : Optional.empty(),
             msg -> (msg.contains("foreign key") || msg.contains("fk_"))
-                    ? Optional.of("Referenced entity does not exist or violates relational integrity.") : Optional.empty(),
+                    ? Optional.of("That item is still linked to another record. Remove the link and try again.") : Optional.empty(),
             msg -> (msg.contains("not-null") || msg.contains("null value"))
-                    ? Optional.of("Required data field is missing in request.") : Optional.empty(),
+                    ? Optional.of("A required field is missing. Please fill in all required details.") : Optional.empty(),
+            msg -> (msg.contains("username") && (msg.contains("unique") || msg.contains("duplicate") || msg.contains("uk_")))
+                    ? Optional.of("That username is already taken. Try another one.") : Optional.empty(),
             msg -> (msg.contains("email") && (msg.contains("unique") || msg.contains("duplicate") || msg.contains("uk_")))
-                    ? Optional.of("An account with this email already exists.") : Optional.empty(),
+                    ? Optional.of("An account with this email already exists. Try signing in instead.") : Optional.empty(),
             msg -> msg.contains("primary key")
-                    ? Optional.of("A record ID conflict occurred; please retry.") : Optional.empty()
+                    ? Optional.of("We hit a quick conflict saving this item. Please try again.") : Optional.empty()
     );
 
     private DataIntegrityMessageCatalog() {

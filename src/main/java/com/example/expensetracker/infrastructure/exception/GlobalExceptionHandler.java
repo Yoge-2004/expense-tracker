@@ -100,42 +100,48 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<ErrorResponse> handleIllegalArgument(IllegalArgumentException ex, HttpServletRequest request) {
         logWarnOrCause("Bad request", request, ex);
-        return responses.json(HttpStatus.BAD_REQUEST, ex.getMessage(), request);
+        return responses.json(HttpStatus.BAD_REQUEST,
+                friendlyOrDefault(ex.getMessage(), "Please double-check your entries and try again."), request);
     }
 
     /** Handles explicit {@link BadRequestException} as HTTP 400. */
     @ExceptionHandler(BadRequestException.class)
     public ResponseEntity<ErrorResponse> handleBadRequest(BadRequestException ex, HttpServletRequest request) {
         logWarnOrCause("Bad request exception", request, ex);
-        return responses.json(HttpStatus.BAD_REQUEST, ex.getMessage(), request);
+        return responses.json(HttpStatus.BAD_REQUEST,
+                friendlyOrDefault(ex.getMessage(), "Please double-check your entries and try again."), request);
     }
 
     /** Handles illegal state conflicts as HTTP 409. */
     @ExceptionHandler(IllegalStateException.class)
     public ResponseEntity<ErrorResponse> handleIllegalState(IllegalStateException ex, HttpServletRequest request) {
         logConflict("Conflict / Illegal state", request, ex);
-        return responses.json(HttpStatus.CONFLICT, ex.getMessage(), request);
+        return responses.json(HttpStatus.CONFLICT,
+                friendlyOrDefault(ex.getMessage(), "This action cannot be completed right now. Refresh and try again."), request);
     }
 
     /** Handles explicit {@link ConflictException} as HTTP 409. */
     @ExceptionHandler(ConflictException.class)
     public ResponseEntity<ErrorResponse> handleConflict(ConflictException ex, HttpServletRequest request) {
         logConflict("Conflict exception", request, ex);
-        return responses.json(HttpStatus.CONFLICT, ex.getMessage(), request);
+        return responses.json(HttpStatus.CONFLICT,
+                friendlyOrDefault(ex.getMessage(), "That item already exists or conflicts with a recent change."), request);
     }
 
     /** Handles missing elements as HTTP 404. */
     @ExceptionHandler(NoSuchElementException.class)
     public ResponseEntity<ErrorResponse> handleNotFound(NoSuchElementException ex, HttpServletRequest request) {
         log.warn("Resource not found at '{}': {}", safeUri(request), safeMsg(ex));
-        return responses.json(HttpStatus.NOT_FOUND, ex.getMessage(), request);
+        return responses.json(HttpStatus.NOT_FOUND,
+                friendlyOrDefault(ex.getMessage(), "We couldn’t find what you were looking for."), request);
     }
 
     /** Handles explicit {@link ResourceNotFoundException} as HTTP 404. */
     @ExceptionHandler(ResourceNotFoundException.class)
     public ResponseEntity<ErrorResponse> handleResourceNotFound(ResourceNotFoundException ex, HttpServletRequest request) {
         log.warn("Resource not found exception at '{}': {}", safeUri(request), safeMsg(ex));
-        return responses.json(HttpStatus.NOT_FOUND, ex.getMessage(), request);
+        return responses.json(HttpStatus.NOT_FOUND,
+                friendlyOrDefault(ex.getMessage(), "We couldn’t find what you were looking for."), request);
     }
 
     /** Handles JPA entity-not-found errors as HTTP 404 without leaking internal entity class names. */
@@ -319,10 +325,10 @@ public class GlobalExceptionHandler {
             MethodArgumentNotValidException ex, HttpServletRequest request) {
         List<String> errors = new ArrayList<>();
         ex.getBindingResult().getFieldErrors()
-                .forEach(err -> errors.add(err.getField() + ": " + err.getDefaultMessage()));
+                .forEach(err -> errors.add(humanizeField(err.getField()) + ": " + friendlyOrDefault(err.getDefaultMessage(), "invalid value")));
         ex.getBindingResult().getGlobalErrors()
-                .forEach(err -> errors.add(err.getObjectName() + ": " + err.getDefaultMessage()));
-        String message = errors.isEmpty() ? "Validation failed." : String.join(", ", errors);
+                .forEach(err -> errors.add(friendlyOrDefault(err.getDefaultMessage(), "Please double-check your entries.")));
+        String message = errors.isEmpty() ? "Please double-check your entries and try again." : String.join(" · ", errors);
         log.warn("Validation error at '{}': {}", safeUri(request), ExceptionLogSanitizer.sanitize(message));
         return responses.json(HttpStatus.BAD_REQUEST, message, request);
     }
@@ -332,9 +338,13 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ErrorResponse> handleConstraintViolation(
             ConstraintViolationException ex, HttpServletRequest request) {
         String violations = ex.getConstraintViolations().stream()
-                .map(v -> v.getPropertyPath() + ": " + v.getMessage())
-                .collect(Collectors.joining(", "));
-        String message = violations.isBlank() ? "Validation failed." : violations;
+                .map(v -> {
+                    String path = v.getPropertyPath() != null ? v.getPropertyPath().toString() : "";
+                    String leaf = path.contains(".") ? path.substring(path.lastIndexOf('.') + 1) : path;
+                    return humanizeField(leaf) + ": " + friendlyOrDefault(v.getMessage(), "invalid value");
+                })
+                .collect(Collectors.joining(" · "));
+        String message = violations.isBlank() ? "Please double-check your entries and try again." : violations;
         log.warn("Constraint violation at '{}': {}", safeUri(request), ExceptionLogSanitizer.sanitize(message));
         return responses.json(HttpStatus.BAD_REQUEST, message, request);
     }
@@ -347,7 +357,7 @@ public class GlobalExceptionHandler {
         String firstLine = ExceptionLogSanitizer.firstLine(root.getMessage());
         String detail = firstLine.isEmpty() ? safeMsg(ex) : ExceptionLogSanitizer.sanitize(firstLine);
         log.warn("Message not readable at '{}': {}", safeUri(request), detail);
-        return responses.json(HttpStatus.BAD_REQUEST, "Malformed JSON request body.", request);
+        return responses.json(HttpStatus.BAD_REQUEST, "We couldn’t read those details. Please refresh and try again.", request);
     }
 
     /** Handles transaction commit failures, delegating wrapped constraint violations to HTTP 400. */
@@ -358,7 +368,7 @@ public class GlobalExceptionHandler {
             return handleConstraintViolation(cve, request);
         }
         log.error("Transaction failure at '{}': {}", safeUri(request), safeMsg(ex), ex);
-        return responses.json(HttpStatus.INTERNAL_SERVER_ERROR, "A transaction commit failure occurred", request);
+        return responses.json(HttpStatus.INTERNAL_SERVER_ERROR, "We couldn’t save your changes right now. Please try again.", request);
     }
 
     /** Handles JPA/Spring optimistic lock conflicts as HTTP 409. */
@@ -492,6 +502,26 @@ public class GlobalExceptionHandler {
         } else {
             log.warn("{} at '{}' (conflict): {}", label, safeUri(request), safeMsg(ex));
         }
+    }
+
+    private static String friendlyOrDefault(String message, String fallback) {
+        if (message == null || message.isBlank()) {
+            return fallback;
+        }
+        String trimmed = message.trim();
+        if (trimmed.startsWith("java.") || trimmed.startsWith("org.") || trimmed.startsWith("jakarta.")
+                || trimmed.contains("NullPointerException") || trimmed.contains("SQLException")) {
+            return fallback;
+        }
+        return trimmed;
+    }
+
+    private static String humanizeField(String field) {
+        if (field == null || field.isBlank()) {
+            return "Field";
+        }
+        String spaced = field.replaceAll("([a-z])([A-Z])", "$1 $2").replace('_', ' ').trim();
+        return Character.toUpperCase(spaced.charAt(0)) + spaced.substring(1).toLowerCase(java.util.Locale.ROOT);
     }
 
     private static String safeUri(HttpServletRequest request) {

@@ -3,11 +3,14 @@
  * @description Typography selector and custom TTF/OTF font importer tab for ThemeStudioModal.
  */
 import React from 'react';
-import { ActivityIndicator, Platform, TouchableOpacity, View } from 'react-native';
+import { Platform, TouchableOpacity, View } from 'react-native';
 import { ThemedText as Text } from '../ThemedText';
+import { SignaturePulseMark } from '../ui/SignatureLoader';
 import { Ionicons } from '@expo/vector-icons';
 import type { FontChoice, ThemeColors } from '../../constants/theme';
 import { themeStudioStyles as styles } from './styles';
+
+const SYMBOL_PREVIEW = '₹ € £ ¥ ₿ · → ← × ÷ ± ≈ ≤ ≥ ✓ ★';
 
 const FONT_OPTIONS = [
   {
@@ -96,7 +99,7 @@ export const TypographyTab: React.FC<TypographyTabProps> = ({
                 </View>
               )}
             </View>
-            <View style={[styles.sampleBox, { backgroundColor: c.surface }]}>
+            <View style={[styles.sampleBox, { backgroundColor: c.surface, gap: 4 }]}>
               <Text
                 style={[
                   styles.sampleText,
@@ -104,6 +107,15 @@ export const TypographyTab: React.FC<TypographyTabProps> = ({
                 ]}
               >
                 {currencySymbol}{f.sample}
+              </Text>
+              <Text
+                style={{
+                  fontSize: 12,
+                  color: c.textMuted,
+                  fontFamily: f.fontFamily || undefined,
+                }}
+              >
+                {SYMBOL_PREVIEW}
               </Text>
             </View>
           </TouchableOpacity>
@@ -145,9 +157,12 @@ export const TypographyTab: React.FC<TypographyTabProps> = ({
               </View>
             )}
           </View>
-          <View style={[styles.sampleBox, { backgroundColor: c.card }]}>
+          <View style={[styles.sampleBox, { backgroundColor: c.card, gap: 4 }]}>
             <Text style={[styles.sampleText, { color: c.text, fontFamily: customFontFamily || undefined }]}>
               {currencySymbol}1,234.50 · Custom font preview
+            </Text>
+            <Text style={{ fontSize: 12, color: c.textMuted, fontFamily: customFontFamily || undefined }}>
+              {SYMBOL_PREVIEW}
             </Text>
           </View>
         </TouchableOpacity>
@@ -162,7 +177,7 @@ export const TypographyTab: React.FC<TypographyTabProps> = ({
         accessibilityLabel="Import custom font file"
       >
         {isFontLoading ? (
-          <ActivityIndicator size="small" color={c.onPrimary} />
+          <SignaturePulseMark size="sm" color={c.onPrimary} />
         ) : (
           <Ionicons name="folder-open-outline" size={16} color={c.onPrimary} />
         )}

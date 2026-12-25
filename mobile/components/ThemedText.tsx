@@ -1,3 +1,10 @@
+/**
+ * @file ThemedText.tsx
+ * @description Theme-aware text primitives applying the active Appearance Studio font pairing,
+ * tabular numerals, optical display metrics, and automatic System glyph fallback for currency,
+ * arrow, math, and check symbols when display or custom `.ttf`/`.otf` fonts are active.
+ */
+
 import React, { forwardRef } from 'react';
 import {
   Platform,
@@ -10,6 +17,7 @@ import {
   TextStyle,
 } from 'react-native';
 import { useOptionalActiveFonts } from '../context/PreferencesContext';
+import { hasSpecialSymbol, splitSymbolRuns } from '../utils/textSymbols';
 
 export function fontForWeight(fonts: ReturnType<typeof useOptionalActiveFonts>, style: TextStyle): string {
   if (typeof style.fontFamily === 'string' && style.fontFamily.length > 0) return style.fontFamily;
@@ -32,14 +40,57 @@ export interface ThemedTextProps extends TextProps {
   numeric?: boolean;
   /** Forces the active display typeface (e.g. Fraunces optical serif) regardless of fontSize. */
   display?: boolean;
+  /** Disable automatic system-font fallback for currency/math/arrow symbols (rare). */
+  disableSymbolFallback?: boolean;
 }
 
-/**
- * Applies the active Appearance Studio font pairing while stripping `fontWeight` on static
- * bundled font files so Android/iOS render the true optical glyph instead of faux-bold or Roboto.
- */
+function renderSymbolSafeChildren(
+  children: React.ReactNode,
+  needsFallback: boolean
+): React.ReactNode {
+  if (!needsFallback) return children;
+  if (typeof children === 'string') {
+    if (!hasSpecialSymbol(children)) return children;
+    const runs = splitSymbolRuns(children);
+    if (runs.length === 1 && !runs[0].isSymbol) return children;
+    return runs.map((run, idx) =>
+      run.isSymbol ? (
+        <NativeText key={idx} style={styles.symbolFallback}>
+          {run.text}
+        </NativeText>
+      ) : (
+        run.text
+      )
+    );
+  }
+  if (Array.isArray(children)) {
+    let changed = false;
+    const mapped = children.map((child, idx) => {
+      if (typeof child === 'string' && hasSpecialSymbol(child)) {
+        changed = true;
+        return (
+          <React.Fragment key={idx}>
+            {splitSymbolRuns(child).map((run, rIdx) =>
+              run.isSymbol ? (
+                <NativeText key={rIdx} style={styles.symbolFallback}>
+                  {run.text}
+                </NativeText>
+              ) : (
+                run.text
+              )
+            )}
+          </React.Fragment>
+        );
+      }
+      return child;
+    });
+    return changed ? mapped : children;
+  }
+  return children;
+}
+
 export const ThemedText = forwardRef<React.ElementRef<typeof NativeText>, ThemedTextProps>(
-  ({ style, numeric, display, ...props }, ref) => {
+  ({ style, numeric, display, disableSymbolFallback = false, children, ...props }, ref) => {
     const activeFonts = useOptionalActiveFonts();
     const flattenedStyle = (StyleSheet.flatten(style as StyleProp<TextStyle>) || {}) as TextStyle;
     const fontFamily = display
@@ -49,6 +100,14 @@ export const ThemedText = forwardRef<React.ElementRef<typeof NativeText>, Themed
       : fontForWeight(activeFonts, flattenedStyle);
     const isStaticFont = typeof fontFamily === 'string' && fontFamily.length > 0 && fontFamily !== 'System';
     const isDisplaySize = display || Number(flattenedStyle.fontSize || 0) >= 22;
+    const isCustomOrDisplayFont =
+      isStaticFont &&
+      (fontFamily.startsWith('UserCustom_') || fontFamily.startsWith('Fraunces_'));
+
+    const safeChildren = renderSymbolSafeChildren(
+      children,
+      !disableSymbolFallback && isCustomOrDisplayFont
+    );
 
     return (
       <NativeText
@@ -61,7 +120,9 @@ export const ThemedText = forwardRef<React.ElementRef<typeof NativeText>, Themed
           numeric ? { fontVariant: ['tabular-nums'] } : undefined,
           Platform.OS === 'android' && isDisplaySize ? { includeFontPadding: false } : undefined,
         ]}
-      />
+      >
+        {safeChildren}
+      </NativeText>
     );
   }
 );
@@ -90,5 +151,11 @@ export const ThemedTextInput = forwardRef<React.ElementRef<typeof NativeTextInpu
 );
 
 ThemedTextInput.displayName = 'ThemedTextInput';
+
+const styles = StyleSheet.create({
+  symbolFallback: {
+    fontFamily: Platform.select({ ios: 'System', android: 'Roboto', default: 'System' }),
+  },
+});
 
 export default ThemedText;

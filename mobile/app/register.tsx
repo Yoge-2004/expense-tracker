@@ -1,49 +1,44 @@
 /**
  * @file register.tsx
- * @description Open editorial account creation screen matching Login's left-aligned layout.
+ * @description Single-accent account creation screen with inline field errors, live password
+ * strength feedback, AnimatedSheetModal currency picker, and SignaturePulseMark loading states.
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
-  StyleSheet,
-  View,
-  Pressable,
-  ActivityIndicator,
+  FlatList,
   KeyboardAvoidingView,
   Platform,
+  Pressable,
   ScrollView,
-  Modal,
-  FlatList,
+  StyleSheet,
+  View,
 } from 'react-native';
-import { ThemedTextInput as TextInput, ThemedText as Text } from '../components/ThemedText';
-import { useAuth } from '../context/AuthContext';
-import { useAlert } from '../context/AlertContext';
-import { apiRequest, ApiError } from '../services/api';
-import { WORLD_CURRENCIES } from '../services/currency';
-import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors, ensureColorContrast, hitSlop, radius, spacing } from '../constants/theme';
+import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
+import { ThemedText as Text, ThemedTextInput as TextInput } from '../components/ThemedText';
+import { AnimatedSheetModal, ModalHeader, PressScale, SignaturePulseMark } from '../components/ui';
 import { AmbientAura } from '../components/AmbientAura';
 import { ThemeToggleBtn } from '../components/ThemeToggleBtn';
+import { useAuth } from '../context/AuthContext';
+import { useAlert } from '../context/AlertContext';
+import { apiRequest } from '../services/api';
+import { WORLD_CURRENCIES } from '../services/currency';
 import { performGoogleSignIn } from '../services/googleAuth';
 import { requestNotificationPermissions, scheduleDailyExpenseReminders } from '../services/notifications';
-
-function isValidEmail(email: string): boolean {
-  return /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/.test(email);
-}
-
-function isValidUsername(username: string): boolean {
-  return /^[a-zA-Z0-9._]{3,30}$/.test(username);
-}
+import { getErrorMessage } from '../utils/errorMessage';
+import { evaluatePasswordStrength, isValidEmailFormat, isValidUsernameFormat } from '../utils/smartEntry';
+import { Colors, ensureColorContrast, hitSlop, radius, spacing } from '../constants/theme';
 
 export default function RegisterScreen() {
   const { register, loginWithGoogle, theme, themeColors } = useAuth();
   const { showAlert } = useAlert();
   const router = useRouter();
   const c = themeColors || Colors[theme];
-  const primaryInk = ensureColorContrast(c.primary, c.bg, 5.2);
+  const primaryInk = ensureColorContrast(c.primary, c.bg, 4.5);
+  const dangerInk = ensureColorContrast(c.danger, c.cardCountBg, 4.5);
   const insets = useSafeAreaInsets();
 
   const [name, setName] = useState('');
@@ -63,6 +58,10 @@ export default function RegisterScreen() {
   const [isLoading, setIsLoading] = useState(false);
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
   const [focusedField, setFocusedField] = useState<string | null>(null);
+  const [inlineError, setInlineError] = useState<string | null>(null);
+
+  const strength = useMemo(() => evaluatePasswordStrength(password), [password]);
+  const strengthColor = c[strength.toneKey];
 
   useEffect(() => {
     async function checkAuthConfig() {
@@ -78,48 +77,54 @@ export default function RegisterScreen() {
     void checkAuthConfig();
   }, []);
 
+  const clearError = () => {
+    if (inlineError) setInlineError(null);
+  };
+
   const handleGoogleSignIn = async () => {
     setIsGoogleLoading(true);
+    setInlineError(null);
     try {
       Haptics.selectionAsync().catch(() => {});
       const idToken = await performGoogleSignIn();
       if (idToken) {
         await loginWithGoogle(idToken);
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-        showAlert('Welcome!', 'Google Sign-In successful!', undefined, 'success');
+        showAlert('Welcome!', 'Google sign-in successful.', undefined, 'success');
       }
     } catch (err: unknown) {
-      const msg = err instanceof ApiError ? err.message : (err instanceof Error && err.message) || 'Google registration failed.';
-      showAlert('Google Sign-In Failed', msg, undefined, 'error');
+      setInlineError(getErrorMessage(err, 'Google sign-up failed. Please try again.'));
     } finally {
       setIsGoogleLoading(false);
     }
   };
 
   const validateBaseInputs = (): boolean => {
-    const cleanName = name.trim();
-    if (!cleanName || cleanName.length < 2) {
-      showAlert('Invalid Name', 'Name must be at least 2 characters.');
+    if (name.trim().length < 2) {
+      setInlineError('Enter your name (at least 2 characters).');
       return false;
     }
-    const cleanUsername = username.trim();
-    if (!cleanUsername || !isValidUsername(cleanUsername)) {
-      showAlert('Invalid Username', 'Username must be 3-30 characters (letters, numbers, dots, or underscores).');
+    if (!isValidUsernameFormat(username)) {
+      setInlineError('Username must be 3–30 characters (letters, numbers, dots, or underscores).');
       return false;
     }
-    const cleanEmail = email.trim();
-    if (!cleanEmail || !isValidEmail(cleanEmail)) {
-      showAlert('Invalid Email', 'Please enter a valid email address.');
+    if (!isValidEmailFormat(email)) {
+      setInlineError('Enter a valid email address.');
       return false;
     }
-    if (!password || password.length < 6) {
-      showAlert('Weak Password', 'Password must be at least 6 characters.');
+    if (password.length < 6) {
+      setInlineError('Password must be at least 6 characters.');
       return false;
     }
     if (password !== confirmPassword) {
-      showAlert('Password Mismatch', 'Password and confirmation password do not match.');
+      setInlineError('Passwords do not match.');
       return false;
     }
+    if (securityPin.trim() && !/^[0-9]{6}$/.test(securityPin.trim())) {
+      setInlineError('Recovery PIN must be exactly 6 digits (or leave it blank).');
+      return false;
+    }
+    setInlineError(null);
     return true;
   };
 
@@ -132,11 +137,11 @@ export default function RegisterScreen() {
         body: JSON.stringify({ email: email.trim(), name: name.trim() }),
       });
       setOtpSent(true);
+      setInlineError(null);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-      showAlert('Code Sent', `A 6-digit verification code was sent to ${email.trim()}.`);
+      showAlert('Code sent', `We sent a 6-digit code to ${email.trim()}.`, undefined, 'success');
     } catch (error: unknown) {
-      const msg = error instanceof ApiError ? error.message : 'Could not send verification email.';
-      showAlert('Failed to Send Code', msg, undefined, 'error');
+      setInlineError(getErrorMessage(error, 'Could not send verification code.'));
     } finally {
       setIsLoading(false);
     }
@@ -144,6 +149,7 @@ export default function RegisterScreen() {
 
   const finishRegister = async (otpCode: string) => {
     setIsLoading(true);
+    setInlineError(null);
     try {
       await register(name.trim(), username.trim(), email.trim(), password, otpCode, currency, securityPin.trim());
       try {
@@ -153,12 +159,11 @@ export default function RegisterScreen() {
         console.debug('[Register] Notification setup skipped:', e);
       }
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-      showAlert('Welcome!', 'Account created successfully! Please sign in.', [
-        { text: 'Sign In', onPress: () => router.replace('/login') },
+      showAlert('Welcome aboard', 'Your account is ready. Sign in to get started.', [
+        { text: 'Sign in', onPress: () => router.replace('/login') },
       ], 'success');
     } catch (error: unknown) {
-      const msg = error instanceof ApiError ? error.message : 'Something went wrong during registration.';
-      showAlert('Registration Failed', msg, undefined, 'error');
+      setInlineError(getErrorMessage(error, 'Could not create your account right now. Please try again.'));
     } finally {
       setIsLoading(false);
     }
@@ -170,14 +175,14 @@ export default function RegisterScreen() {
   };
 
   const handleRegisterWithOtp = async () => {
-    if (!otp || otp.trim().length !== 6) {
-      showAlert('Invalid Code', 'Please enter the 6-digit code received in your email.');
+    if (otp.trim().length !== 6) {
+      setInlineError('Enter the 6-digit verification code from your email.');
       return;
     }
     await finishRegister(otp.trim());
   };
 
-  const underlineColor = (field: string) => (focusedField === field ? c.primary : c.border);
+  const fieldBorder = (field: string) => (focusedField === field ? c.primary : 'transparent');
   const selectedCurrItem = WORLD_CURRENCIES.find((item) => item.code === currency) || WORLD_CURRENCIES[0];
 
   return (
@@ -200,137 +205,129 @@ export default function RegisterScreen() {
       >
         <View style={styles.inner}>
           <View style={styles.topBar}>
-            <Pressable
+            <PressScale
               onPress={() => router.replace('/login')}
               hitSlop={hitSlop.md}
-              accessibilityRole="button"
               accessibilityLabel="Back to Sign in"
-              style={({ pressed }) => [
-                styles.backCircle,
-                { borderColor: c.border, backgroundColor: c.fillSubtle },
-                pressed && { opacity: 0.7 },
-              ]}
+              style={[styles.backCircle, { backgroundColor: c.card }]}
             >
               <Ionicons name="arrow-back" size={18} color={c.text} />
-            </Pressable>
+            </PressScale>
             <ThemeToggleBtn />
           </View>
 
           <View style={styles.heroBlock}>
             <Text display style={[styles.title, { color: c.text }]}>
-              {isEmailVerificationEnabled && otpSent ? 'Verify email.' : 'Create\naccount.'}
+              {isEmailVerificationEnabled && otpSent ? 'Verify email' : 'Create account'}
             </Text>
             <Text style={[styles.subtitle, { color: c.textMuted }]}>
               {isEmailVerificationEnabled && otpSent
                 ? `Enter the 6-digit code sent to ${email.trim()}.`
-                : 'Start tracking your cash flow in under a minute.'}
+                : 'Track spending, goals, and bills in under a minute.'}
             </Text>
           </View>
 
           {(!isEmailVerificationEnabled || !otpSent) ? (
             <View style={styles.formStack}>
-              <Pressable
+              <PressScale
                 disabled={isGoogleLoading}
-                onPress={handleGoogleSignIn}
-                accessibilityRole="button"
+                onPress={() => void handleGoogleSignIn()}
                 accessibilityLabel="Sign up with Google"
-                style={({ pressed }) => [
-                  styles.altBtn,
-                  { backgroundColor: c.fillSubtle, borderColor: c.border },
-                  pressed && { opacity: 0.78 },
-                ]}
+                style={[styles.altBtn, { backgroundColor: c.card }]}
               >
                 {isGoogleLoading ? (
-                  <ActivityIndicator color={primaryInk} size="small" />
+                  <SignaturePulseMark size="sm" color={primaryInk} />
                 ) : (
                   <>
-                    <Ionicons name="logo-google" size={18} color="#EA4335" />
-                    <Text style={[styles.altBtnText, { color: c.text }]}>Sign up with Google</Text>
+                    <Ionicons name="logo-google" size={18} color={c.text} />
+                    <Text style={[styles.altBtnText, { color: c.text }]}>Continue with Google</Text>
                   </>
                 )}
-              </Pressable>
+              </PressScale>
 
               <View style={styles.dividerRow}>
                 <View style={[styles.dividerLine, { backgroundColor: c.border }]} />
-                <Text style={[styles.dividerText, { color: c.textMuted }]}>or with email</Text>
+                <Text style={[styles.dividerText, { color: c.textMuted }]}>or email</Text>
                 <View style={[styles.dividerLine, { backgroundColor: c.border }]} />
               </View>
 
-              <View style={[styles.fieldBlock, { borderBottomColor: underlineColor('name') }]}>
-                <Text style={[styles.label, { color: c.textMuted }]}>Full name</Text>
+              <View style={styles.fieldGroup}>
+                <Text style={[styles.label, { color: c.text }]}>Full name</Text>
                 <TextInput
                   nativeID="reg-name"
-                  style={[styles.input, { color: c.text }]}
+                  style={[styles.inputBox, { backgroundColor: c.inputBg, borderColor: fieldBorder('name'), color: c.text }]}
                   placeholder="Asha Rao"
                   placeholderTextColor={c.textMuted}
                   autoComplete="name"
                   value={name}
-                  onChangeText={setName}
+                  onChangeText={(v) => { setName(v); clearError(); }}
                   onFocus={() => setFocusedField('name')}
                   onBlur={() => setFocusedField(null)}
                 />
               </View>
 
               <View style={styles.row2}>
-                <View style={[styles.fieldBlock, styles.half, { borderBottomColor: underlineColor('username') }]}>
-                  <Text style={[styles.label, { color: c.textMuted }]}>Username</Text>
+                <View style={[styles.fieldGroup, styles.half]}>
+                  <Text style={[styles.label, { color: c.text }]}>Username</Text>
                   <TextInput
                     nativeID="reg-username"
-                    style={[styles.input, { color: c.text }]}
+                    style={[styles.inputBox, { backgroundColor: c.inputBg, borderColor: fieldBorder('username'), color: c.text }]}
                     placeholder="asha_rao"
                     placeholderTextColor={c.textMuted}
                     autoCapitalize="none"
                     value={username}
-                    onChangeText={(val) => setUsername(val.toLowerCase().replace(/[^a-z0-9_.]/g, ''))}
+                    onChangeText={(val) => {
+                      setUsername(val.toLowerCase().replace(/[^a-z0-9_.]/g, ''));
+                      clearError();
+                    }}
                     onFocus={() => setFocusedField('username')}
                     onBlur={() => setFocusedField(null)}
                   />
                 </View>
 
-                <Pressable
-                  onPress={() => setShowCurrencyModal(true)}
-                  accessibilityRole="button"
-                  accessibilityLabel="Select currency"
-                  style={[styles.fieldBlock, styles.half, { borderBottomColor: c.border }]}
-                >
-                  <Text style={[styles.label, { color: c.textMuted }]}>Currency</Text>
-                  <View style={styles.currValueRow}>
-                    <Text style={[styles.inputStatic, { color: c.text }]}>
-                      {selectedCurrItem.flag} {selectedCurrItem.code}
+                <View style={[styles.fieldGroup, styles.half]}>
+                  <Text style={[styles.label, { color: c.text }]}>Currency</Text>
+                  <PressScale
+                    onPress={() => setShowCurrencyModal(true)}
+                    accessibilityLabel="Select currency"
+                    style={[styles.currBox, { backgroundColor: c.inputBg }]}
+                  >
+                    <Text style={[styles.currText, { color: c.text }]}>
+                      {selectedCurrItem.flag} {selectedCurrItem.code} ({selectedCurrItem.symbol})
                     </Text>
                     <Ionicons name="chevron-down" size={16} color={c.textMuted} />
-                  </View>
-                </Pressable>
+                  </PressScale>
+                </View>
               </View>
 
-              <View style={[styles.fieldBlock, { borderBottomColor: underlineColor('email') }]}>
-                <Text style={[styles.label, { color: c.textMuted }]}>Email</Text>
+              <View style={styles.fieldGroup}>
+                <Text style={[styles.label, { color: c.text }]}>Email</Text>
                 <TextInput
                   nativeID="reg-email"
-                  style={[styles.input, { color: c.text }]}
+                  style={[styles.inputBox, { backgroundColor: c.inputBg, borderColor: fieldBorder('email'), color: c.text }]}
                   placeholder="name@example.com"
                   placeholderTextColor={c.textMuted}
                   keyboardType="email-address"
                   autoCapitalize="none"
                   autoComplete="email"
                   value={email}
-                  onChangeText={setEmail}
+                  onChangeText={(v) => { setEmail(v); clearError(); }}
                   onFocus={() => setFocusedField('email')}
                   onBlur={() => setFocusedField(null)}
                 />
               </View>
 
-              <View style={[styles.fieldBlock, { borderBottomColor: underlineColor('password') }]}>
-                <Text style={[styles.label, { color: c.textMuted }]}>Password</Text>
-                <View style={styles.inputRow}>
+              <View style={styles.fieldGroup}>
+                <Text style={[styles.label, { color: c.text }]}>Password</Text>
+                <View style={[styles.passwordWrap, { backgroundColor: c.inputBg, borderColor: fieldBorder('password') }]}>
                   <TextInput
                     nativeID="reg-password"
-                    style={[styles.input, { color: c.text }]}
+                    style={[styles.passwordInput, { color: c.text }]}
                     placeholder="Min 6 characters"
                     placeholderTextColor={c.textMuted}
                     secureTextEntry={!showPassword}
                     value={password}
-                    onChangeText={setPassword}
+                    onChangeText={(v) => { setPassword(v); clearError(); }}
                     onFocus={() => setFocusedField('password')}
                     onBlur={() => setFocusedField(null)}
                   />
@@ -341,22 +338,40 @@ export default function RegisterScreen() {
                     accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
                     style={styles.eyeBtn}
                   >
-                    <Ionicons name={showPassword ? 'eye-off-outline' : 'eye-outline'} size={20} color={c.textMuted} />
+                    <Ionicons name={showPassword ? 'eye-off-outline' : 'eye-outline'} size={19} color={c.textMuted} />
                   </Pressable>
                 </View>
+                {password.length > 0 && (
+                  <View style={styles.strengthWrap}>
+                    <View style={styles.strengthBars}>
+                      {[1, 2, 3, 4].map((step) => (
+                        <View
+                          key={step}
+                          style={[
+                            styles.strengthBar,
+                            { backgroundColor: step <= strength.score ? strengthColor : c.trackBg },
+                          ]}
+                        />
+                      ))}
+                    </View>
+                    <Text style={[styles.strengthLabel, { color: ensureColorContrast(strengthColor, c.bg, 4.5) }]}>
+                      {strength.label} · <Text style={{ color: c.textMuted }}>{strength.hint}</Text>
+                    </Text>
+                  </View>
+                )}
               </View>
 
-              <View style={[styles.fieldBlock, { borderBottomColor: underlineColor('confirmPassword') }]}>
-                <Text style={[styles.label, { color: c.textMuted }]}>Confirm password</Text>
-                <View style={styles.inputRow}>
+              <View style={styles.fieldGroup}>
+                <Text style={[styles.label, { color: c.text }]}>Confirm password</Text>
+                <View style={[styles.passwordWrap, { backgroundColor: c.inputBg, borderColor: fieldBorder('confirmPassword') }]}>
                   <TextInput
                     nativeID="reg-confirm-password"
-                    style={[styles.input, { color: c.text }]}
+                    style={[styles.passwordInput, { color: c.text }]}
                     placeholder="Re-enter password"
                     placeholderTextColor={c.textMuted}
                     secureTextEntry={!showConfirmPassword}
                     value={confirmPassword}
-                    onChangeText={setConfirmPassword}
+                    onChangeText={(v) => { setConfirmPassword(v); clearError(); }}
                     onFocus={() => setFocusedField('confirmPassword')}
                     onBlur={() => setFocusedField(null)}
                   />
@@ -367,42 +382,49 @@ export default function RegisterScreen() {
                     accessibilityLabel={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
                     style={styles.eyeBtn}
                   >
-                    <Ionicons name={showConfirmPassword ? 'eye-off-outline' : 'eye-outline'} size={20} color={c.textMuted} />
+                    <Ionicons name={showConfirmPassword ? 'eye-off-outline' : 'eye-outline'} size={19} color={c.textMuted} />
                   </Pressable>
                 </View>
               </View>
 
-              <View style={[styles.fieldBlock, { borderBottomColor: underlineColor('securityPin') }]}>
+              <View style={styles.fieldGroup}>
                 <View style={styles.rowBetween}>
-                  <Text style={[styles.label, { color: c.textMuted }]}>6-digit recovery PIN</Text>
+                  <Text style={[styles.label, { color: c.text }]}>6-digit recovery PIN</Text>
                   <Text style={[styles.optionalTag, { color: primaryInk }]}>Optional</Text>
                 </View>
                 <TextInput
                   nativeID="reg-pin"
-                  style={[styles.input, { color: c.text, letterSpacing: 3, fontVariant: ['tabular-nums'] }]}
+                  style={[styles.inputBox, { backgroundColor: c.inputBg, borderColor: fieldBorder('securityPin'), color: c.text, letterSpacing: 4, fontVariant: ['tabular-nums'] }]}
                   placeholder="••••••"
                   placeholderTextColor={c.textMuted}
                   keyboardType="number-pad"
                   maxLength={6}
                   secureTextEntry
                   value={securityPin}
-                  onChangeText={(val) => setSecurityPin(val.replace(/[^0-9]/g, ''))}
+                  onChangeText={(val) => {
+                    setSecurityPin(val.replace(/[^0-9]/g, ''));
+                    clearError();
+                  }}
                   onFocus={() => setFocusedField('securityPin')}
                   onBlur={() => setFocusedField(null)}
                 />
               </View>
 
-              <Pressable
-                style={({ pressed }) => [
-                  styles.primaryBtn,
-                  { backgroundColor: c.primary, opacity: isLoading ? 0.7 : pressed ? 0.88 : 1 },
-                ]}
-                onPress={isEmailVerificationEnabled ? handleSendOtp : handleRegisterDirect}
+              {inlineError && (
+                <View accessibilityLiveRegion="polite" style={[styles.errorBanner, { backgroundColor: c.cardCountBg }]}>
+                  <Ionicons name="alert-circle-outline" size={16} color={dangerInk} />
+                  <Text style={[styles.errorText, { color: dangerInk }]}>{inlineError}</Text>
+                </View>
+              )}
+
+              <PressScale
                 disabled={isLoading}
-                accessibilityRole="button"
+                onPress={() => void (isEmailVerificationEnabled ? handleSendOtp() : handleRegisterDirect())}
+                style={[styles.primaryBtn, { backgroundColor: c.primary, opacity: isLoading ? 0.72 : 1 }]}
+                accessibilityLabel="Create account"
               >
                 {isLoading ? (
-                  <ActivityIndicator color={c.onPrimary} size="small" />
+                  <SignaturePulseMark size="sm" color={c.onPrimary} />
                 ) : (
                   <View style={styles.btnInner}>
                     <Text style={[styles.btnText, { color: c.onPrimary }]}>
@@ -411,21 +433,21 @@ export default function RegisterScreen() {
                     <Ionicons name="arrow-forward" size={18} color={c.onPrimary} />
                   </View>
                 )}
-              </Pressable>
+              </PressScale>
             </View>
           ) : (
             <View style={styles.formStack}>
-              <View style={[styles.fieldBlock, { borderBottomColor: underlineColor('otp') }]}>
-                <Text style={[styles.label, { color: c.textMuted }]}>Verification code</Text>
+              <View style={styles.fieldGroup}>
+                <Text style={[styles.label, { color: c.text }]}>Verification code</Text>
                 <TextInput
                   nativeID="reg-otp"
-                  style={[styles.input, { color: c.text, letterSpacing: 6, fontSize: 22, fontWeight: '700' }]}
+                  style={[styles.inputBox, { backgroundColor: c.inputBg, borderColor: fieldBorder('otp'), color: c.text, letterSpacing: 6, fontSize: 22, fontWeight: '700' }]}
                   placeholder="123456"
                   placeholderTextColor={c.textMuted}
                   keyboardType="number-pad"
                   maxLength={6}
                   value={otp}
-                  onChangeText={setOtp}
+                  onChangeText={(v) => { setOtp(v); clearError(); }}
                   onFocus={() => setFocusedField('otp')}
                   onBlur={() => setFocusedField(null)}
                 />
@@ -435,102 +457,106 @@ export default function RegisterScreen() {
                 <Pressable onPress={() => setOtpSent(false)} hitSlop={hitSlop.md} accessibilityRole="button">
                   <Text style={[styles.linkText, { color: c.textMuted }]}>Edit details</Text>
                 </Pressable>
-                <Pressable onPress={handleSendOtp} disabled={isLoading} hitSlop={hitSlop.md} accessibilityRole="button">
+                <Pressable onPress={() => void handleSendOtp()} disabled={isLoading} hitSlop={hitSlop.md} accessibilityRole="button">
                   <Text style={[styles.linkText, { color: primaryInk }]}>Resend code</Text>
                 </Pressable>
               </View>
 
-              <Pressable
-                style={({ pressed }) => [
-                  styles.primaryBtn,
-                  { backgroundColor: c.primary, opacity: isLoading ? 0.7 : pressed ? 0.88 : 1 },
-                ]}
-                onPress={handleRegisterWithOtp}
+              {inlineError && (
+                <View accessibilityLiveRegion="polite" style={[styles.errorBanner, { backgroundColor: c.cardCountBg }]}>
+                  <Ionicons name="alert-circle-outline" size={16} color={dangerInk} />
+                  <Text style={[styles.errorText, { color: dangerInk }]}>{inlineError}</Text>
+                </View>
+              )}
+
+              <PressScale
                 disabled={isLoading}
-                accessibilityRole="button"
+                onPress={() => void handleRegisterWithOtp()}
+                style={[styles.primaryBtn, { backgroundColor: c.primary, opacity: isLoading ? 0.72 : 1 }]}
+                accessibilityLabel="Verify and create account"
               >
                 {isLoading ? (
-                  <ActivityIndicator color={c.onPrimary} size="small" />
+                  <SignaturePulseMark size="sm" color={c.onPrimary} />
                 ) : (
-                  <Text style={[styles.btnText, { color: c.onPrimary }]}>Verify & create account</Text>
+                  <Text style={[styles.btnText, { color: c.onPrimary }]}>Verify &amp; create account</Text>
                 )}
-              </Pressable>
+              </PressScale>
             </View>
           )}
 
           <View style={[styles.footer, { borderTopColor: c.border }]}>
-            <Text style={[styles.footerText, { color: c.textMuted }]}>Already registered?</Text>
-            <Pressable
+            <Text style={[styles.footerText, { color: c.textMuted }]}>Already have an account?</Text>
+            <PressScale
               onPress={() => router.replace('/login')}
               hitSlop={hitSlop.md}
-              accessibilityRole="button"
               style={styles.footerCta}
+              accessibilityLabel="Sign in"
             >
               <Text style={[styles.footerLink, { color: primaryInk }]}>Sign in</Text>
               <Ionicons name="arrow-forward" size={15} color={primaryInk} />
-            </Pressable>
+            </PressScale>
           </View>
         </View>
       </ScrollView>
 
-      <Modal
+      <AnimatedSheetModal
         visible={showCurrencyModal}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setShowCurrencyModal(false)}
+        onClose={() => setShowCurrencyModal(false)}
+        handleColor={c.borderAccent}
+        sheetStyle={[
+          styles.currencySheet,
+          { backgroundColor: c.card, paddingBottom: Math.max(20, insets.bottom + 14) },
+        ]}
       >
-        <View style={styles.modalBackdrop}>
-          <View style={[styles.modalCard, { backgroundColor: c.surface, borderColor: c.border }]}>
-            <View style={styles.modalHeader}>
-              <Text style={[styles.modalTitle, { color: c.text }]}>Choose currency</Text>
-              <Pressable onPress={() => setShowCurrencyModal(false)} hitSlop={hitSlop.md} accessibilityRole="button">
-                <Ionicons name="close" size={22} color={c.textMuted} />
-              </Pressable>
-            </View>
-            <FlatList
-              data={WORLD_CURRENCIES}
-              keyExtractor={(item) => item.code}
-              style={{ maxHeight: 380 }}
-              renderItem={({ item }) => {
-                const isSelected = item.code === currency;
-                return (
-                  <Pressable
-                    style={[
-                      styles.currencyModalItem,
-                      {
-                        backgroundColor: isSelected ? c.primary + '1A' : 'transparent',
-                        borderColor: isSelected ? c.primary : c.border,
-                      },
-                    ]}
-                    onPress={() => {
-                      setCurrency(item.code);
-                      setShowCurrencyModal(false);
-                    }}
-                  >
-                    <View style={styles.modalItemLeft}>
-                      <Text style={styles.modalItemFlag}>{item.flag}</Text>
-                      <View>
-                        <Text style={[styles.modalItemName, { color: c.text }]}>{item.name}</Text>
-                        <Text style={[styles.modalItemCode, { color: c.textMuted }]}>{item.code}</Text>
-                      </View>
-                    </View>
-                    <Text style={[styles.modalItemSymbol, { color: isSelected ? primaryInk : c.text }]}>
-                      {item.symbol}
-                    </Text>
-                  </Pressable>
-                );
-              }}
-            />
-          </View>
-        </View>
-      </Modal>
+        <ModalHeader
+          colors={c}
+          title="Choose currency"
+          subtitle="Pick your default display currency"
+          icon="globe-outline"
+          onClose={() => setShowCurrencyModal(false)}
+        />
+        <FlatList
+          data={WORLD_CURRENCIES}
+          keyExtractor={(item) => item.code}
+          style={{ maxHeight: 400 }}
+          contentContainerStyle={{ gap: 8, paddingBottom: 8 }}
+          renderItem={({ item }) => {
+            const isSelected = item.code === currency;
+            return (
+              <PressScale
+                haptic="selection"
+                scaleTo={0.98}
+                onPress={() => {
+                  setCurrency(item.code);
+                  setShowCurrencyModal(false);
+                }}
+                style={[
+                  styles.currencyModalItem,
+                  { backgroundColor: isSelected ? c.cardTotalBg : c.inputBg },
+                ]}
+              >
+                <View style={styles.modalItemLeft}>
+                  <Text style={styles.modalItemFlag}>{item.flag}</Text>
+                  <View>
+                    <Text style={[styles.modalItemName, { color: c.text }]}>{item.name}</Text>
+                    <Text style={[styles.modalItemCode, { color: c.textMuted }]}>{item.code}</Text>
+                  </View>
+                </View>
+                <Text style={[styles.modalItemSymbol, { color: isSelected ? primaryInk : c.text }]}>
+                  {item.symbol}
+                </Text>
+              </PressScale>
+            );
+          }}
+        />
+      </AnimatedSheetModal>
     </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1, overflow: 'hidden' },
-  scrollContent: { flexGrow: 1, paddingHorizontal: spacing.xxl },
+  scrollContent: { flexGrow: 1, paddingHorizontal: spacing.xl },
   inner: { flex: 1, width: '100%', maxWidth: 420, alignSelf: 'center' },
   topBar: {
     flexDirection: 'row',
@@ -539,44 +565,77 @@ const styles = StyleSheet.create({
     marginBottom: spacing.xl,
   },
   backCircle: {
-    width: 36,
-    height: 36,
+    width: 40,
+    height: 40,
     borderRadius: radius.pill,
-    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  heroBlock: { marginBottom: spacing.xl },
-  title: { fontSize: 36, fontWeight: '700', letterSpacing: -1.3, lineHeight: 40, marginBottom: 8 },
+  heroBlock: { marginBottom: spacing.xl, gap: 6 },
+  title: { fontSize: 34, letterSpacing: -0.9, lineHeight: 38 },
   subtitle: { fontSize: 14.5, lineHeight: 20 },
-  formStack: { gap: 16 },
-  row2: { flexDirection: 'row', gap: spacing.lg },
+  formStack: { gap: 14 },
+  row2: { flexDirection: 'row', gap: 12 },
   half: { flex: 1 },
   rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  fieldBlock: { borderBottomWidth: 1.5, paddingBottom: 6 },
-  label: { fontSize: 12.5, fontWeight: '600', marginBottom: 2 },
+  fieldGroup: { gap: 6 },
+  label: { fontSize: 13, fontWeight: '600' },
   optionalTag: { fontSize: 12, fontWeight: '600' },
-  inputRow: { flexDirection: 'row', alignItems: 'center', minHeight: 42 },
-  input: { flex: 1, fontSize: 16, fontWeight: '500', minHeight: 40, paddingVertical: 4 },
-  currValueRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 40 },
-  inputStatic: { fontSize: 15.5, fontWeight: '600' },
-  eyeBtn: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center' },
+  inputBox: {
+    height: 48,
+    borderRadius: radius.md,
+    borderWidth: 1.5,
+    paddingHorizontal: 14,
+    fontSize: 15.5,
+    fontWeight: '500',
+  },
+  currBox: {
+    height: 48,
+    borderRadius: radius.md,
+    paddingHorizontal: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  currText: { fontSize: 14, fontWeight: '600' },
+  passwordWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    height: 48,
+    borderRadius: radius.md,
+    borderWidth: 1.5,
+    paddingLeft: 14,
+    paddingRight: 4,
+  },
+  passwordInput: { flex: 1, fontSize: 15.5, fontWeight: '500', height: '100%' },
+  eyeBtn: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
+  strengthWrap: { gap: 5, marginTop: 2 },
+  strengthBars: { flexDirection: 'row', gap: 5 },
+  strengthBar: { flex: 1, height: 4, borderRadius: 2 },
+  strengthLabel: { fontSize: 11.5, fontWeight: '600' },
+  errorBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    padding: 12,
+    borderRadius: radius.md,
+  },
+  errorText: { flex: 1, fontSize: 12.5, lineHeight: 17, fontWeight: '600' },
   altBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 10,
-    height: 50,
+    height: 48,
     borderRadius: radius.pill,
-    borderWidth: 1,
   },
   altBtnText: { fontSize: 15, fontWeight: '600' },
-  dividerRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  dividerRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginVertical: 2 },
   dividerLine: { flex: 1, height: StyleSheet.hairlineWidth },
-  dividerText: { fontSize: 12, fontWeight: '500' },
-  primaryBtn: { height: 54, borderRadius: radius.pill, justifyContent: 'center', alignItems: 'center', marginTop: 6 },
+  dividerText: { fontSize: 12.5, fontWeight: '500' },
+  primaryBtn: { height: 52, borderRadius: radius.pill, justifyContent: 'center', alignItems: 'center', marginTop: 4 },
   btnInner: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  btnText: { fontSize: 16, fontWeight: '700' },
+  btnText: { fontSize: 15.5, fontWeight: '700' },
   linkText: { fontSize: 13.5, fontWeight: '600' },
   footer: {
     flexDirection: 'row',
@@ -589,22 +648,22 @@ const styles = StyleSheet.create({
   footerText: { fontSize: 14, fontWeight: '500' },
   footerCta: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44 },
   footerLink: { fontSize: 14, fontWeight: '700' },
-  modalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.65)', justifyContent: 'flex-end' },
-  modalCard: { borderTopLeftRadius: 24, borderTopRightRadius: 24, borderWidth: 1, padding: 20 },
-  modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
-  modalTitle: { fontSize: 16, fontWeight: '700' },
+  currencySheet: {
+    borderTopLeftRadius: radius.sheet,
+    borderTopRightRadius: radius.sheet,
+    paddingHorizontal: 20,
+    paddingTop: 6,
+  },
   currencyModalItem: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    padding: 12,
+    padding: 13,
     borderRadius: radius.md,
-    borderWidth: 1,
-    marginBottom: 8,
   },
   modalItemLeft: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   modalItemFlag: { fontSize: 20 },
   modalItemName: { fontSize: 14, fontWeight: '600' },
   modalItemCode: { fontSize: 12 },
-  modalItemSymbol: { fontSize: 15, fontWeight: '700' },
+  modalItemSymbol: { fontSize: 16, fontWeight: '700' },
 });

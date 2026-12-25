@@ -635,22 +635,34 @@ function extractErrorDetails(
 
   if (status === 400) {
     code = validationErrors ? 'VALIDATION_ERROR' : 'UNKNOWN';
-    if (!message) message = 'Invalid request payload or parameters.';
+    if (!message) message = 'Please double-check your entries and try again.';
   } else if (status === 401) {
     code = 'UNAUTHORIZED';
-    if (!message) message = 'Session has expired or authentication is invalid.';
+    if (!message) message = 'Your session ended. Sign in again to continue.';
   } else if (status === 403) {
     code = 'FORBIDDEN';
-    if (!message) message = 'Access denied. You do not have permission for this resource.';
+    if (!message) message = 'You don’t have permission to do that.';
   } else if (status === 404) {
     code = 'NOT_FOUND';
-    if (!message) message = 'The requested resource was not found.';
+    if (!message) message = 'We couldn’t find what you were looking for.';
+  } else if (status === 409) {
+    code = 'VALIDATION_ERROR';
+    if (!message) message = 'That item already exists or changed elsewhere. Refresh and try again.';
+  } else if (status === 413) {
+    code = 'VALIDATION_ERROR';
+    if (!message) message = 'That file is too large. Try a smaller image or document.';
+  } else if (status === 429) {
+    code = 'SERVER_ERROR';
+    if (!message) message = 'Too many attempts right now. Give it a minute and try again.';
   } else if (status === 503) {
     code = 'DATABASE_WARMUP';
-    if (!message) message = 'Database service is warming up. Please retry in a moment.';
+    if (!message) message = 'The server is waking up — please wait a few seconds and try again.';
+  } else if (status === 502 || status === 504) {
+    code = 'SERVER_ERROR';
+    if (!message) message = 'The server is briefly unavailable. Please try again in a moment.';
   } else if (status >= 500) {
     code = 'SERVER_ERROR';
-    if (!message) message = 'Internal server error occurred. Please try again later.';
+    if (!message) message = 'Something went wrong on our side. Please try again shortly.';
   }
 
   return {

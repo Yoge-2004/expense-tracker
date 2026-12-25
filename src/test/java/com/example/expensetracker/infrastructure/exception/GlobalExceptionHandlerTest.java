@@ -218,8 +218,8 @@ class GlobalExceptionHandlerTest {
 
         assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
         assertNotNull(response.getBody());
-        assertTrue(response.getBody().message().contains("email: must be a valid email"));
-        assertTrue(response.getBody().message().contains("passwordForm: passwords must match"));
+        assertTrue(response.getBody().message().contains("Email: must be a valid email"));
+        assertTrue(response.getBody().message().contains("passwords must match"));
     }
 
     @Test
@@ -238,7 +238,7 @@ class GlobalExceptionHandlerTest {
         var defaultResponse = customHandler.handleDataIntegrityViolation(
                 new DataIntegrityViolationException("duplicate key violates uk_category_user"),
                 request);
-        assertEquals("A category with this name already exists for this user.", defaultResponse.getBody().message());
+        assertEquals("You already have a category with that name.", defaultResponse.getBody().message());
     }
 
     @Test
@@ -331,7 +331,7 @@ class GlobalExceptionHandlerTest {
         assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
         assertNotNull(response.getBody());
         assertEquals(400, response.getBody().status());
-        assertEquals("Malformed JSON request body.", response.getBody().message());
+        assertEquals("We couldn’t read those details. Please refresh and try again.", response.getBody().message());
     }
 
     @Test
@@ -386,7 +386,7 @@ class GlobalExceptionHandlerTest {
         var response = handler.handleTransactionSystemException(txEx, request);
 
         assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
-        assertEquals("amount: must be positive", response.getBody().message());
+        assertEquals("Amount: must be positive", response.getBody().message());
     }
 
     @Test

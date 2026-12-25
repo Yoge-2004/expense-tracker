@@ -10,12 +10,12 @@ import {
   StyleSheet,
   View,
   Pressable,
-  ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
 } from 'react-native';
 import { ThemedTextInput as TextInput, ThemedText as Text } from '../components/ThemedText';
+import { SignaturePulseMark } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
 import { useAlert } from '../context/AlertContext';
 import { exportAllDeviceCopies, listDeviceUserIds } from '../services/ledgerVault';
@@ -193,7 +193,7 @@ export default function LoginScreen() {
               ]}
             >
               {isGoogleLoading ? (
-                <ActivityIndicator color={primaryInk} size="small" />
+                <SignaturePulseMark size="sm" color={primaryInk} />
               ) : (
                 <>
                   <Ionicons name="logo-google" size={18} color={c.text} />
@@ -217,7 +217,7 @@ export default function LoginScreen() {
                 ]}
               >
                 {isBioLoading ? (
-                  <ActivityIndicator color={primaryInk} size="small" />
+                  <SignaturePulseMark size="sm" color={primaryInk} />
                 ) : (
                   <>
                     <Ionicons name="finger-print-outline" size={18} color={c.text} />

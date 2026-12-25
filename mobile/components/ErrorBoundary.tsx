@@ -1,32 +1,28 @@
 /**
  * @file ErrorBoundary.tsx
- * @description Top-level and component-level React Error Boundary.
- * Catches unhandled runtime render exceptions across the component hierarchy,
- * preventing white-screen crashes and presenting a recovery interface with
- * restart capabilities and error diagnostic reporting.
+ * @description Theme-aware React Error Boundary for both root-level recovery and
+ * compact per-section isolation (so a chart or modal error never blanks the whole screen).
  */
 
 import React, { Component, ErrorInfo, ReactNode } from 'react';
-import {
-  StyleSheet,
-  Text,
-  View,
-  TouchableOpacity,
-  ScrollView,
-  StatusBar,
-  Share,
-  Alert,
-} from 'react-native';
+import { ScrollView, Share, StatusBar, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
+import { ThemedText as Text } from './ThemedText';
+import { AppButton, PressScale } from './ui';
+import { Colors, ensureColorContrast, radius, type ThemeColors } from '../constants/theme';
+import { getErrorMessage } from '../utils/errorMessage';
 
 interface Props {
-  /** Component sub-tree to safeguard. */
   children: ReactNode;
-  /** Optional custom fallback component. */
+  /** Compact inline fallback card for individual dashboard sections. */
+  compact?: boolean;
+  /** Friendly name of the section (e.g. "Analytics charts"). */
+  sectionName?: string;
+  /** Optional active theme colors (defaults cleanly to Velvet Plum dark). */
+  colors?: ThemeColors;
   fallback?: (error: Error, resetError: () => void) => ReactNode;
-  /** Optional callback fired when an error is trapped. */
   onError?: (error: Error, errorInfo: ErrorInfo) => void;
 }
 
@@ -56,22 +52,16 @@ export class ErrorBoundary extends Component<Props, State> {
 
   public componentDidCatch(error: Error, errorInfo: ErrorInfo): void {
     this.setState({ errorInfo });
-    console.error('[ErrorBoundary] Uncaught UI Component Exception:', error, errorInfo);
-
-    if (this.props.onError) {
-      try {
-        this.props.onError(error, errorInfo);
-      } catch (loggingError) {
-        console.error('[ErrorBoundary] Failed in onError callback:', loggingError);
-      }
+    console.error('[ErrorBoundary] Uncaught UI Exception:', error, errorInfo);
+    try {
+      this.props.onError?.(error, errorInfo);
+    } catch (loggingError) {
+      console.error('[ErrorBoundary] Failed in onError callback:', loggingError);
     }
   }
 
-  /**
-   * Resets error state to attempt re-rendering the component sub-tree.
-   */
   public resetError = (): void => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+    Haptics.selectionAsync().catch(() => {});
     this.setState({
       hasError: false,
       error: null,
@@ -80,248 +70,242 @@ export class ErrorBoundary extends Component<Props, State> {
     });
   };
 
-  /**
-   * Shares error diagnostics via the native OS share sheet.
-   */
   public shareDiagnostics = async (): Promise<void> => {
     const { error, errorInfo } = this.state;
     const report =
-      `--- EXPENSE TRACKER ERROR REPORT ---\n` +
+      `ExpenseTracker Diagnostic Report\n` +
       `Time: ${new Date().toISOString()}\n` +
-      `Message: ${error?.message || 'Unknown Error'}\n` +
-      `Stack: ${error?.stack || 'No stack trace'}\n\n` +
-      `Component Stack: ${errorInfo?.componentStack || 'No component stack'}\n`;
-
+      `Section: ${this.props.sectionName || 'App root'}\n` +
+      `Message: ${error?.message || 'Unknown error'}\n` +
+      `Stack:\n${error?.stack || 'Unavailable'}\n\n` +
+      `Component stack:\n${errorInfo?.componentStack || 'Unavailable'}\n`;
     try {
-      await Share.share({
-        title: 'ExpenseTracker_Crash_Report.txt',
-        message: report,
-      });
-    } catch (e: unknown) {
-      const msg = e instanceof Error ? e.message : 'Could not export crash diagnostics.';
-      Alert.alert('Share Failed', msg);
+      await Share.share({ title: 'ExpenseTracker diagnostics', message: report });
+    } catch {
+      // Ignore user cancellation
     }
   };
 
   public render(): ReactNode {
     const { hasError, error, errorInfo, showDetails } = this.state;
+    if (!hasError) return this.props.children;
+    if (this.props.fallback && error) return this.props.fallback(error, this.resetError);
 
-    if (hasError) {
-      if (this.props.fallback && error) {
-        return this.props.fallback(error, this.resetError);
-      }
+    const c = this.props.colors || Colors.dark;
+    const dangerInk = ensureColorContrast(c.danger, c.cardCountBg, 4.5);
+    const primaryInk = ensureColorContrast(c.primary, c.bg, 4.5);
+    const friendlyMsg = getErrorMessage(error, 'Something unexpected happened in this view.');
 
+    if (this.props.compact) {
       return (
-        <SafeAreaView style={styles.safeArea}>
-          <StatusBar barStyle="light-content" />
-          <View style={styles.container}>
-            {/* Header Icon */}
-            <View style={styles.iconBox}>
-              <Ionicons name="warning-outline" size={38} color="#E74C3C" />
-            </View>
-
-            <Text style={styles.title}>Application Interrupted</Text>
-            <Text style={styles.subtitle}>
-              An unexpected render error occurred in this view. Your financial records and local
-              session remain safe.
-            </Text>
-
-            {/* Error Message Box */}
-            <View style={styles.messageBox}>
-              <Ionicons name="alert-circle" size={18} color="#E74C3C" />
-              <Text style={styles.messageText} numberOfLines={3}>
-                {error?.message || 'An unexpected rendering error occurred.'}
-              </Text>
-            </View>
-
-            {/* Diagnostic Details Toggle */}
-            <TouchableOpacity
-              activeOpacity={0.7}
-              onPress={() => this.setState({ showDetails: !showDetails })}
-              style={styles.detailsToggle}
-            >
-              <Text style={styles.detailsToggleText}>
-                {showDetails ? 'Hide Diagnostics' : 'View Diagnostic Details'}
-              </Text>
-              <Ionicons
-                name={showDetails ? 'chevron-up' : 'chevron-down'}
-                size={14}
-                color="#E0B454"
-              />
-            </TouchableOpacity>
-
-            {showDetails && (
-              <ScrollView style={styles.stackScroll} showsVerticalScrollIndicator={false}>
-                <Text style={styles.stackText}>
-                  {error?.stack || 'No JavaScript stack available.'}
-                </Text>
-                {errorInfo?.componentStack && (
-                  <>
-                    <Text style={styles.stackHeader}>Component Trace:</Text>
-                    <Text style={styles.stackText}>{errorInfo.componentStack}</Text>
-                  </>
-                )}
-              </ScrollView>
-            )}
-
-            {/* Action Buttons */}
-            <View style={styles.actionButtons}>
-              <TouchableOpacity
-                activeOpacity={0.85}
-                onPress={this.resetError}
-                style={styles.primaryBtn}
-              >
-                <Ionicons name="refresh" size={18} color="#10120E" />
-                <Text style={styles.primaryBtnText}>Reload View</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                activeOpacity={0.8}
-                onPress={this.shareDiagnostics}
-                style={styles.secondaryBtn}
-              >
-                <Ionicons name="share-outline" size={18} color="#F5F3EF" />
-                <Text style={styles.secondaryBtnText}>Share Diagnostics</Text>
-              </TouchableOpacity>
-            </View>
+        <View style={[styles.compactCard, { backgroundColor: c.card }]}>
+          <View style={[styles.compactIcon, { backgroundColor: c.cardCountBg }]}>
+            <Ionicons name="alert-circle-outline" size={20} color={dangerInk} />
           </View>
-        </SafeAreaView>
+          <View style={styles.compactText}>
+            <Text style={[styles.compactTitle, { color: c.text }]}>
+              Couldn’t show {this.props.sectionName || 'this section'}
+            </Text>
+            <Text style={[styles.compactSub, { color: c.textMuted }]} numberOfLines={2}>
+              {friendlyMsg}
+            </Text>
+          </View>
+          <AppButton
+            colors={c}
+            label="Retry"
+            variant="tonal"
+            size="sm"
+            onPress={this.resetError}
+          />
+        </View>
       );
     }
 
-    return this.props.children;
+    return (
+      <SafeAreaView style={[styles.safeArea, { backgroundColor: c.bg }]}>
+        <StatusBar barStyle="light-content" />
+        <View style={styles.container}>
+          <View style={[styles.iconBox, { backgroundColor: c.cardCountBg }]}>
+            <Ionicons name="warning-outline" size={34} color={dangerInk} />
+          </View>
+
+          <Text display style={[styles.title, { color: c.text }]}>
+            Something interrupted this screen
+          </Text>
+          <Text style={[styles.subtitle, { color: c.textMuted }]}>
+            Your saved records and session are safe. Reload the view to pick back up.
+          </Text>
+
+          <View style={[styles.messageBox, { backgroundColor: c.card }]}>
+            <Ionicons name="information-circle-outline" size={18} color={dangerInk} />
+            <Text style={[styles.messageText, { color: c.text }]} numberOfLines={3}>
+              {friendlyMsg}
+            </Text>
+          </View>
+
+          <PressScale
+            onPress={() => this.setState({ showDetails: !showDetails })}
+            style={styles.detailsToggle}
+            accessibilityLabel="Toggle technical details"
+          >
+            <Text style={[styles.detailsToggleText, { color: primaryInk }]}>
+              {showDetails ? 'Hide technical details' : 'Show technical details'}
+            </Text>
+            <Ionicons
+              name={showDetails ? 'chevron-up' : 'chevron-down'}
+              size={14}
+              color={primaryInk}
+            />
+          </PressScale>
+
+          {showDetails && (
+            <ScrollView
+              style={[styles.stackScroll, { backgroundColor: c.inputBg }]}
+              showsVerticalScrollIndicator={false}
+            >
+              <Text style={[styles.stackText, { color: c.textMuted }]}>
+                {error?.stack || 'No JavaScript stack available.'}
+              </Text>
+              {errorInfo?.componentStack && (
+                <>
+                  <Text style={[styles.stackHeader, { color: primaryInk }]}>
+                    Component trace
+                  </Text>
+                  <Text style={[styles.stackText, { color: c.textMuted }]}>
+                    {errorInfo.componentStack}
+                  </Text>
+                </>
+              )}
+            </ScrollView>
+          )}
+
+          <View style={styles.actions}>
+            <AppButton
+              colors={c}
+              label="Reload view"
+              icon="refresh-outline"
+              variant="primary"
+              size="lg"
+              onPress={this.resetError}
+            />
+            <AppButton
+              colors={c}
+              label="Share details"
+              icon="share-outline"
+              variant="tonal"
+              size="md"
+              onPress={() => void this.shareDiagnostics()}
+            />
+          </View>
+        </View>
+      </SafeAreaView>
+    );
   }
 }
 
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: '#0D0F0C',
   },
   container: {
     flex: 1,
     paddingHorizontal: 24,
     justifyContent: 'center',
     alignItems: 'center',
+    gap: 12,
   },
   iconBox: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
-    backgroundColor: 'rgba(231, 76, 60, 0.15)',
-    borderWidth: 1.5,
-    borderColor: 'rgba(231, 76, 60, 0.4)',
+    width: 68,
+    height: 68,
+    borderRadius: 22,
     justifyContent: 'center',
     alignItems: 'center',
-    marginBottom: 20,
+    marginBottom: 4,
   },
   title: {
-    fontSize: 22,
-    fontWeight: '900',
-    color: '#F5F3EF',
+    fontSize: 24,
+    lineHeight: 30,
     letterSpacing: -0.4,
-    marginBottom: 8,
     textAlign: 'center',
   },
   subtitle: {
-    fontSize: 13,
-    color: '#8A8F85',
+    fontSize: 14,
     textAlign: 'center',
-    lineHeight: 19,
-    marginBottom: 20,
-    paddingHorizontal: 10,
+    lineHeight: 20,
+    paddingHorizontal: 8,
   },
   messageBox: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    backgroundColor: '#171A15',
-    borderWidth: 1,
-    borderColor: 'rgba(231, 76, 60, 0.3)',
-    borderRadius: 14,
+    borderRadius: radius.lg,
     padding: 14,
     width: '100%',
-    marginBottom: 14,
+    marginTop: 4,
   },
   messageText: {
     flex: 1,
-    color: '#F5F3EF',
-    fontSize: 12.5,
-    fontWeight: '600',
+    fontSize: 13.5,
+    lineHeight: 19,
   },
   detailsToggle: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
     paddingVertical: 6,
-    marginBottom: 12,
   },
   detailsToggleText: {
-    color: '#E0B454',
-    fontSize: 12,
+    fontSize: 12.5,
     fontWeight: '700',
   },
   stackScroll: {
-    maxHeight: 140,
+    maxHeight: 150,
     width: '100%',
-    backgroundColor: '#10120E',
-    borderWidth: 1,
-    borderColor: '#242820',
-    borderRadius: 12,
+    borderRadius: radius.md,
     padding: 12,
-    marginBottom: 16,
   },
   stackHeader: {
-    color: '#E0B454',
-    fontSize: 11,
-    fontWeight: '800',
+    fontSize: 11.5,
+    fontWeight: '700',
     marginTop: 8,
     marginBottom: 4,
   },
   stackText: {
-    color: '#8A8F85',
-    fontSize: 10.5,
-    fontFamily: 'monospace',
-    lineHeight: 15,
+    fontSize: 11,
+    fontFamily: 'IBMPlexMono_400Regular',
+    lineHeight: 16,
   },
-  actionButtons: {
+  actions: {
     width: '100%',
     gap: 10,
-    marginTop: 10,
+    marginTop: 6,
   },
-  primaryBtn: {
+  compactCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    backgroundColor: '#E0B454',
-    height: 50,
-    borderRadius: 16,
-    shadowColor: '#E0B454',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    elevation: 4,
+    gap: 12,
+    padding: 14,
+    borderRadius: radius.lg,
+    marginVertical: 6,
   },
-  primaryBtnText: {
-    color: '#10120E',
-    fontSize: 14,
-    fontWeight: '900',
-  },
-  secondaryBtn: {
-    flexDirection: 'row',
+  compactIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
-    backgroundColor: '#171A15',
-    borderWidth: 1,
-    borderColor: '#242820',
-    height: 48,
-    borderRadius: 16,
   },
-  secondaryBtnText: {
-    color: '#F5F3EF',
-    fontSize: 13,
+  compactText: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2,
+  },
+  compactTitle: {
+    fontSize: 13.5,
     fontWeight: '700',
+  },
+  compactSub: {
+    fontSize: 12,
+    lineHeight: 17,
   },
 });
