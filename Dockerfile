@@ -12,6 +12,7 @@ ENV DEBIAN_FRONTEND=noninteractive \
     MODEL_ID=Yoge-2004/expense-intelligence-model \
     MODEL_REVISION=production \
     MODEL_TYPE=tfidf \
+    EXPENSE_ML_NO_TRANSFORMER=1 \
     HF_HOME=/data/cache/huggingface
 
 COPY --from=uv_bin /uv /uvx /usr/local/bin/
@@ -36,7 +37,7 @@ WORKDIR /app
 
 # Pre-cache Python ML dependencies before copying full application code
 COPY ml/pyproject.toml ml/uv.lock /app/ml/
-RUN cd /app/ml && uv sync --frozen --no-dev --no-install-project --extra serve
+RUN cd /app/ml && uv sync --frozen --no-dev --no-install-project --extra serve --extra classical
 
 COPY app.jar /app/app.jar
 COPY ml /app/ml
@@ -47,9 +48,10 @@ COPY docker/entrypoint.sh /app/entrypoint.sh
 # Optimize cold boot: pre-sync dependencies, pre-compile bytecode (.pyc), and warm model cache
 RUN chmod +x /app/entrypoint.sh \
     && cd /app/ml \
-    && uv sync --frozen --no-dev --extra serve \
+    && uv sync --frozen --no-dev --extra serve --extra classical \
     && .venv/bin/python -m compileall -q src \
     && (HF_HOME=/data/cache/huggingface .venv/bin/python -c "from expense_ml.inference.model_registry import ModelRegistry; ModelRegistry.from_environment()" 2>/dev/null || true) \
+    && mkdir -p /app/artifacts /app/ml/data \
     && chown -R app:app /app /opt/uv /data
 
 USER app

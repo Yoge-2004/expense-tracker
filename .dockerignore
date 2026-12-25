@@ -31,7 +31,6 @@ ml/notebooks
 ml/artifacts
 ml/data
 ml/docs
-ml/jobs
 ml/.venv
 ml/.pytest_cache
 ml/.ruff_cache
