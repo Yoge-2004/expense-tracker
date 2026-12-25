@@ -35,12 +35,24 @@ def write_checksum(artifact: Path) -> Path:
     return sidecar
 
 
+def _is_allowed_symlink_target(artifact: Path, resolved: Path) -> bool:
+    parent_root = artifact.parent.resolve()
+    if resolved.is_relative_to(parent_root):
+        return True
+    # Hugging Face Hub stores snapshot files as symlinks into a sibling blobs/ directory
+    # under the same repo cache root (e.g. models--<org>--<repo>/snapshots/<rev>/... -> ../../blobs/<digest>).
+    for ancestor in (parent_root, *parent_root.parents):
+        if ancestor.name == "snapshots":
+            blobs_root = (ancestor.parent / "blobs").resolve()
+            return resolved.is_relative_to(blobs_root)
+    return False
+
+
 def verify_and_load_joblib(artifact: Path, expected_type: type[_T]) -> _T:
     """Verify artifact path, optional/required SHA-256 sidecar, and expected Python type."""
     if artifact.is_symlink():
         resolved = artifact.resolve()
-        parent_root = artifact.parent.resolve()
-        if not resolved.is_relative_to(parent_root):
+        if not _is_allowed_symlink_target(artifact, resolved):
             raise ValueError(f"Model artifact symlink escapes its directory: {artifact}")
     if not artifact.is_file():
         raise FileNotFoundError(f"Model artifact not found: {artifact}")

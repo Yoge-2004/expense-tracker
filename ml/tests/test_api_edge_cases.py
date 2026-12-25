@@ -451,7 +451,8 @@ class TestInferenceAndOperationsRouters(unittest.TestCase):
             resp = self.client.get("/health")
             self.assertEqual(resp.status_code, 200)
             self.assertEqual(resp.json()["status"], "degraded")
-            self.assertIn("FileNotFoundError", resp.json()["model_error"])
+            self.assertEqual(resp.json()["model_error"], "model unavailable")
+            self.assertNotIn("FileNotFoundError", resp.json()["model_error"])
 
     def test_logs_query_param_boundaries(self):
         with patch.dict(os.environ, {}, clear=True):
