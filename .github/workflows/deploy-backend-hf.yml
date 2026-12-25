@@ -14,6 +14,8 @@ on:
       - 'docker/**'
       - 'ml/src/**'
       - 'ml/api/**'
+      - 'ml/config/**'
+      - 'ml/jobs/**'
       - 'ml/pyproject.toml'
       - 'ml/uv.lock'
       - 'ml/.python-version'
