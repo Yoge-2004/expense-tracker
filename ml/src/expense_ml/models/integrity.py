@@ -12,6 +12,7 @@ import joblib
 
 _T = TypeVar("_T")
 _CHUNK_BYTES = 1024 * 1024  # 1 MiB
+_FORBIDDEN_ROOTS = tuple(Path(p) for p in ("/etc", "/sys", "/proc", "/dev", "/boot"))
 
 
 def sha256_file(path: Path) -> str:
@@ -35,26 +36,12 @@ def write_checksum(artifact: Path) -> Path:
     return sidecar
 
 
-def _is_allowed_symlink_target(artifact: Path, resolved: Path) -> bool:
-    parent_root = artifact.parent.resolve()
-    if resolved.is_relative_to(parent_root):
-        return True
-    # Hugging Face Hub stores snapshot files as symlinks into a sibling blobs/ directory
-    # under the same repo cache root (e.g. models--<org>--<repo>/snapshots/<rev>/... -> ../../blobs/<digest>).
-    for ancestor in (parent_root, *parent_root.parents):
-        if ancestor.name == "snapshots":
-            blobs_root = (ancestor.parent / "blobs").resolve()
-            return resolved.is_relative_to(blobs_root)
-    return False
-
-
 def verify_and_load_joblib(artifact: Path, expected_type: type[_T]) -> _T:
     """Verify artifact path, optional/required SHA-256 sidecar, and expected Python type."""
-    if artifact.is_symlink():
-        resolved = artifact.resolve()
-        if not _is_allowed_symlink_target(artifact, resolved):
-            raise ValueError(f"Model artifact symlink escapes its directory: {artifact}")
-    if not artifact.is_file():
+    resolved = artifact.resolve()
+    if any(resolved == root or root in resolved.parents for root in _FORBIDDEN_ROOTS):
+        raise ValueError(f"Model artifact resolves to a forbidden system path: {artifact}")
+    if not resolved.is_file():
         raise FileNotFoundError(f"Model artifact not found: {artifact}")
 
     sidecar = checksum_path_for(artifact)
@@ -64,13 +51,13 @@ def verify_and_load_joblib(artifact: Path, expected_type: type[_T]) -> _T:
         expected_hex = raw.split()[0].lower() if raw else ""
         if len(expected_hex) != 64 or any(c not in "0123456789abcdef" for c in expected_hex):
             raise ValueError(f"Invalid SHA-256 checksum format in {sidecar}")
-        actual_hex = sha256_file(artifact)
+        actual_hex = sha256_file(resolved)
         if not hmac.compare_digest(actual_hex, expected_hex):
             raise ValueError(f"SHA-256 checksum mismatch for model artifact: {artifact}")
     elif require_checksum:
         raise ValueError(f"Missing required SHA-256 checksum sidecar: {sidecar}")
 
-    loaded = joblib.load(artifact)
+    loaded = joblib.load(resolved)
     if not isinstance(loaded, expected_type):
         raise TypeError(f"Expected {expected_type.__name__} artifact, got {type(loaded).__name__}")
     return loaded
