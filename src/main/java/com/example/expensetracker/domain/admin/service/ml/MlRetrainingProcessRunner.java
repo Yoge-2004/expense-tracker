@@ -50,6 +50,41 @@ public interface MlRetrainingProcessRunner {
     );
 
     /**
+     * Executes the ML retraining script with an explicit manual force-retrain flag.
+     */
+    default RetrainingProcessResult executeRetraining(
+            File pythonExe,
+            File retrainScript,
+            int serverPort,
+            String trainingToken,
+            long initialFeedbackCount,
+            boolean forceRetrain,
+            StringBuilder executionLogs
+    ) {
+        return executeRetraining(pythonExe, retrainScript, serverPort, trainingToken, initialFeedbackCount, executionLogs);
+    }
+
+    /**
+     * Returns true when remote retraining dispatch (GitHub Actions workflow_dispatch or HF Jobs) is configured.
+     */
+    default boolean canDispatchRemoteRetraining() {
+        return false;
+    }
+
+    /**
+     * Dispatches an external retraining job when running inside a serving-only container without {@code ml/jobs}.
+     */
+    default RetrainingProcessResult dispatchRemoteRetraining(
+            String trainingToken,
+            long initialFeedbackCount,
+            boolean forceRetrain,
+            StringBuilder executionLogs
+    ) {
+        return new RetrainingProcessResult(false, "FAILED_CONFIGURATION",
+                "Remote retraining dispatch is not configured.", initialFeedbackCount);
+    }
+
+    /**
      * Resolves the Python executable candidate across standard virtualenv locations.
      *
      * @return a valid Python {@link File} executable, or fallback to "python3"

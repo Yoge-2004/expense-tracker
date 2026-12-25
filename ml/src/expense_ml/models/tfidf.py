@@ -1,14 +1,16 @@
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 from pathlib import Path
-import json
 
 import joblib
 import numpy as np
 from scipy.sparse import hstack
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import LogisticRegression
+
+from .integrity import verify_and_load_joblib, write_checksum
 
 
 @dataclass
@@ -89,7 +91,9 @@ class TfidfCategoryModel:
 
     def save(self, path: Path) -> None:
         path.mkdir(parents=True, exist_ok=True)
-        joblib.dump(self, path / "model.joblib")
+        artifact = path / "model.joblib"
+        joblib.dump(self, artifact)
+        write_checksum(artifact)
         metadata = {
             "model_type": "tfidf_logistic_regression",
             "labels": self.labels,
@@ -104,7 +108,4 @@ class TfidfCategoryModel:
         artifact = path / "model.joblib"
         if not artifact.is_file():
             raise FileNotFoundError(f"TF-IDF model artifact not found: {artifact}")
-        loaded = joblib.load(artifact)
-        if not isinstance(loaded, cls):
-            raise TypeError(f"Expected {cls.__name__} artifact, got {type(loaded).__name__}")
-        return loaded
+        return verify_and_load_joblib(artifact, cls)

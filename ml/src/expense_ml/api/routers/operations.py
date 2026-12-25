@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import sys
 from datetime import UTC, datetime
 from typing import Any
 
@@ -26,14 +25,13 @@ def health() -> dict[str, Any]:
     try:
         service = registry_manager.get_service()
     except HTTPException:
-        return {"status": "degraded", "model_error": registry_manager.load_error or "model not loaded"}
+        return {"status": "degraded", "model_error": "model unavailable"}
 
     return {
         "status": "ok",
         "model": service.registry.metadata(),
         "auxiliary_models": service.registry.auxiliary_status(),
         "runtime": {
-            "python_version": sys.version.split()[0],
             "framework": "FastAPI + scikit-learn",
             "timestamp": datetime.now(UTC).isoformat(),
         },

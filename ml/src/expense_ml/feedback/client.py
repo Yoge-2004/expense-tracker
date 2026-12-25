@@ -1,10 +1,11 @@
 from __future__ import annotations
 
+import ipaddress
 import json
 from collections.abc import Mapping
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, urlparse
-from urllib.request import Request, urlopen
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from .schema import FeedbackRecord
 from .validation import eligible_feedback
@@ -15,6 +16,29 @@ _MAX_CONSUME_BATCH_SIZE = 1000  # Matches Spring Boot POST /api/internal/ml/feed
 
 class FeedbackClientError(RuntimeError):
     """Raised when the Spring Boot feedback endpoint cannot be consumed safely."""
+
+
+class _NoRedirectHandler(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise HTTPError(req.full_url, code, "Redirects are not permitted", headers, fp)
+
+
+_NO_REDIRECT_OPENER = build_opener(_NoRedirectHandler())
+_BLOCKED_METADATA_HOSTS = frozenset({"metadata.google.internal", "metadata.goog", "169.254.169.254"})
+
+
+def _validate_target_host(host: str | None) -> None:
+    if not host:
+        raise FeedbackClientError("Feedback API URL must include a host")
+    lowered = host.strip().lower().rstrip(".")
+    if lowered in _BLOCKED_METADATA_HOSTS:
+        raise FeedbackClientError("Feedback API URL host is not permitted")
+    try:
+        addr = ipaddress.ip_address(lowered)
+    except ValueError:
+        return
+    if addr.is_link_local or addr.is_multicast or addr.is_unspecified:
+        raise FeedbackClientError("Feedback API URL IP address is not permitted")
 
 
 def _request_json(
@@ -29,6 +53,7 @@ def _request_json(
     if parsed.scheme not in {"http", "https"} or not parsed.netloc:
         # urlopen would also read file: and custom-scheme URLs; the endpoint is always the backend.
         raise FeedbackClientError("Feedback API URL must be an http(s) URL")
+    _validate_target_host(parsed.hostname)
     body = None
     headers = {
         "Accept": "application/json",
@@ -40,7 +65,7 @@ def _request_json(
 
     request = Request(url, headers=headers, method=method, data=body)
     try:
-        with urlopen(request, timeout=timeout) as response:  # nosec B310 - scheme checked above
+        with _NO_REDIRECT_OPENER.open(request, timeout=timeout) as response:  # nosec B310 - scheme/host checked, no redirects
             raw = response.read(_MAX_RESPONSE_BYTES + 1)
             if len(raw) > _MAX_RESPONSE_BYTES:
                 raise FeedbackClientError("Feedback endpoint response exceeded maximum allowed size")

@@ -12,6 +12,7 @@ from typing import Any
 
 LOG_BUFFER_CAPACITY = 1000
 MAX_LOG_MESSAGE_CHARS = 4096
+MAX_LOG_SCAN_CHARS = 8192
 MAX_LOG_FILE_BYTES = 10 * 1024 * 1024  # 10 MiB
 
 # Regex pattern for detecting tqdm progress bars
@@ -23,6 +24,8 @@ SECRET_REDACT_PATTERNS = [
     (re.compile(r'("(?:token|secret|password|api_key|apiKey|trainingToken)"\s*:\s*")([^"]+)(")', re.IGNORECASE), r"\1[REDACTED]\3"),
     (re.compile(r"((?:X-ML-Training-Token|X-ML-Internal-Token|X-Sync-Token)\s*[:=]\s*)(\S+)", re.IGNORECASE), r"\1[REDACTED]"),
     (re.compile(r"(Bearer\s+)[a-zA-Z0-9_\-\.]{12,}", re.IGNORECASE), r"\1[REDACTED]"),
+    (re.compile(r"((?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})"), "gh_[REDACTED]"),
+    (re.compile(r"(https?://[^\s:@/]+:)([^\s@/]+)(@)", re.IGNORECASE), r"\1[REDACTED]\3"),
 ]
 
 
@@ -59,6 +62,10 @@ def _clean_message(msg: str) -> tuple[str, bool]:
     # Handle carriage return updates per line: keep only the terminal's visible state after the last \r
     if "\r" in msg:
         msg = "\n".join(line.split("\r")[-1] for line in msg.split("\n"))
+
+    # Bound scan input before running regexes so oversized log lines cannot cause CPU stalls
+    if len(msg) > MAX_LOG_SCAN_CHARS:
+        msg = msg[:MAX_LOG_SCAN_CHARS] + "...[truncated]"
 
     # Detect tqdm progress
     is_tqdm = bool(TQDM_PATTERN.search(msg))

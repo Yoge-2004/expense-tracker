@@ -248,12 +248,14 @@ public class AdminMlGovernanceServiceImpl implements AdminMlGovernanceService {
 
         try {
             File pythonExe = processRunner.resolvePythonExecutable();
-            if (pythonExe == null) {
-                throw new BadRequestException("Python executable could not be resolved for ML retraining");
-            }
             File retrainScript = processRunner.resolveRetrainScript();
-            if (retrainScript == null || !retrainScript.exists()) {
-                throw new BadRequestException("ML retraining script not found at ml/jobs/retrain.py (runs externally via HF/CI in serving containers)");
+            boolean localAvailable = pythonExe != null && retrainScript != null && retrainScript.exists();
+            boolean remoteAvailable = !localAvailable && processRunner.canDispatchRemoteRetraining();
+            if (!localAvailable && !remoteAvailable) {
+                if (pythonExe == null) {
+                    throw new BadRequestException("Python executable could not be resolved for ML retraining");
+                }
+                throw new BadRequestException("ML retraining script not found at ml/jobs/retrain.py (configure GITHUB_RETRAIN_TOKEN or HF_TOKEN for remote retraining in serving containers)");
             }
 
             String actorLabel = resolveActorLabel(actor);
@@ -275,20 +277,41 @@ public class AdminMlGovernanceServiceImpl implements AdminMlGovernanceService {
                     Locale.ROOT,
                     "[%s] [INFO] [AdminStepUp] Step-Up PIN verified for operator: %s (runId: %s)\n",
                     startTime, LoggingUtils.maskEmail(actor.getEmail()), runId));
-            executionLogs.append(String.format(
-                    Locale.ROOT,
-                    "[%s] [INFO] [ProcessBuilder] Dispatched Python job: %s %s\n",
-                    startTime, pythonExe.getPath(), retrainScript.getPath()));
 
             long feedbackCount = feedbackRepository.countByTrainingStatusIn(TRAINING_READY_STATUSES);
-            MlRetrainingProcessRunner.RetrainingProcessResult result = processRunner.executeRetraining(
-                    pythonExe,
-                    retrainScript,
-                    serverPort,
-                    trainingToken,
-                    feedbackCount,
-                    executionLogs
-            );
+            MlRetrainingProcessRunner.RetrainingProcessResult result;
+            if (localAvailable) {
+                executionLogs.append(String.format(
+                        Locale.ROOT,
+                        "[%s] [INFO] [ProcessBuilder] Dispatched Python job: %s %s\n",
+                        startTime, pythonExe.getPath(), retrainScript.getPath()));
+                result = processRunner.executeRetraining(
+                        pythonExe,
+                        retrainScript,
+                        serverPort,
+                        trainingToken,
+                        feedbackCount,
+                        true,
+                        executionLogs
+                );
+                if (result.success() && "COMPLETED_PROMOTED".equals(result.status())) {
+                    try {
+                        inferenceClient.reloadModels();
+                        executionLogs.append(String.format(
+                                Locale.ROOT,
+                                "[%s] [INFO] [HotReload] Triggered /api/v1/reload on local ML inference service.\n",
+                                Instant.now(clock)));
+                    } catch (RuntimeException reloadEx) {
+                        log.warn("Post-promotion ML model reload failed: {}", LoggingUtils.sanitize(reloadEx.getMessage()));
+                    }
+                }
+            } else {
+                executionLogs.append(String.format(
+                        Locale.ROOT,
+                        "[%s] [INFO] [RemoteDispatch] Local ml/jobs/retrain.py unavailable; dispatching remote retraining job.\n",
+                        startTime));
+                result = processRunner.dispatchRemoteRetraining(trainingToken, feedbackCount, true, executionLogs);
+            }
 
             artifactStore.saveExecutionLogs(executionLogs.toString());
 

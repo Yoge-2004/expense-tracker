@@ -1,10 +1,10 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
 import math
 import os
-from pathlib import Path
 import re
+from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 import joblib
@@ -16,6 +16,8 @@ from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 from sklearn.metrics.pairwise import cosine_similarity
 from sklearn.neighbors import NearestNeighbors
 from sklearn.preprocessing import StandardScaler
+
+from .integrity import verify_and_load_joblib, write_checksum
 
 
 def _bounded_jobs() -> int:
@@ -76,12 +78,14 @@ class MerchantSimilarityIndex:
 
     def save(self, path: Path) -> None:
         path.mkdir(parents=True, exist_ok=True)
-        joblib.dump(self, path / "model.joblib")
+        artifact = path / "model.joblib"
+        joblib.dump(self, artifact)
+        write_checksum(artifact)
 
     @classmethod
     def load(cls, path: Path) -> "MerchantSimilarityIndex":
         target = path / "model.joblib" if path.is_dir() else path
-        return joblib.load(target)
+        return verify_and_load_joblib(target, cls)
 
 
 class DuplicateSimilarityModel:
@@ -134,12 +138,14 @@ class DuplicateSimilarityModel:
 
     def save(self, path: Path) -> None:
         path.mkdir(parents=True, exist_ok=True)
-        joblib.dump(self, path / "model.joblib")
+        artifact = path / "model.joblib"
+        joblib.dump(self, artifact)
+        write_checksum(artifact)
 
     @classmethod
     def load(cls, path: Path) -> "DuplicateSimilarityModel":
         target = path / "model.joblib" if path.is_dir() else path
-        return joblib.load(target)
+        return verify_and_load_joblib(target, cls)
 
 
 class TransactionAnomalyModel:
@@ -216,12 +222,14 @@ class TransactionAnomalyModel:
 
     def save(self, path: Path) -> None:
         path.mkdir(parents=True, exist_ok=True)
-        joblib.dump(self, path / "model.joblib")
+        artifact = path / "model.joblib"
+        joblib.dump(self, artifact)
+        write_checksum(artifact)
 
     @classmethod
     def load(cls, path: Path) -> "TransactionAnomalyModel":
         target = path / "model.joblib" if path.is_dir() else path
-        return joblib.load(target)
+        return verify_and_load_joblib(target, cls)
 
 
 @dataclass
@@ -328,9 +336,11 @@ class SpendingForecastModel:
 
     def save(self, path: Path) -> None:
         path.mkdir(parents=True, exist_ok=True)
-        joblib.dump(self, path / "model.joblib")
+        artifact = path / "model.joblib"
+        joblib.dump(self, artifact)
+        write_checksum(artifact)
 
     @classmethod
     def load(cls, path: Path) -> "SpendingForecastModel":
         target = path / "model.joblib" if path.is_dir() else path
-        return joblib.load(target)
+        return verify_and_load_joblib(target, cls)
