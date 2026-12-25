@@ -167,7 +167,8 @@ test.describe('Registration & forgot password pages', () => {
     await expect(page.locator('#regUsername')).toBeVisible();
     await expect(page.locator('#regEmail')).toBeVisible();
     await expect(page.locator('#regPassword')).toHaveAttribute('type', 'password');
-    await expect(page.locator('#regPin')).toHaveAttribute('maxlength', '8');
+    await expect(page.locator('#regPin')).toHaveAttribute('maxlength', '6');
+    await expect(page.locator('#regPin')).toHaveAttribute('pattern', '^$|^[0-9]{6}$');
     const currencyCount = await page.locator('#regCurrency option').count();
     expect(currencyCount).toBeGreaterThanOrEqual(40);
   });
