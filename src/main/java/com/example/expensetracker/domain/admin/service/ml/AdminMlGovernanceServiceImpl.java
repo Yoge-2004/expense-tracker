@@ -25,6 +25,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicBoolean;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -61,7 +62,11 @@ public class AdminMlGovernanceServiceImpl implements AdminMlGovernanceService {
     private final Clock clock;
     private final String trainingToken;
     private final int serverPort;
+    private final Executor retrainingExecutor;
     private final AtomicBoolean retrainingInProgress = new AtomicBoolean(false);
+    private volatile String activeRunId;
+    private volatile Instant activeRunStartedAt;
+    private volatile String activeRunLogs = "";
 
     @Autowired
     public AdminMlGovernanceServiceImpl(
@@ -75,6 +80,33 @@ public class AdminMlGovernanceServiceImpl implements AdminMlGovernanceService {
             Clock clock,
             @Value("${ml.feedback.token:}") String trainingToken,
             @Value("${server.port:8080}") int serverPort) {
+        this(
+                feedbackRepository,
+                inferenceClient,
+                auditService,
+                stepUpPinVerifier,
+                processRunner,
+                artifactStore,
+                retrainingProperties,
+                clock,
+                trainingToken,
+                serverPort,
+                task -> Thread.ofVirtual().name("ml-retraining-job").start(task)
+        );
+    }
+
+    AdminMlGovernanceServiceImpl(
+            MlFeedbackRepository feedbackRepository,
+            MlInferenceClient inferenceClient,
+            AdminAuditService auditService,
+            StepUpPinVerifier stepUpPinVerifier,
+            MlRetrainingProcessRunner processRunner,
+            MlArtifactStore artifactStore,
+            MlRetrainingProperties retrainingProperties,
+            Clock clock,
+            String trainingToken,
+            int serverPort,
+            Executor retrainingExecutor) {
         this.feedbackRepository = Objects.requireNonNull(feedbackRepository, "MlFeedbackRepository must not be null");
         this.inferenceClient = Objects.requireNonNull(inferenceClient, "MlInferenceClient must not be null");
         this.auditService = Objects.requireNonNull(auditService, "AdminAuditService must not be null");
@@ -85,6 +117,9 @@ public class AdminMlGovernanceServiceImpl implements AdminMlGovernanceService {
         this.clock = clock != null ? clock : Clock.systemUTC();
         this.trainingToken = trainingToken != null ? trainingToken : "";
         this.serverPort = (serverPort > 0 && serverPort <= 65535) ? serverPort : DEFAULT_SERVER_PORT;
+        this.retrainingExecutor = retrainingExecutor != null
+                ? retrainingExecutor
+                : task -> Thread.ofVirtual().name("ml-retraining-job").start(task);
     }
 
     @Override
@@ -202,7 +237,11 @@ public class AdminMlGovernanceServiceImpl implements AdminMlGovernanceService {
 
         List<Map<String, Object>> fleet = buildDynamicFleet(isOnline, health, auxModels);
         List<Map<String, Object>> runs = artifactStore.loadRunsHistory();
-        String terminalLogs = artifactStore.loadTerminalLogs(inferenceClient);
+        boolean inProgress = retrainingInProgress.get();
+        String liveLogs = activeRunLogs;
+        String terminalLogs = (inProgress && liveLogs != null && !liveLogs.isBlank())
+                ? liveLogs
+                : artifactStore.loadTerminalLogs(inferenceClient);
 
         Map<String, Object> automation = new LinkedHashMap<>();
         automation.put("schedule", CRON_SCHEDULE + " (Weekly on Sundays at 02:00 UTC)");
@@ -223,6 +262,9 @@ public class AdminMlGovernanceServiceImpl implements AdminMlGovernanceService {
         resp.put("models", fleet);
         resp.put("runs", runs);
         resp.put("terminalLogs", terminalLogs);
+        resp.put("inProgress", inProgress);
+        resp.put("activeRunId", inProgress ? activeRunId : null);
+        resp.put("activeRunStartedAt", (inProgress && activeRunStartedAt != null) ? activeRunStartedAt.toString() : null);
         resp.put("automation", automation);
         resp.put("cronSchedule", CRON_SCHEDULE);
         resp.put("sampleThreshold", retrainingProperties.feedbackThreshold());
@@ -279,12 +321,56 @@ public class AdminMlGovernanceServiceImpl implements AdminMlGovernanceService {
                     startTime, LoggingUtils.maskEmail(actor.getEmail()), runId));
 
             long feedbackCount = feedbackRepository.countByTrainingStatusIn(TRAINING_READY_STATUSES);
-            MlRetrainingProcessRunner.RetrainingProcessResult result;
             if (localAvailable) {
                 executionLogs.append(String.format(
                         Locale.ROOT,
                         "[%s] [INFO] [ProcessBuilder] Dispatched Python job: %s %s\n",
                         startTime, pythonExe.getPath(), retrainScript.getPath()));
+            } else {
+                executionLogs.append(String.format(
+                        Locale.ROOT,
+                        "[%s] [INFO] [RemoteDispatch] Local ml/jobs/retrain.py unavailable; dispatching remote retraining job.\n",
+                        startTime));
+            }
+
+            String initialLogs = executionLogs.toString();
+            this.activeRunId = runId;
+            this.activeRunStartedAt = startTime;
+            this.activeRunLogs = initialLogs;
+            artifactStore.saveExecutionLogs(initialLogs);
+
+            boolean runLocal = localAvailable;
+            retrainingExecutor.execute(() -> runRetrainingJob(
+                    runId, startTime, actorLabel, runLocal, pythonExe, retrainScript, feedbackCount, executionLogs));
+
+            Map<String, Object> response = new LinkedHashMap<>();
+            response.put("success", true);
+            response.put("runId", runId);
+            response.put("status", "RUNNING");
+            response.put("inProgress", true);
+            response.put("message", "ML retraining started in background. Live progress is streaming to /api/admin/ml/retrain/logs.");
+            response.put("logs", initialLogs);
+            return response;
+        } catch (RuntimeException ex) {
+            retrainingInProgress.set(false);
+            this.activeRunId = null;
+            this.activeRunStartedAt = null;
+            throw ex;
+        }
+    }
+
+    private void runRetrainingJob(
+            String runId,
+            Instant startTime,
+            String actorLabel,
+            boolean localAvailable,
+            File pythonExe,
+            File retrainScript,
+            long feedbackCount,
+            StringBuilder executionLogs) {
+        try {
+            MlRetrainingProcessRunner.RetrainingProcessResult result;
+            if (localAvailable) {
                 result = processRunner.executeRetraining(
                         pythonExe,
                         retrainScript,
@@ -292,7 +378,11 @@ public class AdminMlGovernanceServiceImpl implements AdminMlGovernanceService {
                         trainingToken,
                         feedbackCount,
                         true,
-                        executionLogs
+                        executionLogs,
+                        liveSnapshot -> {
+                            this.activeRunLogs = liveSnapshot;
+                            artifactStore.saveExecutionLogs(liveSnapshot);
+                        }
                 );
                 if (result.success() && "COMPLETED_PROMOTED".equals(result.status())) {
                     try {
@@ -306,14 +396,12 @@ public class AdminMlGovernanceServiceImpl implements AdminMlGovernanceService {
                     }
                 }
             } else {
-                executionLogs.append(String.format(
-                        Locale.ROOT,
-                        "[%s] [INFO] [RemoteDispatch] Local ml/jobs/retrain.py unavailable; dispatching remote retraining job.\n",
-                        startTime));
                 result = processRunner.dispatchRemoteRetraining(trainingToken, feedbackCount, true, executionLogs);
             }
 
-            artifactStore.saveExecutionLogs(executionLogs.toString());
+            String finalLogs = executionLogs.toString();
+            this.activeRunLogs = finalLogs;
+            artifactStore.saveExecutionLogs(finalLogs);
 
             Map<String, Object> runRecord = new LinkedHashMap<>();
             runRecord.put("runId", runId);
@@ -323,16 +411,29 @@ public class AdminMlGovernanceServiceImpl implements AdminMlGovernanceService {
             runRecord.put("feedbackConsumed", result.feedbackCount());
             runRecord.put("message", result.runMessage());
             artifactStore.recordRunHistory(runRecord);
+        } catch (RuntimeException ex) {
+            String safeMsg = LoggingUtils.sanitize(ex.getMessage());
+            log.error("Background ML retraining run {} failed unexpectedly: {}", runId, safeMsg, ex);
+            executionLogs.append(String.format(
+                    Locale.ROOT,
+                    "[%s] [ERROR] Background retraining job failed: %s\n",
+                    Instant.now(clock), safeMsg));
+            String finalLogs = executionLogs.toString();
+            this.activeRunLogs = finalLogs;
+            artifactStore.saveExecutionLogs(finalLogs);
 
-            Map<String, Object> response = new LinkedHashMap<>();
-            response.put("success", result.success());
-            response.put("runId", runId);
-            response.put("status", result.status());
-            response.put("message", result.runMessage());
-            response.put("logs", executionLogs.toString());
-            return response;
+            Map<String, Object> runRecord = new LinkedHashMap<>();
+            runRecord.put("runId", runId);
+            runRecord.put("timestamp", startTime.toString());
+            runRecord.put("trigger", "MANUAL_STEP_UP_PIN (" + actorLabel + ")");
+            runRecord.put("status", "FAILED");
+            runRecord.put("feedbackConsumed", feedbackCount);
+            runRecord.put("message", "Execution failed: " + safeMsg);
+            artifactStore.recordRunHistory(runRecord);
         } finally {
             retrainingInProgress.set(false);
+            this.activeRunId = null;
+            this.activeRunStartedAt = null;
         }
     }
 

@@ -196,28 +196,13 @@ async function loadMlStats() {
       ${auto.gateMinimumAccuracy != null ? `<span class="badge">Min Gate: ${(Number(auto.gateMinimumAccuracy) * 100).toFixed(0)}% Acc</span>` : ""}
     </div>` : "";
 
-  // 3) Line-by-Line FastAPI / Python Terminal System Logs (logsMap.terminalLogs) — Zero Raw JSON!
+  // 3) Line-by-Line FastAPI / Python Terminal System Logs + Live tqdm Progress Renderer
   const termStr = typeof logsMap?.terminalLogs === "string" ? logsMap.terminalLogs.trim() : "";
-  const termLines = termStr ? termStr.split(/\r?\n/).filter(Boolean).slice(-80) : [];
-  const formatLogLine = (line) => {
-    const trimmed = String(line || "").trim();
-    const tsMatch = trimmed.match(/^(\d{4}-\d{2}-\d{2}[T\s]\d{2}:\d{2}:\d{2})(?:\.\d+)?/);
-    let rest = tsMatch ? trimmed.slice(tsMatch[0].length).trimStart() : trimmed;
-    const hasBracket = rest.startsWith("[");
-    if (hasBracket) rest = rest.slice(1);
-    const lvlMatch = rest.match(/^(ERROR|WARNING|WARN|INFO|DEBUG|TRACE|SUCCESS|CRITICAL)\b/i);
-    if (lvlMatch) {
-      let msg = rest.slice(lvlMatch[0].length);
-      if (hasBracket && msg.startsWith("]")) msg = msg.slice(1);
-      if (msg.startsWith(":")) msg = msg.slice(1);
-      msg = msg.trimStart();
-      return renderLogEntry({ ts: tsMatch ? tsMatch[1] : "", level: lvlMatch[1].toUpperCase(), msg: msg || line });
-    }
-    return renderLogEntry({ level: "", ts: "", msg: line });
-  };
+  const termLines = termStr ? termStr.split(/\r?\n/).filter(Boolean).slice(-100) : [];
+  const progressHtml = renderMlTqdmProgress(logsMap, termLines);
   const termHtml = termLines.length
-    ? `<div class="log-console" id="mlLogConsole">` + termLines.map(formatLogLine).join("") + `</div>`
-    : `<div class="plan-sub mono">No FastAPI terminal log lines available yet.</div>`;
+    ? `<div class="log-console" id="mlLogConsole">` + termLines.map(formatMlLogLine).join("") + `</div>`
+    : `<div class="plan-sub mono" id="mlLogConsole">No FastAPI terminal log lines available yet.</div>`;
 
   // 4) Structured Retrain Run History (logsMap.runs)
   const runs = Array.isArray(logsMap?.runs) ? logsMap.runs : [];
@@ -272,11 +257,137 @@ async function loadMlStats() {
         <span class="eyebrow">FastAPI &amp; Python ML System Logs</span>
         <button type="button" id="refreshMlLogsBtn" class="btn btn-xs">Refresh Logs</button>
       </div>
-      <div class="tx-scroll" style="max-height:280px;padding:12px 14px;border-radius:12px;background:var(--bg-input);border:1px solid rgba(var(--c4-rgb),0.18);">
+      <div id="mlProgressMount">${progressHtml}</div>
+      <div class="tx-scroll" id="mlLogScrollBox" style="max-height:280px;padding:12px 14px;border-radius:12px;background:var(--bg-input);border:1px solid rgba(var(--c4-rgb),0.18);">
         ${termHtml}
       </div>
     </div>
     ${runsHtml}`;
+
+  const scrollBox = document.getElementById("mlLogScrollBox");
+  if (scrollBox) scrollBox.scrollTop = scrollBox.scrollHeight;
+  syncMlRetrainPolling(logsMap);
+}
+
+let mlRetrainPollTimer = null;
+let mlRetrainWasRunning = false;
+
+function formatMlLogLine(line) {
+  const trimmed = String(line || "").trim();
+  const tsMatch = trimmed.match(/^\[?(\d{4}-\d{2}-\d{2}[T\s]\d{2}:\d{2}:\d{2})(?:\.\d+)?Z?\]?/);
+  let rest = tsMatch ? trimmed.slice(tsMatch[0].length).trimStart() : trimmed;
+  const hasBracket = rest.startsWith("[");
+  if (hasBracket) rest = rest.slice(1);
+  const lvlMatch = rest.match(/^(ERROR|WARNING|WARN|INFO|DEBUG|TRACE|SUCCESS|CRITICAL)\b/i);
+  if (lvlMatch) {
+    let msg = rest.slice(lvlMatch[0].length);
+    if (hasBracket && msg.startsWith("]")) msg = msg.slice(1);
+    if (msg.startsWith(":")) msg = msg.slice(1);
+    msg = msg.trimStart();
+    return renderLogEntry({ ts: tsMatch ? tsMatch[1] : "", level: lvlMatch[1].toUpperCase(), msg: msg || line });
+  }
+  return renderLogEntry({ level: "", ts: tsMatch ? tsMatch[1] : "", msg: rest || line });
+}
+
+function parseLatestTqdm(lines) {
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const clean = String(lines[i] || "").replace(/^\[[^\]]+\]\s*/, "").trim();
+    const pctMatch = clean.match(/^(.*?):?\s*(\d{1,3})%\|[^|]*\|\s*(.+)$/);
+    if (pctMatch) {
+      const pct = Math.max(0, Math.min(100, Number(pctMatch[2])));
+      return {
+        stage: (pctMatch[1] || "Training").replace(/:+$/, "").trim() || "Training",
+        percent: pct,
+        detail: pctMatch[3].trim(),
+        indeterminate: false
+      };
+    }
+    const rateMatch = clean.match(/^(.*?):\s*(\d+[\d,.]*\s+\S+)\s*\[([^\]]+)\]/);
+    if (rateMatch && /\/(s|it|chunks|stage)/i.test(rateMatch[3])) {
+      return {
+        stage: rateMatch[1].trim() || "Preparing data",
+        percent: null,
+        detail: `${rateMatch[2]} [${rateMatch[3]}]`,
+        indeterminate: true
+      };
+    }
+  }
+  return null;
+}
+
+function renderMlTqdmProgress(logsMap, termLines) {
+  const inProgress = Boolean(logsMap?.inProgress);
+  const tqdm = parseLatestTqdm(termLines);
+  if (!inProgress && !tqdm) return "";
+  const pct = tqdm && !tqdm.indeterminate ? tqdm.percent : null;
+  const stage = tqdm ? tqdm.stage : (inProgress ? "Initializing retraining pipeline" : "Last recorded stage");
+  const detail = tqdm ? tqdm.detail : (inProgress ? "Waiting for first progress update..." : "");
+  const runMeta = logsMap?.activeRunId ? ` · ${logsMap.activeRunId}` : "";
+  const barWidth = pct != null ? `${pct}%` : "100%";
+  const barOpacity = pct != null ? "1" : "0.45";
+  return `
+    <div class="card" style="padding:12px 14px !important;margin-bottom:10px;border:1px solid rgba(var(--c4-rgb),0.28);">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap;">
+        <div style="display:flex;align-items:center;gap:8px;">
+          <span class="badge ${inProgress ? "badge-warn" : "badge-inflow"}">${inProgress ? "RUNNING LIVE" : "LAST STAGE"}</span>
+          <strong style="font-size:0.8rem;">${esc(stage)}</strong>
+        </div>
+        <span class="mono plan-sub">${pct != null ? `${pct}%` : "Working"}${esc(runMeta)}</span>
+      </div>
+      <div style="height:8px;width:100%;border-radius:999px;background:var(--bg-input);overflow:hidden;border:1px solid var(--line-soft);">
+        <div style="height:100%;width:${barWidth};opacity:${barOpacity};background:var(--c4, #3b82f6);transition:width 0.35s ease;"></div>
+      </div>
+      ${detail ? `<div class="mono plan-sub" style="margin-top:6px;font-size:0.72rem;">${esc(detail)}</div>` : ""}
+    </div>`;
+}
+
+function syncMlRetrainPolling(logsMap) {
+  const inProgress = Boolean(logsMap?.inProgress);
+  const btn = document.getElementById("triggerRetrainBtn");
+  if (btn) {
+    btn.disabled = inProgress;
+    btn.textContent = inProgress ? "Training in progress..." : "Trigger Retrain";
+  }
+  if (inProgress) {
+    mlRetrainWasRunning = true;
+    if (!mlRetrainPollTimer) {
+      mlRetrainPollTimer = setInterval(async () => {
+        const mount = document.getElementById("mlProgressMount");
+        const scrollBox = document.getElementById("mlLogScrollBox");
+        if (!mount || !scrollBox) {
+          clearInterval(mlRetrainPollTimer);
+          mlRetrainPollTimer = null;
+          return;
+        }
+        try {
+          const fresh = await admin.retrainLogs();
+          const freshStr = typeof fresh?.terminalLogs === "string" ? fresh.terminalLogs.trim() : "";
+          const freshLines = freshStr ? freshStr.split(/\r?\n/).filter(Boolean).slice(-100) : [];
+          mount.innerHTML = renderMlTqdmProgress(fresh, freshLines);
+          scrollBox.innerHTML = freshLines.length
+            ? `<div class="log-console" id="mlLogConsole">` + freshLines.map(formatMlLogLine).join("") + `</div>`
+            : `<div class="plan-sub mono" id="mlLogConsole">Waiting for live training output...</div>`;
+          scrollBox.scrollTop = scrollBox.scrollHeight;
+          if (!fresh?.inProgress) {
+            clearInterval(mlRetrainPollTimer);
+            mlRetrainPollTimer = null;
+            if (mlRetrainWasRunning) {
+              mlRetrainWasRunning = false;
+              const latest = Array.isArray(fresh?.runs) && fresh.runs.length ? fresh.runs[0] : null;
+              toast.show(latest ? `ML retraining finished: ${latest.status || "DONE"}` : "ML retraining finished");
+              loadMlStats();
+            }
+          }
+        } catch {
+          // Keep polling quietly on transient network hiccups
+        }
+      }, 2500);
+    }
+  } else if (mlRetrainPollTimer) {
+    clearInterval(mlRetrainPollTimer);
+    mlRetrainPollTimer = null;
+    mlRetrainWasRunning = false;
+  }
 }
 
 async function loadResilience() {
@@ -344,7 +455,17 @@ async function askStepUpPin(actionLabel, danger = false) {
     danger
   });
 }
-document.getElementById("triggerRetrainBtn")?.addEventListener("click", async () => { try { const pin = await askStepUpPin("trigger ML retraining"); if (pin === null) return; await admin.mlRetrain(pin); toast.show("ML retraining triggered"); } catch (err) { toast.error(err.message); } });
+document.getElementById("triggerRetrainBtn")?.addEventListener("click", async () => {
+  try {
+    const pin = await askStepUpPin("trigger ML retraining");
+    if (pin === null) return;
+    const res = await admin.mlRetrain(pin);
+    toast.show(res?.status === "RUNNING" ? "ML retraining started — streaming live progress" : "ML retraining triggered");
+    await loadMlStats();
+  } catch (err) {
+    toast.error(err.message);
+  }
+});
 document.getElementById("hfBackupBtn")?.addEventListener("click", async () => { try { const pin = await askStepUpPin("trigger HF cloud backup"); if (pin === null) return; await admin.hfBackup(pin); toast.show("HF cloud backup triggered"); } catch (err) { toast.error(err.message); } });
 document.getElementById("dbSnapshotBtn")?.addEventListener("click", async () => { try { const pin = await askStepUpPin("download DB snapshot"); if (pin === null) return; const b = await admin.dbSnapshot(pin); triggerBlobDownload(b, "expense_tracker_snapshot.sqlite"); toast.show("DB snapshot downloaded"); } catch (err) { toast.error(err.message); } });
 

@@ -28,6 +28,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.Consumer;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
@@ -128,6 +129,21 @@ public class MlRetrainingProcessRunnerImpl implements MlRetrainingProcessRunner 
             boolean forceRetrain,
             StringBuilder executionLogs
     ) {
+        return executeRetraining(
+                pythonExe, retrainScript, serverPort, trainingToken, initialFeedbackCount, forceRetrain, executionLogs, null);
+    }
+
+    @Override
+    public RetrainingProcessResult executeRetraining(
+            File pythonExe,
+            File retrainScript,
+            int serverPort,
+            String trainingToken,
+            long initialFeedbackCount,
+            boolean forceRetrain,
+            StringBuilder executionLogs,
+            Consumer<String> onLogUpdate
+    ) {
         StringBuilder processOutput = new StringBuilder();
         ReentrantLock outputLock = new ReentrantLock();
         ReentrantLock logLock = new ReentrantLock();
@@ -204,7 +220,7 @@ public class MlRetrainingProcessRunnerImpl implements MlRetrainingProcessRunner 
             process.getOutputStream().close();
             Process runningProcess = process;
             outputReader = Thread.ofVirtual().name("ml-retraining-output").start(
-                    () -> drainOutput(runningProcess, processOutput, outputLock, executionLogs, logLock, redactionList));
+                    () -> drainOutput(runningProcess, processOutput, outputLock, executionLogs, logLock, redactionList, onLogUpdate));
 
             boolean finished = process.waitFor(timeoutSeconds, TimeUnit.SECONDS);
             if (!finished) {
@@ -308,30 +324,92 @@ public class MlRetrainingProcessRunnerImpl implements MlRetrainingProcessRunner 
         });
     }
 
+    private static final long LIVE_LOG_FLUSH_INTERVAL_NS = 1_500_000_000L;
+    private static final int MAX_SINGLE_LINE_CHARS = 4096;
+
     private void drainOutput(Process process,
                              StringBuilder processOutput,
                              ReentrantLock outputLock,
                              StringBuilder executionLogs,
                              ReentrantLock logLock,
-                             List<String> secretsToRedact) {
-        try (BufferedReader reader = new BufferedReader(
-                new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8))) {
-            String line;
-            while ((line = reader.readLine()) != null) {
-                String safeLine = redactSecrets(line, secretsToRedact);
-                outputLock.lock();
-                try {
-                    appendTail(processOutput, safeLine + "\n", MAX_RESULT_CHARS, null);
-                } finally {
-                    outputLock.unlock();
+                             List<String> secretsToRedact,
+                             Consumer<String> onLogUpdate) {
+        long lastFlushNs = System.nanoTime();
+        boolean dirty = false;
+        StringBuilder lineBuf = new StringBuilder(256);
+        try (InputStreamReader reader = new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8)) {
+            char[] chunk = new char[1024];
+            int read;
+            while ((read = reader.read(chunk)) != -1) {
+                for (int i = 0; i < read; i++) {
+                    char c = chunk[i];
+                    if (c == '\r' || c == '\n' || lineBuf.length() >= MAX_SINGLE_LINE_CHARS) {
+                        if (!lineBuf.isEmpty()) {
+                            String rawLine = lineBuf.toString();
+                            lineBuf.setLength(0);
+                            handleProcessLine(rawLine, processOutput, outputLock, executionLogs, logLock, secretsToRedact);
+                            dirty = true;
+                            long nowNs = System.nanoTime();
+                            if (onLogUpdate != null && (nowNs - lastFlushNs) >= LIVE_LOG_FLUSH_INTERVAL_NS) {
+                                notifyLiveLogs(executionLogs, logLock, onLogUpdate);
+                                lastFlushNs = nowNs;
+                                dirty = false;
+                            }
+                        }
+                        if (c != '\r' && c != '\n') {
+                            lineBuf.append(c);
+                        }
+                    } else {
+                        lineBuf.append(c);
+                    }
                 }
-                appendProcessLine(executionLogs, logLock, safeLine);
+            }
+            if (!lineBuf.isEmpty()) {
+                handleProcessLine(lineBuf.toString(), processOutput, outputLock, executionLogs, logLock, secretsToRedact);
+                dirty = true;
+            }
+            if (dirty && onLogUpdate != null) {
+                notifyLiveLogs(executionLogs, logLock, onLogUpdate);
             }
         } catch (IOException e) {
             if (process.isAlive()) {
                 log.warn("Could not continue reading ML retraining output: {}",
                         LoggingUtils.sanitize(redactSecrets(e.getMessage(), secretsToRedact)));
             }
+        }
+    }
+
+    private void handleProcessLine(String rawLine,
+                                   StringBuilder processOutput,
+                                   ReentrantLock outputLock,
+                                   StringBuilder executionLogs,
+                                   ReentrantLock logLock,
+                                   List<String> secretsToRedact) {
+        String safeLine = redactSecrets(rawLine, secretsToRedact);
+        outputLock.lock();
+        try {
+            appendTail(processOutput, safeLine + "\n", MAX_RESULT_CHARS, null);
+        } finally {
+            outputLock.unlock();
+        }
+        appendProcessLine(executionLogs, logLock, safeLine);
+    }
+
+    private void notifyLiveLogs(StringBuilder executionLogs, ReentrantLock logLock, Consumer<String> onLogUpdate) {
+        if (executionLogs == null || onLogUpdate == null) {
+            return;
+        }
+        String snapshot;
+        logLock.lock();
+        try {
+            snapshot = executionLogs.toString();
+        } finally {
+            logLock.unlock();
+        }
+        try {
+            onLogUpdate.accept(snapshot);
+        } catch (RuntimeException ex) {
+            log.debug("Live ML log update callback failed: {}", LoggingUtils.sanitize(ex.getMessage()));
         }
     }
 

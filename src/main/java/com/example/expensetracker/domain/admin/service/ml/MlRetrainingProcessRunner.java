@@ -1,6 +1,7 @@
 package com.example.expensetracker.domain.admin.service.ml;
 
 import java.io.File;
+import java.util.function.Consumer;
 
 /**
  * Strategy interface abstracting the external execution of the machine learning
@@ -62,6 +63,24 @@ public interface MlRetrainingProcessRunner {
             StringBuilder executionLogs
     ) {
         return executeRetraining(pythonExe, retrainScript, serverPort, trainingToken, initialFeedbackCount, executionLogs);
+    }
+
+    /**
+     * Executes the ML retraining script with an optional live log snapshot callback
+     * invoked periodically as output and tqdm progress updates arrive.
+     */
+    default RetrainingProcessResult executeRetraining(
+            File pythonExe,
+            File retrainScript,
+            int serverPort,
+            String trainingToken,
+            long initialFeedbackCount,
+            boolean forceRetrain,
+            StringBuilder executionLogs,
+            Consumer<String> onLogUpdate
+    ) {
+        return executeRetraining(
+                pythonExe, retrainScript, serverPort, trainingToken, initialFeedbackCount, forceRetrain, executionLogs);
     }
 
     /**

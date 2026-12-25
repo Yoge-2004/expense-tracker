@@ -134,4 +134,54 @@ class AdminMlGovernanceServiceImplTest {
         verify(auditService, never()).recordAction(
                 any(), any(), any(), any(), any(), any(), any(), any());
     }
+
+    @Test
+    @DisplayName("triggerRetraining runs asynchronously, exposes live logs via getRetrainingLogs, and records history on completion")
+    void triggerRetrainingStreamsLiveLogsAsynchronously() throws Exception {
+        User actor = new User();
+        actor.setId(1L);
+        actor.setUsername("superadmin");
+        actor.setEmail("admin@example.com");
+
+        File fakeScript = File.createTempFile("retrain-", ".py");
+        fakeScript.deleteOnExit();
+        when(processRunner.resolvePythonExecutable()).thenReturn(new File("python3"));
+        when(processRunner.resolveRetrainScript()).thenReturn(fakeScript);
+        when(feedbackRepository.countByTrainingStatusIn(any())).thenReturn(166L);
+        when(artifactStore.loadRunsHistory()).thenReturn(java.util.List.of());
+
+        java.util.concurrent.CountDownLatch started = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
+
+        when(processRunner.executeRetraining(
+                any(), any(), eq(8080), eq("token"), eq(166L), eq(true), any(), any()))
+                .thenAnswer(inv -> {
+                    @SuppressWarnings("unchecked")
+                    java.util.function.Consumer<String> onLog = inv.getArgument(7);
+                    onLog.accept("[2026-12-21T02:00:01Z] Duplicate similarity:  64%|██████▎   | 7/11 [11:32<06:30, 97.58s/stage]");
+                    started.countDown();
+                    release.await(5, java.util.concurrent.TimeUnit.SECONDS);
+                    return new MlRetrainingProcessRunner.RetrainingProcessResult(
+                            true, "COMPLETED_PROMOTED", "Promoted candidate", 166L);
+                });
+
+        java.util.Map<String, Object> triggerResp = service.triggerRetraining("123456", actor, "127.0.0.1", "UA");
+        assertEquals(true, triggerResp.get("success"));
+        assertEquals("RUNNING", triggerResp.get("status"));
+        assertEquals(true, triggerResp.get("inProgress"));
+
+        assertTrue(started.await(5, java.util.concurrent.TimeUnit.SECONDS));
+        java.util.Map<String, Object> liveLogs = service.getRetrainingLogs();
+        assertEquals(true, liveLogs.get("inProgress"));
+        assertEquals(triggerResp.get("runId"), liveLogs.get("activeRunId"));
+        assertTrue(String.valueOf(liveLogs.get("terminalLogs")).contains("Duplicate similarity:  64%"));
+
+        release.countDown();
+        for (int i = 0; i < 40 && Boolean.TRUE.equals(service.getRetrainingLogs().get("inProgress")); i++) {
+            Thread.sleep(25);
+        }
+        assertEquals(false, service.getRetrainingLogs().get("inProgress"));
+        verify(inferenceClient).reloadModels();
+        verify(artifactStore).recordRunHistory(any());
+    }
 }
