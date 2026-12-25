@@ -44,12 +44,12 @@ export function initCustomNumberSteppers() {
     wrap.appendChild(steps);
 
     const nudge = (dir, shift) => {
-      const rawStep = parseFloat(inp.step);
+      const rawStep = Number.parseFloat(inp.step);
       const base = (!Number.isNaN(rawStep) && rawStep >= 1) ? rawStep : 10;
       const delta = shift ? base * 10 : base;
-      const cur = parseFloat(inp.value) || 0;
-      const min = inp.min !== "" ? parseFloat(inp.min) : 0;
-      const max = inp.max !== "" ? parseFloat(inp.max) : Infinity;
+      const cur = Number.parseFloat(inp.value) || 0;
+      const min = inp.min !== "" ? Number.parseFloat(inp.min) : 0;
+      const max = inp.max !== "" ? Number.parseFloat(inp.max) : Infinity;
       const next = Number((cur + dir * delta).toFixed(2));
       inp.value = String(Math.min(max, Math.max(min, next)));
       inp.dispatchEvent(new Event("input", { bubbles: true }));

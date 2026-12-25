@@ -35,8 +35,17 @@ export function renderStructuredLogLine(line) {
     });
   }
   const txt = String(line ?? "");
-  const m = txt.match(/^(\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}[^\s]*)\s+(ERROR|WARN|INFO|DEBUG|TRACE)\s+(.*)$/i);
-  return m ? renderLogEntry({ ts: m[1], level: m[2].toUpperCase(), msg: m[3] }) : renderLogEntry({ msg: txt });
+  const tsEnd = txt.indexOf(" ");
+  if (tsEnd >= 19 && /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}/.test(txt.slice(0, 19))) {
+    const ts = txt.slice(0, tsEnd);
+    const afterTs = txt.slice(tsEnd).trimStart();
+    const lvlEnd = afterTs.indexOf(" ");
+    const lvl = lvlEnd > 0 ? afterTs.slice(0, lvlEnd).toUpperCase() : "";
+    if (["ERROR", "WARN", "INFO", "DEBUG", "TRACE"].includes(lvl)) {
+      return renderLogEntry({ ts, level: lvl, msg: afterTs.slice(lvlEnd).trimStart() });
+    }
+  }
+  return renderLogEntry({ msg: txt });
 }
 
 export function formatUptime(tel) {

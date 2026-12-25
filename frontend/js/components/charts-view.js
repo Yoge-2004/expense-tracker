@@ -36,13 +36,14 @@ export class ChartsView {
     this._charts[key] = new Chart(ctx, config);
   }
 
-  render(snapshot = { expenses: [], budgets: [] }, { animate = true } = {}) {
-    this._lastSnapshot = snapshot;
+  render(snapshot, { animate = true } = {}) {
+    const safeSnapshot = snapshot || { expenses: [], budgets: [] };
+    this._lastSnapshot = safeSnapshot;
     this._themeDirty = false;
     if (typeof Chart === "undefined") return;
 
-    const expenses = snapshot.expenses || [];
-    const budgets = snapshot.budgets || [];
+    const expenses = safeSnapshot.expenses || [];
+    const budgets = safeSnapshot.budgets || [];
     const cs = getComputedStyle(document.documentElement);
     const textColor = cs.getPropertyValue("--muted").trim() || "#84969b";
     const gridColor = cs.getPropertyValue("--line-soft").trim() || "rgba(243,238,228,0.08)";
@@ -77,7 +78,7 @@ export class ChartsView {
     // 2. Spending Trend (Champagne Brass & Petrol Area Line)
     const byDay = {};
     expenses.forEach(x => { const d = parseIsoDay(x.expenseDate || x.date); if (d) byDay[d] = (byDay[d] || 0) + Number(x.amount || 0); });
-    const days = Object.keys(byDay).sort().slice(-14);
+    const days = Object.keys(byDay).sort((a, b) => a.localeCompare(b)).slice(-14);
     this._draw("trend", "trendChart", {
       type: "line",
       data: {

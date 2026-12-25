@@ -465,7 +465,7 @@
   </div>
 
   <!-- MODALS -->
-  <div id="expenseModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="expenseModalTitle" aria-hidden="true">
+  <dialog id="expenseModal" class="modal-backdrop" closedby="any" aria-labelledby="expenseModalTitle">
     <div class="modal-box">
       <div class="modal-head"><h3 id="expenseModalTitle">Record Expense</h3><button type="button" class="btn btn-xs" data-close-modal="expenseModal" aria-label="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div>
       <div id="expOcrBar" class="ocr-box">
@@ -476,7 +476,7 @@
         </div>
         <input id="ocrImageInput" aria-label="Upload receipt image or PDF for OCR" type="file" accept="image/*,.pdf" hidden />
         <div id="ocrSmsBox" hidden style="margin-top:10px;">
-          <textarea id="ocrSmsText" class="textarea" rows="2" placeholder="Paste UPI / Bank SMS alert…"></textarea>
+          <textarea id="ocrSmsText" class="textarea" rows="2" aria-label="Paste bank or UPI SMS alert" placeholder="Paste UPI / Bank SMS alert…"></textarea>
           <button type="button" id="ocrParseSmsBtn" class="btn btn-sm btn-block" style="margin-top:6px;">Extract Details</button>
         </div>
       </div>
@@ -507,9 +507,9 @@
         <div class="modal-foot"><button type="button" class="btn" data-close-modal="expenseModal">Cancel</button><button type="submit" class="btn btn-primary">Save Expense</button></div>
       </form>
     </div>
-  </div>
+  </dialog>
 
-  <div id="incomeModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="incomeModalTitle" aria-hidden="true">
+  <dialog id="incomeModal" class="modal-backdrop" closedby="any" aria-labelledby="incomeModalTitle">
     <div class="modal-box">
       <div class="modal-head"><h3 id="incomeModalTitle">Record Income</h3><button type="button" class="btn btn-xs" data-close-modal="incomeModal" aria-label="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div>
       <form id="incomeForm">
@@ -535,9 +535,9 @@
         <div class="modal-foot"><button type="button" class="btn" data-close-modal="incomeModal">Cancel</button><button type="submit" class="btn btn-primary">Save Income</button></div>
       </form>
     </div>
-  </div>
+  </dialog>
 
-  <div id="budgetModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="budgetModalTitle" aria-hidden="true">
+  <dialog id="budgetModal" class="modal-backdrop" closedby="any" aria-labelledby="budgetModalTitle">
     <div class="modal-box">
       <div class="modal-head"><h3 id="budgetModalTitle">Set Monthly Budget</h3><button type="button" class="btn btn-xs" data-close-modal="budgetModal" aria-label="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div>
       <form id="budgetForm">
@@ -556,9 +556,9 @@
         <div class="modal-foot"><button type="button" class="btn" data-close-modal="budgetModal">Cancel</button><button type="submit" class="btn btn-primary">Save Budget</button></div>
       </form>
     </div>
-  </div>
+  </dialog>
 
-  <div id="goalModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="goalModalTitle" aria-hidden="true">
+  <dialog id="goalModal" class="modal-backdrop" closedby="any" aria-labelledby="goalModalTitle">
     <div class="modal-box">
       <div class="modal-head"><h3 id="goalModalTitle">Create Savings Goal</h3><button type="button" class="btn btn-xs" data-close-modal="goalModal" aria-label="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div>
       <form id="goalForm">
@@ -580,9 +580,9 @@
         <div class="modal-foot"><button type="button" class="btn" data-close-modal="goalModal">Cancel</button><button type="submit" class="btn btn-primary">Create Goal</button></div>
       </form>
     </div>
-  </div>
+  </dialog>
 
-  <div id="depositModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="depositModalTitle" aria-hidden="true">
+  <dialog id="depositModal" class="modal-backdrop" closedby="any" aria-labelledby="depositModalTitle">
     <div class="modal-box">
       <div class="modal-head"><h3 id="depositModalTitle">Deposit to Savings Goal</h3><button type="button" class="btn btn-xs" data-close-modal="depositModal" aria-label="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div>
       <form id="depositForm">
@@ -591,9 +591,9 @@
         <div class="modal-foot"><button type="button" class="btn" data-close-modal="depositModal">Cancel</button><button type="submit" class="btn btn-primary">Add Deposit</button></div>
       </form>
     </div>
-  </div>
+  </dialog>
 
-  <div id="loanModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="loanModalTitle" aria-hidden="true">
+  <dialog id="loanModal" class="modal-backdrop" closedby="any" aria-labelledby="loanModalTitle">
     <div class="modal-box">
       <div class="modal-head"><h3 id="loanModalTitle">Record Peer Loan / Split</h3><button type="button" class="btn btn-xs" data-close-modal="loanModal" aria-label="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div>
       <form id="loanForm">
@@ -619,9 +619,9 @@
         <div class="modal-foot"><button type="button" class="btn" data-close-modal="loanModal">Cancel</button><button type="submit" class="btn btn-primary">Save Loan</button></div>
       </form>
     </div>
-  </div>
+  </dialog>
 
-  <div id="subsModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="subsModalTitle" aria-hidden="true">
+  <dialog id="subsModal" class="modal-backdrop" closedby="any" aria-labelledby="subsModalTitle">
     <div class="modal-box">
       <div class="modal-head"><h3 id="subsModalTitle">Recurring Subscriptions</h3><button type="button" class="btn btn-xs" data-close-modal="subsModal" aria-label="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div>
       <form id="newSubForm" style="display:grid;grid-template-columns:1.2fr 0.7fr 0.85fr auto;gap:8px;margin-bottom:14px;align-items:center;">
@@ -638,9 +638,9 @@
       </form>
       <div id="subsList" style="display:flex;flex-direction:column;gap:8px;"></div>
     </div>
-  </div>
+  </dialog>
 
-  <div id="categoriesModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="categoriesModalTitle" aria-hidden="true">
+  <dialog id="categoriesModal" class="modal-backdrop" closedby="any" aria-labelledby="categoriesModalTitle">
     <div class="modal-box">
       <div class="modal-head"><h3 id="categoriesModalTitle">Manage Categories</h3><button type="button" class="btn btn-xs" data-close-modal="categoriesModal" aria-label="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div>
       <form id="newCategoryForm" style="display:flex;gap:8px;margin-bottom:14px;">
@@ -649,9 +649,9 @@
       </form>
       <div id="categoriesList" style="display:flex;gap:8px;flex-wrap:wrap;"></div>
     </div>
-  </div>
+  </dialog>
 
-  <div id="reportModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="reportModalTitle" aria-hidden="true">
+  <dialog id="reportModal" class="modal-backdrop" closedby="any" aria-labelledby="reportModalTitle">
     <div class="modal-box">
       <div class="modal-head"><h3 id="reportModalTitle">Monthly &amp; Range Reports</h3><button type="button" class="btn btn-xs" data-close-modal="reportModal" aria-label="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
@@ -682,9 +682,9 @@
         </div>
       </div>
     </div>
-  </div>
+  </dialog>
 
-  <div id="studioModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="studioModalTitle" aria-hidden="true">
+  <dialog id="studioModal" class="modal-backdrop" closedby="any" aria-labelledby="studioModalTitle">
     <div class="modal-box">
       <div class="modal-head"><h3 id="studioModalTitle">Natural Pigment Theme System</h3><button type="button" class="btn btn-xs" data-close-modal="studioModal" aria-label="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div>
       <p style="margin:0 0 14px;color:var(--muted);font-size:0.84rem;">Choose any of the 6 natural-material palettes (each works in Light &amp; Dark) or upload a custom wallpaper.</p>
@@ -714,9 +714,9 @@
         <div class="field"><label for="wpBlurSlider">Wallpaper Blur (px)</label><input id="wpBlurSlider" type="range" min="0" max="12" step="1" value="2" /></div>
       </div>
     </div>
-  </div>
+  </dialog>
 
-  <div id="profileModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="profileModalTitle" aria-hidden="true">
+  <dialog id="profileModal" class="modal-backdrop" closedby="any" aria-labelledby="profileModalTitle">
     <div class="modal-box" style="max-width:460px;">
       <div class="modal-head" style="margin-bottom:12px;">
         <div><span class="eyebrow">Account Settings</span><h3 id="profileModalTitle" style="margin:2px 0 0;">Profile &amp; Security</h3></div>
@@ -790,9 +790,9 @@
         </div>
       </div>
     </div>
-  </div>
+  </dialog>
 
-  <div id="notifModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="notifModalTitle" aria-hidden="true">
+  <dialog id="notifModal" class="modal-backdrop" closedby="any" aria-labelledby="notifModalTitle">
     <div class="modal-box">
       <div class="modal-head"><h3 id="notifModalTitle">Notifications Inbox</h3><button type="button" class="btn btn-xs" data-close-modal="notifModal" aria-label="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div>
       <div style="display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap;">
@@ -809,10 +809,10 @@
       </div>
       <div id="notifList" style="display:flex;flex-direction:column;gap:8px;max-height:280px;overflow-y:auto;"></div>
     </div>
-  </div>
+  </dialog>
 
   <!-- Help Guide & About System Modals -->
-  <div id="helpGuideModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="helpGuideModalTitle" aria-hidden="true">
+  <dialog id="helpGuideModal" class="modal-backdrop" closedby="any" aria-labelledby="helpGuideModalTitle">
     <div class="modal-box">
       <div class="modal-head"><h3 id="helpGuideModalTitle">ExpenseTracker User Guide</h3><button type="button" class="btn btn-xs" data-close-modal="helpGuideModal" aria-label="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div>
       <div style="display:flex;flex-direction:column;gap:10px;font-size:0.84rem;color:var(--ink-2);">
@@ -822,17 +822,17 @@
         <div><strong>4. Power Tools:</strong> Use <code>Ctrl+K</code> for Command Palette, <code>Alt+S</code> for Stealth Privacy, <code>Alt+T</code> for Theme Studio, and <code>?</code> for Shortcuts.</div>
       </div>
     </div>
-  </div>
-  <div id="aboutSystemModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="aboutSystemModalTitle" aria-hidden="true">
+  </dialog>
+  <dialog id="aboutSystemModal" class="modal-backdrop" closedby="any" aria-labelledby="aboutSystemModalTitle">
     <div class="modal-box">
       <div class="modal-head"><h3 id="aboutSystemModalTitle">About ExpenseTracker PRO</h3><button type="button" class="btn btn-xs" data-close-modal="aboutSystemModal" aria-label="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div>
       <p style="font-size:0.85rem;color:var(--ink-2);margin:0 0 10px;">Full-stack Personal Wealth Engine built on Java 27 + Spring Boot 4.2.0, Python 3.14 Dual-Engine ML, Neon Serverless PostgreSQL, and a zero-build SOLID Spatial 3D WebGL Frontend.</p>
       <span class="badge badge-warn">Edition: 2026 Spatial Flagship · v26</span>
     </div>
-  </div>
+  </dialog>
 
   <!-- Keyboard Shortcuts Overlay (?) -->
-  <div id="shortcutsModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="shortcutsModalTitle" aria-hidden="true">
+  <dialog id="shortcutsModal" class="modal-backdrop" closedby="any" aria-labelledby="shortcutsModalTitle">
     <div class="modal-box">
       <div class="modal-head"><h3 id="shortcutsModalTitle">Keyboard Shortcuts</h3><button type="button" class="btn btn-xs" data-close-modal="shortcutsModal" aria-label="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div>
       <div style="display:flex;flex-direction:column;gap:8px;font-size:0.84rem;">
@@ -845,16 +845,16 @@
         <div class="plan-top"><span>Close Any Modal</span><span class="cmd-kbd">Esc</span></div>
       </div>
     </div>
-  </div>
+  </dialog>
 
-  <div id="cmdPalette" class="modal-backdrop" role="dialog" aria-modal="true" aria-label="Command Palette" aria-hidden="true">
+  <dialog id="cmdPalette" class="modal-backdrop" closedby="any" aria-label="Command Palette">
     <div class="modal-box">
       <input id="cmdInput" aria-label="Command palette search" class="input" type="text" enterkeyhint="go" placeholder="Type a command (e.g. expense, report, stealth, theme)…" />
       <div id="cmdResults" class="cmd-results"></div>
     </div>
-  </div>
+  </dialog>
 
-  <div id="helpModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="helpModalTitle" aria-hidden="true">
+  <dialog id="helpModal" class="modal-backdrop" closedby="any" aria-labelledby="helpModalTitle">
     <div class="modal-box" style="max-width:480px;">
       <div class="modal-head"><h3 id="helpModalTitle">Help &amp; Support</h3><button type="button" class="btn btn-xs" data-close-modal="helpModal" aria-label="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div>
       <div style="display:flex;flex-direction:column;gap:12px;">
@@ -875,7 +875,7 @@
         </div>
       </div>
     </div>
-  </div>
+  </dialog>
 
   <script type="module" src="js/pages/dashboard-page.js"></script>
 

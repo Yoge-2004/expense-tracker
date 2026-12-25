@@ -1,38 +1,48 @@
 /**
  * @module ui/modal
- * @description Accessible Modal Manager (Escape + Backdrop Close)
+ * @description Native <dialog> Modal Manager (top layer, native Esc/inert/focus-return + closedBy fallback)
  * @exports ModalManager
  */
 export class ModalManager {
   constructor() {
-    this._lastTrigger = null;
+    this._boundDialogs = new WeakSet();
+    document.querySelectorAll("dialog.modal-backdrop").forEach((dlg) => this._bindDialog(dlg));
     document.addEventListener("click", (e) => {
       const openBtn = e.target.closest("[data-open-modal]");
-      if (openBtn) this.open(openBtn.dataset.openModal, openBtn);
+      if (openBtn) this.open(openBtn.dataset.openModal);
       const closeBtn = e.target.closest("[data-close-modal]");
-      if (closeBtn) this.close(closeBtn.dataset.closeModal || closeBtn.closest(".modal-backdrop")?.id);
-      if (e.target.classList.contains("modal-backdrop") && e.target.tagName !== "DIALOG") this.close(e.target.id);
-    });
-    document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && !e.defaultPrevented && !document.querySelector("dialog[open]")) this.closeAll();
+      if (closeBtn) this.close(closeBtn.dataset.closeModal || closeBtn.closest("dialog.modal-backdrop")?.id);
     });
   }
-  _setBackgroundInert(isInert) {
-    document.querySelectorAll(".app-shell, #mobileDrawer, #drawerScrim").forEach((node) => {
-      if (!node) return;
-      if (isInert) node.setAttribute("inert", "");
-      else if (node.id !== "mobileDrawer" || node.classList.contains("open")) node.removeAttribute("inert");
+  _bindDialog(el) {
+    if (!(el instanceof HTMLDialogElement) || this._boundDialogs.has(el)) return;
+    this._boundDialogs.add(el);
+    el.addEventListener("close", () => {
+      el.classList.remove("open");
+      el.returnValue = "";
     });
+    // Progressive enhancement where <dialog closedby="any"> is unsupported (Safari)
+    if (!("closedBy" in HTMLDialogElement.prototype)) {
+      const outside = (ev) => {
+        const box = el.querySelector(".modal-box");
+        const r = (box || el).getBoundingClientRect();
+        return ev.clientX < r.left || ev.clientX > r.right || ev.clientY < r.top || ev.clientY > r.bottom;
+      };
+      let pressedOutside = false;
+      el.addEventListener("pointerdown", (ev) => { pressedOutside = outside(ev); });
+      el.addEventListener("pointerup", (ev) => { if (pressedOutside && outside(ev) && el.open) el.close(); });
+    }
   }
-  open(id, triggerEl = document.activeElement) {
+  open(id) {
     const el = document.getElementById(id);
     if (!el) return;
-    if (!document.querySelector(".modal-backdrop.open:not(dialog)") && triggerEl instanceof HTMLElement) {
-      this._lastTrigger = triggerEl;
+    if (el instanceof HTMLDialogElement) {
+      this._bindDialog(el);
+      el.classList.add("open");
+      if (!el.open && typeof el.showModal === "function") el.showModal();
+    } else {
+      el.classList.add("open");
     }
-    el.classList.add("open");
-    el.setAttribute("aria-hidden", "false");
-    this._setBackgroundInert(true);
     if (!window.matchMedia?.("(pointer: coarse)").matches) {
       setTimeout(() => {
         const target = el.querySelector("input:not([type=hidden]):not(.date-native-hidden):not(.date-seg-part),textarea,button");
@@ -43,21 +53,13 @@ export class ModalManager {
   close(id) {
     const el = document.getElementById(id);
     if (!el) return;
-    if (el.contains(document.activeElement) && typeof document.activeElement.blur === "function") {
-      document.activeElement.blur();
-    }
-    el.classList.remove("open");
-    el.setAttribute("aria-hidden", "true");
-    if (!document.querySelector(".modal-backdrop.open:not(dialog)")) {
-      this._setBackgroundInert(false);
-      const trigger = this._lastTrigger;
-      this._lastTrigger = null;
-      if (trigger && trigger.isConnected && typeof trigger.focus === "function") {
-        trigger.focus();
-      }
+    if (el instanceof HTMLDialogElement && el.open && typeof el.close === "function") {
+      el.close();
+    } else {
+      el.classList.remove("open");
     }
   }
   closeAll() {
-    document.querySelectorAll(".modal-backdrop.open:not(dialog)").forEach(m => this.close(m.id));
+    document.querySelectorAll("dialog.modal-backdrop[open]").forEach((m) => this.close(m.id));
   }
 }

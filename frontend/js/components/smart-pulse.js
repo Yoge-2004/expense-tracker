@@ -31,12 +31,62 @@ const NL_PAY_RULES = [
  *  - "House rent 18000 recurring"
  *  - "Uber airport 850 card"
  */
+function findFirstAmountSpan(text) {
+  const len = text.length;
+  let i = 0;
+  while (i < len && !(text[i] >= "0" && text[i] <= "9")) i++;
+  if (i >= len) return null;
+  let end = i;
+  while (end < len && ((text[end] >= "0" && text[end] <= "9") || text[end] === ",")) end++;
+  if (end < len && text[end] === ".") {
+    let decEnd = end + 1;
+    let decDigits = 0;
+    while (decEnd < len && decDigits < 2 && text[decEnd] >= "0" && text[decEnd] <= "9") {
+      decEnd++;
+      decDigits++;
+    }
+    if (decDigits > 0) end = decEnd;
+  }
+  const numStr = text.slice(i, end);
+  let start = i;
+  while (start > 0 && /\s/.test(text[start - 1])) start--;
+  const before = text.slice(0, start).toLowerCase();
+  const prefixes = ["rs.", "rs", "inr", "usd", "₹", "$", "€", "£"];
+  for (const p of prefixes) {
+    if (before.endsWith(p)) {
+      start -= p.length;
+      break;
+    }
+  }
+  return { start, end, numStr };
+}
+
+function findDaysAgo(text) {
+  const lower = text.toLowerCase();
+  let from = 0;
+  while (from < lower.length) {
+    const agoIdx = lower.indexOf("ago", from);
+    if (agoIdx < 0) return null;
+    let p = agoIdx;
+    while (p > 0 && /\s/.test(lower[p - 1])) p--;
+    if (p >= 4 && lower.slice(p - 4, p) === "days") p -= 4;
+    else if (p >= 3 && lower.slice(p - 3, p) === "day") p -= 3;
+    else { from = agoIdx + 3; continue; }
+    while (p > 0 && /\s/.test(lower[p - 1])) p--;
+    let digStart = p;
+    while (digStart > 0 && lower[digStart - 1] >= "0" && lower[digStart - 1] <= "9") digStart--;
+    if (digStart < p) return Number.parseInt(lower.slice(digStart, p), 10);
+    from = agoIdx + 3;
+  }
+  return null;
+}
+
 export function parseNaturalExpense(raw, categories = []) {
   const text = String(raw || "").trim();
   if (!text) return null;
 
-  const amtMatch = text.match(/(?:₹|\$|€|£|rs\.?|inr|usd)?\s*(\d[\d,]*(?:\.\d{1,2})?)/i);
-  const amount = amtMatch ? parseFloat(amtMatch[1].replace(/,/g, "")) : 0;
+  const amtSpan = findFirstAmountSpan(text);
+  const amount = amtSpan ? Number.parseFloat(amtSpan.numStr.replace(/,/g, "")) : 0;
   if (!(amount > 0)) return null;
 
   const now = new Date();
@@ -44,8 +94,8 @@ export function parseNaturalExpense(raw, categories = []) {
   if (/\byesterday\b/i.test(text)) {
     date.setDate(date.getDate() - 1);
   } else {
-    const daysAgo = text.match(/(\d+)\s*days?\s*ago/i);
-    if (daysAgo) date.setDate(date.getDate() - parseInt(daysAgo[1], 10));
+    const daysAgo = findDaysAgo(text);
+    if (daysAgo !== null) date.setDate(date.getDate() - daysAgo);
   }
   const isoDate = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 
@@ -69,8 +119,7 @@ export function parseNaturalExpense(raw, categories = []) {
     }
   }
 
-  const description = text
-    .replace(/(?:₹|\$|€|£|rs\.?|inr|usd)?\s*\d[\d,]*(?:\.\d{1,2})?/i, "")
+  const description = (text.slice(0, amtSpan.start) + " " + text.slice(amtSpan.end))
     .replace(/\b(via|by|using|on|for|yesterday|today|recurring|monthly|upi|gpay|phonepe|paytm|card|credit|debit|cash|bank\s*transfer)\b/gi, "")
     .replace(/\s+/g, " ")
     .trim() || matchedCatName || "Quick Expense";

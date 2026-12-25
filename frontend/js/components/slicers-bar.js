@@ -138,7 +138,7 @@ export class SlicersBar {
     const cats = new Set();
     (snapshot.expenses || []).forEach(x => { const c = (x.categoryName || x.category || "").trim(); if (c) cats.add(c.toUpperCase()); });
     (snapshot.incomes || []).forEach(x => { const c = (x.category || x.kind || "").trim(); if (c) cats.add(c.toUpperCase()); });
-    const sorted = Array.from(cats).sort();
+    const sorted = Array.from(cats).sort((a, b) => a.localeCompare(b));
     const key = sorted.join("|");
     if (key === this._catListKey) return;
     this._catListKey = key;

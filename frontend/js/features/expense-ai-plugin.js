@@ -20,8 +20,8 @@ import { AUTO_CAT_RULES, matchCategoryOption } from "../core/category-utils.js";
  */
 export function initExpenseAutoCategory({ finance, bus, toast, getSnapshot, isMlOnline = () => true, esc }) {
   let lastAiPred = null;
-  let findOption = () => null;
-  let applyOption = () => null;
+  let findOption = (_candidates = []) => null;
+  let applyOption = (_opt = null) => null;
   const api = {
     getLastPrediction: () => lastAiPred,
     clearLastPrediction: () => { lastAiPred = null; },

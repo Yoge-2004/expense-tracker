@@ -113,7 +113,7 @@ function hexToRgb(hex) {
   if (typeof hex !== "string" || !HEX_COLOR_RE.test(hex.trim())) return null;
   const h = hex.trim().slice(1);
   const full = h.length === 3 ? h.split("").map(c => c + c).join("") : h;
-  const n = parseInt(full, 16);
+  const n = Number.parseInt(full, 16);
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
 function rgbToHex(r, g, b) {
@@ -410,7 +410,7 @@ export class ThemeEngine {
         this._objectUrl = URL.createObjectURL(rec.blob);
         this.state.wallpaperUri = this._objectUrl;
         this._applyState(true);
-      });
+      }).catch(() => {});
     }
   }
 
@@ -501,11 +501,11 @@ export class ThemeEngine {
       this.state.wallpaperUri = cloudUri;
       this.state.cloudWallpaperUri = cloudUri;
       this.state.wallpaperType = VIDEO_URL_RE.test(cloudUri) ? "VIDEO_URL" : "URL";
-      clearWallpaperBlob();
+      void clearWallpaperBlob();
     } else if (dto.wallpaperType === "none" || dto.wallpaperType === "preset") {
       if (this.state.wallpaperType !== "VIDEO_LOCAL" && this.state.wallpaperType !== "IDB_IMAGE") {
         this._wallpaperRevision++;
-        clearWallpaperBlob();
+        void clearWallpaperBlob();
         if (this._objectUrl) { URL.revokeObjectURL(this._objectUrl); this._objectUrl = null; }
         this.state.wallpaperType = "NONE";
         this.state.wallpaperUri = "";
@@ -658,7 +658,7 @@ export class ThemeEngine {
     );
     r.setProperty(
       "--line-soft",
-      `rgba(${secondary.rgb[0]}, ${secondary.rgb[1]}, ${secondary.rgb[2]}, ${isLight ? "0.14" : "0.14"})`
+      `rgba(${secondary.rgb[0]}, ${secondary.rgb[1]}, ${secondary.rgb[2]}, 0.14)`
     );
     r.setProperty(
       "--bg-glow",
@@ -797,7 +797,7 @@ export class ThemeEngine {
     if (this.state.activeSavedThemeId) {
       // Switching standard Dark/Light exits the isolated user-created custom theme without modifying it
       this._wallpaperRevision++;
-      clearWallpaperBlob();
+      void clearWallpaperBlob();
       if (this._objectUrl) { URL.revokeObjectURL(this._objectUrl); this._objectUrl = null; }
       this.state.activeSavedThemeId = null;
       this.state.extractedColors = null;
@@ -870,7 +870,7 @@ export class ThemeEngine {
       await new Promise((res, rej) => {
         const timer = setTimeout(() => rej(new Error("timeout")), 4000);
         img.onload = () => { clearTimeout(timer); res(); };
-        img.onerror = (err) => { clearTimeout(timer); rej(err); };
+        img.onerror = (err) => { clearTimeout(timer); rej(err instanceof Error ? err : new Error("Failed to load wallpaper image")); };
         img.src = src;
       });
       const c = document.createElement("canvas");
@@ -994,7 +994,7 @@ export class ThemeEngine {
 
   clearWallpaper() {
     this._wallpaperRevision++;
-    clearWallpaperBlob();
+    void clearWallpaperBlob();
     if (this._objectUrl) { URL.revokeObjectURL(this._objectUrl); this._objectUrl = null; }
     this.state.wallpaperType = "NONE";
     this.state.wallpaperUri = "";
@@ -1063,7 +1063,7 @@ export class ThemeEngine {
     const presetObj = this.presets.find(p => p.id === this.state.presetId) || this.presets[0];
     const uid = typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
       ? `th_${crypto.randomUUID()}`
-      : `th_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+      : `th_${Date.now()}_${typeof crypto !== "undefined" && typeof crypto.getRandomValues === "function" ? crypto.getRandomValues(new Uint32Array(1))[0].toString(36) : list.length.toString(36)}`;
     const item = {
       id: uid,
       name: clean,

@@ -9,11 +9,17 @@ const CLOUD_FALLBACK = "https://yoge-2004-expense-tracker-backend.hf.space";
 const LOCAL_BACKEND  = "http://localhost:8080";
 const STORAGE_KEY    = "et_api_base_url";
 
+function trimTrailingSlashes(value) {
+  let end = value.length;
+  while (end > 0 && value[end - 1] === "/") end--;
+  return value.slice(0, end);
+}
+
 export function resolveApiBase() {
   try {
     const custom = localStorage.getItem(STORAGE_KEY);
     if (custom !== null && custom.trim() !== "") {
-      const clean = custom.trim().replace(/\/+$/, "");
+      const clean = trimTrailingSlashes(custom.trim());
       if (/^https?:\/\//i.test(clean)) return clean;
     }
   } catch {}
@@ -39,7 +45,7 @@ export function resolveApiBase() {
 
 export function setApiBase(url) {
   try {
-    const clean = String(url || "").trim().replace(/\/+$/, "");
+    const clean = trimTrailingSlashes(String(url || "").trim());
     if (!clean) localStorage.removeItem(STORAGE_KEY);
     else if (/^https?:\/\//i.test(clean)) localStorage.setItem(STORAGE_KEY, clean);
   } catch {}

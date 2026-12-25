@@ -28,7 +28,8 @@ const theme = new ThemeEngine(bus);
 const toast = new ToastService();
 
 initAmbientBackdrop();
-new DashboardSpatialScene(bus);
+const spatialScene = new DashboardSpatialScene(bus);
+window.addEventListener("pagehide", () => spatialScene.dispose(), { once: true });
 initSpatialMotion();
 initLuxuryCursor();
 initCustomSelects();
@@ -172,7 +173,7 @@ async function loadMlStats() {
     const name = fm.name || fm.modelName || fm.id || fm.task || "ML Model";
     const statusStr = String(fm.status || (fm.online === false ? "OFFLINE" : "ONLINE")).toUpperCase();
     const isUp = statusStr.includes("ONLINE") || statusStr.includes("ACTIVE") || statusStr.includes("LOADED") || statusStr === "OK" || fm.online === true;
-    const accRaw = fm.accuracy != null && fm.accuracy !== "" ? Number(String(fm.accuracy).replace("%", "").trim()) : NaN;
+    const accRaw = fm.accuracy != null && fm.accuracy !== "" ? Number(String(fm.accuracy).replace("%", "").trim()) : Number.NaN;
     const accLabel = Number.isFinite(accRaw) ? `Acc: ${(accRaw <= 1 ? accRaw * 100 : accRaw).toFixed(1)}%` : null;
     const meta = [fm.modelType || fm.type || fm.architecture, fm.version || fm.revision, accLabel].filter(Boolean).join(" · ");
     return `
@@ -199,8 +200,19 @@ async function loadMlStats() {
   const termStr = typeof logsMap?.terminalLogs === "string" ? logsMap.terminalLogs.trim() : "";
   const termLines = termStr ? termStr.split(/\r?\n/).filter(Boolean).slice(-80) : [];
   const formatLogLine = (line) => {
-    const lm = line.match(/^(\d{4}-\d{2}-\d{2}[T\s]\d{2}:\d{2}:\d{2}(?:\.\d+)?)?\s*\[?(ERROR|WARN(?:ING)?|INFO|DEBUG|TRACE|SUCCESS|CRITICAL)\]?:?\s*(.*)$/i);
-    if (lm) return renderLogEntry({ ts: (lm[1] || "").slice(0, 19), level: lm[2].toUpperCase(), msg: lm[3] || line });
+    const trimmed = String(line || "").trim();
+    const tsMatch = trimmed.match(/^(\d{4}-\d{2}-\d{2}[T\s]\d{2}:\d{2}:\d{2})(?:\.\d+)?/);
+    let rest = tsMatch ? trimmed.slice(tsMatch[0].length).trimStart() : trimmed;
+    const hasBracket = rest.startsWith("[");
+    if (hasBracket) rest = rest.slice(1);
+    const lvlMatch = rest.match(/^(ERROR|WARNING|WARN|INFO|DEBUG|TRACE|SUCCESS|CRITICAL)\b/i);
+    if (lvlMatch) {
+      let msg = rest.slice(lvlMatch[0].length);
+      if (hasBracket && msg.startsWith("]")) msg = msg.slice(1);
+      if (msg.startsWith(":")) msg = msg.slice(1);
+      msg = msg.trimStart();
+      return renderLogEntry({ ts: tsMatch ? tsMatch[1] : "", level: lvlMatch[1].toUpperCase(), msg: msg || line });
+    }
     return renderLogEntry({ level: "", ts: "", msg: line });
   };
   const termHtml = termLines.length
@@ -316,7 +328,7 @@ function triggerBlobDownload(blob, filename) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
-document.getElementById("adminRefreshBtn")?.addEventListener("click", async () => { await initAdminConsole(); toast.show("Admin telemetry refreshed"); });
+document.getElementById("adminRefreshBtn")?.addEventListener("click", async () => { await void initAdminConsole(); toast.show("Admin telemetry refreshed"); });
 document.getElementById("purgeCacheBtn")?.addEventListener("click", async () => { try { await admin.purgeCache(); toast.show("Backend cache purged"); } catch (err) { toast.error(err.message); } });
 document.getElementById("exportAuditBtn")?.addEventListener("click", async () => { try { const b = await admin.exportAuditLogs(); triggerBlobDownload(b, "audit-logs.csv"); toast.show("Audit logs exported"); } catch (err) { toast.error(err.message); } });
 
@@ -367,7 +379,7 @@ async function initAdminConsole() {
   const ok = await loadAdmin();
   if (ok) await loadExtendedAdminUtilities();
 }
-initAdminConsole();
+void initAdminConsole();
 
 document.getElementById("adminMlStats")?.addEventListener("click", async (e) => {
   const rev = e.target.closest("[data-fb-review]");
@@ -407,27 +419,37 @@ document.addEventListener("click", (e) => {
 /* v73-admin-command-center */
 let trendsChartInstance = null;
 
-let _admModalTrigger = null;
+const admDialogs = Array.from(document.querySelectorAll("#createUserModal, #inspectUserModal"));
+admDialogs.forEach(m => {
+  m.addEventListener("close", () => {
+    m.classList.remove("open");
+    m.returnValue = "";
+  });
+  if (!("closedBy" in HTMLDialogElement.prototype)) {
+    const outside = (ev) => {
+      const box = m.querySelector(".modal-box");
+      const r = (box || m).getBoundingClientRect();
+      return ev.clientX < r.left || ev.clientX > r.right || ev.clientY < r.top || ev.clientY > r.bottom;
+    };
+    let pressedOutside = false;
+    m.addEventListener("pointerdown", (ev) => { pressedOutside = outside(ev); });
+    m.addEventListener("pointerup", (ev) => { if (pressedOutside && outside(ev) && m.open) m.close(); });
+  }
+});
 function openAdmModal(id) {
   const m = document.getElementById(id);
   if (!m) return;
-  if (document.activeElement instanceof HTMLElement) _admModalTrigger = document.activeElement;
-  m.hidden = false;
   m.classList.add("open");
-  document.querySelector(".spatial-ui-layer")?.setAttribute("inert", "");
+  if (!m.open && typeof m.showModal === "function") m.showModal();
   setTimeout(() => m.querySelector("input:not([type=hidden]),button,select")?.focus(), 40);
 }
 function closeAdmModals() {
-  const hadOpen = Array.from(document.querySelectorAll("#createUserModal, #inspectUserModal")).some(m => !m.hidden || m.classList.contains("open"));
-  document.querySelectorAll("#createUserModal, #inspectUserModal").forEach(m => { m.classList.remove("open"); m.hidden = true; });
-  document.querySelector(".spatial-ui-layer")?.removeAttribute("inert");
-  if (hadOpen && _admModalTrigger?.isConnected) {
-    _admModalTrigger.focus();
-    _admModalTrigger = null;
-  }
+  admDialogs.forEach(m => {
+    if (m.open && typeof m.close === "function") m.close();
+    else m.classList.remove("open");
+  });
 }
 document.querySelectorAll("[data-close-adm-modal]").forEach(b => b.addEventListener("click", closeAdmModals));
-document.querySelectorAll("#createUserModal, #inspectUserModal").forEach(m => m.addEventListener("click", e => { if (e.target === m) closeAdmModals(); }));
 
 document.getElementById("openCreateUserBtn")?.addEventListener("click", () => openAdmModal("createUserModal"));
 
@@ -670,6 +692,5 @@ window.addEventListener("scroll", closeAdmActionMenu, { passive: true });
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && !e.defaultPrevented && !document.querySelector("dialog[open]")) {
     closeAdmActionMenu();
-    closeAdmModals();
   }
 });
