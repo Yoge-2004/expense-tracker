@@ -32,8 +32,9 @@
 .auth-hero p {
   margin: 0;
   font-size: 1rem;
+  line-height: 1.55;
   color: var(--text-secondary);
-  max-width: 460px;
+  max-width: 48ch;
 }
 
 .auth-pills {
@@ -56,7 +57,8 @@
 
 .auth-sub {
   margin: 0 0 20px;
-  font-size: 0.85rem;
+  font-size: 0.875rem;
+  line-height: 1.5;
   color: var(--text-muted);
 }
 

@@ -15,9 +15,11 @@ test.describe('Income management interactions', () => {
     await page.locator('#incSource').fill('Consulting Retainer');
     await page.locator('#incAmount').fill('4500.00');
     const dateSeg = page.locator('#incomeForm .date-seg-group', { has: page.locator('#incDate') });
-    await dateSeg.locator('.is-dd').fill('10');
-    await dateSeg.locator('.is-mm').fill('12');
+    await expect(page.locator('#incDate')).toHaveValue(/^\d{4}-\d{2}-\d{2}$/);
     await dateSeg.locator('.is-yyyy').fill('2026');
+    await dateSeg.locator('.is-mm').fill('12');
+    await dateSeg.locator('.is-dd').fill('10');
+    await dateSeg.locator('.is-dd').blur();
     await page.locator('#incDesc').fill('Q4 Advisory');
 
     await expect(page.locator('#incSource')).toHaveValue('Consulting Retainer');

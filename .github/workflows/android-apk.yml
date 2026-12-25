@@ -10,9 +10,6 @@ concurrency:
   group: android-apk-release
   cancel-in-progress: false
 
-env:
-  EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-
 jobs:
   build-apk:
     name: Build Android APK
@@ -55,6 +52,8 @@ jobs:
 
       - name: Validate EAS token
         shell: bash
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
         run: |
           set -euo pipefail
           CLEAN_TOKEN="${EXPO_TOKEN:-}"

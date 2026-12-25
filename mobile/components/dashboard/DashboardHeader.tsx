@@ -1,9 +1,9 @@
 import React, { memo } from 'react';
-import { View, TouchableOpacity, Pressable, Image, StyleSheet } from 'react-native';
+import { View, Pressable, Image, StyleSheet } from 'react-native';
 import { ThemedText as Text } from '../ThemedText';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-import { ThemeColors } from '../../constants/theme';
+import { ThemeColors, hitSlop } from '../../constants/theme';
 import { resolveAvatarUrl } from '../../services/api';
 import { ThemeToggleBtn } from '../ThemeToggleBtn';
 
@@ -71,7 +71,7 @@ export const DashboardHeader = memo(function DashboardHeader({
 
         <View style={styles.identityText}>
           <Text style={[styles.greeting, { color: c.textMuted }]} numberOfLines={1}>
-            {greeting.toUpperCase()}
+            {greeting}
           </Text>
           <Text style={[styles.name, { color: c.text }]} numberOfLines={1}>
             {firstName}
@@ -89,31 +89,31 @@ export const DashboardHeader = memo(function DashboardHeader({
           },
         ]}
       >
-        <TouchableOpacity
-          activeOpacity={0.75}
+        <Pressable
           onPress={onOpenExportModal}
-          style={styles.capsuleBtn}
+          hitSlop={hitSlop.sm}
+          style={({ pressed }) => [styles.capsuleBtn, pressed && { opacity: 0.7 }]}
           accessibilityRole="button"
           accessibilityLabel="Export Data"
         >
           <Ionicons name="share-outline" size={18} color={c.highlight} />
-        </TouchableOpacity>
+        </Pressable>
 
         <View style={styles.bellWrap}>
-          <TouchableOpacity
-            activeOpacity={0.75}
+          <Pressable
             onPress={onPressNotifications}
-            style={styles.capsuleBtn}
+            hitSlop={hitSlop.sm}
+            style={({ pressed }) => [styles.capsuleBtn, pressed && { opacity: 0.7 }]}
             accessibilityRole="button"
             accessibilityLabel={
               unreadNotifications > 0 ? `Notifications, ${unreadNotifications} unread` : 'Notifications'
             }
           >
             <Ionicons name="notifications-outline" size={18} color={c.accent} />
-          </TouchableOpacity>
+          </Pressable>
           {unreadNotifications > 0 && (
             <View pointerEvents="none" style={[styles.bellBadge, { borderColor: c.card }]}>
-              <Text style={styles.bellBadgeText}>
+              <Text numeric style={styles.bellBadgeText}>
                 {unreadNotifications > 9 ? '9+' : unreadNotifications}
               </Text>
             </View>
@@ -125,6 +125,7 @@ export const DashboardHeader = memo(function DashboardHeader({
             Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
             void toggleStealthMode();
           }}
+          hitSlop={hitSlop.sm}
           style={({ pressed }) => [
             styles.capsuleBtn,
             isStealthMode && { backgroundColor: c.primary + '24' },
@@ -191,9 +192,9 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   greeting: {
-    fontSize: 10,
-    fontWeight: '700',
-    letterSpacing: 1.1,
+    fontSize: 11,
+    fontWeight: '600',
+    letterSpacing: 0.15,
     marginBottom: 1,
   },
   name: {
