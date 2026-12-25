@@ -32,11 +32,11 @@ export class CalendarPickerModal {
 
   _mountDom() {
     if (document.getElementById("customCalendarModal")) return;
-    const el = document.createElement("div");
+    const el = document.createElement("dialog");
     el.id = "customCalendarModal";
-    el.className = "modal-backdrop";
-    el.style.zIndex = "340";
-    el.setAttribute("aria-hidden", "true");
+    el.className = "modal-backdrop cal-dialog";
+    el.setAttribute("closedby", "any");
+    el.setAttribute("aria-labelledby", "calTitle");
     el.innerHTML = `
       <div class="modal-box cal-luxe-box">
         <div class="modal-head" style="margin-bottom:10px;">
@@ -57,12 +57,12 @@ export class CalendarPickerModal {
         </div>
 
         <div class="cal-nav-bar">
-          <button type="button" class="btn btn-xs" id="calPrev" title="Previous">&lsaquo;</button>
+          <button type="button" class="btn btn-xs" id="calPrev" title="Previous" aria-label="Previous">&lsaquo;</button>
           <button type="button" class="cal-mode-btn" id="calMonthYear" title="Switch Month / Year View"></button>
-          <button type="button" class="btn btn-xs" id="calNext" title="Next">&rsaquo;</button>
+          <button type="button" class="btn btn-xs" id="calNext" title="Next" aria-label="Next">&rsaquo;</button>
         </div>
 
-        <div id="calWeekdays" class="cal-weekdays">
+        <div id="calWeekdays" class="cal-weekdays" aria-hidden="true">
           ${DAYS.map(d => `<span>${d}</span>`).join("")}
         </div>
         <div id="calBody" class="cal-body-grid"></div>
@@ -76,7 +76,21 @@ export class CalendarPickerModal {
     document.body.appendChild(el);
     this._modal = el;
 
-    el.addEventListener("click", (e) => { if (e.target === el) this.close(); });
+    // Progressive enhancement fallback where <dialog closedby="any"> is unsupported (Safari)
+    if (!("closedBy" in HTMLDialogElement.prototype)) {
+      const outside = (ev) => {
+        const box = el.querySelector(".modal-box");
+        const r = (box || el).getBoundingClientRect();
+        return ev.clientX < r.left || ev.clientX > r.right || ev.clientY < r.top || ev.clientY > r.bottom;
+      };
+      let pressedOutside = false;
+      el.addEventListener("pointerdown", (ev) => { pressedOutside = outside(ev); });
+      el.addEventListener("pointerup", (ev) => { if (pressedOutside && outside(ev)) this.close(); });
+    }
+    el.addEventListener("close", () => {
+      el.classList.remove("open");
+      el.returnValue = "";
+    });
     el.querySelector("#calCloseBtn").addEventListener("click", () => this.close());
 
     el.querySelector("#calPresets").addEventListener("click", (e) => {
@@ -141,10 +155,6 @@ export class CalendarPickerModal {
         this._mode = "months";
         this._render();
       }
-    });
-
-    document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && this._modal.classList.contains("open")) this.close();
     });
   }
 
@@ -212,7 +222,6 @@ export class CalendarPickerModal {
     const calBtn = document.createElement("button");
     calBtn.type = "button";
     calBtn.className = "cal-open-btn";
-    calBtn.tabIndex = -1;
     calBtn.setAttribute("aria-label", isMonth ? "Pick month from calendar" : "Pick date from calendar");
     calBtn.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>`;
     group.appendChild(calBtn);
@@ -410,12 +419,16 @@ export class CalendarPickerModal {
     this._modal.querySelector("#calPresets").style.display = this._isMonthOnly ? "none" : "flex";
     this._render();
     this._modal.classList.add("open");
-    this._modal.setAttribute("aria-hidden", "false");
+    if (!this._modal.open && typeof this._modal.showModal === "function") {
+      this._modal.showModal();
+    }
   }
 
   close() {
     this._modal.classList.remove("open");
-    this._modal.setAttribute("aria-hidden", "true");
+    if (this._modal.open && typeof this._modal.close === "function") {
+      this._modal.close();
+    }
   }
 
   _pick(val) {
@@ -447,7 +460,7 @@ export class CalendarPickerModal {
         const iso = `${this._viewYear}-${String(this._viewMonth + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
         const isSel = iso === this._selectedISO;
         const isToday = iso === today;
-        html += `<button type="button" data-iso="${iso}" class="cal-day-btn ${isSel ? "is-selected" : ""} ${isToday ? "is-today" : ""}">${d}</button>`;
+        html += `<button type="button" data-iso="${iso}" aria-pressed="${isSel ? "true" : "false"}" class="cal-day-btn ${isSel ? "is-selected" : ""} ${isToday ? "is-today" : ""}">${d}</button>`;
       }
       body.innerHTML = html;
     } else if (this._mode === "months") {
@@ -457,7 +470,7 @@ export class CalendarPickerModal {
       body.innerHTML = MONTHS_SHORT.map((m, idx) => {
         const isoM = `${this._viewYear}-${String(idx + 1).padStart(2, "0")}`;
         const isSel = this._selectedISO.startsWith(isoM);
-        return `<button type="button" data-pick-month="${idx}" class="cal-cell-btn ${isSel ? "is-selected" : ""}">${m}</button>`;
+        return `<button type="button" data-pick-month="${idx}" aria-pressed="${isSel ? "true" : "false"}" class="cal-cell-btn ${isSel ? "is-selected" : ""}">${m}</button>`;
       }).join("");
     } else {
       const startYr = Math.floor(this._viewYear / 12) * 12;
@@ -467,7 +480,7 @@ export class CalendarPickerModal {
       body.innerHTML = Array.from({ length: 12 }, (_, i) => {
         const yr = startYr + i;
         const isSel = this._selectedISO.startsWith(String(yr));
-        return `<button type="button" data-pick-year="${yr}" class="cal-cell-btn ${isSel ? "is-selected" : ""}">${yr}</button>`;
+        return `<button type="button" data-pick-year="${yr}" aria-pressed="${isSel ? "true" : "false"}" class="cal-cell-btn ${isSel ? "is-selected" : ""}">${yr}</button>`;
       }).join("");
     }
   }

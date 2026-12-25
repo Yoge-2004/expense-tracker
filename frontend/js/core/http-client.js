@@ -78,11 +78,11 @@ export class HttpClient {
       const err = new Error(
         networkError?.name === "AbortError"
           ? "Request timed out or was cancelled."
-          : "Cannot reach the server. It may still be waking up - please try again in a moment."
+          : "Cannot reach the server. It may still be waking up - please try again in a moment.",
+        { cause: networkError }
       );
       err.status = 0;
       err.network = true;
-      err.cause = networkError;
       throw err;
     } finally {
       if (timer) clearTimeout(timer);

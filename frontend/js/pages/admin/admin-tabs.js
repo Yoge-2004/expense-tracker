@@ -26,19 +26,44 @@ export function createAdminTabRegistry(tabsContainerId = "adminTabs") {
     return registry;
   }
 
+  function activateTab(btn) {
+    const tab = btn.dataset.admTab;
+    document.querySelectorAll(`#${tabsContainerId} [data-adm-tab]`).forEach(b => {
+      const active = b === btn;
+      b.classList.toggle("active", active);
+      b.setAttribute("aria-selected", active ? "true" : "false");
+      b.setAttribute("tabindex", active ? "0" : "-1");
+    });
+    document.querySelectorAll("[data-adm-panel]").forEach(p => {
+      const show = p.dataset.admPanel === tab;
+      p.hidden = !show;
+      if (show) { p.classList.remove("tab-panel-enter"); void p.offsetWidth; p.classList.add("tab-panel-enter"); }
+    });
+    const loader = loaders.get(tab);
+    if (loader) loader();
+  }
+
   function bind() {
-    document.getElementById(tabsContainerId)?.addEventListener("click", (e) => {
+    const host = document.getElementById(tabsContainerId);
+    if (!host) return;
+    host.addEventListener("click", (e) => {
       const btn = e.target.closest("[data-adm-tab]");
-      if (!btn) return;
-      const tab = btn.dataset.admTab;
-      document.querySelectorAll(`#${tabsContainerId} [data-adm-tab]`).forEach(b => b.classList.toggle("active", b === btn));
-      document.querySelectorAll("[data-adm-panel]").forEach(p => {
-        const show = p.dataset.admPanel === tab;
-        p.hidden = !show;
-        if (show) { p.classList.remove("tab-panel-enter"); void p.offsetWidth; p.classList.add("tab-panel-enter"); }
-      });
-      const loader = loaders.get(tab);
-      if (loader) loader();
+      if (btn) activateTab(btn);
+    });
+    host.addEventListener("keydown", (e) => {
+      const tabs = Array.from(host.querySelectorAll('[role="tab"]:not([hidden]):not([disabled])'));
+      const idx = tabs.indexOf(document.activeElement);
+      if (idx < 0) return;
+      let nextIdx = -1;
+      if (e.key === "ArrowRight") nextIdx = (idx + 1) % tabs.length;
+      else if (e.key === "ArrowLeft") nextIdx = (idx - 1 + tabs.length) % tabs.length;
+      else if (e.key === "Home") nextIdx = 0;
+      else if (e.key === "End") nextIdx = tabs.length - 1;
+      if (nextIdx >= 0) {
+        e.preventDefault();
+        tabs[nextIdx].focus();
+        activateTab(tabs[nextIdx]);
+      }
     });
   }
 

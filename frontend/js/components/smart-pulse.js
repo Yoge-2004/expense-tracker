@@ -115,7 +115,7 @@ export class SmartPulseBar {
         <span class="muted" style="font-size:0.74rem;">Click any 3D Ring slice or 3D Pillar to drill down</span>
       </div>
       <form id="spNlForm" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-        <input id="spNlInput" type="text" class="input" autocomplete="off"
+        <input id="spNlInput" type="text" class="input" autocomplete="off" enterkeyhint="done"
                placeholder="Smart Quick-Add: e.g. 'Swiggy 640 yesterday via UPI' or 'Rent 18000 recurring'…"
                style="flex:1 1 220px;min-width:0;height:40px;" aria-label="Natural language quick add expense">
         <button type="submit" id="spNlSubmit" class="btn btn-primary" style="height:40px;">Instant Log</button>
@@ -162,7 +162,7 @@ export class SmartPulseBar {
     const parsed = parseNaturalExpense(this._input.value, this._categories);
     if (!parsed) {
       this._preview.style.display = "none";
-      this._preview.innerHTML = "";
+      this._preview.replaceChildren();
       return;
     }
     this._preview.style.display = "flex";

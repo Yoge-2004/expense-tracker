@@ -3,7 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="theme-color" content="#0f1619" />
-  <meta name="color-scheme" content="dark light" />
+  <meta name="color-scheme" content="light dark" />
+  <script src="js/core/theme-boot.js"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Admin Command Center — ExpenseTracker Pro</title>
   <meta name="description" content="ExpenseTracker Pro governance console for monitoring system health, user accounts, database snapshots, and audit logs." />
@@ -19,14 +20,15 @@
   <link rel="stylesheet" href="css/01-base-spatial.css" />
   <link rel="stylesheet" href="css/02-glass-primitives.css" />
   <link rel="stylesheet" href="css/03-dashboard-layout.css" />
-  <script src="js/vendor/chart.umd.min.js"></script>
+  <script defer src="js/vendor/chart.umd.min.js"></script>
 </head>
 <body class="admin-page">
+  <a href="#main-content" class="skip-link visually-hidden">Skip to main content</a>
   <canvas id="spatialCanvas" aria-hidden="true"></canvas>
   <div class="spatial-ui-layer">
     <header class="topbar">
       <div class="topbar-left" style="gap:10px;">
-        <strong class="serif" style="font-size:1.45rem;white-space:nowrap;">Admin Command Center</strong>
+        <h1 class="serif" style="margin:0;font-size:1.45rem;white-space:nowrap;">Admin Command Center</h1>
         <span id="admRoleBadge" class="badge badge-warn">Governance</span>
         <span id="admPermBadge" class="badge badge-sec mono" style="font-size:0.7rem;">Verifying clearance…</span>
       </div>
@@ -36,12 +38,12 @@
         <button type="button" id="purgeCacheBtn" class="btn btn-sm">Purge Cache</button>
         <a href="dashboard.html" class="btn btn-sm">Back to Cockpit</a>
         <button type="button" class="btn btn-icon" data-toggle-theme aria-label="Switch Theme">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/></svg>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/></svg>
         </button>
       </div>
     </header>
 
-    <main class="shell" style="margin:0 auto;max-width:1360px;">
+    <main id="main-content" tabindex="-1" class="shell" style="margin:0 auto;max-width:1360px;">
       <!-- 6-KPI Executive Telemetry Strip -->
       <section class="kpi-4 admin-kpi-6 card">
         <article class="kpi-tile card-accent-inflow"><span class="eyebrow">Total Users</span><div id="admUsers" class="kpi-val mono">0</div><small id="admUsersSub" style="color:var(--muted);font-size:0.72rem;">Registered accounts</small></article>
@@ -58,26 +60,26 @@
           <div><span class="eyebrow">Live Platform Velocity</span><h2 style="font-size:1.25rem;">System Activity &amp; Growth Trends</h2></div>
           <span id="admTrendsMeta" class="badge badge-sec mono">Loading trends…</span>
         </div>
-        <div style="height:190px;position:relative;"><canvas id="adminTrendsChart"></canvas></div>
+        <div style="height:190px;position:relative;"><canvas id="adminTrendsChart" role="img" aria-label="System activity and user growth trends chart"></canvas></div>
       </section>
 
       <!-- 7 Governance Tabs -->
-      <div id="adminTabs" class="slicer-pills" style="flex-wrap:wrap;">
-        <button type="button" class="slicer-pill active" data-adm-tab="users">Users &amp; Identity</button>
-        <button type="button" class="slicer-pill" data-adm-tab="ledger">Platform Ledger</button>
-        <button type="button" class="slicer-pill" data-adm-tab="audit">Audit Logs</button>
-        <button type="button" class="slicer-pill" data-adm-tab="ml">ML Governance</button>
-        <button type="button" class="slicer-pill" data-adm-tab="telemetry">System Telemetry &amp; Logs</button>
-        <button type="button" class="slicer-pill" data-adm-tab="broadcast">Broadcast Alert</button>
-        <button type="button" class="slicer-pill" data-adm-tab="resilience">Resilience &amp; Backup</button>
+      <div id="adminTabs" class="slicer-pills" role="tablist" aria-label="Admin console sections" style="flex-wrap:wrap;">
+        <button type="button" class="slicer-pill active" role="tab" aria-selected="true" aria-controls="adm-panel-users" id="adm-tab-users" data-adm-tab="users">Users &amp; Identity</button>
+        <button type="button" class="slicer-pill" role="tab" aria-selected="false" aria-controls="adm-panel-ledger" id="adm-tab-ledger" tabindex="-1" data-adm-tab="ledger">Platform Ledger</button>
+        <button type="button" class="slicer-pill" role="tab" aria-selected="false" aria-controls="adm-panel-audit" id="adm-tab-audit" tabindex="-1" data-adm-tab="audit">Audit Logs</button>
+        <button type="button" class="slicer-pill" role="tab" aria-selected="false" aria-controls="adm-panel-ml" id="adm-tab-ml" tabindex="-1" data-adm-tab="ml">ML Governance</button>
+        <button type="button" class="slicer-pill" role="tab" aria-selected="false" aria-controls="adm-panel-telemetry" id="adm-tab-telemetry" tabindex="-1" data-adm-tab="telemetry">System Telemetry &amp; Logs</button>
+        <button type="button" class="slicer-pill" role="tab" aria-selected="false" aria-controls="adm-panel-broadcast" id="adm-tab-broadcast" tabindex="-1" data-adm-tab="broadcast">Broadcast Alert</button>
+        <button type="button" class="slicer-pill" role="tab" aria-selected="false" aria-controls="adm-panel-resilience" id="adm-tab-resilience" tabindex="-1" data-adm-tab="resilience">Resilience &amp; Backup</button>
       </div>
 
       <!-- TAB 1: USERS -->
-      <section class="card" data-adm-panel="users">
+      <section class="card" id="adm-panel-users" role="tabpanel" aria-labelledby="adm-tab-users" data-adm-panel="users">
         <div class="sec-head">
           <div><span class="eyebrow">Identity &amp; Access</span><h2>Registered Users</h2></div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-            <input id="adminUserSearch" aria-label="Search users by name, username, or email" class="input" type="search" placeholder="Search name, username, or email…" style="width:min(240px,100%);padding:7px 12px;font-size:0.8rem;" />
+            <input id="adminUserSearch" aria-label="Search users by name, username, or email" class="input" type="search" enterkeyhint="search" placeholder="Search name, username, or email…" style="width:min(240px,100%);padding:7px 12px;font-size:0.8rem;" />
             <div id="adminRoleFilters" class="slicer-pills">
               <button type="button" class="slicer-pill active" data-rfilter="ALL">All</button>
               <button type="button" class="slicer-pill" data-rfilter="ADMIN">Admins</button>
@@ -88,18 +90,19 @@
         </div>
         <div class="table-wrap">
           <table class="data-table">
-            <thead><tr><th>ID</th><th>Name</th><th>Email</th><th>Role</th><th>Status &amp; Controls</th></tr></thead>
+            <caption class="visually-hidden">Registered user accounts and moderation controls</caption>
+            <thead><tr><th scope="col">ID</th><th scope="col">Name</th><th scope="col">Email</th><th scope="col">Role</th><th scope="col">Status &amp; Controls</th></tr></thead>
             <tbody id="adminUsersBody"></tbody>
           </table>
         </div>
       </section>
 
       <!-- TAB 2: PLATFORM LEDGER (NEW) -->
-      <section class="card" data-adm-panel="ledger" hidden>
+      <section class="card" id="adm-panel-ledger" role="tabpanel" aria-labelledby="adm-tab-ledger" data-adm-panel="ledger" hidden>
         <div class="sec-head">
           <div><span class="eyebrow">Global Financial Records</span><h2>Platform Ledger Explorer</h2></div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-            <input id="adminLedgerSearch" aria-label="Filter ledger by description, category, or user" class="input" type="search" placeholder="Filter description, category, user…" style="width:min(240px,100%);padding:7px 12px;font-size:0.8rem;" />
+            <input id="adminLedgerSearch" aria-label="Filter ledger by description, category, or user" class="input" type="search" enterkeyhint="search" placeholder="Filter description, category, user…" style="width:min(240px,100%);padding:7px 12px;font-size:0.8rem;" />
             <button type="button" id="exportLedgerJsonBtn" class="btn btn-primary btn-sm">Export Full JSON Ledger</button>
           </div>
         </div>
@@ -108,7 +111,8 @@
             <div class="eyebrow" style="margin-bottom:8px;color:var(--outflow);">Recent Platform Expenses (<span id="admExpCount">0</span>)</div>
             <div class="table-wrap" style="max-height:360px;overflow:auto;">
               <table class="data-table">
-                <thead><tr><th>Date</th><th>Description</th><th>Category</th><th>Amount</th></tr></thead>
+                <caption class="visually-hidden">Recent platform expenses</caption>
+                <thead><tr><th scope="col">Date</th><th scope="col">Description</th><th scope="col">Category</th><th scope="col">Amount</th></tr></thead>
                 <tbody id="adminExpensesBody"></tbody>
               </table>
             </div>
@@ -117,7 +121,8 @@
             <div class="eyebrow" style="margin-bottom:8px;color:var(--inflow);">Recent Platform Incomes (<span id="admIncCount">0</span>)</div>
             <div class="table-wrap" style="max-height:360px;overflow:auto;">
               <table class="data-table">
-                <thead><tr><th>Date</th><th>Source</th><th>Category</th><th>Amount</th></tr></thead>
+                <caption class="visually-hidden">Recent platform incomes</caption>
+                <thead><tr><th scope="col">Date</th><th scope="col">Source</th><th scope="col">Category</th><th scope="col">Amount</th></tr></thead>
                 <tbody id="adminIncomesBody"></tbody>
               </table>
             </div>
@@ -126,7 +131,7 @@
       </section>
 
       <!-- TAB 3: AUDIT LOGS -->
-      <section class="card" data-adm-panel="audit" hidden>
+      <section class="card" id="adm-panel-audit" role="tabpanel" aria-labelledby="adm-tab-audit" data-adm-panel="audit" hidden>
         <div class="sec-head">
           <div><span class="eyebrow">Security Trail</span><h2>Audit Logs</h2></div>
           <button type="button" id="exportAuditBtn" class="btn btn-sm">Export CSV</button>
@@ -135,7 +140,7 @@
       </section>
 
       <!-- TAB 4: ML GOVERNANCE -->
-      <section class="card" data-adm-panel="ml" hidden>
+      <section class="card" id="adm-panel-ml" role="tabpanel" aria-labelledby="adm-tab-ml" data-adm-panel="ml" hidden>
         <div class="sec-head">
           <div><span class="eyebrow">Dual-Engine Retraining &amp; Model Fleet</span><h2>ML Governance</h2></div>
           <button type="button" id="triggerRetrainBtn" class="btn btn-primary btn-sm">Trigger ML Retrain</button>
@@ -144,11 +149,11 @@
       </section>
 
       <!-- TAB 5: SYSTEM TELEMETRY & SPRING LOGS (NEW) -->
-      <section class="card" data-adm-panel="telemetry" hidden>
+      <section class="card" id="adm-panel-telemetry" role="tabpanel" aria-labelledby="adm-tab-telemetry" data-adm-panel="telemetry" hidden>
         <div class="sec-head">
           <div><span class="eyebrow">JVM Runtime &amp; Server Diagnostics</span><h2>System Telemetry &amp; Spring Logs</h2></div>
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-            <input id="sysLogSearch" aria-label="Filter Spring system logs" class="input" type="search" placeholder="Filter Spring logs…" style="width:min(210px,100%);padding:7px 12px;font-size:0.8rem;" />
+            <input id="sysLogSearch" aria-label="Filter Spring system logs" class="input" type="search" enterkeyhint="search" placeholder="Filter Spring logs…" style="width:min(210px,100%);padding:7px 12px;font-size:0.8rem;" />
             <button type="button" id="refreshSysLogsBtn" class="btn btn-sm">Reload Logs</button>
           </div>
         </div>
@@ -157,7 +162,7 @@
       </section>
 
       <!-- TAB 6: BROADCAST -->
-      <section class="card" data-adm-panel="broadcast" hidden>
+      <section class="card" id="adm-panel-broadcast" role="tabpanel" aria-labelledby="adm-tab-broadcast" data-adm-panel="broadcast" hidden>
         <div class="sec-head"><div><span class="eyebrow">System Announcements</span><h2>Broadcast Notification</h2></div></div>
         <div id="bcTemplates" class="quick-chips-row" style="margin-bottom:14px;">
           <button type="button" class="quick-chip" data-bct="Scheduled Maintenance|ExpenseTracker PRO will undergo a brief 5-minute maintenance window tonight at 02:00 UTC.">Maintenance</button>
@@ -175,7 +180,7 @@
       </section>
 
       <!-- TAB 7: RESILIENCE & BACKUP -->
-      <section class="card" data-adm-panel="resilience" hidden>
+      <section class="card" id="adm-panel-resilience" role="tabpanel" aria-labelledby="adm-tab-resilience" data-adm-panel="resilience" hidden>
         <div class="sec-head">
           <div><span class="eyebrow">Database &amp; Cloud Sync</span><h2>Resilience &amp; Backups</h2></div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
@@ -190,27 +195,27 @@
   </div>
 
   <!-- Create User Modal -->
-  <div id="createUserModal" class="modal-backdrop">
+  <div id="createUserModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="createUserTitle" hidden>
     <div class="modal-box" style="max-width:480px;">
       <div class="sec-head" style="margin-bottom:12px;">
-        <div><span class="eyebrow">Super Admin Provisioning</span><h3 class="serif" style="margin:2px 0 0;font-size:1.35rem;">Create New User</h3></div>
+        <div><span class="eyebrow">Super Admin Provisioning</span><h3 id="createUserTitle" class="serif" style="margin:2px 0 0;font-size:1.35rem;">Create New User</h3></div>
         <button type="button" class="btn btn-icon" data-close-adm-modal aria-label="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
       </div>
       <form id="createUserForm">
         <div class="field-row">
-          <div class="field"><label for="cuName">Full Name</label><input id="cuName" class="input" required placeholder="Jane Doe" /></div>
-          <div class="field"><label for="cuUsername">Username</label><input id="cuUsername" class="input" required minlength="3" placeholder="janedoe" /></div>
+          <div class="field"><label for="cuName">Full Name</label><input id="cuName" class="input" required autocomplete="name" placeholder="Jane Doe" /></div>
+          <div class="field"><label for="cuUsername">Username</label><input id="cuUsername" class="input" required minlength="3" autocomplete="off" spellcheck="false" autocapitalize="none" autocorrect="off" placeholder="janedoe" /></div>
         </div>
-        <div class="field"><label for="cuEmail">Email</label><input id="cuEmail" class="input" type="email" required placeholder="jane@company.com" /></div>
+        <div class="field"><label for="cuEmail">Email</label><input id="cuEmail" class="input" type="email" required autocomplete="off" spellcheck="false" placeholder="jane@company.com" /></div>
         <div class="field-row">
-          <div class="field"><label for="cuPassword">Initial Password</label><input id="cuPassword" class="input" type="password" required minlength="8" placeholder="Min 8 characters" /></div>
+          <div class="field"><label for="cuPassword">Initial Password</label><input id="cuPassword" class="input" type="password" required minlength="8" autocomplete="new-password" placeholder="Min 8 characters" /></div>
           <div class="field"><label for="cuRole">Role</label>
             <select id="cuRole" class="select"><option value="ROLE_USER">USER</option><option value="ROLE_ADMIN">ADMIN</option><option value="ROLE_SUPPORT">SUPPORT</option></select>
           </div>
         </div>
         <div class="field-row">
-          <div class="field"><label for="cuInitialPin">User 6-Digit PIN (Optional)</label><input id="cuInitialPin" class="input mono" type="password" maxlength="6" pattern="^$|^[0-9]{6}$" placeholder="Optional 6 digits" /></div>
-          <div class="field"><label for="cuStepUpPin">Your Admin 6-Digit PIN</label><input id="cuStepUpPin" class="input mono" type="password" required maxlength="6" pattern="^[0-9]{6}$" placeholder="Admin step-up PIN" /></div>
+          <div class="field"><label for="cuInitialPin">User 6-Digit PIN (Optional)</label><input id="cuInitialPin" class="input mono" type="password" inputmode="numeric" autocomplete="off" maxlength="6" pattern="^$|^[0-9]{6}$" placeholder="Optional 6 digits" /></div>
+          <div class="field"><label for="cuStepUpPin">Your Admin 6-Digit PIN</label><input id="cuStepUpPin" class="input mono" type="password" inputmode="numeric" autocomplete="off" required maxlength="6" pattern="^[0-9]{6}$" placeholder="Admin step-up PIN" /></div>
         </div>
         <button type="submit" class="btn btn-primary btn-block" style="margin-top:10px;">Provision Account</button>
       </form>
@@ -218,7 +223,7 @@
   </div>
 
   <!-- User Deep-Dive Inspect Modal -->
-  <div id="inspectUserModal" class="modal-backdrop">
+  <div id="inspectUserModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="inspectUserTitle" hidden>
     <div class="modal-box" style="max-width:520px;">
       <div class="sec-head" style="margin-bottom:12px;">
         <div><span class="eyebrow">Account Forensics</span><h3 id="inspectUserTitle" class="serif" style="margin:2px 0 0;font-size:1.35rem;">User Details</h3></div>

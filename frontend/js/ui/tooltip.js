@@ -137,11 +137,14 @@ export function initTooltips() {
   // Override native browser HTML5 required/pattern/email validation bubbles globally
   let lastInvalidForm = null;
   let lastInvalidAt = 0;
+  const ariaFlagged = new WeakSet();
 
   document.addEventListener("invalid", (e) => {
     e.preventDefault(); // Suppress native OS validation tooltip
     const el = e.target;
     if (!el || !el.validity) return;
+    el.setAttribute("aria-invalid", "true");
+    ariaFlagged.add(el);
 
     const form = el.form || el.closest("form");
     const now = performance.now();
@@ -174,12 +177,20 @@ export function initTooltips() {
   document.addEventListener("input", (e) => {
     if (e.target?.classList?.contains("et-field-invalid")) {
       e.target.classList.remove("et-field-invalid");
+      if (ariaFlagged.has(e.target)) {
+        e.target.setAttribute("aria-invalid", "false");
+        ariaFlagged.delete(e.target);
+      }
       if (activeEl === e.target) hide(true);
     }
   }, true);
   document.addEventListener("change", (e) => {
     if (e.target?.classList?.contains("et-field-invalid")) {
       e.target.classList.remove("et-field-invalid");
+      if (ariaFlagged.has(e.target)) {
+        e.target.setAttribute("aria-invalid", "false");
+        ariaFlagged.delete(e.target);
+      }
       if (activeEl === e.target) hide(true);
     }
   }, true);

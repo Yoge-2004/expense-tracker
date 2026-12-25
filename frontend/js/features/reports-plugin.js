@@ -126,7 +126,7 @@ export function initReportsAndTransfers({
     if (!panel) return;
     if (!jobs || jobs.length === 0) {
       panel.style.display = "none";
-      panel.innerHTML = "";
+      panel.replaceChildren();
       return;
     }
     panel.style.display = "block";

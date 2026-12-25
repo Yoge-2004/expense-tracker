@@ -126,7 +126,7 @@ export class AllocationRing3D {
         return { key, amt, floor: Math.floor(exact), rem: exact - Math.floor(exact), share: amt / grandTotal };
       });
       let remUnits = 100 - raw.reduce((s, x) => s + x.floor, 0);
-      [...raw].sort((a, b) => b.rem - a.rem).forEach(x => {
+      raw.toSorted((a, b) => b.rem - a.rem).forEach(x => {
         if (remUnits > 0) { x.floor += 1; remUnits--; }
       });
       items = raw.map(x => ({ key: x.key, amt: x.amt, pct: x.floor, share: x.share }));

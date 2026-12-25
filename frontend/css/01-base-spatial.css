@@ -95,9 +95,56 @@ body.stealth-mode .stealth-val { filter: blur(10px); user-select: none; transiti
   animation: particlePop 0.72s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
-::-webkit-scrollbar { width: 7px; height: 7px; }
-::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { background: rgba(var(--c1-rgb), 0.28); border-radius: 999px; }
+:root {
+  --scrollbar-thumb: rgba(var(--c1-rgb), 0.62);
+  --scrollbar-track: transparent;
+  color-scheme: light dark;
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+}
+:root:has(> head > meta[name="color-scheme"][content="dark"]) { color-scheme: dark; }
+:root:has(> head > meta[name="color-scheme"][content="light"]) { color-scheme: light; }
+[data-theme="dark"] {
+  --scrollbar-thumb: rgba(var(--c1-rgb), 0.68);
+  color-scheme: dark;
+}
+[data-theme="light"] {
+  --scrollbar-thumb: rgba(var(--c1-rgb), 0.72);
+  color-scheme: light;
+}
+@supports not (scrollbar-color: auto) {
+  :root { scrollbar-width: auto; }
+  ::-webkit-scrollbar { width: 7px; height: 7px; }
+  ::-webkit-scrollbar-track { background: var(--scrollbar-track); }
+  ::-webkit-scrollbar-thumb { background: var(--scrollbar-thumb); border-radius: 999px; }
+}
+
+.visually-hidden:where(:not(:focus-within, :active)) {
+  position: absolute !important;
+  clip-path: inset(50%) !important;
+  overflow: hidden !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  white-space: nowrap !important;
+}
+.skip-link:focus-visible {
+  position: fixed;
+  top: 12px;
+  left: 12px;
+  z-index: 10000;
+  padding: 10px 16px;
+  border-radius: 10px;
+  background: var(--c1);
+  color: var(--btn-ink);
+  font-weight: 700;
+  font-size: 0.85rem;
+  box-shadow: var(--shadow);
+  outline: 2px solid var(--c4);
+  outline-offset: 2px;
+}
 
 /* Staggered Expense / Income / Planning Row Cascade Animations */
 @keyframes txSlideIn {
@@ -121,8 +168,7 @@ body.stealth-mode .stealth-val { filter: blur(10px); user-select: none; transiti
   animation: txSlideIn 0.48s cubic-bezier(0.16, 1, 0.3, 1) both;
   animation-delay: calc(var(--idx, 0) * 55ms);
 }
-[data-theme="dark"] { color-scheme: dark; }
-[data-theme="light"] { color-scheme: light; }
+/* Theme color-scheme synchronization is declared on :root above */
 
 
 /* v35: Living Natural-Pigment Architectural Atmosphere & Site-Wide Choreography */

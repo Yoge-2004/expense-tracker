@@ -78,7 +78,7 @@ export function initExpenseAutoCategory({ finance, bus, toast, getSnapshot, isMl
     userManuallyPicked = false;
     lastAiPred = null;
     badge.textContent = "";
-    bar.innerHTML = "";
+    bar.replaceChildren();
   };
 
   bus.on("expense:ai:reset", resetAiAssist);
@@ -108,7 +108,7 @@ export function initExpenseAutoCategory({ finance, bus, toast, getSnapshot, isMl
     clearTimeout(mlTimer);
     if (text.length < 2) {
       badge.textContent = "";
-      bar.innerHTML = "";
+      bar.replaceChildren();
       lastAiPred = null;
       return;
     }

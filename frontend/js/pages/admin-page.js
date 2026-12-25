@@ -121,9 +121,9 @@ async function loadAdmin() {
         <td>
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:nowrap;">
             <span class="badge ${active ? "badge-inflow" : "badge-outflow"}">${u.accountLocked ? "Locked" : (active ? "Active" : "Disabled")}</span>
-            <button type="button" class="btn btn-xs" data-inspect-uid="${esc(u.id)}" title="Inspect account forensics">Inspect</button>
+            <button type="button" class="btn btn-xs" data-inspect-uid="${esc(u.id)}" title="Inspect account forensics" aria-label="Inspect ${esc(u.name || u.username || `user ${u.id}`)}">Inspect</button>
             <div class="adm-act-wrap" style="position:relative;">
-              <button type="button" class="btn btn-xs" data-adm-menu-btn="${esc(u.id)}" aria-haspopup="menu" aria-expanded="false">Actions &#9662;</button>
+              <button type="button" class="btn btn-xs" data-adm-menu-btn="${esc(u.id)}" aria-haspopup="menu" aria-expanded="false" aria-label="Actions for ${esc(u.name || u.username || `user ${u.id}`)}">Actions &#9662;</button>
               <div class="adm-act-menu" hidden style="display:none;position:absolute;right:0;top:calc(100% + 6px);z-index:60;min-width:180px;padding:6px;border-radius:12px;background:var(--surface,#121a1e);border:1px solid rgba(212,174,109,0.32);box-shadow:0 18px 40px -10px rgba(0,0,0,0.75);gap:4px;">
                 <button type="button" class="btn btn-xs" style="justify-content:flex-start;border:none;background:transparent;" data-toggle-user="${esc(u.id)}" data-next="${!active}">${active ? "Disable Account" : "Enable Account"}</button>
                 <button type="button" class="btn btn-xs" style="justify-content:flex-start;border:none;background:transparent;" data-role-user="${esc(u.id)}" data-next-role="${isAdmin ? "ROLE_USER" : "ROLE_ADMIN"}">${isAdmin ? "Demote to User" : "Promote to Admin"}</button>
@@ -407,8 +407,25 @@ document.addEventListener("click", (e) => {
 /* v73-admin-command-center */
 let trendsChartInstance = null;
 
-function openAdmModal(id) { const m = document.getElementById(id); if (m) { m.hidden = false; m.classList.add("open"); } }
-function closeAdmModals() { document.querySelectorAll("#createUserModal, #inspectUserModal").forEach(m => { m.classList.remove("open"); m.hidden = true; }); }
+let _admModalTrigger = null;
+function openAdmModal(id) {
+  const m = document.getElementById(id);
+  if (!m) return;
+  if (document.activeElement instanceof HTMLElement) _admModalTrigger = document.activeElement;
+  m.hidden = false;
+  m.classList.add("open");
+  document.querySelector(".spatial-ui-layer")?.setAttribute("inert", "");
+  setTimeout(() => m.querySelector("input:not([type=hidden]),button,select")?.focus(), 40);
+}
+function closeAdmModals() {
+  const hadOpen = Array.from(document.querySelectorAll("#createUserModal, #inspectUserModal")).some(m => !m.hidden || m.classList.contains("open"));
+  document.querySelectorAll("#createUserModal, #inspectUserModal").forEach(m => { m.classList.remove("open"); m.hidden = true; });
+  document.querySelector(".spatial-ui-layer")?.removeAttribute("inert");
+  if (hadOpen && _admModalTrigger?.isConnected) {
+    _admModalTrigger.focus();
+    _admModalTrigger = null;
+  }
+}
 document.querySelectorAll("[data-close-adm-modal]").forEach(b => b.addEventListener("click", closeAdmModals));
 document.querySelectorAll("#createUserModal, #inspectUserModal").forEach(m => m.addEventListener("click", e => { if (e.target === m) closeAdmModals(); }));
 
@@ -650,4 +667,9 @@ document.addEventListener("click", (e) => {
 });
 window.addEventListener("scroll", closeAdmActionMenu, { passive: true });
 
-document.addEventListener("keydown", (e) => { if (e.key === "Escape") { closeAdmActionMenu(); closeAdmModals(); } });
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !e.defaultPrevented && !document.querySelector("dialog[open]")) {
+    closeAdmActionMenu();
+    closeAdmModals();
+  }
+});

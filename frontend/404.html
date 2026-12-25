@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
 <meta charset="UTF-8" />
 <meta name="theme-color" content="#0f1619" />
-<meta name="color-scheme" content="dark light" />
+<meta name="color-scheme" content="light dark" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>404 — Page Not Found · ExpenseTracker Pro</title>
 <meta name="description" content="HTTP 404 Not Found — The requested ExpenseTracker Pro page could not be located." />
@@ -99,7 +99,7 @@
   <a href="/dashboard.html" class="brand-mark"><span class="brand-dot"></span> ExpenseTracker</a>
 
   <div class="hud-actions">
-    <button type="button" id="soundBtn" class="pill-btn">🔇 Unmute Water</button>
+    <button type="button" id="soundBtn" class="pill-btn" aria-pressed="false">🔇 Unmute Water</button>
   </div>
 
   <main class="hud-top">
@@ -110,7 +110,7 @@
 
   <a href="/dashboard.html" id="homeFloat" class="home-float">Return to Vault &rarr;</a>
 
-  <canvas id="tank"></canvas>
+  <canvas id="tank" aria-hidden="true"></canvas>
 
 <script>
 (() => {
@@ -268,14 +268,16 @@
         src.connect(lp).connect(ambientGain).connect(audioCtx.destination);
         src.start();
       } else {
-        audioCtx.resume();
+        audioCtx.resume?.().catch(() => {});
         ambientGain.gain.setTargetAtTime(0.22, audioCtx.currentTime, 0.15);
       }
       audioOn = true;
+      btn.setAttribute("aria-pressed", "true");
       btn.textContent = "🔊 Mute Water";
     } else {
       if (ambientGain && audioCtx) ambientGain.gain.setTargetAtTime(0.0001, audioCtx.currentTime, 0.15);
       audioOn = false;
+      btn.setAttribute("aria-pressed", "false");
       btn.textContent = "🔇 Unmute Water";
     }
   }
@@ -312,16 +314,23 @@
   resize();
 
   // Detect browser window movement ("Give the window a shake to stir the water")
+  const reducedMotionMq = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+  let prefersReducedMotion = Boolean(reducedMotionMq?.matches);
   let lastWinX = window.screenX, lastWinY = window.screenY;
-  const shakeTimer = setInterval(() => {
-    if (document.hidden) return;
-    const dx = window.screenX - lastWinX;
-    const dy = window.screenY - lastWinY;
-    if (Math.abs(dx) > 4 || Math.abs(dy) > 4) {
-      stirTank(Math.max(-1, Math.min(1, dx / 40)));
-      lastWinX = window.screenX; lastWinY = window.screenY;
-    }
-  }, 60);
+  let shakeTimer = 0;
+  function startShakeWatch() {
+    if (shakeTimer || prefersReducedMotion) return;
+    shakeTimer = setInterval(() => {
+      if (document.hidden) return;
+      const dx = window.screenX - lastWinX;
+      const dy = window.screenY - lastWinY;
+      if (Math.abs(dx) > 4 || Math.abs(dy) > 4) {
+        stirTank(Math.max(-1, Math.min(1, dx / 40)));
+        lastWinX = window.screenX; lastWinY = window.screenY;
+      }
+    }, 60);
+  }
+  startShakeWatch();
 
   function stirTank(dir = 1) {
     for (let i = 0; i <= COLS; i++) {
@@ -410,7 +419,6 @@
   // --- 6. Physics & Rendering Loop ---
   const leftD = new Float32Array(COLS + 1);
   const rightD = new Float32Array(COLS + 1);
-  const prefersReducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
   let time = 0;
   let rafId = 0;
   function step() {
@@ -753,13 +761,24 @@
     ctx.fill();
   }
 
+  reducedMotionMq?.addEventListener?.("change", (ev) => {
+    prefersReducedMotion = ev.matches;
+    if (prefersReducedMotion) {
+      if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+      if (shakeTimer) { clearInterval(shakeTimer); shakeTimer = 0; }
+      draw();
+    } else {
+      startShakeWatch();
+      if (!rafId && !document.hidden) rafId = requestAnimationFrame(step);
+    }
+  });
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) { if (rafId) { cancelAnimationFrame(rafId); rafId = 0; } }
     else if (!rafId && !prefersReducedMotion) { rafId = requestAnimationFrame(step); }
   });
   window.addEventListener("pagehide", () => {
     if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
-    clearInterval(shakeTimer);
+    if (shakeTimer) { clearInterval(shakeTimer); shakeTimer = 0; }
     try { audioCtx?.close(); } catch {}
   }, { once: true });
   rafId = requestAnimationFrame(step);

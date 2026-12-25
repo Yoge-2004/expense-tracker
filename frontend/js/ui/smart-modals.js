@@ -170,7 +170,11 @@ function mountSmartExpenseParser() {
 
   box.querySelector("#expSmartApply").addEventListener("click", applyParse);
   box.querySelector("#expSmartLine").addEventListener("keydown", (e) => {
-    if (e.key === "Enter") { e.preventDefault(); applyParse(); }
+    if (e.key === "Enter") {
+      e.preventDefault();
+      if (e.isComposing || e.keyCode === 229) return;
+      applyParse();
+    }
   });
 }
 

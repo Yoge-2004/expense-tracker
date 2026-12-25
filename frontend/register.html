@@ -3,10 +3,11 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="theme-color" content="#0f1619" />
-  <meta name="color-scheme" content="dark light" />
+  <meta name="color-scheme" content="light dark" />
+  <script src="js/core/theme-boot.js"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Create Account — ExpenseTracker Pro</title>
-  <meta name="description" content="Create your ExpenseTracker Pro account with OTP verification, 6-to-8 digit Security PIN, multi-currency ledgers, and AI receipt scanning." />
+  <meta name="description" content="Create your ExpenseTracker Pro account with OTP verification, 6-digit Security PIN, multi-currency ledgers, and AI receipt scanning." />
   <meta name="robots" content="index, follow" />
   <link rel="canonical" href="https://cozy-narwhal-3099ad.netlify.app/register.html" />
   <meta property="og:type" content="website" />
@@ -37,35 +38,35 @@
     <section class="auth-hero">
       <span class="badge badge-warn">New Spatial Vault</span>
       <h1>Launch your personal finance cockpit.</h1>
-      <p>Full-stack Spring Boot security with OTP verification, 6–8 digit Security PIN, multi-currency support, and live 3D telemetry.</p>
+      <p>Full-stack Spring Boot security with OTP verification, 6-digit Security PIN, multi-currency support, and live 3D telemetry.</p>
     </section>
 
     <section class="card tilt-3d auth-card">
       <div style="display:flex;justify-content:space-between;align-items:center;">
         <span class="eyebrow">ExpenseTracker PRO</span>
         <button type="button" class="btn btn-icon" data-toggle-theme aria-label="Switch Theme">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="M2 12h2"/><path d="M20 12h2"/></svg>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="M2 12h2"/><path d="M20 12h2"/></svg>
         </button>
       </div>
       <h2>Create Account</h2>
       <p class="auth-sub">Create your private wealth vault in under 30 seconds.</p>
       <form id="registerForm">
         <div class="field-row">
-          <div class="field"><label for="regName">Full Name</label><input id="regName" class="input" required placeholder="Yogeshwaran M" /></div>
-          <div class="field"><label for="regUsername">Username</label><input id="regUsername" class="input" required placeholder="yogesh_2004" /><small id="userAvailHint" style="font-size:0.7rem;color:var(--muted);"></small></div>
+          <div class="field"><label for="regName">Full Name</label><input id="regName" class="input" required autocomplete="name" enterkeyhint="next" placeholder="Yogeshwaran M" /></div>
+          <div class="field"><label for="regUsername">Username</label><input id="regUsername" class="input" required autocomplete="username" spellcheck="false" autocapitalize="none" autocorrect="off" enterkeyhint="next" placeholder="yogesh_2004" /><small id="userAvailHint" aria-live="polite" style="font-size:0.7rem;color:var(--muted);"></small></div>
         </div>
         <div class="field"><label for="regEmail">Email</label>
-          <div style="display:flex;gap:8px;"><input id="regEmail" class="input" type="email" required placeholder="you@domain.com" /><button type="button" id="sendOtpBtn" class="btn btn-sm">Send OTP</button></div>
+          <div style="display:flex;gap:8px;"><input id="regEmail" class="input" type="email" required autocomplete="email" spellcheck="false" enterkeyhint="next" placeholder="you@domain.com" /><button type="button" id="sendOtpBtn" class="btn btn-sm">Send OTP</button></div>
         </div>
         <div class="field-row">
-          <div class="field"><label for="regOtp">Email OTP</label><input id="regOtp" class="input mono" placeholder="6-digit OTP" /></div>
+          <div class="field"><label for="regOtp">Email OTP</label><input id="regOtp" class="input mono" inputmode="numeric" maxlength="6" autocomplete="one-time-code" enterkeyhint="next" placeholder="6-digit OTP" /></div>
           <div class="field"><label for="regCurrency">Currency</label>
             <select id="regCurrency" class="select"><option value="INR">INR (₹)</option><option value="USD">USD ($)</option><option value="EUR">EUR (€)</option><option value="GBP">GBP (£)</option><option value="AED">AED</option><option value="SGD">SGD</option></select>
           </div>
         </div>
         <div class="field-row">
-          <div class="field"><label for="regPassword">Password</label><input id="regPassword" class="input" type="password" required minlength="8" placeholder="••••••••" /></div>
-          <div class="field"><label for="regPin">Security PIN (Optional)</label><input id="regPin" class="input mono" type="password" maxlength="8" placeholder="6 digits" /></div>
+          <div class="field"><label for="regPassword">Password</label><input id="regPassword" class="input" type="password" required minlength="8" autocomplete="new-password" enterkeyhint="next" placeholder="••••••••" /></div>
+          <div class="field"><label for="regPin">Security PIN (Optional)</label><input id="regPin" class="input mono" type="password" inputmode="numeric" maxlength="6" pattern="^$|^[0-9]{6}$" autocomplete="off" enterkeyhint="done" placeholder="6 digits" /></div>
         </div>
         <button type="submit" class="btn btn-primary btn-block" style="margin-top:6px;">Create Spatial Vault</button>
       </form>

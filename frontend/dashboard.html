@@ -3,7 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="theme-color" content="#0f1619" />
-  <meta name="color-scheme" content="dark light" />
+  <meta name="color-scheme" content="light dark" />
+  <script src="js/core/theme-boot.js"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ExpenseTracker Pro — Spatial Financial Cockpit</title>
   <meta name="description" content="Your private ExpenseTracker Pro cockpit for tracking expenses, incomes, recurring mandates, budgets, savings goals, and AI forecasts." />
@@ -19,19 +20,20 @@
   <link rel="stylesheet" href="css/01-base-spatial.css" />
   <link rel="stylesheet" href="css/02-glass-primitives.css" />
   <link rel="stylesheet" href="css/03-dashboard-layout.css" />
-  <script src="js/vendor/chart.umd.min.js"></script>
+  <script defer src="js/vendor/chart.umd.min.js"></script>
 </head>
 <body>
+  <a href="#main-content" class="skip-link visually-hidden">Skip to main content</a>
   <canvas id="spatialCanvas" aria-hidden="true"></canvas>
   <button type="button" id="exitSpatialBtn" class="spatial-exit-pill" aria-label="Exit 3D Vault Inspect">✦ Exit 3D Vault · Click or Space to Burst · Esc</button>
   <div class="scroll-hairline" aria-hidden="true"></div>
 
   <!-- Mobile Slide-Over Drawer -->
-  <div id="drawerScrim" class="drawer-scrim"></div>
-  <aside id="mobileDrawer" class="mobile-drawer" aria-label="Mobile Navigation">
+  <div id="drawerScrim" class="drawer-scrim" aria-hidden="true"></div>
+  <aside id="mobileDrawer" class="mobile-drawer" aria-label="Mobile Navigation" aria-hidden="true" inert>
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
       <strong class="serif" style="font-size:1.3rem;">ExpenseTracker</strong>
-      <button type="button" id="closeDrawerBtn" class="btn btn-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+      <button type="button" id="closeDrawerBtn" class="btn btn-icon" aria-label="Close navigation menu"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
     </div>
     <button type="button" class="btn btn-primary btn-block" data-new-expense>+ Record Expense</button>
     <button type="button" class="btn btn-block" data-open-modal="incomeModal">+ Record Income</button>
@@ -68,7 +70,7 @@
 
       <!-- Animated Financial Health Gauge -->
       <div class="health-widget" title="Computed from savings rate, budget adherence & recurring ratio">
-        <svg class="health-ring" viewBox="0 0 48 48">
+        <svg class="health-ring" viewBox="0 0 48 48" aria-hidden="true">
           <circle class="bg" cx="24" cy="24" r="20"></circle>
           <circle id="healthRingFg" class="fg" cx="24" cy="24" r="20"></circle>
         </svg>
@@ -95,10 +97,10 @@
       <header class="topbar">
         <div class="topbar-left">
           <button type="button" id="openDrawerBtn" class="btn btn-icon mobile-menu-btn" aria-label="Menu"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg></button>
-          <div class="search-box">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-            <input id="globalSearch" aria-label="Search transactions and categories" class="input" type="search" placeholder="Search transactions, categories… (Ctrl+K)" />
-          </div>
+          <search class="search-box">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+            <input id="globalSearch" aria-label="Search transactions and categories" class="input" type="search" enterkeyhint="search" placeholder="Search transactions, categories… (Ctrl+K)" />
+          </search>
         </div>
 
         <div class="topbar-right">
@@ -110,10 +112,10 @@
             <option value="nordic">Nordic Birch &amp; Fjord</option>
             <option value="kyoto">Kyoto Matcha &amp; Lacquer</option>
           </select>
-          <button type="button" id="spatialInspectBtn" class="btn btn-icon dock-desktop-only" title="Inspect 3D Financial Vault (Alt+V)" aria-label="3D Vault Inspect"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2 2 7l10 5 10-5-10-5Z"/><path d="m2 17 10 5 10-5"/><path d="m2 12 10 5 10-5"/></svg></button>
-          <button type="button" id="soundToggleBtn" class="btn btn-icon dock-desktop-only" title="Toggle Tactile Sound FX (Alt+M)" aria-label="Sound FX"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg></button>
+          <button type="button" id="spatialInspectBtn" class="btn btn-icon dock-desktop-only" title="Inspect 3D Financial Vault (Alt+V)" aria-label="3D Vault Inspect" aria-pressed="false"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2 2 7l10 5 10-5-10-5Z"/><path d="m2 17 10 5 10-5"/><path d="m2 12 10 5 10-5"/></svg></button>
+          <button type="button" id="soundToggleBtn" class="btn btn-icon dock-desktop-only" title="Toggle Tactile Sound FX (Alt+M)" aria-label="Sound FX" aria-pressed="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg></button>
           <button type="button" id="openCmdBtn" class="btn btn-icon dock-desktop-only" title="Command Palette (Ctrl+K)" aria-label="Command Palette"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3V6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3"/></svg></button>
-          <button type="button" class="btn btn-icon dock-desktop-only" data-toggle-stealth title="Stealth Privacy Mode (Alt+S)" aria-label="Stealth Mode"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" y1="2" x2="22" y2="22"/></svg></button>
+          <button type="button" class="btn btn-icon dock-desktop-only" data-toggle-stealth title="Stealth Privacy Mode (Alt+S)" aria-label="Stealth Mode" aria-pressed="false"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" y1="2" x2="22" y2="22"/></svg></button>
           <button type="button" class="btn btn-icon dock-desktop-only" data-open-modal="studioModal" title="Theme Studio &amp; Wallpaper (Alt+T)" aria-label="Theme Studio"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/></svg></button>
           <button type="button" id="notifBellBtn" class="btn btn-icon" data-open-modal="notifModal" title="Notifications Inbox" aria-label="Notifications"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg></button>
           <button type="button" class="btn btn-icon" data-toggle-theme title="Switch Light / Dark" aria-label="Switch Theme"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg></button>
@@ -122,7 +124,8 @@
         </div>
       </header>
 
-      <main class="shell">
+      <main id="main-content" tabindex="-1" class="shell">
+        <h1 class="visually-hidden">ExpenseTracker Pro Financial Cockpit</h1>
         <div id="workspaceTabs" class="workspace-tabs" role="tablist" aria-label="Workspace Sections">
           <button type="button" class="slicer-pill active" role="tab" aria-selected="true" data-nav-group="overview" data-idx="0">Overview &amp; Ledger</button>
           <button type="button" class="slicer-pill" role="tab" aria-selected="false" data-nav-group="analytics" data-idx="1">Analytics &amp; ML</button>
@@ -166,7 +169,7 @@
             </div>
             <div class="ring-stage-glow"><svg class="ring-dial-svg" viewBox="0 0 240 240" aria-hidden="true"><circle cx="120" cy="120" r="102" fill="none" stroke="currentColor" stroke-width="0.6" stroke-dasharray="2 4" opacity="0.28"/><line x1="120" y1="6" x2="120" y2="17" stroke="currentColor" stroke-width="1.6" opacity="0.75" transform="rotate(0 120 120)"/><line x1="120" y1="12" x2="120" y2="17" stroke="currentColor" stroke-width="0.7" opacity="0.2" transform="rotate(6 120 120)"/><line x1="120" y1="12" x2="120" y2="17" stroke="currentColor" stroke-width="0.7" opacity="0.2" transform="rotate(12 120 120)"/><line x1="120" y1="12" x2="120" y2="17" stroke="currentColor" stroke-width="0.7" opacity="0.2" transform="rotate(18 120 120)"/><line x1="120" y1="12" x2="120" y2="17" stroke="currentColor" stroke-width="0.7" opacity="0.2" transform="rotate(24 120 120)"/><line x1="120" y1="9" x2="120" y2="17" stroke="currentColor" stroke-width="1.1" opacity="0.42" transform="rotate(30 120 120)"/><line x1="120" y1="12" x2="120" y2="17" stroke="currentColor" stroke-width="0.7" opacity="0.2" transform="rotate(36 120 120)"/><line x1="120" y1="12" x2="120" y2="17" stroke="currentColor" stroke-width="0.7" opacity="0.2" transform="rotate(42 120 120)"/><line x1="120" y1="12" x2="120" y2="17" stroke="currentColor" stroke-width="0.7" opacity="0.2" transform="rotate(48 120 120)"/><line x1="120" y1="12" x2="120" y2="17" stroke="currentColor" stroke-width="0.7" opacity="0.2" transform="rotate(54 120 120)"/><line x1="120" y1="9" x2="120" y2="17" stroke="currentColor" stroke-width="1.1" opacity="0.42" transform="rotate(60 120 120)"/><line x1="120" y1="12" x2="120" y2="17" stroke="currentColor" stroke-width="0.7" opacity="0.2" transform="rotate(66 120 120)"/><line x1="120" y1="12" x2="120" y2="17" stroke="currentColor" stroke-width="0.7" opacity="0.2" transform="rotate(72 120 120)"/><line x1="120" y1="12" x2="120" y2="17" stroke="currentColor" stroke-width="0.7" opacity="0.2" transform="rotate(78 120 120)"/><line x1="120" y1="12" x2="120" y2="17" stroke="currentColor" stroke-width="0.7" opacity="0.2" transform="rotate(84 120 120)"/><line x1="120" y1="6" x2="120" y2="17" stroke="currentColor" stroke-width="1.6" opacity="0.75" transform="rotate(90 120 120)"/><line x1="120" y1="12" x2="120" y2="17" stroke="currentColor" stroke-width="0.7" opacity="0.2" transform="rotate(96 120 120)"/><line x1="120" y1="12" x2="120" y2="17" stroke="currentColor" stroke-width="0.7" opacity="0.2" transform="rotate(102 120 120)"/><line x1="120" y1="12" x2="120" y2="17" stroke="currentColor" stroke-width="0.7" opacity="0.2" transform="rotate(108 120 120)"/><line x1="120" y1="12" x2="120" y2="17" stroke="currentColor" stroke-width="0.7" opacity="0.2" transform="rotate(114 120 120)"/><line x1="120" y1="9" x2="120" y2="17" stroke="currentColor" stroke-width="1.1" opacity="0.42" transform="rotate(120 120 120)"/><line x1="120" y1="12" x2="120" y2="17" stroke="currentColor" stroke-width="0.7" opacity="0.2" transform="rotate(126 120 120)"/><line x1="120" y1="12" x2="120" y2="17" stroke="currentColor" stroke-width="0.7" opacity="0.2" transform="rotate(132 120 120)"/><line x1="120" y1="12" x2="120" y2="17" stroke="currentColor" stroke-width="0.7" opacity="0.2" transform="rotate(138 120 120)"/><line x1="120" y1="12" x2="120" y2="17" stroke="currentColor" stroke-width="0.7" opacity="0.2" transform="rotate(144 120 120)"/><line x1="120" y1="9" x2="120" y2="17" stroke="currentColor" stroke-width="1.1" opacity="0.42" transform="rotate(150 120 120)"/><line x1="120" y1="12" x2="120" y2="17" stroke="currentColor" stroke-width="0.7" opacity="0.2" transform="rotate(156 120 120)"/><line x1="120" y1="12" x2="120" y2="17" stroke="currentColor" stroke-width="0.7" opacity="0.2" transform="rotate(162 120 120)"/><line x1="120" y1="12" x2="120" y2="17" stroke="currentColor" stroke-width="0.7" opacity="0.2" transform="rotate(168 120 120)"/><line x1="120" y1="12" x2="120" y2="17" stroke="currentColor" stroke-width="0.7" opacity="0.2" transform="rotate(174 120 120)"/><line x1="120" y1="6" x2="120" y2="17" stroke="currentColor" stroke-width="1.6" opacity="0.75" transform="rotate(180 120 120)"/><line x1="120" y1="12" x2="120" y2="17" stroke="currentColor" stroke-width="0.7" opacity="0.2" transform="rotate(186 120 120)"/><line x1="120" y1="12" x2="120" y2="17" stroke="currentColor" stroke-width="0.7" opacity="0.2" transform="rotate(192 120 120)"/><line x1="120" y1="12" x2="120" y2="17" stroke="currentColor" stroke-width="0.7" opacity="0.2" transform="rotate(198 120 120)"/><line x1="120" y1="12" x2="120" y2="17" stroke="currentColor" stroke-width="0.7" opacity="0.2" transform="rotate(204 120 120)"/><line x1="120" y1="9" x2="120" y2="17" stroke="currentColor" stroke-width="1.1" opacity="0.42" transform="rotate(210 120 120)"/><line x1="120" y1="12" x2="120" y2="17" stroke="currentColor" stroke-width="0.7" opacity="0.2" transform="rotate(216 120 120)"/><line x1="120" y1="12" x2="120" y2="17" stroke="currentColor" stroke-width="0.7" opacity="0.2" transform="rotate(222 120 120)"/><line x1="120" y1="12" x2="120" y2="17" stroke="currentColor" stroke-width="0.7" opacity="0.2" transform="rotate(228 120 120)"/><line x1="120" y1="12" x2="120" y2="17" stroke="currentColor" stroke-width="0.7" opacity="0.2" transform="rotate(234 120 120)"/><line x1="120" y1="9" x2="120" y2="17" stroke="currentColor" stroke-width="1.1" opacity="0.42" transform="rotate(240 120 120)"/><line x1="120" y1="12" x2="120" y2="17" stroke="currentColor" stroke-width="0.7" opacity="0.2" transform="rotate(246 120 120)"/><line x1="120" y1="12" x2="120" y2="17" stroke="currentColor" stroke-width="0.7" opacity="0.2" transform="rotate(252 120 120)"/><line x1="120" y1="12" x2="120" y2="17" stroke="currentColor" stroke-width="0.7" opacity="0.2" transform="rotate(258 120 120)"/><line x1="120" y1="12" x2="120" y2="17" stroke="currentColor" stroke-width="0.7" opacity="0.2" transform="rotate(264 120 120)"/><line x1="120" y1="6" x2="120" y2="17" stroke="currentColor" stroke-width="1.6" opacity="0.75" transform="rotate(270 120 120)"/><line x1="120" y1="12" x2="120" y2="17" stroke="currentColor" stroke-width="0.7" opacity="0.2" transform="rotate(276 120 120)"/><line x1="120" y1="12" x2="120" y2="17" stroke="currentColor" stroke-width="0.7" opacity="0.2" transform="rotate(282 120 120)"/><line x1="120" y1="12" x2="120" y2="17" stroke="currentColor" stroke-width="0.7" opacity="0.2" transform="rotate(288 120 120)"/><line x1="120" y1="12" x2="120" y2="17" stroke="currentColor" stroke-width="0.7" opacity="0.2" transform="rotate(294 120 120)"/><line x1="120" y1="9" x2="120" y2="17" stroke="currentColor" stroke-width="1.1" opacity="0.42" transform="rotate(300 120 120)"/><line x1="120" y1="12" x2="120" y2="17" stroke="currentColor" stroke-width="0.7" opacity="0.2" transform="rotate(306 120 120)"/><line x1="120" y1="12" x2="120" y2="17" stroke="currentColor" stroke-width="0.7" opacity="0.2" transform="rotate(312 120 120)"/><line x1="120" y1="12" x2="120" y2="17" stroke="currentColor" stroke-width="0.7" opacity="0.2" transform="rotate(318 120 120)"/><line x1="120" y1="12" x2="120" y2="17" stroke="currentColor" stroke-width="0.7" opacity="0.2" transform="rotate(324 120 120)"/><line x1="120" y1="9" x2="120" y2="17" stroke="currentColor" stroke-width="1.1" opacity="0.42" transform="rotate(330 120 120)"/><line x1="120" y1="12" x2="120" y2="17" stroke="currentColor" stroke-width="0.7" opacity="0.2" transform="rotate(336 120 120)"/><line x1="120" y1="12" x2="120" y2="17" stroke="currentColor" stroke-width="0.7" opacity="0.2" transform="rotate(342 120 120)"/><line x1="120" y1="12" x2="120" y2="17" stroke="currentColor" stroke-width="0.7" opacity="0.2" transform="rotate(348 120 120)"/><line x1="120" y1="12" x2="120" y2="17" stroke="currentColor" stroke-width="0.7" opacity="0.2" transform="rotate(354 120 120)"/></svg>
               <div id="ringCenterHud" class="ring-center-hud" aria-hidden="true"><span class="ring-hud-label">TOTAL OUTFLOW</span><strong id="ringHudVal" class="mono">₹0</strong><span id="ringHudSub" class="ring-hud-sub">Drag to orbit</span></div>
-              <canvas id="ringCanvas"></canvas></div>
+              <canvas id="ringCanvas" role="img" aria-label="Interactive 3D outflow allocation ring by category"></canvas></div>
             <div id="ringLegend" class="ring-legend"></div>
           </article>
         </section>
@@ -175,28 +178,28 @@
             <div style="display:flex;justify-content:space-between;align-items:center;"><span class="eyebrow">Total Inflow</span><span id="inflowCountBadge" class="badge badge-inflow">0 streams</span></div>
             <div id="totalInflowVal" class="kpi-val mono stealth-val" style="color:var(--c2)">₹0.00</div>
             <div id="inflowSub" class="kpi-sub">No inflows yet</div>
-            <svg class="spark" viewBox="0 0 120 28"><path class="spark-path" d="M2 22 Q 28 18, 45 14 T 88 8 T 118 4" fill="none" stroke="var(--c2)" stroke-width="2.2" stroke-linecap="round"/></svg>
+            <svg class="spark" viewBox="0 0 120 28" aria-hidden="true"><path class="spark-path" d="M2 22 Q 28 18, 45 14 T 88 8 T 118 4" fill="none" stroke="var(--c2)" stroke-width="2.2" stroke-linecap="round"/></svg>
           </article>
 
           <article class="kpi-tile card-accent-outflow">
             <div style="display:flex;justify-content:space-between;align-items:center;"><span class="eyebrow">Total Outflow</span><span id="outflowCountBadge" class="badge badge-outflow">0 items</span></div>
             <div id="totalOutflowVal" class="kpi-val mono stealth-val" style="color:var(--c3)">₹0.00</div>
             <div id="outflowSub" class="kpi-sub">No outflows yet</div>
-            <svg class="spark" viewBox="0 0 120 28"><path class="spark-path" d="M2 16 Q 24 24, 48 12 T 86 19 T 118 11" fill="none" stroke="var(--c3)" stroke-width="2.2" stroke-linecap="round"/></svg>
+            <svg class="spark" viewBox="0 0 120 28" aria-hidden="true"><path class="spark-path" d="M2 16 Q 24 24, 48 12 T 86 19 T 118 11" fill="none" stroke="var(--c3)" stroke-width="2.2" stroke-linecap="round"/></svg>
           </article>
 
           <article class="kpi-tile card-accent-sec">
             <div style="display:flex;justify-content:space-between;align-items:center;"><span class="eyebrow">Savings Rate</span><span id="goalsCountBadge" class="badge">0 goals</span></div>
             <div id="savingsRateVal" class="kpi-val mono stealth-val" style="color:var(--c1)">0.0%</div>
             <div id="savingsSub" class="kpi-sub">Saved: ₹0.00</div>
-            <svg class="spark" viewBox="0 0 120 28"><path class="spark-path" d="M2 24 L 30 20 L 60 14 L 90 9 L 118 4" fill="none" stroke="var(--c1)" stroke-width="2.2" stroke-linecap="round"/></svg>
+            <svg class="spark" viewBox="0 0 120 28" aria-hidden="true"><path class="spark-path" d="M2 24 L 30 20 L 60 14 L 90 9 L 118 4" fill="none" stroke="var(--c1)" stroke-width="2.2" stroke-linecap="round"/></svg>
           </article>
 
           <article class="kpi-tile card-accent-warn">
             <div style="display:flex;justify-content:space-between;align-items:center;"><span class="eyebrow">Monthly Flow</span><span class="badge badge-warn">Live</span></div>
             <div id="mfQuickNet" class="kpi-val mono stealth-val" style="color:var(--c4)">₹0.00</div>
             <div class="kpi-sub">Active period balance</div>
-            <svg class="spark" viewBox="0 0 120 28"><path class="spark-path" d="M2 18 Q 34 8, 64 16 T 118 9" fill="none" stroke="var(--c4)" stroke-width="2.2" stroke-linecap="round"/></svg>
+            <svg class="spark" viewBox="0 0 120 28" aria-hidden="true"><path class="spark-path" d="M2 18 Q 34 8, 64 16 T 118 9" fill="none" stroke="var(--c4)" stroke-width="2.2" stroke-linecap="round"/></svg>
           </article>
         </section>
         <section class="card mosaic-insights-bento" data-group="overview">
@@ -288,7 +291,7 @@
             <button type="button" class="slicer-pill" data-ml-mode="forecast">30-Day Forecast</button>
           </div>
           <div class="ml-bar">
-            <input id="mlQueryInput" aria-label="Transaction description for AI classification" class="input" type="text" placeholder="Describe an expense (e.g. Uber airport ride, Netflix 4K)…" />
+            <input id="mlQueryInput" aria-label="Transaction description for AI classification" class="input" type="text" enterkeyhint="search" placeholder="Describe an expense (e.g. Uber airport ride, Netflix 4K)…" />
             <button type="button" id="mlRunBtn" class="btn btn-primary">Analyze</button>
           </div>
           <div id="mlQuickTests" class="ml-quick">
@@ -297,17 +300,17 @@
             <button type="button" class="btn btn-xs" data-ml-sample="Netflix 4K Ultra Plan 649">Netflix</button>
             <button type="button" class="btn btn-xs" data-ml-sample="TNEB Monthly Electricity Bill">Power Bill</button>
           </div>
-          <div id="mlOutput" class="ml-output"></div>
+          <div id="mlOutput" class="ml-output" aria-live="polite"></div>
         </section>
 
         <!-- ALL 5 THEME-REACTIVE CHARTS (UNIFIED SURFACE PANEL) -->
         <section class="card charts-suite" data-group="analytics">
           <div class="charts-grid">
-            <article class="chart-cell"><div class="sec-head"><div><span class="eyebrow">Category Breakdown</span><h2>Outflow Distribution</h2></div></div><div class="chart-box"><canvas id="categoryChart"></canvas></div></article>
-            <article class="chart-cell"><div class="sec-head"><div><span class="eyebrow">Cashflow Velocity</span><h2>Spending Trend</h2></div></div><div class="chart-box"><canvas id="trendChart"></canvas></div></article>
-            <article class="chart-cell"><div class="sec-head"><div><span class="eyebrow">Spend Composition</span><h2>Recurring vs. One-Time</h2></div></div><div class="chart-box"><canvas id="recurringChart"></canvas></div></article>
-            <article class="chart-cell"><div class="sec-head"><div><span class="eyebrow">Weekly Rhythm</span><h2>By Day of Week</h2></div></div><div class="chart-box"><canvas id="dayOfWeekChart"></canvas></div></article>
-            <article class="chart-cell grid-span-all"><div class="sec-head"><div><span class="eyebrow">Governance</span><h2>Budget vs. Actual</h2></div></div><div class="chart-box" style="height:235px;"><canvas id="budgetVsActualChart"></canvas></div></article>
+            <article class="chart-cell"><div class="sec-head"><div><span class="eyebrow">Category Breakdown</span><h2>Outflow Distribution</h2></div></div><div class="chart-box"><canvas id="categoryChart" role="img" aria-label="Outflow distribution by category chart"></canvas></div></article>
+            <article class="chart-cell"><div class="sec-head"><div><span class="eyebrow">Cashflow Velocity</span><h2>Spending Trend</h2></div></div><div class="chart-box"><canvas id="trendChart" role="img" aria-label="Daily spending trend chart"></canvas></div></article>
+            <article class="chart-cell"><div class="sec-head"><div><span class="eyebrow">Spend Composition</span><h2>Recurring vs. One-Time</h2></div></div><div class="chart-box"><canvas id="recurringChart" role="img" aria-label="Recurring versus one-time spending chart"></canvas></div></article>
+            <article class="chart-cell"><div class="sec-head"><div><span class="eyebrow">Weekly Rhythm</span><h2>By Day of Week</h2></div></div><div class="chart-box"><canvas id="dayOfWeekChart" role="img" aria-label="Spending by day of week chart"></canvas></div></article>
+            <article class="chart-cell grid-span-all"><div class="sec-head"><div><span class="eyebrow">Governance</span><h2>Budget vs. Actual</h2></div></div><div class="chart-box" style="height:235px;"><canvas id="budgetVsActualChart" role="img" aria-label="Budget limit versus actual spending chart"></canvas></div></article>
           </div>
         </section>
 
@@ -317,27 +320,27 @@
             <div><span class="eyebrow">Real-Time Ledger</span><h2>Transactions &amp; Inflows</h2></div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
               <div class="menu-wrap">
-                <button type="button" class="btn btn-sm" data-toggle-menu="importMenu">Import / Reconcile &#9662;</button>
-                <div id="importMenu" class="menu-panel">
-                  <button type="button" id="actImportExp">Import Expenses (CSV / XLSX / JSON)</button>
-                  <button type="button" id="actImportInc">Import Incomes (CSV / XLSX / JSON)</button>
-                  <button type="button" id="actReconcile">Reconcile Bank Statement</button>
+                <button type="button" class="btn btn-sm" data-toggle-menu="importMenu" aria-haspopup="menu" aria-expanded="false">Import / Reconcile &#9662;</button>
+                <div id="importMenu" class="menu-panel" role="menu">
+                  <button type="button" role="menuitem" id="actImportExp">Import Expenses (CSV / XLSX / JSON)</button>
+                  <button type="button" role="menuitem" id="actImportInc">Import Incomes (CSV / XLSX / JSON)</button>
+                  <button type="button" role="menuitem" id="actReconcile">Reconcile Bank Statement</button>
                 </div>
               </div>
               <div class="menu-wrap">
-                <button type="button" class="btn btn-sm" data-toggle-menu="exportMenu">Export &#9662;</button>
-                <div id="exportMenu" class="menu-panel">
-                  <button type="button" data-export="expenses:excel">Expenses → Excel (.xlsx)</button>
-                  <button type="button" data-export="expenses:csv">Expenses → CSV</button>
-                  <button type="button" data-export="expenses:json">Expenses → JSON</button>
-                  <button type="button" data-export="expenses:pdf">Expenses → PDF</button>
-                  <button type="button" data-export="incomes:excel">Incomes → Excel (.xlsx)</button>
-                  <button type="button" data-export="incomes:csv">Incomes → CSV</button>
-                  <button type="button" data-export="incomes:json">Incomes → JSON</button>
-                  <button type="button" data-export="incomes:pdf">Incomes → PDF</button>
-                  <button type="button" data-export="report:excel">Executive Report → Excel</button>
-                  <button type="button" data-export="report:pdf">Executive Report → PDF</button>
-                  <button type="button" data-export="report:html">Monthly Statement → HTML</button>
+                <button type="button" class="btn btn-sm" data-toggle-menu="exportMenu" aria-haspopup="menu" aria-expanded="false">Export &#9662;</button>
+                <div id="exportMenu" class="menu-panel" role="menu">
+                  <button type="button" role="menuitem" data-export="expenses:excel">Expenses → Excel (.xlsx)</button>
+                  <button type="button" role="menuitem" data-export="expenses:csv">Expenses → CSV</button>
+                  <button type="button" role="menuitem" data-export="expenses:json">Expenses → JSON</button>
+                  <button type="button" role="menuitem" data-export="expenses:pdf">Expenses → PDF</button>
+                  <button type="button" role="menuitem" data-export="incomes:excel">Incomes → Excel (.xlsx)</button>
+                  <button type="button" role="menuitem" data-export="incomes:csv">Incomes → CSV</button>
+                  <button type="button" role="menuitem" data-export="incomes:json">Incomes → JSON</button>
+                  <button type="button" role="menuitem" data-export="incomes:pdf">Incomes → PDF</button>
+                  <button type="button" role="menuitem" data-export="report:excel">Executive Report → Excel</button>
+                  <button type="button" role="menuitem" data-export="report:pdf">Executive Report → PDF</button>
+                  <button type="button" role="menuitem" data-export="report:html">Monthly Statement → HTML</button>
                 </div>
               </div>
               <button type="button" class="btn btn-sm" data-open-modal="incomeModal">+ Inflow</button>
@@ -423,19 +426,19 @@
   <!-- Floating Scroll Up / Down Quick-Jump Arrows -->
   <div class="scroll-fab-stack" aria-label="Page Scroll Navigation">
     <button type="button" id="scrollTopBtn" class="scroll-fab" title="Scroll to Top" aria-label="Scroll to Top">
-      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m18 15-6-6-6 6"/></svg>
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 15-6-6-6 6"/></svg>
     </button>
     <button type="button" id="scrollBottomBtn" class="scroll-fab" title="Scroll to Bottom" aria-label="Scroll to Bottom">
-      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
     </button>
   </div>
 
   <!-- Quick Calculator + Bill Splitter + FX -->
-  <button type="button" id="calcFab" class="calc-fab" title="Quick Calculator &amp; Bill Splitter" aria-label="Calculator"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="16" height="20" x="4" y="2" rx="2"/><line x1="8" x2="16" y1="6" y2="6"/><line x1="16" x2="16" y1="14" y2="18"/><path d="M16 10h.01"/><path d="M12 10h.01"/><path d="M8 10h.01"/><path d="M12 14h.01"/><path d="M8 14h.01"/><path d="M12 18h.01"/><path d="M8 18h.01"/></svg></button>
-  <div id="calcPopover" class="calc-popover" aria-label="Quick Calculator">
+  <button type="button" id="calcFab" class="calc-fab" title="Quick Calculator &amp; Bill Splitter" aria-label="Calculator" aria-expanded="false" aria-controls="calcPopover"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="16" height="20" x="4" y="2" rx="2"/><line x1="8" x2="16" y1="6" y2="6"/><line x1="16" x2="16" y1="14" y2="18"/><path d="M16 10h.01"/><path d="M12 10h.01"/><path d="M8 10h.01"/><path d="M12 14h.01"/><path d="M8 14h.01"/><path d="M12 18h.01"/><path d="M8 18h.01"/></svg></button>
+  <div id="calcPopover" class="calc-popover" role="dialog" aria-label="Quick Calculator">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
       <strong style="font-size:0.86rem;">Quick Calculator</strong>
-      <button type="button" id="calcClose" class="btn btn-xs"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+      <button type="button" id="calcClose" class="btn btn-xs" aria-label="Close calculator"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
     </div>
     <div class="calc-screen"><div id="calcExpr" class="calc-expr mono">0</div><div id="calcVal" class="calc-val mono">0</div></div>
     <div id="calcSplits" class="calc-splits">
@@ -447,9 +450,9 @@
       <button type="button" class="slicer-pill" data-split="5">&divide;5</button>
     </div>
     <div class="calc-fx">
-      <select id="calcFxFrom" class="select" style="padding:5px 6px;font-size:0.74rem;"><option>USD</option><option>EUR</option><option>GBP</option><option>AED</option><option>INR</option></select>
+      <select id="calcFxFrom" class="select" aria-label="From currency" style="padding:5px 6px;font-size:0.74rem;"><option>USD</option><option>EUR</option><option>GBP</option><option>AED</option><option>INR</option></select>
       <span style="font-size:0.74rem;color:var(--muted);">&rarr;</span>
-      <select id="calcFxTo" class="select" style="padding:5px 6px;font-size:0.74rem;"><option>INR</option><option>USD</option><option>EUR</option><option>GBP</option></select>
+      <select id="calcFxTo" class="select" aria-label="To currency" style="padding:5px 6px;font-size:0.74rem;"><option>INR</option><option>USD</option><option>EUR</option><option>GBP</option></select>
       <button type="button" id="calcFxBtn" class="btn btn-xs">FX</button>
     </div>
     <div id="calcKeys" class="calc-keys">
@@ -462,9 +465,9 @@
   </div>
 
   <!-- MODALS -->
-  <div id="expenseModal" class="modal-backdrop" aria-hidden="true">
+  <div id="expenseModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="expenseModalTitle" aria-hidden="true">
     <div class="modal-box">
-      <div class="modal-head"><h3 id="expenseModalTitle">Record Expense</h3><button type="button" class="btn btn-xs" data-close-modal="expenseModal"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div>
+      <div class="modal-head"><h3 id="expenseModalTitle">Record Expense</h3><button type="button" class="btn btn-xs" data-close-modal="expenseModal" aria-label="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div>
       <div id="expOcrBar" class="ocr-box">
         <div style="font-size:0.76rem;font-weight:700;margin-bottom:8px;">Smart Receipt OCR &amp; Bank SMS Parser</div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
@@ -506,9 +509,9 @@
     </div>
   </div>
 
-  <div id="incomeModal" class="modal-backdrop" aria-hidden="true">
+  <div id="incomeModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="incomeModalTitle" aria-hidden="true">
     <div class="modal-box">
-      <div class="modal-head"><h3 id="incomeModalTitle">Record Income</h3><button type="button" class="btn btn-xs" data-close-modal="incomeModal"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div>
+      <div class="modal-head"><h3 id="incomeModalTitle">Record Income</h3><button type="button" class="btn btn-xs" data-close-modal="incomeModal" aria-label="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div>
       <form id="incomeForm">
         <input type="hidden" id="incId" />
         <div class="field-row">
@@ -534,9 +537,9 @@
     </div>
   </div>
 
-  <div id="budgetModal" class="modal-backdrop" aria-hidden="true">
+  <div id="budgetModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="budgetModalTitle" aria-hidden="true">
     <div class="modal-box">
-      <div class="modal-head"><h3>Set Monthly Budget</h3><button type="button" class="btn btn-xs" data-close-modal="budgetModal"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div>
+      <div class="modal-head"><h3 id="budgetModalTitle">Set Monthly Budget</h3><button type="button" class="btn btn-xs" data-close-modal="budgetModal" aria-label="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div>
       <form id="budgetForm">
         <div class="field-row">
           <div class="field"><label for="budCategory">Category</label><select id="budCategory" class="select" required></select></div>
@@ -555,9 +558,9 @@
     </div>
   </div>
 
-  <div id="goalModal" class="modal-backdrop" aria-hidden="true">
+  <div id="goalModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="goalModalTitle" aria-hidden="true">
     <div class="modal-box">
-      <div class="modal-head"><h3 id="goalModalTitle">Create Savings Goal</h3><button type="button" class="btn btn-xs" data-close-modal="goalModal"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div>
+      <div class="modal-head"><h3 id="goalModalTitle">Create Savings Goal</h3><button type="button" class="btn btn-xs" data-close-modal="goalModal" aria-label="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div>
       <form id="goalForm">
         <input type="hidden" id="goalId" />
         <div class="field"><label for="goalName">Goal Name</label><input id="goalName" class="input" required placeholder="e.g. Emergency Reserve" /></div>
@@ -579,9 +582,9 @@
     </div>
   </div>
 
-  <div id="depositModal" class="modal-backdrop" aria-hidden="true">
+  <div id="depositModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="depositModalTitle" aria-hidden="true">
     <div class="modal-box">
-      <div class="modal-head"><h3>Deposit to Savings Goal</h3><button type="button" class="btn btn-xs" data-close-modal="depositModal"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div>
+      <div class="modal-head"><h3 id="depositModalTitle">Deposit to Savings Goal</h3><button type="button" class="btn btn-xs" data-close-modal="depositModal" aria-label="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div>
       <form id="depositForm">
         <input type="hidden" id="depGoalId" />
         <div class="field"><label for="depAmount">Deposit Amount</label><input id="depAmount" class="input mono" type="number" step="0.01" required /></div>
@@ -590,9 +593,9 @@
     </div>
   </div>
 
-  <div id="loanModal" class="modal-backdrop" aria-hidden="true">
+  <div id="loanModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="loanModalTitle" aria-hidden="true">
     <div class="modal-box">
-      <div class="modal-head"><h3 id="loanModalTitle">Record Peer Loan / Split</h3><button type="button" class="btn btn-xs" data-close-modal="loanModal"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div>
+      <div class="modal-head"><h3 id="loanModalTitle">Record Peer Loan / Split</h3><button type="button" class="btn btn-xs" data-close-modal="loanModal" aria-label="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div>
       <form id="loanForm">
         <input type="hidden" id="loanId" />
         <input type="hidden" id="loanExpenseId" />
@@ -618,14 +621,14 @@
     </div>
   </div>
 
-  <div id="subsModal" class="modal-backdrop" aria-hidden="true">
+  <div id="subsModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="subsModalTitle" aria-hidden="true">
     <div class="modal-box">
-      <div class="modal-head"><h3>Recurring Subscriptions</h3><button type="button" class="btn btn-xs" data-close-modal="subsModal"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div>
+      <div class="modal-head"><h3 id="subsModalTitle">Recurring Subscriptions</h3><button type="button" class="btn btn-xs" data-close-modal="subsModal" aria-label="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div>
       <form id="newSubForm" style="display:grid;grid-template-columns:1.2fr 0.7fr 0.85fr auto;gap:8px;margin-bottom:14px;align-items:center;">
         <input type="hidden" id="subEditId" />
         <input id="subDesc" aria-label="Subscription description" class="input" placeholder="e.g. Netflix 4K" required />
         <input id="subAmt" aria-label="Subscription amount" class="input mono" type="number" step="0.01" placeholder="649" required />
-        <select id="subFreq" class="select">
+        <select id="subFreq" aria-label="Billing frequency" class="select">
           <option value="MONTHLY">Monthly</option>
           <option value="WEEKLY">Weekly</option>
           <option value="DAILY">Daily</option>
@@ -637,9 +640,9 @@
     </div>
   </div>
 
-  <div id="categoriesModal" class="modal-backdrop" aria-hidden="true">
+  <div id="categoriesModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="categoriesModalTitle" aria-hidden="true">
     <div class="modal-box">
-      <div class="modal-head"><h3>Manage Categories</h3><button type="button" class="btn btn-xs" data-close-modal="categoriesModal"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div>
+      <div class="modal-head"><h3 id="categoriesModalTitle">Manage Categories</h3><button type="button" class="btn btn-xs" data-close-modal="categoriesModal" aria-label="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div>
       <form id="newCategoryForm" style="display:flex;gap:8px;margin-bottom:14px;">
         <input id="newCatName" aria-label="New category name" class="input" placeholder="New category name…" required />
         <button type="submit" class="btn btn-primary">Add</button>
@@ -648,9 +651,9 @@
     </div>
   </div>
 
-  <div id="reportModal" class="modal-backdrop" aria-hidden="true">
+  <div id="reportModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="reportModalTitle" aria-hidden="true">
     <div class="modal-box">
-      <div class="modal-head"><h3>Monthly &amp; Range Reports</h3><button type="button" class="btn btn-xs" data-close-modal="reportModal"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div>
+      <div class="modal-head"><h3 id="reportModalTitle">Monthly &amp; Range Reports</h3><button type="button" class="btn btn-xs" data-close-modal="reportModal" aria-label="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
         <input id="reportMonthInput" aria-label="Report month" class="input" type="month" style="flex:1;" />
         <button type="button" id="loadReportBtn" class="btn btn-primary">Load</button>
@@ -681,9 +684,9 @@
     </div>
   </div>
 
-  <div id="studioModal" class="modal-backdrop" aria-hidden="true">
+  <div id="studioModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="studioModalTitle" aria-hidden="true">
     <div class="modal-box">
-      <div class="modal-head"><h3>Natural Pigment Theme System</h3><button type="button" class="btn btn-xs" data-close-modal="studioModal"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div>
+      <div class="modal-head"><h3 id="studioModalTitle">Natural Pigment Theme System</h3><button type="button" class="btn btn-xs" data-close-modal="studioModal" aria-label="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div>
       <p style="margin:0 0 14px;color:var(--muted);font-size:0.84rem;">Choose any of the 6 natural-material palettes (each works in Light &amp; Dark) or upload a custom wallpaper.</p>
       <div id="presetGrid" class="preset-grid"></div>
       <div class="field"><label for="fontChoiceSelect">Typography Preset</label>
@@ -713,23 +716,23 @@
     </div>
   </div>
 
-  <div id="profileModal" class="modal-backdrop" aria-hidden="true">
+  <div id="profileModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="profileModalTitle" aria-hidden="true">
     <div class="modal-box" style="max-width:460px;">
       <div class="modal-head" style="margin-bottom:12px;">
-        <div><span class="eyebrow">Account Settings</span><h3 style="margin:2px 0 0;">Profile &amp; Security</h3></div>
+        <div><span class="eyebrow">Account Settings</span><h3 id="profileModalTitle" style="margin:2px 0 0;">Profile &amp; Security</h3></div>
         <button type="button" class="btn btn-icon" data-close-modal="profileModal" aria-label="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
       </div>
 
-      <div id="profileTabs" class="slicer-pills" style="margin-bottom:16px;display:grid;grid-template-columns:repeat(3,1fr);gap:6px;">
-        <button type="button" class="slicer-pill active" data-prof-tab="account" style="justify-content:center;">Profile</button>
-        <button type="button" class="slicer-pill" data-prof-tab="security" style="justify-content:center;">Security</button>
-        <button type="button" class="slicer-pill" data-prof-tab="session" style="justify-content:center;">Session</button>
+      <div id="profileTabs" class="slicer-pills" role="tablist" aria-label="Profile settings sections" style="margin-bottom:16px;display:grid;grid-template-columns:repeat(3,1fr);gap:6px;">
+        <button type="button" class="slicer-pill active" role="tab" aria-selected="true" aria-controls="prof-panel-account" id="prof-tab-account" data-prof-tab="account" style="justify-content:center;">Profile</button>
+        <button type="button" class="slicer-pill" role="tab" aria-selected="false" aria-controls="prof-panel-security" id="prof-tab-security" tabindex="-1" data-prof-tab="security" style="justify-content:center;">Security</button>
+        <button type="button" class="slicer-pill" role="tab" aria-selected="false" aria-controls="prof-panel-session" id="prof-tab-session" tabindex="-1" data-prof-tab="session" style="justify-content:center;">Session</button>
       </div>
 
       <!-- TAB 1: PROFILE -->
-      <div data-prof-panel="account">
-        <div class="field"><label for="profName">Display Name</label><input id="profName" class="input" /></div>
-        <div class="field"><label for="profEmail">Email</label><input id="profEmail" class="input" disabled /></div>
+      <div id="prof-panel-account" role="tabpanel" aria-labelledby="prof-tab-account" data-prof-panel="account">
+        <div class="field"><label for="profName">Display Name</label><input id="profName" class="input" autocomplete="name" /></div>
+        <div class="field"><label for="profEmail">Email</label><input id="profEmail" class="input" autocomplete="email" disabled /></div>
         <div class="field"><label for="profCurrency">Preferred Currency</label><select id="profCurrency" class="select"><option>INR</option><option>USD</option><option>EUR</option><option>GBP</option><option>AED</option><option>SGD</option></select></div>
         <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0 14px;font-size:0.8rem;">
           <label style="cursor:pointer;color:var(--c4);font-weight:600;">Upload Avatar Photo <input id="avatarFile" aria-label="Upload profile avatar image" type="file" accept="image/*" hidden /></label>
@@ -739,11 +742,11 @@
       </div>
 
       <!-- TAB 2: SECURITY -->
-      <div data-prof-panel="security" hidden>
+      <div id="prof-panel-security" role="tabpanel" aria-labelledby="prof-tab-security" data-prof-panel="security" hidden>
         <div style="padding:14px;border-radius:14px;border:1px solid var(--border);background:var(--surface-2);margin-bottom:12px;">
           <div class="eyebrow" style="margin-bottom:6px;">6-Digit Security PIN</div>
           <div style="display:flex;gap:8px;align-items:center;">
-            <input id="secPinInput" aria-label="Six-digit security PIN" class="input mono" type="password" maxlength="6" placeholder="••••••" style="flex:1;" />
+            <input id="secPinInput" aria-label="Six-digit security PIN" class="input mono" type="password" inputmode="numeric" autocomplete="new-password" maxlength="6" placeholder="••••••" style="flex:1;" />
             <button type="button" id="savePinBtn" class="btn btn-primary btn-sm">Update</button>
             <button type="button" id="verifyPinBtn" class="btn btn-sm">Verify</button>
           </div>
@@ -772,7 +775,7 @@
       </div>
 
       <!-- TAB 3: SESSION & DANGER ZONE -->
-      <div data-prof-panel="session" hidden>
+      <div id="prof-panel-session" role="tabpanel" aria-labelledby="prof-tab-session" data-prof-panel="session" hidden>
         <div style="display:grid;gap:8px;margin-bottom:16px;">
           <a id="profileAdminLink" href="admin.html" class="btn btn-block" hidden style="justify-content:space-between;"><span>Open Admin Command Center</span><span>&rarr;</span></a>
           <button type="button" id="testNotifBtn" class="btn btn-block" style="justify-content:space-between;"><span>Send Test Notification</span><span>&#128276;</span></button>
@@ -789,9 +792,9 @@
     </div>
   </div>
 
-  <div id="notifModal" class="modal-backdrop" aria-hidden="true">
+  <div id="notifModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="notifModalTitle" aria-hidden="true">
     <div class="modal-box">
-      <div class="modal-head"><h3>Notifications Inbox</h3><button type="button" class="btn btn-xs" data-close-modal="notifModal"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div>
+      <div class="modal-head"><h3 id="notifModalTitle">Notifications Inbox</h3><button type="button" class="btn btn-xs" data-close-modal="notifModal" aria-label="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div>
       <div style="display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap;">
         <button type="button" id="markNotifReadBtn" class="btn btn-xs">Mark All Read</button>
         <button type="button" id="clearNotifBtn" class="btn btn-xs btn-danger">Clear All</button>
@@ -809,9 +812,9 @@
   </div>
 
   <!-- Help Guide & About System Modals -->
-  <div id="helpGuideModal" class="modal-backdrop" aria-hidden="true">
+  <div id="helpGuideModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="helpGuideModalTitle" aria-hidden="true">
     <div class="modal-box">
-      <div class="modal-head"><h3>ExpenseTracker User Guide</h3><button type="button" class="btn btn-xs" data-close-modal="helpGuideModal"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div>
+      <div class="modal-head"><h3 id="helpGuideModalTitle">ExpenseTracker User Guide</h3><button type="button" class="btn btn-xs" data-close-modal="helpGuideModal" aria-label="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div>
       <div style="display:flex;flex-direction:column;gap:10px;font-size:0.84rem;color:var(--ink-2);">
         <div><strong>1. Smart Entry &amp; OCR:</strong> Press <code>N</code> or click <em>+ Expense</em> to scan a receipt image or paste a UPI/Bank SMS.</div>
         <div><strong>2. 3D Ring &amp; Slicers:</strong> Drag the 3D Outflow Ring 360° and click any category chip to filter the ledger live.</div>
@@ -820,18 +823,18 @@
       </div>
     </div>
   </div>
-  <div id="aboutSystemModal" class="modal-backdrop" aria-hidden="true">
+  <div id="aboutSystemModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="aboutSystemModalTitle" aria-hidden="true">
     <div class="modal-box">
-      <div class="modal-head"><h3>About ExpenseTracker PRO</h3><button type="button" class="btn btn-xs" data-close-modal="aboutSystemModal"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div>
+      <div class="modal-head"><h3 id="aboutSystemModalTitle">About ExpenseTracker PRO</h3><button type="button" class="btn btn-xs" data-close-modal="aboutSystemModal" aria-label="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div>
       <p style="font-size:0.85rem;color:var(--ink-2);margin:0 0 10px;">Full-stack Personal Wealth Engine built on Java 27 + Spring Boot 4.2.0, Python 3.14 Dual-Engine ML, Neon Serverless PostgreSQL, and a zero-build SOLID Spatial 3D WebGL Frontend.</p>
       <span class="badge badge-warn">Edition: 2026 Spatial Flagship · v26</span>
     </div>
   </div>
 
   <!-- Keyboard Shortcuts Overlay (?) -->
-  <div id="shortcutsModal" class="modal-backdrop" aria-hidden="true">
+  <div id="shortcutsModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="shortcutsModalTitle" aria-hidden="true">
     <div class="modal-box">
-      <div class="modal-head"><h3>Keyboard Shortcuts</h3><button type="button" class="btn btn-xs" data-close-modal="shortcutsModal"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div>
+      <div class="modal-head"><h3 id="shortcutsModalTitle">Keyboard Shortcuts</h3><button type="button" class="btn btn-xs" data-close-modal="shortcutsModal" aria-label="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div>
       <div style="display:flex;flex-direction:column;gap:8px;font-size:0.84rem;">
         <div class="plan-top"><span>Open Command Palette</span><span class="cmd-kbd">Ctrl + K</span></div>
         <div class="plan-top"><span>Record New Expense</span><span class="cmd-kbd">N</span></div>
@@ -844,20 +847,18 @@
     </div>
   </div>
 
-  <div id="cmdPalette" class="modal-backdrop" aria-hidden="true">
+  <div id="cmdPalette" class="modal-backdrop" role="dialog" aria-modal="true" aria-label="Command Palette" aria-hidden="true">
     <div class="modal-box">
-      <input id="cmdInput" aria-label="Command palette search" class="input" type="text" placeholder="Type a command (e.g. expense, report, stealth, theme)…" />
+      <input id="cmdInput" aria-label="Command palette search" class="input" type="text" enterkeyhint="go" placeholder="Type a command (e.g. expense, report, stealth, theme)…" />
       <div id="cmdResults" class="cmd-results"></div>
     </div>
   </div>
 
-  <script type="module" src="js/pages/dashboard-page.js"></script>
-
-  <div id="helpModal" class="modal-backdrop" aria-hidden="true">
+  <div id="helpModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="helpModalTitle" aria-hidden="true">
     <div class="modal-box" style="max-width:480px;">
-      <div class="modal-head"><h3>Help &amp; Support</h3><button type="button" class="btn btn-xs" data-close-modal="helpModal"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div>
+      <div class="modal-head"><h3 id="helpModalTitle">Help &amp; Support</h3><button type="button" class="btn btn-xs" data-close-modal="helpModal" aria-label="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div>
       <div style="display:flex;flex-direction:column;gap:12px;">
-        <div class="card" style="padding:14px 16px !important;">
+        <div class="card help-card-pad">
           <div class="eyebrow" style="margin-bottom:6px;">Quick Keyboard Shortcuts</div>
           <div style="display:grid;grid-template-columns:1fr auto;gap:6px;font-size:0.8rem;color:var(--ink-2);">
             <span>Record New Expense</span><kbd class="badge">N</kbd>
@@ -867,7 +868,7 @@
             <span>Stealth Privacy Mode</span><kbd class="badge">Alt + S</kbd>
           </div>
         </div>
-        <div class="card" style="padding:14px 16px !important;">
+        <div class="card help-card-pad">
           <div class="eyebrow" style="margin-bottom:4px;">Direct Support</div>
           <p style="margin:0 0 12px;font-size:0.82rem;color:var(--muted);">Need help, found a bug, or want to request a feature? Reach out directly by email.</p>
           <a href="mailto:yogeshwaranmuthuraman56@gmail.com?subject=ExpenseTracker%20PRO%20Support&body=Hi%20Yogeshwaran%2C%0A%0A" class="btn btn-primary btn-block" id="contactEmailLink">Email yogeshwaranmuthuraman56@gmail.com</a>
@@ -875,6 +876,8 @@
       </div>
     </div>
   </div>
+
+  <script type="module" src="js/pages/dashboard-page.js"></script>
 
 </body>
 </html>

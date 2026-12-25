@@ -158,6 +158,19 @@
   border-color: var(--c1);
   box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.08), 0 0 0 3px rgba(var(--c1-rgb), 0.22);
 }
+@media (forced-colors: active) {
+  .input:focus, .input:focus-visible, .select:focus, .select:focus-visible, .textarea:focus, .textarea:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 1px;
+  }
+}
+:is(.input, .select, .textarea):is(:user-invalid, .is-invalid) {
+  border-color: var(--c3);
+  box-shadow: 0 0 0 3px rgba(var(--c3-rgb), 0.18);
+}
+:is(.input, .select, .textarea):is(:user-valid, .is-valid):not(:placeholder-shown) {
+  border-color: rgba(var(--c2-rgb), 0.65);
+}
 
 /* Custom Styled <select> with crisp SVG chevron */
 .select {
@@ -589,27 +602,98 @@ html[data-theme="light"] .modal-box {
   box-shadow: 0 28px 64px -18px rgba(20, 30, 36, 0.28) !important;
 }
 
+/* Native modal dialog scroll containment (prevents background scroll chaining) */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background: rgba(6, 10, 13, 0.72);
+}
+dialog.modal-backdrop {
+  border: 0;
+  padding: 16px;
+  margin: 0;
+  max-width: none;
+  max-height: none;
+  width: 100%;
+  height: 100%;
+  background: transparent !important;
+  color: inherit;
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  display: none;
+}
+dialog.modal-backdrop[open] {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+dialog.modal-backdrop[open] .modal-box {
+  transform: translateY(0) scale(1);
+  animation: modalSpring 0.36s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Saved theme card: sibling buttons avoid nested interactive controls */
+.saved-theme-card {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+}
+.saved-theme-card.active {
+  border: 2px solid var(--c1);
+}
+.saved-theme-apply {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 4px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  text-align: left;
+  font: inherit;
+}
+.help-card-pad {
+  padding: 14px 16px;
+}
+
 /* v111: Keep modal scrollbars strictly inside rounded corners on both ends */
 .modal-box {
+  --modal-scrollbar-thumb: rgba(var(--c4-rgb), 0.62);
   overflow-x: hidden;
   overscroll-behavior: contain;
   clip-path: inset(0 round var(--radius-xl));
   scrollbar-width: thin;
-  scrollbar-color: rgba(var(--c4-rgb), 0.38) transparent;
+  scrollbar-color: var(--modal-scrollbar-thumb) transparent;
 }
-.modal-box::-webkit-scrollbar {
-  width: 6px;
-}
-.modal-box::-webkit-scrollbar-track {
-  background: transparent;
-  margin-block: 18px;
-}
-.modal-box::-webkit-scrollbar-thumb {
-  background: rgba(var(--c4-rgb), 0.36);
-  border-radius: 999px;
-}
-.modal-box::-webkit-scrollbar-thumb:hover {
-  background: rgba(var(--c4-rgb), 0.62);
+@supports not (scrollbar-color: auto) {
+  .modal-box {
+    scrollbar-width: auto;
+  }
+  .modal-box::-webkit-scrollbar {
+    width: 6px;
+  }
+  .modal-box::-webkit-scrollbar-track {
+    background: transparent;
+    margin-block: 18px;
+  }
+  .modal-box::-webkit-scrollbar-thumb {
+    background: var(--modal-scrollbar-thumb);
+    border-radius: 999px;
+  }
+  .modal-box::-webkit-scrollbar-thumb:hover {
+    background: rgba(var(--c4-rgb), 0.8);
+  }
 }
 
 @media (max-width: 900px), (hover: none), (pointer: coarse) {

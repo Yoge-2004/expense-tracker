@@ -241,6 +241,7 @@ function applyNavGroup(g = "overview") {
     const on = b.dataset.navGroup === g;
     b.classList.toggle("active", on);
     b.setAttribute("aria-selected", on ? "true" : "false");
+    b.setAttribute("tabindex", on ? "0" : "-1");
   });
   let visIdx = 0;
   document.querySelectorAll("[data-group]").forEach(sec => {
@@ -278,6 +279,21 @@ document.getElementById("workspaceTabs")?.addEventListener("click", (e) => {
   const btn = e.target.closest("[data-nav-group]");
   if (btn) switchNavGroupSmooth(btn.dataset.navGroup);
 });
+document.getElementById("workspaceTabs")?.addEventListener("keydown", (e) => {
+  const tabs = Array.from(e.currentTarget.querySelectorAll('[role="tab"]'));
+  const idx = tabs.indexOf(document.activeElement);
+  if (idx < 0) return;
+  let nextIdx = -1;
+  if (e.key === "ArrowRight") nextIdx = (idx + 1) % tabs.length;
+  else if (e.key === "ArrowLeft") nextIdx = (idx - 1 + tabs.length) % tabs.length;
+  else if (e.key === "Home") nextIdx = 0;
+  else if (e.key === "End") nextIdx = tabs.length - 1;
+  if (nextIdx >= 0) {
+    e.preventDefault();
+    tabs[nextIdx].focus();
+    switchNavGroupSmooth(tabs[nextIdx].dataset.navGroup);
+  }
+});
 
 // Passive cursor-follow specular sheen on cards & KPI tiles (zero layout thrashing)
 const shellEl = document.querySelector(".shell");
@@ -309,6 +325,7 @@ bus.on("ring:filter", (cat) => {
 // Stealth & Light/Dark Toggle
 function toggleStealth() {
   const on = document.body.classList.toggle("stealth-mode");
+  document.querySelectorAll("[data-toggle-stealth]").forEach(b => b.setAttribute("aria-pressed", on ? "true" : "false"));
   toast.show(on ? "Stealth Mode enabled (hover amounts to peek)" : "Stealth Mode disabled");
 }
 document.querySelectorAll("[data-toggle-stealth]").forEach(b => b.addEventListener("click", toggleStealth));
@@ -316,11 +333,36 @@ document.querySelectorAll("[data-toggle-theme]").forEach(b => b.addEventListener
 
 // Mobile Drawer & Menus
 const drawer = document.getElementById("mobileDrawer"), scrim = document.getElementById("drawerScrim");
-const setDrawer = (open) => { drawer?.classList.toggle("open", open); scrim?.classList.toggle("open", open); };
-document.getElementById("openDrawerBtn")?.addEventListener("click", () => setDrawer(true));
+const openDrawerBtn = document.getElementById("openDrawerBtn");
+const appShell = document.querySelector(".app-shell");
+const setDrawer = (open) => {
+  drawer?.classList.toggle("open", open);
+  scrim?.classList.toggle("open", open);
+  if (drawer) {
+    drawer.setAttribute("aria-hidden", open ? "false" : "true");
+    if (open) { drawer.removeAttribute("inert"); appShell?.setAttribute("inert", ""); drawer.querySelector("button,a")?.focus(); }
+    else {
+      drawer.setAttribute("inert", "");
+      if (!document.querySelector(".modal-backdrop.open:not(dialog)")) {
+        appShell?.removeAttribute("inert");
+        openDrawerBtn?.focus();
+      }
+    }
+  }
+};
+openDrawerBtn?.addEventListener("click", () => setDrawer(true));
 document.getElementById("closeDrawerBtn")?.addEventListener("click", () => setDrawer(false));
 scrim?.addEventListener("click", () => setDrawer(false));
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !e.defaultPrevented && drawer?.classList.contains("open") && !document.querySelector("dialog[open]") && !document.querySelector(".modal-backdrop.open:not(dialog)")) setDrawer(false);
+});
 
+const syncMenuExpanded = () => {
+  document.querySelectorAll("[data-toggle-menu]").forEach(btn => {
+    const panel = document.getElementById(btn.dataset.toggleMenu);
+    btn.setAttribute("aria-expanded", panel?.classList.contains("open") ? "true" : "false");
+  });
+};
 document.addEventListener("click", (e) => {
   const toggle = e.target.closest("[data-toggle-menu]");
   if (toggle) {
@@ -341,9 +383,13 @@ document.addEventListener("click", (e) => {
         }
       }
     });
+    syncMenuExpanded();
     return;
   }
-  if (!e.target.closest(".menu-wrap")) document.querySelectorAll(".menu-panel.open").forEach(p => p.classList.remove("open"));
+  if (!e.target.closest(".menu-wrap")) {
+    document.querySelectorAll(".menu-panel.open").forEach(p => p.classList.remove("open"));
+    syncMenuExpanded();
+  }
 });
 
 bus.on("slicers:changed", () => renderAll());
@@ -574,6 +620,7 @@ function syncSoundControls() {
   const btn = document.getElementById("soundToggleBtn");
   if (btn) {
     btn.style.opacity = soundFx.enabled ? "1" : "0.52";
+    btn.setAttribute("aria-pressed", soundFx.enabled ? "true" : "false");
     btn.title = soundFx.enabled ? "Sound FX On (Alt+M to mute)" : "Sound FX Muted (Alt+M to unmute)";
   }
 }
@@ -630,6 +677,7 @@ document.addEventListener("click", (e) => {
 const setSpatialInspect = (on) => {
   document.body.classList.toggle("spatial-inspect", on);
   document.body.classList.toggle("spatial-interactive", on);
+  document.getElementById("spatialInspectBtn")?.setAttribute("aria-pressed", on ? "true" : "false");
   if (on) bus.emit("spatial:burst");
 };
 document.getElementById("spatialInspectBtn")?.addEventListener("click", () => {
@@ -637,7 +685,7 @@ document.getElementById("spatialInspectBtn")?.addEventListener("click", () => {
 });
 document.getElementById("exitSpatialBtn")?.addEventListener("click", () => setSpatialInspect(false));
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && document.body.classList.contains("spatial-inspect")) setSpatialInspect(false);
+  if (e.key === "Escape" && !e.defaultPrevented && document.body.classList.contains("spatial-inspect") && !document.querySelector("dialog[open]") && !document.querySelector(".modal-backdrop.open:not(dialog)")) setSpatialInspect(false);
   if (e.altKey && e.key.toLowerCase() === "v") { e.preventDefault(); setSpatialInspect(!document.body.classList.contains("spatial-inspect")); }
 });
 

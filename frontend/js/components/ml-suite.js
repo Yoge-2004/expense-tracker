@@ -34,7 +34,11 @@ export class MlSuite {
 
     document.getElementById("mlRunBtn")?.addEventListener("click", () => this.run());
     document.getElementById("mlQueryInput")?.addEventListener("keydown", (e) => {
-      if (e.key === "Enter") { e.preventDefault(); this.run(); }
+      if (e.key === "Enter") {
+        e.preventDefault();
+        if (e.isComposing || e.keyCode === 229) return;
+        this.run();
+      }
     });
 
     document.getElementById("mlOutput")?.addEventListener("click", async (e) => {

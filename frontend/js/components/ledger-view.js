@@ -132,9 +132,9 @@ export class LedgerView {
             <div class="tx-right">
               <div class="tx-amt stealth-val" style="color:var(--c3)">-${esc(formatMoney(x.amount, this._cur))}</div>
               <div class="tx-actions">
-                <button type="button" class="btn btn-xs" data-split-exp="${esc(x.id)}" title="Split to Loan">${UI_ICONS.split} Split</button>
-                <button type="button" class="btn btn-xs" data-edit-exp="${esc(x.id)}" title="Edit Expense">${UI_ICONS.edit}</button>
-                <button type="button" class="btn btn-xs btn-danger" data-del-exp="${esc(x.id)}" title="Delete Expense">${UI_ICONS.trash}</button>
+                <button type="button" class="btn btn-xs" data-split-exp="${esc(x.id)}" title="Split to Loan" aria-label="Split ${esc(x.description || "expense")} to loan">${UI_ICONS.split} Split</button>
+                <button type="button" class="btn btn-xs" data-edit-exp="${esc(x.id)}" title="Edit Expense" aria-label="Edit ${esc(x.description || "expense")}">${UI_ICONS.edit}</button>
+                <button type="button" class="btn btn-xs btn-danger" data-del-exp="${esc(x.id)}" title="Delete Expense" aria-label="Delete ${esc(x.description || "expense")}">${UI_ICONS.trash}</button>
               </div>
             </div>
           </div>`;
@@ -172,8 +172,8 @@ export class LedgerView {
           <div class="tx-right">
             <div class="tx-amt stealth-val" style="color:${isCustody ? "var(--muted)" : "var(--c2)"}">${isCustody ? "" : "+"}${esc(formatMoney(x.amount, this._cur))}</div>
             <div class="tx-actions">
-              <button type="button" class="btn btn-xs" data-edit-inc="${esc(x.id)}" title="Edit Income">${UI_ICONS.edit}</button>
-              <button type="button" class="btn btn-xs btn-danger" data-del-inc="${esc(x.id)}" title="Delete Income">${UI_ICONS.trash}</button>
+              <button type="button" class="btn btn-xs" data-edit-inc="${esc(x.id)}" title="Edit Income" aria-label="Edit ${esc(x.source || x.category || "income")}">${UI_ICONS.edit}</button>
+              <button type="button" class="btn btn-xs btn-danger" data-del-inc="${esc(x.id)}" title="Delete Income" aria-label="Delete ${esc(x.source || x.category || "income")}">${UI_ICONS.trash}</button>
             </div>
           </div>
         </div>`;

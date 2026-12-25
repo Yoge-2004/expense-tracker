@@ -61,8 +61,17 @@ export class CalculatorWidget {
     this._exprEl = document.getElementById("calcExpr");
     this._valEl = document.getElementById("calcVal");
 
-    document.getElementById("calcFab")?.addEventListener("click", () => this._pop?.classList.toggle("open"));
-    document.getElementById("calcClose")?.addEventListener("click", () => this._pop?.classList.remove("open"));
+    const fab = document.getElementById("calcFab");
+    const setOpen = (open) => {
+      this._pop?.classList.toggle("open", open);
+      fab?.setAttribute("aria-expanded", open ? "true" : "false");
+      if (open) this._pop?.querySelector("#calcClose")?.focus();
+    };
+    fab?.addEventListener("click", () => setOpen(!this._pop?.classList.contains("open")));
+    document.getElementById("calcClose")?.addEventListener("click", () => { setOpen(false); fab?.focus(); });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && !e.defaultPrevented && this._pop?.classList.contains("open") && !document.querySelector("dialog[open]")) { setOpen(false); fab?.focus(); }
+    });
     document.getElementById("calcKeys")?.addEventListener("click", (e) => {
       const k = e.target.closest("[data-k]")?.dataset.k;
       if (k) this._handleKey(k);
