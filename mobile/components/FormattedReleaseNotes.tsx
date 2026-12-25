@@ -399,9 +399,13 @@ function computeTableLayout(headers: string[], rows: string[][]): TableLayoutPla
     }
   };
 
-  headers.forEach(inspect);
+  for (let colIdx = 0; colIdx < headers.length; colIdx++) {
+    inspect(headers[colIdx], colIdx);
+  }
   for (const row of rows) {
-    row.forEach(inspect);
+    for (let colIdx = 0; colIdx < row.length; colIdx++) {
+      inspect(row[colIdx], colIdx);
+    }
   }
 
   const widths = maxLineLens.map((len, idx) => {

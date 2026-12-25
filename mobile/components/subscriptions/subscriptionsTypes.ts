@@ -65,7 +65,7 @@ export function getDaysUntil(dateStr?: string): number {
     } else {
       target = new Date(dateStr);
     }
-    if (isNaN(target.getTime())) return 999;
+    if (Number.isNaN(target.getTime())) return 999;
 
     const today = new Date();
     today.setHours(0, 0, 0, 0);

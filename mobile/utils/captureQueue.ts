@@ -176,7 +176,11 @@ export function buildCaptureMessageFromUrl(rawUrl: string | null | undefined): D
   }
 
   const host = parsed.hostname.toLowerCase();
-  const path = parsed.pathname.replace(/^\/+|\/+$/g, '').toLowerCase();
+  let pathStart = 0;
+  let pathEnd = parsed.pathname.length;
+  while (pathStart < pathEnd && parsed.pathname[pathStart] === '/') pathStart++;
+  while (pathEnd > pathStart && parsed.pathname[pathEnd - 1] === '/') pathEnd--;
+  const path = parsed.pathname.slice(pathStart, pathEnd).toLowerCase();
   if (host !== 'capture' && path !== 'capture') {
     return null;
   }

@@ -285,12 +285,12 @@ export function useExpenseForm({
   useEffect(() => {
     if (isEditMode) return;
     const cleanDesc = description.trim();
-    const numAmt = parseFloat(amount);
+    const numAmt = Number.parseFloat(amount);
     let cancelled = false;
     const controller = new AbortController();
 
     const timer = setTimeout(async () => {
-      if (cleanDesc.length < 3 || isNaN(numAmt) || numAmt <= 0) {
+      if (cleanDesc.length < 3 || Number.isNaN(numAmt) || numAmt <= 0) {
         if (!cancelled) {
           setDuplicateMatch(null);
           setIsCheckingDuplicates(false);
@@ -316,8 +316,8 @@ export function useExpenseForm({
           if (Array.isArray(list) && list.length > 0) {
             const candidateList = (list as CachedExpenseCandidate[])
               .filter((e: CachedExpenseCandidate) => {
-                const a = parseFloat(String(e.amount ?? ''));
-                return !isNaN(a) && (Math.abs(a - numAmt) <= 2.0 || Math.abs(a - numAmt) / numAmt <= 0.15);
+                const a = Number.parseFloat(String(e.amount ?? ''));
+                return !Number.isNaN(a) && (Math.abs(a - numAmt) <= 2.0 || Math.abs(a - numAmt) / numAmt <= 0.15);
               })
               .map((e: CachedExpenseCandidate) => e.description)
               .filter((desc): desc is string => Boolean(desc));

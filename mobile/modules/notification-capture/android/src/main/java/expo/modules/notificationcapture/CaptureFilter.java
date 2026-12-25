@@ -27,20 +27,18 @@ public final class CaptureFilter {
       "com.google.android.gm", "com.microsoft.office.outlook"));
 
   /**
-   * An amount: Rs / Rs. / INR / currencies ($, €, £, ₹) before a number, or a
-   * number followed by Rs / INR / USD.
+   * Supported currency codes for linear prefix/suffix amount scanning (Rs / Rs. / INR / USD / EUR / GBP).
    */
-  private static final Pattern AMOUNT = Pattern.compile(
-      "(?:\\brs\\.?|\\binr|\\busd|\\beur|\\bgbp|[\u20B9$€£])\\s*[0-9]|[0-9]+\\s*(?:rs\\b|inr\\b|usd\\b|eur\\b|gbp\\b)",
-      Pattern.CASE_INSENSITIVE);
+  private static final String[] CURRENCY_CODES = { "rs", "inr", "usd", "eur", "gbp" };
+  private static final String CURRENCY_SYMBOLS = "\u20B9$€£";
 
   /**
    * Bare numeric amount right beside an explicit debit/credit verb (matches JS
    * debitParser BARE_NUMBER_REGEX).
    */
   private static final Pattern BARE_MOVEMENT_AMOUNT = Pattern.compile(
-      "(?:\\b[0-9]{1,7}(?:,[0-9]{2,3})*(?:\\.[0-9]{1,2})?\\s+(?:is\\s+|was\\s+|has\\s+been\\s+)?(?:debited|credited|spent|paid|sent|received|withdrawn|transferred|deducted)\\b"
-          + "|\\b(?:debited|credited|spent|paid|sent|received|withdrawn|transferred|deducted)\\s+(?:with\\s+|by\\s+|for\\s+|of\\s+)?[0-9]{1,7}(?:,[0-9]{2,3})*(?:\\.[0-9]{1,2})?\\b)",
+      "(?:\\b[0-9]{1,7}(?:,[0-9]{2,3})*+(?:\\.[0-9]{1,2})?\\s++(?:is\\s+|was\\s+|has\\s+been\\s+)?(?:debited|credited|spent|paid|sent|received|withdrawn|transferred|deducted)\\b"
+          + "|\\b(?:debited|credited|spent|paid|sent|received|withdrawn|transferred|deducted)\\s++(?:with\\s+|by\\s+|for\\s+|of\\s+)?[0-9]{1,7}(?:,[0-9]{2,3})*+(?:\\.[0-9]{1,2})?\\b)",
       Pattern.CASE_INSENSITIVE);
 
   /**
@@ -82,7 +80,7 @@ public final class CaptureFilter {
       return false;
     if (packageName.equals(ownPackage) || IGNORED_PACKAGES.contains(packageName))
       return false;
-    boolean hasCurrencyAmount = AMOUNT.matcher(text).find();
+    boolean hasCurrencyAmount = hasCurrencyAmount(text);
     boolean hasBareMovedAmount = BARE_MOVEMENT_AMOUNT.matcher(text).find();
     if (!hasCurrencyAmount && !hasBareMovedAmount)
       return false;
@@ -92,6 +90,82 @@ public final class CaptureFilter {
     if (OTP.matcher(text).find() && !MONEY_MOVED.matcher(text).find())
       return false;
     return true;
+  }
+
+  private static boolean hasCurrencyAmount(String text) {
+    String lower = text.toLowerCase(Locale.ROOT);
+    int len = lower.length();
+    for (int i = 0; i < len; i++) {
+      char ch = lower.charAt(i);
+      if (CURRENCY_SYMBOLS.indexOf(ch) >= 0) {
+        if (hasLeadingWhitespaceThenDigit(lower, i + 1)) {
+          return true;
+        }
+      } else if (isAsciiDigit(ch)) {
+        int end = i + 1;
+        while (end < len && isAsciiDigit(lower.charAt(end))) {
+          end++;
+        }
+        int afterWs = skipWhitespace(lower, end);
+        if (matchesCurrencyCodeWithBoundary(lower, afterWs)) {
+          return true;
+        }
+        i = end - 1;
+      } else if (i == 0 || !isWordChar(lower.charAt(i - 1))) {
+        int afterCode = matchCurrencyPrefixEnd(lower, i);
+        if (afterCode >= 0 && hasLeadingWhitespaceThenDigit(lower, afterCode)) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  private static int matchCurrencyPrefixEnd(String lower, int start) {
+    for (String code : CURRENCY_CODES) {
+      if (lower.startsWith(code, start)) {
+        int end = start + code.length();
+        if ("rs".equals(code) && end < lower.length() && lower.charAt(end) == '.') {
+          end++;
+        }
+        return end;
+      }
+    }
+    return -1;
+  }
+
+  private static boolean matchesCurrencyCodeWithBoundary(String lower, int start) {
+    int len = lower.length();
+    for (String code : CURRENCY_CODES) {
+      if (lower.startsWith(code, start)) {
+        int end = start + code.length();
+        if (end == len || !isWordChar(lower.charAt(end))) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  private static boolean hasLeadingWhitespaceThenDigit(String s, int start) {
+    int p = skipWhitespace(s, start);
+    return p < s.length() && isAsciiDigit(s.charAt(p));
+  }
+
+  private static int skipWhitespace(String s, int start) {
+    int p = start;
+    while (p < s.length() && Character.isWhitespace(s.charAt(p))) {
+      p++;
+    }
+    return p;
+  }
+
+  private static boolean isAsciiDigit(char c) {
+    return c >= '0' && c <= '9';
+  }
+
+  private static boolean isWordChar(char c) {
+    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || isAsciiDigit(c) || c == '_';
   }
 
   /**

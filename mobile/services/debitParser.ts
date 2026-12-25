@@ -108,7 +108,12 @@ function normalizeMerchantCandidate(raw: string): string | null {
 
   candidate = candidate.replace(/^(?:the|a|an|your|my|to|at|for|from|via|by)\s+/i, "");
   candidate = candidate.replace(/\b(?:successfully|successful|(?:with|using)(?:\s+cred)?)\b/gi, "").trim();
-  candidate = candidate.replace(/[\s.,;:|/-]+$/g, "").replace(/^[\s.,;:|/-]+/g, "").trim();
+  let start = 0;
+  let end = candidate.length;
+  const trimSet = " \t\r\n.,;:|/-";
+  while (start < end && trimSet.includes(candidate[start])) start++;
+  while (end > start && trimSet.includes(candidate[end - 1])) end--;
+  candidate = candidate.slice(start, end);
 
   if (candidate.length < 2) return null;
   if (!/[a-zA-Z]{2,}/.test(candidate)) return null;
