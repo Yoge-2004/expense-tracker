@@ -10,6 +10,7 @@
 datasets:
   - source: global-transaction-categorization
     dataset_id: mitulshah/transaction-categorization
+    revision: 8597493f0aaa44c540c16458b18b17e4ada2f5cc
     split: train
     text_column: transaction_description
     label_column: category
@@ -19,6 +20,7 @@ datasets:
 
   - source: finee-india
     dataset_id: Ranjit0034/finee-dataset
+    revision: 1ba5f56f22ee8fa28bbb77eac367dad9e078d877
     split: train
     format: finee-chatml
     text_column: messages
@@ -30,6 +32,7 @@ datasets:
 
   - source: synthetic-indian-transactions
     dataset_id: Sumeetgpt/indian-transaction-categorization-synthetic
+    revision: 8c1257ed776f74f83871a182ac06548efd8c1308
     split: train
     text_column: text
     label_column: category

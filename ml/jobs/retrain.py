@@ -240,6 +240,10 @@ def run_automated_retraining() -> dict:
         space_url=space_url or None,
         model_type=selected,
     )
+    # Mark feedback consumed as soon as the promoted model is committed to HF Hub so a slow
+    # Space restart timeout cannot leave already-trained feedback unconsumed.
+    if records and feedback_url and feedback_token:
+        mark_feedback_consumed(feedback_url, feedback_token, [record.feedback_id for record in records])
     if published.get("space_restarted") and space_url:
         wait_for_space_revision(
             space_url,
@@ -248,8 +252,6 @@ def run_automated_retraining() -> dict:
             timeout_seconds=int(os.getenv("EXPENSE_ML_SPACE_HEALTH_TIMEOUT", "600")),
             interval_seconds=int(os.getenv("EXPENSE_ML_SPACE_HEALTH_INTERVAL", "10")),
         )
-    if records and feedback_url and feedback_token:
-        mark_feedback_consumed(feedback_url, feedback_token, [record.feedback_id for record in records])
 
     summary = {
         "status": "promoted",

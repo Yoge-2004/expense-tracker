@@ -74,7 +74,8 @@ def _download_archive(url: str, destination: Path) -> None:
 
 def _safe_extract_zip(archive: Path, workspace: Path) -> None:
     workspace_root = workspace.resolve()
-    total_size = 0
+    declared_size = 0
+    extracted_size = 0
     with zipfile.ZipFile(archive) as archive_file:
         members = archive_file.infolist()
         if len(members) > MAX_ARCHIVE_MEMBERS:
@@ -85,13 +86,22 @@ def _safe_extract_zip(archive: Path, workspace: Path) -> None:
                 raise RuntimeError(f"Symlink entries are not permitted in archive: {member.filename}")
             if member.file_size < 0:
                 raise RuntimeError(f"Invalid archive member size: {member.filename}")
-            total_size += member.file_size
-            if total_size > MAX_EXTRACTED_BYTES:
+            declared_size += member.file_size
+            if declared_size > MAX_EXTRACTED_BYTES:
                 raise RuntimeError(f"Archive uncompressed size exceeds {MAX_EXTRACTED_BYTES} bytes limit")
             target = (workspace / member.filename).resolve()
             if not target.is_relative_to(workspace_root):
                 raise RuntimeError(f"Unsafe archive entry path: {member.filename}")
-        archive_file.extractall(workspace)
+            if member.is_dir():
+                target.mkdir(parents=True, exist_ok=True)
+                continue
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with archive_file.open(member, "r") as src, target.open("wb") as dst:
+                while chunk := src.read(65_536):
+                    extracted_size += len(chunk)
+                    if extracted_size > MAX_EXTRACTED_BYTES:
+                        raise RuntimeError(f"Archive uncompressed size exceeds {MAX_EXTRACTED_BYTES} bytes limit")
+                    dst.write(chunk)
 
 
 def main() -> None:

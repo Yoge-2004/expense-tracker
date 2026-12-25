@@ -1,4 +1,4 @@
-"""Security dependencies, request-size enforcement, and logging middleware for the ML API (strict SRP)."""
+"""Security dependencies, pure-ASGI request-size enforcement, and logging middleware for the ML API."""
 
 from __future__ import annotations
 
@@ -7,17 +7,20 @@ import logging
 import os
 import re
 import time
-from typing import Any
 
 from fastapi import Header, HTTPException
-from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 logger = logging.getLogger(__name__)
 
 _CTRL_CHARS_RE = re.compile(r"[\r\n\x00-\x1f\x7f]")
 _DEFAULT_MAX_REQUEST_BYTES = 2 * 1024 * 1024  # 2 MiB
+
+
+class _PayloadTooLargeError(Exception):
+    """Internal sentinel raised when a streamed request body exceeds max_request_bytes."""
 
 
 def require_internal_token(
@@ -54,44 +57,96 @@ def sanitize_log_token(value: str, limit: int = 256) -> str:
     return _CTRL_CHARS_RE.sub("", value)[:limit]
 
 
-class RequestLoggingMiddleware(BaseHTTPMiddleware):
-    async def dispatch(self, request: Request, call_next: Any) -> Response:
+def _ensure_security_headers(headers: list[tuple[bytes, bytes]]) -> list[tuple[bytes, bytes]]:
+    present = {name.lower() for name, _ in headers}
+    updated = list(headers)
+    if b"cache-control" not in present:
+        updated.append((b"cache-control", b"no-store, private"))
+    if b"x-content-type-options" not in present:
+        updated.append((b"x-content-type-options", b"nosniff"))
+    return updated
+
+
+class RequestLoggingMiddleware:
+    """Pure ASGI middleware enforcing streaming request-size limits, security headers, and safe request logs."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
         max_bytes = max_request_bytes()
-        content_length = request.headers.get("content-length")
-        if content_length is not None:
+        headers = {k.lower(): v for k, v in scope.get("headers", [])}
+        content_length_raw = headers.get(b"content-length")
+        if content_length_raw is not None:
             try:
-                parsed_len = int(content_length)
-            except ValueError:
-                return apply_security_headers(
+                parsed_len = int(content_length_raw.decode("latin-1").strip())
+            except (UnicodeDecodeError, ValueError):
+                response = apply_security_headers(
                     JSONResponse(status_code=400, content={"detail": "Invalid Content-Length header"})
                 )
+                await response(scope, receive, send)
+                return
             if parsed_len < 0:
-                return apply_security_headers(
+                response = apply_security_headers(
                     JSONResponse(status_code=400, content={"detail": "Invalid Content-Length header"})
                 )
+                await response(scope, receive, send)
+                return
             if parsed_len > max_bytes:
-                return apply_security_headers(
+                response = apply_security_headers(
                     JSONResponse(status_code=413, content={"detail": "Request payload too large"})
                 )
-        elif request.method in {"POST", "PUT", "PATCH"}:
-            chunks = bytearray()
-            async for chunk in request.stream():
-                if len(chunks) + len(chunk) > max_bytes:
-                    return apply_security_headers(
-                        JSONResponse(status_code=413, content={"detail": "Request payload too large"})
-                    )
-                chunks.extend(chunk)
-            request._body = bytes(chunks)
+                await response(scope, receive, send)
+                return
 
-        if request.url.path.endswith("/logs"):
-            return apply_security_headers(await call_next(request))
+        bytes_read = 0
+
+        async def bounded_receive() -> Message:
+            nonlocal bytes_read
+            message = await receive()
+            if message["type"] == "http.request":
+                body = message.get("body", b"")
+                bytes_read += len(body)
+                if bytes_read > max_bytes:
+                    raise _PayloadTooLargeError()
+            return message
+
+        path = scope.get("path", "")
+        method = scope.get("method", "GET")
+        status_code = 500
+        response_started = False
         start = time.perf_counter()
-        response = await call_next(request)
-        elapsed_ms = (time.perf_counter() - start) * 1000.0
-        safe_method = sanitize_log_token(request.method, 16)
-        safe_path = sanitize_log_token(request.url.path, 256)
-        logger.info("%s %s -> %d (%.2fms)", safe_method, safe_path, response.status_code, elapsed_ms)
-        return apply_security_headers(response)
+
+        async def send_with_headers(message: Message) -> None:
+            nonlocal status_code, response_started
+            if message["type"] == "http.response.start":
+                response_started = True
+                status_code = int(message.get("status", 500))
+                message = {
+                    **message,
+                    "headers": _ensure_security_headers(list(message.get("headers", []))),
+                }
+            await send(message)
+
+        try:
+            await self.app(scope, bounded_receive, send_with_headers)
+        except _PayloadTooLargeError:
+            if not response_started:
+                response = apply_security_headers(
+                    JSONResponse(status_code=413, content={"detail": "Request payload too large"})
+                )
+                await response(scope, receive, send)
+                status_code = 413
+
+        if not path.endswith("/logs"):
+            elapsed_ms = (time.perf_counter() - start) * 1000.0
+            safe_method = sanitize_log_token(method, 16)
+            safe_path = sanitize_log_token(path, 256)
+            logger.info("%s %s -> %d (%.2fms)", safe_method, safe_path, status_code, elapsed_ms)
 
 
 async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:

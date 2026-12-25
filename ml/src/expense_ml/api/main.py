@@ -8,6 +8,7 @@ added by registering another ``APIRouter`` without modifying existing routes.
 from __future__ import annotations
 
 import logging
+import os
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException
@@ -81,6 +82,7 @@ async def _lifespan(_app: FastAPI):
 
 def create_app() -> FastAPI:
     """Assemble and return the FastAPI application from modular routers and middleware."""
+    docs_enabled = os.getenv("EXPENSE_ML_ENABLE_DOCS", "0").strip() == "1"
     application = FastAPI(
         title="Expense Tracker ML API",
         version="0.3.0",
@@ -88,6 +90,9 @@ def create_app() -> FastAPI:
         description=API_DESCRIPTION,
         openapi_tags=OPENAPI_TAGS,
         license_info={"name": "Apache 2.0", "url": "https://www.apache.org/licenses/LICENSE-2.0"},
+        docs_url="/docs" if docs_enabled else None,
+        redoc_url="/redoc" if docs_enabled else None,
+        openapi_url="/openapi.json" if docs_enabled else None,
         lifespan=_lifespan,
     )
     application.add_middleware(RequestLoggingMiddleware)

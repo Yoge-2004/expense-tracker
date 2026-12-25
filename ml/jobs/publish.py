@@ -1,16 +1,26 @@
 from __future__ import annotations
 
+import ipaddress
 import json
 import time
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlparse
-from urllib.request import Request, urlopen
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 _MAX_HEALTH_RESPONSE_BYTES = 1024 * 1024  # 1 MiB
 _PROTECTED_REPO_FILES = frozenset({".gitattributes", "README.md"})
 _REQUIRED_CANDIDATE_METADATA = ("manifest.json", "metrics.json")
 _TRANSIENT_HTTP_CODES = frozenset({408, 429, 500, 502, 503, 504})
+_BLOCKED_METADATA_HOSTS = frozenset({"metadata.google.internal", "metadata.goog", "169.254.169.254"})
+
+
+class _NoRedirectHandler(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise HTTPError(req.full_url, code, "Redirects are not permitted", headers, fp)
+
+
+_NO_REDIRECT_OPENER = build_opener(_NoRedirectHandler())
 
 
 def _validate_revision(name: str, label: str) -> str:
@@ -194,6 +204,16 @@ def wait_for_space_revision(
     parsed = urlparse(space_url)
     if parsed.scheme not in {"http", "https"} or not parsed.netloc:
         raise ValueError("space_url must be an http(s) URL")
+    host = (parsed.hostname or "").strip().lower().rstrip(".")
+    if host in _BLOCKED_METADATA_HOSTS:
+        raise ValueError("space_url host is not permitted")
+    try:
+        addr = ipaddress.ip_address(host)
+        if addr.is_link_local or addr.is_multicast or addr.is_unspecified:
+            raise ValueError("space_url IP address is not permitted")
+    except ValueError as ip_exc:
+        if "not permitted" in str(ip_exc):
+            raise
     if timeout_seconds < 1 or interval_seconds < 1:
         raise ValueError("timeout_seconds and interval_seconds must be >= 1")
 
@@ -203,7 +223,7 @@ def wait_for_space_revision(
     while time.monotonic() < deadline:
         request = Request(health_url, headers={"Accept": "application/json"}, method="GET")
         try:
-            with urlopen(request, timeout=min(30, interval_seconds + 10)) as response:  # nosec B310
+            with _NO_REDIRECT_OPENER.open(request, timeout=min(30, interval_seconds + 10)) as response:  # nosec B310
                 if response.status == 200:
                     raw = response.read(_MAX_HEALTH_RESPONSE_BYTES + 1)
                     if len(raw) > _MAX_HEALTH_RESPONSE_BYTES:
