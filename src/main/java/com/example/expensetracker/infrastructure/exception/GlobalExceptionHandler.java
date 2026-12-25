@@ -344,7 +344,7 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ErrorResponse> handleMessageNotReadable(
             HttpMessageNotReadableException ex, HttpServletRequest request) {
         Throwable root = ex.getMostSpecificCause();
-        String firstLine = ExceptionLogSanitizer.firstLine(root != null ? root.getMessage() : null);
+        String firstLine = ExceptionLogSanitizer.firstLine(root.getMessage());
         String detail = firstLine.isEmpty() ? safeMsg(ex) : ExceptionLogSanitizer.sanitize(firstLine);
         log.warn("Message not readable at '{}': {}", safeUri(request), detail);
         return responses.json(HttpStatus.BAD_REQUEST, "Malformed JSON request body.", request);
@@ -480,7 +480,7 @@ public class GlobalExceptionHandler {
 
     private void logWarnOrCause(String label, HttpServletRequest request, Exception ex) {
         if (ex.getCause() != null) {
-            log.warn("{} at '{}': {}", label, safeUri(request), safeMsg(ex), ex);
+            log.warn("{} at '{}' (with cause): {}", label, safeUri(request), safeMsg(ex), ex);
         } else {
             log.warn("{} at '{}': {}", label, safeUri(request), safeMsg(ex));
         }
@@ -488,9 +488,9 @@ public class GlobalExceptionHandler {
 
     private void logConflict(String label, HttpServletRequest request, Exception ex) {
         if (ex.getCause() != null) {
-            log.error("{} at '{}': {}", label, safeUri(request), safeMsg(ex), ex);
+            log.error("{} at '{}' (conflict with cause): {}", label, safeUri(request), safeMsg(ex), ex);
         } else {
-            log.warn("{} at '{}': {}", label, safeUri(request), safeMsg(ex));
+            log.warn("{} at '{}' (conflict): {}", label, safeUri(request), safeMsg(ex));
         }
     }
 

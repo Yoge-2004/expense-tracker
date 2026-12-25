@@ -68,7 +68,7 @@ final class ExceptionLogSanitizer {
         int lf = value.indexOf('\n');
         int end = value.length();
         if (cr >= 0) {
-            end = Math.min(end, cr);
+            end = cr;
         }
         if (lf >= 0) {
             end = Math.min(end, lf);

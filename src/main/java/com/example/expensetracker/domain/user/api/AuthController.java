@@ -167,7 +167,7 @@ public class AuthController {
         if (!identifier.contains("@") && !identifier.isBlank()) {
             canonicalLockKey = userProfileService.findByIdentifier(identifier)
                     .map(User::getEmail)
-                    .filter(e -> e != null && !e.isBlank())
+                    .filter(e -> !e.isBlank())
                     .orElse(null);
             if (canonicalLockKey != null && !canonicalLockKey.equalsIgnoreCase(identifier)) {
                 loginAttemptGuard.checkAllowed(canonicalLockKey, httpRequest);
@@ -455,13 +455,13 @@ public class AuthController {
             String email = user.getEmail();
             if (email != null && !email.isBlank()
                     && !email.equalsIgnoreCase(identifier)
-                    && (canonicalLockKey == null || !email.equalsIgnoreCase(canonicalLockKey))) {
+                    && !email.equalsIgnoreCase(canonicalLockKey)) {
                 loginAttemptGuard.recordSuccess(email, request);
             }
             String username = user.getUsername();
             if (username != null && !username.isBlank()
                     && !username.equalsIgnoreCase(identifier)
-                    && (canonicalLockKey == null || !username.equalsIgnoreCase(canonicalLockKey))) {
+                    && !username.equalsIgnoreCase(canonicalLockKey)) {
                 loginAttemptGuard.recordSuccess(username, request);
             }
         }
@@ -520,7 +520,7 @@ public class AuthController {
         } else if (name != null && !name.isBlank()) {
             base = name.trim().toLowerCase(Locale.ROOT).replaceAll("[^a-zA-Z0-9._]", "_");
         }
-        if (base.isEmpty() || !base.matches(".*[a-zA-Z0-9].*")) {
+        if (base.isEmpty() || base.chars().noneMatch(c -> (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9'))) {
             base = "user";
         } else if (base.length() < 3) {
             base = base + "user";

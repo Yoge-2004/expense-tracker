@@ -79,43 +79,43 @@ public class ReceiptTextParser {
         CATEGORY_KEYWORDS = Collections.unmodifiableMap(map);
     }
 
-    private static final String CURRENCY_SYMBOLS = "[\\s:₹$€£]*(?:rs\\.?|inr)?\\s*";
+    private static final String CURRENCY_SYMBOLS = "[\\s:₹$€£]*+(?:(?:rs\\.?|inr)\\s*+)?";
     // Western (12,345.00), Indian lakh/crore (1,23,456.00), European (1.234,50), space-grouped and plain numbers,
     // each with an optional one or two digit decimal part. Alternatives are ordered so the longest grouping wins.
     private static final String AMOUNT_PATTERN =
-            "((?:[0-9]{1,3}(?:[,\\s.][0-9]{3})+|[0-9]{1,2}(?:,[0-9]{2})+,[0-9]{3}|[0-9]+)(?:[.,][0-9]{1,2})?)";
+            "((?:[0-9]{1,3}(?:[,\\s.][0-9]{3})++|[0-9]{1,2}(?:,[0-9]{2}(?=,))++,[0-9]{3}|[0-9]++)(?:[.,][0-9]{1,2})?)";
     // Tax lines often print only the rate ("CGST 9%"); the amount must never be that rate or part of a longer number.
     private static final String TAX_AMOUNT_PATTERN = AMOUNT_PATTERN + "(?![0-9]|[.,][0-9]|\\s*%)";
+    private static final String TAX_RATE_PATTERN = "(?:\\s*+(?:@\\s*+)?\\d+(?:\\.\\d+)?%?)?";
 
     private static final Pattern LINE_SPLIT_PATTERN = Pattern.compile("\\r?\\n");
     private static final Pattern WHITESPACE_PATTERN = Pattern.compile("\\s+");
     private static final Pattern DIGITS_ONLY_PATTERN = Pattern.compile("^\\d+$");
     private static final Pattern NON_MERCHANT_CHARS = Pattern.compile("[^A-Za-z0-9\\s&'-]");
-    private static final Pattern ITEM_PATTERN = Pattern.compile(
-            "^(.*?)(?:\\s{2,}|\\t|\\s+[$₹€£])(\\d+(?:[.,]\\d{1,2})?)$");
+    private static final String ITEM_CURRENCY_SYMBOLS = "$₹€£";
 
     private static final Pattern SUBTOTAL_REGEX = Pattern.compile(
-            "(?:sub\\s*total|item\\s*total|sub-total|items?\\s*value|base\\s*(?:amount|total)|taxable\\s*value|gross\\s*(?:amount|total))" + CURRENCY_SYMBOLS + AMOUNT_PATTERN, Pattern.CASE_INSENSITIVE);
+            "(?:sub\\s*+total|item\\s*+total|sub-total|items?\\s*+value|base\\s*+(?:amount|total)|taxable\\s*+value|gross\\s*+(?:amount|total))" + CURRENCY_SYMBOLS + AMOUNT_PATTERN, Pattern.CASE_INSENSITIVE);
     private static final Pattern CGST_REGEX = Pattern.compile(
-            "(?:cgst|central\\s*gst)(?:\\s*@?\\s*\\d+(?:\\.\\d+)?%?)?" + CURRENCY_SYMBOLS + TAX_AMOUNT_PATTERN, Pattern.CASE_INSENSITIVE);
+            "(?:cgst|central\\s*+gst)" + TAX_RATE_PATTERN + CURRENCY_SYMBOLS + TAX_AMOUNT_PATTERN, Pattern.CASE_INSENSITIVE);
     private static final Pattern SGST_REGEX = Pattern.compile(
-            "(?:sgst|state\\s*gst|utgst)(?:\\s*@?\\s*\\d+(?:\\.\\d+)?%?)?" + CURRENCY_SYMBOLS + TAX_AMOUNT_PATTERN, Pattern.CASE_INSENSITIVE);
+            "(?:sgst|state\\s*+gst|utgst)" + TAX_RATE_PATTERN + CURRENCY_SYMBOLS + TAX_AMOUNT_PATTERN, Pattern.CASE_INSENSITIVE);
     private static final Pattern IGST_REGEX = Pattern.compile(
-            "(?:igst|integrated\\s*gst)(?:\\s*@?\\s*\\d+(?:\\.\\d+)?%?)?" + CURRENCY_SYMBOLS + TAX_AMOUNT_PATTERN, Pattern.CASE_INSENSITIVE);
+            "(?:igst|integrated\\s*+gst)" + TAX_RATE_PATTERN + CURRENCY_SYMBOLS + TAX_AMOUNT_PATTERN, Pattern.CASE_INSENSITIVE);
     private static final Pattern VAT_REGEX = Pattern.compile(
-            "(?:vat|value\\s*added\\s*tax)(?:\\s*@?\\s*\\d+(?:\\.\\d+)?%?)?" + CURRENCY_SYMBOLS + TAX_AMOUNT_PATTERN, Pattern.CASE_INSENSITIVE);
+            "(?:vat|value\\s*+added\\s*+tax)" + TAX_RATE_PATTERN + CURRENCY_SYMBOLS + TAX_AMOUNT_PATTERN, Pattern.CASE_INSENSITIVE);
     private static final Pattern GEN_TAX_REGEX = Pattern.compile(
-            "(?:service\\s*tax|cess|total\\s*tax|tax\\s*amount|\\btax(?:es)?(?:\\s*@?\\s*\\d+(?:\\.\\d+)?%?)?|\\bgst(?:\\s*@?\\s*\\d+(?:\\.\\d+)?%?)?)" + CURRENCY_SYMBOLS + TAX_AMOUNT_PATTERN, Pattern.CASE_INSENSITIVE);
+            "(?:service\\s*+tax|cess|total\\s*+tax|tax\\s*+amount|\\btax(?:es)?" + TAX_RATE_PATTERN + "|\\bgst" + TAX_RATE_PATTERN + ")" + CURRENCY_SYMBOLS + TAX_AMOUNT_PATTERN, Pattern.CASE_INSENSITIVE);
     private static final Pattern DISCOUNT_REGEX = Pattern.compile(
-            "(?:discount|coupon|promo|instant\\s*savings?|less)(?:\\s*\\([^)]*\\))?[\\s:₹$€£\\-]*(?:rs\\.?|inr)?\\s*" + AMOUNT_PATTERN, Pattern.CASE_INSENSITIVE);
+            "(?:discount|coupon|promo|instant\\s*+savings?|less)(?:\\s*+\\([^)]*+\\))?[\\s:₹$€£\\-]*+(?:(?:rs\\.?|inr)\\s*+)?" + AMOUNT_PATTERN, Pattern.CASE_INSENSITIVE);
     private static final Pattern CHARGES_REGEX = Pattern.compile(
-            "(?:delivery(?:\\s*fee|\\s*charge)?|packing(?:\\s*charge)?|service\\s*charge|tip|gratuity|convenience\\s*fee)(?:\\s*\\([^)]*\\))?[\\s:₹$€£+]*(?:rs\\.?|inr)?\\s*" + AMOUNT_PATTERN, Pattern.CASE_INSENSITIVE);
+            "(?:delivery(?:\\s*+fee|\\s*+charge)?|packing(?:\\s*+charge)?|service\\s*+charge|tip|gratuity|convenience\\s*+fee)(?:\\s*+\\([^)]*+\\))?[\\s:₹$€£+]*+(?:(?:rs\\.?|inr)\\s*+)?" + AMOUNT_PATTERN, Pattern.CASE_INSENSITIVE);
     private static final Pattern GRAND_TOTAL_REGEX = Pattern.compile(
-            "(?:grand\\s*total|net\\s*(?:amount\\s*)?payable|total\\s*payable|amount\\s*payable|invoice\\s*total|final\\s*(?:amount|total)|bill\\s*total|total\\s*amount|amount\\s*due|total\\s*due|total\\s*paid|paid\\s*amount)" + CURRENCY_SYMBOLS + AMOUNT_PATTERN, Pattern.CASE_INSENSITIVE);
+            "(?:grand\\s*+total|net\\s*+(?:amount\\s*+)?payable|total\\s*+payable|amount\\s*+payable|invoice\\s*+total|final\\s*+(?:amount|total)|bill\\s*+total|total\\s*+amount|amount\\s*+due|total\\s*+due|total\\s*+paid|paid\\s*+amount)" + CURRENCY_SYMBOLS + AMOUNT_PATTERN, Pattern.CASE_INSENSITIVE);
     private static final Pattern GENERIC_TOTAL_REGEX = Pattern.compile(
             "(?:^|\\s)total" + CURRENCY_SYMBOLS + AMOUNT_PATTERN, Pattern.CASE_INSENSITIVE);
     private static final Pattern CURRENCY_PREFIX_REGEX = Pattern.compile(
-            "(?:[₹$€£]|\\brs\\.?|\\binr)\\s*" + AMOUNT_PATTERN, Pattern.CASE_INSENSITIVE);
+            "(?:[₹$€£]|\\brs\\.?|\\binr)\\s*+" + AMOUNT_PATTERN, Pattern.CASE_INSENSITIVE);
     private static final Pattern DATE_REGEX = Pattern.compile(
             "\\b(\\d{4}[-/]\\d{1,2}[-/]\\d{1,2})\\b|\\b(\\d{1,2}[-/]\\d{1,2}[-/]\\d{2,4})\\b");
     private static final Pattern TEXT_DATE_REGEX = Pattern.compile(
@@ -367,11 +367,11 @@ public class ReceiptTextParser {
             if (items.size() >= MAX_LINE_ITEMS) {
                 break;
             }
-            Matcher m = ITEM_PATTERN.matcher(line.trim());
-            if (m.find()) {
-                String desc = m.group(1).trim();
+            String[] parsed = matchLineItem(line.trim());
+            if (parsed != null) {
+                String desc = parsed[0];
                 if (!desc.equalsIgnoreCase("total") && !desc.equalsIgnoreCase("subtotal") && desc.length() > 2) {
-                    BigDecimal itemPrice = parseReceiptNumber(m.group(2));
+                    BigDecimal itemPrice = parseReceiptNumber(parsed[1]);
                     if (itemPrice != null && itemPrice.signum() >= 0) {
                         items.add(Map.of("name", desc, "price", itemPrice.doubleValue()));
                     }
@@ -379,6 +379,53 @@ public class ReceiptTextParser {
             }
         }
         return items;
+    }
+
+    private static String[] matchLineItem(String trimmed) {
+        int len = trimmed.length();
+        int idx = len;
+        while (idx > 0 && isAsciiDigit(trimmed.charAt(idx - 1))) {
+            idx--;
+        }
+        int trailingDigits = len - idx;
+        if (trailingDigits == 0) {
+            return null;
+        }
+        int priceStart = idx;
+        if (trailingDigits <= 2 && idx > 0 && (trimmed.charAt(idx - 1) == '.' || trimmed.charAt(idx - 1) == ',')) {
+            int intEnd = idx - 1;
+            int intStart = intEnd;
+            while (intStart > 0 && isAsciiDigit(trimmed.charAt(intStart - 1))) {
+                intStart--;
+            }
+            if (intStart < intEnd) {
+                priceStart = intStart;
+            }
+        }
+        if (priceStart == 0) {
+            return null;
+        }
+        int descEnd;
+        char before = trimmed.charAt(priceStart - 1);
+        if (ITEM_CURRENCY_SYMBOLS.indexOf(before) >= 0) {
+            if (priceStart < 2 || !Character.isWhitespace(trimmed.charAt(priceStart - 2))) {
+                return null;
+            }
+            descEnd = priceStart - 2;
+        } else if (before == '\t') {
+            descEnd = priceStart - 1;
+        } else if (priceStart >= 2
+                && Character.isWhitespace(before)
+                && Character.isWhitespace(trimmed.charAt(priceStart - 2))) {
+            descEnd = priceStart - 2;
+        } else {
+            return null;
+        }
+        return new String[]{trimmed.substring(0, descEnd).trim(), trimmed.substring(priceStart)};
+    }
+
+    private static boolean isAsciiDigit(char c) {
+        return c >= '0' && c <= '9';
     }
 
     private static BigDecimal extractVal(String line, Pattern pattern) {

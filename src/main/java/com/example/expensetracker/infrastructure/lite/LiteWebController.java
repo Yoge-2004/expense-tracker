@@ -139,7 +139,7 @@ public class LiteWebController {
             if (!id.contains("@")) {
                 canonicalLockKey = userProfileService.findByIdentifier(id)
                         .map(User::getEmail)
-                        .filter(e -> e != null && !e.isBlank())
+                        .filter(e -> !e.isBlank())
                         .orElse(null);
                 if (canonicalLockKey != null && !canonicalLockKey.equalsIgnoreCase(id)) {
                     loginAttemptGuard.checkAllowed(canonicalLockKey, req);
@@ -165,10 +165,10 @@ public class LiteWebController {
             if (canonicalLockKey != null && !canonicalLockKey.equalsIgnoreCase(id)) {
                 loginAttemptGuard.recordFailure(canonicalLockKey, req);
             }
-            log.debug("Lite login failed for {}: {}", LoggingUtils.maskEmail(id), LoggingUtils.sanitize(ex.getMessage()));
+            log.debug("Lite login failed (bad credentials) for {}: {}", LoggingUtils.maskEmail(id), LoggingUtils.sanitize(ex.getMessage()));
             return "redirect:/lite/login?err=" + enc("Invalid credentials");
         } catch (Exception ex) {
-            log.debug("Lite login failed for {}: {}", LoggingUtils.maskEmail(id), LoggingUtils.sanitize(ex.getMessage()));
+            log.debug("Lite login failed (unexpected error) for {}: {}", LoggingUtils.maskEmail(id), LoggingUtils.sanitize(ex.getMessage()));
             return "redirect:/lite/login?err=" + enc("Invalid credentials");
         }
     }

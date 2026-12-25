@@ -14,6 +14,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -41,7 +42,7 @@ public class BrowserErrorPageController implements ErrorController {
     private static final Set<Integer> SUPPORTED_ERROR_PAGES = Set.of(400, 403, 404, 500, 502, 503);
     private static final MediaType TEXT_HTML_UTF8 = new MediaType(MediaType.TEXT_HTML, StandardCharsets.UTF_8);
     private static final int MAX_URI_LENGTH = 256;
-    private static final Pattern HTML_ZERO_QUALITY = Pattern.compile("text/html\\s*;[^,]*q\\s*=\\s*0(?:\\.0+)?(?:\\s*(?:;|,|$))");
+    private static final Pattern HTML_ZERO_QUALITY = Pattern.compile("text/html\\s*;[^,]*q\\s*=\\s*0(?:\\.0+)?\\s*(?:;|,|$)");
     private static final ConcurrentMap<Integer, String> HTML_CACHE = new ConcurrentHashMap<>();
 
     private final Clock clock;
@@ -59,7 +60,10 @@ public class BrowserErrorPageController implements ErrorController {
         this.clock = clock != null ? clock : Clock.systemUTC();
     }
 
-    @RequestMapping("/error")
+    @RequestMapping(path = "/error", method = {
+            RequestMethod.GET, RequestMethod.POST, RequestMethod.PUT, RequestMethod.PATCH,
+            RequestMethod.DELETE, RequestMethod.HEAD, RequestMethod.OPTIONS
+    })
     public ResponseEntity<?> handleError(HttpServletRequest request) {
         int statusCode = resolveStatusCode(request);
         String originalUri = sanitizePath(resolveOriginalUri(request));

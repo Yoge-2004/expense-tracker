@@ -71,13 +71,13 @@ public class HuggingFaceDatabaseFailoverServiceImpl implements HuggingFaceDataba
     private volatile String encryptionKey;
 
     /** Largest drop in row count, in percent, a routine backup may cause before it is refused. */
-    private volatile int maxShrinkPercent = 30;
+    private volatile int maxShrinkPercent;
 
     /** A changed snapshot is committed to the Space (which restarts it) at most this often; shutdown is exempt. */
-    private volatile int minCommitIntervalMinutes = 30;
+    private volatile int minCommitIntervalMinutes;
 
     /** Tables whose rows change without user edits; they ride along in a snapshot but never trigger a commit alone. */
-    private volatile String volatileTablesCsv = "webauthn_challenges,password_reset_otp,platform_daily_metrics,app_notifications,admin_audit_logs,monthly_report_logs,device_tokens";
+    private volatile String volatileTablesCsv;
 
     private final DatabaseSnapshotService snapshotService;
     private final Clock clock;
@@ -382,8 +382,6 @@ public class HuggingFaceDatabaseFailoverServiceImpl implements HuggingFaceDataba
                 if (HuggingFaceFileClient.download(candidate.repoType(), candidate.repo(), path, destination, token)) {
                     return candidate;
                 }
-            } catch (InterruptedException ie) {
-                throw ie;
             } catch (IOException | IllegalStateException e) {
                 if (firstFailure == null) {
                     firstFailure = e;
@@ -562,6 +560,8 @@ public class HuggingFaceDatabaseFailoverServiceImpl implements HuggingFaceDataba
      * so a Neon export and an H2 export of the same data agree. Unlike the file hash it does not change when only
      * log-like tables did.
      */
+    // Table names are validated by SAFE_SQLITE_IDENTIFIER and column names are escaped via quoteSqliteIdentifier.
+    @SuppressWarnings("java:S2077")
     static String contentHash(Path sqliteFile, Set<String> excludedTables)
             throws IOException, SQLException, NoSuchAlgorithmException {
         try {

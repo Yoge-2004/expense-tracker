@@ -11,7 +11,6 @@ import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -44,7 +43,6 @@ import java.util.Map;
  * and emits {@code Cache-Control: no-store} and {@code X-Content-Type-Options: nosniff} headers.</p>
  */
 @Slf4j
-@RequiredArgsConstructor
 @RestController
 @RequestMapping("/api/sync")
 @Tag(name = "Sync", description = "Database-to-file snapshot synchronization and Hugging Face backup endpoints.")
@@ -58,9 +56,21 @@ public class SyncController {
 
     private final FileDbSyncService syncService;
     private final RateLimiterService rateLimiterService;
+    private final ClientIpResolver clientIpResolver;
 
-    @Autowired(required = false)
-    private ClientIpResolver clientIpResolver;
+    public SyncController(FileDbSyncService syncService, RateLimiterService rateLimiterService) {
+        this(syncService, rateLimiterService, null);
+    }
+
+    @Autowired
+    public SyncController(
+            FileDbSyncService syncService,
+            RateLimiterService rateLimiterService,
+            @Autowired(required = false) ClientIpResolver clientIpResolver) {
+        this.syncService = syncService;
+        this.rateLimiterService = rateLimiterService;
+        this.clientIpResolver = clientIpResolver;
+    }
 
     @Value("${app.sync.secret-key:}")
     private String syncSecretKey;

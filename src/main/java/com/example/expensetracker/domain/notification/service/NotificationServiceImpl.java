@@ -194,7 +194,7 @@ public class NotificationServiceImpl implements NotificationService {
         Objects.requireNonNull(user, "user must not be null");
         Set<NotificationType> disabled = EnumSet.noneOf(NotificationType.class);
         for (String name : disabledTypes == null ? List.<String>of() : disabledTypes) {
-            if (name == null || name.isBlank()) {
+            if (name.isBlank()) {
                 continue;
             }
             NotificationType type;
@@ -280,7 +280,7 @@ public class NotificationServiceImpl implements NotificationService {
                 return;
             }
             List<String> deadTokens = ExpoPushClient.send(tokens, notification.title(), notification.body(), notification.route());
-            if (deadTokens != null && !deadTokens.isEmpty()) {
+            if (!deadTokens.isEmpty()) {
                 if (deadTokens.size() == 1) {
                     deviceTokenRepository.deleteByToken(deadTokens.getFirst());
                 } else {

@@ -118,6 +118,8 @@ public class BrowserSessionCookieService {
         issue(request, response, token, true);
     }
 
+    // CSRF_COOKIE intentionally omits HttpOnly for the double-submit XSRF token read by browser JavaScript.
+    @SuppressWarnings("java:S3330")
     public void issue(
             HttpServletRequest request,
             HttpServletResponse response,
@@ -134,6 +136,8 @@ public class BrowserSessionCookieService {
                 .httpOnly(false).secure(secure).sameSite("Lax").path("/").maxAge(maxAge).build().toString());
     }
 
+    // CSRF_COOKIE intentionally omits HttpOnly to match issue() when clearing the double-submit XSRF token.
+    @SuppressWarnings("java:S3330")
     public void clear(HttpServletRequest request, HttpServletResponse response) {
         boolean secure = resolveSecureFlag(request);
         response.addHeader("Set-Cookie", ResponseCookie.from(SESSION_COOKIE, "")

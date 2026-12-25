@@ -18,11 +18,13 @@ import java.io.IOException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.NoSuchElementException;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
@@ -114,7 +116,28 @@ public class TransferJobService {
         jobs.clear();
     }
 
-    public record DownloadArtifact(String filename, String contentType, byte[] bytes) {}
+    public record DownloadArtifact(String filename, String contentType, byte[] bytes) {
+        @Override
+        public boolean equals(Object other) {
+            return other instanceof DownloadArtifact that
+                    && Objects.equals(filename, that.filename)
+                    && Objects.equals(contentType, that.contentType)
+                    && Arrays.equals(bytes, that.bytes);
+        }
+
+        @Override
+        public int hashCode() {
+            int result = Objects.hash(filename, contentType);
+            return 31 * result + Arrays.hashCode(bytes);
+        }
+
+        @Override
+        public String toString() {
+            return "DownloadArtifact[filename=" + filename
+                    + ", contentType=" + contentType
+                    + ", bytesLength=" + (bytes != null ? bytes.length : 0) + "]";
+        }
+    }
 
     public TransferJobDto submitExportJob(User user,
                                           String rawScope,
@@ -334,7 +357,7 @@ public class TransferJobService {
                 return;
             }
             byte[] safeBytes = bytes != null ? bytes : new byte[0];
-            synchronized (record) {
+            synchronized (record.lock) {
                 record.artifactBytes = safeBytes;
                 record.filename = filename;
                 record.contentType = contentType;
@@ -387,7 +410,7 @@ public class TransferJobService {
                 markCancelled(record);
                 return;
             }
-            synchronized (record) {
+            synchronized (record.lock) {
                 record.summary = summary != null ? Map.copyOf(summary) : Map.of();
                 record.progress = 100;
                 record.status = STATUS_COMPLETED;
@@ -417,7 +440,7 @@ public class TransferJobService {
     }
 
     private void updateProgress(JobRecord record, String status, int progress, String stage) {
-        synchronized (record) {
+        synchronized (record.lock) {
             if (record.cancelled.get()) return;
             record.status = status;
             record.progress = progress;
@@ -427,7 +450,7 @@ public class TransferJobService {
     }
 
     private void markCancelled(JobRecord record) {
-        synchronized (record) {
+        synchronized (record.lock) {
             record.status = STATUS_CANCELLED;
             record.stage = "Cancelled by user";
             record.artifactBytes = null;
@@ -436,7 +459,7 @@ public class TransferJobService {
     }
 
     private void markFailed(JobRecord record, String message) {
-        synchronized (record) {
+        synchronized (record.lock) {
             record.status = STATUS_FAILED;
             record.stage = "Failed";
             record.error = message;
@@ -537,6 +560,7 @@ public class TransferJobService {
         String contentType;
         long sizeBytes;
         byte[] artifactBytes;
+        final Object lock = new Object();
         Map<String, Object> summary = Map.of();
         String error;
         Instant updatedAt;
@@ -556,26 +580,28 @@ public class TransferJobService {
             this.sequence = sequence;
         }
 
-        synchronized TransferJobDto toDto() {
-            return new TransferJobDto(
-                    jobId,
-                    userId,
-                    type,
-                    scope,
-                    format,
-                    status,
-                    progress,
-                    stage,
-                    filename,
-                    contentType,
-                    sizeBytes,
-                    TYPE_EXPORT.equals(type) && STATUS_COMPLETED.equals(status) && artifactBytes != null,
-                    summary,
-                    error,
-                    createdAt,
-                    updatedAt,
-                    expiresAt
-            );
+        TransferJobDto toDto() {
+            synchronized (lock) {
+                return new TransferJobDto(
+                        jobId,
+                        userId,
+                        type,
+                        scope,
+                        format,
+                        status,
+                        progress,
+                        stage,
+                        filename,
+                        contentType,
+                        sizeBytes,
+                        TYPE_EXPORT.equals(type) && STATUS_COMPLETED.equals(status) && artifactBytes != null,
+                        summary,
+                        error,
+                        createdAt,
+                        updatedAt,
+                        expiresAt
+                );
+            }
         }
     }
 }

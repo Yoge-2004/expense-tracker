@@ -199,7 +199,11 @@ public class MlBackendProcessManager implements SmartLifecycle {
             return false;
         }
         try {
-            String baseUrl = mlInferenceUrl.replaceAll("/+$", "");
+            int end = mlInferenceUrl.length();
+            while (end > 0 && mlInferenceUrl.charAt(end - 1) == '/') {
+                end--;
+            }
+            String baseUrl = mlInferenceUrl.substring(0, end);
             HttpRequest request = HttpRequest.newBuilder()
                     .uri(URI.create(baseUrl + "/health"))
                     .timeout(HEALTH_REQUEST_TIMEOUT)
@@ -207,6 +211,9 @@ public class MlBackendProcessManager implements SmartLifecycle {
                     .build();
             HttpResponse<Void> response = client.send(request, HttpResponse.BodyHandlers.discarding());
             return response.statusCode() >= 200 && response.statusCode() < 400;
+        } catch (InterruptedException _) {
+            Thread.currentThread().interrupt();
+            return false;
         } catch (Exception _) {
             return false;
         }

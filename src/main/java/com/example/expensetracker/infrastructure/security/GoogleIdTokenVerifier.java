@@ -167,8 +167,6 @@ public class GoogleIdTokenVerifier implements OAuthIdTokenVerifier, DisposableBe
                     .build()
                     .parseSignedClaims(idToken.trim())
                     .getPayload();
-        } catch (BadCredentialsException e) {
-            throw e;
         } catch (JwtException | IllegalArgumentException e) {
             log.warn("Google ID token verification failed: {}", e.getClass().getSimpleName());
             throw new BadCredentialsException("Google sign-in failed: token could not be verified.");
@@ -268,8 +266,8 @@ public class GoogleIdTokenVerifier implements OAuthIdTokenVerifier, DisposableBe
                 .GET()
                 .build();
 
-        HttpResponse<String> response = null;
-        for (int attempt = 1; attempt <= MAX_FETCH_ATTEMPTS; attempt++) {
+        HttpResponse<String> response;
+        for (int attempt = 1; ; attempt++) {
             try {
                 response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
                 if (response.statusCode() == 200) {
@@ -291,7 +289,7 @@ public class GoogleIdTokenVerifier implements OAuthIdTokenVerifier, DisposableBe
             }
         }
 
-        if (response == null || response.body() == null || response.body().isBlank()) {
+        if (response.body() == null || response.body().isBlank()) {
             throw new BadCredentialsException("Google sign-in failed: empty verification key set.");
         }
         if (response.body().length() > MAX_JWKS_BODY_CHARS) {

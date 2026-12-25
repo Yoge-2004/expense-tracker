@@ -109,7 +109,7 @@ public class ClientIpResolver {
 
         for (ForwardedIpExtractor extractor : customExtractors) {
             Optional<String> extracted = extractor.extract(request, properties);
-            if (extracted != null && extracted.isPresent()) {
+            if (extracted.isPresent()) {
                 String candidate = extracted.get().trim();
                 if (parseLiteralBytes(candidate) != null) {
                     return candidate;

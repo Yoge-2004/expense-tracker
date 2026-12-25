@@ -103,11 +103,8 @@ public class AdminNotificationBroadcastServiceImpl implements AdminNotificationB
         Page<User> page;
         do {
             page = userRepository.findAll(pageable);
-            if (page == null) {
-                break;
-            }
             List<User> matched = page.getContent().stream()
-                    .filter(u -> u != null && matchesAudience(u, audience))
+                    .filter(u -> matchesAudience(u, audience))
                     .toList();
             targeted.addAndGet(matched.size());
             BoundedFanOut.forEach(matched, concurrency, executor, u -> {

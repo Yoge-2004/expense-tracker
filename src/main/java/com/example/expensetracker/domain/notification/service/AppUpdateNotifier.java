@@ -102,10 +102,7 @@ public class AppUpdateNotifier {
         Page<User> page;
         do {
             page = userRepository.findAll(pageable);
-            if (page == null) {
-                break;
-            }
-            List<User> pageUsers = page.getContent().stream().filter(Objects::nonNull).toList();
+            List<User> pageUsers = page.getContent();
             if (!pageUsers.isEmpty()) {
                 Map<Long, List<DeviceToken>> tokensByUserId = loadTokensByUserId(pageUsers);
                 BoundedFanOut.forEach(pageUsers, concurrency, executor, user -> {

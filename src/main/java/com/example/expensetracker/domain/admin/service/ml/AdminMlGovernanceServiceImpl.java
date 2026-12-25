@@ -346,17 +346,17 @@ public class AdminMlGovernanceServiceImpl implements AdminMlGovernanceService {
         return accuracy;
     }
 
-    private boolean isAuxReady(Map<String, Object> auxModels, String key, boolean serviceOnline) {
+    private boolean isAuxReady(Map<String, Object> auxModels, String key) {
         if (auxModels == null) return false;
         Object val = auxModels.get(key);
         if (val instanceof Map<?, ?> m) {
             String status = String.valueOf(m.get("status"));
-            return "ready".equalsIgnoreCase(status) || (serviceOnline && "lazy".equalsIgnoreCase(status));
+            return "ready".equalsIgnoreCase(status) || "lazy".equalsIgnoreCase(status);
         }
         String status = String.valueOf(val);
         return "ready".equalsIgnoreCase(status)
                 || "available".equalsIgnoreCase(status)
-                || (serviceOnline && "lazy".equalsIgnoreCase(status));
+                || "lazy".equalsIgnoreCase(status);
     }
 
     private List<Map<String, Object>> buildDynamicFleet(
@@ -379,19 +379,19 @@ public class AdminMlGovernanceServiceImpl implements AdminMlGovernanceService {
                 "Dual-Gram TF-IDF + LinearSGD Ensemble", "v2.5.0", clfAccLabel, clfActive, "/api/ml/classify"));
         fleet.add(fleetEntry("merch", "Merchant Entity Resolver",
                 "N-Gram Fuzzy Token Distance & Lexical Matcher", "v1.4.0",
-                "98.1% (Fuzzy Levenshtein)", isOnline && isAuxReady(auxModels, "merchant_similarity", isOnline),
+                "98.1% (Fuzzy Levenshtein)", isOnline && isAuxReady(auxModels, "merchant_similarity"),
                 "/api/ml/merchants/match"));
         fleet.add(fleetEntry("dup", "Vector Duplicate Detector",
                 "Multi-Field Cosine Vectorizer", "v2.1.0",
-                "99.4% (Cosine Threshold 0.70)", isOnline && isAuxReady(auxModels, "duplicate_similarity", isOnline),
+                "99.4% (Cosine Threshold 0.70)", isOnline && isAuxReady(auxModels, "duplicate_similarity"),
                 "/api/ml/duplicates/check"));
         fleet.add(fleetEntry("anom", "Statistical Anomaly Scorer",
                 "Dynamic Z-Score + Category IQR Filter", "v1.2.0",
-                "93.7% (Z-Score > 2.5σ)", isOnline && isAuxReady(auxModels, "transaction_anomaly", isOnline),
+                "93.7% (Z-Score > 2.5σ)", isOnline && isAuxReady(auxModels, "transaction_anomaly"),
                 "/api/ml/anomalies/score"));
         fleet.add(fleetEntry("fcst", "Predictive Spending Forecaster",
                 "Holt-Winters Exp Trend Forecaster (7-30d)", "v1.3.0",
-                "89.4% (Multiplicative MAPE)", isOnline && isAuxReady(auxModels, "spending_forecast", isOnline),
+                "89.4% (Multiplicative MAPE)", isOnline && isAuxReady(auxModels, "spending_forecast"),
                 "/api/ml/forecast/spending"));
 
         return fleet;

@@ -100,7 +100,7 @@ class ArchitectureAndDocsTest {
             }
 
             Matcher idiomaticCheck = Pattern.compile(
-                    "@Autowired\\s+(?:private|protected|public)?\\s+[\\w<>]+\\s+\\w+\\s*;|"
+                    "@Autowired(?:\\s++(?:private|protected|public))?\\s++[\\w<>]++\\s++\\w++\\s*+;|"
                             + "Collectors\\.toList\\(\\)|"
                             + "\\bPaths\\.get\\(|"
                             + "\\bHttpURLConnection\\b|"

@@ -16,6 +16,7 @@ import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.Optional;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -45,8 +46,8 @@ import com.example.expensetracker.domain.user.repository.UserRepository;
  * </ol>
  *
  * <p>Time-based boundaries use margins of a full minute either side rather than exact
- * equality: the service reads {@code LocalDateTime.now()} directly (there is no
- * injectable Clock), so "expires exactly now" cannot be pinned deterministically.</p>
+ * equality: the service defaults to {@code Clock.systemUTC()} when no {@link java.time.Clock}
+ * is injected, so assertions compare against {@code nowUtc()} rather than the JVM default zone.</p>
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("PasswordResetServiceImpl — security and boundaries")
@@ -61,6 +62,10 @@ class PasswordResetServiceImplSecurityTest {
     private PasswordResetServiceImpl service;
 
     private static final String DUMMY = "DUMMY_HASH";
+
+    private static LocalDateTime nowUtc() {
+        return LocalDateTime.now(ZoneOffset.UTC);
+    }
 
     @BeforeEach
     void setUp() {
@@ -222,7 +227,7 @@ class PasswordResetServiceImplSecurityTest {
         @DisplayName("4 prior attempts + wrong code: counted as the 5th, saved, OTP still unused")
         void fourPriorAttemptsWrongCode() {
             User u = user(KEY, 0);
-            PasswordResetOtp rec = otp(KEY, "HASH", LocalDateTime.now().plusMinutes(5), 4);
+            PasswordResetOtp rec = otp(KEY, "HASH", nowUtc().plusMinutes(5), 4);
             stubRecord(u, rec);
             when(passwordEncoder.matches("000000", "HASH")).thenReturn(false);
 
@@ -238,7 +243,7 @@ class PasswordResetServiceImplSecurityTest {
         @DisplayName("4 prior attempts + CORRECT code: the 5th attempt is still honoured")
         void fourPriorAttemptsCorrectCode() {
             User u = user(KEY, 0);
-            PasswordResetOtp rec = otp(KEY, "HASH", LocalDateTime.now().plusMinutes(5), 4);
+            PasswordResetOtp rec = otp(KEY, "HASH", nowUtc().plusMinutes(5), 4);
             stubRecord(u, rec);
             when(passwordEncoder.matches("123456", "HASH")).thenReturn(true);
             when(passwordEncoder.encode("newpassword")).thenReturn("ENC");
@@ -252,7 +257,7 @@ class PasswordResetServiceImplSecurityTest {
         @DisplayName("5 prior attempts: even the correct code is refused WITHOUT being compared to the real hash")
         void fivePriorAttemptsRefusedWithoutComparing() {
             User u = user(KEY, 0);
-            PasswordResetOtp rec = otp(KEY, "HASH", LocalDateTime.now().plusMinutes(5), 5);
+            PasswordResetOtp rec = otp(KEY, "HASH", nowUtc().plusMinutes(5), 5);
             stubRecord(u, rec);
 
             assertThrows(BadCredentialsException.class, () -> service.resetPassword(KEY, "123456", "newpassword"));
@@ -268,7 +273,7 @@ class PasswordResetServiceImplSecurityTest {
         @DisplayName("an expired OTP (1 minute ago) is refused without being compared to the real hash")
         void expiredOtpRefusedWithoutComparing() {
             User u = user(KEY, 0);
-            PasswordResetOtp rec = otp(KEY, "HASH", LocalDateTime.now().minusMinutes(1), 0);
+            PasswordResetOtp rec = otp(KEY, "HASH", nowUtc().minusMinutes(1), 0);
             stubRecord(u, rec);
 
             assertThrows(BadCredentialsException.class, () -> service.resetPassword(KEY, "123456", "newpassword"));
@@ -282,8 +287,8 @@ class PasswordResetServiceImplSecurityTest {
         @DisplayName("success resets the failure counter, clears any lock, uses up the OTP and stores the new hash")
         void successClearsCountersAndUsesOtp() {
             User u = user(KEY, 3);
-            u.setPinLockedUntil(LocalDateTime.now().minusMinutes(1));
-            PasswordResetOtp rec = otp(KEY, "HASH", LocalDateTime.now().plusMinutes(5), 0);
+            u.setPinLockedUntil(nowUtc().minusMinutes(1));
+            PasswordResetOtp rec = otp(KEY, "HASH", nowUtc().plusMinutes(5), 0);
             stubRecord(u, rec);
             when(passwordEncoder.matches("123456", "HASH")).thenReturn(true);
             when(passwordEncoder.encode("newpassword")).thenReturn("ENC");
@@ -311,9 +316,9 @@ class PasswordResetServiceImplSecurityTest {
             User u = user(KEY, 4);
             when(userRepository.findByEmailIgnoreCase(KEY)).thenReturn(Optional.of(u));
 
-            LocalDateTime before = LocalDateTime.now();
+            LocalDateTime before = nowUtc();
             assertThrows(BadCredentialsException.class, () -> service.resetPassword(KEY, "000000", "newpassword"));
-            LocalDateTime after = LocalDateTime.now();
+            LocalDateTime after = nowUtc();
 
             assertEquals(5, u.getFailedPinAttempts());
             assertNotNull(u.getPinLockedUntil());
@@ -338,7 +343,7 @@ class PasswordResetServiceImplSecurityTest {
                 + "guess afterwards is failure #1, not failure #6 that instantly re-locks")
         void expiredLockGrantsAFreshBudget() {
             User u = user(KEY, 5);
-            u.setPinLockedUntil(LocalDateTime.now().minusMinutes(1));
+            u.setPinLockedUntil(nowUtc().minusMinutes(1));
             when(userRepository.findByEmailIgnoreCase(KEY)).thenReturn(Optional.of(u));
 
             assertThrows(BadCredentialsException.class, () -> service.resetPassword(KEY, "000000", "newpassword"));
@@ -352,7 +357,7 @@ class PasswordResetServiceImplSecurityTest {
         @DisplayName("after a lock expires a full new run of 4 wrong guesses is tolerated and the 5th re-locks")
         void freshBudgetIsExactlyFiveAttempts() {
             User u = user(KEY, 5);
-            u.setPinLockedUntil(LocalDateTime.now().minusSeconds(30));
+            u.setPinLockedUntil(nowUtc().minusSeconds(30));
             when(userRepository.findByEmailIgnoreCase(KEY)).thenReturn(Optional.of(u));
 
             for (int i = 1; i <= 4; i++) {
@@ -363,14 +368,14 @@ class PasswordResetServiceImplSecurityTest {
             assertThrows(BadCredentialsException.class, () -> service.resetPassword(KEY, "000000", "newpassword"));
             assertEquals(5, u.getFailedPinAttempts());
             assertNotNull(u.getPinLockedUntil());
-            assertTrue(u.getPinLockedUntil().isAfter(LocalDateTime.now().plusMinutes(14)));
+            assertTrue(u.getPinLockedUntil().isAfter(nowUtc().plusMinutes(14)));
         }
 
         @Test
         @DisplayName("an expired lock does not block a correct credential, and success leaves clean counters")
         void expiredLockCorrectCredentialSucceeds() {
             User u = user(KEY, 5);
-            u.setPinLockedUntil(LocalDateTime.now().minusMinutes(1));
+            u.setPinLockedUntil(nowUtc().minusMinutes(1));
             u.setSecurityPinHash("PINHASH");
             when(userRepository.findByEmailIgnoreCase(KEY)).thenReturn(Optional.of(u));
             when(passwordEncoder.matches("123456", "PINHASH")).thenReturn(true);
@@ -387,7 +392,7 @@ class PasswordResetServiceImplSecurityTest {
         @DisplayName("while a lock is active even the correct credential is refused, and the counters and "
                 + "lock time are left exactly as they were — attempts during a lock can never extend it")
         void activeLockRefusesAndIsNotExtended() {
-            LocalDateTime lockedUntil = LocalDateTime.now().plusMinutes(10);
+            LocalDateTime lockedUntil = nowUtc().plusMinutes(10);
             User u = user(KEY, 5);
             u.setPinLockedUntil(lockedUntil);
             u.setSecurityPinHash("PINHASH");
@@ -407,7 +412,7 @@ class PasswordResetServiceImplSecurityTest {
                 + "states the policy (5 failed attempts / 15 minutes) so a locked-out user knows what to do")
         void lockedMessageIdenticalToUnknownAndStatesPolicy() {
             User locked = user("locked@example.com", 5);
-            locked.setPinLockedUntil(LocalDateTime.now().plusMinutes(10));
+            locked.setPinLockedUntil(nowUtc().plusMinutes(10));
             when(userRepository.findByEmailIgnoreCase("locked@example.com")).thenReturn(Optional.of(locked));
             when(userRepository.findByEmailIgnoreCase("ghost@example.com")).thenReturn(Optional.empty());
 
@@ -419,8 +424,19 @@ class PasswordResetServiceImplSecurityTest {
             assertEquals(unknownEx.getMessage(), lockedEx.getMessage());
             assertTrue(lockedEx.getMessage().contains("15 minutes"), lockedEx.getMessage());
             assertTrue(lockedEx.getMessage().contains("5 failed attempts"), lockedEx.getMessage());
-            assertFalse(lockedEx.getMessage().matches(".*\\d+ minute\\(s\\).*"),
+            assertFalse(containsMinutesFigure(lockedEx.getMessage()),
                     "must not leak a per-account remaining-time figure");
+        }
+
+        private static boolean containsMinutesFigure(String message) {
+            int idx = message.indexOf(" minute(s)");
+            while (idx >= 0) {
+                if (idx > 0 && Character.isDigit(message.charAt(idx - 1))) {
+                    return true;
+                }
+                idx = message.indexOf(" minute(s)", idx + 1);
+            }
+            return false;
         }
 
         @Test
@@ -460,7 +476,7 @@ class PasswordResetServiceImplSecurityTest {
         @DisplayName("a locked account costs exactly two (dummy) hash comparisons, like an unknown email")
         void lockedAccount() {
             User u = user(KEY, 5);
-            u.setPinLockedUntil(LocalDateTime.now().plusMinutes(10));
+            u.setPinLockedUntil(nowUtc().plusMinutes(10));
             when(userRepository.findByEmailIgnoreCase(KEY)).thenReturn(Optional.of(u));
             attempt(KEY);
             verify(passwordEncoder, times(2)).matches(CODE, DUMMY);
@@ -494,7 +510,7 @@ class PasswordResetServiceImplSecurityTest {
         void otpOnly() {
             when(userRepository.findByEmailIgnoreCase(KEY)).thenReturn(Optional.of(user(KEY, 0)));
             when(otpRepository.findFirstByEmailAndPurposeAndUsedFalseOrderByCreatedAtDesc(KEY, "PASSWORD_RESET"))
-                    .thenReturn(Optional.of(otp(KEY, "OTPHASH", LocalDateTime.now().plusMinutes(5), 0)));
+                    .thenReturn(Optional.of(otp(KEY, "OTPHASH", nowUtc().plusMinutes(5), 0)));
             when(passwordEncoder.matches(CODE, "OTPHASH")).thenReturn(false);
             attempt(KEY);
             verify(passwordEncoder, times(1)).matches(CODE, "OTPHASH");
@@ -509,7 +525,7 @@ class PasswordResetServiceImplSecurityTest {
             u.setSecurityPinHash("PINHASH");
             when(userRepository.findByEmailIgnoreCase(KEY)).thenReturn(Optional.of(u));
             when(otpRepository.findFirstByEmailAndPurposeAndUsedFalseOrderByCreatedAtDesc(KEY, "PASSWORD_RESET"))
-                    .thenReturn(Optional.of(otp(KEY, "OTPHASH", LocalDateTime.now().plusMinutes(5), 0)));
+                    .thenReturn(Optional.of(otp(KEY, "OTPHASH", nowUtc().plusMinutes(5), 0)));
             when(passwordEncoder.matches(CODE, "PINHASH")).thenReturn(false);
             when(passwordEncoder.matches(CODE, "OTPHASH")).thenReturn(false);
             attempt(KEY);
@@ -521,8 +537,8 @@ class PasswordResetServiceImplSecurityTest {
         @DisplayName("an exhausted OTP (5 attempts) and an expired OTP each cost two comparisons, none against the real OTP hash")
         void ineligibleOtps() {
             for (PasswordResetOtp ineligible : new PasswordResetOtp[]{
-                    otp(KEY, "OTPHASH", LocalDateTime.now().plusMinutes(5), 5),
-                    otp(KEY, "OTPHASH", LocalDateTime.now().minusMinutes(1), 0)}) {
+                    otp(KEY, "OTPHASH", nowUtc().plusMinutes(5), 5),
+                    otp(KEY, "OTPHASH", nowUtc().minusMinutes(1), 0)}) {
                 clearInvocations(passwordEncoder);
                 when(userRepository.findByEmailIgnoreCase(KEY)).thenReturn(Optional.of(user(KEY, 0)));
                 when(otpRepository.findFirstByEmailAndPurposeAndUsedFalseOrderByCreatedAtDesc(KEY, "PASSWORD_RESET"))
@@ -538,7 +554,7 @@ class PasswordResetServiceImplSecurityTest {
         void correctPinBurnsPendingOtp() {
             User u = user(KEY, 2);
             u.setSecurityPinHash("PINHASH");
-            PasswordResetOtp pending = otp(KEY, "OTPHASH", LocalDateTime.now().plusMinutes(5), 2);
+            PasswordResetOtp pending = otp(KEY, "OTPHASH", nowUtc().plusMinutes(5), 2);
             when(userRepository.findByEmailIgnoreCase(KEY)).thenReturn(Optional.of(u));
             when(otpRepository.findFirstByEmailAndPurposeAndUsedFalseOrderByCreatedAtDesc(KEY, "PASSWORD_RESET"))
                     .thenReturn(Optional.of(pending));
@@ -620,7 +636,7 @@ class PasswordResetServiceImplSecurityTest {
         @DisplayName("the stored OTP expires roughly 10 minutes out")
         void otpExpiresAboutTenMinutesOut() {
             when(passwordEncoder.encode(anyString())).thenReturn("HASHED");
-            LocalDateTime before = LocalDateTime.now();
+            LocalDateTime before = nowUtc();
 
             service.sendSignupOtp("new@example.com", "N");
 
@@ -628,13 +644,13 @@ class PasswordResetServiceImplSecurityTest {
             verify(otpRepository).save(saved.capture());
             LocalDateTime expiry = saved.getValue().getExpiresAt();
             assertFalse(expiry.isBefore(before.plusMinutes(10)));
-            assertFalse(expiry.isAfter(LocalDateTime.now().plusMinutes(10)));
+            assertFalse(expiry.isAfter(nowUtc().plusMinutes(10)));
         }
 
         @Test
         @DisplayName("a previous unused OTP for the same address is invalidated, then the new one is saved")
         void previousOtpInvalidated() {
-            PasswordResetOtp previous = otp("new@example.com", "OLD", LocalDateTime.now().plusMinutes(5), 2);
+            PasswordResetOtp previous = otp("new@example.com", "OLD", nowUtc().plusMinutes(5), 2);
             when(otpRepository.findFirstByEmailAndPurposeAndUsedFalseOrderByCreatedAtDesc("new@example.com", "SIGNUP"))
                     .thenReturn(Optional.of(previous));
             when(passwordEncoder.encode(anyString())).thenReturn("NEW");
@@ -672,7 +688,7 @@ class PasswordResetServiceImplSecurityTest {
         @Test
         @DisplayName("a correct code marks the OTP used and saves it")
         void correctCodeSucceeds() {
-            PasswordResetOtp rec = stubActive(0, LocalDateTime.now().plusMinutes(5));
+            PasswordResetOtp rec = stubActive(0, nowUtc().plusMinutes(5));
             when(passwordEncoder.matches("123456", "HASH")).thenReturn(true);
 
             assertDoesNotThrow(() -> service.verifySignupOtp(KEY, "123456"));
@@ -684,7 +700,7 @@ class PasswordResetServiceImplSecurityTest {
         @Test
         @DisplayName("the address is looked up trimmed and lower-cased, and the code is compared trimmed")
         void lookupAndCodeAreNormalised() {
-            PasswordResetOtp rec = stubActive(0, LocalDateTime.now().plusMinutes(5));
+            PasswordResetOtp rec = stubActive(0, nowUtc().plusMinutes(5));
             when(passwordEncoder.matches("123456", "HASH")).thenReturn(true);
 
             assertDoesNotThrow(() -> service.verifySignupOtp("  USER@Example.COM ", " 123456 "));
@@ -711,7 +727,7 @@ class PasswordResetServiceImplSecurityTest {
         @Test
         @DisplayName("an expired OTP is burned (marked used) and refused without being compared")
         void expiredOtpBurned() {
-            PasswordResetOtp rec = stubActive(0, LocalDateTime.now().minusMinutes(1));
+            PasswordResetOtp rec = stubActive(0, nowUtc().minusMinutes(1));
 
             BadCredentialsException ex = assertThrows(BadCredentialsException.class,
                     () -> service.verifySignupOtp(KEY, "123456"));
@@ -725,7 +741,7 @@ class PasswordResetServiceImplSecurityTest {
         @Test
         @DisplayName("5 prior attempts: burned and refused without being compared, even for the right code")
         void fivePriorAttemptsBurned() {
-            PasswordResetOtp rec = stubActive(5, LocalDateTime.now().plusMinutes(5));
+            PasswordResetOtp rec = stubActive(5, nowUtc().plusMinutes(5));
 
             BadCredentialsException ex = assertThrows(BadCredentialsException.class,
                     () -> service.verifySignupOtp(KEY, "123456"));
@@ -738,7 +754,7 @@ class PasswordResetServiceImplSecurityTest {
         @Test
         @DisplayName("4 prior attempts + wrong code: counted as the 5th and immediately burned")
         void fourPriorAttemptsWrongCode() {
-            PasswordResetOtp rec = stubActive(4, LocalDateTime.now().plusMinutes(5));
+            PasswordResetOtp rec = stubActive(4, nowUtc().plusMinutes(5));
             when(passwordEncoder.matches("000000", "HASH")).thenReturn(false);
 
             BadCredentialsException ex = assertThrows(BadCredentialsException.class,
@@ -753,7 +769,7 @@ class PasswordResetServiceImplSecurityTest {
         @Test
         @DisplayName("4 prior attempts + CORRECT code: the 5th attempt is still honoured")
         void fourPriorAttemptsCorrectCode() {
-            PasswordResetOtp rec = stubActive(4, LocalDateTime.now().plusMinutes(5));
+            PasswordResetOtp rec = stubActive(4, nowUtc().plusMinutes(5));
             when(passwordEncoder.matches("123456", "HASH")).thenReturn(true);
 
             assertDoesNotThrow(() -> service.verifySignupOtp(KEY, "123456"));

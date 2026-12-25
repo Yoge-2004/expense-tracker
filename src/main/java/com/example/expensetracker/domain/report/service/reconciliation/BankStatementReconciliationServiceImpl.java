@@ -127,7 +127,7 @@ public class BankStatementReconciliationServiceImpl implements BankStatementReco
                             + "]: Reconciled with existing expense on " + matched.getExpenseDate());
                 } else {
                     String cleanedDebit = ImportParsingSupport.cleanBankNarration(row.narration());
-                    String merchant = (cleanedDebit != null && !cleanedDebit.isBlank()) ? cleanedDebit : "Bank Debit";
+                    String merchant = !cleanedDebit.isBlank() ? cleanedDebit : "Bank Debit";
                     Category category = CategoryResolutionSupport.resolveOrCreateCategoryForUser(
                             "Bank Debits", user, categoryRepository, categoryCache);
                     Expense expense = new Expense();
@@ -150,7 +150,7 @@ public class BankStatementReconciliationServiceImpl implements BankStatementReco
                             + "]: Reconciled with existing income on " + matched.incomeDate());
                 } else {
                     String cleanedCredit = ImportParsingSupport.cleanBankNarration(row.narration());
-                    String source = (cleanedCredit != null && !cleanedCredit.isBlank()) ? cleanedCredit : "Bank Credit";
+                    String source = !cleanedCredit.isBlank() ? cleanedCredit : "Bank Credit";
                     IncomeRequest req = new IncomeRequest(
                             row.credit(),
                             source,

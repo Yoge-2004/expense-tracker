@@ -406,7 +406,7 @@ public class FinancialStatementDashboardSheetWriter {
             setTextCell(r, 2, cfDirs[i], ctx.center(z));
             setTextCell(r, 3, cfClasses[i], ctx.center(z));
             if (i == 0) {
-                setNumCell(r, 4, 1.0, ctx.pct(z));
+                setNumCell(r, 4, 1.0, ctx.pct(false));
             } else {
                 setFormulaCell(r, 4, "IF($A$6>0, B" + (rIdx + 1) + "/$A$6, 0)", ctx.pct(z));
             }

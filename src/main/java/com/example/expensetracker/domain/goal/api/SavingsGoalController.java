@@ -125,7 +125,7 @@ public class SavingsGoalController {
         log.debug("Fetching savings goals for userId={}", userId);
         List<SavingsGoalDto> raw = savingsGoalService.getUserGoals(user);
         List<SavingsGoalDto> goals = raw != null ? raw : List.of();
-        log.info("Retrieved {} savings goals for userId={}", goals.size(), userId);
+        log.info("Loaded {} savings goal(s) for userId={}", goals.size(), userId);
         return noStoreResponse(HttpStatus.OK, goals);
     }
 
@@ -264,7 +264,7 @@ public class SavingsGoalController {
         log.debug("Fetching recurring savings goals for userId={}", userId);
         List<SavingsGoalDto> raw = savingsGoalService.getRecurringGoals(user);
         List<SavingsGoalDto> goals = raw != null ? raw : List.of();
-        log.info("Retrieved {} recurring savings goals for userId={}", goals.size(), userId);
+        log.info("Listed {} recurring savings goal(s) for userId={}", goals.size(), userId);
         return noStoreResponse(HttpStatus.OK, goals);
     }
 

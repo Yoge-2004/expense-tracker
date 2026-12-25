@@ -12,11 +12,11 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import com.example.expensetracker.common.io.RestrictedTempFiles;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.attribute.PosixFilePermissions;
 import java.sql.SQLException;
 import java.time.Clock;
 import java.time.Instant;
@@ -213,17 +213,7 @@ public class AdminDataServiceImpl implements AdminDataService {
 
     @Override
     public Path createSqliteSnapshotFile() throws IOException, SQLException {
-        Path temp;
-        try {
-            temp = Files.createTempFile("et_snapshot_", ".sqlite",
-                    PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
-        } catch (UnsupportedOperationException _) {
-            temp = Files.createTempFile("et_snapshot_", ".sqlite");
-            temp.toFile().setReadable(false, false);
-            temp.toFile().setWritable(false, false);
-            temp.toFile().setReadable(true, true);
-            temp.toFile().setWritable(true, true);
-        }
+        Path temp = RestrictedTempFiles.createTempFile("et_snapshot_", ".sqlite");
         try {
             int rows = snapshotService.exportCurrentDatabase(temp);
             log.info("Administrative snapshot generated with {} rows at {}", rows, temp);

@@ -7,6 +7,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.jspecify.annotations.NonNull;
 import lombok.extern.slf4j.Slf4j;
 import org.slf4j.MDC;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
@@ -46,6 +47,22 @@ public class CorrelationIdFilter extends OncePerRequestFilter {
     public static final String CORRELATION_ID_HEADER = "X-Correlation-Id";
 
     private static final long SLOW_REQUEST_THRESHOLD_MS = 1000L;
+
+    private final com.example.expensetracker.infrastructure.security.ClientIpResolver clientIpResolver;
+
+    public CorrelationIdFilter() {
+        this(null);
+    }
+
+    /**
+     * Creates a filter using {@code clientIpResolver} when available, falling back to the socket address otherwise.
+     * X-Forwarded-For is never read directly here to prevent request-log IP spoofing.
+     */
+    @Autowired
+    public CorrelationIdFilter(
+            @Autowired(required = false) com.example.expensetracker.infrastructure.security.ClientIpResolver clientIpResolver) {
+        this.clientIpResolver = clientIpResolver;
+    }
 
     @Override
     protected void doFilterInternal(@NonNull HttpServletRequest request,
@@ -126,14 +143,6 @@ public class CorrelationIdFilter extends OncePerRequestFilter {
         }
         return sb.toString();
     }
-
-    /**
-     * Optional so the filter still works when constructed by hand; without it the socket address is used.
-     * X-Forwarded-For is never read here directly: any client can send that header, so trusting its left-most entry
-     * let anyone forge the {@code clientIp} that appears in request logs and audit trails.
-     */
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    private com.example.expensetracker.infrastructure.security.ClientIpResolver clientIpResolver;
 
     private String resolveClientIp(HttpServletRequest request) {
         String ip = clientIpResolver != null ? clientIpResolver.resolve(request) : request.getRemoteAddr();
