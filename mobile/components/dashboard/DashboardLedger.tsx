@@ -302,7 +302,7 @@ export const DashboardLedger = memo(function DashboardLedger({
             <Ionicons
               name={showFilters ? 'options' : 'options-outline'}
               size={14}
-              color={showFilters || activeFilterCount > 0 ? c.highlight : c.highlight}
+              color={c.highlight}
             />
             <Text
               style={[

@@ -155,7 +155,7 @@ export const Colors: Record<ThemeName, ThemeColors> = {
 
 function rgbFromColor(color: string): [number, number, number] {
   const hex = color.match(/^#([0-9a-f]{6})$/i)?.[1];
-  if (hex) return [parseInt(hex.slice(0, 2), 16), parseInt(hex.slice(2, 4), 16), parseInt(hex.slice(4, 6), 16)];
+  if (hex) return [Number.parseInt(hex.slice(0, 2), 16), Number.parseInt(hex.slice(2, 4), 16), Number.parseInt(hex.slice(4, 6), 16)];
   const rgb = color.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/i);
   return rgb ? [Number(rgb[1]), Number(rgb[2]), Number(rgb[3])] : [23, 26, 20];
 }

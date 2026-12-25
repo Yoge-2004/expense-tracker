@@ -67,8 +67,14 @@ export async function setCustomServerUrl(url: string | null): Promise<void> {
   }
 }
 
+function trimTrailingSlashes(raw: string): string {
+  let end = raw.length;
+  while (end > 0 && raw[end - 1] === '/') end--;
+  return raw.slice(0, end);
+}
+
 function validateCustomServerUrl(value: string): string {
-  const candidate = value.trim().replace(/\/+$/, '');
+  const candidate = trimTrailingSlashes(value.trim());
   let parsed: URL;
   try {
     parsed = new URL(candidate);

@@ -51,17 +51,130 @@ export type InlineToken =
 const MAX_INLINE_DEPTH = 6;
 const SAFE_URL_RE = /^(?:https?:\/\/|mailto:)/i;
 const SAFE_IMAGE_URL_RE = /^https?:\/\//i;
-const FENCE_OPEN_RE = /^ {0,3}(`{3,}|~{3,})[ \t]*([^\s`~]*)[ \t]*$/;
-const HEADING_RE = /^ {0,3}(#{1,6})\s+(.+?)(?:\s+#+)?[ \t]*$/;
 const SETEXT_H1_RE = /^ {0,3}=+[ \t]*$/;
 const SETEXT_H2_RE = /^ {0,3}-+[ \t]*$/;
 const HR_RE = /^ {0,3}(?:([-*_])(?:[ \t]*\1){2,}|<hr\s*\/?>)[ \t]*$/i;
 const BLOCKQUOTE_RE = /^(\s*)>[ \t]?(.*)$/;
-const ALERT_MARKER_RE = /^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\][ \t]*(.*)$/i;
-const BULLET_RE = /^(\s*)([-*+])[ \t]+(.*)$/;
-const TASK_PREFIX_RE = /^\[([ xX])\][ \t]+(.*)$/;
-const ORDERED_RE = /^(\s*)(\d+)[.)][ \t]+(.*)$/;
 const SUMMARY_TAG_RE = /^<summary>([\s\S]*?)<\/summary>$/i;
+const ALERT_TYPES = new Set(['NOTE', 'TIP', 'IMPORTANT', 'WARNING', 'CAUTION']);
+const WRAPPER_TAGS = new Set(['span', 'small', 'sup', 'sub', 'p', 'div', 'summary', 'details']);
+
+function matchFenceOpen(line: string): { char: string; len: number; language: string } | null {
+  let pos = 0;
+  while (pos < line.length && pos < 3 && line[pos] === ' ') pos++;
+  if (pos >= line.length) return null;
+  const ch = line[pos];
+  if (ch !== '`' && ch !== '~') return null;
+  let end = pos;
+  while (end < line.length && line[end] === ch) end++;
+  const len = end - pos;
+  if (len < 3) return null;
+  let langStart = end;
+  while (langStart < line.length && (line[langStart] === ' ' || line[langStart] === '\t')) langStart++;
+  let langEnd = langStart;
+  while (langEnd < line.length && !/\s/.test(line[langEnd])) {
+    if (line[langEnd] === '`' || line[langEnd] === '~') return null;
+    langEnd++;
+  }
+  for (let k = langEnd; k < line.length; k++) {
+    if (line[k] !== ' ' && line[k] !== '\t') return null;
+  }
+  return { char: ch, len, language: line.slice(langStart, langEnd) };
+}
+
+function matchHeading(line: string): { level: number; text: string } | null {
+  let pos = 0;
+  while (pos < line.length && pos < 3 && line[pos] === ' ') pos++;
+  let hashEnd = pos;
+  while (hashEnd < line.length && line[hashEnd] === '#') hashEnd++;
+  const level = hashEnd - pos;
+  if (level < 1 || level > 6 || hashEnd >= line.length || !/\s/.test(line[hashEnd])) return null;
+  let textStart = hashEnd;
+  while (textStart < line.length && /\s/.test(line[textStart])) textStart++;
+  let textEnd = line.length;
+  while (textEnd > textStart && (line[textEnd - 1] === ' ' || line[textEnd - 1] === '\t')) textEnd--;
+  let hashTail = textEnd;
+  while (hashTail > textStart && line[hashTail - 1] === '#') hashTail--;
+  if (hashTail < textEnd && hashTail > textStart && /\s/.test(line[hashTail - 1])) {
+    while (hashTail > textStart && /\s/.test(line[hashTail - 1])) hashTail--;
+    textEnd = hashTail;
+  }
+  if (textEnd <= textStart) return null;
+  return { level, text: line.slice(textStart, textEnd) };
+}
+
+function matchAlertMarker(trimmed: string): { type: AlertType; rest: string } | null {
+  if (!trimmed.startsWith('[!')) return null;
+  const close = trimmed.indexOf(']', 2);
+  if (close < 0) return null;
+  const name = trimmed.slice(2, close).toUpperCase();
+  if (!ALERT_TYPES.has(name)) return null;
+  let pos = close + 1;
+  while (pos < trimmed.length && (trimmed[pos] === ' ' || trimmed[pos] === '\t')) pos++;
+  return { type: name.toLowerCase() as AlertType, rest: trimmed.slice(pos) };
+}
+
+function matchBullet(line: string): { indent: string; rest: string } | null {
+  let pos = 0;
+  while (pos < line.length && /\s/.test(line[pos])) pos++;
+  if (pos >= line.length || !'-*+'.includes(line[pos])) return null;
+  const after = pos + 1;
+  if (after >= line.length || (line[after] !== ' ' && line[after] !== '\t')) return null;
+  let restStart = after;
+  while (restStart < line.length && (line[restStart] === ' ' || line[restStart] === '\t')) restStart++;
+  return { indent: line.slice(0, pos), rest: line.slice(restStart) };
+}
+
+function matchTaskPrefix(text: string): { checked: boolean; rest: string } | null {
+  if (text.length < 4 || text[0] !== '[' || text[2] !== ']') return null;
+  if (!' xX'.includes(text[1])) return null;
+  if (text[3] !== ' ' && text[3] !== '\t') return null;
+  let pos = 3;
+  while (pos < text.length && (text[pos] === ' ' || text[pos] === '\t')) pos++;
+  return { checked: text[1].toLowerCase() === 'x', rest: text.slice(pos) };
+}
+
+function matchOrdered(line: string): { indent: string; index: string; rest: string } | null {
+  let pos = 0;
+  while (pos < line.length && /\s/.test(line[pos])) pos++;
+  let digEnd = pos;
+  while (digEnd < line.length && line[digEnd] >= '0' && line[digEnd] <= '9') digEnd++;
+  if (digEnd === pos || digEnd >= line.length || (line[digEnd] !== '.' && line[digEnd] !== ')')) return null;
+  const after = digEnd + 1;
+  if (after >= line.length || (line[after] !== ' ' && line[after] !== '\t')) return null;
+  let restStart = after;
+  while (restStart < line.length && (line[restStart] === ' ' || line[restStart] === '\t')) restStart++;
+  return { indent: line.slice(0, pos), index: line.slice(pos, digEnd), rest: line.slice(restStart) };
+}
+
+function matchInlineAnchor(rest: string): { length: number; href: string; body: string } | null {
+  if (rest.length < 7 || rest[0] !== '<' || rest[1].toLowerCase() !== 'a' || !/\s/.test(rest[2])) return null;
+  const openEnd = rest.indexOf('>', 3);
+  if (openEnd < 0) return null;
+  const attrs = rest.slice(2, openEnd);
+  const hrefIdx = attrs.toLowerCase().indexOf('href=');
+  if (hrefIdx < 0) return null;
+  const quote = attrs[hrefIdx + 5];
+  if (quote !== '"' && quote !== "'") return null;
+  const hrefEnd = attrs.indexOf(quote, hrefIdx + 6);
+  if (hrefEnd <= hrefIdx + 6) return null;
+  const closeIdx = rest.toLowerCase().indexOf('</a>', openEnd + 1);
+  if (closeIdx < 0) return null;
+  return { length: closeIdx + 4, href: attrs.slice(hrefIdx + 6, hrefEnd), body: rest.slice(openEnd + 1, closeIdx) };
+}
+
+function matchInlineWrapperTag(rest: string): number {
+  if (rest.length < 3 || rest[0] !== '<') return 0;
+  let pos = rest[1] === '/' ? 2 : 1;
+  let nameEnd = pos;
+  while (nameEnd < rest.length && /[a-zA-Z]/.test(rest[nameEnd])) nameEnd++;
+  if (nameEnd === pos || nameEnd >= rest.length) return 0;
+  const tag = rest.slice(pos, nameEnd).toLowerCase();
+  if (!WRAPPER_TAGS.has(tag)) return 0;
+  if (rest[nameEnd] !== '>' && !/\s/.test(rest[nameEnd])) return 0;
+  const gt = rest.indexOf('>', nameEnd);
+  return gt >= 0 ? gt + 1 : 0;
+}
 const STANDALONE_HTML_WRAPPER_RE = /^<\/?(?:details|div|section|article|p|br\s*\/?)>$/i;
 const CHANGELOG_PLAIN_RE =
   /^(?:\*\*|\*|__|_)?(?:full changelog|compare)(?:\*\*|\*|__|_)?[ \t]*[:：][ \t]*<?(https?:\/\/[^\s>)]+)>?$/i;
@@ -148,10 +261,10 @@ function stripInlineHtmlOutsideCode(input: string): string {
         continue;
       }
 
-      const anchorMatch = rest.match(/^<a\s+[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/i);
-      if (anchorMatch && isSafeUrl(anchorMatch[1])) {
-        out += `[${anchorMatch[2]}](${anchorMatch[1]})`;
-        i += anchorMatch[0].length;
+      const anchorMatch = matchInlineAnchor(rest);
+      if (anchorMatch && isSafeUrl(anchorMatch.href)) {
+        out += `[${anchorMatch.body}](${anchorMatch.href})`;
+        i += anchorMatch.length;
         continue;
       }
 
@@ -186,9 +299,9 @@ function stripInlineHtmlOutsideCode(input: string): string {
         continue;
       }
 
-      const wrapperMatch = rest.match(/^<\/?(?:span|small|sup|sub|p|div|summary|details)(?:\s+[^>]*)?>/i);
-      if (wrapperMatch) {
-        i += wrapperMatch[0].length;
+      const wrapperLen = matchInlineWrapperTag(rest);
+      if (wrapperLen > 0) {
+        i += wrapperLen;
         continue;
       }
     }
@@ -217,10 +330,10 @@ function stripHtmlCommentsRespectingFences(lines: string[]): string[] {
       continue;
     }
 
-    const fenceMatch = line.match(FENCE_OPEN_RE);
+    const fenceMatch = matchFenceOpen(line);
     if (fenceMatch && !inComment) {
-      activeFenceChar = fenceMatch[1][0];
-      activeFenceLen = fenceMatch[1].length;
+      activeFenceChar = fenceMatch.char;
+      activeFenceLen = fenceMatch.len;
       result.push(line);
       continue;
     }
@@ -391,12 +504,12 @@ function startsSpecialBlock(lines: string[], idx: number): boolean {
   if (!trimmed) return true;
   if (STANDALONE_HTML_WRAPPER_RE.test(trimmed)) return true;
   if (SUMMARY_TAG_RE.test(trimmed)) return true;
-  if (FENCE_OPEN_RE.test(raw)) return true;
+  if (matchFenceOpen(raw)) return true;
   if (HR_RE.test(raw)) return true;
-  if (HEADING_RE.test(raw)) return true;
+  if (matchHeading(raw)) return true;
   if (BLOCKQUOTE_RE.test(raw)) return true;
-  if (BULLET_RE.test(raw)) return true;
-  if (ORDERED_RE.test(raw)) return true;
+  if (matchBullet(raw)) return true;
+  if (matchOrdered(raw)) return true;
   if (matchChangelogLink(trimmed)) return true;
   if (
     idx + 1 < lines.length &&
@@ -417,7 +530,7 @@ function joinWrappedLines(parts: string[]): string {
       result += raw.trim();
       break;
     }
-    if (/ {2,}$/.test(raw)) {
+    if (raw.endsWith('  ')) {
       result += `${raw.trim()}\n`;
     } else if (/\\$/.test(raw.trimEnd())) {
       result += `${raw.trimEnd().slice(0, -1).trim()}\n`;
@@ -438,21 +551,26 @@ export function parseMarkdownBlocks(markdown: string): MarkdownBlock[] {
   const lines = stripHtmlCommentsRespectingFences(rawLines);
   const blocks: MarkdownBlock[] = [];
 
-  for (let i = 0; i < lines.length; i++) {
+  let i = 0;
+  while (i < lines.length) {
     const rawLine = lines[i];
     const trimmed = rawLine.trim();
-    if (!trimmed) continue;
+    if (!trimmed) {
+      i++;
+      continue;
+    }
 
     if (STANDALONE_HTML_WRAPPER_RE.test(trimmed)) {
+      i++;
       continue;
     }
 
     // 1. Fenced code block (```lang or ~~~lang)
-    const fenceMatch = rawLine.match(FENCE_OPEN_RE);
+    const fenceMatch = matchFenceOpen(rawLine);
     if (fenceMatch) {
-      const fenceChar = fenceMatch[1][0];
-      const fenceLen = fenceMatch[1].length;
-      const language = fenceMatch[2] || undefined;
+      const fenceChar = fenceMatch.char;
+      const fenceLen = fenceMatch.len;
+      const language = fenceMatch.language || undefined;
       const closeRe = new RegExp(`^ {0,3}${fenceChar}{${fenceLen},}[ \\t]*$`);
       const codeLines: string[] = [];
       let j = i + 1;
@@ -465,7 +583,7 @@ export function parseMarkdownBlocks(markdown: string): MarkdownBlock[] {
         text: codeLines.join('\n'),
         ...(language ? { language } : {}),
       });
-      i = j;
+      i = j + 1;
       continue;
     }
 
@@ -476,12 +594,14 @@ export function parseMarkdownBlocks(markdown: string): MarkdownBlock[] {
       if (text) {
         blocks.push({ type: 'heading', text, level: 4 });
       }
+      i++;
       continue;
     }
 
     // 3. Horizontal rule (---, ***, ___, - - -, <hr/>)
     if (HR_RE.test(rawLine)) {
       blocks.push({ type: 'divider', text: '' });
+      i++;
       continue;
     }
 
@@ -495,7 +615,7 @@ export function parseMarkdownBlocks(markdown: string): MarkdownBlock[] {
         while (j < lines.length) {
           const rowLine = lines[j];
           if (!rowLine.trim() || !hasUnescapedPipe(rowLine)) break;
-          if (FENCE_OPEN_RE.test(rowLine) || HEADING_RE.test(rowLine) || HR_RE.test(rowLine) || BLOCKQUOTE_RE.test(rowLine)) {
+          if (matchFenceOpen(rowLine) || matchHeading(rowLine) || HR_RE.test(rowLine) || BLOCKQUOTE_RE.test(rowLine)) {
             break;
           }
           const rawCells = splitTableCells(rowLine);
@@ -510,19 +630,20 @@ export function parseMarkdownBlocks(markdown: string): MarkdownBlock[] {
           rows,
           alignments,
         });
-        i = j - 1;
+        i = j;
         continue;
       }
     }
 
     // 5. ATX Heading (# .. ######)
-    const headingMatch = rawLine.match(HEADING_RE);
+    const headingMatch = matchHeading(rawLine);
     if (headingMatch) {
       blocks.push({
         type: 'heading',
-        text: stripInlineHtmlOutsideCode(headingMatch[2]).trim(),
-        level: headingMatch[1].length,
+        text: stripInlineHtmlOutsideCode(headingMatch.text).trim(),
+        level: headingMatch.level,
       });
+      i++;
       continue;
     }
 
@@ -534,6 +655,7 @@ export function parseMarkdownBlocks(markdown: string): MarkdownBlock[] {
         text: changelog.text,
         url: changelog.url,
       });
+      i++;
       continue;
     }
 
@@ -552,11 +674,11 @@ export function parseMarkdownBlocks(markdown: string): MarkdownBlock[] {
 
       let alertType: AlertType | undefined;
       const firstLineTrimmed = quoteLines[0].trim();
-      const alertMatch = firstLineTrimmed.match(ALERT_MARKER_RE);
+      const alertMatch = matchAlertMarker(firstLineTrimmed);
       if (alertMatch) {
-        alertType = alertMatch[1].toLowerCase() as AlertType;
-        if (alertMatch[2].trim()) {
-          quoteLines[0] = alertMatch[2].trim();
+        alertType = alertMatch.type;
+        if (alertMatch.rest.trim()) {
+          quoteLines[0] = alertMatch.rest.trim();
         } else {
           quoteLines.shift();
         }
@@ -575,21 +697,21 @@ export function parseMarkdownBlocks(markdown: string): MarkdownBlock[] {
         ...(alertType ? { alertType } : {}),
         ...(depth > 0 ? { depth } : {}),
       });
-      i = j - 1;
+      i = j;
       continue;
     }
 
     // 8. Bullet / Task list item
-    const bulletMatch = rawLine.match(BULLET_RE);
+    const bulletMatch = matchBullet(rawLine);
     if (bulletMatch) {
-      const depth = indentDepth(bulletMatch[1]);
-      const itemIndent = bulletMatch[1].replace(/\t/g, '  ').length;
-      let firstText = bulletMatch[3];
+      const depth = indentDepth(bulletMatch.indent);
+      const itemIndent = bulletMatch.indent.replace(/\t/g, '  ').length;
+      let firstText = bulletMatch.rest;
       let checked: boolean | undefined;
-      const taskMatch = firstText.match(TASK_PREFIX_RE);
+      const taskMatch = matchTaskPrefix(firstText);
       if (taskMatch) {
-        checked = taskMatch[1].toLowerCase() === 'x';
-        firstText = taskMatch[2];
+        checked = taskMatch.checked;
+        firstText = taskMatch.rest;
       }
 
       const parts = [firstText];
@@ -609,16 +731,16 @@ export function parseMarkdownBlocks(markdown: string): MarkdownBlock[] {
         ...(depth > 0 ? { depth } : {}),
         ...(checked !== undefined ? { checked } : {}),
       });
-      i = j - 1;
+      i = j;
       continue;
     }
 
     // 9. Ordered list item
-    const orderedMatch = rawLine.match(ORDERED_RE);
+    const orderedMatch = matchOrdered(rawLine);
     if (orderedMatch) {
-      const depth = indentDepth(orderedMatch[1]);
-      const itemIndent = orderedMatch[1].replace(/\t/g, '  ').length;
-      const parts = [orderedMatch[3]];
+      const depth = indentDepth(orderedMatch.indent);
+      const itemIndent = orderedMatch.indent.replace(/\t/g, '  ').length;
+      const parts = [orderedMatch.rest];
       let j = i + 1;
       while (j < lines.length) {
         const contRaw = lines[j];
@@ -631,11 +753,11 @@ export function parseMarkdownBlocks(markdown: string): MarkdownBlock[] {
 
       blocks.push({
         type: 'ordered',
-        index: orderedMatch[2],
+        index: orderedMatch.index,
         text: stripInlineHtmlOutsideCode(joinWrappedLines(parts)),
         ...(depth > 0 ? { depth } : {}),
       });
-      i = j - 1;
+      i = j;
       continue;
     }
 
@@ -647,7 +769,7 @@ export function parseMarkdownBlocks(markdown: string): MarkdownBlock[] {
         text: stripInlineHtmlOutsideCode(trimmed),
         level,
       });
-      i += 1;
+      i += 2;
       continue;
     }
 
@@ -666,7 +788,7 @@ export function parseMarkdownBlocks(markdown: string): MarkdownBlock[] {
     if (joined) {
       blocks.push({ type: 'paragraph', text: joined });
     }
-    i = j - 1;
+    i = j;
   }
 
   return blocks;
@@ -758,9 +880,10 @@ function findClosingDelimiter(text: string, start: number, delimiter: string): n
 
 function findMatchingBracket(text: string, openIdx: number): number {
   let depth = 0;
-  for (let i = openIdx; i < text.length; i++) {
+  let i = openIdx;
+  while (i < text.length) {
     if (text[i] === '\\' && i + 1 < text.length) {
-      i++;
+      i += 2;
       continue;
     }
     if (text[i] === '`') {
@@ -768,7 +891,7 @@ function findMatchingBracket(text: string, openIdx: number): number {
       while (i + tickLen < text.length && text[i + tickLen] === '`') tickLen++;
       const closeTick = findClosingTicks(text, i + tickLen, tickLen);
       if (closeTick !== -1) {
-        i = closeTick + tickLen - 1;
+        i = closeTick + tickLen;
         continue;
       }
     }
@@ -777,6 +900,7 @@ function findMatchingBracket(text: string, openIdx: number): number {
       depth--;
       if (depth === 0) return i;
     }
+    i++;
   }
   return -1;
 }

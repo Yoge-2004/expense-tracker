@@ -70,8 +70,8 @@ object DebitMessageParser {
     Pattern.CASE_INSENSITIVE
   )
 
-  private const val MERCHANT_TOKEN = "(?:[A-Za-z0-9&'*_-]|\\.(?=[A-Za-z0-9&'-]))+"
-  private const val MERCHANT_NAME = "$MERCHANT_TOKEN(?:\\s+$MERCHANT_TOKEN){0,4}?"
+  private const val MERCHANT_SEGMENT = "(?:[A-Za-z0-9&'*_-]|\\.(?=[A-Za-z0-9&'-]))+"
+  private const val MERCHANT_NAME = "$MERCHANT_SEGMENT(?:\\s+$MERCHANT_SEGMENT){0,4}?"
   private const val MERCHANT_STOP =
     "(?:\\s+(?:on|using|via|with|ref|utr|rrn|bal|avbl|avl|dated|through|thru|card|a/c|ac|acct|account|ending|from|successfully|successful|processed|completed|not\\s+you|if\\s+not|call|to\\s+dispute|sms|block)\\b|\\s+(?:Rs\\.?|INR|USD|EUR|GBP|Amt|Amount)\\b|\\s*[₹$€£]|[.,;|]|$)"
 

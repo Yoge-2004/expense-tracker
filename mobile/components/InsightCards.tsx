@@ -131,7 +131,7 @@ export const InsightCards: React.FC<InsightCardsProps> = React.memo(({
           }
         });
 
-        const activeDates = Object.keys(dailyMap).sort();
+        const activeDates = Object.keys(dailyMap).sort((a, b) => a.localeCompare(b));
         if (activeDates.length === 0) {
           if (active) {
             setMlForecast(null);
@@ -280,7 +280,7 @@ export const InsightCards: React.FC<InsightCardsProps> = React.memo(({
       }
     }
 
-    loadMlInsights();
+    void loadMlInsights();
     return () => {
       active = false;
     };

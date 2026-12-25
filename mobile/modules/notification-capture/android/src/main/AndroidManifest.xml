@@ -4,7 +4,7 @@
   <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
   <uses-permission android:name="android.permission.INTERNET" />
 
-  <application>
+  <application android:allowBackup="false">
     <!-- Reads bank/UPI transaction notifications so the app can record them. The user must switch it on
          themselves in Android's "Notification access" settings; nothing is read until they do. -->
     <service

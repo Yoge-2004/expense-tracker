@@ -74,7 +74,7 @@ const PreferencesContext = createContext<PreferencesContextType | undefined>(und
 function blendThemeSurface(base: string, requested: string, amount = 0.18): string {
   const channels = (value: string) => {
     const hex = value.match(/^#([0-9a-f]{6})$/i)?.[1];
-    if (hex) return [parseInt(hex.slice(0, 2), 16), parseInt(hex.slice(2, 4), 16), parseInt(hex.slice(4, 6), 16)];
+    if (hex) return [Number.parseInt(hex.slice(0, 2), 16), Number.parseInt(hex.slice(2, 4), 16), Number.parseInt(hex.slice(4, 6), 16)];
     const rgb = value.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/i);
     return rgb ? [Number(rgb[1]), Number(rgb[2]), Number(rgb[3])] : [23, 26, 20];
   };
@@ -86,7 +86,7 @@ function readableTextForSurfaces(...surfaces: string[]): string {
   const luminance = (color: string) => {
     const hex = color.match(/^#([0-9a-f]{6})$/i)?.[1];
     const rgb = hex
-      ? [parseInt(hex.slice(0, 2), 16), parseInt(hex.slice(2, 4), 16), parseInt(hex.slice(4, 6), 16)]
+      ? [Number.parseInt(hex.slice(0, 2), 16), Number.parseInt(hex.slice(2, 4), 16), Number.parseInt(hex.slice(4, 6), 16)]
       : (color.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/i)?.slice(1, 4).map(Number) || [23, 26, 20]);
     const linear = rgb.map((value) => {
       const channel = value / 255;
@@ -150,7 +150,7 @@ export function createThemeColors(
   const colorLuminance = (color: string): number => {
     const hex = color.match(/^#([0-9a-f]{6})$/i)?.[1];
     const rgb = hex
-      ? [parseInt(hex.slice(0, 2), 16), parseInt(hex.slice(2, 4), 16), parseInt(hex.slice(4, 6), 16)]
+      ? [Number.parseInt(hex.slice(0, 2), 16), Number.parseInt(hex.slice(2, 4), 16), Number.parseInt(hex.slice(4, 6), 16)]
       : (color.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/i)?.slice(1, 4).map(Number) || [23, 26, 20]);
     const linear = rgb.map((value) => {
       const channel = value / 255;

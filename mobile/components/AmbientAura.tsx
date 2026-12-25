@@ -143,7 +143,7 @@ export const AmbientAura: React.FC<AmbientAuraProps> = React.memo(({
 
   // Dynamic orb colors derived from the active theme or auto-extracted palette
   const orb1Color = themeColors.primary + (isLight ? '28' : '1E');
-  const orb2Color = themeColors.accent + (isLight ? '22' : '22');
+  const orb2Color = themeColors.accent + '22';
   const orb3Color = themeColors.highlight + (isLight ? '22' : '20');
   const hasCustomBg = backgroundAsset.type === 'custom' && !!backgroundAsset.uri;
   const showAmbientOrbs = orbsVisible;

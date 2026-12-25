@@ -29,6 +29,17 @@ import { toDateOnly, toLocalDateString } from '../utils/date';
 const EMPTY_EXPENSES: readonly never[] = [];
 const EMPTY_BUDGETS: readonly never[] = [];
 
+function stripTrailingCount(label: string): string {
+  if (!label.endsWith(')')) return label;
+  const openIdx = label.lastIndexOf('(');
+  if (openIdx < 0) return label;
+  const digits = label.slice(openIdx + 1, -1);
+  if (!digits || !/^\d+$/.test(digits)) return label;
+  let cut = openIdx;
+  while (cut > 0 && /\s/.test(label[cut - 1])) cut--;
+  return label.slice(0, cut);
+}
+
 function formatCompact(num: number, symbol: string, stealth = false): string {
   if (stealth) return `${symbol}••••`;
   try {
@@ -185,7 +196,7 @@ export const CategoryDonutChart: React.FC<DonutChartProps> = React.memo(({ expen
           </Svg>
           <View style={styles.donutCenter} pointerEvents="none">
             <Text style={[styles.donutCenterLabel, { color: focusedSlice ? focusedSlice.color : c.textMuted }]} numberOfLines={1}>
-              {focusedSlice ? focusedSlice.name.replace(/\s*\(\d+\)$/, '') : 'Total'}
+              {focusedSlice ? stripTrailingCount(focusedSlice.name) : 'Total'}
             </Text>
             <Text style={[styles.donutCenterAmt, { color: c.text }]}>
               {formatCompact(focusedSlice ? focusedSlice.amount : total, currSym, isStealthMode)}

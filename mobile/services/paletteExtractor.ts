@@ -218,15 +218,15 @@ export function hexToRgb(hex: string): RGB {
   const clean = hex.replace('#', '').trim();
   if (clean.length === 3) {
     return {
-      r: parseInt(clean[0] + clean[0], 16) || 0,
-      g: parseInt(clean[1] + clean[1], 16) || 0,
-      b: parseInt(clean[2] + clean[2], 16) || 0,
+      r: Number.parseInt(clean[0] + clean[0], 16) || 0,
+      g: Number.parseInt(clean[1] + clean[1], 16) || 0,
+      b: Number.parseInt(clean[2] + clean[2], 16) || 0,
     };
   }
   return {
-    r: parseInt(clean.substring(0, 2), 16) || 0,
-    g: parseInt(clean.substring(2, 4), 16) || 0,
-    b: parseInt(clean.substring(4, 6), 16) || 0,
+    r: Number.parseInt(clean.substring(0, 2), 16) || 0,
+    g: Number.parseInt(clean.substring(2, 4), 16) || 0,
+    b: Number.parseInt(clean.substring(4, 6), 16) || 0,
   };
 }
 

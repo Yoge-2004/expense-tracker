@@ -31,7 +31,7 @@ export function isLocalWallpaperUri(uri?: string | null): boolean {
 /** Small, fast, non-cryptographic hash used to name the synced file. */
 export function hashText(text: string): string {
   let h = 5381;
-  for (let i = 0; i < text.length; i++) h = ((h << 5) + h + text.charCodeAt(i)) | 0;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h, 33) + text.charCodeAt(i);
   return (h >>> 0).toString(36) + '-' + text.length.toString(36);
 }
 

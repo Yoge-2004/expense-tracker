@@ -136,7 +136,7 @@ export const DashboardHeader = memo(function DashboardHeader({
           <Ionicons
             name={isStealthMode ? 'eye-off' : 'eye-outline'}
             size={18}
-            color={isStealthMode ? c.primary : c.primary}
+            color={c.primary}
           />
         </Pressable>
 
