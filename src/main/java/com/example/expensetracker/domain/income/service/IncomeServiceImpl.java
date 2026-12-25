@@ -101,7 +101,6 @@ public class IncomeServiceImpl implements IncomeService {
         List<Income> raw = incomeRepository.findByUser(user);
         List<IncomeDto> list = (raw == null ? List.<Income>of() : raw)
                 .stream()
-                .filter(Objects::nonNull)
                 .map(IncomeMapper::toDto)
                 .toList();
         log.debug("Loaded {} income records for userId={}", list.size(), user.getId());

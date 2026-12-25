@@ -42,65 +42,69 @@ import com.example.expensetracker.infrastructure.logging.LoggingUtils;
 @Transactional(readOnly = true)
 public class CategoryServiceImpl implements CategoryService {
 
-    private static final Map<String, String> GLOBAL_CANONICAL_ALIASES = Map.ofEntries(
-            Map.entry("food & dining", "food"),
-            Map.entry("food and dining", "food"),
-            Map.entry("food & drink", "food"),
-            Map.entry("dining", "food"),
-            Map.entry("restaurants", "food"),
-            Map.entry("meals", "food"),
-            Map.entry("eating out", "food"),
-            Map.entry("transportation", "transport"),
-            Map.entry("transport & transit", "transport"),
-            Map.entry("transit", "transport"),
-            Map.entry("commute", "transport"),
-            Map.entry("fuel", "transport"),
-            Map.entry("utilities & services", "utilities"),
-            Map.entry("bills & utilities", "utilities"),
-            Map.entry("utilities & bills", "utilities"),
-            Map.entry("bills", "utilities"),
-            Map.entry("entertainment & recreation", "entertainment"),
-            Map.entry("entertainment & leisure", "entertainment"),
-            Map.entry("recreation", "entertainment"),
-            Map.entry("leisure", "entertainment"),
-            Map.entry("healthcare & medical", "health"),
-            Map.entry("healthcare", "health"),
-            Map.entry("health & medical", "health"),
-            Map.entry("health & wellness", "health"),
-            Map.entry("medical", "health"),
-            Map.entry("shopping & retail", "shopping"),
-            Map.entry("shopping & apparel", "shopping"),
-            Map.entry("online shopping", "shopping"),
-            Map.entry("retail", "shopping"),
-            Map.entry("financial services", "finance"),
-            Map.entry("finance & banking", "finance"),
-            Map.entry("banking", "finance"),
-            Map.entry("fees & charges", "finance"),
-            Map.entry("other", "general"),
-            Map.entry("others", "general"),
-            Map.entry("misc", "general"),
-            Map.entry("miscellaneous", "general"),
-            Map.entry("uncategorized", "general"),
-            Map.entry("housing & rent", "housing"),
-            Map.entry("rent", "housing"),
-            Map.entry("home", "housing"),
-            Map.entry("grocery", "groceries"),
-            Map.entry("supermarket", "groceries"),
-            Map.entry("loans", "loan"),
-            Map.entry("debt", "loan"),
-            Map.entry("emi", "loan"),
-            Map.entry("saving", "savings"),
-            Map.entry("investment", "investments"),
-            Map.entry("charity", "charity & donations"),
-            Map.entry("donations", "charity & donations"),
-            Map.entry("donation", "charity & donations"),
-            Map.entry("government", "government & legal"),
-            Map.entry("legal", "government & legal"),
-            Map.entry("taxes", "government & legal"),
-            Map.entry("tax", "government & legal"),
-            Map.entry("personal", "personal care"),
-            Map.entry("self care", "personal care")
-    );
+    private static final Map<String, String> GLOBAL_CANONICAL_ALIASES = buildGlobalCanonicalAliases();
+
+    private static Map<String, String> buildGlobalCanonicalAliases() {
+        Map<String, String> aliases = new java.util.HashMap<>(64);
+        aliases.put("food & dining", "food");
+        aliases.put("food and dining", "food");
+        aliases.put("food & drink", "food");
+        aliases.put("dining", "food");
+        aliases.put("restaurants", "food");
+        aliases.put("meals", "food");
+        aliases.put("eating out", "food");
+        aliases.put("transportation", "transport");
+        aliases.put("transport & transit", "transport");
+        aliases.put("transit", "transport");
+        aliases.put("commute", "transport");
+        aliases.put("fuel", "transport");
+        aliases.put("utilities & services", "utilities");
+        aliases.put("bills & utilities", "utilities");
+        aliases.put("utilities & bills", "utilities");
+        aliases.put("bills", "utilities");
+        aliases.put("entertainment & recreation", "entertainment");
+        aliases.put("entertainment & leisure", "entertainment");
+        aliases.put("recreation", "entertainment");
+        aliases.put("leisure", "entertainment");
+        aliases.put("healthcare & medical", "health");
+        aliases.put("healthcare", "health");
+        aliases.put("health & medical", "health");
+        aliases.put("health & wellness", "health");
+        aliases.put("medical", "health");
+        aliases.put("shopping & retail", "shopping");
+        aliases.put("shopping & apparel", "shopping");
+        aliases.put("online shopping", "shopping");
+        aliases.put("retail", "shopping");
+        aliases.put("financial services", "finance");
+        aliases.put("finance & banking", "finance");
+        aliases.put("banking", "finance");
+        aliases.put("fees & charges", "finance");
+        aliases.put("other", "general");
+        aliases.put("others", "general");
+        aliases.put("misc", "general");
+        aliases.put("miscellaneous", "general");
+        aliases.put("uncategorized", "general");
+        aliases.put("housing & rent", "housing");
+        aliases.put("rent", "housing");
+        aliases.put("home", "housing");
+        aliases.put("grocery", "groceries");
+        aliases.put("supermarket", "groceries");
+        aliases.put("loans", "loan");
+        aliases.put("debt", "loan");
+        aliases.put("emi", "loan");
+        aliases.put("saving", "savings");
+        aliases.put("investment", "investments");
+        aliases.put("charity", "charity & donations");
+        aliases.put("donations", "charity & donations");
+        aliases.put("donation", "charity & donations");
+        aliases.put("government", "government & legal");
+        aliases.put("legal", "government & legal");
+        aliases.put("taxes", "government & legal");
+        aliases.put("tax", "government & legal");
+        aliases.put("personal", "personal care");
+        aliases.put("self care", "personal care");
+        return Map.copyOf(aliases);
+    }
 
     public static String canonicalKey(String name) {
         if (name == null) {
@@ -218,8 +222,8 @@ public class CategoryServiceImpl implements CategoryService {
                 if (wa != wb) {
                     return Integer.compare(wa, wb);
                 }
-                Long ia = a != null && a.getId() != null ? a.getId() : Long.MAX_VALUE;
-                Long ib = b != null && b.getId() != null ? b.getId() : Long.MAX_VALUE;
+                long ia = a != null && a.getId() != null ? a.getId() : Long.MAX_VALUE;
+                long ib = b != null && b.getId() != null ? b.getId() : Long.MAX_VALUE;
                 return Long.compare(ia, ib);
             });
         }

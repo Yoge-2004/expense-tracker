@@ -31,6 +31,8 @@ public class CorsConfig {
 
     static final String DEFAULT_PRODUCTION_WEB_ORIGIN = "https://cozy-narwhal-3099ad.netlify.app";
 
+    // 10.0.2.2 is the Android Emulator host loopback alias in this dev-only origin list.
+    @SuppressWarnings("java:S1313")
     private static final List<String> DEV_ALLOWED_ORIGINS = List.of(
             "http://localhost:8080",
             "http://localhost:8081",

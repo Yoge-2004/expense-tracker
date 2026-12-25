@@ -207,7 +207,7 @@ public class ExecutiveExcelReportGenerator implements ReportExportStrategy {
             put(dashboard, 2, c, "", styles.subHero);
         }
         dashboard.addMergedRegion(new CellRangeAddress(2, 2, 0, 7));
-        String label = range.label() != null ? safe(range.label()).toUpperCase(Locale.ROOT) : "ALL TIME";
+        String label = safe(range.label()).toUpperCase(Locale.ROOT);
         put(dashboard, 2, 0, "POWER BI EXECUTIVE AUDIT  |  PERIOD: " + label
                 + "  |  BASE CURRENCY: " + symbol + "  |  GENERATED: " + today, styles.subHero);
         dashboard.createRow(3).setHeightInPoints(10);
@@ -855,7 +855,7 @@ public class ExecutiveExcelReportGenerator implements ReportExportStrategy {
                 .map(g -> nz(g.getTargetAmount())).reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal netLoanPos = loans.openLent().subtract(loans.openBorrowed());
         BigDecimal adjLiquidity = snap.net().add(netLoanPos);
-        BigDecimal advDailyBurn = snap.spend().divide(BigDecimal.valueOf(Math.max(1, today.getDayOfMonth())), 2, RoundingMode.HALF_UP);
+        BigDecimal advDailyBurn = snap.spend().divide(BigDecimal.valueOf(today.getDayOfMonth()), 2, RoundingMode.HALF_UP);
         BigDecimal projected30d = advDailyBurn.multiply(BigDecimal.valueOf(30));
         double fixedRatio = snap.spend().signum() > 0 ? fixedSpend.divide(snap.spend(), 4, RoundingMode.HALF_UP).doubleValue() : 0.0;
         double budgetUtil = totalBudgetCap.signum() > 0 ? snap.spend().divide(totalBudgetCap, 4, RoundingMode.HALF_UP).doubleValue() : 0.0;

@@ -47,7 +47,7 @@ public final class ClientIpSelector {
         int end = forwardedFor.length();
         int seen = 0;
 
-        while (end >= 0) {
+        while (true) {
             int comma = end > 0 ? forwardedFor.lastIndexOf(',', end - 1) : -1;
             String candidate = forwardedFor.substring(comma + 1, end).trim();
             seen++;

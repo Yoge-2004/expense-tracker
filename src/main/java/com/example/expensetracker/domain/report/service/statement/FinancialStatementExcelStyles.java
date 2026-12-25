@@ -26,7 +26,7 @@ public class FinancialStatementExcelStyles {
     static final Color PBI_TEXT_MUTED    = new Color(100, 116, 139); // #64748B
     static final Color PBI_TEXT_DARK     = new Color(15, 23, 42);    // #0F172A
 
-    record RowStyles(
+    public record RowStyles(
             XSSFCellStyle currency,
             XSSFCellStyle currencyZebra,
             XSSFCellStyle percentage,
@@ -151,7 +151,7 @@ public class FinancialStatementExcelStyles {
             valCell.setCellValue(Double.parseDouble(formulaOrVal));
         } else if (formulaOrVal.startsWith("=")) {
             valCell.setCellFormula(formulaOrVal.substring(1));
-        } else if (formulaOrVal.matches("^(\\$?[A-Z]+\\$?[0-9]+|[A-Z]+\\(.+\\)).*")) {
+        } else if (startsWithCellRefOrFunction(formulaOrVal)) {
             // Starts with a cell reference like A1 / $A$1 / SUM(...) / IF(...) — treat as formula
             valCell.setCellFormula(formulaOrVal);
         } else {
@@ -165,6 +165,29 @@ public class FinancialStatementExcelStyles {
         sheet.addMergedRegion(new CellRangeAddress(labelRowIdx, labelRowIdx, startCol, endCol));
         sheet.addMergedRegion(new CellRangeAddress(valRowIdx, valRowIdx, startCol, endCol));
         sheet.addMergedRegion(new CellRangeAddress(subRowIdx, subRowIdx, startCol, endCol));
+    }
+
+    private static boolean startsWithCellRefOrFunction(String value) {
+        int i = 0;
+        int len = value.length();
+        if (i < len && value.charAt(i) == '$') {
+            i++;
+        }
+        int alphaStart = i;
+        while (i < len && value.charAt(i) >= 'A' && value.charAt(i) <= 'Z') {
+            i++;
+        }
+        if (i == alphaStart) {
+            return false;
+        }
+        // Function call prefix like SUM(...), IF(...): non-empty argument list ending with ')'.
+        if (alphaStart == 0 && i < len && value.charAt(i) == '(') {
+            return value.lastIndexOf(')') > i + 1;
+        }
+        if (i < len && value.charAt(i) == '$') {
+            i++;
+        }
+        return i < len && value.charAt(i) >= '0' && value.charAt(i) <= '9';
     }
 
     public XSSFCellStyle createModernHeaderStyle(XSSFWorkbook workbook, DefaultIndexedColorMap colorMap, Color bg) {

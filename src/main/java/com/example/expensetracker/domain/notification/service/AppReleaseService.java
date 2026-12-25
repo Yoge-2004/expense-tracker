@@ -29,7 +29,7 @@ public class AppReleaseService {
     public record Release(String version, String tag, String url) {
     }
 
-    private static final Pattern REPO = Pattern.compile("^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$");
+    private static final Pattern REPO_PATTERN = Pattern.compile("^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$");
     private static final ObjectMapper DEFAULT_MAPPER = JsonMapper.builder().build();
 
     private final HttpClient http = HttpClient.newBuilder()
@@ -58,7 +58,7 @@ public class AppReleaseService {
 
     /** The newest release, or empty when there is none or GitHub could not be reached. Never throws. */
     public Optional<Release> latest() {
-        if (repo == null || !REPO.matcher(repo).matches()) {
+        if (repo == null || !REPO_PATTERN.matcher(repo).matches()) {
             log.warn("app.release.repo is not a valid owner/name; skipping the app update check.");
             return Optional.empty();
         }

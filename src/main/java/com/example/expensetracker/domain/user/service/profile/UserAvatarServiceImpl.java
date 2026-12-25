@@ -34,9 +34,11 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
@@ -335,5 +337,25 @@ public class UserAvatarServiceImpl implements UserAvatarService {
     }
 
     private record EncodedAvatar(byte[] bytes, String contentType, String extension) {
+        @Override
+        public boolean equals(Object other) {
+            return other instanceof EncodedAvatar that
+                    && Arrays.equals(bytes, that.bytes)
+                    && Objects.equals(contentType, that.contentType)
+                    && Objects.equals(extension, that.extension);
+        }
+
+        @Override
+        public int hashCode() {
+            int result = Objects.hash(contentType, extension);
+            return 31 * result + Arrays.hashCode(bytes);
+        }
+
+        @Override
+        public String toString() {
+            return "EncodedAvatar[bytesLength=" + (bytes != null ? bytes.length : 0)
+                    + ", contentType=" + contentType
+                    + ", extension=" + extension + "]";
+        }
     }
 }

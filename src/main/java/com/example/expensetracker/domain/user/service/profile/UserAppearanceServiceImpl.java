@@ -146,7 +146,7 @@ public class UserAppearanceServiceImpl implements UserAppearanceService {
     private static final Pattern SAFE_IMAGE_DATA_URI =
             Pattern.compile("^data:image/(?:png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=\\s]+$", Pattern.CASE_INSENSITIVE);
     private static final Pattern SAFE_FONT_DATA_URI =
-            Pattern.compile("^(?:data:(?:font/[a-z0-9.+-]+|application/(?:font-[a-z0-9.+-]+|x-font-[a-z0-9.+-]+|vnd\\.ms-fontobject|octet-stream|font-sfnt))?;base64,)?[A-Za-z0-9+/=\\s]+$", Pattern.CASE_INSENSITIVE);
+            Pattern.compile("^(?:data:(?:font/[a-z0-9.+-]+|application/(?:font-[a-z0-9.+-]+|x-font-[a-z0-9.+-]+|vnd\\.ms-fontobject|octet-stream))?;base64,)?[A-Za-z0-9+/=\\s]+$", Pattern.CASE_INSENSITIVE);
 
     private static Double sanitizeOpacity(Double value) {
         if (!Double.isFinite(value) || value < 0.0 || value > 1.0) {

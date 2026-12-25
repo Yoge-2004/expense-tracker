@@ -66,13 +66,13 @@ class ResilientRoutingDataSourceTest {
         ds.getConnection().close();
         primaryDown.set(false);
 
-        waitFor(() -> {
+        assertTrue(waitFor(() -> {
             try (Connection c = ds.getConnection()) {
                 return ds.mode() == ResilientRoutingDataSource.Mode.PRIMARY && url(c).contains("primary_");
             } catch (SQLException e) {
                 return false;
             }
-        });
+        }), "condition not met within 5 seconds");
     }
 
     @Test
@@ -85,16 +85,16 @@ class ResilientRoutingDataSourceTest {
         ds.getConnection().close();
         primaryDown.set(false);
 
-        waitFor(() -> {
+        assertTrue(waitFor(() -> {
             try (Connection c = ds.getConnection()) {
                 return ds.mode() == ResilientRoutingDataSource.Mode.PRIMARY;
             } catch (SQLException e) {
                 return false;
             }
-        });
+        }), "condition not met within 5 seconds");
 
         assertEquals(2, handler.syncs.get(), "a live pass and a final pass");
-        waitFor(() -> handler.afterRecovery.get() == 1);
+        assertTrue(waitFor(() -> handler.afterRecovery.get() == 1), "condition not met within 5 seconds");
         assertNull(ds.lastRecoveryError());
     }
 
@@ -168,24 +168,24 @@ class ResilientRoutingDataSourceTest {
         ds.getConnection().close();
         primaryDown.set(false);
 
-        waitFor(() -> {
+        assertTrue(waitFor(() -> {
             try (Connection c = ds.getConnection()) {
                 return attempts.get() >= 1;
             } catch (SQLException e) {
                 return false;
             }
-        });
+        }), "condition not met within 5 seconds");
         // The first attempt failed: the app is still being served by the fallback, not silently moved over.
         assertTrue(ds.lastRecoveryError() != null || ds.mode() != ResilientRoutingDataSource.Mode.PRIMARY);
 
         // It retries on its own and succeeds the second time.
-        waitFor(() -> {
+        assertTrue(waitFor(() -> {
             try (Connection c = ds.getConnection()) {
                 return ds.mode() == ResilientRoutingDataSource.Mode.PRIMARY;
             } catch (SQLException e) {
                 return false;
             }
-        });
+        }), "condition not met within 5 seconds");
         assertTrue(attempts.get() >= 2);
     }
 
@@ -297,13 +297,13 @@ class ResilientRoutingDataSourceTest {
         // If the lease had leaked, recovery drain would time out; verify recovery completes cleanly.
         returnNull.set(false);
         primaryDown.set(false);
-        waitFor(() -> {
+        assertTrue(waitFor(() -> {
             try (Connection c = ds.getConnection()) {
                 return ds.mode() == ResilientRoutingDataSource.Mode.PRIMARY;
             } catch (SQLException e) {
                 return false;
             }
-        });
+        }), "condition not met within 5 seconds");
     }
 
     @Test
@@ -417,14 +417,14 @@ class ResilientRoutingDataSourceTest {
         }
     }
 
-    private static void waitFor(BooleanSupplier condition) throws InterruptedException {
+    private static boolean waitFor(BooleanSupplier condition) throws InterruptedException {
         long deadline = System.currentTimeMillis() + 5_000;
         while (System.currentTimeMillis() < deadline) {
             if (condition.getAsBoolean()) {
-                return;
+                return true;
             }
             Thread.sleep(10);
         }
-        throw new AssertionError("condition not met within 5 seconds");
+        return false;
     }
 }

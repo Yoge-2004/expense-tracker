@@ -77,6 +77,8 @@ public class RestAuthenticationEntryPoint implements AuthenticationEntryPoint {
     public void commence(HttpServletRequest request, HttpServletResponse response,
                          AuthenticationException authException) throws IOException {
         String safeUri = SecurityErrorResponseWriter.sanitizeForLog(request.getRequestURI());
+        // RestSecurityHandlersTest passes null despite Spring Security's @NullMarked contract.
+        @SuppressWarnings("ConstantValue")
         String safeReason = authException != null
                 ? SecurityErrorResponseWriter.sanitizeForLog(authException.getMessage())
                 : "none";

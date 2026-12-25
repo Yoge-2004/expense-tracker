@@ -33,6 +33,8 @@ import java.util.function.Function;
 @Service
 public class JwtServiceImpl implements JwtService {
 
+    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
+
     /** Base64 encoded secret key from application.properties. */
     @Value("${jwt.secret:}")
     private String secretKey;
@@ -76,7 +78,7 @@ public class JwtServiceImpl implements JwtService {
                         "JWT secret key is not configured. Set the JWT_SECRET environment variable.");
             }
             byte[] ephemeralKey = new byte[32];
-            new SecureRandom().nextBytes(ephemeralKey);
+            SECURE_RANDOM.nextBytes(ephemeralKey);
             signingKey = Keys.hmacShaKeyFor(ephemeralKey);
             log.warn("JWT_SECRET is unset in the dev profile; using an ephemeral key. Sessions will expire on restart.");
             return;

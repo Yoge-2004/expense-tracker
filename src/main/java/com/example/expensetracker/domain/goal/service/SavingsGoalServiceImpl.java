@@ -78,7 +78,6 @@ public class SavingsGoalServiceImpl implements SavingsGoalService {
         List<SavingsGoal> raw = savingsGoalRepository.findByUser(user);
         List<SavingsGoalDto> goals = (raw == null ? List.<SavingsGoal>of() : raw)
                 .stream()
-                .filter(Objects::nonNull)
                 .map(SavingsGoalMapper::toDto)
                 .toList();
         log.debug("Loaded {} user savings goals for userId={}", goals.size(), user.getId());
@@ -244,7 +243,6 @@ public class SavingsGoalServiceImpl implements SavingsGoalService {
         List<SavingsGoal> raw = savingsGoalRepository.findByUserAndIsRecurringTrue(user);
         List<SavingsGoalDto> list = (raw == null ? List.<SavingsGoal>of() : raw)
                 .stream()
-                .filter(Objects::nonNull)
                 .map(SavingsGoalMapper::toDto)
                 .toList();
         log.debug("Loaded {} recurring savings commitments for userId={}", list.size(), user.getId());

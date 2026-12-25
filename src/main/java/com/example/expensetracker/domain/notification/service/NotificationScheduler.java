@@ -122,13 +122,7 @@ public class NotificationScheduler {
         Page<User> page;
         do {
             page = userRepository.findAll(pageable);
-            if (page == null) {
-                break;
-            }
             BoundedFanOut.forEach(page.getContent(), concurrency, executor, user -> {
-                if (user == null) {
-                    return;
-                }
                 try {
                     List<PendingNotification> due = weekly
                             ? detector.detectWeeklyDigest(user, today)

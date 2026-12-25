@@ -281,13 +281,7 @@ public class MonthlyReportServiceImpl implements MonthlyReportService {
                 Page<User> page;
                 do {
                     page = userRepository.findAll(pageable);
-                    if (page == null) {
-                        break;
-                    }
                     BoundedFanOut.forEach(page.getContent(), concurrency, executor, u -> {
-                        if (u == null) {
-                            return;
-                        }
                         try {
                             boolean alreadySent = reportLogRepository
                                     .existsByUserAndReportYearAndReportMonthAndSentSuccessfullyTrue(u, year, month);

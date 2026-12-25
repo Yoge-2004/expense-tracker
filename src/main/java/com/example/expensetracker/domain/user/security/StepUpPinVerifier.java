@@ -10,6 +10,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.Objects;
 
 import com.example.expensetracker.domain.user.model.User;
@@ -82,7 +83,8 @@ public class StepUpPinVerifier {
         LocalDateTime lockedUntil = current.getPinLockedUntil();
         if (lockedUntil != null) {
             if (lockedUntil.isAfter(now)) {
-                long minutes = Math.max(1, Duration.between(now, lockedUntil).toMinutes() + 1);
+                ZoneId zone = clock.getZone();
+                long minutes = Math.max(1, Duration.between(now.atZone(zone), lockedUntil.atZone(zone)).toMinutes() + 1);
                 throw new BadRequestException(
                         "Security PIN is temporarily locked after too many wrong attempts. Try again in about "
                                 + minutes + " minute(s).");

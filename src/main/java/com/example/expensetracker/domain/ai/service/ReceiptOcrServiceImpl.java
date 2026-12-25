@@ -1,19 +1,15 @@
 package com.example.expensetracker.domain.ai.service;
 
+import com.example.expensetracker.common.io.RestrictedTempFiles;
 import com.example.expensetracker.infrastructure.logging.LoggingUtils;
-import java.io.File;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.attribute.FileAttribute;
-import java.nio.file.attribute.PosixFilePermission;
-import java.nio.file.attribute.PosixFilePermissions;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -162,19 +158,7 @@ public class ReceiptOcrServiceImpl implements ReceiptOcrService {
     }
 
     private static Path createOwnerOnlyTempFile(String ext) throws Exception {
-        try {
-            Set<PosixFilePermission> perms = PosixFilePermissions.fromString("rw-------");
-            FileAttribute<Set<PosixFilePermission>> attr = PosixFilePermissions.asFileAttribute(perms);
-            return Files.createTempFile("ocr-receipt-", ext, attr);
-        } catch (UnsupportedOperationException | SecurityException _) {
-            Path tempPath = Files.createTempFile("ocr-receipt-", ext);
-            File tempFile = tempPath.toFile();
-            tempFile.setReadable(false, false);
-            tempFile.setReadable(true, true);
-            tempFile.setWritable(false, false);
-            tempFile.setWritable(true, true);
-            return tempPath;
-        }
+        return RestrictedTempFiles.createTempFile("ocr-receipt-", ext);
     }
 
     private String runTesseractCommand(List<String> command) {
@@ -183,35 +167,36 @@ public class ReceiptOcrServiceImpl implements ReceiptOcrService {
             // Tesseract spawns one OpenMP thread per visible core; on a shared container that oversubscribes the CPU.
             pb.environment().put("OMP_THREAD_LIMIT", "1");
             pb.redirectError(ProcessBuilder.Redirect.DISCARD);
-            Process process = pb.start();
-            try {
-                CompletableFuture<String> outputFuture = CompletableFuture.supplyAsync(
-                        () -> readBoundedStdout(process),
-                        task -> Thread.ofVirtual().name("ocr-stdout-drainer").start(task));
-
-                boolean finished = process.waitFor(TESSERACT_TIMEOUT_SECONDS, TimeUnit.SECONDS);
-                if (!finished) {
-                    process.destroyForcibly();
-                    outputFuture.cancel(true);
-                    log.warn("Tesseract OCR process timed out after {}s", TESSERACT_TIMEOUT_SECONDS);
-                    return "";
-                }
-                int exitCode = process.exitValue();
-                String output;
+            try (Process process = pb.start()) {
                 try {
-                    output = outputFuture.get(STDOUT_DRAIN_TIMEOUT_SECONDS, TimeUnit.SECONDS).trim();
-                } catch (TimeoutException _) {
-                    outputFuture.cancel(true);
-                    log.warn("Tesseract OCR stdout drain timed out after {}s", STDOUT_DRAIN_TIMEOUT_SECONDS);
-                    return "";
-                }
-                if (exitCode != 0 && output.isEmpty()) {
-                    log.debug("Tesseract exited with non-zero status {}", exitCode);
-                }
-                return output;
-            } finally {
-                if (process.isAlive()) {
-                    process.destroyForcibly();
+                    CompletableFuture<String> outputFuture = CompletableFuture.supplyAsync(
+                            () -> readBoundedStdout(process),
+                            task -> Thread.ofVirtual().name("ocr-stdout-drainer").start(task));
+
+                    boolean finished = process.waitFor(TESSERACT_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+                    if (!finished) {
+                        process.destroyForcibly();
+                        outputFuture.cancel(true);
+                        log.warn("Tesseract OCR process timed out after {}s", TESSERACT_TIMEOUT_SECONDS);
+                        return "";
+                    }
+                    int exitCode = process.exitValue();
+                    String output;
+                    try {
+                        output = outputFuture.get(STDOUT_DRAIN_TIMEOUT_SECONDS, TimeUnit.SECONDS).trim();
+                    } catch (TimeoutException _) {
+                        outputFuture.cancel(true);
+                        log.warn("Tesseract OCR stdout drain timed out after {}s", STDOUT_DRAIN_TIMEOUT_SECONDS);
+                        return "";
+                    }
+                    if (exitCode != 0 && output.isEmpty()) {
+                        log.debug("Tesseract exited with non-zero status {}", exitCode);
+                    }
+                    return output;
+                } finally {
+                    if (process.isAlive()) {
+                        process.destroyForcibly();
+                    }
                 }
             }
         } catch (InterruptedException e) {

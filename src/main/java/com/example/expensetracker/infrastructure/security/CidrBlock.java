@@ -26,6 +26,28 @@ public record CidrBlock(byte[] network, int fullBytes, int tailMask) {
         return network.clone();
     }
 
+    @Override
+    public boolean equals(Object other) {
+        return other instanceof CidrBlock that
+                && fullBytes == that.fullBytes
+                && tailMask == that.tailMask
+                && Arrays.equals(network, that.network);
+    }
+
+    @Override
+    public int hashCode() {
+        int result = Arrays.hashCode(network);
+        result = 31 * result + fullBytes;
+        return 31 * result + tailMask;
+    }
+
+    @Override
+    public String toString() {
+        return "CidrBlock[network=" + Arrays.toString(network)
+                + ", fullBytes=" + fullBytes
+                + ", tailMask=" + tailMask + "]";
+    }
+
     /**
      * Parses a CIDR string (e.g. {@code "10.0.0.0/8"}, {@code "::1/128"}, or a single IP literal
      * like {@code "127.0.0.1"}) into a precomputed {@link CidrBlock}.

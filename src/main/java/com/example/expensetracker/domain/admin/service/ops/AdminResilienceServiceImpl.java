@@ -197,7 +197,7 @@ public class AdminResilienceServiceImpl implements AdminResilienceService {
                 neonProbeStatus = reachable ? "ONLINE_REACHABLE (0% packet drop)" : "STANDBY (Host resolved: " + addr.getHostAddress() + ")";
             } catch (Exception _) {
                 neonProbeStatus = "UNREACHABLE";
-                neonLatency = isNeon ? latencyMs : -1L;
+                neonLatency = latencyMs;
             }
         }
 
@@ -219,8 +219,9 @@ public class AdminResilienceServiceImpl implements AdminResilienceService {
         long hfLatency;
         try {
             long hStartNanos = System.nanoTime();
-            InetAddress.getByName("huggingface.co");
+            InetAddress hfAddr = InetAddress.getByName("huggingface.co");
             hfLatency = Math.max(1L, (System.nanoTime() - hStartNanos) / 1_000_000L);
+            log.debug("Resolved huggingface.co to {} in {}ms", hfAddr.getHostAddress(), hfLatency);
         } catch (Exception _) {
             hfLatency = -1L;
         }

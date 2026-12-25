@@ -73,6 +73,8 @@ public class RestAccessDeniedHandler implements AccessDeniedHandler {
     public void handle(HttpServletRequest request, HttpServletResponse response,
                        AccessDeniedException accessDeniedException) throws IOException {
         String safeUri = SecurityErrorResponseWriter.sanitizeForLog(request.getRequestURI());
+        // RestSecurityHandlersTest passes null despite Spring Security's @NullMarked contract.
+        @SuppressWarnings("ConstantValue")
         String safeReason = accessDeniedException != null
                 ? SecurityErrorResponseWriter.sanitizeForLog(accessDeniedException.getMessage())
                 : "none";

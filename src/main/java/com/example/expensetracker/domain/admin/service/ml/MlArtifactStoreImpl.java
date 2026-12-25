@@ -99,7 +99,7 @@ public class MlArtifactStoreImpl implements MlArtifactStore {
         try {
             return "promoted".equalsIgnoreCase(objectMapper.readTree(promotionSummary).path("status").asString());
         } catch (Exception e) {
-            log.warn("Could not read promotion summary {}: {}",
+            log.warn("Could not check promotion record in {}: {}",
                     LoggingUtils.sanitize(promotionSummary.getName()), LoggingUtils.sanitize(e.getMessage()));
             return false;
         }
@@ -233,7 +233,7 @@ public class MlArtifactStoreImpl implements MlArtifactStore {
                 return objectMapper.readTree(promotionSummary).path("status").asString("PROMOTION_UNKNOWN")
                         .toUpperCase(Locale.ROOT);
             } catch (Exception e) {
-                log.warn("Could not read promotion summary {}: {}",
+                log.warn("Could not resolve promotion status from {}: {}",
                         LoggingUtils.sanitize(promotionSummary.getName()), LoggingUtils.sanitize(e.getMessage()));
             }
         }
