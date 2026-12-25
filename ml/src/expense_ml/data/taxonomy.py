@@ -75,9 +75,12 @@ SOURCE_LABEL_MAP: Mapping[str, Mapping[str, str]] = {
         "education": "government_legal",
         "personal care": "shopping_retail",
         "investments & savings transfer": "financial_services",
+        "internal transfer": "financial_services",
+        "loan payment": "financial_services",
         "atm & cash": "financial_services",
         "fees & interest": "financial_services",
         "income & deposits": "income",
+        "salary": "income",
     },
 }
 
