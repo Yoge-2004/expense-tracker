@@ -70,7 +70,8 @@ describe('reminderPlan', () => {
       // Verify goal reminder
       const goalReminder = reminders.find((r) => r.id.includes('goal_3'));
       expect(goalReminder).toBeDefined();
-      expect(goalReminder?.body).toContain('Put ₹5,000 toward Emergency Fund');
+      expect(goalReminder?.title).toContain('Emergency Fund');
+      expect(goalReminder?.body).toContain('₹5,000');
     });
 
     it('ignores completed goals and past due dates', () => {

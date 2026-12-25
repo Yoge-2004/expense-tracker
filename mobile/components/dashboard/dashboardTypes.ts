@@ -46,6 +46,8 @@ export interface TransactionRowProps {
   colors: ThemeColors;
   currSymbol: string;
   isStealth?: boolean;
+  /** Hides the inline ISO date when rows are already grouped under a date heading. */
+  hideDate?: boolean;
   onPress: (tx: UnifiedTxItem) => void;
   onEdit: (tx: UnifiedTxItem) => void;
   onDelete: (tx: UnifiedTxItem) => void;

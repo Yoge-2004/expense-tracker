@@ -62,8 +62,28 @@ public class SmsReceiver extends BroadcastReceiver {
         }
       };
       // Safety ceiling below Android's 10s BroadcastReceiver limit to prevent ANRs.
-      new Handler(Looper.getMainLooper()).postDelayed(finishOnce, 8000L);
-      BackgroundTransactionSync.INSTANCE.syncAsync(context.getApplicationContext(), () -> {
+      // If the worker is still draining when this ceiling fires, hand off to JobScheduler.
+      final Context appCtx = context.getApplicationContext();
+      final Handler handler = new Handler(Looper.getMainLooper());
+      final Runnable timeoutFallback = () -> {
+        if (finished.compareAndSet(false, true)) {
+          try {
+            if (CaptureStore.size(appCtx) > 0) {
+              TransactionSyncJobService.Companion.scheduleRetry(appCtx, 15_000L);
+            }
+          } catch (Throwable ignored) {
+            // Best-effort durable handoff.
+          }
+          try {
+            pendingResult.finish();
+          } catch (Throwable ignored) {
+            // Already finished by OS.
+          }
+        }
+      };
+      handler.postDelayed(timeoutFallback, 8000L);
+      BackgroundTransactionSync.INSTANCE.syncAsync(appCtx, () -> {
+        handler.removeCallbacks(timeoutFallback);
         finishOnce.run();
         return kotlin.Unit.INSTANCE;
       });

@@ -3,9 +3,9 @@ import { View, Pressable, Image, StyleSheet } from 'react-native';
 import { ThemedText as Text } from '../ThemedText';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-import { ThemeColors, hitSlop } from '../../constants/theme';
+import { ThemeColors, ensureColorContrast, hitSlop, radius, spacing } from '../../constants/theme';
 import { resolveAvatarUrl } from '../../services/api';
-import { ThemeToggleBtn } from '../ThemeToggleBtn';
+import { openQuickCalculator } from '../../utils/calculatorEvents';
 
 export interface DashboardHeaderProps {
   onPressNotifications: () => void;
@@ -20,12 +20,6 @@ export interface DashboardHeaderProps {
   theme: 'light' | 'dark';
 }
 
-function getTimeOfDayGreeting(hour: number): string {
-  if (hour < 12) return 'Good morning';
-  if (hour < 17) return 'Good afternoon';
-  return 'Good evening';
-}
-
 export const DashboardHeader = memo(function DashboardHeader({
   userName,
   profilePicture,
@@ -35,114 +29,93 @@ export const DashboardHeader = memo(function DashboardHeader({
   onOpenExportModal,
   onPressNotifications,
   colors: c,
-  theme,
 }: DashboardHeaderProps) {
-  const isLight = theme === 'light';
-  const now = new Date();
-  const greeting = getTimeOfDayGreeting(now.getHours());
-  const firstName = (userName || 'User').trim();
+  const displayName = (userName || 'Account').trim();
+  const primaryInk = ensureColorContrast(c.primary, c.bg, 4.5);
 
   return (
     <View style={styles.bar}>
-      {/* Left: Open Editorial Identity */}
       <View style={styles.identity}>
         <View
           style={[
-            styles.avatarRing,
-            {
-              borderColor: c.primary + '88',
-              backgroundColor: c.primary + '1A',
-            },
+            styles.avatarWrap,
+            { backgroundColor: c.cardTotalBg, borderColor: c.borderAccent, borderWidth: 1 },
           ]}
         >
-          <View style={[styles.avatarCircle, { backgroundColor: c.primary }]}>
-            {profilePicture ? (
-              <Image
-                source={{ uri: resolveAvatarUrl(profilePicture) || undefined }}
-                style={styles.avatarImg}
-              />
-            ) : (
-              <Text style={[styles.avatarLetter, { color: c.onPrimary }]}>
-                {firstName.charAt(0).toUpperCase()}
-              </Text>
-            )}
-          </View>
+          {profilePicture ? (
+            <Image
+              source={{ uri: resolveAvatarUrl(profilePicture) || undefined }}
+              style={styles.avatarImg}
+            />
+          ) : (
+            <Text style={[styles.avatarLetter, { color: primaryInk }]}>
+              {displayName.charAt(0).toUpperCase()}
+            </Text>
+          )}
         </View>
 
-        <View style={styles.identityText}>
-          <Text style={[styles.greeting, { color: c.textMuted }]} numberOfLines={1}>
-            {greeting}
-          </Text>
-          <Text style={[styles.name, { color: c.text }]} numberOfLines={1}>
-            {firstName}
-          </Text>
-        </View>
+        <Text display style={[styles.name, { color: c.text }]} numberOfLines={1}>
+          {displayName}
+        </Text>
       </View>
 
-      {/* Right: Unified Floating Glass Action Capsule */}
-      <View
-        style={[
-          styles.actionCapsule,
-          {
-            backgroundColor: c.card,
-            borderColor: c.border,
-          },
-        ]}
-      >
+      <View style={styles.actions}>
+        <Pressable
+          onPress={() => openQuickCalculator()}
+          hitSlop={hitSlop.sm}
+          style={({ pressed }) => [styles.iconBtn, pressed && { opacity: 0.55 }]}
+          accessibilityRole="button"
+          accessibilityLabel="Open Quick Calculator"
+        >
+          <Ionicons name="calculator-outline" size={20} color={c.textMuted} />
+        </Pressable>
+
+        <Pressable
+          onPress={() => {
+            Haptics.selectionAsync().catch(() => {});
+            void toggleStealthMode();
+          }}
+          hitSlop={hitSlop.sm}
+          style={({ pressed }) => [styles.iconBtn, pressed && { opacity: 0.55 }]}
+          accessibilityRole="button"
+          accessibilityState={{ selected: isStealthMode }}
+          accessibilityLabel="Toggle Privacy Mode"
+        >
+          <Ionicons
+            name={isStealthMode ? 'eye-off-outline' : 'eye-outline'}
+            size={20}
+            color={isStealthMode ? primaryInk : c.textMuted}
+          />
+        </Pressable>
+
         <Pressable
           onPress={onOpenExportModal}
           hitSlop={hitSlop.sm}
-          style={({ pressed }) => [styles.capsuleBtn, pressed && { opacity: 0.7 }]}
+          style={({ pressed }) => [styles.iconBtn, pressed && { opacity: 0.55 }]}
           accessibilityRole="button"
           accessibilityLabel="Export Data"
         >
-          <Ionicons name="share-outline" size={18} color={c.highlight} />
+          <Ionicons name="share-outline" size={20} color={c.textMuted} />
         </Pressable>
 
         <View style={styles.bellWrap}>
           <Pressable
             onPress={onPressNotifications}
             hitSlop={hitSlop.sm}
-            style={({ pressed }) => [styles.capsuleBtn, pressed && { opacity: 0.7 }]}
+            style={({ pressed }) => [styles.iconBtn, pressed && { opacity: 0.55 }]}
             accessibilityRole="button"
             accessibilityLabel={
               unreadNotifications > 0 ? `Notifications, ${unreadNotifications} unread` : 'Notifications'
             }
           >
-            <Ionicons name="notifications-outline" size={18} color={c.accent} />
+            <Ionicons name="notifications-outline" size={20} color={c.textMuted} />
           </Pressable>
           {unreadNotifications > 0 && (
-            <View pointerEvents="none" style={[styles.bellBadge, { borderColor: c.card }]}>
-              <Text numeric style={styles.bellBadgeText}>
-                {unreadNotifications > 9 ? '9+' : unreadNotifications}
-              </Text>
-            </View>
+            <View
+              pointerEvents="none"
+              style={[styles.bellDot, { backgroundColor: c.danger, borderColor: c.bg }]}
+            />
           )}
-        </View>
-
-        <Pressable
-          onPress={() => {
-            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-            void toggleStealthMode();
-          }}
-          hitSlop={hitSlop.sm}
-          style={({ pressed }) => [
-            styles.capsuleBtn,
-            isStealthMode && { backgroundColor: c.primary + '24' },
-            pressed && { opacity: 0.7 },
-          ]}
-          accessibilityRole="button"
-          accessibilityLabel="Toggle Privacy Mode"
-        >
-          <Ionicons
-            name={isStealthMode ? 'eye-off' : 'eye-outline'}
-            size={18}
-            color={c.primary}
-          />
-        </Pressable>
-
-        <View style={styles.themeWrap}>
-          <ThemeToggleBtn />
         </View>
       </View>
     </View>
@@ -154,9 +127,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 10,
-    marginBottom: 18,
-    paddingTop: 2,
+    gap: spacing.md,
+    marginBottom: spacing.lg,
+    paddingTop: spacing.xs,
   },
   identity: {
     flexDirection: 'row',
@@ -165,86 +138,52 @@ const styles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
   },
-  avatarRing: {
-    padding: 2,
-    borderRadius: 999,
-    borderWidth: 1.5,
-    flexShrink: 0,
-  },
-  avatarCircle: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+  avatarWrap: {
+    width: 34,
+    height: 34,
+    borderRadius: radius.pill,
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
+    flexShrink: 0,
   },
   avatarImg: {
     width: '100%',
     height: '100%',
   },
   avatarLetter: {
-    fontSize: 16,
-    fontWeight: '800',
-  },
-  identityText: {
-    flex: 1,
-    minWidth: 0,
-  },
-  greeting: {
-    fontSize: 11,
-    fontWeight: '600',
-    letterSpacing: 0.15,
-    marginBottom: 1,
+    fontSize: 13.5,
+    fontWeight: '700',
   },
   name: {
-    fontSize: 17,
-    fontWeight: '800',
+    fontSize: 21,
     letterSpacing: -0.4,
-    lineHeight: 21,
+    lineHeight: 26,
+    flex: 1,
   },
-  actionCapsule: {
+  actions: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderRadius: 999,
-    borderWidth: 1,
-    paddingHorizontal: 4,
-    paddingVertical: 3,
     gap: 2,
     flexShrink: 0,
   },
-  capsuleBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
+  iconBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: radius.pill,
     alignItems: 'center',
     justifyContent: 'center',
   },
   bellWrap: {
     position: 'relative',
   },
-  bellBadge: {
+  bellDot: {
     position: 'absolute',
-    top: 1,
-    right: 1,
-    minWidth: 16,
-    height: 16,
-    borderRadius: 8,
-    paddingHorizontal: 3,
-    backgroundColor: '#EF4444',
+    top: 8,
+    right: 9,
+    width: 8,
+    height: 8,
+    borderRadius: 4,
     borderWidth: 1.5,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  bellBadgeText: {
-    color: '#FFFFFF',
-    fontSize: 9,
-    fontWeight: '800',
-    lineHeight: 11,
-    includeFontPadding: false,
-  },
-  themeWrap: {
-    transform: [{ scale: 0.84 }],
-    marginHorizontal: -2,
   },
 });

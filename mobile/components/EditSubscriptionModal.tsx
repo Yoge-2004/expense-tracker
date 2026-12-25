@@ -1,28 +1,22 @@
 /**
  * @file EditSubscriptionModal.tsx
- * @description Modal dialog for updating existing recurring subscription parameters
- * including cadence (Daily, Weekly, Monthly, Yearly, Custom days), amount, and due dates.
+ * @description Standardized bottom sheet for editing recurring subscriptions using
+ * AnimatedSheetModal, ModalHeader, AppInput, AppButton, and PressScale chips.
  */
 
 import React, { useState } from 'react';
-import {
-  StyleSheet,
-  View,
-  Modal,
-  TouchableOpacity,
-  ScrollView,
-  ActivityIndicator,
-  useWindowDimensions,
-} from 'react-native';
-import { ThemedTextInput as TextInput , ThemedText as Text } from './ThemedText';
+import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import * as Haptics from 'expo-haptics';
+import { ThemedText as Text } from './ThemedText';
+import { AnimatedSheetModal, AppButton, AppInput, ModalHeader, PressScale } from './ui';
 import { useAuth } from '../context/AuthContext';
 import { useAlert } from '../context/AlertContext';
-import { Colors, getCategoryIconName } from '../constants/theme';
+import { Colors, ensureColorContrast, getCategoryIconName, radius } from '../constants/theme';
 import { apiRequest } from '../services/api';
 import { getCurrencySymbol } from '../services/currency';
 import { ThemedScrollView } from './ThemedScrollbar';
-import { Ionicons } from '@expo/vector-icons';
-import * as Haptics from 'expo-haptics';
 
 interface Category {
   id: number;
@@ -50,21 +44,13 @@ interface Subscription {
 }
 
 interface EditSubscriptionModalProps {
-  /** Controls modal display state. */
   visible: boolean;
-  /** Active subscription to edit (null if none selected). */
   subscription: Subscription | null;
-  /** Available user categories. */
   categories: Category[];
-  /** Callback fired to close the modal. */
   onClose: () => void;
-  /** Callback fired after successfully updating to trigger parent refresh. */
   onUpdated: () => void;
 }
 
-/**
- * Edit recurring subscription modal component.
- */
 export const EditSubscriptionModal: React.FC<EditSubscriptionModalProps> = ({
   visible,
   subscription,
@@ -72,13 +58,12 @@ export const EditSubscriptionModal: React.FC<EditSubscriptionModalProps> = ({
   onClose,
   onUpdated,
 }) => {
-  const {userId, theme, currency, themeColors} = useAuth();
+  const { userId, theme, currency, themeColors } = useAuth();
   const { showAlert } = useAlert();
   const c = themeColors || Colors[theme];
   const currSym = getCurrencySymbol(currency);
-
-  const { width } = useWindowDimensions();
-  const isLargeScreen = width >= 600;
+  const insets = useSafeAreaInsets();
+  const { height: windowHeight } = useWindowDimensions();
 
   const [desc, setDesc] = useState('');
   const [amount, setAmount] = useState('');
@@ -103,9 +88,6 @@ export const EditSubscriptionModal: React.FC<EditSubscriptionModalProps> = ({
     }
   }
 
-  /**
-   * Validates and submits the updated recurring subscription payload.
-   */
   const handleSave = async () => {
     if (!subscription || !userId) return;
     if (!desc.trim()) {
@@ -159,320 +141,246 @@ export const EditSubscriptionModal: React.FC<EditSubscriptionModalProps> = ({
   };
 
   if (!subscription) return null;
+  const dangerInk = ensureColorContrast(c.danger, c.cardCountBg, 4.5);
 
   return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
-      <View style={[styles.backdrop, { justifyContent: isLargeScreen ? 'center' : 'flex-end', padding: isLargeScreen ? 24 : 0 }]}>
-        <View style={[styles.modalCard, {
-          backgroundColor: c.surface,
-          borderColor: c.border,
-          borderBottomLeftRadius: isLargeScreen ? 28 : 0,
-          borderBottomRightRadius: isLargeScreen ? 28 : 0,
-          maxWidth: 580,
-          width: '100%',
-          alignSelf: 'center',
-        }]}>
-          <View style={styles.header}>
-            <View>
-              <Text style={[styles.title, { color: c.text }]}>Edit Subscription</Text>
-              <Text style={[styles.subtitle, { color: c.textMuted }]}>
-                Update recurring billing details & frequency
-              </Text>
-            </View>
-            <TouchableOpacity onPress={onClose} style={[styles.closeBtn, { backgroundColor: c.inputBg }]}>
-              <Ionicons name="close" size={20} color={c.text} />
-            </TouchableOpacity>
-          </View>
+    <AnimatedSheetModal
+      visible={visible}
+      onClose={onClose}
+      handleColor={c.borderAccent}
+      sheetStyle={[
+        styles.sheet,
+        {
+          backgroundColor: c.card,
+          maxHeight: Math.round(windowHeight * 0.88),
+          paddingBottom: Math.max(18, insets.bottom + 12),
+        },
+      ]}
+    >
+      <ModalHeader
+        colors={c}
+        title="Edit subscription"
+        subtitle="Update amount, cycle, or next due date"
+        icon="repeat-outline"
+        onClose={onClose}
+      />
 
-          <ThemedScrollView style={styles.scroll}>
-            {/* Description */}
-            <View style={styles.field}>
-              <Text style={[styles.label, { color: c.textMuted }]}>Service / Description</Text>
-              <TextInput
-                style={[styles.input, { backgroundColor: c.inputBg, borderColor: c.border, color: c.text }]}
-                value={desc}
-                onChangeText={(text) => {
-                  setDesc(text);
-                  if (formError) setFormError(null);
-                }}
-                placeholder="e.g. Netflix, Spotify, Figma"
-                placeholderTextColor={c.textMuted}
-              />
-            </View>
+      <ThemedScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
+        <AppInput
+          colors={c}
+          label="Service or description"
+          icon="document-text-outline"
+          value={desc}
+          onChangeText={(text) => {
+            setDesc(text);
+            if (formError) setFormError(null);
+          }}
+          placeholder="e.g. Netflix, Spotify, Figma"
+        />
 
-            {/* Amount */}
-            <View style={styles.field}>
-              <Text style={[styles.label, { color: c.textMuted }]}>Billing Amount ({currSym})</Text>
-              <TextInput
-                style={[styles.input, { backgroundColor: c.inputBg, borderColor: c.border, color: c.text }]}
-                value={amount}
-                onChangeText={(text) => {
-                  setAmount(text);
-                  if (formError) setFormError(null);
-                }}
-                keyboardType="decimal-pad"
-                placeholder="0.00"
-                placeholderTextColor={c.textMuted}
-              />
-            </View>
+        <AppInput
+          colors={c}
+          label={`Billing amount (${currSym})`}
+          icon="cash-outline"
+          numeric
+          value={amount}
+          onChangeText={(text) => {
+            setAmount(text);
+            if (formError) setFormError(null);
+          }}
+          keyboardType="decimal-pad"
+          placeholder="0.00"
+        />
 
-            {/* Category selection */}
-            <View style={styles.field}>
-              <Text style={[styles.label, { color: c.textMuted }]}>Category</Text>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.catChips}>
-                {categories.map((cat) => {
-                  const isSelected = categoryId === cat.id;
-                  return (
-                    <TouchableOpacity
-                      key={cat.id}
-                      activeOpacity={0.8}
-                      onPress={() => {
-                        setCategoryId(cat.id);
-                        if (formError) setFormError(null);
-                      }}
-                      style={[
-                        styles.catChip,
-                        {
-                          backgroundColor: isSelected ? c.primary : c.inputBg,
-                          borderColor: isSelected ? c.primary : c.border,
-                        },
-                      ]}
-                    >
-                      <Ionicons name={getCategoryIconName(cat.name)} size={14} color={isSelected ? (c.onPrimary) : c.primary} style={{ marginRight: 4 }} />
-                      <Text
-                        style={[
-                          styles.catChipText,
-                          {
-                            color: isSelected ? (c.onPrimary) : c.text,
-                            fontWeight: isSelected ? '800' : '600',
-                          },
-                        ]}
-                      >
-                        {cat.name}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </ScrollView>
-            </View>
-
-            {/* Frequency Selection */}
-            <View style={styles.field}>
-              <Text style={[styles.label, { color: c.textMuted }]}>Billing Frequency</Text>
-              <View style={styles.freqRow}>
-                {['DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY', 'CUSTOM'].map((f) => {
-                  const isSelected = frequency === f;
-                  return (
-                    <TouchableOpacity
-                      key={f}
-                      onPress={() => {
-                        setFrequency(f);
-                        if (formError) setFormError(null);
-                      }}
-                      style={[
-                        styles.freqBtn,
-                        {
-                          backgroundColor: isSelected ? c.primary : c.inputBg,
-                          borderColor: isSelected ? c.primary : c.border,
-                        },
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          styles.freqBtnText,
-                          {
-                            color: isSelected ? (c.onPrimary) : c.textMuted,
-                            fontWeight: isSelected ? '800' : '600',
-                          },
-                        ]}
-                      >
-                        {f}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-            </View>
-
-            {/* Custom Interval Days */}
-            {frequency === 'CUSTOM' && (
-              <View style={styles.field}>
-                <Text style={[styles.label, { color: c.textMuted }]}>Repeat Every (Days)</Text>
-                <TextInput
-                  style={[styles.input, { backgroundColor: c.inputBg, borderColor: c.border, color: c.text }]}
-                  value={intervalDays}
-                  onChangeText={(text) => {
-                    setIntervalDays(text);
+        {/* Category selection */}
+        <View style={styles.field}>
+          <Text style={[styles.label, { color: c.textMuted }]}>Category</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.catChips}>
+            {categories.map((cat) => {
+              const isSelected = categoryId === cat.id;
+              return (
+                <PressScale
+                  key={cat.id}
+                  haptic="selection"
+                  scaleTo={0.94}
+                  onPress={() => {
+                    setCategoryId(cat.id);
                     if (formError) setFormError(null);
                   }}
-                  keyboardType="number-pad"
-                  placeholder="e.g. 45"
-                  placeholderTextColor={c.textMuted}
-                />
-              </View>
-            )}
-
-            {/* Next Due Date */}
-            <View style={styles.field}>
-              <Text style={[styles.label, { color: c.textMuted }]}>Next Due Date (YYYY-MM-DD)</Text>
-              <TextInput
-                style={[styles.input, { backgroundColor: c.inputBg, borderColor: c.border, color: c.text }]}
-                value={nextDueDate}
-                onChangeText={(text) => {
-                  setNextDueDate(text);
-                  if (formError) setFormError(null);
-                }}
-                placeholder="2026-03-31"
-                placeholderTextColor={c.textMuted}
-              />
-            </View>
-
-            {!!formError && (
-              <View
-                style={[
-                  styles.errorBanner,
-                  { backgroundColor: c.danger + '18', borderColor: c.danger + '55' },
-                ]}
-              >
-                <Ionicons name="alert-circle" size={16} color={c.danger} />
-                <Text style={[styles.errorBannerText, { color: c.danger }]}>{formError}</Text>
-              </View>
-            )}
-
-            {/* Save Button */}
-            <TouchableOpacity
-              activeOpacity={0.85}
-              onPress={handleSave}
-              disabled={saving}
-              style={[styles.saveBtn, { backgroundColor: c.primary }]}
-            >
-              {saving ? (
-                <ActivityIndicator size="small" color={c.onPrimary} />
-              ) : (
-                <Text style={[styles.saveBtnText, { color: c.onPrimary }]}>Update Subscription</Text>
-              )}
-            </TouchableOpacity>
-          </ThemedScrollView>
+                  style={[
+                    styles.catChip,
+                    { backgroundColor: isSelected ? c.primary : c.inputBg },
+                  ]}
+                  accessibilityState={{ selected: isSelected }}
+                >
+                  <Ionicons
+                    name={getCategoryIconName(cat.name)}
+                    size={14}
+                    color={isSelected ? c.onPrimary : c.primary}
+                  />
+                  <Text
+                    style={[
+                      styles.catChipText,
+                      {
+                        color: isSelected ? c.onPrimary : c.text,
+                        fontWeight: isSelected ? '700' : '600',
+                      },
+                    ]}
+                  >
+                    {cat.name}
+                  </Text>
+                </PressScale>
+              );
+            })}
+          </ScrollView>
         </View>
-      </View>
-    </Modal>
+
+        {/* Frequency Selection */}
+        <View style={styles.field}>
+          <Text style={[styles.label, { color: c.textMuted }]}>Billing frequency</Text>
+          <View style={styles.freqRow}>
+            {['DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY', 'CUSTOM'].map((f) => {
+              const isSelected = frequency === f;
+              return (
+                <PressScale
+                  key={f}
+                  haptic="selection"
+                  scaleTo={0.94}
+                  onPress={() => {
+                    setFrequency(f);
+                    if (formError) setFormError(null);
+                  }}
+                  style={[
+                    styles.freqBtn,
+                    { backgroundColor: isSelected ? c.primary : c.inputBg },
+                  ]}
+                  accessibilityState={{ selected: isSelected }}
+                >
+                  <Text
+                    style={[
+                      styles.freqBtnText,
+                      {
+                        color: isSelected ? c.onPrimary : c.textMuted,
+                        fontWeight: isSelected ? '700' : '600',
+                      },
+                    ]}
+                  >
+                    {f.charAt(0) + f.slice(1).toLowerCase()}
+                  </Text>
+                </PressScale>
+              );
+            })}
+          </View>
+        </View>
+
+        {frequency === 'CUSTOM' && (
+          <AppInput
+            colors={c}
+            label="Repeat every (days)"
+            icon="time-outline"
+            numeric
+            value={intervalDays}
+            onChangeText={(text) => {
+              setIntervalDays(text);
+              if (formError) setFormError(null);
+            }}
+            keyboardType="number-pad"
+            placeholder="45"
+          />
+        )}
+
+        <AppInput
+          colors={c}
+          label="Next due date (YYYY-MM-DD)"
+          icon="calendar-outline"
+          numeric
+          value={nextDueDate}
+          onChangeText={(text) => {
+            setNextDueDate(text);
+            if (formError) setFormError(null);
+          }}
+          placeholder="2026-03-31"
+        />
+
+        {!!formError && (
+          <View style={[styles.errorBanner, { backgroundColor: c.cardCountBg }]}>
+            <Ionicons name="alert-circle" size={16} color={dangerInk} />
+            <Text style={[styles.errorBannerText, { color: dangerInk }]}>{formError}</Text>
+          </View>
+        )}
+
+        <AppButton
+          colors={c}
+          label="Save changes"
+          icon="checkmark-outline"
+          variant="primary"
+          size="lg"
+          loading={saving}
+          onPress={() => void handleSave()}
+        />
+      </ThemedScrollView>
+    </AnimatedSheetModal>
   );
 };
 
 const styles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.65)',
-    justifyContent: 'flex-end',
+  sheet: {
+    borderTopLeftRadius: radius.sheet,
+    borderTopRightRadius: radius.sheet,
+    paddingHorizontal: 20,
+    paddingTop: 6,
   },
-  modalCard: {
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    borderWidth: 1,
-    padding: 24,
-    maxHeight: '85%',
-  },
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 16,
-  },
-  title: {
-    fontSize: 20,
-    fontWeight: '800',
-  },
-  subtitle: {
-    fontSize: 12,
-    marginTop: 2,
-  },
-  closeBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  scroll: {
-    marginBottom: 10,
+  scrollContent: {
+    gap: 14,
+    paddingBottom: 12,
   },
   field: {
-    marginBottom: 16,
+    gap: 8,
   },
   label: {
-    fontSize: 12,
-    fontWeight: '700',
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-    marginBottom: 8,
-  },
-  input: {
-    height: 48,
-    borderRadius: 14,
-    borderWidth: 1,
-    paddingHorizontal: 14,
-    fontSize: 15,
+    fontSize: 12.5,
+    fontWeight: '600',
   },
   catChips: {
     gap: 8,
-    paddingVertical: 4,
+    paddingVertical: 2,
   },
   catChip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    paddingHorizontal: 12,
-    height: 36,
-    borderRadius: 18,
-    borderWidth: 1,
-  },
-  catChipEmoji: {
-    fontSize: 13,
+    paddingHorizontal: 14,
+    height: 38,
+    borderRadius: radius.pill,
   },
   catChipText: {
-    fontSize: 12,
+    fontSize: 12.5,
   },
   freqRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 6,
+    gap: 8,
   },
   freqBtn: {
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 10,
-    borderWidth: 1,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    borderRadius: radius.pill,
   },
   freqBtnText: {
-    fontSize: 11,
-  },
-  saveBtn: {
-    height: 52,
-    borderRadius: 16,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginTop: 8,
-    marginBottom: 20,
-  },
-  saveBtnText: {
-    color: '#10120E',
-    fontWeight: '800',
-    fontSize: 15,
+    fontSize: 12.5,
   },
   errorBanner: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderRadius: 10,
-    borderWidth: 1,
-    marginBottom: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    borderRadius: radius.md,
   },
   errorBannerText: {
     flex: 1,
-    fontSize: 12,
-    fontWeight: '700',
-    lineHeight: 16,
+    fontSize: 12.5,
+    fontWeight: '600',
+    lineHeight: 17,
   },
 });

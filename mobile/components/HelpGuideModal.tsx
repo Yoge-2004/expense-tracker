@@ -1,23 +1,17 @@
 /**
  * @file HelpGuideModal.tsx
- * @description In-app interactive user guide and feature walkthrough modal.
+ * @description In-app interactive user guide and feature walkthrough bottom sheet.
  */
 
 import React, { useState } from 'react';
-import {
-  StyleSheet,
-  View,
-  Modal,
-  ScrollView,
-  TouchableOpacity,
-  useWindowDimensions,
-} from 'react-native';
-import { ThemedText as Text } from './ThemedText';
+import { StyleSheet, View, ScrollView, TouchableOpacity, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useAuth } from '../context/AuthContext';
-import { Colors } from '../constants/theme';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
+import { ThemedText as Text } from './ThemedText';
+import { useAuth } from '../context/AuthContext';
+import { Colors, ensureColorContrast } from '../constants/theme';
+import { AnimatedSheetModal, AppButton, ModalHeader } from './ui';
 
 interface HelpGuideModalProps {
   visible: boolean;
@@ -37,115 +31,114 @@ const SECTIONS: GuideSection[] = [
   {
     id: 'dashboard',
     icon: 'speedometer-outline',
-    title: '1. Dashboard & Cash Flow Matrix',
+    title: '1. Dashboard & cash flow hero',
     badge: 'Basics',
-    summary: 'The dashboard gives you an instant, high-level pulse of your financial position.',
+    summary: 'An instant pulse of your monthly and all-time financial position.',
     bullets: [
-      'Total Inflow: Sum of all salaries, freelance payouts, and dividends.',
-      'Total Outflow: Sum of all expenses, bills, and recurring subscriptions.',
-      'Net Cash Flow: Your surplus or deficit (Inflow minus Outflow). Positive is green, deficit is red.',
-      'Interactive Charts: Switch between daily spending trends and category breakdown donuts.'
+      'Total inflow: sum of salaries, freelance payouts, and earned income.',
+      'Total outflow: sum of expenses, bills, and recurring subscriptions.',
+      'Net cash flow: surplus or deficit with live sparkline trajectory and split bar.',
+      'Interactive tiles: tap Safe / day or Daily burn for Analytics, or Top spend to filter Activity.'
     ]
   },
   {
     id: 'transactions',
     icon: 'swap-horizontal-outline',
-    title: '2. Logging Inflows & Expenses',
+    title: '2. Logging inflows & expenses',
     badge: 'Transactions',
-    summary: 'Effortlessly track every cent with dedicated streams and quick inline actions.',
+    summary: 'Track every entry with multi-color categories and instant actions.',
     bullets: [
-      'Floating (+) Action Button: Tap anywhere on the home screen to quickly record an expense or income.',
-      'Inline Actions: Tap the mini pencil or trash can directly on transaction cards for instant 1-tap edit and delete.',
-      'Stream Toggles: Switch between "Expenses" and "Incomes" above the ledger to isolate inflows.',
-      'Recurring Subscriptions: Flag recurring bills to track renewal schedules and prevent surprises.'
+      'Add tab: record expenses, incomes, savings goals, or budgets cleanly.',
+      'Swipe actions: swipe rows right to edit or left to delete with haptic feedback.',
+      'Stream tabs: switch between All, Outflows, and Inflows right above Activity.',
+      'Recurring bills: flag repeating expenses to track upcoming renewals.'
     ]
   },
   {
     id: 'gestures',
     icon: 'hand-left-outline',
-    title: '3. Touch Gestures & Speed Shortcuts',
+    title: '3. Touch gestures & shortcuts',
     badge: 'Gestures',
-    summary: 'Control your entire financial workflow effortlessly with tactile gestures and haptics.',
+    summary: 'Move through your ledger quickly with tactile gestures.',
     bullets: [
-      'Swipe Row Right: Instant quick edit on any transaction with tactile haptic feedback.',
-      'Swipe Row Left: Instant delete confirmation for any transaction with warning haptic.',
-      'Single Tap on Row: Opens 4-way action sheet: Convert / Link to Loan, Edit, Delete, or Cancel.',
-      'Swipe Activity Stream: Swipe horizontally across the All Activity / Outflows / Inflows tabs to cycle streams.',
-      'Swipe Notification: Swipe any notification left or right to clear it immediately.',
-      'Draggable Calculator: Drag and drop the floating calculator bubble anywhere on your screen.',
-      'Stealth Privacy Mode: Tap the Eye icon in the top header or Profile to mask balances (••••••).',
-      'Pull-to-Refresh: Pull down on any screen to bypass cache and resynchronize live financial records.'
+      'Swipe row right: quick edit any transaction.',
+      'Swipe row left: delete confirmation with warning haptic.',
+      'Tap a row: convert/link to loan, edit, or delete.',
+      'Swipe Activity tabs: slide horizontally across All / Outflows / Inflows.',
+      'Stealth privacy mode: tap the eye icon in the header to mask balances.',
+      'Pull to refresh: pull down on Home or Subscriptions to trigger the live sync ribbon.'
     ]
   },
   {
     id: 'notifications',
     icon: 'notifications-outline',
-    title: '4. Alerts & Smart Debit Tracking',
+    title: '4. Alerts & auto-capture',
     badge: 'Automation',
-    summary: 'Stay on top of your wallet without having to remember manual entries.',
+    summary: 'Record bank SMS and UPI payments automatically on Android APK builds.',
     bullets: [
-      'Daily 2x Check-ins: Automated friendly prompts at 1:30 PM & 8:30 PM to log daily coffee and meals.',
-      'Real-Time Debit Alerts: Instant notifications dispatch when bank debit alerts or SMS are processed.',
-      'One-Tap Simulation: Test your alert pipeline directly from your Profile settings.'
+      'Guided setup: Profile -> Alerts walks through Restricted Settings, SMS, Notification Access, and Battery.',
+      'Background sync: Android JobScheduler retries queued alerts automatically once online.',
+      'Privacy first: OTPs and personal chats are ignored on device.'
     ]
   },
   {
     id: 'envelopes',
     icon: 'wallet-outline',
-    title: '5. Budgets & Savings Envelopes',
+    title: '5. Budgets & savings goals',
     badge: 'Planning',
-    summary: 'Enforce spending discipline and build long-term wealth.',
+    summary: 'Set spending guardrails and track savings milestones.',
     bullets: [
-      'Category Budgets: Assign monthly spending limits (e.g., Dining, Groceries, Travel).',
-      'Usage Warnings: Progress bars dynamically change from gold to amber and crimson when limits approach.',
-      'Savings Goals: Define milestones (Emergency Fund, New Laptop) and record deposits anytime.'
+      'Category budgets: assign monthly or custom interval limits.',
+      'Visual warnings: bars shift smoothly toward amber and rose as limits approach.',
+      'Savings goals: record quick deposits directly from Subscriptions or Goals.'
     ]
   },
   {
     id: 'exports',
     icon: 'document-text-outline',
-    title: '6. Executive Spreadsheets & Backups',
+    title: '6. Spreadsheets & backups',
     badge: 'Reporting',
-    summary: 'Generate institutional-grade financial statements for auditing or personal archiving.',
+    summary: 'Export audit-ready financial reports and restore safely anytime.',
     bullets: [
-      'Executive Excel Workbook: Multi-sheet workbook featuring native Excel formulas (=SUM), freeze panes, and AutoFilters.',
-      'PDF Financial Statement: Clean, printable report of monthly performance.',
-      'Two-Way CSV/Excel Backups: Export your records anytime and re-import them with fuzzy header matching.'
+      'Excel workbook: multi-sheet export with native formulas and AutoFilters.',
+      'PDF statement: clean printable monthly performance report.',
+      'Two-way CSV/Excel backup: export and re-import with fuzzy header matching.'
     ]
   },
   {
     id: 'security',
     icon: 'shield-checkmark-outline',
-    title: '7. Biometrics & Zero-Email Security',
+    title: '7. Biometrics & recovery PIN',
     badge: 'Security',
-    summary: 'Bank-grade protection keeping your financial data exclusively yours.',
+    summary: 'Keep your financial ledger protected with hardware-backed controls.',
     bullets: [
-      'Biometric Unlock: Protect your ledger using Apple Face ID or Android Fingerprint.',
-      '6-Digit Security PIN: Cryptographic zero-email fallback allows offline password resets without external servers.'
+      'Biometric unlock: protect access with Face ID or Fingerprint.',
+      '6-digit recovery PIN: zero-email password reset when email OTP is unavailable.'
     ]
   },
   {
     id: 'calculator',
     icon: 'calculator-outline',
-    title: '8. Floating Calculator & Bill Splitter',
+    title: '8. Calculator & bill splitter',
     badge: 'Tools',
-    summary: 'Do fast calculations and split group expenses without switching apps.',
+    summary: 'Split group expenses and convert currencies without leaving the app.',
     bullets: [
-      'Draggable Floating Bubble: Position the calculator anywhere on your screen. Your preferred location is saved.',
-      'Haptic Keypad: Precision-safe arithmetic with tactile haptic vibration feedback on every tap.',
-      'Bill Splitter: Tap 1x, ÷2, ÷3, ÷4, ÷5 to divide restaurant bills or shared costs among friends.',
-      '1-Tap Insert: Tap "Insert Amount" to seamlessly populate the calculated total straight into Add Expense!'
+      'Quick launch: tap the calculator icon in the Home header anytime.',
+      'Bill splitter: tap 1x through ÷5 to divide shared bills cleanly.',
+      'Live FX converter: expand FX to convert currencies using cached daily rates.',
+      'One-tap insert: send the calculated amount straight into Add expense.'
     ]
   }
 ];
 
 export const HelpGuideModal: React.FC<HelpGuideModalProps> = ({ visible, onClose }) => {
-  const {theme, themeColors} = useAuth();
+  const { theme, themeColors } = useAuth();
   const c = themeColors || Colors[theme];
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
 
   const [expandedId, setExpandedId] = useState<string>('gestures');
+  const primaryInk = ensureColorContrast(c.primary, c.inputBg, 4.5);
 
   const toggleSection = (id: string) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
@@ -153,189 +146,124 @@ export const HelpGuideModal: React.FC<HelpGuideModalProps> = ({ visible, onClose
   };
 
   return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
-      <View style={styles.overlay}>
-        <View
-          style={[
-            styles.container,
-            {
-              backgroundColor: c.bg,
-              borderColor: c.border,
-              paddingTop: Math.max(16, insets.top),
-              paddingBottom: Math.max(16, insets.bottom),
-              maxHeight: height * 0.92,
-            },
-          ]}
-        >
-          {/* Header */}
-          <View style={[styles.header, { borderBottomColor: c.border }]}>
-            <View style={styles.headerLeft}>
-              <View style={[styles.headerIconBox, { backgroundColor: c.primary + '18' }]}>
-                <Ionicons name="book-outline" size={20} color={c.primary} />
-              </View>
-              <View>
-                <Text style={[styles.title, { color: c.text }]}>User Guide & Help</Text>
-                <Text style={[styles.subtitle, { color: c.textMuted }]}>
-                  Master your financial command center & gestures
-                </Text>
-              </View>
-            </View>
-            <TouchableOpacity
-              onPress={() => {
-                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-                onClose();
-              }}
-              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-              style={[styles.closeBtn, { backgroundColor: c.card }]}
-              accessibilityLabel="Close help guide"
-            >
-              <Ionicons name="close" size={20} color={c.text} />
-            </TouchableOpacity>
-          </View>
-
-          {/* Guide Sections List */}
-          <ScrollView
-            showsVerticalScrollIndicator={false}
-            contentContainerStyle={styles.scrollContent}
-          >
-            {SECTIONS.map((sec) => {
-              const isExpanded = expandedId === sec.id;
-              return (
-                <View
-                  key={sec.id}
-                  style={[
-                    styles.card,
-                    {
-                      backgroundColor: c.card,
-                      borderColor: isExpanded ? c.primary : c.border,
-                    },
-                  ]}
-                >
-                  <TouchableOpacity
-                    activeOpacity={0.8}
-                    onPress={() => toggleSection(sec.id)}
-                    style={styles.cardHeader}
-                  >
-                    <View style={styles.cardHeaderLeft}>
-                      <View
-                        style={[
-                          styles.secIconBox,
-                          { backgroundColor: isExpanded ? c.primary + '20' : c.inputBg },
-                        ]}
-                      >
-                        <Ionicons
-                          name={sec.icon}
-                          size={18}
-                          color={isExpanded ? c.primary : c.textMuted}
-                        />
-                      </View>
-                      <View style={{ flex: 1 }}>
-                        <Text style={[styles.cardTitle, { color: c.text }]}>{sec.title}</Text>
-                        <Text style={[styles.cardBadge, { color: c.primary }]}>{sec.badge}</Text>
-                      </View>
-                    </View>
-                    <Ionicons
-                      name={isExpanded ? 'chevron-up' : 'chevron-down'}
-                      size={18}
-                      color={c.textMuted}
-                    />
-                  </TouchableOpacity>
-
-                  {isExpanded && (
-                    <View style={[styles.cardBody, { borderTopColor: c.border }]}>
-                      <Text style={[styles.summaryText, { color: c.text }]}>{sec.summary}</Text>
-                      <View style={styles.bulletsList}>
-                        {sec.bullets.map((b, idx) => (
-                          <View key={idx} style={styles.bulletRow}>
-                            <Text style={[styles.bulletDot, { color: c.primary }]}>•</Text>
-                            <Text style={[styles.bulletText, { color: c.textMuted }]}>{b}</Text>
-                          </View>
-                        ))}
-                      </View>
-                    </View>
-                  )}
-                </View>
-              );
-            })}
-          </ScrollView>
-
-          {/* Footer */}
-          <View style={[styles.footer, { borderTopColor: c.border }]}>
-            <TouchableOpacity
-              activeOpacity={0.85}
-              onPress={() => {
-                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
-                onClose();
-              }}
-              style={[styles.gotItBtn, { backgroundColor: c.primary }]}
-            >
-              <Text style={[styles.gotItText, { color: c.onPrimary }]}>
-                Got It!
-              </Text>
-            </TouchableOpacity>
-          </View>
-        </View>
+    <AnimatedSheetModal
+      visible={visible}
+      onClose={onClose}
+      handleColor={c.textMuted + '40'}
+      sheetStyle={[
+        styles.sheet,
+        {
+          backgroundColor: c.surface,
+          maxHeight: height * 0.9,
+          paddingBottom: Math.max(16, insets.bottom),
+        },
+      ]}
+    >
+      <View style={styles.headerWrap}>
+        <ModalHeader
+          colors={c}
+          title="Help guide"
+          subtitle="Shortcuts, gestures, and core workflows"
+          icon="book-outline"
+          onClose={onClose}
+          closeLabel="Close help guide"
+        />
       </View>
-    </Modal>
+
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.scrollContent}
+      >
+        {SECTIONS.map((sec) => {
+          const isExpanded = expandedId === sec.id;
+          return (
+            <View
+              key={sec.id}
+              style={[
+                styles.card,
+                { backgroundColor: isExpanded ? c.cardTotalBg : c.inputBg },
+              ]}
+            >
+              <TouchableOpacity
+                activeOpacity={0.8}
+                onPress={() => toggleSection(sec.id)}
+                style={styles.cardHeader}
+              >
+                <View style={styles.cardHeaderLeft}>
+                  <View
+                    style={[
+                      styles.secIconBox,
+                      { backgroundColor: isExpanded ? c.primary + '22' : c.surface },
+                    ]}
+                  >
+                    <Ionicons
+                      name={sec.icon}
+                      size={18}
+                      color={isExpanded ? primaryInk : c.textMuted}
+                    />
+                  </View>
+                  <View style={styles.titleCol}>
+                    <Text style={[styles.cardTitle, { color: c.text }]}>{sec.title}</Text>
+                    <Text style={[styles.cardBadge, { color: primaryInk }]}>{sec.badge}</Text>
+                  </View>
+                </View>
+                <Ionicons
+                  name={isExpanded ? 'chevron-up' : 'chevron-down'}
+                  size={18}
+                  color={c.textMuted}
+                />
+              </TouchableOpacity>
+
+              {isExpanded && (
+                <View style={[styles.cardBody, { borderTopColor: c.border }]}>
+                  <Text style={[styles.summaryText, { color: c.text }]}>{sec.summary}</Text>
+                  <View style={styles.bulletsList}>
+                    {sec.bullets.map((b, idx) => (
+                      <View key={idx} style={styles.bulletRow}>
+                        <Text style={[styles.bulletDot, { color: primaryInk }]}>•</Text>
+                        <Text style={[styles.bulletText, { color: c.textMuted }]}>{b}</Text>
+                      </View>
+                    ))}
+                  </View>
+                </View>
+              )}
+            </View>
+          );
+        })}
+      </ScrollView>
+
+      <View style={[styles.footer, { borderTopColor: c.border }]}>
+        <AppButton
+          colors={c}
+          label="Got it"
+          variant="primary"
+          size="lg"
+          onPress={onClose}
+        />
+      </View>
+    </AnimatedSheetModal>
   );
 };
 
 const styles = StyleSheet.create({
-  overlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.65)',
-    justifyContent: 'flex-end',
-  },
-  container: {
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    borderWidth: 1,
-    borderBottomWidth: 0,
+  sheet: {
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    maxWidth: 560,
     overflow: 'hidden',
   },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+  headerWrap: {
     paddingHorizontal: 20,
-    paddingBottom: 16,
-    borderBottomWidth: 1,
-  },
-  headerLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  headerIconBox: {
-    width: 38,
-    height: 38,
-    borderRadius: 10,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  title: {
-    fontSize: 17,
-    fontWeight: '800',
-    letterSpacing: -0.3,
-  },
-  subtitle: {
-    fontSize: 12,
-    marginTop: 2,
-  },
-  closeBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    justifyContent: 'center',
-    alignItems: 'center',
+    paddingTop: 10,
   },
   scrollContent: {
-    padding: 18,
-    gap: 12,
+    paddingHorizontal: 20,
+    paddingTop: 6,
+    paddingBottom: 18,
+    gap: 10,
   },
   card: {
-    borderRadius: 14,
-    borderWidth: 1,
+    borderRadius: 16,
     overflow: 'hidden',
   },
   cardHeader: {
@@ -350,33 +278,36 @@ const styles = StyleSheet.create({
     gap: 12,
     flex: 1,
   },
+  titleCol: {
+    flex: 1,
+    minWidth: 0,
+  },
   secIconBox: {
-    width: 32,
-    height: 32,
-    borderRadius: 8,
+    width: 34,
+    height: 34,
+    borderRadius: 10,
     justifyContent: 'center',
     alignItems: 'center',
   },
   cardTitle: {
     fontSize: 14,
-    fontWeight: '700',
+    fontWeight: '600',
   },
   cardBadge: {
     fontSize: 11,
-    fontWeight: '700',
+    fontWeight: '600',
     marginTop: 1,
-    textTransform: 'uppercase',
   },
   cardBody: {
     paddingHorizontal: 16,
     paddingVertical: 12,
-    borderTopWidth: 1,
+    borderTopWidth: StyleSheet.hairlineWidth,
   },
   summaryText: {
     fontSize: 13,
     lineHeight: 18,
     fontWeight: '600',
-    marginBottom: 10,
+    marginBottom: 8,
   },
   bulletsList: {
     gap: 6,
@@ -387,9 +318,9 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   bulletDot: {
-    fontSize: 16,
+    fontSize: 15,
     lineHeight: 18,
-    fontWeight: '900',
+    fontWeight: '700',
   },
   bulletText: {
     flex: 1,
@@ -399,16 +330,6 @@ const styles = StyleSheet.create({
   footer: {
     paddingHorizontal: 20,
     paddingTop: 12,
-    borderTopWidth: 1,
-  },
-  gotItBtn: {
-    borderRadius: 12,
-    paddingVertical: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  gotItText: {
-    fontSize: 15,
-    fontWeight: '800',
+    borderTopWidth: StyleSheet.hairlineWidth,
   },
 });

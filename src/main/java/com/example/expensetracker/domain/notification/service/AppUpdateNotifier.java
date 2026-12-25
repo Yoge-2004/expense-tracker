@@ -121,8 +121,8 @@ public class AppUpdateNotifier {
 
                         PendingNotification notice = new PendingNotification(
                                 NotificationType.APP_UPDATE,
-                                "Update available",
-                                "Expense Tracker " + release.tag() + " is ready. Open the app to update.",
+                                "New version ready (" + release.tag() + ")",
+                                "Tap to see what changed and install when you have a minute.",
                                 "app-update",
                                 "app-update:" + release.version());
                         if (notificationService.notifyDevices(user, notice,

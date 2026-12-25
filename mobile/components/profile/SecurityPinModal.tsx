@@ -1,22 +1,14 @@
 import { AlertButton, AlertType } from '../../context/AlertContext';
 /**
  * @file SecurityPinModal.tsx
- * @description Accessible 6-digit numeric recovery PIN configuration modal.
+ * @description Accessible 6-digit numeric recovery PIN configuration sheet.
  */
 
 import React, { memo, useState, useEffect } from 'react';
-import {
-  View,
-  Modal,
-  StyleSheet,
-  TouchableOpacity,
-  ActivityIndicator,
-  KeyboardAvoidingView,
-  Platform,
-} from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import { ThemedText as Text, ThemedTextInput as TextInput } from '../ThemedText';
+import { View, StyleSheet, KeyboardAvoidingView, Platform, ScrollView } from 'react-native';
+import { ThemedText as Text } from '../ThemedText';
 import { ThemeColors } from '../../constants/theme';
+import { AnimatedSheetModal, AppButton, AppInput, ModalHeader } from '../ui';
 
 /** Proof of identity the server requires before it replaces an existing PIN. */
 export interface PinChangeCredential {
@@ -92,214 +84,143 @@ export const SecurityPinModal = memo(function SecurityPinModal({
   };
 
   return (
-    <Modal
+    <AnimatedSheetModal
       visible={visible}
-      transparent={true}
-      animationType="fade"
-      onRequestClose={onClose}
+      onClose={onClose}
+      handleColor={c.textMuted + '40'}
+      sheetStyle={[styles.sheet, { backgroundColor: c.surface }]}
     >
-      <View style={styles.modalBackdrop}>
-        <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-          style={{ width: '100%', maxWidth: 420 }}
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={styles.body}
         >
-          <View style={[styles.pinModalCard, { backgroundColor: c.card, borderColor: c.border }]}>
-            <View style={styles.pinHeaderRow}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                <Ionicons name="shield-checkmark" size={20} color={c.primary} />
-                <Text style={[styles.pinModalTitle, { color: c.text }]}>Security PIN Setup</Text>
-              </View>
-              <TouchableOpacity
-                onPress={onClose}
-                hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-                style={[styles.pinCloseBtn, { backgroundColor: c.inputBg }]}
-                accessibilityLabel="Close security PIN setup"
-              >
-                <Ionicons name="close" size={18} color={c.text} />
-              </TouchableOpacity>
-            </View>
+          <ModalHeader
+            colors={c}
+            title="Security PIN setup"
+            subtitle="6-digit recovery PIN for instant account access"
+            icon="shield-checkmark-outline"
+            onClose={onClose}
+            closeLabel="Close security PIN setup"
+          />
 
-            <Text style={[styles.pinModalDesc, { color: c.textMuted }]}>
-              Configure a 6-digit numeric PIN for instant zero-email account recovery. You can reset your password anytime even if email OTP is unavailable.
-            </Text>
+          <Text style={[styles.desc, { color: c.textMuted }]}>
+            Configure a 6-digit numeric PIN for zero-email account recovery. You can reset your password anytime even if email OTP is unavailable.
+          </Text>
 
+          <View style={styles.fields}>
             {hasExistingPin && (
               <>
-                <View style={styles.pinFieldWrap}>
-                  <Text style={[styles.pinFieldLabel, { color: c.textMuted }]}>CURRENT 6-DIGIT PIN</Text>
-                  <TextInput
-                    style={[
-                      styles.pinTextInput,
-                      {
-                        backgroundColor: c.inputBg,
-                        borderColor: c.border,
-                        color: c.text,
-                        letterSpacing: currentPin.length > 0 ? 4 : 0,
-                      },
-                    ]}
-                    placeholder="Current 6-digit PIN"
-                    placeholderTextColor={c.textMuted}
-                    keyboardType="number-pad"
-                    maxLength={6}
-                    secureTextEntry
-                    value={currentPin}
-                    onChangeText={setCurrentPin}
-                    accessibilityLabel="Current security PIN"
-                  />
-                </View>
-                <View style={styles.pinFieldWrap}>
-                  <Text style={[styles.pinFieldLabel, { color: c.textMuted }]}>FORGOT IT? ACCOUNT PASSWORD</Text>
-                  <TextInput
-                    style={[
-                      styles.pinTextInput,
-                      { backgroundColor: c.inputBg, borderColor: c.border, color: c.text },
-                    ]}
-                    placeholder="Account password (optional)"
-                    placeholderTextColor={c.textMuted}
-                    secureTextEntry
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                    value={currentPassword}
-                    onChangeText={setCurrentPassword}
-                    accessibilityLabel="Account password"
-                  />
-                </View>
+                <AppInput
+                  colors={c}
+                  label="Current 6-digit PIN"
+                  icon="key-outline"
+                  placeholder="Current 6-digit PIN"
+                  keyboardType="number-pad"
+                  maxLength={6}
+                  secureTextEntry
+                  numeric
+                  value={currentPin}
+                  onChangeText={setCurrentPin}
+                  accessibilityLabel="Current security PIN"
+                />
+                <AppInput
+                  colors={c}
+                  label="Forgot it? Account password"
+                  icon="lock-closed-outline"
+                  placeholder="Account password (optional)"
+                  secureTextEntry
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  value={currentPassword}
+                  onChangeText={setCurrentPassword}
+                  accessibilityLabel="Account password"
+                />
               </>
             )}
 
-            {/* New PIN Input Field */}
-            <View style={styles.pinFieldWrap}>
-              <Text style={[styles.pinFieldLabel, { color: c.textMuted }]}>NEW 6-DIGIT PIN</Text>
-              <TextInput
-                style={[
-                  styles.pinTextInput,
-                  {
-                    backgroundColor: c.inputBg,
-                    borderColor: c.border,
-                    color: c.text,
-                    letterSpacing: newPin.length > 0 ? 4 : 0,
-                  },
-                ]}
-                placeholder="Enter 6-digit PIN"
-                placeholderTextColor={c.textMuted}
-                keyboardType="number-pad"
-                maxLength={6}
-                secureTextEntry
-                value={newPin}
-                onChangeText={setNewPin}
-              />
-            </View>
+            <AppInput
+              colors={c}
+              label="New 6-digit PIN"
+              icon="shield-outline"
+              placeholder="Enter 6-digit PIN"
+              keyboardType="number-pad"
+              maxLength={6}
+              secureTextEntry
+              numeric
+              value={newPin}
+              onChangeText={setNewPin}
+            />
 
-            {/* Confirm PIN Input Field */}
-            <View style={styles.pinFieldWrap}>
-              <Text style={[styles.pinFieldLabel, { color: c.textMuted }]}>CONFIRM 6-DIGIT PIN</Text>
-              <TextInput
-                style={[
-                  styles.pinTextInput,
-                  {
-                    backgroundColor: c.inputBg,
-                    borderColor: c.border,
-                    color: c.text,
-                    letterSpacing: confirmPin.length > 0 ? 4 : 0,
-                  },
-                ]}
-                placeholder="Confirm 6-digit PIN"
-                placeholderTextColor={c.textMuted}
-                keyboardType="number-pad"
-                maxLength={6}
-                secureTextEntry
-                value={confirmPin}
-                onChangeText={setConfirmPin}
-              />
-            </View>
-
-            {/* Save Button */}
-            <TouchableOpacity
-              activeOpacity={0.85}
-              onPress={handleSave}
-              disabled={isSavingPin}
-              style={[
-                styles.savePinBtn,
-                { backgroundColor: c.primary, opacity: isSavingPin ? 0.7 : 1 },
-              ]}
-            >
-              {isSavingPin ? (
-                <ActivityIndicator size="small" color={c.onPrimary} />
-              ) : (
-                <Text style={[styles.savePinBtnText, { color: c.onPrimary }]}>
-                  Save Security PIN
-                </Text>
-              )}
-            </TouchableOpacity>
+            <AppInput
+              colors={c}
+              label="Confirm 6-digit PIN"
+              icon="checkmark-circle-outline"
+              placeholder="Confirm 6-digit PIN"
+              keyboardType="number-pad"
+              maxLength={6}
+              secureTextEntry
+              numeric
+              value={confirmPin}
+              onChangeText={setConfirmPin}
+            />
           </View>
-        </KeyboardAvoidingView>
-      </View>
-    </Modal>
+
+          <View style={styles.actions}>
+            <AppButton
+              colors={c}
+              label="Cancel"
+              variant="ghost"
+              size="md"
+              onPress={onClose}
+              style={styles.cancelBtn}
+            />
+            <AppButton
+              colors={c}
+              label="Save security PIN"
+              variant="primary"
+              size="md"
+              loading={isSavingPin}
+              onPress={() => void handleSave()}
+              style={styles.saveBtn}
+            />
+          </View>
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </AnimatedSheetModal>
   );
 });
 
 const styles = StyleSheet.create({
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.6)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 20,
+  sheet: {
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    maxWidth: 520,
+    maxHeight: '88%',
   },
-  pinModalCard: {
-    width: '100%',
-    borderRadius: 20,
-    borderWidth: 1,
-    padding: 20,
+  body: {
+    paddingHorizontal: 20,
+    paddingTop: 10,
+    paddingBottom: 28,
   },
-  pinHeaderRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 8,
-  },
-  pinModalTitle: {
-    fontSize: 17,
-    fontWeight: '800',
-  },
-  pinCloseBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  pinModalDesc: {
+  desc: {
     fontSize: 13,
-    lineHeight: 18,
+    lineHeight: 18.5,
     marginBottom: 16,
   },
-  pinFieldWrap: {
-    marginBottom: 14,
+  fields: {
+    gap: 12,
+    marginBottom: 18,
   },
-  pinFieldLabel: {
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 0.5,
-    marginBottom: 6,
+  actions: {
+    flexDirection: 'row',
+    gap: 10,
   },
-  pinTextInput: {
-    borderWidth: 1,
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    fontSize: 16,
-    fontWeight: '700',
+  cancelBtn: {
+    flex: 0.85,
   },
-  savePinBtn: {
-    borderRadius: 12,
-    paddingVertical: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 6,
-  },
-  savePinBtnText: {
-    fontSize: 14,
-    fontWeight: '700',
+  saveBtn: {
+    flex: 1.4,
   },
 });

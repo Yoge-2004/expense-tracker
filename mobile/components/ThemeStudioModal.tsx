@@ -12,12 +12,13 @@
 
 import React, { useState, useEffect } from 'react';
 import {
-  Modal,
+  Image,
   View,
   TouchableOpacity,
   useWindowDimensions,
 } from 'react-native';
-import { ThemedText as Text } from './ThemedText';
+import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
+import { ThemedText as Text, ThemedTextInput as TextInput } from './ThemedText';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import * as DocumentPicker from 'expo-document-picker';
@@ -28,6 +29,7 @@ import * as Font from 'expo-font';
 import { FontChoice } from '../constants/theme';
 import {
   PresetBackground,
+  ExtractedPalette,
   extractPaletteFromImageUri,
   adjustBrightness,
   hasCustomGradient,
@@ -39,6 +41,7 @@ import { TypographyTab } from './theme-studio/TypographyTab';
 import { AtmosphereTab } from './theme-studio/AtmosphereTab';
 import { ColorsTab, type ThemeProfile } from './theme-studio/ColorsTab';
 import { themeStudioStyles as styles } from './theme-studio/styles';
+import { AnimatedSheetModal, ModalHeader, PressScale } from './ui';
 
 function buildWallpaperDestUri(documentDirectory: string, pickedUri: string): string {
   const cleanUri = pickedUri.split('?')[0].split('#')[0];
@@ -67,7 +70,6 @@ export const ThemeStudioModal: React.FC<ThemeStudioModalProps> = ({ visible, onC
     setBackgroundAsset,
     customPalette,
     setCustomPalette,
-    isCustomApplied,
     applyCustomTheme,
     themeColors,
     resetAppearance,
@@ -85,6 +87,13 @@ export const ThemeStudioModal: React.FC<ThemeStudioModalProps> = ({ visible, onC
   const [themeProfiles, setThemeProfiles] = useState<ThemeProfile[]>([]);
   const [profileName, setProfileName] = useState('');
   const [editingProfileId, setEditingProfileId] = useState<string | null>(null);
+  const [pendingSavePrompt, setPendingSavePrompt] = useState<{
+    uri: string;
+    palette: ExtractedPalette | null;
+    bg: BackgroundAssetConfig;
+    suggestedName: string;
+  } | null>(null);
+  const [pendingThemeName, setPendingThemeName] = useState('');
 
   useEffect(() => {
     safeStorageGet('app_theme_profiles').then((stored) => {
@@ -111,10 +120,16 @@ export const ThemeStudioModal: React.FC<ThemeStudioModalProps> = ({ visible, onC
     const profile: ThemeProfile = {
       id: editingProfileId || `${Date.now()}`,
       name,
+      theme: isLight ? 'light' : 'dark',
       fontChoice,
       customFontFamily,
       backgroundAsset: { ...backgroundAsset },
-      customPalette: customPalette ? { ...customPalette } : null,
+      customPalette: customPalette
+        ? {
+            ...customPalette,
+            ...(customPalette.paletteColors ? { paletteColors: [...customPalette.paletteColors] } : {}),
+          }
+        : null,
     };
     const next = editingProfileId
       ? themeProfiles.map((item) => (item.id === editingProfileId ? profile : item))
@@ -149,7 +164,14 @@ export const ThemeStudioModal: React.FC<ThemeStudioModalProps> = ({ visible, onC
     if (profile.customFontFamily) await setCustomFont(profile.customFontFamily);
     await setFontChoice(profile.fontChoice);
     await setBackgroundAsset(profile.backgroundAsset);
-    await setCustomPalette(profile.customPalette);
+    await setCustomPalette(
+      profile.customPalette
+        ? {
+            ...profile.customPalette,
+            ...(profile.customPalette.paletteColors ? { paletteColors: [...profile.customPalette.paletteColors] } : {}),
+          }
+        : null
+    );
     if (profile.theme && profile.theme !== theme) {
       await toggleTheme();
     }
@@ -216,9 +238,16 @@ export const ThemeStudioModal: React.FC<ThemeStudioModalProps> = ({ visible, onC
         blurIntensity: backgroundAsset.blurIntensity ?? 0,
       };
 
+      // Extract first so wallpaper + extracted palette commit cleanly together without a stale cloud push in between.
+      const extracted = await handleExtractFromUri(persistedUri, false);
       await setBackgroundAsset(newConfig);
-      await handleExtractFromUri(persistedUri);
+      if (extracted) {
+        await setCustomPalette(extracted);
+      }
       await applyCustomTheme();
+      const suggested = `Wallpaper theme ${themeProfiles.length + 1}`;
+      setPendingThemeName(suggested);
+      setPendingSavePrompt({ uri: persistedUri, palette: extracted, bg: newConfig, suggestedName: suggested });
     } catch (err) {
       console.warn('[ThemeStudio] Failed picking image:', err);
     }
@@ -240,24 +269,68 @@ export const ThemeStudioModal: React.FC<ThemeStudioModalProps> = ({ visible, onC
       blurIntensity: backgroundAsset.blurIntensity ?? 0,
     };
 
+    const extracted = await handleExtractFromUri(trimmed, false);
     await setBackgroundAsset(newConfig);
-    await handleExtractFromUri(trimmed);
+    if (extracted) {
+      await setCustomPalette(extracted);
+    }
     await applyCustomTheme();
+    const suggested = `Wallpaper theme ${themeProfiles.length + 1}`;
+    setPendingThemeName(suggested);
+    setPendingSavePrompt({ uri: trimmed, palette: extracted, bg: newConfig, suggestedName: suggested });
   };
 
-  const handleExtractFromUri = async (uri: string): Promise<boolean> => {
+  const handleSavePendingTheme = async () => {
+    if (!pendingSavePrompt) return;
+    const name = (pendingThemeName || pendingSavePrompt.suggestedName).trim() || `Wallpaper theme ${themeProfiles.length + 1}`;
+    const newProfile: ThemeProfile = {
+      id: `${Date.now()}`,
+      name,
+      theme: isLight ? 'light' : 'dark',
+      fontChoice,
+      customFontFamily,
+      backgroundAsset: { ...pendingSavePrompt.bg },
+      customPalette: pendingSavePrompt.palette
+        ? {
+            ...pendingSavePrompt.palette,
+            ...(pendingSavePrompt.palette.paletteColors
+              ? { paletteColors: [...pendingSavePrompt.palette.paletteColors] }
+              : {}),
+          }
+        : customPalette
+          ? {
+              ...customPalette,
+              ...(customPalette.paletteColors ? { paletteColors: [...customPalette.paletteColors] } : {}),
+            }
+          : null,
+    };
+    await persistProfiles([...themeProfiles, newProfile]);
+    await applyCustomTheme();
+    setPendingSavePrompt(null);
+    setPendingThemeName('');
+    setExtractSuccess(`Saved & applied “${name}”.`);
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+  };
+
+  const handleExtractFromUri = async (uri: string, persistAndApply = true) => {
     try {
       setIsExtracting(true);
       setExtractSuccess(null);
       const palette = await extractPaletteFromImageUri(uri, isLight);
-      await setCustomPalette(palette);
-      setExtractSuccess('Colors harmonized from wallpaper!');
+      if (persistAndApply) {
+        await setCustomPalette(palette);
+        await applyCustomTheme();
+        const suggested = `Wallpaper theme ${themeProfiles.length + 1}`;
+        setPendingThemeName(suggested);
+        setPendingSavePrompt({ uri, palette, bg: backgroundAsset, suggestedName: suggested });
+      }
+      setExtractSuccess('Colors harmonized from wallpaper.');
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-      return true;
+      return palette;
     } catch (err) {
       console.warn('[ThemeStudio] Extraction failed:', err);
       setExtractSuccess(err instanceof Error ? err.message : 'Could not extract colors from this image.');
-      return false;
+      return null;
     } finally {
       setIsExtracting(false);
       setTimeout(() => setExtractSuccess(null), 5000);
@@ -334,15 +407,20 @@ export const ThemeStudioModal: React.FC<ThemeStudioModalProps> = ({ visible, onC
 
     setCustomHexInput(hex);
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-    const basePalette = customPalette || {
-      primary: c.primary,
-      primaryGradientEnd: c.primaryGradientEnd,
-      accent: c.accent,
-      highlight: c.highlight,
-      card: c.card,
-      surface: c.surface,
-      borderAccent: c.borderAccent,
-    };
+    const basePalette = customPalette
+      ? {
+          ...customPalette,
+          ...(customPalette.paletteColors ? { paletteColors: [...customPalette.paletteColors] } : {}),
+        }
+      : {
+          primary: c.primary,
+          primaryGradientEnd: c.primaryGradientEnd,
+          accent: c.accent,
+          highlight: c.highlight,
+          card: c.card,
+          surface: c.surface,
+          borderAccent: c.borderAccent,
+        };
 
     if (colorTarget === 'primary') {
       // The gradient follows the primary only while it is still the auto-derived shade. Once the user has picked
@@ -396,50 +474,47 @@ export const ThemeStudioModal: React.FC<ThemeStudioModalProps> = ({ visible, onC
     await applyCustomTheme();
   };
 
+  const handleSetBlurIntensity = async (blur: number) => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    await setBackgroundAsset({
+      ...backgroundAsset,
+      blurIntensity: blur,
+    });
+    await applyCustomTheme();
+  };
+
   const handleResetDefaults = async () => {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {});
+    setPendingSavePrompt(null);
     await resetAppearance();
   };
 
   return (
-    <Modal
+    <AnimatedSheetModal
       visible={visible}
-      animationType="slide"
-      transparent
-      onRequestClose={onClose}
+      onClose={onClose}
+      handleColor={c.textMuted + '40'}
+      sheetStyle={[
+        styles.sheetContainer,
+        {
+          backgroundColor: c.surface,
+          maxWidth: isWide ? 620 : '100%',
+          height: isWide ? 680 : '89%',
+        },
+      ]}
     >
-      <View style={styles.backdrop}>
-        <View
-          style={[
-            styles.sheetContainer,
-            {
-              backgroundColor: c.card,
-              borderColor: c.borderAccent,
-              maxWidth: isWide ? 620 : '100%',
-              height: isWide ? 680 : '88%',
-            },
-          ]}
-        >
           {/* Header */}
-          <View style={[styles.headerRow, { borderBottomColor: c.border }]}>
+          <View style={[styles.headerRow, { borderBottomColor: c.border, paddingBottom: 0 }]}>
             <View style={{ flex: 1 }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                <Ionicons name="color-palette-outline" size={20} color={c.primary} />
-                <Text style={[styles.title, { color: c.text }]}>Appearance & Studio</Text>
-              </View>
-              <Text style={[styles.subtitle, { color: c.textMuted }]}>
-                Typography, custom atmospheres & dynamic extracted palettes
-              </Text>
+              <ModalHeader
+                colors={c}
+                title="Appearance studio"
+                subtitle="Fonts, wallpapers, and custom color palettes"
+                icon="color-palette-outline"
+                onClose={onClose}
+                closeLabel="Close Studio"
+              />
             </View>
-            <TouchableOpacity
-              onPress={onClose}
-              hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-              style={[styles.closeBtn, { backgroundColor: c.inputBg }]}
-              accessibilityRole="button"
-              accessibilityLabel="Close Studio"
-            >
-              <Ionicons name="close" size={18} color={c.text} />
-            </TouchableOpacity>
           </View>
 
           {/* Studio Navigation Tabs */}
@@ -461,7 +536,7 @@ export const ThemeStudioModal: React.FC<ThemeStudioModalProps> = ({ visible, onC
                   }}
                   style={[
                     styles.tabItem,
-                    isActive && { backgroundColor: c.card, borderColor: c.primary, borderWidth: 1 },
+                    isActive && { backgroundColor: c.cardTotalBg },
                   ]}
                   accessibilityRole="button"
                   accessibilityLabel={`Studio Tab: ${tab.label}`}
@@ -491,8 +566,74 @@ export const ThemeStudioModal: React.FC<ThemeStudioModalProps> = ({ visible, onC
             contentContainerStyle={styles.scrollContent}
             showsVerticalScrollIndicator={false}
           >
+            {/* Save-as-theme prompt shown immediately after picking/extracting a wallpaper */}
+            {pendingSavePrompt && (
+              <Animated.View
+                entering={FadeInDown.duration(220)}
+                style={{
+                  backgroundColor: c.cardTotalBg,
+                  borderRadius: 20,
+                  padding: 14,
+                  marginBottom: 16,
+                  gap: 10,
+                }}
+              >
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                  <Image
+                    source={{ uri: pendingSavePrompt.uri }}
+                    style={{ width: 44, height: 44, borderRadius: 12 }}
+                    resizeMode="cover"
+                  />
+                  <View style={{ flex: 1, gap: 3 }}>
+                    <Text style={{ fontSize: 13.5, fontWeight: '700', color: c.text }}>
+                      Save this wallpaper theme?
+                    </Text>
+                    <View style={{ flexDirection: 'row', gap: 5, flexWrap: 'wrap' }}>
+                      {(pendingSavePrompt.palette?.paletteColors?.slice(0, 8) ?? [
+                        pendingSavePrompt.palette?.primary || c.primary,
+                        pendingSavePrompt.palette?.accent || c.accent,
+                        pendingSavePrompt.palette?.highlight || c.highlight,
+                        pendingSavePrompt.palette?.card || c.card,
+                      ]).map((hex, i) => (
+                        <View
+                          key={`${hex}-${i}`}
+                          style={{ width: 16, height: 16, borderRadius: 8, backgroundColor: hex }}
+                        />
+                      ))}
+                    </View>
+                  </View>
+                </View>
+                <TextInput
+                  value={pendingThemeName}
+                  onChangeText={setPendingThemeName}
+                  placeholder="Theme name"
+                  placeholderTextColor={c.textMuted}
+                  maxLength={40}
+                  style={[styles.urlInput, { backgroundColor: c.surface, color: c.text }]}
+                />
+                <View style={{ flexDirection: 'row', gap: 8 }}>
+                  <PressScale
+                    onPress={() => setPendingSavePrompt(null)}
+                    style={[styles.resetButton, { flex: 1, justifyContent: 'center', backgroundColor: c.surface }]}
+                    accessibilityLabel="Keep wallpaper without saving"
+                  >
+                    <Text style={[styles.resetButtonText, { color: c.textMuted }]}>Not now</Text>
+                  </PressScale>
+                  <PressScale
+                    onPress={() => void handleSavePendingTheme()}
+                    haptic="medium"
+                    style={[styles.doneButton, { flex: 1.4, alignItems: 'center', backgroundColor: c.primary }]}
+                    accessibilityLabel="Save wallpaper theme"
+                  >
+                    <Text style={[styles.doneButtonText, { color: c.onPrimary }]}>Save theme</Text>
+                  </PressScale>
+                </View>
+              </Animated.View>
+            )}
+
             {/* 1. TYPOGRAPHY TAB */}
             {activeTab === 'typography' && (
+              <Animated.View key="tab-typography" entering={FadeIn.duration(180)}>
               <TypographyTab
                 colors={c}
                 currencySymbol={getCurrencySymbol(currency)}
@@ -503,10 +644,12 @@ export const ThemeStudioModal: React.FC<ThemeStudioModalProps> = ({ visible, onC
                 onSelectFont={handleSelectFont}
                 onImportCustomFont={handleImportCustomFont}
               />
+              </Animated.View>
             )}
 
             {/* 2. ATMOSPHERE TAB */}
             {activeTab === 'atmosphere' && (
+              <Animated.View key="tab-atmosphere" entering={FadeIn.duration(180)}>
               <AtmosphereTab
                 colors={c}
                 isLight={isLight}
@@ -519,12 +662,15 @@ export const ThemeStudioModal: React.FC<ThemeStudioModalProps> = ({ visible, onC
                 onChangeCustomUrl={setCustomUrl}
                 onApplyCustomUrl={handleApplyCustomUrl}
                 onSetOverlayOpacity={handleSetOverlayOpacity}
+                onSetBlurIntensity={handleSetBlurIntensity}
                 onExtractFromUri={handleExtractFromUri}
               />
+              </Animated.View>
             )}
 
             {/* 3. ELEMENT COLORS TAB */}
             {activeTab === 'colors' && (
+              <Animated.View key="tab-colors" entering={FadeIn.duration(180)}>
               <ColorsTab
                 colors={c}
                 isLight={isLight}
@@ -550,56 +696,33 @@ export const ThemeStudioModal: React.FC<ThemeStudioModalProps> = ({ visible, onC
                 onApplyCustomHex={(hexOverride) => void handleApplyCustomHex(hexOverride)}
                 onToggleTheme={toggleTheme}
               />
+              </Animated.View>
             )}
           </ThemedScrollView>
 
           {/* Footer Actions */}
           <View style={[styles.footerRow, { borderTopColor: c.border }]}>
-            <TouchableOpacity
+            <PressScale
               onPress={handleResetDefaults}
               style={[styles.resetButton, { backgroundColor: c.inputBg }]}
-              accessibilityRole="button"
-              accessibilityLabel="Reset Appearance to Default"
+              accessibilityLabel="Reset appearance to defaults"
             >
               <Ionicons name="refresh-outline" size={15} color={c.textMuted} />
-              <Text style={[styles.resetButtonText, { color: c.textMuted }]}>Reset Defaults</Text>
-            </TouchableOpacity>
+              <Text style={[styles.resetButtonText, { color: c.textMuted }]}>Reset</Text>
+            </PressScale>
 
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-              <TouchableOpacity
-                onPress={async () => {
-                  Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-                  await applyCustomTheme();
-                  setExtractSuccess('Theme applied to app successfully!');
-                }}
-                style={[
-                  styles.applyButton,
-                  {
-                    backgroundColor: c.primary,
-                    opacity: isCustomApplied ? 0.9 : 1,
-                  },
-                ]}
-                accessibilityRole="button"
-                accessibilityLabel="Apply Theme"
-              >
-                <Ionicons name="checkmark-done" size={15} color={c.onPrimary} />
-                <Text style={[styles.applyButtonText, { color: c.onPrimary }]}>
-                  {isCustomApplied ? 'Theme Applied' : 'Apply Theme'}
-                </Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                onPress={onClose}
-                style={[styles.doneButton, { backgroundColor: c.inputBg, borderWidth: 1, borderColor: c.border }]}
-                accessibilityRole="button"
-                accessibilityLabel="Done"
-              >
-                <Text style={[styles.doneButtonText, { color: c.text }]}>Done</Text>
-              </TouchableOpacity>
-            </View>
+            <PressScale
+              onPress={async () => {
+                Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+                await applyCustomTheme();
+                onClose();
+              }}
+              style={[styles.doneButton, { backgroundColor: c.primary }]}
+              accessibilityLabel="Done"
+            >
+              <Text style={[styles.doneButtonText, { color: c.onPrimary }]}>Done</Text>
+            </PressScale>
           </View>
-        </View>
-      </View>
-    </Modal>
+    </AnimatedSheetModal>
   );
 };

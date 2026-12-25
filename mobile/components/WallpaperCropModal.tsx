@@ -1,18 +1,23 @@
-import React, { useEffect, useRef, useState, useCallback } from 'react';
+/**
+ * @file WallpaperCropModal.tsx
+ * @description Standardized wallpaper cropper sheet using AnimatedSheetModal,
+ * ModalHeader, AppButton, and theme-tinted accent surfaces (removes hardcoded black card).
+ */
+
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  ActivityIndicator,
   Image,
-  Modal,
   PanResponder,
   StyleSheet,
-  TouchableOpacity,
-  View,
   useWindowDimensions,
+  View,
 } from 'react-native';
 import * as ImageManipulator from 'expo-image-manipulator';
 import { Ionicons } from '@expo/vector-icons';
-import { ThemeColors } from '../constants/theme';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ThemeColors, ensureColorContrast, radius } from '../constants/theme';
 import { ThemedText as Text } from './ThemedText';
+import { AnimatedSheetModal, AppButton, ModalHeader, PressScale } from './ui';
 
 interface CropRect {
   x: number;
@@ -43,6 +48,7 @@ export const WallpaperCropModal: React.FC<WallpaperCropModalProps> = ({
   onCancel,
   onApply,
 }) => {
+  const insets = useSafeAreaInsets();
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
   const frameRef = useRef<React.ComponentRef<typeof View>>(null);
   const frameOffset = useRef({ x: 0, y: 0 });
@@ -54,8 +60,8 @@ export const WallpaperCropModal: React.FC<WallpaperCropModalProps> = ({
   const [error, setError] = useState<string | null>(null);
 
   const aspect = imageWidth > 0 && imageHeight > 0 ? imageWidth / imageHeight : 1;
-  const maxFrameWidth = Math.max(180, Math.min(screenWidth - 40, 440));
-  const maxFrameHeight = Math.max(180, Math.min(screenHeight - 310, 420));
+  const maxFrameWidth = Math.max(180, Math.min(screenWidth - 44, 440));
+  const maxFrameHeight = Math.max(180, Math.min(screenHeight - 330, 420));
   const frameWidth = Math.max(1, Math.min(maxFrameWidth, maxFrameHeight * aspect));
   const frameHeight = Math.max(1, frameWidth / aspect);
 
@@ -192,71 +198,127 @@ export const WallpaperCropModal: React.FC<WallpaperCropModalProps> = ({
     );
   };
 
+  const primaryInk = ensureColorContrast(c.primary, c.card, 4.5);
+  const dangerInk = ensureColorContrast(c.danger, c.card, 4.5);
+
   return (
-    <Modal visible={visible} animationType="fade" presentationStyle="overFullScreen" onRequestClose={onCancel}>
-      <View style={[styles.screen, { backgroundColor: c.bg }]}>
-        <View style={styles.content}>
-          <View style={styles.headingRow}>
-            <View style={[styles.headingIcon, { backgroundColor: c.primary + '20' }]}>
-              <Ionicons name="crop-outline" size={20} color={c.primary} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={[styles.title, { color: c.text }]}>Crop wallpaper</Text>
-              <Text style={[styles.subtitle, { color: c.textMuted }]}>Drag anywhere to select an area, move inside it, or resize from the corner.</Text>
-            </View>
-          </View>
+    <AnimatedSheetModal
+      visible={visible}
+      onClose={onCancel}
+      handleColor={c.borderAccent}
+      sheetStyle={[
+        styles.sheet,
+        {
+          backgroundColor: c.card,
+          paddingBottom: Math.max(20, insets.bottom + 14),
+        },
+      ]}
+    >
+      <ModalHeader
+        colors={c}
+        title="Crop wallpaper"
+        subtitle="Drag to select, move inside, or resize from the corner"
+        icon="crop-outline"
+        onClose={onCancel}
+      />
 
-          {uri && (
-            <View
-              ref={frameRef}
-              onLayout={() => frameRef.current?.measureInWindow((x, y) => { frameOffset.current = { x, y }; })}
-              style={[styles.imageFrame, { width: frameWidth, height: frameHeight, borderColor: c.borderAccent }]}
-              {...panResponder.panHandlers}
-            >
-              <Image source={{ uri }} style={StyleSheet.absoluteFill} resizeMode="stretch" />
-              {renderMasks()}
-            </View>
-          )}
-
-          <View style={styles.instructionRow}>
-            <Ionicons name={selection ? 'checkmark-circle-outline' : 'hand-left-outline'} size={15} color={selection ? c.success : c.highlight} />
-            <Text style={[styles.instruction, { color: c.textMuted }]}>
-              {selection ? `${Math.round(selection.width * 100)}% × ${Math.round(selection.height * 100)}% selected` : 'No crop is selected yet.'}
-            </Text>
-            {selection && <TouchableOpacity onPress={() => updateSelection(null)} accessibilityRole="button"><Text style={[styles.reset, { color: c.primary }]}>Reset</Text></TouchableOpacity>}
-          </View>
-          {error && <Text style={[styles.error, { color: c.danger }]}>{error}</Text>}
-
-          <View style={styles.actions}>
-            <TouchableOpacity onPress={onCancel} disabled={processing} style={[styles.cancelButton, { backgroundColor: c.inputBg, borderColor: c.border }]} accessibilityRole="button">
-              <Text style={[styles.cancelText, { color: c.text }]}>Cancel</Text>
-            </TouchableOpacity>
-            <TouchableOpacity onPress={() => void applyCrop()} disabled={!selection || processing} style={[styles.applyButton, { backgroundColor: selection ? c.primary : c.inputBg, opacity: processing ? 0.7 : 1 }]} accessibilityRole="button">
-              {processing ? <ActivityIndicator color={c.onPrimary} size="small" /> : <Ionicons name="checkmark" size={17} color={selection ? c.onPrimary : c.textMuted} />}
-              <Text style={[styles.applyText, { color: selection ? c.onPrimary : c.textMuted }]}>{processing ? 'Applying…' : 'Apply crop'}</Text>
-            </TouchableOpacity>
-          </View>
+      {uri && (
+        <View
+          ref={frameRef}
+          onLayout={() => frameRef.current?.measureInWindow((x, y) => { frameOffset.current = { x, y }; })}
+          style={[styles.imageFrame, { width: frameWidth, height: frameHeight, backgroundColor: c.bg }]}
+          {...panResponder.panHandlers}
+        >
+          <Image source={{ uri }} style={StyleSheet.absoluteFill} resizeMode="stretch" />
+          {renderMasks()}
         </View>
+      )}
+
+      <View style={[styles.instructionRow, { backgroundColor: c.inputBg }]}>
+        <Ionicons
+          name={selection ? 'checkmark-circle-outline' : 'hand-left-outline'}
+          size={16}
+          color={selection ? c.success : primaryInk}
+        />
+        <Text style={[styles.instruction, { color: c.textMuted }]} numeric>
+          {selection
+            ? `${Math.round(selection.width * 100)}% × ${Math.round(selection.height * 100)}% selected`
+            : 'Drag on the preview to choose a crop area'}
+        </Text>
+        {selection && (
+          <PressScale onPress={() => updateSelection(null)}>
+            <Text style={[styles.reset, { color: primaryInk }]}>Reset</Text>
+          </PressScale>
+        )}
       </View>
-    </Modal>
+
+      {error && <Text style={[styles.error, { color: dangerInk }]}>{error}</Text>}
+
+      <View style={styles.actions}>
+        <AppButton
+          colors={c}
+          label="Cancel"
+          variant="ghost"
+          size="md"
+          disabled={processing}
+          onPress={onCancel}
+          style={styles.flexOne}
+        />
+        <AppButton
+          colors={c}
+          label={processing ? 'Applying…' : 'Apply crop'}
+          icon="checkmark-outline"
+          variant="primary"
+          size="md"
+          loading={processing}
+          disabled={!selection}
+          onPress={() => void applyCrop()}
+          style={styles.flexOne}
+        />
+      </View>
+    </AnimatedSheetModal>
   );
 };
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 16 },
-  content: { width: '100%', maxWidth: 560, padding: 18, borderRadius: 20, backgroundColor: 'rgba(16, 18, 14, 0.98)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.12)', gap: 14 },
-  headingRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  headingIcon: { width: 42, height: 42, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
-  title: { fontSize: 18, fontWeight: '800' },
-  subtitle: { fontSize: 12, lineHeight: 17, marginTop: 2 },
-  imageFrame: { alignSelf: 'center', overflow: 'hidden', borderWidth: 1, borderRadius: 8, backgroundColor: '#000' },
-  instructionRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
-  instruction: { flex: 1, fontSize: 12 },
-  reset: { fontSize: 12, fontWeight: '700', paddingHorizontal: 6, paddingVertical: 4 },
-  error: { fontSize: 12, lineHeight: 16 },
-  actions: { flexDirection: 'row', gap: 10, marginTop: 2 },
-  cancelButton: { minHeight: 44, flex: 1, borderRadius: 12, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
-  cancelText: { fontSize: 13, fontWeight: '700' },
-  applyButton: { minHeight: 44, flex: 1, borderRadius: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
-  applyText: { fontSize: 13, fontWeight: '800' },
+  sheet: {
+    borderTopLeftRadius: radius.sheet,
+    borderTopRightRadius: radius.sheet,
+    paddingHorizontal: 20,
+    paddingTop: 6,
+    gap: 12,
+  },
+  imageFrame: {
+    alignSelf: 'center',
+    overflow: 'hidden',
+    borderRadius: radius.md,
+  },
+  instructionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: radius.md,
+  },
+  instruction: {
+    flex: 1,
+    fontSize: 12.5,
+  },
+  reset: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    paddingHorizontal: 6,
+  },
+  error: {
+    fontSize: 12.5,
+    lineHeight: 17,
+  },
+  actions: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  flexOne: {
+    flex: 1,
+  },
 });

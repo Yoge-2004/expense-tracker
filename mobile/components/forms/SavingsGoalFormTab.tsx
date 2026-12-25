@@ -2,13 +2,13 @@ import React, { memo } from 'react';
 import {
   View,
   TouchableOpacity,
-  ActivityIndicator,
 } from 'react-native';
-import { ThemedTextInput as TextInput , ThemedText as Text } from '../ThemedText';
+import { AppButton, LuxurySwitch } from '../ui';
+import { ThemedTextInput as TextInput, ThemedText as Text } from '../ThemedText';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { StaggeredView } from '../StaggeredView';
-import { ThemeColors } from '../../constants/theme';
+import { ThemeColors, ensureColorContrast } from '../../constants/theme';
 import { formStyles as styles } from './formStyles';
 
 import { useSavingsGoalForm } from '../../hooks/useSavingsGoalForm';
@@ -65,25 +65,29 @@ export const SavingsGoalFormTab = memo(function SavingsGoalFormTab(props: Saving
   const submitError = props.submitError !== undefined ? props.submitError : (form?.submitError ?? null);
   const handleSaveSavingsGoal = props.handleSaveSavingsGoal ?? form?.handleSaveSavingsGoal ?? (() => {});
   const isSubmitting = props.isSubmitting !== undefined ? props.isSubmitting : (form?.isSubmitting ?? false);
+
+  const warnInk = ensureColorContrast(c.warning, c.inputBg, 4.5);
+  const warnOnCard = ensureColorContrast(c.warning, c.card, 4.5);
+  const dangerOnCard = ensureColorContrast(c.danger, c.card, 4.5);
+
   return (
-    <StaggeredView delay={100} direction="up">
-      <View style={[styles.formCard, { backgroundColor: c.card, borderColor: c.border }]}>
+    <StaggeredView delay={60} direction="up">
+      <View style={[styles.formCard, { backgroundColor: c.card }]}>
         <View style={styles.fieldGroup}>
-          <Text style={[styles.fieldLabel, { color: c.textMuted }]}>Milestone Name</Text>
+          <Text style={[styles.fieldLabel, { color: c.textMuted }]}>Goal name</Text>
           <View
             style={[
               styles.inputWrap,
               {
                 backgroundColor: c.inputBg,
-                borderColor: focusedField === 'goalName' ? c.warning : c.border,
-                borderWidth: focusedField === 'goalName' ? 2 : 1.5,
+                borderColor: focusedField === 'goalName' ? c.warning : 'transparent',
               },
             ]}
           >
-            <Ionicons name="flag-outline" size={18} color={c.warning} style={styles.inputIcon} />
+            <Ionicons name="flag-outline" size={18} color={warnInk} style={styles.inputIcon} />
             <TextInput
               style={[styles.textInput, { color: c.text }]}
-              placeholder="e.g. Emergency Fund, Tesla Model Y"
+              placeholder="e.g. Emergency fund, bike upgrade"
               placeholderTextColor={c.textMuted}
               value={goalName}
               onChangeText={setGoalName}
@@ -94,23 +98,33 @@ export const SavingsGoalFormTab = memo(function SavingsGoalFormTab(props: Saving
         </View>
 
         <View style={styles.fieldGroup}>
-          <Text style={[styles.fieldLabel, { color: c.textMuted }]}>Target Cap ({currSymbol})</Text>
-          <View style={[styles.amountInputWrap, { backgroundColor: c.inputBg, borderColor: c.border }]}>
-            <Text style={[styles.currencyPrefix, { color: c.warning }]}>{currSymbol}</Text>
+          <Text style={[styles.fieldLabel, { color: c.textMuted }]}>Target amount ({currSymbol})</Text>
+          <View
+            style={[
+              styles.amountInputWrap,
+              {
+                backgroundColor: c.inputBg,
+                borderColor: focusedField === 'goalTarget' ? c.warning : 'transparent',
+              },
+            ]}
+          >
+            <Text style={[styles.currencyPrefix, { color: warnInk }]}>{currSymbol}</Text>
             <TextInput
               style={[styles.amountInput, { color: c.text }]}
               placeholder="10000.00"
               placeholderTextColor={c.textMuted}
               keyboardType="decimal-pad"
               value={goalTargetAmount}
+              onFocus={() => setFocusedField('goalTarget')}
+              onBlur={() => setFocusedField(null)}
               onChangeText={setGoalTargetAmount}
             />
           </View>
         </View>
 
         <View style={styles.fieldGroup}>
-          <Text style={[styles.fieldLabel, { color: c.textMuted }]}>Initial Balance Saved ({currSymbol})</Text>
-          <View style={[styles.amountInputWrap, { backgroundColor: c.inputBg, borderColor: c.border }]}>
+          <Text style={[styles.fieldLabel, { color: c.textMuted }]}>Already saved ({currSymbol})</Text>
+          <View style={[styles.amountInputWrap, { backgroundColor: c.inputBg }]}>
             <Text style={[styles.currencyPrefix, { color: c.textMuted }]}>{currSymbol}</Text>
             <TextInput
               style={[styles.amountInput, { color: c.text }]}
@@ -124,7 +138,7 @@ export const SavingsGoalFormTab = memo(function SavingsGoalFormTab(props: Saving
         </View>
 
         <View style={styles.fieldGroup}>
-          <Text style={[styles.fieldLabel, { color: c.textMuted }]}>Target Due Date (Tap to Pick)</Text>
+          <Text style={[styles.fieldLabel, { color: c.textMuted }]}>Target date</Text>
           <TouchableOpacity
             activeOpacity={0.8}
             onPress={onPickDate}
@@ -132,15 +146,14 @@ export const SavingsGoalFormTab = memo(function SavingsGoalFormTab(props: Saving
               styles.inputWrap,
               {
                 backgroundColor: c.inputBg,
-                borderColor: c.border,
                 justifyContent: 'space-between',
               },
             ]}
           >
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
-              <Ionicons name="calendar" size={18} color={c.warning} style={styles.inputIcon} />
-              <Text style={[{ fontSize: 14, fontWeight: '700', color: c.text }]}>
-                {goalTargetDate || 'Select Date'}
+              <Ionicons name="calendar-outline" size={18} color={warnInk} />
+              <Text numeric style={{ fontSize: 14.5, fontWeight: '600', color: c.text }}>
+                {goalTargetDate || 'Select date'}
               </Text>
             </View>
             <Ionicons name="chevron-forward" size={16} color={c.textMuted} />
@@ -148,54 +161,38 @@ export const SavingsGoalFormTab = memo(function SavingsGoalFormTab(props: Saving
         </View>
 
         {/* Recurring Chit / RD Switch */}
-        <View style={[styles.recurringToggleRow, { backgroundColor: c.inputBg, borderColor: c.border }]}>
+        <View style={[styles.recurringToggleRow, { backgroundColor: c.inputBg }]}>
           <View style={styles.recurringToggleLeft}>
-            <Ionicons name="shield-checkmark" size={20} color={goalIsRecurring ? c.warning : c.textMuted} />
+            <Ionicons name="shield-checkmark-outline" size={20} color={goalIsRecurring ? warnInk : c.textMuted} />
             <View style={{ flex: 1 }}>
-              <Text style={[styles.recurringTitle, { color: c.text }]}>Recurring Chit / Deposit</Text>
+              <Text style={[styles.recurringTitle, { color: c.text }]}>Recurring chit or deposit</Text>
               <Text style={[styles.recurringSub, { color: c.textMuted }]}>
-                Automate installment tracking for chits, RDs, or SIPs
+                Track scheduled RD, chit, or SIP deposits
               </Text>
             </View>
           </View>
 
-          <TouchableOpacity
-            activeOpacity={0.8}
-            onPress={() => {
-              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-              const nextVal = !goalIsRecurring;
+          <LuxurySwitch
+            value={goalIsRecurring}
+            onValueChange={(nextVal) => {
               setGoalIsRecurring(nextVal);
               if (nextVal && !goalRecurringAmount && goalTargetAmount) {
                 setGoalRecurringAmount(String(Math.round(Number.parseFloat(goalTargetAmount) / 12) || ''));
               }
             }}
-            style={[
-              styles.togglePill,
-              {
-                backgroundColor: goalIsRecurring ? c.warning : c.card,
-                borderColor: goalIsRecurring ? c.warning : c.border,
-              },
-            ]}
-          >
-            <View
-              style={[
-                styles.toggleKnob,
-                {
-                  backgroundColor: goalIsRecurring ? c.onWarning : c.textMuted,
-                  transform: [{ translateX: goalIsRecurring ? 18 : 2 }],
-                },
-              ]}
-            />
-          </TouchableOpacity>
+            colors={c}
+            activeColor={c.warning}
+            accessibilityLabel="Recurring chit or deposit"
+          />
         </View>
 
         {/* Recurring Installment Configuration Panel */}
         {goalIsRecurring && (
-          <View style={[styles.recurringBox, { backgroundColor: c.inputBg, borderColor: c.warning + '40' }]}>
+          <View style={[styles.recurringBox, { backgroundColor: c.inputBg }]}>
             <View style={styles.fieldGroup}>
-              <Text style={[styles.fieldLabel, { color: c.warning }]}>Installment Amount ({currSymbol})</Text>
-              <View style={[styles.amountInputWrap, { backgroundColor: c.card, borderColor: c.border }]}>
-                <Text style={[styles.currencyPrefix, { color: c.warning }]}>{currSymbol}</Text>
+              <Text style={[styles.fieldLabel, { color: warnInk }]}>Installment amount ({currSymbol})</Text>
+              <View style={[styles.amountInputWrap, { backgroundColor: c.card }]}>
+                <Text style={[styles.currencyPrefix, { color: warnOnCard }]}>{currSymbol}</Text>
                 <TextInput
                   style={[styles.amountInput, { color: c.text }]}
                   placeholder="1000.00"
@@ -208,7 +205,7 @@ export const SavingsGoalFormTab = memo(function SavingsGoalFormTab(props: Saving
             </View>
 
             <View style={styles.fieldGroup}>
-              <Text style={[styles.recurringBoxLabel, { color: c.textMuted }]}>DEPOSIT FREQUENCY</Text>
+              <Text style={[styles.recurringBoxLabel, { color: c.textMuted }]}>Deposit schedule</Text>
               <View style={styles.freqRow}>
                 {['MONTHLY', 'WEEKLY', 'BI_WEEKLY', 'YEARLY', 'CUSTOM'].map((freq) => {
                   const isSel = goalFrequency === freq;
@@ -224,7 +221,6 @@ export const SavingsGoalFormTab = memo(function SavingsGoalFormTab(props: Saving
                         styles.freqChip,
                         {
                           backgroundColor: isSel ? c.warning : c.card,
-                          borderColor: isSel ? c.warning : c.border,
                         },
                       ]}
                     >
@@ -232,13 +228,12 @@ export const SavingsGoalFormTab = memo(function SavingsGoalFormTab(props: Saving
                         style={[
                           styles.freqChipText,
                           {
-                            color: isSel ? c.onWarning : c.textMuted,
-                            fontWeight: isSel ? '800' : '600',
-                            fontSize: 11,
+                            color: isSel ? c.onWarning : c.text,
+                            fontWeight: isSel ? '700' : '500',
                           },
                         ]}
                       >
-                        {freq.replace('_', ' ')}
+                        {(freq.charAt(0) + freq.slice(1).toLowerCase()).replace('_', '-')}
                       </Text>
                     </TouchableOpacity>
                   );
@@ -247,15 +242,13 @@ export const SavingsGoalFormTab = memo(function SavingsGoalFormTab(props: Saving
             </View>
 
             {goalFrequency === 'CUSTOM' && (
-              <View style={[styles.fieldGroup, { marginTop: 12 }]}>
-                <Text style={[styles.recurringBoxLabel, { color: c.textMuted }]}>CUSTOM INTERVAL (DAYS)</Text>
+              <View style={styles.fieldGroup}>
+                <Text style={[styles.recurringBoxLabel, { color: c.textMuted }]}>Repeat every (days)</Text>
                 <TextInput
                   style={[
-                    styles.textInput,
                     styles.customDaysInput,
                     {
                       backgroundColor: c.card,
-                      borderColor: c.border,
                       color: c.text,
                     },
                   ]}
@@ -271,38 +264,29 @@ export const SavingsGoalFormTab = memo(function SavingsGoalFormTab(props: Saving
         )}
 
         {!!submitError && (
-          <View
-            style={[
-              styles.submitErrorBanner,
-              { backgroundColor: c.danger + '18', borderColor: c.danger + '55' },
-            ]}
-          >
-            <Ionicons name="alert-circle" size={16} color={c.danger} />
-            <Text style={[styles.submitErrorText, { color: c.danger }]}>{submitError}</Text>
+          <View style={[styles.submitErrorBanner, { backgroundColor: c.danger + '18' }]}>
+            <Ionicons name="alert-circle" size={16} color={dangerOnCard} />
+            <Text style={[styles.submitErrorText, { color: dangerOnCard }]}>{submitError}</Text>
           </View>
         )}
 
-        <TouchableOpacity
-          activeOpacity={0.85}
+        <AppButton
+          colors={c}
+          label={
+            isEditMode && editType === 'savings'
+              ? 'Update goal'
+              : goalIsRecurring
+                ? 'Start recurring plan'
+                : 'Save goal'
+          }
+          icon="flag-outline"
+          iconPosition="right"
+          size="lg"
+          bgColor={c.warning}
+          fgColor={c.onWarning}
+          loading={isSubmitting}
           onPress={handleSaveSavingsGoal}
-          disabled={isSubmitting}
-          style={[styles.submitBtn, { backgroundColor: c.warning, opacity: isSubmitting ? 0.7 : 1 }]}
-        >
-          {isSubmitting ? (
-            <ActivityIndicator size="small" color={c.onWarning} />
-          ) : (
-            <View style={styles.submitBtnInner}>
-              <Text style={[styles.submitBtnText, { color: c.onWarning }]}>
-                {isEditMode && editType === 'savings'
-                  ? 'Update Milestone'
-                  : goalIsRecurring
-                  ? 'Activate Recurring Plan'
-                  : 'Configure Milestone'}
-              </Text>
-              <Ionicons name="flag" size={20} color={c.onWarning} />
-            </View>
-          )}
-        </TouchableOpacity>
+        />
       </View>
     </StaggeredView>
   );

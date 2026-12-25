@@ -4,6 +4,7 @@ import {
   StyleSheet,
   TouchableOpacity,
   RefreshControl,
+  DeviceEventEmitter,
   useWindowDimensions,
 } from 'react-native';
 import { ThemedText as Text } from '../../components/ThemedText';
@@ -16,12 +17,14 @@ import { useAuth } from '../../context/AuthContext';
 import { useAlert } from '../../context/AlertContext';
 import { apiRequest, ApiError } from '../../services/api';
 import { getCurrencySymbol } from '../../services/currency';
-import { Colors } from '../../constants/theme';
+import { Colors, ensureColorContrast, radius } from '../../constants/theme';
 import { AmbientAura } from '../../components/AmbientAura';
 import { EditSubscriptionModal } from '../../components/EditSubscriptionModal';
 import { ThemeToggleBtn } from '../../components/ThemeToggleBtn';
 import { OfflineBanner } from '../../components/OfflineBanner';
 import { ImmersiveLoader } from '../../components/ImmersiveLoader';
+import { SyncStatusRibbon } from '../../components/ui';
+import { BACKGROUND_LEDGER_SYNC_EVENT } from '../../services/backgroundDaemons';
 import { ThemedScrollView } from '../../components/ThemedScrollbar';
 import { toLocalDateString } from '../../utils/date';
 import { dedupeCategories } from '../../utils/categories';
@@ -71,8 +74,11 @@ export default function SubscriptionsScreen() {
   // Quick Deposit modal target for Chit / Savings
   const [depositModalGoal, setDepositModalGoal] = useState<RecurringSavingsGoal | null>(null);
 
+  const fetchAbortRef = useRef<AbortController | null>(null);
+
   /**
-   * Fetches recurring subscriptions, recurring incomes, and recurring savings goals.
+   * Fetches recurring subscriptions, recurring incomes, and recurring savings goals
+   * with AbortController cancellation so rapid tab switches never race.
    */
   const fetchAllRecurringData = async () => {
     if (!userId) {
@@ -80,14 +86,20 @@ export default function SubscriptionsScreen() {
       setRefreshing(false);
       return;
     }
+    fetchAbortRef.current?.abort();
+    const controller = new AbortController();
+    fetchAbortRef.current = controller;
+    const { signal } = controller;
+
     try {
       const [subsRes, globalCatsRes, userCatsRes, incomesRes, savingsRes] = await Promise.allSettled([
-        apiRequest<Subscription[]>(`/expenses/recurring/user/${userId}`),
-        apiRequest<Category[]>(`/categories/global`),
-        apiRequest<Category[]>(`/categories/user/${userId}`),
-        apiRequest<RecurringIncome[]>(`/incomes/user/${userId}`),
-        apiRequest<RecurringSavingsGoal[]>(`/savings/goals/user/${userId}`),
+        apiRequest<Subscription[]>(`/expenses/recurring/user/${userId}`, { signal }),
+        apiRequest<Category[]>(`/categories/global`, { signal }),
+        apiRequest<Category[]>(`/categories/user/${userId}`, { signal }),
+        apiRequest<RecurringIncome[]>(`/incomes/user/${userId}`, { signal }),
+        apiRequest<RecurringSavingsGoal[]>(`/savings/goals/user/${userId}`, { signal }),
       ]);
+      if (signal.aborted) return;
 
       if (subsRes.status === 'fulfilled') {
         setSubscriptions(Array.isArray(subsRes.value) ? subsRes.value : []);
@@ -136,12 +148,16 @@ export default function SubscriptionsScreen() {
         setFetchError(null);
       }
     } catch (e: unknown) {
+      if (signal.aborted) return;
       console.warn('[SubscriptionsScreen] Failed to load recurring commitments:', e);
       const isApiErr = e instanceof ApiError;
       setFetchError(isApiErr ? e.message : 'Could not synchronize recurring commitments.');
     } finally {
-      setIsLoading(false);
-      setRefreshing(false);
+      if (fetchAbortRef.current === controller) {
+        fetchAbortRef.current = null;
+        setIsLoading(false);
+        setRefreshing(false);
+      }
     }
   };
 
@@ -155,6 +171,16 @@ export default function SubscriptionsScreen() {
       void fetchAllRecurringDataRef.current();
     }, [])
   );
+
+  useEffect(() => {
+    const sub = DeviceEventEmitter.addListener(BACKGROUND_LEDGER_SYNC_EVENT, () => {
+      void fetchAllRecurringDataRef.current();
+    });
+    return () => {
+      sub.remove();
+      fetchAbortRef.current?.abort();
+    };
+  }, []);
 
   const onRefresh = () => {
     setRefreshing(true);
@@ -176,13 +202,15 @@ export default function SubscriptionsScreen() {
           text: 'Cancel Plan',
           style: 'destructive',
           onPress: async () => {
+            const snapshot = subscriptions;
+            setSubscriptions((prev) => prev.filter((s) => s.id !== sub.id));
+            Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
             try {
               await apiRequest(`/expenses/recurring/${sub.id}`, {
                 method: 'DELETE',
               });
-              Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-              setSubscriptions((prev) => prev.filter((s) => s.id !== sub.id));
             } catch (e: unknown) {
+              setSubscriptions(snapshot);
               const msg = e instanceof ApiError ? e.message : 'Could not delete subscription.';
               showAlert('Cancellation Error', msg);
             }
@@ -206,14 +234,15 @@ export default function SubscriptionsScreen() {
           text: 'Delete Inflow',
           style: 'destructive',
           onPress: async () => {
+            const snapshot = recurringIncomes;
+            setRecurringIncomes((prev) => prev.filter((i) => i.id !== inc.id));
+            Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
             try {
               await apiRequest(`/incomes/${inc.id}/user/${userId}`, {
                 method: 'DELETE',
               });
-              Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-              setRecurringIncomes((prev) => prev.filter((i) => i.id !== inc.id));
-              showAlert('Deleted', 'Recurring income stream removed successfully.', undefined, 'success');
             } catch (e: unknown) {
+              setRecurringIncomes(snapshot);
               const msg = e instanceof ApiError ? e.message : 'Could not delete income stream.';
               showAlert('Delete Error', msg, undefined, 'error');
             }
@@ -262,14 +291,15 @@ export default function SubscriptionsScreen() {
           text: 'Delete Plan',
           style: 'destructive',
           onPress: async () => {
+            const snapshot = recurringSavings;
+            setRecurringSavings((prev) => prev.filter((g) => g.id !== goal.id));
+            Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
             try {
               await apiRequest(`/savings/goals/${goal.id}/user/${userId}`, {
                 method: 'DELETE',
               });
-              Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-              setRecurringSavings((prev) => prev.filter((g) => g.id !== goal.id));
-              showAlert('Deleted', 'Chit / savings plan removed successfully.', undefined, 'success');
             } catch (e: unknown) {
+              setRecurringSavings(snapshot);
               const msg = e instanceof ApiError ? e.message : 'Could not delete savings goal.';
               showAlert('Delete Error', msg, undefined, 'error');
             }
@@ -362,10 +392,10 @@ export default function SubscriptionsScreen() {
       <View style={[styles.errorWrapper, { backgroundColor: c.bg }]}>
         <AmbientAura />
         <View style={styles.errorCard}>
-          <View style={[styles.errorIconBox, { backgroundColor: c.accent + '20' }]}>
-            <Ionicons name="cloud-offline-outline" size={38} color={c.accent} />
+          <View style={[styles.errorIconBox, { backgroundColor: c.danger + '1A' }]}>
+            <Ionicons name="cloud-offline-outline" size={38} color={c.danger} />
           </View>
-          <Text style={[styles.errorTitle, { color: c.text }]}>Unable to Load Commitments</Text>
+          <Text display style={[styles.errorTitle, { color: c.text }]}>Unable to load commitments</Text>
           <Text style={[styles.errorDesc, { color: c.textMuted }]}>{fetchError}</Text>
           <TouchableOpacity
             activeOpacity={0.85}
@@ -408,17 +438,21 @@ export default function SubscriptionsScreen() {
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
-            refreshing={refreshing}
+            refreshing={false}
             onRefresh={onRefresh}
-            tintColor={c.primary}
-            title="Syncing Subscriptions..."
-            titleColor={c.textMuted}
-            colors={[c.primary, c.accent]}
-            progressBackgroundColor={c.card}
-            progressViewOffset={Math.max(insets.top + 10, 48)}
+            tintColor="transparent"
+            colors={[c.primary]}
+            progressBackgroundColor={c.cardTotalBg}
+            progressViewOffset={Math.max(insets.top + 64, 104)}
           />
         }
       >
+        <SyncStatusRibbon
+          refreshing={refreshing}
+          colors={c}
+          label="Syncing commitments..."
+          doneLabel="Up to date"
+        />
         {fetchError ? (
           <OfflineBanner
             message={`Offline mode · ${fetchError}`}
@@ -433,9 +467,9 @@ export default function SubscriptionsScreen() {
         {/* Header Bar */}
         <View style={styles.header}>
           <View style={styles.headerTitleWrap}>
-            <Text style={[styles.pageTitle, { color: c.text }]}>Subscriptions & Recurring</Text>
+            <Text display style={[styles.pageTitle, { color: c.text }]}>Subscriptions</Text>
             <Text style={[styles.pageSubtitle, { color: c.textMuted }]}>
-              {totalCommitmentCount} active recurring commitment{totalCommitmentCount === 1 ? '' : 's'}
+              {totalCommitmentCount} active recurring item{totalCommitmentCount === 1 ? '' : 's'}
             </Text>
           </View>
           <View style={styles.headerActions}>
@@ -445,7 +479,7 @@ export default function SubscriptionsScreen() {
               style={[styles.addBtn, { backgroundColor: c.primary }]}
               accessibilityLabel="Add Commitment"
             >
-              <Ionicons name="add" size={20} color={c.onPrimary} />
+              <Ionicons name="add" size={19} color={c.onPrimary} />
               <Text style={[styles.addBtnText, { color: c.onPrimary }]}>New</Text>
             </TouchableOpacity>
             <ThemeToggleBtn />
@@ -476,13 +510,13 @@ export default function SubscriptionsScreen() {
 
         {/* Zero State if nothing matches current filter */}
         {totalCommitmentCount === 0 && (
-          <View style={[styles.emptyCard, { backgroundColor: c.card, borderColor: c.border }]}>
-            <View style={[styles.emptyIconBox, { backgroundColor: c.primary + '15' }]}>
-              <Ionicons name="sparkles" size={32} color={c.primary} />
+          <View style={[styles.emptyCard, { backgroundColor: c.card }]}>
+            <View style={[styles.emptyIconBox, { backgroundColor: c.cardTotalBg }]}>
+              <Ionicons name="repeat-outline" size={28} color={ensureColorContrast(c.primary, c.cardTotalBg, 4.5)} />
             </View>
-            <Text style={[styles.emptyTitle, { color: c.text }]}>Zero Active Commitments</Text>
+            <Text display style={[styles.emptyTitle, { color: c.text }]}>No recurring items yet</Text>
             <Text style={[styles.emptyDesc, { color: c.textMuted }]}>
-              Track salary paychecks, chit fund installments, recurring deposits, and subscriptions all in one place.
+              Track salaries, chits, recurring deposits, and subscriptions in one view.
             </Text>
             <TouchableOpacity
               activeOpacity={0.8}
@@ -491,23 +525,21 @@ export default function SubscriptionsScreen() {
             >
               <Ionicons name="add" size={18} color={c.onPrimary} />
               <Text style={[styles.emptyActionBtnText, { color: c.onPrimary }]}>
-                Add New Commitment
+                Add commitment
               </Text>
             </TouchableOpacity>
           </View>
         )}
 
-        {/* =========================================
-            SECTION: RECURRING INCOMES (INFLOWS)
-            ========================================= */}
+        {/* SECTION: RECURRING INCOMES (INFLOWS) */}
         {showIncomes && recurringIncomes.length > 0 && (
           <View style={styles.sectionWrap}>
             <View style={styles.sectionHeaderRow}>
               <View style={styles.sectionBadgeWrap}>
-                <Ionicons name="arrow-down-circle" size={16} color={c.success} />
-                <Text style={[styles.sectionTitle, { color: c.text }]}>Recurring Inflow Streams</Text>
+                <Ionicons name="arrow-down-circle-outline" size={16} color={ensureColorContrast(c.success, c.bg, 4.5)} />
+                <Text style={[styles.sectionTitle, { color: c.text }]}>Recurring income</Text>
               </View>
-              <Text style={[styles.sectionSubtitle, { color: c.success }]}>
+              <Text numeric style={[styles.sectionSubtitle, { color: ensureColorContrast(c.success, c.bg, 4.5) }]}>
                 {isStealthMode ? `+${currSym}••••••/mo` : `+${currSym}${monthlyIncomeTotal.toLocaleString()}/mo`}
               </Text>
             </View>
@@ -527,17 +559,15 @@ export default function SubscriptionsScreen() {
           </View>
         )}
 
-        {/* =========================================
-            SECTION: RECURRING CHITS & SAVINGS GOALS
-            ========================================= */}
+        {/* SECTION: RECURRING CHITS & SAVINGS GOALS */}
         {showSavings && recurringSavings.length > 0 && (
           <View style={styles.sectionWrap}>
             <View style={styles.sectionHeaderRow}>
               <View style={styles.sectionBadgeWrap}>
-                <Ionicons name="shield-checkmark" size={16} color={c.warning} />
-                <Text style={[styles.sectionTitle, { color: c.text }]}>Chits & Recurring Deposits</Text>
+                <Ionicons name="shield-checkmark-outline" size={16} color={ensureColorContrast(c.warning, c.bg, 4.5)} />
+                <Text style={[styles.sectionTitle, { color: c.text }]}>Chits & deposits</Text>
               </View>
-              <Text style={[styles.sectionSubtitle, { color: c.warning }]}>
+              <Text numeric style={[styles.sectionSubtitle, { color: ensureColorContrast(c.warning, c.bg, 4.5) }]}>
                 {isStealthMode ? `${currSym}••••••/mo` : `${currSym}${monthlySavingsTotal.toLocaleString()}/mo`}
               </Text>
             </View>
@@ -558,17 +588,15 @@ export default function SubscriptionsScreen() {
           </View>
         )}
 
-        {/* =========================================
-            SECTION: EXPENSE SUBSCRIPTIONS (OUTFLOWS)
-            ========================================= */}
+        {/* SECTION: EXPENSE SUBSCRIPTIONS (OUTFLOWS) */}
         {showExpenses && subscriptions.length > 0 && (
           <View style={styles.sectionWrap}>
             <View style={styles.sectionHeaderRow}>
               <View style={styles.sectionBadgeWrap}>
-                <Ionicons name="repeat" size={16} color={c.primary} />
-                <Text style={[styles.sectionTitle, { color: c.text }]}>Subscription Outflows</Text>
+                <Ionicons name="repeat" size={16} color={ensureColorContrast(c.danger, c.bg, 4.5)} />
+                <Text style={[styles.sectionTitle, { color: c.text }]}>Subscriptions</Text>
               </View>
-              <Text style={[styles.sectionSubtitle, { color: c.primary }]}>
+              <Text numeric style={[styles.sectionSubtitle, { color: ensureColorContrast(c.danger, c.bg, 4.5) }]}>
                 {isStealthMode ? `-${currSym}••••••/mo` : `-${currSym}${monthlyExpenseTotal.toLocaleString()}/mo`}
               </Text>
             </View>
@@ -653,9 +681,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    paddingHorizontal: 20,
-    paddingVertical: 12,
-    borderRadius: 12,
+    paddingHorizontal: 22,
+    paddingVertical: 13,
+    borderRadius: radius.pill,
   },
   retryBtnText: {
     fontSize: 15,
@@ -669,6 +697,7 @@ const styles = StyleSheet.create({
   },
   headerTitleWrap: {
     flex: 1,
+    paddingRight: 10,
   },
   headerActions: {
     flexDirection: 'row',
@@ -676,35 +705,38 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   pageTitle: {
-    fontSize: 24,
-    fontWeight: '800',
-    letterSpacing: -0.5,
+    fontSize: 30,
+    lineHeight: 36,
+    fontWeight: '600',
+    letterSpacing: -0.6,
   },
   pageSubtitle: {
-    fontSize: 13,
+    fontSize: 13.5,
     marginTop: 2,
     fontWeight: '500',
   },
   addBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 14,
+    gap: 5,
+    paddingHorizontal: 15,
     paddingVertical: 9,
-    borderRadius: 12,
+    minHeight: 40,
+    borderRadius: radius.pill,
   },
   addBtnText: {
-    fontSize: 14,
+    fontSize: 13.5,
     fontWeight: '700',
   },
   sectionWrap: {
-    marginBottom: 20,
+    marginBottom: 22,
+    gap: 10,
   },
   sectionHeaderRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 10,
+    marginBottom: 2,
     paddingHorizontal: 2,
   },
   sectionBadgeWrap: {
@@ -713,47 +745,47 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   sectionTitle: {
-    fontSize: 15,
-    fontWeight: '800',
+    fontSize: 15.5,
+    fontWeight: '700',
   },
   sectionSubtitle: {
-    fontSize: 13,
+    fontSize: 13.5,
     fontWeight: '700',
   },
   emptyCard: {
-    borderWidth: 1,
-    borderRadius: 16,
+    borderRadius: radius.xl,
     padding: 32,
     alignItems: 'center',
-    marginVertical: 20,
+    marginVertical: 16,
   },
   emptyIconBox: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
+    width: 60,
+    height: 60,
+    borderRadius: 30,
     justifyContent: 'center',
     alignItems: 'center',
     marginBottom: 16,
   },
   emptyTitle: {
-    fontSize: 18,
-    fontWeight: '800',
+    fontSize: 20,
+    fontWeight: '600',
     marginBottom: 8,
   },
   emptyDesc: {
-    fontSize: 13,
+    fontSize: 13.5,
     textAlign: 'center',
-    lineHeight: 18,
+    lineHeight: 19,
     marginBottom: 20,
-    maxWidth: 320,
+    maxWidth: 300,
   },
   emptyActionBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: 12,
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+    minHeight: 46,
+    borderRadius: radius.pill,
   },
   emptyActionBtnText: {
     fontSize: 14,

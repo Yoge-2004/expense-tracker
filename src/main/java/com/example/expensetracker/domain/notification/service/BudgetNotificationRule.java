@@ -80,14 +80,14 @@ public class BudgetNotificationRule implements NotificationRule {
             String key = "budget:" + budget.getId() + ":" + window[0] + ":" + level;
             if (level == 100) {
                 result.add(new PendingNotification(NotificationType.BUDGET_EXCEEDED,
-                        "Budget limit reached: " + label,
-                        "You have spent " + used + " against your " + limit + " budget.", "budgets", key));
+                        "You hit your " + label + " budget",
+                        "You’ve spent " + used + " of your " + limit + " limit this period.", "budgets", key));
             } else {
                 long percent = spent.multiply(BigDecimal.valueOf(100))
                         .divide(budget.getLimitAmount(), 0, RoundingMode.DOWN).longValue();
                 result.add(new PendingNotification(NotificationType.BUDGET_WARNING,
-                        "Budget almost used: " + label,
-                        "You have used " + percent + "% of your " + limit + " budget (" + used + " spent).",
+                        label + " budget is " + percent + "% used",
+                        used + " of " + limit + " spent so far — worth keeping an eye on.",
                         "budgets", key));
             }
         }

@@ -10,9 +10,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import {
   StyleSheet,
   View,
-  Modal,
   TouchableOpacity,
-  ActivityIndicator,
   useWindowDimensions,
 } from 'react-native';
 import { ThemedText as Text } from './ThemedText';
@@ -21,6 +19,7 @@ import * as FileSystem from 'expo-file-system/legacy';
 import * as Haptics from 'expo-haptics';
 import { Colors } from '../constants/theme';
 import { ThemedScrollView } from './ThemedScrollbar';
+import { AnimatedSheetModal, AppButton, ModalHeader } from './ui';
 import { useAuth } from '../context/AuthContext';
 import { useAlert } from '../context/AlertContext';
 import { apiRequest, ApiError, getEffectiveApiBaseUrl, getSession } from '../services/api';
@@ -502,59 +501,54 @@ export const MonthlyReportModal: React.FC<MonthlyReportModalProps> = ({ visible,
   return (
     <>
       {/* Main Period Selection Modal */}
-      <Modal
+      <AnimatedSheetModal
         visible={visible}
-        transparent={true}
-        animationType="slide"
-        onRequestClose={onClose}
-      >
-        <View style={[styles.backdrop, { justifyContent: isLargeScreen ? 'center' : 'flex-end', padding: isLargeScreen ? 20 : 0 }]}>
-          <View style={[styles.card, {
-            backgroundColor: c.card,
-            borderColor: c.border,
+        onClose={onClose}
+        handleColor={c.textMuted + '40'}
+        sheetStyle={[
+          styles.card,
+          {
+            backgroundColor: c.surface,
             borderBottomLeftRadius: isLargeScreen ? 28 : 0,
             borderBottomRightRadius: isLargeScreen ? 28 : 0,
             maxWidth: 580,
             width: '100%',
             alignSelf: 'center',
-          }]}>
-            {/* Header */}
-            <View style={styles.headerRow}>
-              <View style={styles.headerLeft}>
-                <Ionicons name="document-text" size={24} color={c.primary} />
-                <Text style={[styles.title, { color: c.text }]}>Financial Summary</Text>
-              </View>
-              <TouchableOpacity onPress={onClose}>
-                <Ionicons name="close-circle" size={24} color={c.textMuted} />
-              </TouchableOpacity>
-            </View>
-
-            <Text style={[styles.subtitle, { color: c.textMuted }]}>
-              Account inception: <Text style={{ fontWeight: '700', color: c.text }}>{ALL_MONTHS[startMonth - 1]?.full} {startYear}</Text>
-            </Text>
+            borderWidth: 0,
+          },
+        ]}
+      >
+        <ModalHeader
+          colors={c}
+          title="Financial summary"
+          subtitle={`Account inception: ${ALL_MONTHS[startMonth - 1]?.full} ${startYear}`}
+          icon="document-text-outline"
+          onClose={onClose}
+          closeLabel="Close financial summary"
+        />
 
             {/* Transfer Progress Bar */}
             {transferProgress && transferProgress.active && (
-              <View style={[styles.transferCard, { backgroundColor: c.inputBg, borderColor: transferProgress.done ? '#10B981' : c.primary }]}>
+              <View style={[styles.transferCard, { backgroundColor: c.inputBg, borderColor: transferProgress.done ? c.success : c.primary }]}>
                 <View style={styles.transferHeader}>
                   <View style={styles.transferIconCol}>
-                    <View style={[styles.transferIconBox, { backgroundColor: (transferProgress.done ? '#10B981' : c.primary) + '25' }]}>
+                    <View style={[styles.transferIconBox, { backgroundColor: (transferProgress.done ? c.success : c.primary) + '25' }]}>
                       <Ionicons
                         name={transferProgress.done ? 'checkmark-circle' : 'cloud-download-outline'}
                         size={22}
-                        color={transferProgress.done ? '#10B981' : c.primary}
+                        color={transferProgress.done ? c.success : c.primary}
                       />
                     </View>
                     <View style={{ flex: 1, minWidth: 0 }}>
                       <Text style={[styles.transferFilename, { color: c.text }]} numberOfLines={1}>
                         {transferProgress.filename}
                       </Text>
-                      <Text style={[styles.transferStage, { color: transferProgress.done ? '#10B981' : c.textMuted }]} numberOfLines={1}>
+                      <Text style={[styles.transferStage, { color: transferProgress.done ? c.success : c.textMuted }]} numberOfLines={1}>
                         {transferProgress.stage}
                       </Text>
                     </View>
                   </View>
-                  <Text style={[styles.transferPct, { color: transferProgress.done ? '#10B981' : c.primary }]}>
+                  <Text style={[styles.transferPct, { color: transferProgress.done ? c.success : c.primary }]}>
                     {Math.round(transferProgress.percent)}%
                   </Text>
                 </View>
@@ -564,7 +558,7 @@ export const MonthlyReportModal: React.FC<MonthlyReportModalProps> = ({ visible,
                       styles.transferFill,
                       {
                         width: `${Math.min(100, Math.max(5, transferProgress.percent))}%`,
-                        backgroundColor: transferProgress.done ? '#10B981' : c.primary,
+                        backgroundColor: transferProgress.done ? c.success : c.primary,
                       },
                     ]}
                   />
@@ -674,99 +668,80 @@ export const MonthlyReportModal: React.FC<MonthlyReportModalProps> = ({ visible,
 
             {/* Action Buttons */}
             <View style={styles.actionsCol}>
-              {/* Option 1: View / Share HTML Statement */}
-              <TouchableOpacity
-                activeOpacity={0.85}
-                disabled={loading}
+              <AppButton
+                colors={c}
+                label="View financial statement"
+                icon="document-text-outline"
+                variant="primary"
+                size="lg"
+                loading={loading}
                 onPress={handleFetchReport}
-                style={[styles.primaryActionBtn, { backgroundColor: c.primary }]}
-              >
-                {loading ? (
-                  <ActivityIndicator size="small" color={c.onPrimary} />
-                ) : (
-                  <>
-                    <Ionicons name="document-text-outline" size={18} color={c.onPrimary} />
-                    <Text style={[styles.primaryActionText, { color: c.onPrimary }]}>
-                      View Financial Statement
-                    </Text>
-                  </>
-                )}
-              </TouchableOpacity>
+              />
 
-              {/* Option 2: Dispatch Email Report */}
-              <TouchableOpacity
-                activeOpacity={0.85}
+              <AppButton
+                colors={c}
+                label="Email statement"
+                icon="mail-outline"
+                variant="tonal"
+                size="md"
                 disabled={loading}
                 onPress={handleSendEmail}
-                style={[styles.secondaryActionBtn, { backgroundColor: c.inputBg, borderColor: c.border }]}
-              >
-                <Ionicons name="mail-outline" size={18} color={c.text} />
-                <Text style={[styles.secondaryActionText, { color: c.text }]}>
-                  Email Statement
-                </Text>
-              </TouchableOpacity>
+              />
 
-              {/* Option 3: Export PDF & Excel for Selected Period */}
-              <View style={{ flexDirection: 'row', gap: 10, marginTop: 4 }}>
-                <TouchableOpacity
-                  activeOpacity={0.85}
+              <View style={{ flexDirection: 'row', gap: 10, marginTop: 2 }}>
+                <AppButton
+                  colors={c}
+                  label="Export PDF"
+                  icon="document-text-outline"
+                  variant="ghost"
+                  size="md"
                   disabled={loading}
                   onPress={handleExportPdf}
-                  style={[styles.secondaryActionBtn, { flex: 1, backgroundColor: c.inputBg, borderColor: c.border }]}
-                >
-                  <Ionicons name="document-text-outline" size={17} color={c.primary} />
-                  <Text style={[styles.secondaryActionText, { color: c.text, fontSize: 13 }]}>
-                    Export PDF
-                  </Text>
-                </TouchableOpacity>
+                  style={{ flex: 1 }}
+                />
 
-                <TouchableOpacity
-                  activeOpacity={0.85}
+                <AppButton
+                  colors={c}
+                  label="Export Excel"
+                  icon="grid-outline"
+                  variant="ghost"
+                  size="md"
                   disabled={loading}
                   onPress={handleExportExcel}
-                  style={[styles.secondaryActionBtn, { flex: 1, backgroundColor: c.inputBg, borderColor: c.border }]}
-                >
-                  <Ionicons name="grid-outline" size={17} color={c.primary} />
-                  <Text style={[styles.secondaryActionText, { color: c.text, fontSize: 13 }]}>
-                    Export Excel
-                  </Text>
-                </TouchableOpacity>
+                  style={{ flex: 1 }}
+                />
               </View>
             </View>
-          </View>
-        </View>
-      </Modal>
+      </AnimatedSheetModal>
 
       {/* Visual Report & HTML Statement Viewer Modal */}
-      <Modal
+      <AnimatedSheetModal
         visible={showPreviewModal}
-        transparent={true}
-        animationType="slide"
-        onRequestClose={() => setShowPreviewModal(false)}
-      >
-        <View style={[styles.previewBackdrop, { justifyContent: isLargeScreen ? 'center' : 'flex-end', padding: isLargeScreen ? 20 : 0 }]}>
-          <View style={[styles.previewCard, {
-            backgroundColor: c.card,
-            borderColor: c.border,
+        onClose={() => setShowPreviewModal(false)}
+        handleColor={c.textMuted + '40'}
+        sheetStyle={[
+          styles.previewCard,
+          {
+            backgroundColor: c.surface,
             borderBottomLeftRadius: isLargeScreen ? 28 : 0,
             borderBottomRightRadius: isLargeScreen ? 28 : 0,
             maxWidth: 620,
             width: '100%',
             alignSelf: 'center',
-          }]}>
-            <View style={styles.previewHeader}>
-              <View>
-                <Text style={[styles.previewTitle, { color: c.text }]}>
-                  {selectedMonthObj?.full} {selectedYear} Statement
-                </Text>
-                <Text style={[styles.previewSub, { color: c.textMuted }]}>
-                  Consolidated Monthly Ledger & Analysis
-                </Text>
-              </View>
-              <TouchableOpacity onPress={() => setShowPreviewModal(false)}>
-                <Ionicons name="close-circle" size={26} color={c.textMuted} />
-              </TouchableOpacity>
-            </View>
+            borderWidth: 0,
+          },
+        ]}
+      >
+        <View style={{ paddingHorizontal: 20, paddingTop: 6 }}>
+          <ModalHeader
+            colors={c}
+            title={`${selectedMonthObj?.full} ${selectedYear}`}
+            subtitle="Consolidated monthly ledger & analysis"
+            icon="reader-outline"
+            onClose={() => setShowPreviewModal(false)}
+            closeLabel="Close statement preview"
+          />
+        </View>
 
             {/* Scrollable Report Content */}
             <ThemedScrollView
@@ -854,20 +829,16 @@ export const MonthlyReportModal: React.FC<MonthlyReportModalProps> = ({ visible,
 
             {/* Action Bar */}
             <View style={styles.previewActions}>
-              <TouchableOpacity
-                activeOpacity={0.85}
+              <AppButton
+                colors={c}
+                label="Share / export HTML statement"
+                icon="share-social-outline"
+                variant="primary"
+                size="lg"
                 onPress={handleShareHtml}
-                style={[styles.shareBtn, { backgroundColor: c.primary }]}
-              >
-                <Ionicons name="share-social" size={18} color={c.onPrimary} />
-                <Text style={[styles.shareBtnText, { color: c.onPrimary }]}>
-                  Share / Export HTML Statement
-                </Text>
-              </TouchableOpacity>
+              />
             </View>
-          </View>
-        </View>
-      </Modal>
+      </AnimatedSheetModal>
     </>
   );
 };

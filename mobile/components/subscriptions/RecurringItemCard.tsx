@@ -1,10 +1,9 @@
 /**
  * @file RecurringItemCard.tsx
- * @description Unified card component for recurring financial commitments:
+ * @description Tonal Material 3 card component for recurring commitments:
  * - Subscriptions (outflows)
  * - Inflows (recurring income streams)
  * - Chit Funds & Recurring Deposits (savings goals)
- * Wrapped in SwipeableCard with due dates, progress bars, and accessible action buttons.
  */
 
 import React, { memo } from 'react';
@@ -12,7 +11,8 @@ import { View, StyleSheet, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { ThemedText as Text } from '../ThemedText';
 import { SwipeableCard } from '../SwipeableCard';
-import { ThemeColors, getCategoryColor, getCategoryIconName } from '../../constants/theme';
+import { ThemeColors, ensureColorContrast, getCategoryColor, radius } from '../../constants/theme';
+import { CategoryIcon } from '../ui/CategoryIcon';
 import {
   Subscription,
   RecurringIncome,
@@ -33,6 +33,12 @@ export interface RecurringItemCardProps {
   onDeposit?: (goal: RecurringSavingsGoal) => void;
 }
 
+const formatFreq = (frequency?: string, intervalDays?: number) => {
+  if (frequency === 'CUSTOM' && intervalDays) return `Every ${intervalDays}d`;
+  const raw = frequency || 'MONTHLY';
+  return (raw.charAt(0) + raw.slice(1).toLowerCase()).replace('_', '-');
+};
+
 export const RecurringItemCard = memo(function RecurringItemCard({
   item,
   type,
@@ -43,6 +49,11 @@ export const RecurringItemCard = memo(function RecurringItemCard({
   onDelete,
   onDeposit,
 }: RecurringItemCardProps) {
+  const dangerInk = ensureColorContrast(c.danger, c.card, 4.5);
+  const primaryInk = ensureColorContrast(c.primary, c.card, 4.5);
+  const successInk = ensureColorContrast(c.success, c.card, 4.5);
+  const warnInk = ensureColorContrast(c.warning, c.card, 4.5);
+
   if (type === 'income') {
     const inc = item as RecurringIncome;
     const days = getDaysUntil(inc.nextDueDate);
@@ -50,34 +61,26 @@ export const RecurringItemCard = memo(function RecurringItemCard({
 
     return (
       <SwipeableCard onEdit={onEdit} onDelete={onDelete} editColor={c.success}>
-        <View
-          style={[
-            styles.card,
-            {
-              backgroundColor: c.card,
-              borderColor: isToday ? c.success : c.border,
-            },
-          ]}
-        >
+        <View style={[styles.card, { backgroundColor: c.card }]}>
           <View style={styles.topRow}>
             <View style={styles.leftMeta}>
               <View style={[styles.iconBox, { backgroundColor: c.success + '18' }]}>
-                <Ionicons name="cash-outline" size={18} color={c.success} />
+                <Ionicons name="arrow-down-outline" size={18} color={successInk} />
               </View>
               <View style={styles.textMeta}>
                 <Text style={[styles.title, { color: c.text }]}>{inc.source}</Text>
                 <View style={styles.subRow}>
-                  <Text style={[styles.catBadgeText, { color: c.success }]}>Guaranteed Inflow</Text>
-                  <Text style={[styles.dot, { color: c.textMuted }]}>•</Text>
+                  <Text style={[styles.catBadgeText, { color: successInk }]}>Recurring income</Text>
+                  <Text style={[styles.dot, { color: c.textMuted }]}>·</Text>
                   <Text style={[styles.freqText, { color: c.textMuted }]}>
-                    {inc.frequency === 'CUSTOM' && inc.intervalDays ? `Every ${inc.intervalDays}d` : (inc.frequency || 'MONTHLY')}
+                    {formatFreq(inc.frequency, inc.intervalDays)}
                   </Text>
                 </View>
               </View>
             </View>
 
             <View style={styles.rightMeta}>
-              <Text style={[styles.amount, { color: c.success, fontWeight: '800' }]}>
+              <Text numeric style={[styles.amount, { color: successInk }]}>
                 {isStealthMode ? `+${currSym}••••••` : `+${currSym}${Number(inc.amount || 0).toLocaleString('en-IN')}`}
               </Text>
             </View>
@@ -87,27 +90,28 @@ export const RecurringItemCard = memo(function RecurringItemCard({
             <View
               style={[
                 styles.dueBadge,
-                { backgroundColor: isToday ? c.success + '20' : c.inputBg },
+                { backgroundColor: isToday ? c.success + '1F' : c.inputBg },
               ]}
             >
               <Ionicons
                 name="calendar-outline"
                 size={12}
-                color={isToday ? c.success : c.textMuted}
+                color={isToday ? successInk : c.textMuted}
               />
               <Text
+                numeric
                 style={[
                   styles.dueBadgeText,
-                  { color: isToday ? c.success : c.textMuted },
+                  { color: isToday ? successInk : c.textMuted },
                 ]}
               >
                 {days === 999
-                  ? 'Active stream'
+                  ? 'Active'
                   : days === 0
-                  ? 'Landing Today!'
+                  ? 'Due today'
                   : days < 0
                   ? `Due ${Math.abs(days)}d ago`
-                  : `Next: in ${days} days`}
+                  : `In ${days} days`}
               </Text>
             </View>
 
@@ -119,7 +123,7 @@ export const RecurringItemCard = memo(function RecurringItemCard({
                 accessibilityRole="button"
                 accessibilityLabel="Edit income stream"
               >
-                <Ionicons name="pencil" size={14} color={c.primary} />
+                <Ionicons name="pencil-outline" size={14} color={primaryInk} />
               </TouchableOpacity>
               <TouchableOpacity
                 activeOpacity={0.7}
@@ -128,7 +132,7 @@ export const RecurringItemCard = memo(function RecurringItemCard({
                 accessibilityRole="button"
                 accessibilityLabel="Delete income stream"
               >
-                <Ionicons name="trash-outline" size={14} color={c.accent} />
+                <Ionicons name="trash-outline" size={14} color={dangerInk} />
               </TouchableOpacity>
             </View>
           </View>
@@ -148,47 +152,38 @@ export const RecurringItemCard = memo(function RecurringItemCard({
 
     return (
       <SwipeableCard onEdit={onEdit} onDelete={onDelete} editColor={c.warning}>
-        <View
-          style={[
-            styles.card,
-            {
-              backgroundColor: c.card,
-              borderColor: isUrgent || isOverdue ? c.warning : c.border,
-            },
-          ]}
-        >
+        <View style={[styles.card, { backgroundColor: c.card }]}>
           <View style={styles.topRow}>
             <View style={styles.leftMeta}>
               <View style={[styles.iconBox, { backgroundColor: c.warning + '18' }]}>
-                <Ionicons name="file-tray-full-outline" size={18} color={c.warning} />
+                <Ionicons name="shield-checkmark-outline" size={18} color={warnInk} />
               </View>
               <View style={styles.textMeta}>
                 <Text style={[styles.title, { color: c.text }]}>{goal.name}</Text>
                 <View style={styles.subRow}>
-                  <Text style={[styles.catBadgeText, { color: c.warning }]}>Chit / RD Plan</Text>
-                  <Text style={[styles.dot, { color: c.textMuted }]}>•</Text>
+                  <Text style={[styles.catBadgeText, { color: warnInk }]}>Chit / RD</Text>
+                  <Text style={[styles.dot, { color: c.textMuted }]}>·</Text>
                   <Text style={[styles.freqText, { color: c.textMuted }]}>
-                    {goal.frequency === 'CUSTOM' && goal.intervalDays ? `Every ${goal.intervalDays}d` : (goal.frequency || 'MONTHLY')}
+                    {formatFreq(goal.frequency, goal.intervalDays)}
                   </Text>
                 </View>
               </View>
             </View>
 
             <View style={styles.rightMeta}>
-              <Text style={[styles.amount, { color: c.warning, fontWeight: '800' }]}>
+              <Text numeric style={[styles.amount, { color: warnInk }]}>
                 {isStealthMode ? `${currSym}••••••` : `${currSym}${Number(goal.recurringAmount || 0).toLocaleString('en-IN')}`}
-                <Text style={{ fontSize: 11, fontWeight: '500', color: c.textMuted }}> / cycle</Text>
               </Text>
+              <Text style={{ fontSize: 11, color: c.textMuted }}>per cycle</Text>
             </View>
           </View>
 
-          {/* Goal Progress bar */}
           <View style={styles.progressWrap}>
             <View style={styles.progressMeta}>
-              <Text style={[styles.progressVal, { color: c.textMuted }]}>
-                {isStealthMode ? `Accumulated: ${currSym}••••••` : `Accumulated: ${currSym}${current.toLocaleString()} of ${currSym}${target.toLocaleString()}`}
+              <Text numeric style={[styles.progressVal, { color: c.textMuted }]}>
+                {isStealthMode ? `Saved ${currSym}••••••` : `${currSym}${current.toLocaleString()} of ${currSym}${target.toLocaleString()}`}
               </Text>
-              <Text style={[styles.progressPct, { color: c.warning }]}>{pct}%</Text>
+              <Text numeric style={[styles.progressPct, { color: warnInk }]}>{pct}%</Text>
             </View>
             <View style={[styles.progressTrack, { backgroundColor: c.inputBg }]}>
               <View style={[styles.progressFill, { width: `${pct}%`, backgroundColor: c.warning }]} />
@@ -199,27 +194,28 @@ export const RecurringItemCard = memo(function RecurringItemCard({
             <View
               style={[
                 styles.dueBadge,
-                { backgroundColor: isUrgent || isOverdue ? c.warning + '20' : c.inputBg },
+                { backgroundColor: isUrgent || isOverdue ? c.warning + '1F' : c.inputBg },
               ]}
             >
               <Ionicons
-                name={isUrgent ? 'flame' : 'alarm-outline'}
+                name={isUrgent ? 'flame-outline' : 'alarm-outline'}
                 size={12}
-                color={isUrgent || isOverdue ? c.warning : c.textMuted}
+                color={isUrgent || isOverdue ? warnInk : c.textMuted}
               />
               <Text
+                numeric
                 style={[
                   styles.dueBadgeText,
-                  { color: isUrgent || isOverdue ? c.warning : c.textMuted },
+                  { color: isUrgent || isOverdue ? warnInk : c.textMuted },
                 ]}
               >
                 {days === 999
-                  ? 'Cycle Active'
+                  ? 'Active'
                   : isOverdue
-                  ? `Due by ${Math.abs(days)}d`
+                  ? `${Math.abs(days)}d overdue`
                   : days === 0
-                  ? 'Installment Due Today!'
-                  : `Due in ${days} days`}
+                  ? 'Due today'
+                  : `Due in ${days}d`}
               </Text>
             </View>
 
@@ -231,7 +227,7 @@ export const RecurringItemCard = memo(function RecurringItemCard({
                 accessibilityRole="button"
                 accessibilityLabel="Edit chit plan"
               >
-                <Ionicons name="pencil" size={14} color={c.warning} />
+                <Ionicons name="pencil-outline" size={14} color={warnInk} />
               </TouchableOpacity>
               <TouchableOpacity
                 activeOpacity={0.7}
@@ -240,11 +236,11 @@ export const RecurringItemCard = memo(function RecurringItemCard({
                 accessibilityRole="button"
                 accessibilityLabel="Delete chit plan"
               >
-                <Ionicons name="trash-outline" size={14} color={c.accent} />
+                <Ionicons name="trash-outline" size={14} color={dangerInk} />
               </TouchableOpacity>
               {onDeposit && (
                 <TouchableOpacity
-                  activeOpacity={0.7}
+                  activeOpacity={0.75}
                   onPress={() => onDeposit(goal)}
                   style={[styles.depositBtn, { backgroundColor: c.warning }]}
                   accessibilityRole="button"
@@ -266,42 +262,36 @@ export const RecurringItemCard = memo(function RecurringItemCard({
   const days = getDaysUntil(sub.nextDueDate);
   const isUrgent = days <= 3 && days >= 0;
   const isOverdue = days < 0;
-  const catColor = getCategoryColor(sub.categoryName || '', undefined, c.paletteColors).color;
+  const catColor = ensureColorContrast(getCategoryColor(sub.categoryName || '', undefined, c.paletteColors).color, c.card, 4.5);
 
   return (
     <SwipeableCard onEdit={onEdit} onDelete={onDelete}>
-      <View
-        style={[
-          styles.card,
-          {
-            backgroundColor: c.card,
-            borderColor: isUrgent ? c.accent : isOverdue ? c.warning : c.border,
-          },
-        ]}
-      >
+      <View style={[styles.card, { backgroundColor: c.card }]}>
         <View style={styles.topRow}>
           <View style={styles.leftMeta}>
-            <View style={[styles.iconBox, { backgroundColor: catColor + '18' }]}>
-              <Ionicons name={getCategoryIconName(sub.categoryName || 'General')} size={18} color={catColor} />
-            </View>
+            <CategoryIcon
+              colors={c}
+              name={sub.categoryName || 'General'}
+              size="md"
+              shape="squircle"
+            />
             <View style={styles.textMeta}>
               <Text style={[styles.title, { color: c.text }]}>{sub.description}</Text>
               <View style={styles.subRow}>
                 <Text style={[styles.catBadgeText, { color: catColor }]}>
                   {sub.categoryName || 'General'}
                 </Text>
-                <Text style={[styles.dot, { color: c.textMuted }]}>•</Text>
+                <Text style={[styles.dot, { color: c.textMuted }]}>·</Text>
                 <Text style={[styles.freqText, { color: c.textMuted }]}>
-                  {sub.frequency}
-                  {sub.frequency === 'CUSTOM' && sub.intervalDays ? ` (${sub.intervalDays}d)` : ''}
+                  {formatFreq(sub.frequency, sub.intervalDays)}
                 </Text>
               </View>
             </View>
           </View>
 
           <View style={styles.rightMeta}>
-            <Text style={[styles.amount, { color: c.text, fontWeight: '800' }]}>
-              {isStealthMode ? `${currSym}••••••` : `${currSym}${Number(sub.amount || 0).toLocaleString('en-IN')}`}
+            <Text numeric style={[styles.amount, { color: c.text }]}>
+              {isStealthMode ? `${currSym}••••••` : `-${currSym}${Number(sub.amount || 0).toLocaleString('en-IN')}`}
             </Text>
           </View>
         </View>
@@ -310,27 +300,28 @@ export const RecurringItemCard = memo(function RecurringItemCard({
           <View
             style={[
               styles.dueBadge,
-              { backgroundColor: isUrgent ? c.accent + '20' : isOverdue ? c.warning + '20' : c.inputBg },
+              { backgroundColor: isUrgent ? c.danger + '1A' : isOverdue ? c.warning + '1F' : c.inputBg },
             ]}
           >
             <Ionicons
-              name={isUrgent ? 'flame' : 'alarm-outline'}
+              name={isUrgent ? 'flame-outline' : 'alarm-outline'}
               size={12}
-              color={isUrgent ? c.accent : isOverdue ? c.warning : c.textMuted}
+              color={isUrgent ? dangerInk : isOverdue ? warnInk : c.textMuted}
             />
             <Text
+              numeric
               style={[
                 styles.dueBadgeText,
-                { color: isUrgent ? c.accent : isOverdue ? c.warning : c.textMuted },
+                { color: isUrgent ? dangerInk : isOverdue ? warnInk : c.textMuted },
               ]}
             >
               {days === 999
-                ? 'Active cycle'
+                ? 'Active'
                 : isOverdue
-                ? `Overdue by ${Math.abs(days)}d`
+                ? `${Math.abs(days)}d overdue`
                 : days === 0
-                ? 'Due Today!'
-                : `Due in ${days} days`}
+                ? 'Due today'
+                : `Due in ${days}d`}
             </Text>
           </View>
 
@@ -342,7 +333,7 @@ export const RecurringItemCard = memo(function RecurringItemCard({
               accessibilityRole="button"
               accessibilityLabel="Edit subscription"
             >
-              <Ionicons name="pencil" size={14} color={c.primary} />
+              <Ionicons name="pencil-outline" size={14} color={primaryInk} />
             </TouchableOpacity>
             <TouchableOpacity
               activeOpacity={0.7}
@@ -351,7 +342,7 @@ export const RecurringItemCard = memo(function RecurringItemCard({
               accessibilityRole="button"
               accessibilityLabel="Delete subscription"
             >
-              <Ionicons name="trash-outline" size={14} color={c.accent} />
+              <Ionicons name="trash-outline" size={14} color={dangerInk} />
             </TouchableOpacity>
           </View>
         </View>
@@ -364,10 +355,8 @@ RecurringItemCard.displayName = 'RecurringItemCard';
 
 const styles = StyleSheet.create({
   card: {
-    borderRadius: 16,
-    borderWidth: 1,
-    padding: 14,
-    marginBottom: 0,
+    borderRadius: radius.lg,
+    padding: 15,
   },
   topRow: {
     flexDirection: 'row',
@@ -383,7 +372,7 @@ const styles = StyleSheet.create({
   iconBox: {
     width: 38,
     height: 38,
-    borderRadius: 10,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -391,24 +380,24 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   title: {
-    fontSize: 14,
-    fontWeight: '700',
+    fontSize: 14.5,
+    fontWeight: '600',
     marginBottom: 2,
   },
   subRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 5,
   },
   catBadgeText: {
-    fontSize: 11,
-    fontWeight: '700',
+    fontSize: 11.5,
+    fontWeight: '600',
   },
   dot: {
     fontSize: 11,
   },
   freqText: {
-    fontSize: 11,
+    fontSize: 11.5,
     fontWeight: '500',
   },
   rightMeta: {
@@ -416,31 +405,32 @@ const styles = StyleSheet.create({
     marginLeft: 8,
   },
   amount: {
-    fontSize: 15,
+    fontSize: 15.5,
+    fontWeight: '700',
   },
   progressWrap: {
-    marginTop: 10,
+    marginTop: 12,
   },
   progressMeta: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    marginBottom: 4,
+    marginBottom: 5,
   },
   progressVal: {
-    fontSize: 11,
+    fontSize: 11.5,
     fontWeight: '500',
   },
   progressPct: {
-    fontSize: 11,
+    fontSize: 11.5,
     fontWeight: '700',
   },
   progressTrack: {
-    height: 5,
+    height: 6,
     borderRadius: 3,
     overflow: 'hidden',
   },
   progressFill: {
-    height: 5,
+    height: 6,
     borderRadius: 3,
   },
   bottomRow: {
@@ -455,12 +445,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: radius.pill,
   },
   dueBadgeText: {
-    fontSize: 11,
+    fontSize: 11.5,
     fontWeight: '600',
   },
   actions: {
@@ -469,9 +459,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   actionBtn: {
-    width: 28,
-    height: 28,
-    borderRadius: 7,
+    width: 30,
+    height: 30,
+    borderRadius: 15,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -479,12 +469,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    paddingHorizontal: 9,
-    paddingVertical: 5,
-    borderRadius: 7,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: radius.pill,
   },
   depositBtnText: {
-    fontSize: 11,
+    fontSize: 11.5,
     fontWeight: '700',
   },
 });

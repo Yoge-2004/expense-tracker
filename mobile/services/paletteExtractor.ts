@@ -371,8 +371,8 @@ export function quantizePixels(
     return Math.sqrt(((2 + rMean / 256) * dr * dr) + (4 * dg * dg) + ((2 + (255 - rMean) / 256) * db * db));
   };
 
-  // 2) Deterministic K-Means++ initialization (k = 10)
-  const k = Math.min(10, samples.length);
+  // 2) Deterministic K-Means++ initialization (k = 16 for richer wallpaper palettes)
+  const k = Math.min(16, samples.length);
   const scoredSamples = samples
     .map((s) => {
       const hsl = rgbToHsl(s.rgb[0], s.rgb[1], s.rgb[2]);
@@ -448,11 +448,11 @@ export function quantizePixels(
     return isLight ? PRESET_BACKGROUNDS[0].lightPalette : PRESET_BACKGROUNDS[0].darkPalette;
   }
 
-  // 4) Select up to 8 genuinely distinct REAL colors from the image (hue diversity first, then perceptual RGB)
+  // 4) Select up to 12 genuinely distinct REAL colors from the image (hue diversity first, then perceptual RGB)
   const picked: typeof rawClusters = [rawClusters[0]];
-  for (const [minHue, minRgb] of [[48, 68], [32, 55], [20, 45], [0, 65], [0, 35]] as const) {
+  for (const [minHue, minRgb] of [[42, 62], [28, 50], [18, 42], [10, 34], [0, 52], [0, 28]] as const) {
     for (const cand of rawClusters) {
-      if (picked.length >= 8) break;
+      if (picked.length >= 12) break;
       if (picked.includes(cand)) continue;
       const hueOk = minHue === 0 || picked.every((p) => hueDistance(cand.h, p.h) >= minHue);
       const distOk = picked.every((p) => redmeanDist(cand.rgb, p.rgb) >= minRgb);
@@ -463,10 +463,10 @@ export function quantizePixels(
   // Keep the EXACT real extracted image colors for swatches (never alter hue or boost saturation)
   const paletteColors = picked.map((c) => rgbToHex(c.r, c.g, c.b));
 
-  // Only fill remaining slots with gentle tonal variations if the image itself has fewer than 8 real colors
+  // Only fill remaining slots with gentle tonal variations if the image itself has fewer than 12 real colors
   const base = picked[0];
   let idx = 0;
-  while (paletteColors.length < 8) {
+  while (paletteColors.length < 12) {
     const src = picked[idx % picked.length] || base;
     const shiftL = isLight
       ? Math.max(0.24, Math.min(0.66, src.l + ((idx % 2 === 0 ? -1 : 1) * 0.09 * (Math.floor(idx / 2) + 1))))

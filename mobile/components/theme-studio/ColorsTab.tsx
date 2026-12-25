@@ -3,14 +3,23 @@
  * @description Saved custom themes CRUD, palette swatches, hex picker, and dark/light mode card for ThemeStudioModal.
  */
 import React from 'react';
-import { Text, TouchableOpacity, View } from 'react-native';
+import { TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-import { ThemedTextInput as TextInput } from '../ThemedText';
+import { ThemedText as Text, ThemedTextInput as TextInput } from '../ThemedText';
 import type { BackgroundAssetConfig } from '../../context/PreferencesContext';
 import { CategoryPalette, type FontChoice, type ThemeColors } from '../../constants/theme';
 import type { ExtractedPalette } from '../../services/paletteExtractor';
+import { LuxurySwitch, PressScale } from '../ui/MotionPrimitives';
 import { themeStudioStyles as styles } from './styles';
+
+const FONT_LABELS: Record<FontChoice, string> = {
+  fraunces: 'Editorial',
+  grotesk: 'Grotesk',
+  mono: 'Mono',
+  system: 'System',
+  custom: 'Custom',
+};
 
 export type ColorTargetKey = 'primary' | 'gradient' | 'accent' | 'highlight' | 'card' | 'surface';
 
@@ -70,10 +79,10 @@ export const ColorsTab: React.FC<ColorsTabProps> = ({
   onToggleTheme,
 }) => {
   const colorTargets: Array<{ label: string; chipLabel: string; hex: string; role: string; targetKey: ColorTargetKey }> = [
-    { label: 'Primary Brand', chipLabel: 'Primary Brand', hex: c.primary, role: 'Buttons, totals, active navigation', targetKey: 'primary' },
-    { label: 'Primary Gradient', chipLabel: 'Primary Gradient', hex: c.primaryGradientEnd, role: 'Shaded surfaces & card gradients', targetKey: 'gradient' },
-    { label: 'Dynamic Accent', chipLabel: 'Outflow Accent', hex: c.accent, role: 'Outflows, warnings, negative cash flow', targetKey: 'accent' },
-    { label: 'Highlight Glow', chipLabel: 'Highlight Glow', hex: c.highlight, role: 'Tags, streaks, ambient aura orbs', targetKey: 'highlight' },
+    { label: 'Primary Brand', chipLabel: 'Primary Brand', hex: customPalette?.primary || c.primary, role: 'Buttons, totals, active navigation', targetKey: 'primary' },
+    { label: 'Primary Gradient', chipLabel: 'Primary Gradient', hex: customPalette?.primaryGradientEnd || c.primaryGradientEnd, role: 'Shaded surfaces & card gradients', targetKey: 'gradient' },
+    { label: 'Dynamic Accent', chipLabel: 'Outflow Accent', hex: customPalette?.accent || c.accent, role: 'Outflows, warnings, negative cash flow', targetKey: 'accent' },
+    { label: 'Highlight Glow', chipLabel: 'Highlight Glow', hex: customPalette?.highlight || c.highlight, role: 'Tags, streaks, ambient aura orbs', targetKey: 'highlight' },
     { label: 'Card Surface', chipLabel: 'Card Surface', hex: customPalette?.card || c.card, role: 'Cards and grouped panels', targetKey: 'card' },
     { label: 'App Surface', chipLabel: 'App Surface', hex: customPalette?.surface || c.surface, role: 'Screen and page surface', targetKey: 'surface' },
   ];
@@ -85,38 +94,38 @@ export const ColorsTab: React.FC<ColorsTabProps> = ({
 
   return (
     <View style={styles.sectionWrap}>
-      <Text style={[styles.sectionHeading, { color: c.text }]}>Element Colors & Palette</Text>
+      <Text style={[styles.sectionHeading, { color: c.text }]}>Element colors</Text>
       <Text style={[styles.sectionDescription, { color: c.textMuted }]}>
-        Harmonized element colors extracted from the background and active theme:
+        Save your active look or fine-tune individual color roles.
       </Text>
 
-      <View style={[styles.customBgCard, { backgroundColor: c.card, borderColor: c.border }]}>
+      <View style={[styles.customBgCard, { backgroundColor: c.inputBg }]}>
         <View style={styles.savedHeaderRow}>
           <View style={styles.rowCenterSix}>
             <Ionicons name="color-palette-outline" size={16} color={c.primary} />
-            <Text style={[styles.subSectionTitle, { color: c.text, marginTop: 0 }]}>SAVED CUSTOM THEMES</Text>
+            <Text style={[styles.subSectionTitle, { color: c.text, marginTop: 0 }]}>Saved themes</Text>
           </View>
-          <Text style={[styles.savedCountText, { color: c.textMuted }]}>{themeProfiles.length} Saved</Text>
+          <Text numeric style={[styles.savedCountText, { color: c.textMuted }]}>{themeProfiles.length} saved</Text>
         </View>
-        <Text style={[styles.fontCardSub, { color: c.textMuted, marginBottom: 12 }]}>
-          Store custom themes with full CRUD operations. Custom themes preserve your wallpaper, surface tints, palette colors, and typography independently of light/dark mode.
+        <Text style={[styles.fontCardSub, { color: c.textMuted, marginBottom: 10 }]}>
+          Saves your wallpaper, palette, font pairing, and dark or light mode together.
         </Text>
 
         <View style={styles.rowCenterEight}>
           <TextInput
             value={profileName}
             onChangeText={onChangeProfileName}
-            placeholder="Theme name (e.g. Neon Cyber, Emerald Oasis)"
+            placeholder="Theme name"
             placeholderTextColor={c.textMuted}
             maxLength={40}
-            style={[styles.urlInput, styles.flexOne, { backgroundColor: c.inputBg, color: c.text, borderColor: c.inputBorder }]}
+            style={[styles.urlInput, styles.flexOne, { backgroundColor: c.surface, color: c.text }]}
           />
           <TouchableOpacity onPress={onSaveProfile} style={[styles.applyHexBtn, { backgroundColor: c.primary }]}>
             <Ionicons name={editingProfileId ? 'checkmark' : 'add'} size={15} color={c.onPrimary} />
-            <Text style={[styles.applyHexBtnText, { color: c.onPrimary }]}>{editingProfileId ? 'Update' : 'Save Theme'}</Text>
+            <Text style={[styles.applyHexBtnText, { color: c.onPrimary }]}>{editingProfileId ? 'Update' : 'Save'}</Text>
           </TouchableOpacity>
           {editingProfileId && (
-            <TouchableOpacity onPress={onCancelEditProfile} style={[styles.applyHexBtn, { backgroundColor: c.inputBg, borderColor: c.border, borderWidth: 1 }]}>
+            <TouchableOpacity onPress={onCancelEditProfile} style={[styles.applyHexBtn, { backgroundColor: c.surface }]}>
               <Ionicons name="close" size={15} color={c.textMuted} />
             </TouchableOpacity>
           )}
@@ -125,7 +134,7 @@ export const ColorsTab: React.FC<ColorsTabProps> = ({
         {themeProfiles.length === 0 ? (
           <View style={styles.emptyProfilesBox}>
             <Text style={[styles.fontCardSub, { color: c.textMuted, textAlign: 'center' }]}>
-              No custom themes created yet. Customize your colors, wallpaper, and fonts above, give it a name, and tap Save Theme.
+              No saved themes yet. Upload a wallpaper or tweak colors, then save it here.
             </Text>
           </View>
         ) : (
@@ -144,53 +153,67 @@ export const ColorsTab: React.FC<ColorsTabProps> = ({
                 ? (profile.backgroundAsset.presetId || 'Preset')
                 : 'Solid';
 
+              const modeLabel = profile.theme ? (profile.theme === 'light' ? 'Light' : 'Dark') : null;
+              const fontLabel = FONT_LABELS[profile.fontChoice] || profile.fontChoice;
+              const metaSubtitle = [bgLabel, fontLabel, modeLabel].filter(Boolean).join(' · ');
+
               return (
                 <View
                   key={profile.id}
                   style={[
                     styles.profileRow,
                     {
-                      backgroundColor: c.inputBg,
-                      borderColor: editingProfileId === profile.id ? c.primary : c.border,
+                      backgroundColor: editingProfileId === profile.id ? c.cardTotalBg : c.surface,
                     },
                   ]}
                 >
-                  <View style={styles.profileMeta}>
-                    <View style={styles.rowCenterSix}>
-                      <Text style={[styles.fontCardTitle, { color: c.text, fontSize: 14 }]}>{profile.name}</Text>
-                      <View style={styles.dotsRow}>
-                        {dots.map((hex, dotIdx) => (
-                          <View key={dotIdx} style={[styles.profileDot, { backgroundColor: hex }]} />
-                        ))}
-                      </View>
+                  <View style={styles.profileHeaderRow}>
+                    <View style={styles.profileMeta}>
+                      <Text
+                        numberOfLines={1}
+                        style={[styles.fontCardTitle, { color: c.text, fontSize: 14 }]}
+                      >
+                        {profile.name}
+                      </Text>
+                      <Text
+                        numberOfLines={1}
+                        style={[styles.fontCardSub, { color: c.textMuted, fontSize: 11 }]}
+                      >
+                        {metaSubtitle}
+                      </Text>
                     </View>
-                    <Text style={[styles.fontCardSub, { color: c.textMuted, fontSize: 11 }]}>
-                      {bgLabel} · {profile.fontChoice}
-                    </Text>
+                    <View style={styles.dotsRow}>
+                      {dots.map((hex, dotIdx) => (
+                        <View key={dotIdx} style={[styles.profileDot, { backgroundColor: hex }]} />
+                      ))}
+                    </View>
                   </View>
 
-                  <View style={styles.rowCenterSix}>
-                    <TouchableOpacity
+                  <View style={styles.profileActionsRow}>
+                    <PressScale
                       onPress={() => onApplyProfile(profile)}
-                      style={[styles.dimmerChip, styles.profileApplyChip, { backgroundColor: c.primary, borderColor: c.primary }]}
+                      haptic="light"
+                      style={[styles.profileApplyChip, { backgroundColor: c.primary }]}
                       accessibilityLabel={`Apply theme ${profile.name}`}
                     >
-                      <Text style={[styles.dimmerChipText, { color: c.onPrimary, fontWeight: '700' }]}>Apply</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
+                      <Text style={[styles.profileApplyText, { color: c.onPrimary }]}>Apply</Text>
+                    </PressScale>
+                    <PressScale
                       onPress={() => onEditProfile(profile)}
-                      style={[styles.dimmerChip, styles.profileIconChip, { backgroundColor: c.card, borderColor: c.border }]}
+                      haptic="light"
+                      style={[styles.profileIconChip, { backgroundColor: c.inputBg }]}
                       accessibilityLabel={`Edit theme ${profile.name}`}
                     >
-                      <Ionicons name="pencil-outline" size={13} color={c.text} />
-                    </TouchableOpacity>
-                    <TouchableOpacity
+                      <Ionicons name="pencil-outline" size={14} color={c.text} />
+                    </PressScale>
+                    <PressScale
                       onPress={() => onDeleteProfile(profile)}
-                      style={[styles.dimmerChip, styles.profileIconChip, { backgroundColor: c.danger + '18', borderColor: c.danger + '40' }]}
+                      haptic="medium"
+                      style={[styles.profileIconChip, { backgroundColor: c.danger + '1F' }]}
                       accessibilityLabel={`Delete theme ${profile.name}`}
                     >
-                      <Ionicons name="trash-outline" size={13} color={c.danger} />
-                    </TouchableOpacity>
+                      <Ionicons name="trash-outline" size={14} color={c.danger} />
+                    </PressScale>
                   </View>
                 </View>
               );
@@ -210,23 +233,23 @@ export const ColorsTab: React.FC<ColorsTabProps> = ({
               style={[
                 styles.swatchRow,
                 {
-                  backgroundColor: c.card,
-                  borderColor: isTarget ? c.primary : c.border,
-                  borderWidth: isTarget ? 1.5 : 1,
+                  backgroundColor: isTarget ? c.cardTotalBg : c.inputBg,
+                  borderWidth: 0,
+                  borderRadius: 14,
                 },
               ]}
             >
-              <View style={[styles.swatchColorBox, { backgroundColor: swatch.hex }]} />
+              <View style={[styles.swatchColorBox, { backgroundColor: swatch.hex, borderWidth: 0 }]} />
               <View style={styles.flexOne}>
                 <Text style={[styles.swatchTitle, { color: c.text }]}>{swatch.label}</Text>
                 <Text style={[styles.swatchRole, { color: c.textMuted }]}>{swatch.role}</Text>
               </View>
               <View style={styles.swatchRight}>
-                <Text style={[styles.swatchHex, { color: isTarget ? c.primary : c.textMuted }]}>
+                <Text numeric style={[styles.swatchHex, { color: isTarget ? c.primary : c.textMuted }]}>
                   {swatch.hex.toUpperCase()}
                 </Text>
                 {isTarget && (
-                  <Text style={[styles.selectedTargetLabel, { color: c.primary }]}>SELECTED TARGET</Text>
+                  <Text style={[styles.selectedTargetLabel, { color: c.primary }]}>Editing</Text>
                 )}
               </View>
             </TouchableOpacity>
@@ -235,20 +258,20 @@ export const ColorsTab: React.FC<ColorsTabProps> = ({
       </View>
 
       {!!customPalette?.paletteColors?.length && (
-        <View style={[styles.customBgCard, { backgroundColor: c.card, borderColor: c.border, marginTop: 10 }]}>
-          <Text style={[styles.subSectionTitle, { color: c.textMuted }]}>COLORS EXTRACTED FROM WALLPAPER</Text>
-          <Text style={[styles.fontCardSub, { color: c.textMuted }]}>Choose a target above, then tap any color to apply it.</Text>
+        <View style={[styles.customBgCard, { backgroundColor: c.inputBg, marginTop: 10 }]}>
+          <Text style={[styles.subSectionTitle, { color: c.textMuted }]}>Extracted from wallpaper</Text>
+          <Text style={[styles.fontCardSub, { color: c.textMuted }]}>Pick a role above, then tap a swatch to apply it.</Text>
           <View style={styles.extractedColorsWrap}>
-            {customPalette.paletteColors.map((hex) => (
+            {customPalette.paletteColors.map((hex, idx) => (
               <TouchableOpacity
-                key={hex}
+                key={`${hex}-${idx}`}
                 onPress={() => { onChangeCustomHex(hex); onApplyCustomHex(hex); }}
                 accessibilityRole="button"
                 accessibilityLabel={`Apply extracted color ${hex} to ${colorTarget}`}
-                style={[styles.extractedChip, { backgroundColor: c.inputBg, borderColor: c.border }]}
+                style={[styles.extractedChip, { backgroundColor: c.surface, borderWidth: 0 }]}
               >
-                <View style={[styles.extractedSwatch, { backgroundColor: hex, borderColor: c.border }]} />
-                <Text style={[styles.extractedHexText, { color: c.text }]}>{hex.toUpperCase()}</Text>
+                <View style={[styles.extractedSwatch, { backgroundColor: hex, borderWidth: 0 }]} />
+                <Text numeric style={[styles.extractedHexText, { color: c.text }]}>{hex.toUpperCase()}</Text>
               </TouchableOpacity>
             ))}
           </View>
@@ -256,9 +279,9 @@ export const ColorsTab: React.FC<ColorsTabProps> = ({
       )}
 
       <Text style={[styles.subSectionTitle, { color: c.textMuted, marginTop: 18 }]}>
-        CUSTOM COLOR PICKER & HEX INPUT
+        Custom hex
       </Text>
-      <View style={[styles.customBgCard, { backgroundColor: c.card, borderColor: c.border }]}>
+      <View style={[styles.customBgCard, { backgroundColor: c.inputBg }]}>
         <View style={styles.wrapRowSix}>
           {colorTargets.map((t) => {
             const isSelected = colorTarget === t.targetKey;
@@ -267,12 +290,9 @@ export const ColorsTab: React.FC<ColorsTabProps> = ({
                 key={t.targetKey}
                 onPress={() => selectTarget(t.targetKey, t.hex)}
                 style={[
-                  styles.dimmerChip,
+                  styles.targetChip,
                   {
-                    flex: 0,
-                    paddingHorizontal: 10,
-                    backgroundColor: isSelected ? c.primary : c.inputBg,
-                    borderColor: isSelected ? c.primary : c.border,
+                    backgroundColor: isSelected ? c.primary : c.surface,
                   },
                 ]}
               >
@@ -299,8 +319,9 @@ export const ColorsTab: React.FC<ColorsTabProps> = ({
             maxLength={7}
             style={[
               styles.urlInput,
+              styles.flexOne,
               styles.hexInputMono,
-              { backgroundColor: c.inputBg, color: c.text, borderColor: c.inputBorder },
+              { backgroundColor: c.surface, color: c.text },
             ]}
             autoCapitalize="characters"
             autoCorrect={false}
@@ -316,8 +337,8 @@ export const ColorsTab: React.FC<ColorsTabProps> = ({
           </TouchableOpacity>
         </View>
 
-        <Text style={[styles.dimmerLabel, { color: c.textMuted, marginTop: 4 }]}>
-          OR TAP TO APPLY LUXURY PALETTE SWATCH
+        <Text style={[styles.subSectionTitle, { color: c.textMuted, marginTop: 4 }]}>
+          Or pick a curated swatch
         </Text>
         <View style={styles.quickColorsRow}>
           {CategoryPalette.map((item, idx) => (
@@ -349,23 +370,21 @@ export const ColorsTab: React.FC<ColorsTabProps> = ({
         )}
       </View>
 
-      <View style={[styles.themeToggleCard, { backgroundColor: c.card, borderColor: c.border }]}>
+      <View style={[styles.themeToggleCard, { backgroundColor: c.inputBg, borderWidth: 0 }]}>
         <View style={styles.flexOne}>
           <Text style={[styles.fontCardTitle, { color: c.text }]}>
-            {isLight ? 'Light Theme Active' : 'Dark Theme Active'}
+            {isLight ? 'Light mode' : 'Dark mode'}
           </Text>
           <Text style={[styles.fontCardSub, { color: c.textMuted }]}>
-            Switch between light and dark appearance modes
+            Switch between light and dark surfaces
           </Text>
         </View>
-        <TouchableOpacity
-          onPress={onToggleTheme}
-          style={[styles.themeSwitchBtn, { backgroundColor: c.inputBg }]}
-          accessibilityRole="button"
-          accessibilityLabel="Toggle Day/Night Theme"
-        >
-          <Ionicons name={isLight ? 'moon-outline' : 'sunny-outline'} size={18} color={c.primary} />
-        </TouchableOpacity>
+        <LuxurySwitch
+          value={!isLight}
+          onValueChange={onToggleTheme}
+          colors={c}
+          accessibilityLabel="Toggle dark mode"
+        />
       </View>
     </View>
   );

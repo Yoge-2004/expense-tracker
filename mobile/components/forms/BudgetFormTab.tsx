@@ -3,13 +3,13 @@ import {
   View,
   TouchableOpacity,
   ScrollView,
-  ActivityIndicator,
 } from 'react-native';
-import { ThemedTextInput as TextInput , ThemedText as Text } from '../ThemedText';
+import { ThemedTextInput as TextInput, ThemedText as Text } from '../ThemedText';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { StaggeredView } from '../StaggeredView';
-import { ThemeColors, getCategoryIconName } from '../../constants/theme';
+import { ThemeColors, ensureColorContrast, getCategoryColor, getCategoryIconName } from '../../constants/theme';
+import { AppButton, AppCard, AppChip, CategoryIcon, SectionHeader } from '../ui';
 import { formStyles as styles } from './formStyles';
 
 import { useBudgetForm, ExistingBudgetItem } from '../../hooks/useBudgetForm';
@@ -57,64 +57,52 @@ export const BudgetFormTab = memo(function BudgetFormTab(props: BudgetFormTabPro
   const existingBudgets = props.existingBudgets ?? form?.existingBudgets ?? [];
   const isSubmitting = props.isSubmitting !== undefined ? props.isSubmitting : (form?.isSubmitting ?? false);
 
+  const primaryInk = ensureColorContrast(c.primary, c.inputBg, 4.5);
+  const primaryOnCard = ensureColorContrast(c.primary, c.card, 4.5);
+  const dangerOnCard = ensureColorContrast(c.danger, c.card, 4.5);
+
   return (
-    <StaggeredView delay={100} direction="up">
-      <View style={[styles.formCard, { backgroundColor: c.card, borderColor: c.border }]}>
+    <StaggeredView delay={60} direction="up">
+      <View style={[styles.formCard, { backgroundColor: c.card }]}>
         {/* Category Selector */}
         <View style={styles.fieldGroup}>
-          <Text style={[styles.fieldLabel, { color: c.textMuted }]}>Target Category</Text>
+          <Text style={[styles.fieldLabel, { color: c.textMuted }]}>Target category</Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.catChipsScroll}>
             {categories.map((cat) => {
               const isSelected = budgetCategoryId === cat.id;
+              const catColor = getCategoryColor(cat.name, undefined, c.paletteColors).color;
               return (
-                <TouchableOpacity
+                <AppChip
                   key={cat.id}
-                  activeOpacity={0.8}
+                  colors={c}
+                  label={cat.name}
+                  icon={getCategoryIconName(cat.name)}
+                  accentColor={catColor}
+                  selected={isSelected}
                   onPress={() => {
-                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
                     setBudgetCategoryId(cat.id);
                     if (errors.budgetCategory) setErrors((prev) => ({ ...prev, budgetCategory: '' }));
                   }}
-                  style={[
-                    styles.catChip,
-                    {
-                      backgroundColor: isSelected ? c.primary : c.inputBg,
-                      borderColor: isSelected ? c.primary : c.border,
-                    },
-                  ]}
-                >
-                  <Ionicons name={getCategoryIconName(cat.name)} size={14} color={isSelected ? (c.onPrimary) : c.primary} style={{ marginRight: 4 }} />
-                  <Text
-                    style={[
-                      styles.catChipText,
-                      {
-                        color: isSelected ? (c.onPrimary) : c.text,
-                        fontWeight: isSelected ? '800' : '600',
-                      },
-                    ]}
-                  >
-                    {cat.name}
-                  </Text>
-                </TouchableOpacity>
+                />
               );
             })}
           </ScrollView>
-          {!!errors.budgetCategory && <Text style={[styles.errorMsg, { color: c.accent }]}>{errors.budgetCategory}</Text>}
+          {!!errors.budgetCategory && <Text style={[styles.errorMsg, { color: dangerOnCard }]}>{errors.budgetCategory}</Text>}
         </View>
 
         {/* Limit Input */}
         <View style={styles.fieldGroup}>
-          <Text style={[styles.fieldLabel, { color: c.textMuted }]}>Monthly Spending Cap ({currSymbol})</Text>
+          <Text style={[styles.fieldLabel, { color: c.textMuted }]}>Spending cap ({currSymbol})</Text>
           <View
             style={[
               styles.amountInputWrap,
               {
                 backgroundColor: c.inputBg,
-                borderColor: errors.budgetLimit ? c.accent : c.border,
+                borderColor: errors.budgetLimit ? c.danger : 'transparent',
               },
             ]}
           >
-            <Text style={[styles.currencyPrefix, { color: c.primary }]}>{currSymbol}</Text>
+            <Text style={[styles.currencyPrefix, { color: primaryInk }]}>{currSymbol}</Text>
             <TextInput
               style={[styles.amountInput, { color: c.text }]}
               placeholder="0.00"
@@ -127,65 +115,40 @@ export const BudgetFormTab = memo(function BudgetFormTab(props: BudgetFormTabPro
               }}
             />
           </View>
-          {!!errors.budgetLimit && <Text style={[styles.errorMsg, { color: c.accent }]}>{errors.budgetLimit}</Text>}
+          {!!errors.budgetLimit && <Text style={[styles.errorMsg, { color: dangerOnCard }]}>{errors.budgetLimit}</Text>}
         </View>
 
         {/* Budget Period Selector */}
         <View style={styles.fieldGroup}>
-          <Text style={[styles.fieldLabel, { color: c.textMuted }]}>Budget Period</Text>
-          <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+          <Text style={[styles.fieldLabel, { color: c.textMuted }]}>Period</Text>
+          <View style={styles.freqRow}>
             {[
               { id: 'MONTHLY', label: 'Monthly' },
               { id: 'WEEKLY', label: 'Weekly' },
               { id: 'YEARLY', label: 'Yearly' },
-              { id: 'CUSTOM', label: 'Custom Interval' },
-            ].map((p) => {
-              const isSelected = budgetPeriod === p.id;
-              return (
-                <TouchableOpacity
-                  key={p.id}
-                  activeOpacity={0.8}
-                  onPress={() => {
-                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-                    setBudgetPeriod(p.id);
-                  }}
-                  style={[
-                    styles.catChip,
-                    {
-                      backgroundColor: isSelected ? c.primary : c.inputBg,
-                      borderColor: isSelected ? c.primary : c.border,
-                      paddingHorizontal: 12,
-                      paddingVertical: 8,
-                    },
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.catChipText,
-                      {
-                        color: isSelected ? (c.onPrimary) : c.text,
-                        fontWeight: isSelected ? '800' : '600',
-                      },
-                    ]}
-                  >
-                    {p.label}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
+              { id: 'CUSTOM', label: 'Custom days' },
+            ].map((p) => (
+              <AppChip
+                key={p.id}
+                colors={c}
+                label={p.label}
+                selected={budgetPeriod === p.id}
+                onPress={() => setBudgetPeriod(p.id)}
+              />
+            ))}
           </View>
         </View>
 
         {/* Custom Number of Days */}
         {budgetPeriod === 'CUSTOM' && (
           <View style={styles.fieldGroup}>
-            <Text style={[styles.fieldLabel, { color: c.textMuted }]}>Number of Days</Text>
+            <Text style={[styles.fieldLabel, { color: c.textMuted }]}>Number of days</Text>
             <TextInput
               style={[
-                styles.textInput,
+                styles.customDaysInput,
                 {
                   backgroundColor: c.inputBg,
-                  borderColor: errors.budgetIntervalDays ? c.accent : c.border,
+                  borderColor: errors.budgetIntervalDays ? c.danger : 'transparent',
                   color: c.text,
                 },
               ]}
@@ -198,80 +161,63 @@ export const BudgetFormTab = memo(function BudgetFormTab(props: BudgetFormTabPro
                 if (errors.budgetIntervalDays) setErrors((prev) => ({ ...prev, budgetIntervalDays: '' }));
               }}
             />
-            {!!errors.budgetIntervalDays && <Text style={[styles.errorMsg, { color: c.accent }]}>{errors.budgetIntervalDays}</Text>}
+            {!!errors.budgetIntervalDays && <Text style={[styles.errorMsg, { color: dangerOnCard }]}>{errors.budgetIntervalDays}</Text>}
           </View>
         )}
 
         {!!submitError && (
-          <View
-            style={[
-              styles.submitErrorBanner,
-              { backgroundColor: c.danger + '18', borderColor: c.danger + '55' },
-            ]}
-          >
-            <Ionicons name="alert-circle" size={16} color={c.danger} />
-            <Text style={[styles.submitErrorText, { color: c.danger }]}>{submitError}</Text>
+          <View style={[styles.submitErrorBanner, { backgroundColor: c.danger + '18' }]}>
+            <Ionicons name="alert-circle" size={16} color={dangerOnCard} />
+            <Text style={[styles.submitErrorText, { color: dangerOnCard }]}>{submitError}</Text>
           </View>
         )}
 
         {/* Submit Budget */}
-        <TouchableOpacity
-          activeOpacity={0.85}
+        <AppButton
+          colors={c}
+          label={isEditMode ? 'Update budget' : 'Save budget'}
+          icon="shield-checkmark-outline"
+          iconPosition="right"
+          size="lg"
+          loading={isSubmitting}
           onPress={handleSaveBudget}
-          disabled={isSubmitting}
-          style={[
-            styles.submitBtn,
-            { backgroundColor: c.primary, opacity: isSubmitting ? 0.7 : 1 },
-          ]}
-        >
-          {isSubmitting ? (
-            <ActivityIndicator size="small" color={c.onPrimary} />
-          ) : (
-            <View style={styles.submitBtnInner}>
-              <Text style={[styles.submitBtnText, { color: c.onPrimary }]}>
-                {isEditMode ? 'Update Budget Cap' : 'Establish Budget Cap'}
-              </Text>
-              <Ionicons name="shield-checkmark" size={20} color={c.onPrimary} />
-            </View>
-          )}
-        </TouchableOpacity>
+        />
       </View>
 
       {/* Existing Active Budgets List */}
       {existingBudgets.length > 0 && (
-        <View style={{ marginTop: 20 }}>
-          <Text style={{ color: c.text, marginBottom: 12, fontSize: 16, fontWeight: '700' }}>
-            Configured Category Budgets
-          </Text>
+        <View style={{ marginTop: 22 }}>
+          <SectionHeader
+            colors={c}
+            title="Active budgets"
+            count={existingBudgets.length}
+            style={{ marginBottom: 12 }}
+          />
           <View style={{ gap: 10 }}>
             {existingBudgets.map((b: ExistingBudgetItem, idx: number) => {
               const limitVal = Number(b.limit || 0);
               const spentVal = Number(b.spent || 0);
               const pct = limitVal > 0 ? Math.min(Math.round((spentVal / limitVal) * 100), 100) : 0;
+              const barColor = pct >= 100 ? c.danger : pct >= 80 ? c.warning : c.primary;
               return (
-                <View
+                <AppCard
                   key={b.budgetId || b.categoryId || idx}
-                  style={[
-                    styles.formCard,
-                    {
-                      backgroundColor: c.card,
-                      borderColor: c.border,
-                      padding: 14,
-                      marginBottom: 0,
-                    },
-                  ]}
+                  colors={c}
+                  style={{ gap: 10 }}
                 >
-                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
-                      <Ionicons name={getCategoryIconName(b.categoryName)} size={18} color={c.primary} />
-                      <View>
-                        <Text style={{ fontSize: 15, fontWeight: '700', color: c.text }}>{b.categoryName}</Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
+                      <CategoryIcon colors={c} name={b.categoryName} size="md" />
+                      <View style={{ flex: 1 }}>
+                        <Text style={{ fontSize: 15, fontWeight: '600', color: c.text }}>{b.categoryName}</Text>
                         <Text style={{ fontSize: 12, color: c.textMuted }}>
-                          {b.period === 'CUSTOM' ? `${b.intervalDays || 30} Days` : b.period || 'Monthly'}
+                          {b.period === 'CUSTOM'
+                            ? `Every ${b.intervalDays || 30} days`
+                            : (b.period || 'Monthly').charAt(0) + (b.period || 'Monthly').slice(1).toLowerCase()}
                         </Text>
                       </View>
                     </View>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                       <TouchableOpacity
                         onPress={() => {
                           Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
@@ -281,31 +227,31 @@ export const BudgetFormTab = memo(function BudgetFormTab(props: BudgetFormTabPro
                           if (b.intervalDays) setBudgetIntervalDays(String(b.intervalDays));
                         }}
                         hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                        style={{ padding: 4 }}
+                        style={{ padding: 6 }}
                       >
-                        <Ionicons name="pencil" size={16} color={c.textMuted} />
+                        <Ionicons name="pencil-outline" size={17} color={primaryOnCard} />
                       </TouchableOpacity>
                       <TouchableOpacity
                         onPress={() => handleDeleteBudgetFromList(b)}
                         hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                        style={{ padding: 4 }}
+                        style={{ padding: 6 }}
                       >
-                        <Ionicons name="trash-outline" size={16} color={c.accent} />
+                        <Ionicons name="trash-outline" size={17} color={dangerOnCard} />
                       </TouchableOpacity>
                     </View>
                   </View>
-                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4 }}>
-                    <Text style={{ fontSize: 12, color: c.textMuted }}>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                    <Text numeric style={{ fontSize: 12.5, color: c.textMuted }}>
                       {currSymbol}{Math.round(spentVal).toLocaleString()} spent
                     </Text>
-                    <Text style={{ fontSize: 12, fontWeight: '700', color: c.text }}>
-                      {currSymbol}{Math.round(limitVal).toLocaleString()} limit ({pct}%)
+                    <Text numeric style={{ fontSize: 12.5, fontWeight: '700', color: ensureColorContrast(barColor, c.card, 4.5) }}>
+                      {currSymbol}{Math.round(limitVal).toLocaleString()} · {pct}%
                     </Text>
                   </View>
                   <View style={{ height: 6, backgroundColor: c.inputBg, borderRadius: 3, overflow: 'hidden' }}>
-                    <View style={{ width: `${pct}%`, height: '100%', backgroundColor: pct >= 100 ? c.accent : pct >= 80 ? c.warning : c.primary }} />
+                    <View style={{ width: `${pct}%`, height: '100%', backgroundColor: barColor, borderRadius: 3 }} />
                   </View>
-                </View>
+                </AppCard>
               );
             })}
           </View>

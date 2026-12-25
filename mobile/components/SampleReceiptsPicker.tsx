@@ -28,7 +28,7 @@ export const SampleReceiptsPicker: React.FC<SampleReceiptsPickerProps> = React.m
     return (
       <View style={[styles.container, { borderTopColor: colors.border }]}>
         <Text style={[styles.heading, { color: colors.textMuted }]}>
-          SELECT SAMPLE RECEIPT TO TEST OCR:
+          Try a sample receipt
         </Text>
         <View style={styles.listRow}>
           {SAMPLE_RECEIPTS.map((s, idx) => (
@@ -40,7 +40,6 @@ export const SampleReceiptsPicker: React.FC<SampleReceiptsPickerProps> = React.m
                 styles.chip,
                 {
                   backgroundColor: colors.inputBg,
-                  borderColor: colors.border,
                 },
               ]}
             >
@@ -58,13 +57,13 @@ SampleReceiptsPicker.displayName = 'SampleReceiptsPicker';
 
 const styles = StyleSheet.create({
   container: {
-    marginTop: 10,
+    marginTop: 4,
     paddingTop: 10,
-    borderTopWidth: 1,
-    gap: 6,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    gap: 8,
   },
   heading: {
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '600',
   },
   listRow: {
@@ -76,13 +75,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    borderWidth: 1,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 999,
   },
   chipText: {
-    fontSize: 11,
+    fontSize: 11.5,
     fontWeight: '600',
   },
 });

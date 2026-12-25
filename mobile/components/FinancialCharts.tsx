@@ -138,7 +138,7 @@ export const CategoryDonutChart: React.FC<DonutChartProps> = React.memo(({ expen
     <View style={[styles.chartCard, { backgroundColor: c.card, borderColor: c.border }]}>
       <View style={styles.chartHeaderRow}>
         <View style={{ flex: 1 }}>
-          <Text style={[styles.chartTitle, { color: c.text }]}>Spend by Category</Text>
+          <Text display style={[styles.chartTitle, { color: c.text }]}>Spend by category</Text>
           <Text style={[styles.chartSub, { color: c.textMuted }]}>
             {focusedSlice ? 'Tap again to view total' : `Tap any category to inspect · ${categoryCount} active`}
           </Text>
@@ -226,9 +226,7 @@ export const CategoryDonutChart: React.FC<DonutChartProps> = React.memo(({ expen
                 accessibilityRole="button"
                 accessibilityLabel={`${cat.name}: ${cat.pct.toFixed(0)} percent`}
               >
-                <View style={[styles.legendIconDot, { backgroundColor: cat.color + '20' }]}>
-                  <Ionicons name={getCategoryIconName(cat.name)} size={12} color={cat.color} />
-                </View>
+                <View style={[styles.legendIconDot, { backgroundColor: cat.color }]} />
                 <Text style={[styles.legendName, { color: c.text }]} numberOfLines={1}>
                   {cat.name}
                 </Text>
@@ -341,7 +339,7 @@ export const SpendTrendChart: React.FC<SpendTrendChartProps> = React.memo(({ exp
     <View style={[styles.chartCard, { backgroundColor: c.card, borderColor: c.border }]}>
       <View style={styles.chartHeaderRow}>
         <View style={{ flex: 1 }}>
-          <Text style={[styles.chartTitle, { color: c.text }]}>Spending Velocity</Text>
+          <Text display style={[styles.chartTitle, { color: c.text }]}>Spending velocity</Text>
           <Text style={[styles.chartSub, { color: c.textMuted }]}>
             {activePoint
               ? `${activePoint.shortDate}: ${formatWhole(activePoint.amount, currSym, isStealthMode)}`
@@ -537,7 +535,7 @@ export const RecurringSplitChart: React.FC<RecurringSplitProps> = React.memo(({ 
 
   return (
     <View style={[styles.chartCard, { backgroundColor: c.card, borderColor: c.border }]}>
-      <Text style={[styles.chartTitle, { color: c.text }]}>Spend Composition</Text>
+      <Text display style={[styles.chartTitle, { color: c.text }]}>Spend composition</Text>
       <Text style={[styles.chartSub, { color: c.textMuted }]}>Recurring commitments vs discretionary spend</Text>
 
       <View style={[styles.splitBarTrack, { backgroundColor: c.trackBg }]}>
@@ -652,7 +650,7 @@ export const DayOfWeekChart: React.FC<DayOfWeekProps> = React.memo(({ expenses }
     <View style={[styles.chartCard, { backgroundColor: c.card, borderColor: c.border }]}>
       <View style={styles.chartHeaderRow}>
         <View style={{ flex: 1 }}>
-          <Text style={[styles.chartTitle, { color: c.text }]}>Weekly Spending Cadence</Text>
+          <Text display style={[styles.chartTitle, { color: c.text }]}>Weekly spending cadence</Text>
           <Text style={[styles.chartSub, { color: c.textMuted }]}>
             {peakDayIdx >= 0 ? `Heaviest spend on ${DOW_NAMES[peakDayIdx]}` : 'Total spend by day of week'}
           </Text>
@@ -752,7 +750,7 @@ export const BudgetVsActualChart: React.FC<BudgetVsActualProps> = React.memo(({ 
     <View style={[styles.chartCard, { backgroundColor: c.card, borderColor: c.border }]}>
       <View style={styles.chartHeaderRow}>
         <View style={{ flex: 1 }}>
-          <Text style={[styles.chartTitle, { color: c.text }]}>Budget vs Actual</Text>
+          <Text display style={[styles.chartTitle, { color: c.text }]}>Budget vs actual</Text>
           <Text style={[styles.chartSub, { color: c.textMuted }]}>Active spending caps and utilization</Text>
         </View>
         <View style={[styles.pillBadge, { backgroundColor: c.accent + '1A' }]}>
@@ -781,9 +779,7 @@ export const BudgetVsActualChart: React.FC<BudgetVsActualProps> = React.memo(({ 
               {/* Row 1: Category + Period badge on left, Edit/Delete actions on right */}
               <View style={styles.budgetTopRow}>
                 <View style={styles.budgetTitleGroup}>
-                  <View style={[styles.budgetIconBadge, { backgroundColor: barColor + '1A' }]}>
-                    <Ionicons name={getCategoryIconName(b.categoryName)} size={14} color={barColor} />
-                  </View>
+                  <Ionicons name={getCategoryIconName(b.categoryName)} size={17} color={barColor} />
                   <Text style={[styles.budgetName, { color: c.text }]} numberOfLines={1}>
                     {b.categoryName}
                   </Text>
@@ -857,17 +853,15 @@ export const BudgetVsActualChart: React.FC<BudgetVsActualProps> = React.memo(({ 
 
 const styles = StyleSheet.create({
   chartCard: {
-    borderRadius: 24,
-    borderWidth: StyleSheet.hairlineWidth,
-    padding: 20,
+    borderRadius: 20,
+    padding: 18,
     marginBottom: 14,
     maxWidth: 1100,
     width: '100%',
     alignSelf: 'center',
   },
   emptyChartBox: {
-    borderRadius: 24,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 20,
     padding: 28,
     marginBottom: 14,
     alignItems: 'center',
@@ -879,8 +873,8 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   chartTitle: {
-    fontSize: 16,
-    fontWeight: '800',
+    fontSize: 18,
+    lineHeight: 23,
     letterSpacing: -0.3,
   },
   chartSub: {
@@ -923,10 +917,9 @@ const styles = StyleSheet.create({
     maxWidth: 96,
   },
   donutCenterLabel: {
-    fontSize: 10,
-    fontWeight: '800',
-    textTransform: 'uppercase',
-    letterSpacing: 0.6,
+    fontSize: 10.5,
+    fontWeight: '700',
+    letterSpacing: 0.2,
   },
   donutCenterAmt: {
     fontSize: 17,
@@ -952,9 +945,9 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   legendIconDot: {
-    width: 24,
-    height: 24,
-    borderRadius: 8,
+    width: 10,
+    height: 10,
+    borderRadius: 5,
     alignItems: 'center',
     justifyContent: 'center',
   },

@@ -1,8 +1,6 @@
 import React, { useEffect, useMemo, useState, useCallback } from 'react';
 import {
-  ActivityIndicator,
   AppState,
-  Modal,
   Platform,
   ScrollView,
   StyleSheet,
@@ -10,7 +8,8 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
-import { ThemedTextInput as TextInput , ThemedText as Text } from './ThemedText';
+import { ThemedTextInput as TextInput, ThemedText as Text } from './ThemedText';
+import { AnimatedSheetModal, AppButton, AppInput, ModalHeader, SignaturePulseMark } from './ui';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as DocumentPicker from 'expo-document-picker';
@@ -854,30 +853,28 @@ export const ExportImportModal: React.FC<Props> = ({ visible, onClose, onDataImp
   };
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <View style={styles.backdrop}>
-        <View
-          style={[
-            styles.card,
-            {
-              backgroundColor: c.surface,
-              borderColor: c.border,
-              maxHeight: '94%',
-              width: width >= 700 ? 680 : '100%',
-            },
-          ]}
-        >
-          <View style={styles.header}>
-            <View>
-              <Text style={[styles.title, { color: c.text }]}>Export Center</Text>
-              <Text style={[styles.subtitle, { color: c.textMuted }]}>
-                Live data, precise periods, executive reports
-              </Text>
-            </View>
-            <TouchableOpacity onPress={onClose} style={[styles.close, { backgroundColor: c.inputBg }]}>
-              <Ionicons name="close" size={20} color={c.text} />
-            </TouchableOpacity>
-          </View>
+    <AnimatedSheetModal
+      visible={visible}
+      onClose={onClose}
+      handleColor={c.textMuted + '40'}
+      sheetStyle={[
+        styles.card,
+        {
+          backgroundColor: c.surface,
+          maxHeight: '94%',
+          width: width >= 700 ? 680 : '100%',
+          borderWidth: 0,
+        },
+      ]}
+    >
+      <ModalHeader
+        colors={c}
+        title="Export center"
+        subtitle="Live data, precise periods, executive reports"
+        icon="download-outline"
+        onClose={onClose}
+        closeLabel="Close export center"
+      />
           <ScrollView showsVerticalScrollIndicator={false}>
             {serverJobs.length > 0 && (
               <View
@@ -896,7 +893,7 @@ export const ExportImportModal: React.FC<Props> = ({ visible, onClose, onDataImp
                       Background Server Transfers
                     </Text>
                     <Text style={{ fontSize: 11, color: c.textMuted }}>
-                      Safe to close app — completed exports stay ready for 2 hours
+                      Safe to close app. Completed exports stay ready for 2 hours.
                     </Text>
                   </View>
                   <TouchableOpacity onPress={() => void refreshServerJobs()} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
@@ -971,7 +968,7 @@ export const ExportImportModal: React.FC<Props> = ({ visible, onClose, onDataImp
                   styles.transferCard,
                   {
                     backgroundColor: c.inputBg,
-                    borderColor: transferProgress.done ? '#10B981' : c.primary,
+                    borderColor: transferProgress.done ? c.success : c.primary,
                   },
                 ]}
               >
@@ -982,7 +979,7 @@ export const ExportImportModal: React.FC<Props> = ({ visible, onClose, onDataImp
                         styles.transferIconBox,
                         {
                           backgroundColor:
-                            (transferProgress.done ? '#10B981' : c.primary) + '25',
+                            (transferProgress.done ? c.success : c.primary) + '25',
                         },
                       ]}
                     >
@@ -995,7 +992,7 @@ export const ExportImportModal: React.FC<Props> = ({ visible, onClose, onDataImp
                             : 'cloud-upload-outline'
                         }
                         size={22}
-                        color={transferProgress.done ? '#10B981' : c.primary}
+                        color={transferProgress.done ? c.success : c.primary}
                       />
                     </View>
                     <View style={{ flex: 1, minWidth: 0 }}>
@@ -1005,7 +1002,7 @@ export const ExportImportModal: React.FC<Props> = ({ visible, onClose, onDataImp
                       <Text
                         style={[
                           styles.transferStage,
-                          { color: transferProgress.done ? '#10B981' : c.textMuted },
+                          { color: transferProgress.done ? c.success : c.textMuted },
                         ]}
                         numberOfLines={1}
                       >
@@ -1017,7 +1014,7 @@ export const ExportImportModal: React.FC<Props> = ({ visible, onClose, onDataImp
                     <Text
                       style={[
                         styles.transferPct,
-                        { color: transferProgress.done ? '#10B981' : c.primary },
+                        { color: transferProgress.done ? c.success : c.primary },
                       ]}
                     >
                       {Math.round(transferProgress.percent)}%
@@ -1038,7 +1035,7 @@ export const ExportImportModal: React.FC<Props> = ({ visible, onClose, onDataImp
                       styles.transferFill,
                       {
                         width: `${Math.min(100, Math.max(5, transferProgress.percent))}%`,
-                        backgroundColor: transferProgress.done ? '#10B981' : c.primary,
+                        backgroundColor: transferProgress.done ? c.success : c.primary,
                       },
                     ]}
                   />
@@ -1138,31 +1135,27 @@ export const ExportImportModal: React.FC<Props> = ({ visible, onClose, onDataImp
               </View>
             )}
             {mode === 'custom' && (
-              <View style={[styles.periodCard, { backgroundColor: c.inputBg, borderColor: c.border }]}>
+              <View style={[styles.periodCard, { backgroundColor: c.cardTotalBg, borderColor: 'transparent' }]}>
                 <Text style={[styles.helper, { color: c.textMuted }]}>
                   Enter dates in YYYY-MM-DD format
                 </Text>
                 <View style={styles.dateRow}>
-                  <TextInput
+                  <AppInput
+                    colors={c}
+                    numeric
                     value={from}
                     onChangeText={setFrom}
                     placeholder="Start date"
-                    placeholderTextColor={c.textMuted}
-                    style={[
-                      styles.input,
-                      { backgroundColor: c.surface, borderColor: c.border, color: c.text },
-                    ]}
+                    containerStyle={{ flex: 1 }}
                   />
                   <Text style={{ color: c.textMuted }}>to</Text>
-                  <TextInput
+                  <AppInput
+                    colors={c}
+                    numeric
                     value={to}
                     onChangeText={setTo}
                     placeholder="End date"
-                    placeholderTextColor={c.textMuted}
-                    style={[
-                      styles.input,
-                      { backgroundColor: c.surface, borderColor: c.border, color: c.text },
-                    ]}
+                    containerStyle={{ flex: 1 }}
                   />
                 </View>
               </View>
@@ -1199,7 +1192,7 @@ export const ExportImportModal: React.FC<Props> = ({ visible, onClose, onDataImp
                 >
                   <View style={[styles.icon, { backgroundColor: c.primary + '20' }]}>
                     {busy === key ? (
-                      <ActivityIndicator size="small" color={c.primary} />
+                      <SignaturePulseMark color={c.primary} accentColor={c.accent} size="sm" />
                     ) : (
                       <Ionicons
                         name={
@@ -1271,18 +1264,18 @@ export const ExportImportModal: React.FC<Props> = ({ visible, onClose, onDataImp
                     { color: c.text, borderColor: c.border, backgroundColor: c.surface },
                   ]}
                 />
-                <TouchableOpacity
+                <AppButton
+                  colors={c}
+                  label="Ingest & refresh"
+                  icon="cloud-upload-outline"
+                  variant="primary"
+                  size="md"
                   onPress={importJson}
-                  style={[styles.ingest, { backgroundColor: c.primary }]}
-                >
-                  <Text style={{ fontWeight: '800', color: c.onPrimary }}>Ingest & Refresh</Text>
-                </TouchableOpacity>
+                />
               </View>
             )}
           </ScrollView>
-        </View>
-      </View>
-    </Modal>
+    </AnimatedSheetModal>
   );
 };
 

@@ -42,7 +42,7 @@ import {
   detectAndAddCreditFromMessage,
   formatNotificationAmount,
 } from '../services/notifications';
-import { startCapturePolling } from '../services/notificationCapture';
+import { startAppBackgroundDaemons } from '../services/backgroundDaemons';
 import { readSavedTheme, safeStorageGet } from '../services/api';
 import { BootTheme, buildBootTheme, readBootTheme, writeBootTheme } from '../utils/bootTheme';
 import { createThemeColors, usePreferences, BackgroundAssetConfig } from '../context/PreferencesContext';
@@ -84,10 +84,10 @@ function RootLayoutNav() {
     scheduleSmartReminders().catch(() => {});
   }, [isLoading, token]);
 
-  // Bank / UPI notifications queued by the Android listener (when the user has enabled it).
+  // Unified lifecycle-aware background daemons (capture polling, silent ledger pulse, FX warmup).
   useEffect(() => {
     if (isLoading || !token || !userId) return;
-    return startCapturePolling(userId);
+    return startAppBackgroundDaemons(userId);
   }, [isLoading, token, userId]);
 
   useEffect(() => {

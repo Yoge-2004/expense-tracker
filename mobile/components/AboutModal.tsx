@@ -1,28 +1,26 @@
 /**
  * @file AboutModal.tsx
- * @description In-app modal detailing the ExpenseTracker platform mission, architecture, and version.
- * Includes live GitHub releases update checking and in-app APK downloading with installation.
+ * @description In-app bottom sheet detailing ExpenseTracker architecture, version,
+ * live GitHub releases update checking, and in-app APK downloading/installation.
  */
 
 import React, { useState, useEffect } from 'react';
 import {
   StyleSheet,
   View,
-  Modal,
   ScrollView,
   TouchableOpacity,
   useWindowDimensions,
-  ActivityIndicator,
   Linking,
   Platform,
 } from 'react-native';
-import { ThemedText as Text } from './ThemedText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useAuth } from '../context/AuthContext';
-import { Colors } from '../constants/theme';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import Constants from 'expo-constants';
+import { ThemedText as Text } from './ThemedText';
+import { useAuth } from '../context/AuthContext';
+import { Colors, ensureColorContrast } from '../constants/theme';
 import { FormattedReleaseNotes } from './FormattedReleaseNotes';
 import { fetchSystemArchitecture, SystemArchitectureSpec } from '../services/api';
 import {
@@ -35,6 +33,7 @@ import {
   formatDownloadEta,
   formatDownloadSpeed,
 } from '../services/appUpdate';
+import { AnimatedSheetModal, AppButton, ModalHeader, SignaturePulseMark } from './ui';
 
 interface AboutModalProps {
   visible: boolean;
@@ -42,7 +41,7 @@ interface AboutModalProps {
 }
 
 export const AboutModal: React.FC<AboutModalProps> = ({ visible, onClose }) => {
-  const {theme, themeColors} = useAuth();
+  const { theme, themeColors } = useAuth();
   const c = themeColors || Colors[theme];
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
@@ -142,355 +141,271 @@ export const AboutModal: React.FC<AboutModalProps> = ({ visible, onClose }) => {
     : (archSpec.mobileStack?.match(/React Native ([\d.]+)/)?.[1] || '0.88');
   const expoSdk = Constants.expoConfig?.sdkVersion?.split('.')[0] || '58';
   const reactVer = React.version ? React.version.split('.').slice(0, 2).join('.') : '19.3';
-  const dynamicMobileStack = `React Native ${rnVersion} (Expo SDK ${expoSdk} • React ${reactVer})`;
+  const dynamicMobileStack = `React Native ${rnVersion} (Expo SDK ${expoSdk} · React ${reactVer})`;
 
   const apkSizeText = updateInfo?.apkSize
     ? `${(updateInfo.apkSize / (1024 * 1024)).toFixed(1)} MB`
     : null;
+  const primaryInk = ensureColorContrast(c.primary, c.inputBg, 4.5);
 
   return (
-    <Modal visible={visible} animationType="fade" transparent onRequestClose={onClose}>
-      <View style={styles.overlay}>
-        <View
-          style={[
-            styles.card,
-            {
-              backgroundColor: c.card,
-              borderColor: c.border,
-              paddingTop: Math.max(20, insets.top),
-              paddingBottom: Math.max(20, insets.bottom),
-              maxHeight: height * 0.88,
-            },
-          ]}
-        >
-          {/* Header */}
-          <View style={styles.header}>
-            <View style={styles.badgeRow}>
-              <View style={[styles.badge, { backgroundColor: c.primary + '1A', borderColor: c.primary + '40' }]}>
-                <Text style={[styles.badgeText, { color: c.primary }]}>EXECUTIVE EDITION &bull; {DISPLAY_VERSION}</Text>
-              </View>
-            </View>
-            <TouchableOpacity
-              onPress={() => {
-                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-                onClose();
-              }}
-              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-              style={[styles.closeBtn, { backgroundColor: c.inputBg }]}
-              accessibilityLabel="Close about modal"
-            >
-              <Ionicons name="close" size={18} color={c.text} />
-            </TouchableOpacity>
-          </View>
+    <AnimatedSheetModal
+      visible={visible}
+      onClose={onClose}
+      handleColor={c.textMuted + '40'}
+      sheetStyle={[
+        styles.sheet,
+        {
+          backgroundColor: c.surface,
+          maxHeight: height * 0.88,
+          paddingBottom: Math.max(16, insets.bottom),
+        },
+      ]}
+    >
+      <View style={styles.headerWrap}>
+        <ModalHeader
+          colors={c}
+          title="About"
+          subtitle={`ExpenseTracker · ${DISPLAY_VERSION}`}
+          icon="wallet-outline"
+          onClose={onClose}
+          closeLabel="Close about modal"
+        />
+      </View>
 
-          <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}>
-            {/* Logo / Title */}
-            <View style={styles.heroSection}>
-              <View style={[styles.logoIconBox, { backgroundColor: c.primary + '20', borderColor: c.primary }]}>
-                <Ionicons name="wallet" size={32} color={c.primary} />
-              </View>
-              <Text style={[styles.appTitle, { color: c.text }]}>ExpenseTracker</Text>
-              <Text style={[styles.tagline, { color: c.textMuted }]}>
-                An executive-grade personal financial command center designed for complete financial sovereignty, privacy, and speed.
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}>
+        <View style={[styles.heroSection, { backgroundColor: c.cardTotalBg }]}>
+          <View style={[styles.logoIconBox, { backgroundColor: c.surface }]}>
+            <Ionicons name="wallet-outline" size={28} color={primaryInk} />
+          </View>
+          <Text display style={[styles.appTitle, { color: c.text }]}>ExpenseTracker</Text>
+          <Text style={[styles.tagline, { color: c.textMuted }]}>
+            Private personal financial command center focused on clarity, control, and speed.
+          </Text>
+        </View>
+
+        <View style={[styles.updateCard, { backgroundColor: c.inputBg }]}>
+          <View style={styles.updateCardHeader}>
+            <View style={styles.updateHeaderLeft}>
+              <Ionicons
+                name={updateInfo?.hasUpdate ? 'cloud-download-outline' : 'shield-checkmark-outline'}
+                size={20}
+                color={updateInfo?.hasUpdate ? primaryInk : c.success}
+              />
+              <Text style={[styles.updateTitle, { color: c.text }]}>
+                {updateInfo?.hasUpdate ? 'Update available' : 'Release status'}
               </Text>
             </View>
+            {checkingUpdate ? (
+              <SignaturePulseMark color={primaryInk} accentColor={c.accent} size="sm" />
+            ) : (
+              <TouchableOpacity
+                onPress={() => void checkUpdate()}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                style={styles.refreshBtn}
+                accessibilityLabel="Check for updates"
+              >
+                <Ionicons name="refresh" size={16} color={c.textMuted} />
+              </TouchableOpacity>
+            )}
+          </View>
 
-            {/* Updates Banner */}
-            <View style={[styles.updateCard, { backgroundColor: c.inputBg, borderColor: c.border }]}>
-              <View style={styles.updateCardHeader}>
-                <View style={styles.updateHeaderLeft}>
-                  <Ionicons
-                    name={updateInfo?.hasUpdate ? 'cloud-download' : 'shield-checkmark'}
-                    size={20}
-                    color={updateInfo?.hasUpdate ? c.primary : c.teal}
-                  />
-                  <Text style={[styles.updateTitle, { color: c.text }]}>
-                    {updateInfo?.hasUpdate ? 'Update Available' : 'Release Status'}
-                  </Text>
-                </View>
-                {checkingUpdate ? (
-                  <ActivityIndicator size="small" color={c.primary} />
-                ) : (
-                  <TouchableOpacity
-                    onPress={checkUpdate}
-                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                    style={styles.refreshBtn}
-                  >
-                    <Ionicons name="refresh" size={16} color={c.textMuted} />
-                  </TouchableOpacity>
-                )}
-              </View>
+          {updateInfo?.hasUpdate ? (
+            <View style={styles.updateBody}>
+              <Text style={[styles.updateSub, { color: c.text }]}>
+                Version {updateInfo.latestVersion} is ready to install.
+              </Text>
+              {!!updateInfo.releaseName && updateInfo.releaseName !== updateInfo.latestVersion && (
+                <Text style={[styles.releaseName, { color: primaryInk }]}>
+                  {updateInfo.releaseName}
+                </Text>
+              )}
 
-              {updateInfo?.hasUpdate ? (
-                <View style={styles.updateBody}>
-                  <Text style={[styles.updateSub, { color: c.text }]}>
-                    A new release ({updateInfo.latestVersion}) is ready to install.
-                  </Text>
-                  {!!updateInfo.releaseName && updateInfo.releaseName !== updateInfo.latestVersion && (
-                    <Text style={[styles.releaseName, { color: c.primary }]}>
-                      {updateInfo.releaseName}
+              {!!updateInfo.releaseNotes && (
+                <FormattedReleaseNotes
+                  rawNotes={updateInfo.releaseNotes}
+                  colors={c}
+                  maxHeight={160}
+                  compact
+                />
+              )}
+
+              {downloading || downloadProgress ? (
+                <View style={styles.downloadProgressWrap}>
+                  <View style={styles.downloadMetaRow}>
+                    <Text style={[styles.downloadStageText, { color: c.text }]}>
+                      {downloadProgress?.percent === 100
+                        ? 'Opening installer...'
+                        : 'Downloading APK...'}
                     </Text>
-                  )}
-
-                  {!!updateInfo.releaseNotes && (
-                    <FormattedReleaseNotes
-                      rawNotes={updateInfo.releaseNotes}
-                      colors={c}
-                      maxHeight={160}
-                      compact
+                    <Text numeric style={[styles.downloadPctText, { color: primaryInk }]}>
+                      {downloadProgress?.percent || 0}%
+                    </Text>
+                  </View>
+                  <View style={[styles.progressTrack, { backgroundColor: c.surface }]}>
+                    <View
+                      style={[
+                        styles.progressFill,
+                        {
+                          width: `${Math.min(100, Math.max(5, downloadProgress?.percent || 0))}%`,
+                          backgroundColor: downloadProgress?.percent === 100 ? c.success : c.primary,
+                        },
+                      ]}
                     />
-                  )}
-
-                  {/* Real-time download progress */}
-                  {downloading || downloadProgress ? (
-                    <View style={styles.downloadProgressWrap}>
-                      <View style={styles.downloadMetaRow}>
-                        <Text style={[styles.downloadStageText, { color: c.text }]}>
-                          {downloadProgress?.percent === 100
-                            ? 'Opening Package Installer...'
-                            : 'Downloading Update APK...'}
-                        </Text>
-                        <Text style={[styles.downloadPctText, { color: c.primary }]}>
-                          {downloadProgress?.percent || 0}%
-                        </Text>
-                      </View>
-                      <View style={[styles.progressTrack, { backgroundColor: c.surface }]}>
-                        <View
-                          style={[
-                            styles.progressFill,
-                            {
-                              width: `${Math.min(100, Math.max(5, downloadProgress?.percent || 0))}%`,
-                              backgroundColor: downloadProgress?.percent === 100 ? c.success : c.primary,
-                            },
-                          ]}
-                        />
-                      </View>
-                      <Text style={[styles.downloadBytesText, { color: c.textMuted }]}>
-                        {[
-                          downloadProgress?.totalBytes
-                            ? `${(downloadProgress.downloadedBytes / (1024 * 1024)).toFixed(1)} MB / ${(downloadProgress.totalBytes / (1024 * 1024)).toFixed(1)} MB`
-                            : `${((downloadProgress?.downloadedBytes || 0) / (1024 * 1024)).toFixed(1)} MB downloaded`,
-                          formatDownloadSpeed(downloadProgress?.bytesPerSecond),
-                          formatDownloadEta(downloadProgress?.etaSeconds),
-                        ]
-                          .filter(Boolean)
-                          .join('  ·  ')}
-                      </Text>
-                    </View>
-                  ) : null}
-
-                  {downloadError ? (
-                    <View style={styles.errorBox}>
-                      <Ionicons name="alert-circle" size={16} color={c.danger} />
-                      <Text style={[styles.errorText, { color: c.danger }]}>{downloadError}</Text>
-                    </View>
-                  ) : null}
-
-                  {/* Download and install button */}
-                  {!downloading && (
-                    <TouchableOpacity
-                      activeOpacity={0.85}
-                      onPress={handleDownloadAndInstall}
-                      style={[styles.updateActionBtn, { backgroundColor: c.primary }]}
-                    >
-                      <Ionicons
-                        name={Platform.OS === 'android' ? 'arrow-down-circle' : 'cloud-download'}
-                        size={18}
-                        color={c.onPrimary}
-                      />
-                      <Text style={[styles.updateActionBtnText, { color: c.onPrimary }]}>
-                        {Platform.OS === 'android'
-                          ? `Download & Install Update${apkSizeText ? ` (${apkSizeText})` : ''}`
-                          : 'Download Update'}
-                      </Text>
-                    </TouchableOpacity>
-                  )}
-
-                  <TouchableOpacity
-                    activeOpacity={0.7}
-                    onPress={handleOpenRelease}
-                    style={styles.githubLinkBtn}
-                  >
-                    <Ionicons name="logo-github" size={14} color={c.textMuted} />
-                    <Text style={[styles.githubLinkText, { color: c.textMuted }]}>
-                      View Release Notes on GitHub
-                    </Text>
-                  </TouchableOpacity>
-                </View>
-              ) : (
-                <View style={styles.updateBody}>
-                  <Text style={[styles.updateSub, { color: c.textMuted }]}>
-                    {checkingUpdate
-                      ? 'Checking GitHub releases for latest version...'
-                      : `You are running the latest version (${DISPLAY_VERSION}).`}
+                  </View>
+                  <Text numeric style={[styles.downloadBytesText, { color: c.textMuted }]}>
+                    {[
+                      downloadProgress?.totalBytes
+                        ? `${(downloadProgress.downloadedBytes / (1024 * 1024)).toFixed(1)} MB / ${(downloadProgress.totalBytes / (1024 * 1024)).toFixed(1)} MB`
+                        : `${((downloadProgress?.downloadedBytes || 0) / (1024 * 1024)).toFixed(1)} MB downloaded`,
+                      formatDownloadSpeed(downloadProgress?.bytesPerSecond),
+                      formatDownloadEta(downloadProgress?.etaSeconds),
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
                   </Text>
-                  {!checkingUpdate && (
-                    <TouchableOpacity
-                      activeOpacity={0.75}
-                      onPress={checkUpdate}
-                      style={[styles.checkNowBtn, { borderColor: c.border }]}
-                    >
-                      <Ionicons name="checkmark-circle-outline" size={14} color={c.teal} />
-                      <Text style={[styles.checkNowText, { color: c.text }]}>Check for Updates</Text>
-                    </TouchableOpacity>
-                  )}
                 </View>
+              ) : null}
+
+              {downloadError ? (
+                <View style={styles.errorBox}>
+                  <Ionicons name="alert-circle" size={16} color={c.danger} />
+                  <Text style={[styles.errorText, { color: c.danger }]}>{downloadError}</Text>
+                </View>
+              ) : null}
+
+              {!downloading && (
+                <AppButton
+                  colors={c}
+                  label={
+                    Platform.OS === 'android'
+                      ? `Download & install${apkSizeText ? ` (${apkSizeText})` : ''}`
+                      : 'Download update'
+                  }
+                  icon={Platform.OS === 'android' ? 'arrow-down-circle-outline' : 'cloud-download-outline'}
+                  variant="primary"
+                  size="md"
+                  onPress={() => void handleDownloadAndInstall()}
+                  style={styles.updateActionBtn}
+                />
+              )}
+
+              <TouchableOpacity
+                activeOpacity={0.7}
+                onPress={handleOpenRelease}
+                style={styles.githubLinkBtn}
+              >
+                <Ionicons name="logo-github" size={14} color={c.textMuted} />
+                <Text style={[styles.githubLinkText, { color: c.textMuted }]}>
+                  View release notes on GitHub
+                </Text>
+              </TouchableOpacity>
+            </View>
+          ) : (
+            <View style={styles.updateBody}>
+              <Text style={[styles.updateSub, { color: c.textMuted }]}>
+                {checkingUpdate
+                  ? 'Checking GitHub releases...'
+                  : `You are running ${DISPLAY_VERSION}.`}
+              </Text>
+              {!checkingUpdate && (
+                <AppButton
+                  colors={c}
+                  label="Check for updates"
+                  icon="refresh-outline"
+                  variant="tonal"
+                  size="sm"
+                  onPress={() => void checkUpdate()}
+                  style={styles.checkNowBtn}
+                />
               )}
             </View>
-
-            {/* Core Pillars */}
-            <View style={styles.pillarsGrid}>
-              <View style={[styles.pillarBox, { backgroundColor: c.inputBg, borderColor: c.border }]}>
-                <View style={styles.pillarTitleRow}>
-                  <Ionicons name="lock-closed-outline" size={16} color={c.primary} />
-                  <Text style={[styles.pillarTitle, { color: c.text }]}>100% Private Ledger</Text>
-                </View>
-                <Text style={[styles.pillarDesc, { color: c.textMuted }]}>
-                  Your data stays strictly under your control. No third-party data tracking, ad pixels, or receipt selling.
-                </Text>
-              </View>
-
-              <View style={[styles.pillarBox, { backgroundColor: c.inputBg, borderColor: c.border }]}>
-                <View style={styles.pillarTitleRow}>
-                  <Ionicons name="sparkles-outline" size={16} color={c.accent} />
-                  <Text style={[styles.pillarTitle, { color: c.text }]}>Instant Tactile UI</Text>
-                </View>
-                <Text style={[styles.pillarDesc, { color: c.textMuted }]}>
-                  Crafted with 60 FPS physics animations, device haptics, and sub-16ms theme transitions.
-                </Text>
-              </View>
-
-              <View style={[styles.pillarBox, { backgroundColor: c.inputBg, borderColor: c.border }]}>
-                <View style={styles.pillarTitleRow}>
-                  <Ionicons name="stats-chart-outline" size={16} color={c.teal} />
-                  <Text style={[styles.pillarTitle, { color: c.text }]}>Executive Accounting</Text>
-                </View>
-                <Text style={[styles.pillarDesc, { color: c.textMuted }]}>
-                  Native multi-sheet Excel workbooks with AutoFilters, live SUM formulas, and audit-ready PDF reports.
-                </Text>
-              </View>
-
-              <View style={[styles.pillarBox, { backgroundColor: c.inputBg, borderColor: c.border }]}>
-                <View style={styles.pillarTitleRow}>
-                  <Ionicons name="sync-outline" size={16} color={c.primary} />
-                  <Text style={[styles.pillarTitle, { color: c.text }]}>Real-Time Sync</Text>
-                </View>
-                <Text style={[styles.pillarDesc, { color: c.textMuted }]}>
-                  Fluid parity between Web Dashboard and Mobile App, with offline fallback and proactive polling.
-                </Text>
-              </View>
-            </View>
-
-            {/* Tech Stack */}
-            <View style={[styles.techCard, { backgroundColor: c.inputBg, borderColor: c.border }]}>
-              <Text style={[styles.techTitle, { color: c.text }]}>Core Architecture</Text>
-              <Text style={[styles.techSub, { color: c.textMuted }]}>
-                {`${archSpec.backendStack} • ${dynamicMobileStack} • TypeScript • Apache POI ${archSpec.apachePoiVersion} • Tesseract OCR`}
-              </Text>
-            </View>
-          </ScrollView>
-
-          {/* Action Button */}
-          <View style={[styles.footer, { borderTopColor: c.border }]}>
-            <TouchableOpacity
-              activeOpacity={0.85}
-              onPress={() => {
-                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-                onClose();
-              }}
-              style={[styles.dismissBtn, { backgroundColor: c.inputBg, borderColor: c.border }]}
-            >
-              <Text style={[styles.dismissText, { color: c.text }]}>Close</Text>
-            </TouchableOpacity>
-          </View>
+          )}
         </View>
+
+        <View style={styles.pillarsGrid}>
+          {(
+            [
+              { icon: 'lock-closed-outline', tint: primaryInk, title: 'Private ledger', desc: 'Your financial data stays yours with no ad pixels or third-party tracking.' },
+              { icon: 'sparkles-outline', tint: c.accent, title: 'Tactile interface', desc: 'UI-thread Reanimated 4 motion, haptics, and dynamic theme palettes.' },
+              { icon: 'stats-chart-outline', tint: c.success, title: 'Structured reporting', desc: 'Multi-sheet Excel workbooks with formulas, AutoFilters, and PDF statements.' },
+              { icon: 'sync-outline', tint: primaryInk, title: 'Background sync', desc: 'Offline caching, foreground daemons, and Android JobScheduler retries.' },
+            ] as const
+          ).map((pillar) => (
+            <View key={pillar.title} style={[styles.pillarBox, { backgroundColor: c.inputBg }]}>
+              <View style={styles.pillarTitleRow}>
+                <Ionicons name={pillar.icon} size={16} color={pillar.tint} />
+                <Text style={[styles.pillarTitle, { color: c.text }]}>{pillar.title}</Text>
+              </View>
+              <Text style={[styles.pillarDesc, { color: c.textMuted }]}>{pillar.desc}</Text>
+            </View>
+          ))}
+        </View>
+
+        <View style={[styles.techCard, { backgroundColor: c.inputBg }]}>
+          <Text style={[styles.techTitle, { color: c.text }]}>Architecture</Text>
+          <Text style={[styles.techSub, { color: c.textMuted }]}>
+            {`${archSpec.backendStack} · ${dynamicMobileStack} · TypeScript · Apache POI ${archSpec.apachePoiVersion} · Tesseract OCR`}
+          </Text>
+        </View>
+      </ScrollView>
+
+      <View style={[styles.footer, { borderTopColor: c.border }]}>
+        <AppButton
+          colors={c}
+          label="Close"
+          variant="ghost"
+          size="md"
+          onPress={onClose}
+        />
       </View>
-    </Modal>
+    </AnimatedSheetModal>
   );
 };
 
 const styles = StyleSheet.create({
-  overlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.7)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 20,
-  },
-  card: {
-    width: '100%',
-    maxWidth: 500,
-    borderRadius: 24,
-    borderWidth: 1,
+  sheet: {
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    maxWidth: 540,
     overflow: 'hidden',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.3,
-    shadowRadius: 20,
-    elevation: 10,
   },
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+  headerWrap: {
     paddingHorizontal: 20,
-    paddingBottom: 12,
-  },
-  badgeRow: {
-    flexDirection: 'row',
-  },
-  badge: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 12,
-    borderWidth: 1,
-  },
-  badgeText: {
-    fontSize: 10.5,
-    fontWeight: '800',
-    letterSpacing: 0.8,
-  },
-  closeBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    justifyContent: 'center',
-    alignItems: 'center',
+    paddingTop: 10,
   },
   scroll: {
     paddingHorizontal: 20,
-    paddingBottom: 20,
+    paddingTop: 4,
+    paddingBottom: 16,
+    gap: 12,
   },
   heroSection: {
     alignItems: 'center',
-    marginVertical: 14,
+    borderRadius: 20,
+    padding: 18,
   },
   logoIconBox: {
-    width: 58,
-    height: 58,
-    borderRadius: 29,
+    width: 54,
+    height: 54,
+    borderRadius: 20,
     justifyContent: 'center',
     alignItems: 'center',
-    borderWidth: 1.5,
     marginBottom: 10,
   },
   appTitle: {
     fontSize: 22,
-    fontWeight: '800',
-    letterSpacing: -0.5,
-    marginBottom: 6,
+    letterSpacing: -0.4,
+    marginBottom: 4,
   },
   tagline: {
     fontSize: 12.5,
     lineHeight: 18,
     textAlign: 'center',
-    paddingHorizontal: 10,
   },
   updateCard: {
-    borderRadius: 16,
-    borderWidth: 1,
+    borderRadius: 18,
     padding: 14,
-    marginBottom: 16,
   },
   updateCardHeader: {
     flexDirection: 'row',
@@ -504,7 +419,7 @@ const styles = StyleSheet.create({
   },
   updateTitle: {
     fontSize: 14,
-    fontWeight: '700',
+    fontWeight: '600',
   },
   refreshBtn: {
     padding: 4,
@@ -518,7 +433,7 @@ const styles = StyleSheet.create({
   },
   releaseName: {
     fontSize: 12,
-    fontWeight: '700',
+    fontWeight: '600',
     marginTop: 4,
   },
   downloadProgressWrap: {
@@ -533,11 +448,11 @@ const styles = StyleSheet.create({
   },
   downloadStageText: {
     fontSize: 12,
-    fontWeight: '700',
+    fontWeight: '600',
   },
   downloadPctText: {
     fontSize: 12,
-    fontWeight: '900',
+    fontWeight: '700',
   },
   progressTrack: {
     height: 6,
@@ -562,18 +477,7 @@ const styles = StyleSheet.create({
     fontSize: 11.5,
   },
   updateActionBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    paddingVertical: 10,
-    paddingHorizontal: 14,
-    borderRadius: 12,
-    marginTop: 10,
-  },
-  updateActionBtnText: {
-    fontSize: 13,
-    fontWeight: '800',
+    marginTop: 12,
   },
   githubLinkBtn: {
     flexDirection: 'row',
@@ -581,35 +485,22 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 6,
     paddingVertical: 8,
-    marginTop: 6,
+    marginTop: 4,
   },
   githubLinkText: {
     fontSize: 11.5,
     textDecorationLine: 'underline',
   },
   checkNowBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    borderWidth: 1,
-    borderRadius: 10,
-    paddingVertical: 6,
-    paddingHorizontal: 10,
     alignSelf: 'flex-start',
     marginTop: 10,
   },
-  checkNowText: {
-    fontSize: 12,
-    fontWeight: '600',
-  },
   pillarsGrid: {
     gap: 10,
-    marginBottom: 16,
   },
   pillarBox: {
-    borderRadius: 14,
-    borderWidth: 1,
-    padding: 12,
+    borderRadius: 16,
+    padding: 13,
   },
   pillarTitleRow: {
     flexDirection: 'row',
@@ -618,46 +509,29 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   pillarTitle: {
-    fontSize: 13,
-    fontWeight: '700',
+    fontSize: 13.5,
+    fontWeight: '600',
   },
   pillarDesc: {
-    fontSize: 11.5,
-    lineHeight: 16,
+    fontSize: 12,
+    lineHeight: 17,
   },
   techCard: {
-    borderRadius: 14,
-    borderWidth: 1,
-    padding: 12,
-    marginBottom: 8,
+    borderRadius: 16,
+    padding: 13,
   },
   techTitle: {
     fontSize: 12,
-    fontWeight: '800',
-    letterSpacing: 0.5,
-    textTransform: 'uppercase',
+    fontWeight: '600',
     marginBottom: 4,
   },
   techSub: {
-    fontSize: 11,
-    lineHeight: 15,
+    fontSize: 11.5,
+    lineHeight: 16,
   },
   footer: {
-    borderTopWidth: 1,
+    borderTopWidth: StyleSheet.hairlineWidth,
     paddingTop: 12,
     paddingHorizontal: 20,
-    alignItems: 'center',
-  },
-  dismissBtn: {
-    width: '100%',
-    paddingVertical: 11,
-    borderRadius: 12,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  dismissText: {
-    fontSize: 13.5,
-    fontWeight: '700',
   },
 });

@@ -1,17 +1,23 @@
+/**
+ * @file AnimatedButton.tsx
+ * @description Legacy button wrapper upgraded onto SignaturePulseMark and borderless tonal surfaces.
+ */
+
 import React, { useEffect, useState } from 'react';
 import {
-  ActivityIndicator,
   Animated,
   Pressable,
+  StyleProp,
   StyleSheet,
   TextStyle,
   View,
   ViewStyle,
-  StyleProp,
 } from 'react-native';
 import { ThemedText as Text } from './ThemedText';
+import { SignaturePulseMark } from './ui/SignatureLoader';
 import { useReducedMotion } from '../hooks/useReducedMotion';
 import { usePreferences } from '../context/PreferencesContext';
+import { ensureColorContrast, radius } from '../constants/theme';
 
 interface AnimatedButtonProps {
   title: string;
@@ -43,7 +49,6 @@ export const AnimatedButton: React.FC<AnimatedButtonProps> = ({
 
   useEffect(() => {
     return () => {
-      // Stop any in-flight native animation before the component is removed.
       scaleAnim.stopAnimation();
     };
   }, [scaleAnim]);
@@ -68,23 +73,35 @@ export const AnimatedButton: React.FC<AnimatedButtonProps> = ({
     }).start();
   };
 
-  const getVariantStyles = (): { container: ViewStyle; text: TextStyle } => {
+  const getVariantStyles = (): { container: ViewStyle; text: TextStyle; fg: string } => {
     switch (variant) {
       case 'secondary':
         return {
-          container: { backgroundColor: c.inputBg, borderWidth: 1, borderColor: c.border },
+          container: { backgroundColor: c.inputBg },
           text: { color: c.text },
+          fg: c.text,
         };
       case 'danger':
-        return { container: { backgroundColor: '#A23E32' }, text: { color: '#FFFFFF' } };
-      case 'outline':
         return {
-          container: { backgroundColor: 'transparent', borderWidth: 1.5, borderColor: c.primary },
-          text: { color: c.primary },
+          container: { backgroundColor: c.danger },
+          text: { color: c.onDanger },
+          fg: c.onDanger,
         };
+      case 'outline': {
+        const ink = ensureColorContrast(c.primary, c.cardTotalBg, 4.5);
+        return {
+          container: { backgroundColor: c.cardTotalBg },
+          text: { color: ink },
+          fg: ink,
+        };
+      }
       case 'primary':
       default:
-        return { container: { backgroundColor: c.primary }, text: { color: c.onPrimary } };
+        return {
+          container: { backgroundColor: c.primary },
+          text: { color: c.onPrimary },
+          fg: c.onPrimary,
+        };
     }
   };
 
@@ -106,12 +123,11 @@ export const AnimatedButton: React.FC<AnimatedButtonProps> = ({
           vStyles.container,
           disabled && styles.disabled,
           style,
-          { shadowColor: c.primary },
           { transform: [{ scale: reducedMotion ? 1 : scaleAnim }] },
         ]}
       >
         {loading ? (
-          <ActivityIndicator color={vStyles.text.color || '#FFF'} size="small" />
+          <SignaturePulseMark color={vStyles.fg} size="sm" />
         ) : (
           <View style={styles.contentContainer}>
             {icon && iconPosition === 'left' && <View style={styles.iconContainer}>{icon}</View>}
@@ -127,19 +143,14 @@ export const AnimatedButton: React.FC<AnimatedButtonProps> = ({
 const styles = StyleSheet.create({
   button: {
     minHeight: 50,
-    borderRadius: 14,
+    borderRadius: radius.pill,
     justifyContent: 'center',
     alignItems: 'center',
     paddingHorizontal: 20,
-    shadowColor: 'transparent',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
-    shadowRadius: 8,
-    elevation: 4,
   },
   contentContainer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
   iconContainer: { marginRight: 8 },
   iconContainerRight: { marginLeft: 8 },
-  text: { fontSize: 16, fontWeight: '700', letterSpacing: 0.3 },
+  text: { fontSize: 15.5, fontWeight: '700', letterSpacing: 0.2 },
   disabled: { opacity: 0.5 },
 });

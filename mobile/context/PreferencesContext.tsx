@@ -71,6 +71,19 @@ export interface PreferencesContextType {
 
 const PreferencesContext = createContext<PreferencesContextType | undefined>(undefined);
 
+function withColorAlpha(color: string, alpha: number): string {
+  const hex = color.match(/^#([0-9a-f]{6})$/i)?.[1];
+  if (hex) {
+    const r = Number.parseInt(hex.slice(0, 2), 16);
+    const g = Number.parseInt(hex.slice(2, 4), 16);
+    const b = Number.parseInt(hex.slice(4, 6), 16);
+    return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+  }
+  const rgb = color.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/i);
+  if (rgb) return `rgba(${rgb[1]}, ${rgb[2]}, ${rgb[3]}, ${alpha})`;
+  return color;
+}
+
 function blendThemeSurface(base: string, requested: string, amount = 0.18): string {
   const channels = (value: string) => {
     const hex = value.match(/^#([0-9a-f]{6})$/i)?.[1];
@@ -121,7 +134,7 @@ function getThemeCacheKey(
   if (!customPalette) {
     return `${theme}::preset::${presetId}`;
   }
-  return `${theme}::custom::${customPalette.primary || ''}_${customPalette.primaryGradientEnd || ''}_${customPalette.accent || ''}_${customPalette.highlight || ''}_${customPalette.card || ''}_${customPalette.surface || ''}_${(customPalette.paletteColors || []).join(',')}`;
+  return `${theme}::custom::${customPalette.primary || ''}_${customPalette.primaryGradientEnd || ''}_${customPalette.accent || ''}_${customPalette.highlight || ''}_${customPalette.card || ''}_${customPalette.surface || ''}_${customPalette.borderAccent || ''}_${(customPalette.paletteColors || []).join(',')}`;
 }
 
 export function createThemeColors(
@@ -159,35 +172,43 @@ export function createThemeColors(
     return linear[0] * 0.2126 + linear[1] * 0.7152 + linear[2] * 0.0722;
   };
 
-  // Derive surfaces:
-  // In light theme, the canvas and cards must ALWAYS remain light, clean, and radiant.
-  // In dark theme, the canvas and cards remain deep obsidian and elevated frosted glass.
+  // Derive surfaces so every container inherits the single active accent (never plain black/charcoal or stark white).
   let appSurface: string;
   let cardSurface: string;
+  const seedAccent = activePalette.primary || baseColors.primary;
 
   if (customPalette) {
     const surfaceMatchesMode = (color?: string) =>
       !!color && (isLight ? colorLuminance(color) >= 0.45 : colorLuminance(color) < 0.45);
     if (isLight) {
       appSurface = activePalette.surface && surfaceMatchesMode(activePalette.surface)
-        ? activePalette.surface
-        : blendThemeSurface('#F4F6FA', activePalette.primary || baseColors.primary, 0.08);
+        ? blendThemeSurface(activePalette.surface, seedAccent, 0.06)
+        : blendThemeSurface('#F6F2F5', seedAccent, 0.11);
       cardSurface = activePalette.card && surfaceMatchesMode(activePalette.card)
-        ? activePalette.card
-        : 'rgba(255, 255, 255, 0.92)';
+        ? blendThemeSurface(activePalette.card, seedAccent, 0.04)
+        : blendThemeSurface('#FFFFFF', seedAccent, 0.055);
     } else {
       appSurface = activePalette.surface && surfaceMatchesMode(activePalette.surface)
-        ? activePalette.surface
-        : blendThemeSurface('#090D12', activePalette.primary || baseColors.primary, 0.13);
+        ? blendThemeSurface(activePalette.surface, seedAccent, 0.08)
+        : blendThemeSurface('#120E14', seedAccent, 0.15);
       cardSurface = activePalette.card && surfaceMatchesMode(activePalette.card)
-        ? activePalette.card
-        : 'rgba(15, 21, 31, 0.88)';
+        ? blendThemeSurface(activePalette.card, seedAccent, 0.09)
+        : blendThemeSurface('#1A141D', seedAccent, 0.18);
     }
   } else {
-    // Preset: Use preset-calibrated surface and card
-    const surfaceTint = isLight ? 0.10 : 0.18;
-    appSurface = blendThemeSurface(baseColors.bg, activePalette.surface || baseColors.bg, surfaceTint);
-    cardSurface = blendThemeSurface(baseColors.card, activePalette.card || baseColors.card, surfaceTint);
+    // Preset: tint both canvas and card toward the active preset's primary/surface
+    const surfaceBase = isLight ? '#F6F3F6' : '#120E14';
+    const cardBase = isLight ? '#FFFFFF' : '#1A141D';
+    appSurface = blendThemeSurface(
+      blendThemeSurface(surfaceBase, activePalette.surface || seedAccent, isLight ? 0.18 : 0.30),
+      seedAccent,
+      isLight ? 0.08 : 0.10
+    );
+    cardSurface = blendThemeSurface(
+      blendThemeSurface(cardBase, activePalette.card || seedAccent, isLight ? 0.10 : 0.28),
+      seedAccent,
+      isLight ? 0.05 : 0.11
+    );
   }
 
   // WCAG AA UI component contrast (3.1:1) preserves the real extracted image colors without bleaching them
@@ -243,28 +264,29 @@ export function createThemeColors(
     textMuted: mutedText,
     inkDim: mutedText,
     card: cardSurface,
-    cardHover: blendThemeSurface(baseColors.cardHover, primary, 0.08),
-    surface: appSurface,
-    surfaceHover: blendThemeSurface(baseColors.surfaceHover, primary, 0.08),
+    cardHover: blendThemeSurface(cardSurface, primary, isLight ? 0.09 : 0.12),
+    surface: cardSurface,
+    surfaceHover: blendThemeSurface(cardSurface, primary, isLight ? 0.09 : 0.12),
     bg: appSurface,
-    inputBg: isLight ? blendThemeSurface('#F1F5F9', primary, 0.06) : blendThemeSurface('#0F151F', primary, 0.11),
-    fillSubtle: isLight ? 'rgba(15, 23, 42, 0.045)' : 'rgba(248, 250, 252, 0.06)',
-    fillStrong: isLight ? 'rgba(15, 23, 42, 0.09)' : 'rgba(248, 250, 252, 0.12)',
-    keyBg: isLight ? cardSurface : blendThemeSurface(cardSurface, textColor, 0.08),
+    inputBg: isLight ? blendThemeSurface(cardSurface, primary, 0.10) : blendThemeSurface(appSurface, primary, 0.15),
+    fillSubtle: withColorAlpha(primary, isLight ? 0.07 : 0.09),
+    fillStrong: withColorAlpha(primary, isLight ? 0.15 : 0.20),
+    keyBg: isLight ? cardSurface : blendThemeSurface(cardSurface, primary, 0.09),
     onSuccess: readableTextForSurfaces(success),
     onWarning: readableTextForSurfaces(warning),
     onDanger: readableTextForSurfaces(danger),
     onAccent: readableTextForSurfaces(accent),
     onHighlight: readableTextForSurfaces(highlight),
-    border: isLight ? 'rgba(15, 23, 42, 0.07)' : 'rgba(236, 231, 216, 0.07)',
-    borderAccent: activePalette.borderAccent || (primary + '40'),
-    inputBorder: isLight ? 'rgba(15, 23, 42, 0.10)' : 'rgba(236, 231, 216, 0.10)',
-    trackBg: isLight ? 'rgba(0,0,0,0.06)' : 'rgba(255,255,255,0.06)',
-    scrollThumb: primary + '80',
-    cardTotalBg: primary + '1F',
-    cardTotalBorder: primary + '52',
-    cardCountBg: accent + '1F',
-    cardCountBorder: accent + '52',
+    border: withColorAlpha(primary, isLight ? 0.13 : 0.15),
+    borderAccent: activePalette.borderAccent || withColorAlpha(primary, isLight ? 0.30 : 0.36),
+    inputBorder: isLight ? withColorAlpha(primary, 0.17) : 'rgba(236, 231, 216, 0.10)',
+    trackBg: withColorAlpha(primary, isLight ? 0.13 : 0.16),
+    scrollTrack: withColorAlpha(appSurface, isLight ? 0.20 : 0.35),
+    scrollThumb: withColorAlpha(primary, isLight ? 0.32 : 0.42),
+    cardTotalBg: blendThemeSurface(cardSurface, primary, isLight ? 0.13 : 0.20),
+    cardTotalBorder: withColorAlpha(primary, isLight ? 0.26 : 0.32),
+    cardCountBg: blendThemeSurface(cardSurface, accent, isLight ? 0.12 : 0.18),
+    cardCountBorder: withColorAlpha(accent, isLight ? 0.24 : 0.32),
   };
 
   if (themeColorsCache.size >= THEME_CACHE_LIMIT) {
@@ -327,8 +349,8 @@ export function PreferencesProvider({
   const [currency, setCurrency] = useState<string>('INR');
   const userToggledThemeRef = useRef(false);
 
-  // Appearance Studio states
-  const [fontChoice, setFontChoiceState] = useState<FontChoice>('grotesk');
+  // Appearance Studio states — default to the Editorial Luxury pairing (Fraunces display + Hanken Grotesk UI).
+  const [fontChoice, setFontChoiceState] = useState<FontChoice>('fraunces');
   const [customFontFamily, setCustomFontFamilyState] = useState<string | null>(null);
   const [backgroundAsset, setBackgroundAssetState] = useState<BackgroundAssetConfig>(
     initialBgAsset ?? DEFAULT_BG_ASSET
@@ -368,6 +390,8 @@ export function PreferencesProvider({
   const pushChainRef = useRef<Promise<void>>(Promise.resolve());
   const pushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pushWaitersRef = useRef<(() => void)[]>([]);
+  const pushInFlightRef = useRef(false);
+  const lastLocalEditAtRef = useRef(0);
 
   // Push appearance to cloud backend (non-blocking, coalesced & serialized)
   const pushAppearanceToCloud = useCallback(
@@ -447,13 +471,16 @@ export function PreferencesProvider({
         }
       };
 
+      lastLocalEditAtRef.current = Date.now();
       return new Promise<void>((resolve) => {
         pushWaitersRef.current.push(resolve);
         if (pushTimerRef.current) clearTimeout(pushTimerRef.current);
         pushTimerRef.current = setTimeout(() => {
           pushTimerRef.current = null;
+          pushInFlightRef.current = true;
           const waiters = pushWaitersRef.current.splice(0, pushWaitersRef.current.length);
           const next = pushChainRef.current.then(executeTask, executeTask).finally(() => {
+            pushInFlightRef.current = false;
             waiters.forEach((done) => done());
           });
           pushChainRef.current = next;
@@ -463,10 +490,14 @@ export function PreferencesProvider({
     []
   );
 
-  // Pull appearance from cloud backend
+  // Pull appearance from cloud backend (skips stale overwrites while local edits are pending/recent)
   const syncAppearanceFromCloud = useCallback(
     async (explicitUserId?: string | null) => {
       try {
+        if (pushTimerRef.current !== null || pushInFlightRef.current) return;
+        const editStartedAt = lastLocalEditAtRef.current;
+        if (editStartedAt > 0 && Date.now() - editStartedAt < 8_000) return;
+
         const uid = explicitUserId || (await getSession()).userId;
         if (!uid) return;
 
@@ -490,12 +521,16 @@ export function PreferencesProvider({
 
         const remote = await apiRequest<CloudAppearancePayload>(`/users/${uid}/appearance`, { skipCache: true });
         if (!remote) return;
+        // Abort applying this pull if the user edited appearance locally while the request was in flight.
+        if (pushTimerRef.current !== null || pushInFlightRef.current || lastLocalEditAtRef.current !== editStartedAt) {
+          return;
+        }
 
         const nextFontChoice =
           remote.fontChoice &&
             ['grotesk', 'fraunces', 'mono', 'system', 'custom'].includes(remote.fontChoice)
             ? (remote.fontChoice as FontChoice)
-            : 'grotesk';
+            : 'fraunces';
 
         if (
           remote.fontChoice &&
@@ -537,19 +572,28 @@ export function PreferencesProvider({
 
         const remoteIsDefaultPalette =
           remoteBasePreset === 'default' &&
-          (!remote.primaryColor || ['#c79a3e', '#d4af37'].includes(String(remote.primaryColor).toLowerCase())) &&
-          (!remote.accentColor || ['#a23e32', '#e74c3c'].includes(String(remote.accentColor).toLowerCase())) &&
-          (!remote.highlightColor || ['#4c7a78', '#0ea5e9'].includes(String(remote.highlightColor).toLowerCase()));
+          (!remote.primaryColor || ['#c79a3e', '#d4af37', '#e0b454', '#fafafa', '#111113', '#f5f4f0', '#181816', '#0f766e', '#36c2b0', '#1456d9', '#72a4ff', '#6d3b5e', '#daa5cb'].includes(String(remote.primaryColor).toLowerCase())) &&
+          (!remote.accentColor || ['#a23e32', '#e74c3c', '#fb7185', '#a1a1aa', '#52525b', '#f0645c', '#c0392b', '#b45309', '#e59a4b', '#1456d9', '#72a4ff', '#8e6546', '#d2aa87'].includes(String(remote.accentColor).toLowerCase())) &&
+          (!remote.highlightColor || ['#4c7a78', '#0ea5e9', '#38bdf8', '#d4d4d8', '#3f3f46', '#59b4aa', '#2a6f68', '#0e7490', '#5bc0de', '#0a7b52', '#34d399'].includes(String(remote.highlightColor).toLowerCase()));
 
         if (remote.primaryColor && !remoteIsDefaultPalette) {
+          const fallbackColors = Colors[remoteMode ?? latestAppearanceRef.current.theme];
+          const localPal = latestAppearanceRef.current.customPalette;
+          const samePaletteColors =
+            !!localPal &&
+            localPal.primary.toLowerCase() === String(remote.primaryColor).toLowerCase() &&
+            (!remote.accentColor || localPal.accent.toLowerCase() === String(remote.accentColor).toLowerCase()) &&
+            (!remote.highlightColor || localPal.highlight.toLowerCase() === String(remote.highlightColor).toLowerCase());
           const pal: ExtractedPalette = {
             primary: remote.primaryColor,
             primaryGradientEnd: remote.primaryGradientEnd || remote.primaryColor,
-            accent: remote.accentColor || '#A23E32',
-            highlight: remote.highlightColor || '#4C7A78',
-            card: remote.cardSurface || 'rgba(23, 26, 20, 0.88)',
-            surface: remote.surface || '#171A14',
-            borderAccent: remote.borderAccent || 'rgba(199, 154, 62, 0.35)',
+            accent: remote.accentColor || fallbackColors.accent,
+            highlight: remote.highlightColor || fallbackColors.highlight,
+            card: remote.cardSurface || fallbackColors.card,
+            surface: remote.surface || fallbackColors.surface,
+            borderAccent: remote.borderAccent || fallbackColors.borderAccent,
+            // Preserve locally extracted wallpaper swatches because the cloud schema does not persist paletteColors yet.
+            ...(samePaletteColors && localPal?.paletteColors?.length ? { paletteColors: localPal.paletteColors } : {}),
           };
           setCustomPaletteState(pal);
           safeStorageSet('app_custom_palette', JSON.stringify(pal)).catch(() => { });
@@ -586,12 +630,12 @@ export function PreferencesProvider({
           remoteType === 'none' ||
           remoteBasePreset !== 'default' ||
           !remoteIsDefaultPalette ||
-          nextFontChoice !== 'grotesk';
+          (nextFontChoice !== 'fraunces' && nextFontChoice !== 'grotesk');
 
         if (hasNonDefaultAppearance) {
           setIsCustomApplied(true);
           safeStorageSet('app_custom_applied', 'true').catch(() => { });
-        } else if (remoteType === 'preset' && remoteBasePreset === 'default' && remoteIsDefaultPalette && nextFontChoice === 'grotesk') {
+        } else if (remoteType === 'preset' && remoteBasePreset === 'default' && remoteIsDefaultPalette && (nextFontChoice === 'fraunces' || nextFontChoice === 'grotesk')) {
           setIsCustomApplied(false);
           safeStorageSet('app_custom_applied', 'false').catch(() => { });
         }
@@ -642,7 +686,7 @@ export function PreferencesProvider({
           setCustomFontFamilyState(savedCustomFont);
         }
         if (savedFont && ['grotesk', 'fraunces', 'mono', 'system', 'custom'].includes(savedFont)) {
-          setFontChoiceState(savedFont === 'custom' && !customFontAvailable ? 'grotesk' : savedFont as FontChoice);
+          setFontChoiceState(savedFont === 'custom' && !customFontAvailable ? 'fraunces' : savedFont as FontChoice);
         }
         let hydratedBg: BackgroundAssetConfig | null = null;
         if (savedBg) {
@@ -670,14 +714,14 @@ export function PreferencesProvider({
         }
         const resolvedFont =
           savedFont && ['grotesk', 'fraunces', 'mono', 'system', 'custom'].includes(savedFont)
-            ? (savedFont === 'custom' && !customFontAvailable ? 'grotesk' : (savedFont as FontChoice))
-            : 'grotesk';
+            ? (savedFont === 'custom' && !customFontAvailable ? 'fraunces' : (savedFont as FontChoice))
+            : 'fraunces';
         const hasHydratedCustomizations =
           hydratedBg?.type === 'custom' ||
           hydratedBg?.type === 'none' ||
           (!!hydratedBg?.presetId && hydratedBg.presetId !== 'default') ||
           !!hydratedPalette ||
-          resolvedFont !== 'grotesk';
+          resolvedFont !== 'fraunces';
         if (savedCustomApplied === 'true' || (savedCustomApplied !== 'false' && hasHydratedCustomizations)) {
           setIsCustomApplied(true);
         } else if (savedCustomApplied === 'false') {
@@ -808,6 +852,8 @@ export function PreferencesProvider({
   }, [pushAppearanceToCloud]);
 
   const setBackgroundAsset = useCallback(async (config: BackgroundAssetConfig) => {
+    lastLocalEditAtRef.current = Date.now();
+    latestAppearanceRef.current.backgroundAsset = config;
     setBackgroundAssetState(config);
     try {
       await safeStorageSet('app_bg_asset', JSON.stringify(config));
@@ -818,6 +864,8 @@ export function PreferencesProvider({
   }, [pushAppearanceToCloud]);
 
   const setCustomPalette = useCallback(async (palette: ExtractedPalette | null) => {
+    lastLocalEditAtRef.current = Date.now();
+    latestAppearanceRef.current.customPalette = palette;
     setCustomPaletteState(palette);
     try {
       if (palette) {
@@ -832,6 +880,7 @@ export function PreferencesProvider({
   }, [pushAppearanceToCloud]);
 
   const applyCustomTheme = useCallback(async (): Promise<void> => {
+    lastLocalEditAtRef.current = Date.now();
     setIsCustomApplied(true);
     try {
       await safeStorageSet('app_custom_applied', 'true');
@@ -851,14 +900,19 @@ export function PreferencesProvider({
   }, []);
 
   const resetAppearance = useCallback(async () => {
+    lastLocalEditAtRef.current = Date.now();
+    latestAppearanceRef.current.fontChoice = 'fraunces';
+    latestAppearanceRef.current.customFontFamily = null;
+    latestAppearanceRef.current.backgroundAsset = DEFAULT_BG_ASSET;
+    latestAppearanceRef.current.customPalette = null;
     setIsCustomApplied(false);
-    setFontChoiceState('grotesk');
+    setFontChoiceState('fraunces');
     setCustomFontFamilyState(null);
     setBackgroundAssetState(DEFAULT_BG_ASSET);
     setCustomPaletteState(null);
     try {
       await safeStorageSet('app_custom_applied', 'false');
-      await safeStorageSet('app_font_choice', 'grotesk');
+      await safeStorageSet('app_font_choice', 'fraunces');
       await safeStorageSet('app_custom_font_family', '');
       await safeStorageSet('app_custom_font_uri', '');
       await safeStorageSet('app_bg_asset', JSON.stringify(DEFAULT_BG_ASSET));
@@ -867,7 +921,7 @@ export function PreferencesProvider({
       console.warn('[PreferencesContext] Failed to reset appearance:', e);
     }
     void pushAppearanceToCloud({
-      font: 'grotesk',
+      font: 'fraunces',
       customFont: null,
       bg: DEFAULT_BG_ASSET,
       palette: null,
@@ -875,7 +929,7 @@ export function PreferencesProvider({
   }, [pushAppearanceToCloud]);
 
   const activeFonts = useMemo(
-    () => (isCustomApplied ? resolveActiveFonts(fontChoice, customFontFamily) : FontPresets.grotesk),
+    () => (isCustomApplied ? resolveActiveFonts(fontChoice, customFontFamily) : FontPresets.fraunces),
     [isCustomApplied, fontChoice, customFontFamily]
   );
 
@@ -960,5 +1014,5 @@ export function useOptionalPreferences(): PreferencesContextType | null {
 
 export function useOptionalActiveFonts(): FontTokens {
   const context = useContext(PreferencesContext);
-  return context?.activeFonts || FontPresets.grotesk;
+  return context?.activeFonts || FontPresets.fraunces;
 }

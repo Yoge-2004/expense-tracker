@@ -7,6 +7,22 @@ export interface SetupDiagnostics {
   restrictedSettingsPossible: boolean;
 }
 
+export interface NativeBackgroundSyncStatus {
+  hasNativeBackgroundSync: boolean;
+  hasSession: boolean;
+  sessionExpired: boolean;
+  queueSize: number;
+  accessGranted: boolean;
+  hasSmsPermission: boolean;
+  canPostNotifications: boolean;
+  ignoringBatteryOptimizations: boolean;
+  instantAlertsEnabled: boolean;
+  isPaused: boolean;
+  lastSyncAtMs: number;
+  lastRecordedAtMs: number;
+  lastSyncError: string;
+}
+
 export interface NativeDownloadProgressEvent {
   downloadedBytes: number;
   totalBytes: number;
@@ -36,6 +52,12 @@ export interface NotificationCaptureNative {
   clearCaptureSession?(): void;
   setCapturePreferences?(instantAlertsEnabled: boolean, soundEnabled: boolean): void;
   triggerBackgroundSync?(): boolean;
+  syncCachedCategories?(userId: string, categoriesJson: string): void;
+  canPostNotifications?(): boolean;
+  openAppNotificationSettings?(): boolean;
+  isIgnoringBatteryOptimizations?(): boolean;
+  openBatteryOptimizationSettings?(): boolean;
+  getBackgroundSyncStatus?(): NativeBackgroundSyncStatus;
   canRequestPackageInstalls?(): boolean;
   openInstallPermissionSettings?(): boolean;
   warmUpUpdateDownload?(url: string): void;

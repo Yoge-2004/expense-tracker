@@ -3,25 +3,26 @@
  * @description Typography selector and custom TTF/OTF font importer tab for ThemeStudioModal.
  */
 import React from 'react';
-import { ActivityIndicator, Platform, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Platform, TouchableOpacity, View } from 'react-native';
+import { ThemedText as Text } from '../ThemedText';
 import { Ionicons } from '@expo/vector-icons';
 import type { FontChoice, ThemeColors } from '../../constants/theme';
 import { themeStudioStyles as styles } from './styles';
 
 const FONT_OPTIONS = [
   {
+    id: 'fraunces',
+    name: 'Editorial Luxury',
+    sub: 'Fraunces display serif · Hanken Grotesk body · IBM Plex Mono',
+    sample: '84,053.00 · Private-bank editorial pairing',
+    fontFamily: 'Fraunces_600SemiBold',
+  },
+  {
     id: 'grotesk',
     name: 'Modern Grotesk',
     sub: 'Hanken Grotesk · Clean, crisp, high-density sans-serif',
     sample: '1,234.50 · Grotesk sans-serif typography preview',
     fontFamily: 'HankenGrotesk_600SemiBold',
-  },
-  {
-    id: 'fraunces',
-    name: 'Editorial Serif',
-    sub: 'Fraunces · High-contrast serif typography',
-    sample: '1,234.50 · Editorial serif typography preview',
-    fontFamily: 'Fraunces_600SemiBold',
   },
   {
     id: 'mono',
@@ -61,9 +62,9 @@ export const TypographyTab: React.FC<TypographyTabProps> = ({
   onImportCustomFont,
 }) => (
   <View style={styles.sectionWrap}>
-    <Text style={[styles.sectionHeading, { color: c.text }]}>Font Family Selection</Text>
+    <Text style={[styles.sectionHeading, { color: c.text }]}>Font pairing</Text>
     <Text style={[styles.sectionDescription, { color: c.textMuted }]}>
-      Choose the typographic personality that fits your financial workflow:
+      Changes apply immediately across headings, rows, and balances.
     </Text>
 
     <View style={styles.fontCardsList}>
@@ -77,12 +78,11 @@ export const TypographyTab: React.FC<TypographyTabProps> = ({
             style={[
               styles.fontCard,
               {
-                backgroundColor: c.card,
-                borderColor: isSelected ? c.primary : c.border,
-                borderWidth: isSelected ? 2 : 1,
+                backgroundColor: isSelected ? c.cardTotalBg : c.inputBg,
               },
             ]}
             accessibilityRole="button"
+            accessibilityState={{ selected: isSelected }}
             accessibilityLabel={`Font: ${f.name}`}
           >
             <View style={styles.fontCardHeader}>
@@ -96,11 +96,11 @@ export const TypographyTab: React.FC<TypographyTabProps> = ({
                 </View>
               )}
             </View>
-            <View style={[styles.sampleBox, { backgroundColor: c.inputBg }]}>
+            <View style={[styles.sampleBox, { backgroundColor: c.surface }]}>
               <Text
                 style={[
                   styles.sampleText,
-                  { color: c.text, fontFamily: f.fontFamily || undefined },
+                  { color: c.text, fontFamily: f.fontFamily || undefined, fontWeight: undefined },
                 ]}
               >
                 {currencySymbol}{f.sample}
@@ -112,11 +112,11 @@ export const TypographyTab: React.FC<TypographyTabProps> = ({
     </View>
 
     <Text style={[styles.subSectionTitle, { color: c.textMuted, marginTop: 18 }]}>
-      OUTSOURCED / CUSTOM FONT IMPORT (.TTF / .OTF)
+      Custom font (.ttf or .otf)
     </Text>
-    <View style={[styles.customBgCard, { backgroundColor: c.card, borderColor: c.border }]}>
+    <View style={[styles.customBgCard, { backgroundColor: c.inputBg }]}>
       <Text style={[styles.fontCardSub, { color: c.textMuted }]}>
-        Exported fonts from Google Fonts, Adobe, or your design agency can be imported directly into the mobile app runtime.
+        Import any font file from Google Fonts, Adobe, or your own files.
       </Text>
 
       {customFontFamily && (
@@ -126,19 +126,17 @@ export const TypographyTab: React.FC<TypographyTabProps> = ({
           style={[
             styles.fontCard,
             {
-              backgroundColor: c.inputBg,
-              borderColor: fontChoice === 'custom' ? c.primary : c.border,
-              borderWidth: fontChoice === 'custom' ? 2 : 1,
+              backgroundColor: fontChoice === 'custom' ? c.cardTotalBg : c.surface,
             },
           ]}
         >
           <View style={styles.fontCardHeader}>
             <View style={styles.flexOne}>
               <Text style={[styles.fontCardTitle, { color: c.text }]}>
-                {customFontFamily.replace('UserCustom_', '')} (Imported)
+                {customFontFamily.replace('UserCustom_', '')} (imported)
               </Text>
               <Text style={[styles.fontCardSub, { color: c.textMuted }]}>
-                Active outsourced font family loaded into memory
+                Loaded custom font
               </Text>
             </View>
             {fontChoice === 'custom' && (
@@ -149,7 +147,7 @@ export const TypographyTab: React.FC<TypographyTabProps> = ({
           </View>
           <View style={[styles.sampleBox, { backgroundColor: c.card }]}>
             <Text style={[styles.sampleText, { color: c.text, fontFamily: customFontFamily || undefined }]}>
-              {currencySymbol}1,234.50 · Custom font typography preview
+              {currencySymbol}1,234.50 · Custom font preview
             </Text>
           </View>
         </TouchableOpacity>
@@ -161,7 +159,7 @@ export const TypographyTab: React.FC<TypographyTabProps> = ({
         disabled={isFontLoading}
         style={[styles.uploadButton, { backgroundColor: c.primary }]}
         accessibilityRole="button"
-        accessibilityLabel="Import Custom Font File from Device"
+        accessibilityLabel="Import custom font file"
       >
         {isFontLoading ? (
           <ActivityIndicator size="small" color={c.onPrimary} />
@@ -169,7 +167,7 @@ export const TypographyTab: React.FC<TypographyTabProps> = ({
           <Ionicons name="folder-open-outline" size={16} color={c.onPrimary} />
         )}
         <Text style={[styles.uploadButtonText, { color: c.onPrimary }]}>
-          {isFontLoading ? 'Loading Font...' : 'Import Font File from Device (.ttf / .otf)'}
+          {isFontLoading ? 'Loading font...' : 'Import font file'}
         </Text>
       </TouchableOpacity>
 

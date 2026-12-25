@@ -1,25 +1,17 @@
 /**
  * @file LoanExpensePickerModal.tsx
- * @description Dedicated bottom sheet modal for linking past expenses to loans.
- * Adheres to Single Responsibility Principle (SRP).
+ * @description Standardized bottom sheet for linking past expenses to peer loans.
  */
 
-import React, { useState, useMemo } from 'react';
-import {
-  Modal,
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  View,
-  TouchableOpacity,
-  StyleSheet,
-} from 'react-native';
-import { ThemedTextInput as TextInput, ThemedText as Text } from '../ThemedText';
+import React, { useMemo, useState } from 'react';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ThemedText as Text } from '../ThemedText';
 import { ThemedScrollView } from '../ThemedScrollbar';
-import { ThemeColors } from '../../constants/theme';
+import { AnimatedSheetModal, AppInput, ModalHeader, PressScale } from '../ui';
+import { ThemeColors, ensureColorContrast, radius } from '../../constants/theme';
 import { LoanExpenseCandidate } from './loansTypes';
-import { loansStyles as styles } from './loansStyles';
 
 interface LoanExpensePickerModalProps {
   visible: boolean;
@@ -38,8 +30,11 @@ export const LoanExpensePickerModal: React.FC<LoanExpensePickerModalProps> = Rea
   onClose,
   onSelectExpense,
 }) => {
+  const insets = useSafeAreaInsets();
+  const { height: windowHeight } = useWindowDimensions();
   const [expenseSearchQuery, setExpenseSearchQuery] = useState('');
   const [expenseFilterTab, setExpenseFilterTab] = useState<'ALL' | 'LOAN'>('ALL');
+  const primaryInk = ensureColorContrast(c.primary, c.cardTotalBg, 4.5);
 
   const loanCategoryExpenses = useMemo(() => {
     return expenses.filter((e) => {
@@ -64,198 +59,252 @@ export const LoanExpensePickerModal: React.FC<LoanExpensePickerModalProps> = Rea
   }, [expenses, loanCategoryExpenses, expenseFilterTab, expenseSearchQuery]);
 
   return (
-    <Modal
+    <AnimatedSheetModal
       visible={visible}
-      transparent={true}
-      animationType="slide"
-      onRequestClose={onClose}
+      onClose={onClose}
+      handleColor={c.borderAccent}
+      sheetStyle={[
+        styles.sheet,
+        {
+          backgroundColor: c.card,
+          maxHeight: Math.round(windowHeight * 0.85),
+          paddingBottom: Math.max(18, insets.bottom + 12),
+        },
+      ]}
     >
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={styles.pickerModalBackdrop}
-      >
-        <Pressable
-          style={StyleSheet.absoluteFill}
-          onPress={onClose}
-          accessibilityLabel="Dismiss expense picker"
-        />
-        <View
-          style={[
-            styles.pickerSheetCard,
-            { backgroundColor: c.card, borderColor: c.border },
-          ]}
-        >
-          {/* Sheet Handle */}
-          <View style={styles.sheetHandleWrap}>
-            <View style={[styles.sheetHandle, { backgroundColor: c.border }]} />
-          </View>
+      <ModalHeader
+        colors={c}
+        title="Link past expense"
+        subtitle="Connect a bill split or loan expense"
+        icon="link-outline"
+        onClose={onClose}
+        closeLabel="Close picker"
+      />
 
-          {/* Header */}
-          <View style={styles.pickerSheetHeader}>
-            <View>
-              <Text style={[styles.pickerSheetTitle, { color: c.text }]}>
-                Select Previous Expense
-              </Text>
-              <Text style={[styles.pickerSheetSubtitle, { color: c.textMuted }]}>
-                Connect a past bill split or loan expense
-              </Text>
-            </View>
-            <TouchableOpacity
-              onPress={onClose}
-              accessibilityRole="button"
-              accessibilityLabel="Close picker"
-              style={[styles.modalCloseBtn, { backgroundColor: c.inputBg }]}
+      <AppInput
+        colors={c}
+        icon="search-outline"
+        placeholder="Search by description or category…"
+        value={expenseSearchQuery}
+        onChangeText={setExpenseSearchQuery}
+        trailing={
+          expenseSearchQuery ? (
+            <PressScale
+              onPress={() => setExpenseSearchQuery('')}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              accessibilityLabel="Clear search text"
             >
-              <Ionicons name="close" size={18} color={c.text} />
-            </TouchableOpacity>
-          </View>
+              <Ionicons name="close-circle" size={18} color={c.textMuted} />
+            </PressScale>
+          ) : undefined
+        }
+      />
 
-          {/* Search Box */}
-          <View style={[styles.pickerSearchRow, { backgroundColor: c.inputBg, borderColor: c.border }]}>
-            <Ionicons name="search-outline" size={16} color={c.textMuted} />
-            <TextInput
-              style={[styles.pickerSearchInput, { color: c.text }]}
-              placeholder="Search by description or category..."
-              placeholderTextColor={c.textMuted}
-              value={expenseSearchQuery}
-              onChangeText={setExpenseSearchQuery}
+      {/* Filter Pills */}
+      <View style={styles.filterRow}>
+        <PressScale
+          haptic="selection"
+          scaleTo={0.94}
+          onPress={() => setExpenseFilterTab('ALL')}
+          style={[
+            styles.tabPill,
+            { backgroundColor: expenseFilterTab === 'ALL' ? c.primary : c.inputBg },
+          ]}
+          accessibilityState={{ selected: expenseFilterTab === 'ALL' }}
+          accessibilityLabel={`All expenses, ${expenses.length} available`}
+        >
+          <Text
+            style={[
+              styles.tabText,
+              { color: expenseFilterTab === 'ALL' ? c.onPrimary : c.text },
+            ]}
+          >
+            All ({expenses.length})
+          </Text>
+        </PressScale>
+
+        {loanCategoryExpenses.length > 0 && (
+          <PressScale
+            haptic="selection"
+            scaleTo={0.94}
+            onPress={() => setExpenseFilterTab('LOAN')}
+            style={[
+              styles.tabPill,
+              { backgroundColor: expenseFilterTab === 'LOAN' ? c.primary : c.inputBg },
+            ]}
+            accessibilityState={{ selected: expenseFilterTab === 'LOAN' }}
+            accessibilityLabel={`Expenses tagged as loan, ${loanCategoryExpenses.length} available`}
+          >
+            <Ionicons
+              name="star"
+              size={13}
+              color={expenseFilterTab === 'LOAN' ? c.onPrimary : primaryInk}
             />
-            {expenseSearchQuery ? (
-              <TouchableOpacity
-                onPress={() => setExpenseSearchQuery('')}
-                accessibilityRole="button"
-                accessibilityLabel="Clear search text"
-              >
-                <Ionicons name="close-circle" size={16} color={c.textMuted} />
-              </TouchableOpacity>
-            ) : null}
-          </View>
-
-          {/* Filter Tabs: All vs Loan Category */}
-          <View style={styles.pickerFilterTabs}>
-            <TouchableOpacity
-              onPress={() => setExpenseFilterTab('ALL')}
-              accessibilityRole="button"
-              accessibilityLabel={`All expenses, ${expenses.length} available`}
+            <Text
               style={[
-                styles.pickerTabBtn,
-                expenseFilterTab === 'ALL' && { backgroundColor: c.primary },
-                { borderColor: c.border },
+                styles.tabText,
+                { color: expenseFilterTab === 'LOAN' ? c.onPrimary : c.text },
               ]}
             >
-              <Text
-                style={[
-                  styles.pickerTabBtnText,
-                  { color: expenseFilterTab === 'ALL' ? c.onPrimary : c.text },
-                ]}
-              >
-                All Expenses ({expenses.length})
-              </Text>
-            </TouchableOpacity>
+              Loan tag ({loanCategoryExpenses.length})
+            </Text>
+          </PressScale>
+        )}
+      </View>
 
-            {loanCategoryExpenses.length > 0 && (
-              <TouchableOpacity
-                onPress={() => setExpenseFilterTab('LOAN')}
-                accessibilityRole="button"
-                accessibilityLabel={`Expenses tagged as loan, ${loanCategoryExpenses.length} available`}
+      <ThemedScrollView
+        style={styles.scroll}
+        contentContainerStyle={styles.listContent}
+      >
+        {filteredExpensesList.length === 0 ? (
+          <View style={[styles.emptyState, { backgroundColor: c.inputBg }]}>
+            <Ionicons name="receipt-outline" size={32} color={c.textMuted} />
+            <Text style={[styles.emptyText, { color: c.textMuted }]}>
+              No matching expenses found.
+            </Text>
+          </View>
+        ) : (
+          filteredExpensesList.map((exp) => {
+            const isLoanCat =
+              (exp.categoryName || '').toLowerCase().includes('loan') ||
+              (exp.description || '').toLowerCase().includes('loan');
+            return (
+              <PressScale
+                key={exp.id}
+                haptic="light"
+                scaleTo={0.98}
+                onPress={() => onSelectExpense(exp)}
+                accessibilityLabel={`Select expense ${exp.description || 'Expense'}, amount ${currSymbol}${exp.amount}`}
                 style={[
-                  styles.pickerTabBtn,
-                  expenseFilterTab === 'LOAN' && { backgroundColor: c.primary },
-                  { borderColor: c.primary },
+                  styles.itemRow,
+                  { backgroundColor: isLoanCat ? c.cardTotalBg : c.inputBg },
                 ]}
               >
-                <Ionicons
-                  name="star"
-                  size={13}
-                  color={expenseFilterTab === 'LOAN' ? c.onPrimary : c.primary}
-                />
-                <Text
+                <View
                   style={[
-                    styles.pickerTabBtnText,
-                    { color: expenseFilterTab === 'LOAN' ? c.onPrimary : c.text },
+                    styles.avatarBadge,
+                    { backgroundColor: isLoanCat ? c.primary + '26' : c.card },
                   ]}
                 >
-                  Tagged as &quot;Loan&quot; ({loanCategoryExpenses.length})
-                </Text>
-              </TouchableOpacity>
-            )}
-          </View>
-
-          {/* Expenses List */}
-          <ThemedScrollView
-            style={styles.pickerScroll}
-            contentContainerStyle={{ paddingBottom: 20 }}
-          >
-            {filteredExpensesList.length === 0 ? (
-              <View style={{ padding: 32, alignItems: 'center' }}>
-                <Ionicons name="receipt-outline" size={36} color={c.textMuted} />
-                <Text style={[styles.emptySub, { color: c.textMuted, marginTop: 8 }]}>
-                  No matching expenses found.
-                </Text>
-              </View>
-            ) : (
-              filteredExpensesList.map((exp) => {
-                const isLoanCat =
-                  (exp.categoryName || '').toLowerCase().includes('loan') ||
-                  (exp.description || '').toLowerCase().includes('loan');
-                return (
-                  <TouchableOpacity
-                    key={exp.id}
-                    activeOpacity={0.7}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Select expense ${exp.description || 'Expense'}, amount ${currSymbol}${exp.amount}`}
-                    onPress={() => onSelectExpense(exp)}
-                    style={[
-                      styles.pickerItemRow,
-                      {
-                        backgroundColor: c.inputBg,
-                        borderColor: isLoanCat ? c.primary + '70' : c.border,
-                      },
-                    ]}
-                  >
-                    <View
-                      style={[
-                        styles.avatarBadge,
-                        {
-                          backgroundColor: isLoanCat
-                            ? c.primary + '29'
-                            : c.fillSubtle,
-                        },
-                      ]}
-                    >
-                      <Ionicons
-                        name={isLoanCat ? 'cash-outline' : 'receipt-outline'}
-                        size={18}
-                        color={isLoanCat ? c.primary : c.textMuted}
-                      />
-                    </View>
-                    <View style={{ flex: 1, marginLeft: 10 }}>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                        <Text style={[styles.pickerItemDesc, { color: c.text }]} numberOfLines={1}>
-                          {exp.description || 'Expense'}
-                        </Text>
-                        {isLoanCat && (
-                          <View style={[styles.loanCatPill, { backgroundColor: c.primary + '25' }]}>
-                            <Text style={[styles.loanCatPillText, { color: c.primary }]}>Loan</Text>
-                          </View>
-                        )}
-                      </View>
-                      <Text style={[styles.pickerItemSub, { color: c.textMuted }]}>
-                        {exp.expenseDate} • {exp.categoryName || 'General'}
-                      </Text>
-                    </View>
-                    <Text style={[styles.pickerItemAmountText, { color: c.text }]}>
-                      {currSymbol}{Number(exp.amount).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                  <Ionicons
+                    name={isLoanCat ? 'cash-outline' : 'receipt-outline'}
+                    size={18}
+                    color={isLoanCat ? primaryInk : c.textMuted}
+                  />
+                </View>
+                <View style={styles.itemMeta}>
+                  <View style={styles.titleRow}>
+                    <Text style={[styles.itemDesc, { color: c.text }]} numberOfLines={1}>
+                      {exp.description || 'Expense'}
                     </Text>
-                  </TouchableOpacity>
-                );
-              })
-            )}
-          </ThemedScrollView>
-        </View>
-      </KeyboardAvoidingView>
-    </Modal>
+                    {isLoanCat && (
+                      <View style={[styles.loanPill, { backgroundColor: c.primary + '26' }]}>
+                        <Text style={[styles.loanPillText, { color: primaryInk }]}>Loan</Text>
+                      </View>
+                    )}
+                  </View>
+                  <Text style={[styles.itemSub, { color: c.textMuted }]}>
+                    {exp.expenseDate} · {exp.categoryName || 'General'}
+                  </Text>
+                </View>
+                <Text style={[styles.itemAmount, { color: c.text }]} numeric>
+                  {currSymbol}{Number(exp.amount).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                </Text>
+              </PressScale>
+            );
+          })
+        )}
+      </ThemedScrollView>
+    </AnimatedSheetModal>
   );
 });
 
 LoanExpensePickerModal.displayName = 'LoanExpensePickerModal';
+
+const styles = StyleSheet.create({
+  sheet: {
+    borderTopLeftRadius: radius.sheet,
+    borderTopRightRadius: radius.sheet,
+    paddingHorizontal: 20,
+    paddingTop: 6,
+    gap: 12,
+  },
+  filterRow: {
+    flexDirection: 'row',
+    gap: 8,
+    flexWrap: 'wrap',
+  },
+  tabPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: radius.pill,
+  },
+  tabText: {
+    fontSize: 12.5,
+    fontWeight: '700',
+  },
+  scroll: {
+    maxHeight: 400,
+  },
+  listContent: {
+    gap: 8,
+    paddingBottom: 10,
+  },
+  emptyState: {
+    padding: 28,
+    borderRadius: radius.lg,
+    alignItems: 'center',
+    gap: 8,
+  },
+  emptyText: {
+    fontSize: 13,
+  },
+  itemRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    padding: 12,
+    borderRadius: radius.lg,
+  },
+  avatarBadge: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  itemMeta: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2,
+  },
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  itemDesc: {
+    fontSize: 14,
+    fontWeight: '700',
+    flexShrink: 1,
+  },
+  loanPill: {
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: radius.pill,
+  },
+  loanPillText: {
+    fontSize: 10.5,
+    fontWeight: '700',
+  },
+  itemSub: {
+    fontSize: 12,
+  },
+  itemAmount: {
+    fontSize: 13.5,
+    fontWeight: '700',
+  },
+});

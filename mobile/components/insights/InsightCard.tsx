@@ -1,14 +1,15 @@
 /**
  * @file InsightCard.tsx
- * @description Refined neobank metric tile supporting 2-column grid and full-width layouts
- * with tabular numerals and subtle tap affordance.
+ * @description Calm editorial metric tile with PressScale feedback, accent-tinted icon chip,
+ * muted micro-label, and crisp display/tabular value.
  */
 
 import React from 'react';
-import { StyleSheet, View, TouchableOpacity } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { ThemedText as Text } from '../ThemedText';
-import { ThemeColors } from '../../constants/theme';
+import { PressScale } from '../ui';
+import { ThemeColors, ensureColorContrast, radius, spacing } from '../../constants/theme';
 
 interface InsightCardProps {
   title: string;
@@ -35,32 +36,30 @@ export const InsightCard: React.FC<InsightCardProps> = React.memo(({
   fullWidth = false,
   colors: c,
 }) => {
+  const toneInk = ensureColorContrast(iconColor, c.card, 4.5);
+  const valInk = primaryValColor ? ensureColorContrast(primaryValColor, c.card, 4.5) : c.text;
+
   return (
-    <TouchableOpacity
-      activeOpacity={0.82}
+    <PressScale
+      haptic="light"
+      scaleTo={0.97}
       onPress={onPress}
       style={[
         styles.card,
         fullWidth ? styles.fullCard : styles.halfCard,
-        {
-          backgroundColor: c.card,
-          borderColor: c.border,
-        },
+        { backgroundColor: c.card },
       ]}
-      accessibilityRole="button"
       accessibilityLabel={`${title}: ${primaryVal}`}
     >
       <View style={styles.cardHeader}>
-        <View style={[styles.iconBox, { backgroundColor: iconColor + '1A' }]}>
-          <Ionicons name={icon} size={17} color={iconColor} />
+        <View style={[styles.iconChip, { backgroundColor: iconColor + '20' }]}>
+          <Ionicons name={icon} size={16} color={toneInk} />
         </View>
         <View style={styles.headerRight}>
-          <View style={[styles.tagPill, { backgroundColor: iconColor + '14' }]}>
-            <Text style={[styles.cardTag, { color: iconColor }]} numberOfLines={1}>
-              {tag}
-            </Text>
-          </View>
-          {fullWidth && <Ionicons name="chevron-forward" size={16} color={c.textMuted} />}
+          <Text style={[styles.cardTag, { color: c.textMuted }]} numberOfLines={1}>
+            {tag}
+          </Text>
+          {fullWidth && <Ionicons name="chevron-forward" size={15} color={c.textMuted} />}
         </View>
       </View>
 
@@ -69,10 +68,9 @@ export const InsightCard: React.FC<InsightCardProps> = React.memo(({
       </Text>
 
       <Text
-        style={[
-          styles.cardPrimaryVal,
-          { color: primaryValColor || c.text },
-        ]}
+        display
+        numeric
+        style={[styles.cardPrimaryVal, { color: valInk }]}
         numberOfLines={1}
         adjustsFontSizeToFit
       >
@@ -86,7 +84,7 @@ export const InsightCard: React.FC<InsightCardProps> = React.memo(({
       ) : (
         subText
       )}
-    </TouchableOpacity>
+    </PressScale>
   );
 });
 
@@ -94,12 +92,13 @@ InsightCard.displayName = 'InsightCard';
 
 const styles = StyleSheet.create({
   card: {
-    borderRadius: 22,
-    borderWidth: StyleSheet.hairlineWidth,
-    padding: 16,
+    borderRadius: radius.lg,
+    padding: spacing.lg,
   },
   halfCard: {
-    width: '48.2%',
+    flexBasis: '46%',
+    flexGrow: 1,
+    minWidth: 150,
   },
   fullCard: {
     width: '100%',
@@ -108,8 +107,15 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 12,
+    marginBottom: 10,
     gap: 6,
+  },
+  iconChip: {
+    width: 30,
+    height: 30,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   headerRight: {
     flexDirection: 'row',
@@ -117,39 +123,23 @@ const styles = StyleSheet.create({
     gap: 4,
     flexShrink: 1,
   },
-  iconBox: {
-    width: 34,
-    height: 34,
-    borderRadius: 11,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  tagPill: {
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 999,
-    maxWidth: 105,
-  },
   cardTag: {
-    fontSize: 9.5,
-    fontWeight: '800',
-    textTransform: 'uppercase',
-    letterSpacing: 0.4,
-  },
-  cardTitle: {
-    fontSize: 12,
-    fontWeight: '700',
-    marginBottom: 3,
-  },
-  cardPrimaryVal: {
-    fontSize: 20,
-    fontWeight: '900',
-    letterSpacing: -0.5,
-    marginBottom: 4,
-    fontVariant: ['tabular-nums'],
-  },
-  cardSubText: {
     fontSize: 11,
     fontWeight: '600',
+  },
+  cardTitle: {
+    fontSize: 12.5,
+    fontWeight: '500',
+    marginBottom: 2,
+  },
+  cardPrimaryVal: {
+    fontSize: 22,
+    letterSpacing: -0.5,
+    lineHeight: 28,
+    marginBottom: 4,
+  },
+  cardSubText: {
+    fontSize: 11.5,
+    fontWeight: '500',
   },
 });

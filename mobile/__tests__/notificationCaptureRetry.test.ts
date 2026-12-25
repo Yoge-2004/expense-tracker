@@ -14,6 +14,9 @@ jest.mock('../modules/notification-capture', () => ({
     peekQueue: undefined as undefined | jest.Mock,
     removeQueueKeys: undefined as undefined | jest.Mock,
     triggerBackgroundSync: undefined as undefined | jest.Mock,
+    syncCachedCategories: undefined as undefined | jest.Mock,
+    getBackgroundSyncStatus: undefined as undefined | jest.Mock,
+    canPostNotifications: undefined as undefined | jest.Mock,
   },
 }));
 
@@ -33,16 +36,23 @@ import native from '../modules/notification-capture';
 import * as notificationsSvc from '../services/notifications';
 import {
     CAPTURED_TRANSACTIONS_EVENT,
+    getBackgroundSyncStatus,
+    isBackgroundSyncSupported,
     processCapturedNotifications,
+    syncCategoriesToNative,
 } from '../services/notificationCapture';
 
 const mockNative = native as unknown as {
     isAccessGranted: jest.Mock;
     isPaused: jest.Mock;
     drainQueue: jest.Mock;
+    queueSize: jest.Mock;
   peekQueue?: jest.Mock;
   removeQueueKeys?: jest.Mock;
   triggerBackgroundSync?: jest.Mock;
+  syncCachedCategories?: jest.Mock;
+  getBackgroundSyncStatus?: jest.Mock;
+  canPostNotifications?: jest.Mock;
 };
 const mockGetInstantEnabled = notificationsSvc.getInstantDebitAlertsEnabled as jest.Mock;
 const mockFetchCategories = notificationsSvc.fetchNotificationCategories as jest.Mock;
@@ -60,6 +70,10 @@ describe('notificationCapture retry & deduplication', () => {
     mockNative.peekQueue = undefined;
     mockNative.removeQueueKeys = undefined;
     mockNative.triggerBackgroundSync = undefined;
+    mockNative.syncCachedCategories = undefined;
+    mockNative.getBackgroundSyncStatus = undefined;
+    mockNative.canPostNotifications = undefined;
+    mockNative.queueSize.mockReturnValue(0);
     mockGetInstantEnabled.mockResolvedValue(true);
     await AsyncStorage.clear();
   });
@@ -212,6 +226,58 @@ describe('notificationCapture retry & deduplication', () => {
 
     expect(recorded).toBe(1);
     expect(removeQueueKeys).toHaveBeenCalledWith(JSON.stringify(['bad-400', 'good-200']));
+  });
+
+  it('reports native-legacy runtime for older APKs lacking triggerBackgroundSync', async () => {
+    expect(isBackgroundSyncSupported()).toBe(false);
+    mockNative.isAccessGranted.mockReturnValue(true);
+    mockNative.queueSize.mockReturnValue(3);
+
+    const status = await getBackgroundSyncStatus();
+    expect(status.runtime).toBe('native-legacy');
+    expect(status.hasNativeBackgroundSync).toBe(false);
+    expect(status.accessGranted).toBe(true);
+    expect(status.queueSize).toBe(3);
+  });
+
+  it('returns rich native-v2 diagnostics when getBackgroundSyncStatus is exposed', async () => {
+    const syncCachedCategories = jest.fn();
+    mockNative.triggerBackgroundSync = jest.fn(() => true);
+    mockNative.syncCachedCategories = syncCachedCategories;
+    mockNative.getBackgroundSyncStatus = jest.fn(() => ({
+      hasNativeBackgroundSync: true,
+      hasSession: true,
+      sessionExpired: false,
+      queueSize: 1,
+      accessGranted: true,
+      hasSmsPermission: true,
+      canPostNotifications: true,
+      ignoringBatteryOptimizations: false,
+      instantAlertsEnabled: true,
+      isPaused: false,
+      lastSyncAtMs: 1_700_000_000_000,
+      lastRecordedAtMs: 1_699_999_000_000,
+      lastSyncError: 'network',
+    }));
+
+    expect(isBackgroundSyncSupported()).toBe(true);
+    const status = await getBackgroundSyncStatus();
+    expect(status.runtime).toBe('native-v2');
+    expect(status.ignoringBatteryOptimizations).toBe(false);
+    expect(status.lastSyncError).toBe('network');
+
+    syncCategoriesToNative('user-1', [
+      { id: 1, name: 'Food' },
+      { id: 0, name: 'Invalid' },
+      { id: 2, name: '  Transport  ' },
+    ]);
+    expect(syncCachedCategories).toHaveBeenCalledWith(
+      'user-1',
+      JSON.stringify([
+        { id: 1, name: 'Food' },
+        { id: 2, name: 'Transport' },
+      ])
+    );
   });
 });
 

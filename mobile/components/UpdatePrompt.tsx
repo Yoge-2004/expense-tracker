@@ -1,26 +1,34 @@
 /**
  * @file UpdatePrompt.tsx
- * @description The "Update available" popup shown when the app launches (and when the banner or the push
- * notification is tapped). On Android it downloads the APK inside the app in the background and offers
- * clear choices: "Install Now" or "Install Later (on exit)". Allows closing or running in the background anytime.
+ * @description Standardized release-update sheet using AnimatedSheetModal, ModalHeader,
+ * AppButton, LuxurySwitch, SignaturePulseMark, and layered accent-tinted surfaces.
+ * On Android it downloads the APK inside the app on a background daemon and offers
+ * "Install Now" or "Install Later" choices with live speed/ETA telemetry.
  */
 
 import React, { useEffect } from 'react';
 import {
-  ActivityIndicator,
   Linking,
-  Modal,
   Platform,
-  Pressable,
+  ScrollView,
   StyleSheet,
-  Switch,
   useWindowDimensions,
   View,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ThemedText as Text } from './ThemedText';
 import { FormattedReleaseNotes } from './FormattedReleaseNotes';
-import { Ionicons } from '@expo/vector-icons';
-import { Colors } from '../constants/theme';
+import {
+  AnimatedSheetModal,
+  AppButton,
+  LuxurySwitch,
+  ModalHeader,
+  PressScale,
+  SignaturePulseMark,
+} from './ui';
+import { Colors, ensureColorContrast, radius } from '../constants/theme';
 import { useAuth } from '../context/AuthContext';
 import { useUpdate } from '../context/UpdateContext';
 import {
@@ -39,8 +47,6 @@ interface UpdatePromptProps {
   onClose: () => void;
 }
 
-const BUTTON_INK = '#14110A';
-
 function formatSize(bytes?: number | null): string {
   if (!bytes || bytes <= 0) return '';
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
@@ -49,6 +55,8 @@ function formatSize(bytes?: number | null): string {
 export default function UpdatePrompt({ visible, info, setupOnly = false, onClose }: UpdatePromptProps) {
   const { theme, themeColors } = useAuth();
   const c = themeColors || Colors[theme];
+  const isLight = theme === 'light';
+  const insets = useSafeAreaInsets();
   const { height: windowHeight } = useWindowDimensions();
 
   const {
@@ -79,48 +87,69 @@ export default function UpdatePrompt({ visible, info, setupOnly = false, onClose
     }
   }, [visible, apkUrl]);
 
+  const primaryInk = ensureColorContrast(c.primary, c.card, 4.5);
+  const successInk = ensureColorContrast(c.success, c.card, 4.5);
+  const dangerInk = ensureColorContrast(c.danger, c.card, 4.5);
+
   if (setupOnly && !info) {
     return (
-      <Modal
+      <AnimatedSheetModal
         visible={visible}
-        transparent
-        animationType="fade"
-        statusBarTranslucent
-        onRequestClose={handleClose}
+        onClose={handleClose}
+        handleColor={c.borderAccent}
+        sheetStyle={[
+          styles.sheet,
+          {
+            backgroundColor: c.card,
+            paddingBottom: Math.max(20, insets.bottom + 14),
+          },
+        ]}
       >
-        <View style={styles.backdrop}>
-          <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.borderAccent }]}>
-            <View style={[styles.iconWrap, { backgroundColor: c.primary }]}>
-              <Ionicons name="shield-checkmark-outline" size={26} color={BUTTON_INK} />
+        <ModalHeader
+          colors={c}
+          title="Enable in-app updates"
+          subtitle="One-time Android setup"
+          icon="shield-checkmark-outline"
+          onClose={handleClose}
+        />
+
+        <View style={[styles.guideCard, { backgroundColor: c.cardTotalBg }]}>
+          <View style={styles.guideItem}>
+            <View style={[styles.stepBadge, { backgroundColor: c.primary }]}>
+              <Text style={[styles.stepBadgeText, { color: c.onPrimary }]}>1</Text>
             </View>
-            <Text style={[styles.title, { color: c.ink }]}>Enable In-App Updates</Text>
-            <Text style={[styles.versions, { color: c.inkDim }]}>One-time Android setup</Text>
-
-            <View style={[styles.guideCard, { backgroundColor: c.inputBg, borderColor: c.border }]}>
-              <Text style={[styles.guideStep, { color: c.ink }]}>
-                1. Allow <Text style={{ fontWeight: '800' }}>&quot;Install unknown apps&quot;</Text> from Expense Tracker so future releases install directly without browser detours.
-              </Text>
-              <Text style={[styles.guideStep, { color: c.inkDim, marginTop: 8 }]}>
-                2. {PLAY_PROTECT_GUIDANCE}
-              </Text>
+            <Text style={[styles.guideStep, { color: c.text }]}>
+              Allow <Text style={styles.bold}>Install unknown apps</Text> for Expense Tracker so future releases install directly without browser detours.
+            </Text>
+          </View>
+          <View style={styles.guideItem}>
+            <View style={[styles.stepBadge, { backgroundColor: c.fillStrong }]}>
+              <Text style={[styles.stepBadgeText, { color: primaryInk }]}>2</Text>
             </View>
-
-            <Pressable
-              onPress={() => void openUnknownAppsSettings()}
-              accessibilityRole="button"
-              style={[styles.primaryButton, { backgroundColor: c.primary, marginTop: 12 }]}
-            >
-              <Text style={styles.primaryText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.82}>
-                Allow Unknown Apps
-              </Text>
-            </Pressable>
-
-            <Pressable onPress={handleClose} accessibilityRole="button" style={styles.secondaryButton}>
-              <Text style={[styles.secondaryText, { color: c.inkDim }]}>Maybe Later</Text>
-            </Pressable>
+            <Text style={[styles.guideStep, { color: c.textMuted }]}>
+              {PLAY_PROTECT_GUIDANCE}
+            </Text>
           </View>
         </View>
-      </Modal>
+
+        <View style={styles.stackActions}>
+          <AppButton
+            colors={c}
+            label="Allow unknown apps"
+            icon="lock-open-outline"
+            variant="primary"
+            size="lg"
+            onPress={() => void openUnknownAppsSettings()}
+          />
+          <AppButton
+            colors={c}
+            label="Maybe later"
+            variant="ghost"
+            size="md"
+            onPress={handleClose}
+          />
+        </View>
+      </AnimatedSheetModal>
     );
   }
 
@@ -138,7 +167,9 @@ export default function UpdatePrompt({ visible, info, setupOnly = false, onClose
   const stage = downloadProgress?.stage || '';
 
   const openReleasePage = () => {
-    if (isTrustedGitHubUpdateUrl(info.releaseUrl)) { Linking.openURL(info.releaseUrl).catch(() => undefined); }
+    if (isTrustedGitHubUpdateUrl(info.releaseUrl)) {
+      Linking.openURL(info.releaseUrl).catch(() => undefined);
+    }
     handleClose();
   };
 
@@ -153,441 +184,519 @@ export default function UpdatePrompt({ visible, info, setupOnly = false, onClose
   };
 
   const progressStageLabel = stage.startsWith('retrying')
-    ? `Resuming connection… ${Math.round(percent)}%`
+    ? `Resuming connection · ${Math.round(percent)}%`
     : bytesDone > 0
-    ? `Downloading… ${Math.round(percent)}%`
-    : 'Connecting to GitHub CDN…';
+      ? `Downloading · ${Math.round(percent)}%`
+      : 'Connecting to GitHub CDN…';
+
+  const heroTitle = readyFileUri
+    ? 'Update ready to install'
+    : isDownloading
+      ? 'Downloading update'
+      : 'Update available';
+
+  const heroIcon: keyof typeof Ionicons.glyphMap = readyFileUri
+    ? 'checkmark-circle-outline'
+    : isDownloading
+      ? 'cloud-download-outline'
+      : 'sparkles-outline';
+
+  const heroTone = readyFileUri ? c.success : c.primary;
 
   return (
-    <Modal
+    <AnimatedSheetModal
       visible={visible}
-      transparent
-      animationType="fade"
-      statusBarTranslucent
-      onRequestClose={handleClose}
+      onClose={handleClose}
+      handleColor={c.borderAccent}
+      sheetStyle={[
+        styles.sheet,
+        {
+          backgroundColor: c.card,
+          maxHeight: Math.round(windowHeight * 0.90),
+          paddingBottom: Math.max(18, insets.bottom + 12),
+        },
+      ]}
     >
-      <View style={styles.backdrop}>
-        <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.borderAccent }]}>
-          {/* Header Icon */}
-          <View
-            style={[
-              styles.iconWrap,
-              { backgroundColor: readyFileUri ? c.teal : c.primary },
-            ]}
-          >
-            <Ionicons
-              name={
-                readyFileUri
-                  ? 'checkmark-circle-outline'
-                  : isDownloading
-                  ? 'cloud-download-outline'
-                  : 'sparkles-outline'
-              }
-              size={26}
-              color={BUTTON_INK}
-            />
-          </View>
+      <ModalHeader
+        colors={c}
+        title={heroTitle}
+        subtitle={`v${info.currentVersion} → v${info.latestVersion}${size ? ` · ${size}` : ''}`}
+        icon={heroIcon}
+        onClose={handleClose}
+      />
 
-          {/* Title and version */}
-          <Text style={[styles.title, { color: c.ink }]}>
-            {readyFileUri
-              ? 'Update Ready to Install'
-              : isDownloading
-              ? 'Downloading Update…'
-              : 'Update Available'}
-          </Text>
-
-          <Text style={[styles.versions, { color: c.inkDim }]}>
-            v{info.currentVersion} → {info.latestVersion}
-            {size ? `  ·  ${size}` : ''}
-          </Text>
-
-          {/* Release Notes */}
-          {info.releaseNotes && !isDownloading ? (
-            <FormattedReleaseNotes
-              rawNotes={info.releaseNotes}
-              colors={c}
-              maxHeight={Math.max(160, Math.round(windowHeight * 0.32))}
-            />
-          ) : null}
-
-          {/* Permission / Play Protect readiness strip on Android */}
-          {Platform.OS === 'android' && !canInstallPackages ? (
-            <Pressable
-              onPress={allowInstalls}
-              accessibilityRole="button"
-              style={[styles.permWarningBox, { backgroundColor: c.primary + '16', borderColor: c.primary + '55' }]}
-            >
-              <Ionicons name="lock-open-outline" size={16} color={c.primary} />
-              <View style={{ flex: 1 }}>
-                <Text style={[styles.permWarningTitle, { color: c.ink }]}>
-                  Enable &quot;Install unknown apps&quot;
-                </Text>
-                <Text style={[styles.permWarningSub, { color: c.inkDim }]}>
-                  Tap here to allow installs from Expense Tracker before updating.
-                </Text>
-              </View>
-              <Ionicons name="chevron-forward" size={16} color={c.primary} />
-            </Pressable>
-          ) : null}
-
-          {/* State 1: Active Background Download with Live Speed, ETA & Progress */}
-          {isDownloading ? (
-            <View style={styles.progress} accessibilityLiveRegion="polite">
-              <ActivityIndicator color={c.primary} />
-              <Text style={[styles.progressText, { color: c.ink }]}>
-                {progressStageLabel}
-                {bytesDone > 0 && bytesTotal > 0
-                  ? `  ·  ${formatSize(bytesDone)} / ${formatSize(bytesTotal)}`
-                  : bytesDone > 0
-                  ? `  ·  ${formatSize(bytesDone)}`
-                  : ''}
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        bounces={false}
+        contentContainerStyle={styles.scrollBody}
+      >
+        {/* Version hero strip */}
+        <LinearGradient
+          colors={[c.cardTotalBg, c.cardHover]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.versionBanner}
+        >
+          <View style={styles.versionPillRow}>
+            <View style={[styles.versionChip, { backgroundColor: c.card }]}>
+              <Text style={[styles.versionChipText, { color: c.textMuted }]} numeric>
+                v{info.currentVersion}
               </Text>
+            </View>
+            <Ionicons name="arrow-forward" size={14} color={heroTone} />
+            <View style={[styles.versionChip, { backgroundColor: heroTone }]}>
+              <Text
+                style={[
+                  styles.versionChipText,
+                  { color: readyFileUri ? c.onSuccess : c.onPrimary },
+                ]}
+                numeric
+              >
+                v{info.latestVersion}
+              </Text>
+            </View>
+          </View>
+          {size ? (
+            <Text style={[styles.sizeTag, { color: c.textMuted }]} numeric>
+              {size}
+            </Text>
+          ) : null}
+        </LinearGradient>
 
-              {(speedText || etaText || bytesDone > 0) ? (
-                <View style={styles.telemetryRow}>
-                  <View style={[styles.telemetryPill, { backgroundColor: c.primary + '18', borderColor: c.primary + '44' }]}>
-                    <Ionicons name="flash-outline" size={12} color={c.primary} />
-                    <Text style={[styles.telemetryText, { color: c.primary }]}>
-                      {speedText || 'Measuring…'}
-                    </Text>
-                  </View>
-                  <View style={[styles.telemetryPill, { backgroundColor: c.inputBg, borderColor: c.border }]}>
-                    <Ionicons name="time-outline" size={12} color={c.inkDim} />
-                    <Text style={[styles.telemetryText, { color: c.inkDim }]}>
-                      {etaText || (bytesTotal > bytesDone ? 'Calculating ETA…' : 'Finishing…')}
-                    </Text>
-                  </View>
-                </View>
-              ) : null}
+        {/* Release Notes */}
+        {info.releaseNotes && !isDownloading ? (
+          <FormattedReleaseNotes
+            rawNotes={info.releaseNotes}
+            colors={c}
+            maxHeight={Math.max(180, Math.round(windowHeight * 0.34))}
+          />
+        ) : null}
 
-              <View style={[styles.bar, { backgroundColor: c.border }]}>
-                <View
-                  style={[
-                    styles.barFill,
-                    {
-                      backgroundColor: c.primary,
-                      width: `${Math.min(100, Math.max(5, percent))}%`,
-                    },
-                  ]}
+        {/* Permission readiness strip on Android */}
+        {Platform.OS === 'android' && !canInstallPackages ? (
+          <PressScale
+            onPress={allowInstalls}
+            haptic="light"
+            scaleTo={0.98}
+            style={[styles.permWarningBox, { backgroundColor: c.fillStrong }]}
+            accessibilityLabel="Enable Install unknown apps"
+          >
+            <View style={[styles.permIconWrap, { backgroundColor: c.card }]}>
+              <Ionicons name="lock-open-outline" size={16} color={primaryInk} />
+            </View>
+            <View style={styles.flexOne}>
+              <Text style={[styles.permWarningTitle, { color: c.text }]}>
+                Allow &quot;Install unknown apps&quot;
+              </Text>
+              <Text style={[styles.permWarningSub, { color: c.textMuted }]}>
+                One-time permission so updates install directly in-app.
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={16} color={primaryInk} />
+          </PressScale>
+        ) : null}
+
+        {/* State 1: Active Background Download with Live Speed, ETA & Progress */}
+        {isDownloading ? (
+          <View
+            style={[styles.progressCard, { backgroundColor: c.inputBg }]}
+            accessibilityLiveRegion="polite"
+          >
+            <View style={styles.progressHeader}>
+              <SignaturePulseMark color={c.primary} accentColor={c.accent} size="md" />
+              <View style={styles.flexOne}>
+                <Text style={[styles.progressText, { color: c.text }]}>
+                  {progressStageLabel}
+                </Text>
+                {(bytesDone > 0 || bytesTotal > 0) ? (
+                  <Text style={[styles.progressSub, { color: c.textMuted }]} numeric>
+                    {bytesDone > 0 && bytesTotal > 0
+                      ? `${formatSize(bytesDone)} of ${formatSize(bytesTotal)}`
+                      : formatSize(bytesDone || bytesTotal)}
+                  </Text>
+                ) : null}
+              </View>
+            </View>
+
+            <View style={[styles.barTrack, { backgroundColor: c.trackBg }]}>
+              <View
+                style={[
+                  styles.barFill,
+                  { width: `${Math.min(100, Math.max(6, percent))}%` },
+                ]}
+              >
+                <LinearGradient
+                  colors={[c.primary, c.accent]}
+                  start={{ x: 0, y: 0.5 }}
+                  end={{ x: 1, y: 0.5 }}
+                  style={StyleSheet.absoluteFill}
                 />
               </View>
+            </View>
 
-              <Text style={[styles.bgNotice, { color: c.inkDim }]}>
-                Runs on a background daemon thread with live notification progress and automatic resume.
-              </Text>
-
-              <View style={styles.bgActionsRow}>
-                <Pressable
-                  onPress={handleClose}
-                  accessibilityRole="button"
-                  style={[styles.primaryButton, { flex: 1, backgroundColor: c.fillStrong }]}
-                >
-                  <Text
-                    style={[styles.primaryText, { color: c.ink }]}
-                    numberOfLines={1}
-                    adjustsFontSizeToFit
-                    minimumFontScale={0.82}
-                  >
-                    Run in Background
+            {(speedText || etaText || bytesDone > 0) ? (
+              <View style={styles.telemetryRow}>
+                <View style={[styles.telemetryPill, { backgroundColor: c.card }]}>
+                  <Ionicons name="flash-outline" size={13} color={primaryInk} />
+                  <Text style={[styles.telemetryText, { color: c.text }]} numeric>
+                    {speedText || 'Measuring…'}
                   </Text>
-                </Pressable>
-                <Pressable
-                  onPress={cancelDownload}
-                  accessibilityRole="button"
-                  style={[styles.cancelDownloadBtn, { borderColor: c.border }]}
-                >
-                  <Text style={[styles.secondaryText, { color: c.inkDim }]} numberOfLines={1}>
-                    Cancel
+                </View>
+                <View style={[styles.telemetryPill, { backgroundColor: c.card }]}>
+                  <Ionicons name="time-outline" size={13} color={c.textMuted} />
+                  <Text style={[styles.telemetryText, { color: c.textMuted }]} numeric>
+                    {etaText || (bytesTotal > bytesDone ? 'Estimating ETA…' : 'Finishing…')}
                   </Text>
-                </Pressable>
+                </View>
               </View>
-            </View>
-          ) : readyFileUri ? (
-            /* State 2: Download complete, prompt to install now or later */
-            <View style={styles.actionSection}>
-              <Text style={[styles.hint, { color: c.ink }]}>
-                Verified and ready on your device.
-              </Text>
-              {Platform.OS === 'android' ? (
-                <Text style={[styles.playProtectHint, { color: c.inkDim }]}>
-                  {PLAY_PROTECT_GUIDANCE}
-                </Text>
-              ) : null}
+            ) : null}
 
-              {downloadError ? <Text style={styles.error}>{downloadError}</Text> : null}
+            <Text style={[styles.bgNotice, { color: c.textMuted }]}>
+              Continues safely on a background thread with live notification progress and auto-resume.
+            </Text>
 
-              <Pressable
-                onPress={canInstallPackages ? installNow : allowInstalls}
-                accessibilityRole="button"
-                style={[styles.primaryButton, { backgroundColor: c.primary }]}
-              >
-                <Text style={styles.primaryText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.82}>
-                  {canInstallPackages ? 'Install Now' : 'Allow & Install'}
-                </Text>
-              </Pressable>
-
-              <Pressable
-                onPress={installLater}
-                accessibilityRole="button"
-                style={[styles.secondaryButton, { marginTop: 4 }]}
-              >
-                <Text
-                  style={[styles.secondaryText, { color: c.primary, fontWeight: '800' }]}
-                  numberOfLines={1}
-                  adjustsFontSizeToFit
-                  minimumFontScale={0.82}
-                >
-                  Install Later (from notification)
-                </Text>
-              </Pressable>
-            </View>
-          ) : (
-            /* State 3: Ready to initiate update */
-            <View style={styles.actionSection}>
-              {downloadError ? <Text style={styles.error}>{downloadError}</Text> : null}
-
-              <Pressable
-                onPress={canInstallInApp ? startDownload : openReleasePage}
-                accessibilityRole="button"
-                style={[styles.primaryButton, { backgroundColor: c.primary }]}
-              >
-                <Text style={styles.primaryText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.82}>
-                  {downloadError ? 'Try Again' : canInstallInApp ? 'Download & Update' : 'Open Download Page'}
-                </Text>
-              </Pressable>
-
-              {downloadError ? (
-                <>
-                  {canInstallInApp ? (
-                    <Pressable onPress={downloadInBrowser} accessibilityRole="button" style={styles.secondaryButton}>
-                      <Text style={[styles.secondaryText, { color: c.primary }]}>Download in browser</Text>
-                    </Pressable>
-                  ) : null}
-                  <Pressable onPress={openReleasePage} accessibilityRole="button" style={styles.secondaryButton}>
-                    <Text style={[styles.secondaryText, { color: c.primary }]}>Open release page</Text>
-                  </Pressable>
-                </>
-              ) : null}
-
-              <Pressable onPress={handleClose} accessibilityRole="button" style={styles.secondaryButton}>
-                <Text style={[styles.secondaryText, { color: c.inkDim }]}>Later</Text>
-              </Pressable>
-            </View>
-          )}
-
-          {/* Auto-update daemon toggle */}
-          {Platform.OS === 'android' ? (
-            <View style={[styles.autoRow, { borderTopColor: c.border }]}>
-              <View style={{ flex: 1, paddingRight: 10 }}>
-                <Text style={[styles.autoTitle, { color: c.ink }]}>Automatic Daemon Updates</Text>
-                <Text style={[styles.autoSub, { color: c.inkDim }]}>
-                  Check, download &amp; prepare new APK updates automatically
-                </Text>
-              </View>
-              <Switch
-                value={autoUpdateConfig.enabled}
-                onValueChange={(v) => void setAutoUpdateEnabled(v)}
-                trackColor={{ false: c.border, true: c.primary }}
+            <View style={styles.bgActionsRow}>
+              <AppButton
+                colors={c}
+                label="Run in background"
+                variant="tonal"
+                size="md"
+                onPress={handleClose}
+                style={styles.flexOne}
+              />
+              <AppButton
+                colors={c}
+                label="Cancel"
+                variant="ghost"
+                size="md"
+                onPress={cancelDownload}
               />
             </View>
-          ) : null}
-        </View>
-      </View>
-    </Modal>
+          </View>
+        ) : readyFileUri ? (
+          /* State 2: Download complete, prompt to install now or later */
+          <View style={styles.actionSection}>
+            <View style={[styles.readyCard, { backgroundColor: c.cardTotalBg }]}>
+              <Ionicons name="checkmark-circle" size={18} color={successInk} />
+              <View style={styles.flexOne}>
+                <Text style={[styles.hint, { color: c.text }]}>
+                  Verified and ready on your device
+                </Text>
+                {Platform.OS === 'android' ? (
+                  <Text style={[styles.playProtectHint, { color: c.textMuted }]}>
+                    {PLAY_PROTECT_GUIDANCE}
+                  </Text>
+                ) : null}
+              </View>
+            </View>
+
+            {downloadError ? (
+              <Text style={[styles.error, { color: dangerInk }]}>{downloadError}</Text>
+            ) : null}
+
+            <AppButton
+              colors={c}
+              label={canInstallPackages ? 'Install now' : 'Allow & install'}
+              icon={canInstallPackages ? 'download-outline' : 'lock-open-outline'}
+              variant="primary"
+              size="lg"
+              onPress={canInstallPackages ? installNow : allowInstalls}
+            />
+            <AppButton
+              colors={c}
+              label="Install later from notification"
+              variant="tonal"
+              size="md"
+              onPress={installLater}
+            />
+          </View>
+        ) : (
+          /* State 3: Ready to initiate update */
+          <View style={styles.actionSection}>
+            {downloadError ? (
+              <View style={[styles.errorBox, { backgroundColor: c.cardCountBg }]}>
+                <Ionicons name="alert-circle-outline" size={16} color={dangerInk} />
+                <Text style={[styles.error, { color: dangerInk, flex: 1, textAlign: 'left', marginBottom: 0 }]}>
+                  {downloadError}
+                </Text>
+              </View>
+            ) : null}
+
+            <AppButton
+              colors={c}
+              label={downloadError ? 'Try again' : canInstallInApp ? 'Download & update' : 'Open download page'}
+              icon={canInstallInApp ? 'cloud-download-outline' : 'open-outline'}
+              variant="primary"
+              size="lg"
+              onPress={canInstallInApp ? startDownload : openReleasePage}
+            />
+
+            {downloadError ? (
+              <View style={styles.fallbackLinks}>
+                {canInstallInApp ? (
+                  <AppButton
+                    colors={c}
+                    label="Download in browser"
+                    variant="tonal"
+                    size="sm"
+                    onPress={downloadInBrowser}
+                    style={styles.flexOne}
+                  />
+                ) : null}
+                <AppButton
+                  colors={c}
+                  label="Release page"
+                  variant="tonal"
+                  size="sm"
+                  onPress={openReleasePage}
+                  style={styles.flexOne}
+                />
+              </View>
+            ) : null}
+
+            <AppButton
+              colors={c}
+              label="Later"
+              variant="ghost"
+              size="md"
+              onPress={handleClose}
+            />
+          </View>
+        )}
+
+        {/* Auto-update daemon toggle */}
+        {Platform.OS === 'android' ? (
+          <View style={[styles.autoRow, { backgroundColor: c.inputBg }]}>
+            <View style={styles.flexOne}>
+              <Text style={[styles.autoTitle, { color: c.text }]}>
+                Automatic updates
+              </Text>
+              <Text style={[styles.autoSub, { color: c.textMuted }]}>
+                Check and download new releases in the background
+              </Text>
+            </View>
+            <LuxurySwitch
+              value={autoUpdateConfig.enabled}
+              onValueChange={(v) => void setAutoUpdateEnabled(v)}
+              colors={c}
+              isLight={isLight}
+              accessibilityLabel="Toggle automatic background updates"
+            />
+          </View>
+        ) : null}
+      </ScrollView>
+    </AnimatedSheetModal>
   );
 }
 
 const styles = StyleSheet.create({
-  backdrop: {
+  sheet: {
+    borderTopLeftRadius: radius.sheet,
+    borderTopRightRadius: radius.sheet,
+    paddingHorizontal: 18,
+    paddingTop: 6,
+  },
+  scrollBody: {
+    gap: 10,
+    paddingBottom: 6,
+  },
+  flexOne: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.65)',
-    justifyContent: 'center',
-    padding: 20,
+    minWidth: 0,
   },
-  card: {
-    maxHeight: '92%',
-    borderRadius: 24,
-    borderWidth: 1,
-    padding: 20,
-    alignItems: 'stretch',
+  bold: {
+    fontWeight: '700',
   },
-  iconWrap: {
-    alignSelf: 'center',
-    width: 50,
-    height: 50,
-    borderRadius: 25,
+  versionBanner: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 10,
+    justifyContent: 'space-between',
+    paddingVertical: 11,
+    paddingHorizontal: 14,
+    borderRadius: radius.lg,
   },
-  title: {
-    fontSize: 19,
-    fontWeight: '800',
-    textAlign: 'center',
+  versionPillRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
   },
-  versions: {
-    fontSize: 13,
-    textAlign: 'center',
-    marginTop: 4,
-    marginBottom: 12,
+  versionChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: radius.pill,
+  },
+  versionChipText: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  sizeTag: {
+    fontSize: 12,
+    fontWeight: '600',
   },
   guideCard: {
-    borderRadius: 14,
-    borderWidth: 1,
+    borderRadius: radius.lg,
     padding: 14,
+    gap: 12,
+    marginBottom: 14,
+  },
+  guideItem: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+  },
+  stepBadge: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 1,
+  },
+  stepBadgeText: {
+    fontSize: 11.5,
+    fontWeight: '800',
   },
   guideStep: {
+    flex: 1,
     fontSize: 13,
     lineHeight: 19,
+  },
+  stackActions: {
+    gap: 8,
   },
   permWarningBox: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    padding: 10,
-    borderRadius: 12,
-    borderWidth: 1,
-    marginTop: 8,
-    marginBottom: 6,
+    padding: 12,
+    borderRadius: radius.lg,
+  },
+  permIconWrap: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   permWarningTitle: {
-    fontSize: 12.5,
+    fontSize: 13,
     fontWeight: '700',
   },
   permWarningSub: {
     fontSize: 11.5,
-    lineHeight: 15,
+    lineHeight: 15.5,
     marginTop: 1,
   },
-  actionSection: {
-    gap: 6,
-    marginTop: 8,
+  progressCard: {
+    borderRadius: radius.lg,
+    padding: 14,
+    gap: 12,
   },
-  hint: {
-    fontSize: 13,
-    lineHeight: 19,
-    fontWeight: '600',
-    textAlign: 'center',
-    marginBottom: 4,
-  },
-  playProtectHint: {
-    fontSize: 11.5,
-    lineHeight: 16,
-    textAlign: 'center',
-    marginBottom: 8,
-  },
-  bgNotice: {
-    fontSize: 11.5,
-    textAlign: 'center',
-    lineHeight: 16,
-    marginTop: 4,
-    paddingHorizontal: 6,
-  },
-  progress: {
-    width: '100%',
+  progressHeader: {
+    flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    paddingVertical: 10,
+    gap: 12,
   },
   progressText: {
-    fontSize: 13,
-    fontWeight: '600',
-    textAlign: 'center',
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  progressSub: {
+    fontSize: 12,
+    marginTop: 2,
+  },
+  barTrack: {
+    alignSelf: 'stretch',
+    height: 8,
+    borderRadius: radius.pill,
+    overflow: 'hidden',
+  },
+  barFill: {
+    height: 8,
+    borderRadius: radius.pill,
+    overflow: 'hidden',
   },
   telemetryRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
     gap: 8,
     flexWrap: 'wrap',
   },
   telemetryPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 9,
-    paddingVertical: 4,
-    borderRadius: 999,
-    borderWidth: 1,
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: radius.pill,
   },
   telemetryText: {
     fontSize: 11.5,
     fontWeight: '700',
   },
-  bar: {
-    alignSelf: 'stretch',
-    height: 7,
-    borderRadius: 999,
-    overflow: 'hidden',
-  },
-  barFill: {
-    height: 7,
-    borderRadius: 999,
+  bgNotice: {
+    fontSize: 11.5,
+    lineHeight: 16,
   },
   bgActionsRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    alignSelf: 'stretch',
-    marginTop: 6,
   },
-  cancelDownloadBtn: {
-    minHeight: 48,
-    paddingHorizontal: 14,
-    borderRadius: 14,
-    borderWidth: 1,
-    justifyContent: 'center',
+  actionSection: {
+    gap: 8,
+  },
+  readyCard: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+    padding: 12,
+    borderRadius: radius.lg,
+  },
+  hint: {
+    fontSize: 13.5,
+    lineHeight: 19,
+    fontWeight: '700',
+  },
+  playProtectHint: {
+    fontSize: 11.5,
+    lineHeight: 16,
+    marginTop: 3,
+  },
+  errorBox: {
+    flexDirection: 'row',
     alignItems: 'center',
+    gap: 8,
+    padding: 12,
+    borderRadius: radius.md,
   },
   error: {
-    color: '#C0584B',
     fontSize: 12.5,
+    lineHeight: 17,
     textAlign: 'center',
-    marginBottom: 8,
+    marginBottom: 4,
+    fontWeight: '600',
   },
-  primaryButton: {
-    alignSelf: 'stretch',
-    width: '100%',
-    minHeight: 48,
-    borderRadius: 14,
-    paddingVertical: 12,
-    paddingHorizontal: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  primaryText: {
-    color: BUTTON_INK,
-    fontSize: 14.5,
-    fontWeight: '800',
-    textAlign: 'center',
-  },
-  secondaryButton: {
-    alignSelf: 'stretch',
-    paddingVertical: 9,
-    paddingHorizontal: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  secondaryText: {
-    fontSize: 13.5,
-    fontWeight: '700',
-    textAlign: 'center',
+  fallbackLinks: {
+    flexDirection: 'row',
+    gap: 8,
   },
   autoRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderTopWidth: 1,
-    marginTop: 10,
-    paddingTop: 10,
+    gap: 12,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    borderRadius: radius.lg,
+    marginTop: 2,
   },
   autoTitle: {
-    fontSize: 12.5,
+    fontSize: 13,
     fontWeight: '700',
   },
   autoSub: {
-    fontSize: 11,
-    lineHeight: 15,
+    fontSize: 11.5,
+    lineHeight: 15.5,
     marginTop: 1,
   },
 });

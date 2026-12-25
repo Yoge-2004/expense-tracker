@@ -21,16 +21,17 @@ interface ChoiceChipsProps<T extends string | number> {
   /** Colour of the selected chip. */
   accent?: string;
   /** Theme colours for unselected chips. */
-  colors: { card: string; border: string; textMuted: string };
+  colors: { card: string; border: string; textMuted: string; inputBg?: string; success?: string; primary?: string };
 }
 
 export function ChoiceChips<T extends string | number>({
   options,
   value,
   onChange,
-  accent = '#10B981',
+  accent,
   colors,
 }: ChoiceChipsProps<T>) {
+  const resolvedAccent = accent || colors.success || colors.primary || '#1E7A50';
   return (
     <View style={styles.row} accessibilityRole="radiogroup">
       {options.map((option) => {
@@ -45,12 +46,11 @@ export function ChoiceChips<T extends string | number>({
             style={[
               styles.chip,
               {
-                backgroundColor: selected ? accent : colors.card,
-                borderColor: selected ? accent : colors.border,
+                backgroundColor: selected ? resolvedAccent : (colors.inputBg || colors.card),
               },
             ]}
           >
-            <Text style={[styles.label, { color: selected ? readableTextColor(accent) : colors.textMuted }, selected && styles.labelSelected]}>
+            <Text style={[styles.label, { color: selected ? readableTextColor(resolvedAccent) : colors.textMuted }, selected && styles.labelSelected]}>
               {option.label}
             </Text>
           </TouchableOpacity>
@@ -64,21 +64,20 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 6,
+    gap: 8,
   },
   chip: {
-    minHeight: 34,
+    minHeight: 36,
     justifyContent: 'center',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 10,
-    borderWidth: 1,
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: 999,
   },
   label: {
-    fontSize: 12,
+    fontSize: 12.5,
     fontWeight: '600',
   },
   labelSelected: {
-    fontWeight: '800',
+    fontWeight: '700',
   },
 });

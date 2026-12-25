@@ -1,23 +1,19 @@
 /**
  * @file login.tsx
- * @description Secure Authentication / Sign-In Screen.
- * Features:
- * - Google Sign-In with official Google OAuth ID token verification.
- * - Ambient aura background and fluid staggered spring animations.
- * - Focused input glow and responsive exception handling.
- * - Full iOS and Android safe area adaptation.
+ * @description Calm, monochrome utility sign-in screen following the minimal-auth block pattern.
+ * Centered vertically, filled neutral inputs with labels above, monochrome primary CTA,
+ * inline links, and full autofill/accessibility support.
  */
 
 import React, { useState, useEffect } from 'react';
 import {
   StyleSheet,
   View,
-  TouchableOpacity,
+  Pressable,
   ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
-  Animated,
 } from 'react-native';
 import { ThemedTextInput as TextInput, ThemedText as Text } from '../components/ThemedText';
 import { useAuth } from '../context/AuthContext';
@@ -26,24 +22,14 @@ import { exportAllDeviceCopies, listDeviceUserIds } from '../services/ledgerVaul
 import { ApiError } from '../services/api';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors } from '../constants/theme';
+import { Colors, ensureColorContrast, hitSlop, radius, spacing } from '../constants/theme';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import { AmbientAura } from '../components/AmbientAura';
-import { StaggeredView } from '../components/StaggeredView';
 import { AnimatedButton } from '../components/AnimatedButton';
 import { ThemeToggleBtn } from '../components/ThemeToggleBtn';
 import { performGoogleSignIn } from '../services/googleAuth';
 import { getErrorMessage } from '../utils/errorMessage';
-
-type IoniconName = React.ComponentProps<typeof Ionicons>['name'];
-
-const FEATURES = [
-  { icon: 'trending-up', label: 'Real-time Analytics', token: 'primary' },
-  { icon: 'shield-checkmark', label: 'Bank-Grade Security', token: 'highlight' },
-  { icon: 'globe', label: 'Multi-Currency', token: 'success' },
-  { icon: 'sparkles', label: 'Zero Ads', token: 'accent' },
-] as const satisfies ReadonlyArray<{ icon: IoniconName; label: string; token: 'primary' | 'highlight' | 'success' | 'accent' }>;
 
 function isValidEmail(email: string): boolean {
   return /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/.test(email);
@@ -62,12 +48,15 @@ export default function LoginScreen() {
   const [isBioLoading, setIsBioLoading] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
   const [deviceCopies, setDeviceCopies] = useState(0);
+
   useEffect(() => {
     void listDeviceUserIds().then((ids) => setDeviceCopies(ids.length));
   }, []);
+
   const { showAlert } = useAlert();
   const router = useRouter();
   const c = themeColors || Colors[theme];
+  const primaryInk = ensureColorContrast(c.primary, c.bg, 4.5);
   const insets = useSafeAreaInsets();
 
   const [email, setEmail] = useState('');
@@ -76,33 +65,21 @@ export default function LoginScreen() {
   const [isLoading, setIsLoading] = useState(false);
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
   const [focusedField, setFocusedField] = useState<string | null>(null);
+  const [inlineError, setInlineError] = useState<string | null>(null);
 
-  const [fadeAnim] = useState(() => new Animated.Value(0));
-  const [slideAnim] = useState(() => new Animated.Value(40));
-  const [scaleAnim] = useState(() => new Animated.Value(0.94));
-  const [heroSlide] = useState(() => new Animated.Value(30));
-
-  useEffect(() => {
-    Animated.parallel([
-      Animated.timing(fadeAnim, { toValue: 1, duration: 700, useNativeDriver: true }),
-      Animated.spring(slideAnim, { toValue: 0, friction: 8, tension: 60, useNativeDriver: true }),
-      Animated.spring(scaleAnim, { toValue: 1, friction: 7, tension: 50, useNativeDriver: true }),
-      Animated.timing(heroSlide, { toValue: 0, duration: 600, useNativeDriver: true }),
-    ]).start();
-  }, [fadeAnim, heroSlide, scaleAnim, slideAnim]);
-
-    const handleBiometricSignIn = async () => {
+  const handleBiometricSignIn = async () => {
     setIsBioLoading(true);
+    setInlineError(null);
     try {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
       const ok = await loginWithBiometrics();
       if (ok) {
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
       } else {
-        showAlert('Biometric Unlock', 'Biometrics could not be verified or no active session saved. Please sign in with email/password once to enable quick unlock.');
+        setInlineError('Biometrics could not be verified. Sign in with your password once to enable unlock.');
       }
     } catch (err: unknown) {
-      showAlert('Biometric Error', getErrorMessage(err, 'Unable to authenticate with biometrics.'));
+      setInlineError(getErrorMessage(err, 'Unable to authenticate with biometrics.'));
     } finally {
       setIsBioLoading(false);
     }
@@ -110,6 +87,7 @@ export default function LoginScreen() {
 
   const handleGoogleSignIn = async () => {
     setIsGoogleLoading(true);
+    setInlineError(null);
     try {
       Haptics.selectionAsync().catch(() => {});
       const idToken = await performGoogleSignIn();
@@ -118,7 +96,7 @@ export default function LoginScreen() {
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
       }
     } catch (err: unknown) {
-      showAlert('Google Sign-In Failed', getErrorMessage(err, 'Google authentication failed.'), undefined, 'error');
+      setInlineError(getErrorMessage(err, 'Google sign-in failed.'));
     } finally {
       setIsGoogleLoading(false);
     }
@@ -127,47 +105,40 @@ export default function LoginScreen() {
   const handleLogin = async () => {
     const cleanEmail = email.trim();
     if (!cleanEmail) {
-      showAlert('Missing Email', 'Please enter your registered email address.');
+      setInlineError('Enter your email address.');
       return;
     }
     if (!isValidEmail(cleanEmail)) {
-      showAlert('Invalid Email', 'Please enter a valid email format (e.g. name@domain.com).');
+      setInlineError('Enter a valid email address.');
       return;
     }
     if (!password) {
-      showAlert('Missing Password', 'Please enter your account password.');
+      setInlineError('Enter your password.');
       return;
     }
 
+    setInlineError(null);
     setIsLoading(true);
     try {
       await login(cleanEmail, password, rememberMe);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
     } catch (error: unknown) {
       const isApiErr = error instanceof ApiError;
-      let alertTitle = 'Sign In Failed';
-      let alertMsg = getErrorMessage(error, 'Invalid email or password.');
-
-      if (isApiErr) {
-        if (error.code === 'NETWORK_OFFLINE') {
-          alertTitle = 'Connection Error';
-          alertMsg = 'Unable to reach backend server. Please check your internet connection.';
-        } else if (error.code === 'TIMEOUT') {
-          alertTitle = 'Request Timeout';
-          alertMsg = 'Authentication request timed out. Please retry.';
-        } else if (error.status === 401) {
-          alertTitle = 'Invalid Credentials';
-          alertMsg = 'The email or password entered is incorrect.';
-        }
+      if (isApiErr && error.code === 'NETWORK_OFFLINE') {
+        setInlineError('Unable to reach server. Check your connection.');
+      } else if (isApiErr && error.code === 'TIMEOUT') {
+        setInlineError('Request timed out. Try again.');
+      } else if (isApiErr && error.status === 401) {
+        setInlineError('Incorrect email or password.');
+      } else {
+        setInlineError(getErrorMessage(error, 'Sign in failed. Try again.'));
       }
-
-      showAlert(alertTitle, alertMsg, undefined, 'error');
     } finally {
       setIsLoading(false);
     }
   };
 
-  const inputBorder = (field: string) => (focusedField === field ? c.highlight : c.border);
+  const fieldBorder = (field: string) => (focusedField === field ? c.primary : c.border);
 
   return (
     <KeyboardAvoidingView
@@ -176,191 +147,184 @@ export default function LoginScreen() {
     >
       <AmbientAura />
 
+      <View
+        style={[
+          styles.topChrome,
+          { top: Math.max(insets.top + 8, 16) },
+        ]}
+      >
+        <ThemeToggleBtn />
+      </View>
+
       <ScrollView
         contentContainerStyle={[
           styles.scrollContainer,
           {
-            paddingTop: Math.max(insets.top + 16, 48),
-            paddingBottom: Math.max(insets.bottom + 20, 32),
+            paddingTop: Math.max(insets.top + 56, 68),
+            paddingBottom: Math.max(insets.bottom + 24, 32),
           },
         ]}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
-        <View style={{ flexDirection: 'row', justifyContent: 'flex-end', marginBottom: 12 }}>
-          <ThemeToggleBtn />
-        </View>
-
-        {/* HERO BRANDING SECTION */}
-        <Animated.View
-          style={[styles.heroSection, { opacity: fadeAnim, transform: [{ translateY: heroSlide }] }]}
-        >
-          <View style={styles.logoRow}>
-            <View style={[styles.logoBox, { backgroundColor: c.primary }]}>
-              <Ionicons name="wallet" size={28} color={c.onPrimary} />
+        <View style={styles.column}>
+          {/* Compact Wordmark Header (utility auth, not a billboard) */}
+          <View style={styles.headerBlock}>
+            <View style={[styles.mark, { backgroundColor: c.primary }]}>
+              <Ionicons name="wallet-outline" size={20} color={c.onPrimary} />
             </View>
-            <View style={styles.logoTextGroup}>
-              <Text style={[styles.logoTitle, { color: c.text }]}>ExpenseTracker</Text>
-              <View style={[styles.proBadge, { backgroundColor: c.accent }]}>
-                <Text style={styles.proBadgeText}>PRO</Text>
-              </View>
-            </View>
+            <Text display style={[styles.title, { color: c.text }]}>ExpenseTracker</Text>
+            <Text style={[styles.subtitle, { color: c.textMuted }]}>
+              Sign in to your personal ledger.
+            </Text>
           </View>
 
-          <Text style={[styles.heroTitle, { color: c.text }]}>
-            Master your cashflow with <Text style={{ color: c.highlight }}>clarity</Text>
-          </Text>
-
-          {/* Feature pills */}
-          <View style={styles.featureRow}>
-            {FEATURES.map((f, i) => {
-              const featColor = c[f.token];
-              return (
-                <View
-                  key={i}
-                  style={[
-                    styles.featurePill,
-                    { backgroundColor: `${featColor}14`, borderColor: `${featColor}35` },
-                  ]}
-                >
-                  <Ionicons name={f.icon} size={11} color={featColor} />
-                  <Text style={[styles.featurePillText, { color: featColor }]}>{f.label}</Text>
-                </View>
-              );
-            })}
-          </View>
-        </Animated.View>
-
-        {/* AUTHENTICATION FORM CARD */}
-        <Animated.View
-          style={[
-            styles.formCard,
-            {
-              backgroundColor: c.card,
-              borderColor: c.border,
-              opacity: fadeAnim,
-              transform: [{ translateY: slideAnim }, { scale: scaleAnim }],
-            },
-          ]}
-        >
-          <StaggeredView delay={100} direction="down">
-            <Text style={[styles.formTitle, { color: c.text }]}>Welcome back</Text>
-            <Text style={[styles.formSubtitle, { color: c.textMuted }]}>Sign in to your private financial ledger</Text>
-          </StaggeredView>
-
-          {/* Biometric Face ID / Fingerprint Unlock */}
-          {isBiometricsAvailable && isBiometricEnabled && (
-            <StaggeredView delay={120} direction="up">
-              <TouchableOpacity
-                activeOpacity={0.85}
-                disabled={isBioLoading}
-                onPress={handleBiometricSignIn}
-                style={[styles.biometricBtn, { backgroundColor: c.card, borderColor: c.highlight }]}
-              >
-                {isBioLoading ? (
-                  <ActivityIndicator color={c.primary} size="small" />
-                ) : (
-                  <>
-                    <Ionicons name="finger-print-outline" size={20} color={c.highlight} />
-                    <Text style={[styles.biometricText, { color: c.text }]}>Unlock with Face ID / Fingerprint</Text>
-                  </>
-                )}
-              </TouchableOpacity>
-            </StaggeredView>
-          )}
-
-          {/* Google Sign-In One-Tap Button */}
-          <StaggeredView delay={130} direction="up">
-            <TouchableOpacity
-              activeOpacity={0.85}
+          {/* Primary Google SSO + Biometric Option */}
+          <View style={styles.ssoStack}>
+            <Pressable
               disabled={isGoogleLoading}
               onPress={handleGoogleSignIn}
-              style={[styles.googleOAuthBtn, { backgroundColor: c.inputBg, borderColor: c.border }]}
+              accessibilityRole="button"
+              accessibilityLabel="Continue with Google"
+              style={({ pressed }) => [
+                styles.secondaryBtn,
+                { backgroundColor: c.surface, borderColor: c.border },
+                pressed && { opacity: 0.78 },
+              ]}
             >
               {isGoogleLoading ? (
-                <ActivityIndicator color={c.primary} size="small" />
+                <ActivityIndicator color={primaryInk} size="small" />
               ) : (
                 <>
-                  <Ionicons name="logo-google" size={19} color="#EA4335" />
-                  <Text style={[styles.googleOAuthText, { color: c.text }]}>Continue with Google</Text>
+                  <Ionicons name="logo-google" size={18} color={c.text} />
+                  <Text style={[styles.secondaryBtnText, { color: c.text }]}>
+                    Continue with Google
+                  </Text>
                 </>
               )}
-            </TouchableOpacity>
+            </Pressable>
 
-            <View style={styles.dividerRow}>
-              <View style={[styles.dividerLine, { backgroundColor: c.border }]} />
-              <Text style={[styles.dividerText, { color: c.textMuted }]}>or sign in with email</Text>
-              <View style={[styles.dividerLine, { backgroundColor: c.border }]} />
-            </View>
-          </StaggeredView>
-
-          {/* Form Fields */}
-          <StaggeredView delay={160} direction="up">
-            {/* Email */}
-            <View style={styles.fieldGroup}>
-              <Text style={[styles.fieldLabel, { color: c.textMuted }]}>Email Address</Text>
-              <View style={[styles.inputWrapper, { backgroundColor: c.inputBg, borderColor: inputBorder('email') }]}>
-                <Ionicons
-                  name="mail-outline"
-                  size={18}
-                  color={focusedField === 'email' ? c.primary : c.textMuted}
-                  style={styles.inputIcon}
-                />
-                <TextInput
-                  style={[styles.input, { color: c.text }]}
-                  placeholder="name@example.com"
-                  placeholderTextColor={c.textMuted}
-                  keyboardType="email-address"
-                  autoCapitalize="none"
-                  value={email}
-                  onChangeText={setEmail}
-                  onFocus={() => setFocusedField('email')}
-                  onBlur={() => setFocusedField(null)}
-                />
-              </View>
-            </View>
-
-            {/* Password */}
-            <View style={styles.fieldGroup}>
-              <View style={styles.passwordHeader}>
-                <Text style={[styles.fieldLabel, { color: c.textMuted }]}>Password</Text>
-                <TouchableOpacity onPress={() => router.push('/forgot-password')}>
-                  <Text style={[styles.forgotText, { color: c.highlight }]}>Forgot password?</Text>
-                </TouchableOpacity>
-              </View>
-
-              <View
-                style={[
-                  styles.inputWrapper,
-                  { backgroundColor: c.inputBg, borderColor: inputBorder('password') },
+            {isBiometricsAvailable && isBiometricEnabled && (
+              <Pressable
+                disabled={isBioLoading}
+                onPress={handleBiometricSignIn}
+                accessibilityRole="button"
+                accessibilityLabel="Unlock with biometrics"
+                style={({ pressed }) => [
+                  styles.secondaryBtn,
+                  { backgroundColor: c.surface, borderColor: c.border },
+                  pressed && { opacity: 0.78 },
                 ]}
               >
-                <Ionicons
-                  name="lock-closed-outline"
-                  size={18}
-                  color={focusedField === 'password' ? c.primary : c.textMuted}
-                  style={styles.inputIcon}
-                />
+                {isBioLoading ? (
+                  <ActivityIndicator color={primaryInk} size="small" />
+                ) : (
+                  <>
+                    <Ionicons name="finger-print-outline" size={18} color={c.text} />
+                    <Text style={[styles.secondaryBtnText, { color: c.text }]}>
+                      Unlock with biometrics
+                    </Text>
+                  </>
+                )}
+              </Pressable>
+            )}
+          </View>
+
+          <View style={styles.dividerRow}>
+            <View style={[styles.dividerLine, { backgroundColor: c.border }]} />
+            <Text style={[styles.dividerText, { color: c.textMuted }]}>or email</Text>
+            <View style={[styles.dividerLine, { backgroundColor: c.border }]} />
+          </View>
+
+          {/* Filled Neutral Form Fields */}
+          <View style={styles.formStack}>
+            <View style={styles.fieldGroup}>
+              <Text style={[styles.label, { color: c.text }]}>Email</Text>
+              <TextInput
+                nativeID="login-email"
+                style={[
+                  styles.input,
+                  {
+                    backgroundColor: c.inputBg,
+                    borderColor: fieldBorder('email'),
+                    color: c.text,
+                  },
+                ]}
+                placeholder="name@example.com"
+                placeholderTextColor={c.textMuted}
+                keyboardType="email-address"
+                autoCapitalize="none"
+                autoCorrect={false}
+                autoComplete="email"
+                textContentType="username"
+                returnKeyType="next"
+                value={email}
+                onChangeText={(v) => {
+                  setEmail(v);
+                  if (inlineError) setInlineError(null);
+                }}
+                onFocus={() => setFocusedField('email')}
+                onBlur={() => setFocusedField(null)}
+              />
+            </View>
+
+            <View style={styles.fieldGroup}>
+              <Text style={[styles.label, { color: c.text }]}>Password</Text>
+              <View
+                style={[
+                  styles.passwordWrap,
+                  {
+                    backgroundColor: c.inputBg,
+                    borderColor: fieldBorder('password'),
+                  },
+                ]}
+              >
                 <TextInput
-                  style={[styles.input, { color: c.text }]}
-                  placeholder="••••••••"
+                  nativeID="login-password"
+                  style={[styles.passwordInput, { color: c.text }]}
+                  placeholder="Enter your password"
                   placeholderTextColor={c.textMuted}
                   secureTextEntry={!showPassword}
                   autoCapitalize="none"
+                  autoCorrect={false}
+                  autoComplete="current-password"
+                  textContentType="password"
+                  returnKeyType="done"
+                  onSubmitEditing={handleLogin}
                   value={password}
-                  onChangeText={setPassword}
+                  onChangeText={(v) => {
+                    setPassword(v);
+                    if (inlineError) setInlineError(null);
+                  }}
                   onFocus={() => setFocusedField('password')}
                   onBlur={() => setFocusedField(null)}
                 />
-                <TouchableOpacity onPress={() => setShowPassword(!showPassword)} style={styles.eyeBtn}>
-                  <Ionicons name={showPassword ? 'eye-off' : 'eye'} size={18} color={c.textMuted} />
-                </TouchableOpacity>
+                <Pressable
+                  onPress={() => setShowPassword((prev) => !prev)}
+                  hitSlop={hitSlop.md}
+                  accessibilityRole="button"
+                  accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
+                  style={styles.eyeBtn}
+                >
+                  <Ionicons
+                    name={showPassword ? 'eye-off-outline' : 'eye-outline'}
+                    size={19}
+                    color={c.textMuted}
+                  />
+                </Pressable>
               </View>
             </View>
 
-            {/* Keep me logged in */}
-            <TouchableOpacity
-              activeOpacity={0.8}
+            {inlineError && (
+              <Text
+                accessibilityLiveRegion="polite"
+                style={[styles.errorText, { color: c.danger }]}
+              >
+                {inlineError}
+              </Text>
+            )}
+
+            <Pressable
               accessibilityRole="checkbox"
               accessibilityState={{ checked: rememberMe }}
               onPress={() => {
@@ -371,64 +335,69 @@ export default function LoginScreen() {
             >
               <Ionicons
                 name={rememberMe ? 'checkbox' : 'square-outline'}
-                size={19}
-                color={rememberMe ? c.primary : c.textMuted}
+                size={18}
+                color={rememberMe ? primaryInk : c.textMuted}
               />
-              <Text style={[styles.rememberText, { color: c.text }]}>
-                Keep me logged in{' '}
-                <Text style={{ color: c.textMuted, fontSize: 11 }}>(on this device)</Text>
+              <Text style={[styles.rememberText, { color: c.textMuted }]}>
+                Keep me signed in
               </Text>
-            </TouchableOpacity>
+            </Pressable>
 
-            {/* Offline safety copy: works even when the server cannot sign anyone in */}
-            {deviceCopies > 0 && (
-              <TouchableOpacity
-                onPress={async () => {
-                  try {
-                    const r = await exportAllDeviceCopies();
-                    showAlert(
-                      r.files ? 'Copy saved' : 'Nothing to save',
-                      r.files
-                        ? `${r.records.toLocaleString()} records from this phone were saved to ${r.files} file(s). Keep them safe; they can be loaded back after you sign in.`
-                        : 'No saved data was found on this phone.'
-                    );
-                  } catch (e: unknown) {
-                    showAlert('Could not save', getErrorMessage(e, 'Please try again.'));
-                  }
-                }}
-                style={{ alignSelf: 'center', paddingVertical: 10 }}
-              >
-                <Text style={[styles.forgotText, { color: c.primary }]}>Save a copy of the data stored on this phone</Text>
-              </TouchableOpacity>
-            )}
-
-            {/* Sign In Button */}
             <AnimatedButton
-              title="Sign In"
+              title="Continue"
               onPress={handleLogin}
               loading={isLoading}
               disabled={isLoading}
-              icon={<Ionicons name="arrow-forward" size={18} color={c.onPrimary} />}
-              iconPosition="right"
-              style={[styles.signInBtn, { backgroundColor: c.primary }]}
-              textStyle={[styles.signInBtnText, { color: c.onPrimary }]}
+              style={[styles.primaryBtn, { backgroundColor: c.primary }]}
+              textStyle={[styles.primaryBtnText, { color: c.onPrimary }]}
             />
+          </View>
 
-            {/* Divider */}
-            <View style={styles.dividerRow}>
-              <View style={[styles.dividerLine, { backgroundColor: c.border }]} />
-              <Text style={[styles.dividerText, { color: c.textMuted }]}>New to Ledger?</Text>
-              <View style={[styles.dividerLine, { backgroundColor: c.border }]} />
-            </View>
-
-            <TouchableOpacity
-              onPress={() => router.push('/register')}
-              style={StyleSheet.flatten([styles.createAccountBtn, { borderColor: c.border }])}
+          {/* Compact Inline Footer Links */}
+          <View style={styles.footerLinks}>
+            <Pressable
+              onPress={() => router.push('/forgot-password')}
+              hitSlop={hitSlop.md}
+              accessibilityRole="button"
+              accessibilityLabel="Forgot password"
             >
-              <Text style={[styles.createAccountText, { color: c.accent }]}>Create Free Account</Text>
-            </TouchableOpacity>
-          </StaggeredView>
-        </Animated.View>
+              <Text style={[styles.linkMuted, { color: c.textMuted }]}>Forgot password?</Text>
+            </Pressable>
+            <Text style={[styles.dotSep, { color: c.textMuted }]}>·</Text>
+            <Pressable
+              onPress={() => router.push('/register')}
+              hitSlop={hitSlop.md}
+              accessibilityRole="button"
+              accessibilityLabel="Create account"
+            >
+              <Text style={[styles.linkStrong, { color: primaryInk }]}>Create account</Text>
+            </Pressable>
+          </View>
+
+          {deviceCopies > 0 && (
+            <Pressable
+              accessibilityRole="button"
+              onPress={async () => {
+                try {
+                  const r = await exportAllDeviceCopies();
+                  showAlert(
+                    r.files ? 'Copy saved' : 'Nothing to save',
+                    r.files
+                      ? `${r.records.toLocaleString()} records from this phone were saved to ${r.files} file(s).`
+                      : 'No saved data was found on this phone.'
+                  );
+                } catch (e: unknown) {
+                  showAlert('Could not save', getErrorMessage(e, 'Please try again.'));
+                }
+              }}
+              style={styles.backupLink}
+            >
+              <Text style={[styles.linkMuted, { color: c.textMuted }]}>
+                Save local data copy
+              </Text>
+            </Pressable>
+          )}
+        </View>
       </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -437,216 +406,162 @@ export default function LoginScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
+    overflow: 'hidden',
+  },
+  topChrome: {
+    position: 'absolute',
+    right: spacing.xl,
+    zIndex: 10,
   },
   scrollContainer: {
     flexGrow: 1,
-    paddingHorizontal: 24,
     justifyContent: 'center',
+    paddingHorizontal: spacing.xl,
   },
-  heroSection: {
-    alignItems: 'center',
-    marginBottom: 24,
+  column: {
+    width: '100%',
+    maxWidth: 400,
+    alignSelf: 'center',
   },
-  logoRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    marginBottom: 12,
-  },
-  logoBox: {
-    width: 44,
-    height: 44,
-    borderRadius: 14,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  logoTextGroup: {
-    flexDirection: 'row',
-    alignItems: 'center',
+  headerBlock: {
+    marginBottom: spacing.xxl,
     gap: 6,
   },
-  logoTitle: {
-    fontSize: 22,
-    fontWeight: '800',
-    letterSpacing: -0.5,
-  },
-  proBadge: {
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 6,
-  },
-  proBadgeText: {
-    color: '#FFF',
-    fontSize: 10,
-    fontWeight: '800',
-    letterSpacing: 1,
-  },
-  heroTitle: {
-    fontSize: 24,
-    fontWeight: '800',
-    textAlign: 'center',
-    lineHeight: 30,
-    marginBottom: 16,
-  },
-  featureRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-    justifyContent: 'center',
-  },
-  featurePill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 20,
-    borderWidth: 1,
-  },
-  featurePillText: {
-    fontSize: 11,
-    fontWeight: '600',
-  },
-  formCard: {
-    borderRadius: 24,
-    borderWidth: 1,
-    padding: 24,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.1,
-    shadowRadius: 24,
-    elevation: 8,
-  },
-  formTitle: {
-    fontSize: 22,
-    fontWeight: '800',
-    marginBottom: 4,
-    textAlign: 'center',
-  },
-  formSubtitle: {
-    fontSize: 13,
-    textAlign: 'center',
-    marginBottom: 16,
-  },
-  biometricBtn: {
-    flexDirection: 'row',
+  mark: {
+    width: 40,
+    height: 40,
+    borderRadius: radius.md,
     alignItems: 'center',
     justifyContent: 'center',
+    marginBottom: 8,
+  },
+  title: {
+    fontSize: 32,
+    letterSpacing: -0.9,
+    lineHeight: 38,
+  },
+  subtitle: {
+    fontSize: 15,
+    lineHeight: 21,
+  },
+  ssoStack: {
     gap: 10,
-    paddingVertical: 14,
-    paddingHorizontal: 16,
-    borderRadius: 14,
-    borderWidth: 1.5,
-    marginBottom: 12,
   },
-  biometricText: {
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  googleOAuthBtn: {
+  secondaryBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 10,
     height: 48,
-    borderRadius: 14,
-    borderWidth: 1,
-    marginBottom: 4,
+    borderRadius: radius.pill,
+    borderWidth: 0,
   },
-  googleOAuthText: {
-    fontSize: 14,
-    fontWeight: '700',
+  secondaryBtnText: {
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  dividerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    marginVertical: spacing.xl,
+  },
+  dividerLine: {
+    flex: 1,
+    height: StyleSheet.hairlineWidth,
+  },
+  dividerText: {
+    fontSize: 12.5,
+    fontWeight: '500',
+  },
+  formStack: {
+    gap: spacing.lg,
   },
   fieldGroup: {
-    marginBottom: 16,
+    gap: 6,
   },
-  fieldLabel: {
-    fontSize: 12,
+  label: {
+    fontSize: 13,
     fontWeight: '600',
-    marginBottom: 6,
-  },
-  passwordHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 6,
-  },
-  forgotText: {
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  inputWrapper: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderWidth: 1,
-    borderRadius: 14,
-    paddingHorizontal: 14,
-    height: 48,
-  },
-  inputIcon: {
-    marginRight: 10,
   },
   input: {
+    height: 48,
+    borderRadius: radius.md,
+    borderWidth: 1.5,
+    paddingHorizontal: 14,
+    fontSize: 15.5,
+    fontWeight: '500',
+  },
+  passwordWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    height: 48,
+    borderRadius: radius.md,
+    borderWidth: 1.5,
+    paddingLeft: 14,
+    paddingRight: 4,
+  },
+  passwordInput: {
     flex: 1,
-    fontSize: 14,
-    paddingVertical: 0,
+    fontSize: 15.5,
+    fontWeight: '500',
+    height: '100%',
   },
   eyeBtn: {
-    padding: 6,
+    width: 40,
+    height: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  errorText: {
+    fontSize: 13,
+    fontWeight: '500',
+    marginTop: -4,
   },
   rememberRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    paddingVertical: 4,
-    marginBottom: 8,
+    minHeight: 36,
+    marginTop: -4,
   },
   rememberText: {
-    fontSize: 13,
+    fontSize: 13.5,
     fontWeight: '500',
   },
-  signInBtn: {
-    height: 48,
-    borderRadius: 14,
+  primaryBtn: {
+    height: 52,
+    borderRadius: radius.pill,
     justifyContent: 'center',
     alignItems: 'center',
-    marginTop: 8,
-    marginBottom: 16,
+    marginTop: 2,
   },
-  signInBtnInner: {
+  primaryBtnText: {
+    fontSize: 15.5,
+    fontWeight: '700',
+  },
+  footerLinks: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    justifyContent: 'center',
+    gap: 10,
+    marginTop: spacing.xxl,
+    minHeight: 40,
   },
-  signInBtnText: {
+  linkMuted: {
     fontSize: 14,
-    fontWeight: '700',
+    fontWeight: '500',
   },
-  dividerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginVertical: 12,
-    gap: 12,
+  dotSep: {
+    fontSize: 14,
   },
-  dividerLine: {
-    flex: 1,
-    height: 1,
-  },
-  dividerText: {
-    fontSize: 11,
+  linkStrong: {
+    fontSize: 14,
     fontWeight: '600',
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
   },
-  createAccountBtn: {
-    borderWidth: 1,
-    borderRadius: 14,
-    height: 46,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  createAccountText: {
-    fontSize: 13,
-    fontWeight: '700',
+  backupLink: {
+    alignSelf: 'center',
+    marginTop: spacing.sm,
+    paddingVertical: spacing.xs,
   },
 });

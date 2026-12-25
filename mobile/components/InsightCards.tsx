@@ -34,6 +34,7 @@ import {
   InsightTab,
 } from './insights/types';
 import { InsightDetailModal } from './insights/InsightDetailModal';
+import { AnimatedTabPanel } from './AnimatedUnderlineTabs';
 import { InsightAlertBanner } from './insights/InsightAlertBanner';
 import { AiForecastCard } from './insights/AiForecastCard';
 import { CashFlowPulseCard } from './insights/CashFlowPulseCard';
@@ -103,6 +104,7 @@ export const InsightCards: React.FC<InsightCardsProps> = React.memo(({
     requiredDays: 28,
   });
   const [mlAnomaly, setMlAnomaly] = useState<MlAnomalyData | null>(null);
+  const [mlAnomalyUnavailable, setMlAnomalyUnavailable] = useState(false);
 
   // ─────────────────────────────────────────────────────────────────────────────
   // 1. Machine Learning Integration (Forecast & Anomaly Scoring)
@@ -274,8 +276,13 @@ export const InsightCards: React.FC<InsightCardsProps> = React.memo(({
             topOutlier: top,
             allOutliers: sortedAnoms,
           });
+          setMlAnomalyUnavailable(false);
         }
       } catch (err) {
+        if (active) {
+          setMlAnomaly(null);
+          setMlAnomalyUnavailable(true);
+        }
         console.debug('[InsightCards] ML anomaly scoring unavailable:', err);
       }
     }
@@ -722,7 +729,7 @@ export const InsightCards: React.FC<InsightCardsProps> = React.memo(({
     openDetail({
       title: 'Tri-Domain Wealth Interaction',
       icon: 'pie-chart-outline',
-      color: '#3B82F6',
+      color: c.highlight,
       headline:
         activeInflow > 0
           ? `Wealth allocation: ${Math.round((currentMonthSpent / (activeInflow || 1)) * 100)}% to expenses, with ${formatAmt(totalGoalsCurrent)} protected in chits & savings.`
@@ -941,30 +948,34 @@ export const InsightCards: React.FC<InsightCardsProps> = React.memo(({
 
   return (
     <View style={styles.container}>
-      {/* 1. REFINED FULL-PILL ANALYTICS FILTER RAIL */}
-      <View style={[styles.filterBar, { backgroundColor: c.card, borderColor: c.border }]}>
-        {[
-          { key: 'ai' as const, label: 'AI', color: c.primary, textColor: c.onPrimary },
-          { key: 'wealth' as const, label: 'Wealth', color: c.accent, textColor: c.onAccent || '#FFFFFF' },
-          { key: 'habits' as const, label: 'Habits', color: c.highlight, textColor: c.onPrimary },
-          { key: 'all' as const, label: 'All', color: c.teal, textColor: '#FFFFFF' },
-        ].map((tab) => {
+      {/* 1. TONAL PILL SUB-FILTER (avoids nested double-underline under Dashboard tabs) */}
+      <View style={[styles.pillRail, { backgroundColor: c.card }]} accessibilityRole="tablist">
+        {(
+          [
+            { key: 'ai', label: 'AI' },
+            { key: 'wealth', label: 'Wealth' },
+            { key: 'habits', label: 'Habits' },
+            { key: 'all', label: 'All' },
+          ] as const
+        ).map((tab) => {
           const isActive = activeTab === tab.key;
           return (
             <TouchableOpacity
               key={tab.key}
+              activeOpacity={0.78}
               onPress={() => handleTabChange(tab.key)}
               style={[
-                styles.filterTab,
-                isActive && { backgroundColor: tab.color },
+                styles.pillTab,
+                isActive && { backgroundColor: c.cardTotalBg },
               ]}
               accessibilityRole="tab"
               accessibilityState={{ selected: isActive }}
             >
               <Text
+                maxFontSizeMultiplier={1.35}
                 style={[
-                  styles.filterTabText,
-                  { color: isActive ? tab.textColor : c.textMuted },
+                  styles.pillTabText,
+                  { color: isActive ? c.primary : c.textMuted, fontWeight: isActive ? '700' : '500' },
                 ]}
                 numberOfLines={1}
               >
@@ -976,14 +987,17 @@ export const InsightCards: React.FC<InsightCardsProps> = React.memo(({
       </View>
 
       {/* 2. STRUCTURED INTELLIGENCE CARDS */}
-      <View style={styles.cardsContent}>
+      <AnimatedTabPanel
+        tabKey={activeTab}
+        tabIndex={['ai', 'wealth', 'habits', 'all'].indexOf(activeTab)}
+        style={styles.cardsContent}
+      >
         {/* ── SEGMENT A: AI INTELLIGENCE ────────────────────────────────────── */}
         {(activeTab === 'ai' || activeTab === 'all') && (
           <View style={styles.sectionWrap}>
             {activeTab === 'all' && (
               <View style={styles.sectionHeaderRow}>
-                <Ionicons name="hardware-chip-outline" size={16} color={c.primary} />
-                <Text style={[styles.sectionHeading, { color: c.text }]}>AI Financial Intelligence</Text>
+                <Text display style={[styles.sectionHeading, { color: c.text }]}>AI Intelligence</Text>
               </View>
             )}
 
@@ -996,6 +1010,7 @@ export const InsightCards: React.FC<InsightCardsProps> = React.memo(({
               onPressBurnout={openBurnoutDetail}
               colors={c}
               alertType="anomaly"
+              mlUnavailable={mlAnomalyUnavailable}
             />
 
             {/* Hero AI Spend Forecast */}
@@ -1007,23 +1022,25 @@ export const InsightCards: React.FC<InsightCardsProps> = React.memo(({
               colors={c}
             />
 
-            {/* ML Anomaly Scanner (full-width executive card — internal NLP/Entity/Safety/Feedback cards omitted for clarity) */}
-            <InsightCard
-              title="ML Anomaly Scanner"
-              tag={mlAnomaly && mlAnomaly.count > 0 ? 'Outlier Watch' : 'Verified'}
-              icon={mlAnomaly && mlAnomaly.count > 0 ? 'warning-outline' : 'shield-checkmark-outline'}
-              iconColor={mlAnomaly && mlAnomaly.count > 0 ? c.danger : c.success}
-              primaryVal={mlAnomaly && mlAnomaly.count > 0 ? `${mlAnomaly.count} Flagged` : '0 Outliers'}
-              primaryValColor={mlAnomaly && mlAnomaly.count > 0 ? c.danger : c.success}
-              subText={
-                mlAnomaly && mlAnomaly.count > 0
-                  ? (mlAnomaly.topOutlier?.desc || 'Anomaly detected')
-                  : 'Temporal patterns nominal'
-              }
-              onPress={openAnomalyDetail}
-              fullWidth
-              colors={c}
-            />
+            {/* ML Anomaly Scanner (hidden when the anomaly alert banner above is already active) */}
+            {!(mlAnomaly && mlAnomaly.count > 0) && (
+              <InsightCard
+                title="ML Anomaly Scanner"
+                tag={mlAnomalyUnavailable ? 'Offline' : 'Verified'}
+                icon={mlAnomalyUnavailable ? 'cloud-offline-outline' : 'shield-checkmark-outline'}
+                iconColor={mlAnomalyUnavailable ? c.textMuted : c.success}
+                primaryVal={mlAnomalyUnavailable ? 'Unavailable' : '0 Outliers'}
+                primaryValColor={mlAnomalyUnavailable ? c.textMuted : c.success}
+                subText={
+                  mlAnomalyUnavailable
+                    ? 'ML inference service is unreachable right now'
+                    : 'Temporal patterns nominal'
+                }
+                onPress={openAnomalyDetail}
+                fullWidth
+                colors={c}
+              />
+            )}
           </View>
         )}
 
@@ -1032,8 +1049,7 @@ export const InsightCards: React.FC<InsightCardsProps> = React.memo(({
           <View style={styles.sectionWrap}>
             {activeTab === 'all' && (
               <View style={styles.sectionHeaderRow}>
-                <Ionicons name="pie-chart-outline" size={16} color={c.accent} />
-                <Text style={[styles.sectionHeading, { color: c.text }]}>Cash Flow & Wealth Autonomy</Text>
+                <Text display style={[styles.sectionHeading, { color: c.text }]}>Cash Flow &amp; Wealth</Text>
               </View>
             )}
 
@@ -1121,8 +1137,7 @@ export const InsightCards: React.FC<InsightCardsProps> = React.memo(({
           <View style={styles.sectionWrap}>
             {activeTab === 'all' && (
               <View style={styles.sectionHeaderRow}>
-                <Ionicons name="bar-chart-outline" size={16} color={c.teal} />
-                <Text style={[styles.sectionHeading, { color: c.text }]}>Behavioral Habits & Governance</Text>
+                <Text display style={[styles.sectionHeading, { color: c.text }]}>Habits &amp; Governance</Text>
               </View>
             )}
 
@@ -1155,9 +1170,9 @@ export const InsightCards: React.FC<InsightCardsProps> = React.memo(({
                 title="Cap Depletion"
                 tag={burnout ? 'Early Warning' : 'Depletion'}
                 icon={burnout ? 'flame-outline' : 'shield-checkmark-outline'}
-                iconColor={burnout ? c.accent : c.success}
+                iconColor={burnout ? c.danger : c.success}
                 primaryVal={burnout ? `${burnout.daysRemainingUntilDepletion}d left` : 'Nominal'}
-                primaryValColor={burnout ? c.accent : c.success}
+                primaryValColor={burnout ? c.danger : c.success}
                 subText={burnout ? `${burnout.categoryName} at risk` : 'All caps within target'}
                 onPress={
                   burnout
@@ -1226,7 +1241,7 @@ export const InsightCards: React.FC<InsightCardsProps> = React.memo(({
                 title="Weekend Multiplier"
                 tag="Habits"
                 icon="calendar-outline"
-                iconColor={c.accent}
+                iconColor={c.warning}
                 primaryVal={`${weekendMultiplier}x`}
                 primaryValColor={c.text}
                 subText={`Avg Wknd: ${formatAmt(avgWeekendTx)}/d`}
@@ -1277,7 +1292,7 @@ export const InsightCards: React.FC<InsightCardsProps> = React.memo(({
             <TouchableOpacity
               onPress={() => setShowAllHabits((prev) => !prev)}
               activeOpacity={0.75}
-              style={[styles.moreToggleBtn, { backgroundColor: c.card, borderColor: c.border }]}
+              style={[styles.moreToggleBtn, { backgroundColor: c.card }]}
               accessibilityRole="button"
             >
               <Text style={[styles.moreToggleText, { color: c.textMuted }]}>
@@ -1291,7 +1306,7 @@ export const InsightCards: React.FC<InsightCardsProps> = React.memo(({
             </TouchableOpacity>
           </View>
         )}
-      </View>
+      </AnimatedTabPanel>
 
       {/* 3. DETAIL MODAL SHEET */}
       <InsightDetailModal
@@ -1309,41 +1324,39 @@ const styles = StyleSheet.create({
   container: {
     marginBottom: 20,
   },
-  filterBar: {
+  pillRail: {
     flexDirection: 'row',
     borderRadius: 999,
-    borderWidth: StyleSheet.hairlineWidth,
     padding: 4,
-    marginBottom: 16,
     gap: 4,
+    marginBottom: 16,
   },
-  filterTab: {
+  pillTab: {
     flex: 1,
     paddingVertical: 9,
     borderRadius: 999,
     alignItems: 'center',
     justifyContent: 'center',
+    minHeight: 38,
   },
-  filterTabText: {
-    fontSize: 12.5,
-    fontWeight: '800',
-    letterSpacing: 0.1,
+  pillTabText: {
+    fontSize: 13,
+    letterSpacing: -0.1,
   },
   moreToggleBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    paddingVertical: 11,
+    paddingVertical: 12,
     borderRadius: 999,
-    borderWidth: StyleSheet.hairlineWidth,
   },
   moreToggleText: {
-    fontSize: 12,
-    fontWeight: '700',
+    fontSize: 12.5,
+    fontWeight: '600',
   },
   cardsContent: {
-    gap: 16,
+    gap: 20,
   },
   sectionWrap: {
     gap: 12,
@@ -1353,13 +1366,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 6,
     paddingHorizontal: 2,
-    marginTop: 4,
+    marginTop: 6,
   },
   sectionHeading: {
-    fontSize: 13,
-    fontWeight: '800',
-    letterSpacing: 0.3,
-    textTransform: 'uppercase',
+    fontSize: 19,
+    letterSpacing: -0.3,
+    lineHeight: 24,
   },
   grid: {
     flexDirection: 'row',

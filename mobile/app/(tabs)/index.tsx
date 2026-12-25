@@ -33,6 +33,7 @@ import { getCurrencySymbol } from '../../services/currency';
 import { getDailyRemindersEnabled, scheduleDailyExpenseReminders, scheduleSmartReminders } from '../../services/notifications';
 import { computeLoggingMomentum } from '../../utils/loggingMomentum';
 import { CAPTURED_TRANSACTIONS_EVENT } from '../../services/notificationCapture';
+import { BACKGROUND_LEDGER_SYNC_EVENT } from '../../services/backgroundDaemons';
 import { Colors } from '../../constants/theme';
 import { dedupeCategories } from '../../utils/categories';
 import { Ionicons } from '@expo/vector-icons';
@@ -55,6 +56,7 @@ import { ExportImportModal } from '../../components/ExportImportModal';
 import { HelpGuideModal } from '../../components/HelpGuideModal';
 import { DashboardHeader } from '../../components/dashboard/DashboardHeader';
 import { DashboardSegmentSwitcher, DashboardSegment } from '../../components/dashboard/DashboardSegmentSwitcher';
+import { AnimatedTabPanel } from '../../components/AnimatedUnderlineTabs';
 import { DashboardMetricsMatrix } from '../../components/dashboard/DashboardMetricsMatrix';
 import { DashboardLedger } from '../../components/dashboard/DashboardLedger';
 import { SavingsGoalsSection, SavingsGoalItem } from '../../components/dashboard/SavingsGoalsSection';
@@ -64,7 +66,7 @@ import { earnedTotal, effectiveMonth, monthKey, netSpent } from '../../utils/mon
 import { forecastMonth } from '../../utils/subscriptionPlan';
 import { OfflineBanner } from '../../components/OfflineBanner';
 import { CapturePermissionBanner } from '../../components/dashboard/CapturePermissionBanner';
-import { ImmersiveLoader } from '../../components/ImmersiveLoader';
+import { DashboardSkeleton, SyncStatusRibbon } from '../../components/ui';
 import { LoansSection } from '../../components/LoansSection';
 import {
   LoanAdjustment,
@@ -249,9 +251,11 @@ export default function DashboardScreen() {
     }
   };
 
+  const fetchAbortRef = useRef<AbortController | null>(null);
+
   /**
-   * Synchronizes dashboard state from backend endpoints with error containment.
-   * Merges global categories and user custom categories.
+   * Synchronizes dashboard state from backend endpoints with error containment
+   * and AbortController cancellation so stale requests never overwrite fresher state.
    */
   const fetchData = async (silent: boolean = false) => {
     if (!userId) {
@@ -259,23 +263,29 @@ export default function DashboardScreen() {
       setRefreshing(false);
       return;
     }
+    fetchAbortRef.current?.abort();
+    const controller = new AbortController();
+    fetchAbortRef.current = controller;
+    const { signal } = controller;
+
     if (!silent) setIsLoading(true);
     else setRefreshing(true);
 
     try {
       const [expensesData, budgetsData, globalCats, userCats, subsData, incomesData, savingsData, loansData, loanMetricsData] = await Promise.all([
-        apiRequest<Expense[]>(`/expenses/user/${userId}`),
-        apiRequest<BudgetStatus[]>(`/expenses/budget/status/user/${userId}`),
+        apiRequest<Expense[]>(`/expenses/user/${userId}`, { signal }),
+        apiRequest<BudgetStatus[]>(`/expenses/budget/status/user/${userId}`, { signal }),
         // null (not []) marks a failed request, so a transient error is never
         // mistaken for "the user has no categories/incomes/goals".
-        apiRequest<Category[]>(`/categories/global`).catch(() => null),
-        apiRequest<Category[]>(`/categories/user/${userId}`).catch(() => null),
-        apiRequest<Subscription[]>(`/expenses/recurring/user/${userId}`),
-        apiRequest<Income[]>(`/incomes/user/${userId}`).catch(() => null),
-        apiRequest<SavingsGoalItem[]>(`/savings/goals/user/${userId}`).catch(() => null),
+        apiRequest<Category[]>(`/categories/global`, { signal }).catch(() => null),
+        apiRequest<Category[]>(`/categories/user/${userId}`, { signal }).catch(() => null),
+        apiRequest<Subscription[]>(`/expenses/recurring/user/${userId}`, { signal }),
+        apiRequest<Income[]>(`/incomes/user/${userId}`, { signal }).catch(() => null),
+        apiRequest<SavingsGoalItem[]>(`/savings/goals/user/${userId}`, { signal }).catch(() => null),
         getLoans(userId).catch(() => null),
         getLoanMetrics(userId).catch(() => null),
       ]);
+      if (signal.aborted) return;
 
       const safeExp = Array.isArray(expensesData) ? expensesData : [];
       const safeBud = Array.isArray(budgetsData) ? budgetsData : [];
@@ -319,21 +329,28 @@ export default function DashboardScreen() {
       };
       void saveCache(freshLedger)
         .then(() => deviceCopyGap(String(userId), freshLedger))
-        .then(setDeviceGap)
+        .then((gap) => {
+          if (!signal.aborted) setDeviceGap(gap);
+        })
         .catch(() => {});
     } catch (err: unknown) {
+      if (signal.aborted) return;
       console.warn('[Dashboard] Error fetching dashboard data:', err);
       const isApiErr = err instanceof ApiError;
       const msg = isApiErr ? err.message : 'Unable to synchronize with server.';
       setFetchError(msg);
     } finally {
-      setIsLoading(false);
-      setRefreshing(false);
+      if (fetchAbortRef.current === controller) {
+        fetchAbortRef.current = null;
+        setIsLoading(false);
+        setRefreshing(false);
+      }
     }
   };
 
   /**
-   * Hydrates from offline storage first then initiates network sync.
+   * Hydrates immediately from offline storage without blocking first paint,
+   * then runs vault backup & network sync asynchronously in the background.
    */
   const loadWithCache = async () => {
     if (!userId) {
@@ -342,8 +359,6 @@ export default function DashboardScreen() {
     }
     const cached = await loadCache();
     if (cached) {
-      // Protect the device copy before the first network sync can replace it.
-      await captureVaultIfMissing(String(userId), cached);
       if (Array.isArray(cached.expenses)) setExpenses(cached.expenses);
       if (Array.isArray(cached.budgets)) setBudgets(cached.budgets);
       if (Array.isArray(cached.categories)) setCategories(cached.categories);
@@ -353,6 +368,7 @@ export default function DashboardScreen() {
       if (Array.isArray(cached.loans)) setLoans(cached.loans);
       if (cached.loanMetrics) setLoanMetrics(cached.loanMetrics);
       setIsLoading(false);
+      void captureVaultIfMissing(String(userId), cached).catch(() => {});
       void fetchData(true);
     } else {
       void fetchData(false);
@@ -374,33 +390,43 @@ export default function DashboardScreen() {
 
   useEffect(() => {
     if (!userId) return;
-    const sub = DeviceEventEmitter.addListener(CAPTURED_TRANSACTIONS_EVENT, () => {
+    const captureSub = DeviceEventEmitter.addListener(CAPTURED_TRANSACTIONS_EVENT, () => {
       void fetchDataRef.current(true);
     });
-    return () => sub.remove();
+    const pulseSub = DeviceEventEmitter.addListener(BACKGROUND_LEDGER_SYNC_EVENT, () => {
+      void fetchDataRef.current(true);
+    });
+    return () => {
+      captureSub.remove();
+      pulseSub.remove();
+      fetchAbortRef.current?.abort();
+    };
   }, [userId]);
 
-  // Keep the on-device bill, salary, savings, and natural check-in reminders in step with real activity.
+  // Defer reminder recalculations off the frame boundary so screen switches stay fluid.
   useEffect(() => {
     if (isLoading) return;
-    scheduleSmartReminders({ currency: currSymbol, subscriptions, incomes, goals: savingsGoals }).catch(() => {});
-    const dates = [
-      ...expenses.map((e) => e.expenseDate),
-      ...incomes.map((i) => i.incomeDate),
-    ];
-    const momentum = computeLoggingMomentum(dates);
-    void getDailyRemindersEnabled()
-      .then((enabled) => {
-        if (enabled) {
-          return scheduleDailyExpenseReminders({
-            entriesToday: momentum.entriesToday,
-            currentStreak: momentum.currentStreak,
-            activeDaysThisWeek: momentum.activeDaysThisWeek,
-          });
-        }
-        return false;
-      })
-      .catch(() => {});
+    const timer = setTimeout(() => {
+      scheduleSmartReminders({ currency: currSymbol, subscriptions, incomes, goals: savingsGoals }).catch(() => {});
+      const dates = [
+        ...expenses.map((e) => e.expenseDate),
+        ...incomes.map((i) => i.incomeDate),
+      ];
+      const momentum = computeLoggingMomentum(dates);
+      void getDailyRemindersEnabled()
+        .then((enabled) => {
+          if (enabled) {
+            return scheduleDailyExpenseReminders({
+              entriesToday: momentum.entriesToday,
+              currentStreak: momentum.currentStreak,
+              activeDaysThisWeek: momentum.activeDaysThisWeek,
+            });
+          }
+          return false;
+        })
+        .catch(() => {});
+    }, 0);
+    return () => clearTimeout(timer);
   }, [isLoading, subscriptions, incomes, expenses, savingsGoals, currSymbol]);
 
   const onRefresh = () => {
@@ -487,7 +513,7 @@ export default function DashboardScreen() {
     const isIncome = tx.type === "income";
     showAlert(
       `${isIncome ? "Inflow" : "Expense"} Actions`,
-      `"${tx.title}" — ${isIncome ? "+" : "-"}${currSymbol}${Number(tx.amount || 0).toLocaleString()}`,
+      `"${tx.title}" · ${isIncome ? "+" : "-"}${currSymbol}${Number(tx.amount || 0).toLocaleString()}`,
       [
         { text: "Cancel", style: "cancel" },
         ...(!isIncome && userId ? [
@@ -746,6 +772,9 @@ export default function DashboardScreen() {
     monthlyTopCatAmt,
     safeDailySpend,
     noSpendStreak,
+    recentDailySpends,
+    dailyTrendPoints,
+    allTimeTrendPoints,
   } = useMemo(() => {
     const spent = netSpent(dashboardExpenses, dashboardIncomes);
     const income = earnedTotal(dashboardIncomes);
@@ -844,6 +873,56 @@ export default function DashboardScreen() {
       }
     }
 
+    // Real 7-day daily spend rhythm + cumulative cashflow curves for Hero & Bento
+    const recent7Spends: number[] = [];
+    for (let offset = 6; offset >= 0; offset--) {
+      const d = new Date();
+      d.setDate(d.getDate() - offset);
+      recent7Spends.push(spendByDate.get(formatD(d)) || 0);
+    }
+
+    const activeMonthKey = `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}`;
+    const monthDailyNet = new Map<string, number>();
+    const allDailyNet = new Map<string, number>();
+    for (const e of expenses) {
+      const k = toDateOnly(e.expenseDate);
+      if (!k) continue;
+      const amt = Number(e.amount || 0);
+      allDailyNet.set(k, (allDailyNet.get(k) || 0) - amt);
+      if (k.startsWith(activeMonthKey)) {
+        monthDailyNet.set(k, (monthDailyNet.get(k) || 0) - amt);
+      }
+    }
+    for (const i of incomes) {
+      const k = toDateOnly(i.incomeDate);
+      if (!k) continue;
+      const amt = Number(i.amount || 0);
+      allDailyNet.set(k, (allDailyNet.get(k) || 0) + amt);
+      if (k.startsWith(activeMonthKey)) {
+        monthDailyNet.set(k, (monthDailyNet.get(k) || 0) + amt);
+      }
+    }
+
+    const buildCumulative = (entries: Array<[string, number]>, maxPts = 14): number[] => {
+      if (entries.length === 0) return [];
+      const sorted = [...entries].sort((a, b) => a[0].localeCompare(b[0]));
+      let running = 0;
+      const full = sorted.map(([, delta]) => {
+        running += delta;
+        return running;
+      });
+      if (full.length <= maxPts) return full;
+      const sampled: number[] = [];
+      for (let idx = 0; idx < maxPts; idx++) {
+        const pos = Math.round((idx / (maxPts - 1)) * (full.length - 1));
+        sampled.push(full[pos]);
+      }
+      return sampled;
+    };
+
+    const monthPoints = buildCumulative(Array.from(monthDailyNet.entries()));
+    const allPoints = buildCumulative(Array.from(allDailyNet.entries()));
+
     return {
       totalSpent: spent,
       totalIncome: income,
@@ -862,6 +941,9 @@ export default function DashboardScreen() {
       monthlyTopCatAmt,
       safeDailySpend: safeSpend,
       noSpendStreak: streak,
+      recentDailySpends: recent7Spends,
+      dailyTrendPoints: monthPoints.length >= 2 ? monthPoints : (allPoints.length >= 2 ? allPoints.slice(-7) : []),
+      allTimeTrendPoints: allPoints,
     };
   }, [dashboardExpenses, dashboardIncomes, expenses, incomes, budgets, subscriptions]);
 
@@ -943,8 +1025,8 @@ export default function DashboardScreen() {
       <View style={[styles.errorWrapper, { backgroundColor: c.bg }]}>
         <AmbientAura />
         <View style={styles.errorCard}>
-          <View style={[styles.errorIconBox, { backgroundColor: c.accent + '20' }]}>
-            <Ionicons name="cloud-offline-outline" size={38} color={c.accent} />
+          <View style={[styles.errorIconBox, { backgroundColor: c.danger + '1A' }]}>
+            <Ionicons name="cloud-offline-outline" size={38} color={c.danger} />
           </View>
           <Text style={[styles.errorTitle, { color: c.text }]}>Unable to Load Ledger</Text>
           <Text style={[styles.errorDesc, { color: c.textMuted }]}>{fetchError}</Text>
@@ -962,11 +1044,10 @@ export default function DashboardScreen() {
 
   if (isLoading && !refreshing && expenses.length === 0) {
     return (
-      <ImmersiveLoader
-        message="Assembling Financial Ledger..."
-        subMessage="Calculating spend velocity & intelligence"
-        customColors={c}
-        theme={theme}
+      <DashboardSkeleton
+        colors={c}
+        paddingTop={Math.max(insets.top + 10, 48)}
+        paddingHorizontal={containerPad}
       />
     );
   }
@@ -988,20 +1069,18 @@ export default function DashboardScreen() {
             alignSelf: 'center',
             paddingLeft: Math.max(containerPad, insets.left),
             paddingRight: Math.max(containerPad, insets.right),
-            paddingBottom: Math.max(insets.bottom + 20, 36),
+            paddingBottom: Math.max(insets.bottom + 24, 28),
           },
         ]}
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
-            refreshing={refreshing}
+            refreshing={false}
             onRefresh={onRefresh}
-            tintColor={c.primary}
-            title="Synchronizing Ledger..."
-            titleColor={c.textMuted}
-            colors={[c.primary, c.accent]}
-            progressBackgroundColor={c.card}
-            progressViewOffset={Math.max(insets.top + 10, 48)}
+            tintColor="transparent"
+            colors={[c.primary]}
+            progressBackgroundColor={c.cardTotalBg}
+            progressViewOffset={Math.max(insets.top + 68, 108)}
           />
         }
       >
@@ -1021,6 +1100,13 @@ export default function DashboardScreen() {
           theme={theme}
         />
 
+        <SyncStatusRibbon
+          refreshing={refreshing}
+          colors={c}
+          label="Syncing ledger..."
+          doneLabel="Ledger updated"
+        />
+
         {/* Offline / Cached Data Banner */}
         {(fetchError || partialError) && expenses.length > 0 && (
           <OfflineBanner
@@ -1034,9 +1120,6 @@ export default function DashboardScreen() {
             style={{ marginHorizontal: 16 }}
           />
         )}
-
-        {/* Bank & UPI Auto-Capture Permission Banner */}
-        <CapturePermissionBanner colors={c} />
 
         {/* This phone holds more than the server returned: offer the explicit restore */}
         {deviceGap > 0 && (
@@ -1089,9 +1172,11 @@ export default function DashboardScreen() {
           loansCount={loans.length}
         />
 
-        {/* =========================================
-            VIEW 1: OVERVIEW & RECENT TRANSACTIONS
-           ========================================= */}
+        <AnimatedTabPanel
+          tabKey={activeSegment}
+          tabIndex={['overview', 'analytics', 'goals'].indexOf(activeSegment)}
+        >
+        {/* VIEW 1: OVERVIEW & RECENT TRANSACTIONS */}
         {activeSegment === 'overview' && (
           <>
             <DashboardMetricsMatrix
@@ -1117,7 +1202,17 @@ export default function DashboardScreen() {
               highestCatAmt={highestCatAmt}
               monthlyTopCatName={monthlyTopCatName}
               monthlyTopCatAmt={monthlyTopCatAmt}
+              recentDailySpends={recentDailySpends}
+              dailyTrendPoints={dailyTrendPoints}
+              allTimeTrendPoints={allTimeTrendPoints}
+              onPressTopCategory={(catName) => {
+                setLedgerTab('expenses');
+                setSelectedCategory(catName);
+              }}
+              onPressAnalytics={() => setActiveSegment('analytics')}
             />
+
+            <CapturePermissionBanner colors={c} />
 
             <StaggeredView delay={80} direction="up">
               <DashboardLedger
@@ -1168,19 +1263,19 @@ export default function DashboardScreen() {
               onTabChange={setAnalyticsTab}
             />
 
-            <StaggeredView delay={60} direction="up">
-              <View style={[styles.sectionHeader, { marginTop: 2, marginBottom: 10 }]}>
-                <Text style={[styles.sectionTitle, { color: c.text, fontSize: 13, textTransform: 'uppercase', letterSpacing: 0.6, opacity: 0.72 }]}>
-                  {analyticsTab === 'ai'
-                    ? 'Spend Velocity'
-                    : analyticsTab === 'wealth'
-                      ? 'Category Allocation'
+            {analyticsTab !== 'ai' && (
+              <StaggeredView delay={60} direction="up">
+                <View style={[styles.sectionHeader, { marginTop: 4, marginBottom: 12 }]}>
+                  <Text display style={[styles.sectionTitle, { color: c.text, fontSize: 20 }]}>
+                    {analyticsTab === 'wealth'
+                      ? 'Category allocation'
                       : analyticsTab === 'habits'
-                        ? 'Breakdown & Budgets'
-                        : 'Charts & Breakdown'}
-                </Text>
-              </View>
-            </StaggeredView>
+                        ? 'Breakdown & budgets'
+                        : 'Charts & breakdown'}
+                  </Text>
+                </View>
+              </StaggeredView>
+            )}
 
             {(analyticsTab === 'wealth' || analyticsTab === 'all') && (
               <StaggeredView delay={100} direction="up">
@@ -1249,6 +1344,7 @@ export default function DashboardScreen() {
             </StaggeredView>
           </>
         )}
+        </AnimatedTabPanel>
 
         <View style={{ height: 40 }} />
       </ThemedScrollView>

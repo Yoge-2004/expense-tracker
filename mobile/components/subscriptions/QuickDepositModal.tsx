@@ -1,20 +1,15 @@
 /**
  * @file QuickDepositModal.tsx
- * @description Accessible bottom sheet modal for quickly depositing an installment
- * towards a Chit Fund, Recurring Deposit, or Savings Goal directly from the Subscriptions screen.
+ * @description Standardized bottom sheet for quickly depositing an installment
+ * towards a Chit Fund, Recurring Deposit, or Savings Goal.
  */
 
-import React, { memo, useState, useEffect } from 'react';
-import {
-  View,
-  Modal,
-  StyleSheet,
-  TouchableOpacity,
-  ActivityIndicator,
-} from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import { ThemedText as Text, ThemedTextInput as TextInput } from '../ThemedText';
-import { ThemeColors } from '../../constants/theme';
+import React, { memo, useEffect, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ThemedText as Text } from '../ThemedText';
+import { AnimatedSheetModal, AppButton, AppInput, ModalHeader } from '../ui';
+import { ThemeColors, ensureColorContrast, radius } from '../../constants/theme';
 import { RecurringSavingsGoal } from './subscriptionsTypes';
 
 export interface QuickDepositModalProps {
@@ -32,6 +27,7 @@ export const QuickDepositModal = memo(function QuickDepositModal({
   currSym,
   colors: c,
 }: QuickDepositModalProps) {
+  const insets = useSafeAreaInsets();
   const [amount, setAmount] = useState('');
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -64,161 +60,112 @@ export const QuickDepositModal = memo(function QuickDepositModal({
   };
 
   return (
-    <Modal
+    <AnimatedSheetModal
       visible={!!goal}
-      transparent
-      animationType="fade"
-      onRequestClose={busy ? undefined : onClose}
+      onClose={busy ? () => {} : onClose}
+      handleColor={c.borderAccent}
+      sheetStyle={[
+        styles.sheet,
+        {
+          backgroundColor: c.card,
+          paddingBottom: Math.max(20, insets.bottom + 14),
+        },
+      ]}
     >
-      <View style={styles.modalBackdrop}>
-        <View style={[styles.modalCard, { backgroundColor: c.card, borderColor: c.border }]}>
-          <View style={styles.modalHeader}>
-            <Text style={[styles.modalTitle, { color: c.text }]}>Record Chit / RD Installment</Text>
-            <TouchableOpacity
-              onPress={onClose}
-              disabled={busy}
-              style={styles.modalCloseBtn}
-              accessibilityRole="button"
-              accessibilityLabel="Close modal"
-            >
-              <Ionicons name="close" size={20} color={c.textMuted} />
-            </TouchableOpacity>
-          </View>
+      <ModalHeader
+        colors={c}
+        title="Record deposit"
+        subtitle={`Adding to ${goal.name}`}
+        icon="wallet-outline"
+        onClose={busy ? () => {} : onClose}
+        closeLabel="Close deposit sheet"
+      />
 
-          <Text style={[styles.modalSub, { color: c.textMuted }]}>
-            Contributing to <Text style={{ fontWeight: '700', color: c.text }}>{goal.name}</Text>
-          </Text>
-
-          <View style={[styles.inputBox, { backgroundColor: c.inputBg, borderColor: errorMsg ? c.danger : c.border }]}>
-            <Text style={[styles.inputPrefix, { color: c.textMuted }]}>{currSym}</Text>
-            <TextInput
-              style={[styles.textInput, { color: c.text }]}
-              keyboardType="numeric"
-              placeholder="0.00"
-              placeholderTextColor={c.textMuted}
-              value={amount}
-              onChangeText={(val) => {
-                setAmount(val);
-                if (errorMsg) setErrorMsg(null);
-              }}
-              autoFocus
-            />
-          </View>
-          {errorMsg && (
-            <Text style={{ color: c.danger, fontSize: 12, fontWeight: '600', marginTop: -12, marginBottom: 14 }}>
-              {errorMsg}
-            </Text>
-          )}
-
-          <View style={styles.modalActions}>
-            <TouchableOpacity
-              style={[styles.modalCancelBtn, { borderColor: c.border }]}
-              onPress={onClose}
-              disabled={busy}
-              accessibilityRole="button"
-              accessibilityLabel="Cancel deposit"
-            >
-              <Text style={[styles.modalCancelText, { color: c.text }]}>Cancel</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.modalSaveBtn, { backgroundColor: c.warning }]}
-              onPress={() => { void handleSave(); }}
-              disabled={busy}
-              accessibilityRole="button"
-              accessibilityLabel="Deposit installment"
-            >
-              {busy ? (
-                <ActivityIndicator size="small" color={c.onWarning} />
-              ) : (
-                <Text style={[styles.modalSaveText, { color: c.onWarning }]}>Deposit Installment</Text>
-              )}
-            </TouchableOpacity>
-          </View>
-        </View>
+      <View style={[styles.hintStrip, { backgroundColor: c.cardTotalBg }]}>
+        <Text style={[styles.hintText, { color: c.textMuted }]}>Target installment</Text>
+        <Text style={[styles.hintValue, { color: ensureColorContrast(c.warning, c.cardTotalBg, 4.5) }]} numeric>
+          {currSym}{Number(goal.recurringAmount || 0).toLocaleString()}
+        </Text>
       </View>
-    </Modal>
+
+      <AppInput
+        colors={c}
+        label={`Deposit amount (${currSym})`}
+        icon="cash-outline"
+        numeric
+        accentColor={c.warning}
+        keyboardType="decimal-pad"
+        placeholder="0.00"
+        value={amount}
+        error={errorMsg || undefined}
+        onChangeText={(val) => {
+          setAmount(val);
+          if (errorMsg) setErrorMsg(null);
+        }}
+        autoFocus
+      />
+
+      <View style={styles.actions}>
+        <AppButton
+          colors={c}
+          label="Cancel"
+          variant="ghost"
+          size="md"
+          disabled={busy}
+          onPress={onClose}
+          style={styles.cancelBtn}
+        />
+        <AppButton
+          colors={c}
+          label="Save deposit"
+          icon="checkmark-outline"
+          bgColor={c.warning}
+          fgColor={c.onWarning}
+          size="md"
+          loading={busy}
+          onPress={() => void handleSave()}
+          style={styles.saveBtn}
+        />
+      </View>
+    </AnimatedSheetModal>
   );
 });
 
 QuickDepositModal.displayName = 'QuickDepositModal';
 
 const styles = StyleSheet.create({
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.65)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 20,
+  sheet: {
+    borderTopLeftRadius: radius.sheet,
+    borderTopRightRadius: radius.sheet,
+    paddingHorizontal: 20,
+    paddingTop: 6,
+    gap: 14,
   },
-  modalCard: {
-    width: '100%',
-    maxWidth: 420,
-    borderRadius: 20,
-    borderWidth: 1,
-    padding: 20,
-  },
-  modalHeader: {
+  hintStrip: {
     flexDirection: 'row',
+    alignItems: 'center',
     justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 8,
-  },
-  modalTitle: {
-    fontSize: 16,
-    fontWeight: '700',
-  },
-  modalCloseBtn: {
-    padding: 4,
-  },
-  modalSub: {
-    fontSize: 13,
-    marginBottom: 16,
-  },
-  inputBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderWidth: 1,
-    borderRadius: 12,
+    paddingVertical: 11,
     paddingHorizontal: 14,
-    paddingVertical: 10,
-    marginBottom: 20,
-    gap: 8,
+    borderRadius: radius.md,
   },
-  inputPrefix: {
-    fontSize: 18,
-    fontWeight: '700',
-  },
-  textInput: {
-    flex: 1,
-    fontSize: 18,
-    fontWeight: '700',
-    padding: 0,
-  },
-  modalActions: {
-    flexDirection: 'row',
-    gap: 10,
-  },
-  modalCancelBtn: {
-    flex: 1,
-    borderWidth: 1,
-    borderRadius: 12,
-    paddingVertical: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  modalCancelText: {
-    fontSize: 14,
+  hintText: {
+    fontSize: 12.5,
     fontWeight: '600',
   },
-  modalSaveBtn: {
-    flex: 2,
-    borderRadius: 12,
-    paddingVertical: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  modalSaveText: {
+  hintValue: {
     fontSize: 14,
     fontWeight: '700',
+  },
+  actions: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 4,
+  },
+  cancelBtn: {
+    flex: 1,
+  },
+  saveBtn: {
+    flex: 1.6,
   },
 });

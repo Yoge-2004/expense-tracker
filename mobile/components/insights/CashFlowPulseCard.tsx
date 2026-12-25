@@ -1,14 +1,17 @@
 /**
  * @file CashFlowPulseCard.tsx
- * @description Refined hero card synthesizing monthly inflows vs outflows, net surplus/deficit,
- * proportion bar, and savings retention velocity.
+ * @description Signature single-accent hero card for monthly inflows vs outflows,
+ * status-reactive LinearGradient glow, rolling AnimatedCurrencyText, and SVG savings ring.
  */
 
 import React from 'react';
-import { StyleSheet, View, TouchableOpacity } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
+import Svg, { Circle } from 'react-native-svg';
 import { ThemedText as Text } from '../ThemedText';
-import { ThemeColors } from '../../constants/theme';
+import { AnimatedCurrencyText, PressScale } from '../ui';
+import { ThemeColors, ensureColorContrast, radius, spacing } from '../../constants/theme';
 
 interface CashFlowPulseCardProps {
   activeInflow: number;
@@ -19,6 +22,11 @@ interface CashFlowPulseCardProps {
   onPress: () => void;
   colors: ThemeColors;
 }
+
+const RING_SIZE = 54;
+const RING_STROKE = 5;
+const RING_RADIUS = (RING_SIZE - RING_STROKE) / 2;
+const RING_CIRC = 2 * Math.PI * RING_RADIUS;
 
 export const CashFlowPulseCard: React.FC<CashFlowPulseCardProps> = React.memo(({
   activeInflow,
@@ -31,163 +39,215 @@ export const CashFlowPulseCard: React.FC<CashFlowPulseCardProps> = React.memo(({
 }) => {
   const isSurplus = netCashFlow >= 0;
   const statusColor = isSurplus ? c.success : c.danger;
+  const statusInk = ensureColorContrast(statusColor, c.cardTotalBg, 4.5);
   const totalFlow = Math.max(1, activeInflow + currentMonthSpent);
   const inflowPct = Math.round((activeInflow / totalFlow) * 100);
   const outflowPct = 100 - inflowPct;
+  const clampedRate = Math.max(0, Math.min(100, activeInflow > 0 ? savingsRate : 0));
+  const dashOffset = RING_CIRC * (1 - clampedRate / 100);
 
   return (
-    <TouchableOpacity
-      activeOpacity={0.86}
+    <PressScale
+      haptic="light"
+      scaleTo={0.98}
       onPress={onPress}
-      style={[
-        styles.heroCard,
-        {
-          backgroundColor: c.card,
-          borderColor: c.border,
-        },
-      ]}
-      accessibilityRole="button"
       accessibilityLabel="Monthly Cash Flow Pulse"
+      style={styles.outer}
     >
-      <View style={styles.cardHeader}>
-        <View style={styles.headerLeft}>
-          <View style={[styles.iconBox, { backgroundColor: statusColor + '1A' }]}>
-            <Ionicons name="swap-horizontal-outline" size={18} color={statusColor} />
+      <LinearGradient
+        colors={[c.cardTotalBg, c.card]}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={styles.heroCard}
+      >
+        <View style={styles.cardHeader}>
+          <View style={styles.headerLeft}>
+            <View style={[styles.iconChip, { backgroundColor: statusColor + '22' }]}>
+              <Ionicons
+                name={isSurplus ? 'trending-up-outline' : 'trending-down-outline'}
+                size={18}
+                color={statusInk}
+              />
+            </View>
+            <View style={styles.flexOne}>
+              <Text style={[styles.cardTag, { color: statusInk }]}>
+                {isSurplus ? 'Net surplus' : 'Net deficit'}
+              </Text>
+              <Text display style={[styles.cardTitle, { color: c.text }]}>
+                Monthly cash flow
+              </Text>
+            </View>
           </View>
-          <View>
-            <Text style={[styles.cardTag, { color: statusColor }]}>
-              {isSurplus ? 'Net Surplus' : 'Net Deficit'}
-            </Text>
-            <Text style={[styles.cardTitle, { color: c.text }]}>Monthly Cash Flow</Text>
+
+          <View style={styles.ringWrap}>
+            <Svg width={RING_SIZE} height={RING_SIZE} viewBox={`0 0 ${RING_SIZE} ${RING_SIZE}`}>
+              <Circle
+                cx={RING_SIZE / 2}
+                cy={RING_SIZE / 2}
+                r={RING_RADIUS}
+                stroke={c.trackBg}
+                strokeWidth={RING_STROKE}
+                fill="none"
+              />
+              <Circle
+                cx={RING_SIZE / 2}
+                cy={RING_SIZE / 2}
+                r={RING_RADIUS}
+                stroke={statusColor}
+                strokeWidth={RING_STROKE}
+                strokeDasharray={`${RING_CIRC} ${RING_CIRC}`}
+                strokeDashoffset={dashOffset}
+                strokeLinecap="round"
+                transform={`rotate(-90 ${RING_SIZE / 2} ${RING_SIZE / 2})`}
+                fill="none"
+              />
+            </Svg>
+            <View style={styles.ringCenter}>
+              <Text numeric style={[styles.ringPct, { color: statusInk }]}>
+                {activeInflow > 0 ? `${clampedRate}%` : '--'}
+              </Text>
+            </View>
           </View>
         </View>
-        <View style={[styles.savingsPill, { backgroundColor: statusColor + '16' }]}>
-          <Ionicons
-            name={isSurplus ? 'trending-up-outline' : 'trending-down-outline'}
-            size={13}
-            color={statusColor}
+
+        <View style={styles.balanceBlock}>
+          <AnimatedCurrencyText
+            display
+            value={netCashFlow}
+            format={(val) => `${val >= 0 ? '+' : ''}${formatAmt(val)}`}
+            style={[styles.primaryVal, { color: statusInk }]}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.78}
           />
-          <Text style={[styles.savingsPillText, { color: statusColor }]}>
-            {activeInflow > 0 ? `${savingsRate}% Saved` : 'No Income'}
+          <Text style={[styles.subText, { color: c.textMuted }]}>
+            {activeInflow > 0
+              ? `${savingsRate}% of monthly inflow retained`
+              : 'Log income entries to track savings retention'}
           </Text>
         </View>
-      </View>
 
-      <View style={styles.balanceBlock}>
-        <Text style={[styles.primaryVal, { color: statusColor }]}>
-          {isSurplus ? '+' : ''}{formatAmt(netCashFlow)}
-        </Text>
-        <Text style={[styles.subText, { color: c.textMuted }]}>
-          {activeInflow > 0
-            ? `${savingsRate}% of monthly inflow retained`
-            : 'Log income entries to track savings retention'}
-        </Text>
-      </View>
-
-      {/* Proportional Flow Bar */}
-      <View style={[styles.ratioTrack, { backgroundColor: c.trackBg }]}>
-        {activeInflow > 0 && (
-          <View style={[styles.ratioFill, { width: `${inflowPct}%`, backgroundColor: c.success }]} />
-        )}
-        {activeInflow > 0 && currentMonthSpent > 0 && <View style={{ width: 3, backgroundColor: c.card }} />}
-        {currentMonthSpent > 0 && (
-          <View style={[styles.ratioFill, { width: `${outflowPct}%`, backgroundColor: c.danger }]} />
-        )}
-      </View>
-
-      {/* Hairline-divided Inflow / Outflow Footer */}
-      <View style={[styles.flowFooter, { borderTopColor: c.border }]}>
-        <View style={styles.flowItem}>
-          <View style={styles.flowLabelRow}>
-            <View style={[styles.dot, { backgroundColor: c.success }]} />
-            <Text style={[styles.flowLabel, { color: c.textMuted }]}>Inflows</Text>
-          </View>
-          <Text style={[styles.flowValue, { color: c.text }]}>+{formatAmt(activeInflow)}</Text>
+        {/* Proportional Flow Bar */}
+        <View style={[styles.ratioTrack, { backgroundColor: c.trackBg }]}>
+          {activeInflow > 0 && (
+            <View style={[styles.ratioFill, { width: `${inflowPct}%`, backgroundColor: c.success }]} />
+          )}
+          {activeInflow > 0 && currentMonthSpent > 0 && (
+            <View style={{ width: 3, backgroundColor: c.card }} />
+          )}
+          {currentMonthSpent > 0 && (
+            <View style={[styles.ratioFill, { width: `${outflowPct}%`, backgroundColor: c.danger }]} />
+          )}
         </View>
 
-        <View style={[styles.flowDivider, { backgroundColor: c.border }]} />
-
-        <View style={styles.flowItem}>
-          <View style={styles.flowLabelRow}>
-            <View style={[styles.dot, { backgroundColor: c.danger }]} />
-            <Text style={[styles.flowLabel, { color: c.textMuted }]}>Outflows</Text>
+        {/* Inflow / Outflow Bento Footer */}
+        <View style={[styles.flowFooter, { backgroundColor: c.card + 'B8' }]}>
+          <View style={styles.flowItem}>
+            <View style={styles.flowLabelRow}>
+              <View style={[styles.dot, { backgroundColor: c.success }]} />
+              <Text style={[styles.flowLabel, { color: c.textMuted }]}>Inflows</Text>
+            </View>
+            <Text numeric style={[styles.flowValue, { color: c.text }]}>
+              +{formatAmt(activeInflow)}
+            </Text>
           </View>
-          <Text style={[styles.flowValue, { color: c.text }]}>-{formatAmt(currentMonthSpent)}</Text>
+
+          <View style={[styles.flowDivider, { backgroundColor: c.border }]} />
+
+          <View style={styles.flowItem}>
+            <View style={styles.flowLabelRow}>
+              <View style={[styles.dot, { backgroundColor: c.danger }]} />
+              <Text style={[styles.flowLabel, { color: c.textMuted }]}>Outflows</Text>
+            </View>
+            <Text numeric style={[styles.flowValue, { color: c.text }]}>
+              -{formatAmt(currentMonthSpent)}
+            </Text>
+          </View>
         </View>
-      </View>
-    </TouchableOpacity>
+      </LinearGradient>
+    </PressScale>
   );
 });
 
 CashFlowPulseCard.displayName = 'CashFlowPulseCard';
 
 const styles = StyleSheet.create({
+  outer: {
+    width: '100%',
+    borderRadius: radius.xl,
+  },
   heroCard: {
     width: '100%',
-    borderRadius: 24,
-    borderWidth: StyleSheet.hairlineWidth,
-    padding: 20,
+    borderRadius: radius.xl,
+    padding: spacing.lg,
+    overflow: 'hidden',
+  },
+  flexOne: {
+    flex: 1,
+    minWidth: 0,
   },
   cardHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 14,
+    marginBottom: spacing.md,
+    gap: 10,
   },
   headerLeft: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
     flex: 1,
+    minWidth: 0,
   },
-  iconBox: {
-    width: 36,
-    height: 36,
+  iconChip: {
+    width: 38,
+    height: 38,
     borderRadius: 12,
-    justifyContent: 'center',
     alignItems: 'center',
+    justifyContent: 'center',
   },
   cardTag: {
-    fontSize: 10,
-    fontWeight: '800',
-    textTransform: 'uppercase',
-    letterSpacing: 0.6,
+    fontSize: 11.5,
+    fontWeight: '700',
   },
   cardTitle: {
-    fontSize: 15,
-    fontWeight: '800',
-    marginTop: 1,
+    fontSize: 19,
+    letterSpacing: -0.3,
+    lineHeight: 24,
   },
-  savingsPill: {
-    flexDirection: 'row',
+  ringWrap: {
+    width: RING_SIZE,
+    height: RING_SIZE,
     alignItems: 'center',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 999,
-    gap: 5,
+    justifyContent: 'center',
+    position: 'relative',
   },
-  savingsPillText: {
-    fontSize: 11,
+  ringCenter: {
+    position: 'absolute',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  ringPct: {
+    fontSize: 11.5,
     fontWeight: '800',
-    fontVariant: ['tabular-nums'],
   },
   balanceBlock: {
     marginBottom: 14,
   },
   primaryVal: {
-    fontSize: 28,
-    fontWeight: '900',
-    letterSpacing: -0.8,
-    fontVariant: ['tabular-nums'],
+    fontSize: 36,
+    letterSpacing: -1.1,
+    lineHeight: 42,
   },
   subText: {
-    fontSize: 12,
+    fontSize: 12.5,
     marginTop: 2,
     fontWeight: '500',
   },
   ratioTrack: {
-    height: 6,
-    borderRadius: 999,
+    height: 7,
+    borderRadius: radius.pill,
     flexDirection: 'row',
     overflow: 'hidden',
     marginBottom: 14,
@@ -198,8 +258,9 @@ const styles = StyleSheet.create({
   flowFooter: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingTop: 12,
-    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingVertical: 11,
+    paddingHorizontal: 10,
+    borderRadius: radius.lg,
   },
   flowItem: {
     flex: 1,
@@ -217,13 +278,12 @@ const styles = StyleSheet.create({
     borderRadius: 4,
   },
   flowLabel: {
-    fontSize: 11,
+    fontSize: 11.5,
     fontWeight: '600',
   },
   flowValue: {
     fontSize: 15,
-    fontWeight: '800',
-    fontVariant: ['tabular-nums'],
+    fontWeight: '700',
   },
   flowDivider: {
     width: StyleSheet.hairlineWidth,

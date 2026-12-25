@@ -245,8 +245,8 @@ public class NotificationServiceImpl implements NotificationService {
     @Override
     @Transactional
     public boolean sendTest(User user) {
-        return notify(user, new PendingNotification(NotificationType.SYSTEM, "Notifications are working",
-                "This is a test notification from Expense Tracker.", null,
+        return notify(user, new PendingNotification(NotificationType.SYSTEM, "You’re all set",
+                "Alerts are coming through fine — you’ll see updates here and in your notification tray.", null,
                 "test:" + Instant.now(clock).toEpochMilli()));
     }
 

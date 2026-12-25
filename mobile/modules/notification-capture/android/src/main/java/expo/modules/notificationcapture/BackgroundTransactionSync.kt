@@ -34,7 +34,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  */
 object BackgroundTransactionSync {
   private const val DEBIT_CHANNEL_ID = "debit-alerts"
-  private const val GOLD_ACCENT = 0xFFD4AF37.toInt()
+  private const val ACCENT_PLUM = 0xFF8C4E79.toInt()
   private const val CATEGORY_TTL_MS = 5 * 60 * 1000L
   private const val ML_COOLDOWN_MS = 60 * 1000L
 
@@ -124,17 +124,28 @@ object BackgroundTransactionSync {
     if (CaptureStore.isPaused(context)) return
     if (!CaptureSessionStore.isInstantAlertsEnabled(context)) return
 
-    val session = CaptureSessionStore.loadSession(context) ?: return
+    val session = CaptureSessionStore.loadSession(context)
+    if (session == null) {
+      if (CaptureSessionStore.hasStoredSession(context) && CaptureSessionStore.isStoredSessionExpired(context)) {
+        CaptureSessionStore.recordSyncResult(context, 0, "auth_expired")
+      }
+      return
+    }
     val rawQueue = CaptureStore.peek(context)
     val items = parseQueueItems(rawQueue)
-    if (items.isEmpty()) return
+    if (items.isEmpty()) {
+      TransactionSyncJobService.cancel(context)
+      return
+    }
 
-    val categories = getOrFetchCategories(session)
+    val categories = getOrFetchCategories(context, session)
     val ackedKeys = ArrayList<String>()
     val recordedNotifications = ArrayList<Triple<DebitMessageParser.Parsed, Boolean, String>>()
     var expensesRecorded = 0
     var incomesRecorded = 0
     var consecutiveFailures = 0
+    var lastError: String? = null
+    var retryable = false
 
     for (item in items) {
       if (CaptureStore.isPaused(context) || !CaptureSessionStore.isInstantAlertsEnabled(context)) {
@@ -167,6 +178,8 @@ object BackgroundTransactionSync {
 
         if (!isCredit && (catId == null || catId <= 0L)) {
           // Backend ExpenseRequest requires @NotNull @Positive categoryId; keep queued until categories load.
+          lastError = "categories_unavailable"
+          retryable = true
           consecutiveFailures++
           if (consecutiveFailures >= 2) break
           continue
@@ -182,19 +195,27 @@ object BackgroundTransactionSync {
           CaptureStore.markSeen(context, item.key, fp, item.pkg, item.at)
           ackedKeys.add(item.key)
           consecutiveFailures = 0
+          lastError = null
+          retryable = false
           if (isCredit) incomesRecorded++ else expensesRecorded++
           recordedNotifications.add(Triple(parsed, isCredit, description))
         } else if (status == 401 || status == 403) {
           // Session unauthorized or forbidden; stop hammering and keep remaining items queued.
+          lastError = "auth_expired"
+          retryable = false
           break
         } else if (status in 400..499 && status != 408 && status != 429) {
           // Permanent 4xx validation error: drop so a malformed item does not poison the queue head.
           ackedKeys.add(item.key)
         } else {
+          lastError = "http_$status"
+          retryable = true
           consecutiveFailures++
           if (consecutiveFailures >= 2) break
         }
       } catch (_: Exception) {
+        lastError = "network"
+        retryable = true
         consecutiveFailures++
         if (consecutiveFailures >= 2) break
       } finally {
@@ -209,6 +230,13 @@ object BackgroundTransactionSync {
     }
 
     val totalRecorded = expensesRecorded + incomesRecorded
+    val remaining = CaptureStore.size(context)
+    CaptureSessionStore.recordSyncResult(context, totalRecorded, if (remaining > 0) lastError else null)
+    if (remaining > 0 && retryable) {
+      TransactionSyncJobService.scheduleRetry(context)
+    } else if (remaining == 0) {
+      TransactionSyncJobService.cancel(context)
+    }
     if (totalRecorded > 0) {
       if (recordedNotifications.size <= 2) {
         for ((parsed, isCredit, description) in recordedNotifications) {
@@ -243,7 +271,43 @@ object BackgroundTransactionSync {
     }
   }
 
-  private fun getOrFetchCategories(session: CaptureSessionStore.Session): List<CategoryItem> {
+  fun syncCategoriesFromJson(context: Context, userId: String, json: String) {
+    val parsed = parseCategoriesJson(json)
+    if (parsed.isEmpty()) return
+    CaptureSessionStore.saveCategoriesJson(context, userId, serializeCategories(parsed))
+    cachedCategoriesUserId = userId.trim()
+    cachedCategories = parsed
+    cachedCategoriesAtMs = SystemClock.elapsedRealtime()
+  }
+
+  private fun parseCategoriesJson(json: String?): List<CategoryItem> {
+    if (json.isNullOrBlank()) return emptyList()
+    return try {
+      val arr = JSONArray(json)
+      val out = ArrayList<CategoryItem>(arr.length())
+      for (i in 0 until arr.length()) {
+        val obj = arr.optJSONObject(i) ?: continue
+        val id = obj.optLong("id", -1L)
+        val name = obj.optString("name", "").trim()
+        if (id > 0L && name.isNotEmpty()) {
+          out.add(CategoryItem(id, name))
+        }
+      }
+      out
+    } catch (_: Exception) {
+      emptyList()
+    }
+  }
+
+  private fun serializeCategories(list: List<CategoryItem>): String {
+    val arr = JSONArray()
+    for (item in list) {
+      arr.put(JSONObject().put("id", item.id).put("name", item.name))
+    }
+    return arr.toString()
+  }
+
+  private fun getOrFetchCategories(context: Context, session: CaptureSessionStore.Session): List<CategoryItem> {
     val now = SystemClock.elapsedRealtime()
     if (
       cachedCategoriesUserId == session.userId &&
@@ -259,6 +323,15 @@ object BackgroundTransactionSync {
       cachedCategoriesUserId = session.userId
       cachedCategories = fetched
       cachedCategoriesAtMs = now
+      CaptureSessionStore.saveCategoriesJson(context, session.userId, serializeCategories(fetched))
+      return fetched
+    }
+    val persisted = parseCategoriesJson(CaptureSessionStore.loadCategoriesJson(context, session.userId))
+    if (persisted.isNotEmpty()) {
+      cachedCategoriesUserId = session.userId
+      cachedCategories = persisted
+      cachedCategoriesAtMs = now
+      return persisted
     }
     return fetched
   }
@@ -432,12 +505,12 @@ object BackgroundTransactionSync {
     if (nm.getNotificationChannel(DEBIT_CHANNEL_ID) != null) return
     val channel = NotificationChannel(
       DEBIT_CHANNEL_ID,
-      "Instant Debit & Transaction Alerts",
+      "Bank & UPI alerts",
       NotificationManager.IMPORTANCE_HIGH
     ).apply {
-      description = "Real-time alerts when debit/payment transactions occur."
+      description = "Quiet confirmations when a payment or deposit is logged for you."
       enableLights(true)
-      lightColor = GOLD_ACCENT
+      lightColor = ACCENT_PLUM
       enableVibration(true)
       val soundRes = context.resources.getIdentifier("custom_chime", "raw", context.packageName)
       if (soundRes != 0) {
@@ -488,9 +561,28 @@ object BackgroundTransactionSync {
     if (!canPostNotifications(context)) return
     ensureDebitChannel(context)
     val amt = formatAmount(parsed.amount, parsed.currency)
-    val title = if (isCredit) "Auto-Added Income: $amt" else "Auto-Added Expense: $amt"
-    val body = "$description · Recorded to your ledger."
-    postNotification(context, title, body)
+    val merchant = parsed.merchant?.trim().orEmpty()
+    val tail = parsed.accountTail?.trim().orEmpty()
+    val title = when {
+      isCredit && merchant.isNotEmpty() -> "Received $amt from $merchant"
+      isCredit -> "Received $amt"
+      merchant.isNotEmpty() -> "$amt at $merchant"
+      else -> "Spent $amt"
+    }
+    val subText = if (isCredit) "Income logged" else "Expense logged"
+    val body = buildString {
+      if (merchant.isEmpty() && description.isNotBlank()) {
+        append(description)
+      } else {
+        append(if (isCredit) "Added to your income" else "Saved to your spending")
+      }
+      if (tail.isNotEmpty()) {
+        append(" · ending ")
+        append(tail)
+      }
+      append(". Tap to review or edit.")
+    }
+    postNotification(context, title, body, subText)
   }
 
   private fun notifyBatchSummary(context: Context, expenses: Int, incomes: Int) {
@@ -503,12 +595,13 @@ object BackgroundTransactionSync {
     }
     postNotification(
       context,
-      "Synced $total ${if (total == 1) "Transaction" else "Transactions"}",
-      "Recorded ${parts.joinToString(" and ")} to your ledger."
+      "Caught up on $total ${if (total == 1) "entry" else "entries"}",
+      "Added ${parts.joinToString(" and ")} from your recent bank alerts.",
+      "Background sync"
     )
   }
 
-  private fun postNotification(context: Context, title: String, body: String) {
+  private fun postNotification(context: Context, title: String, body: String, subText: String? = null) {
     val launchIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)?.apply {
       flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
     }
@@ -523,13 +616,16 @@ object BackgroundTransactionSync {
     val soundEnabled = CaptureSessionStore.isSoundEnabled(context)
     val builder = NotificationCompat.Builder(context, DEBIT_CHANNEL_ID)
       .setSmallIcon(resolveIcon(context))
-      .setColor(GOLD_ACCENT)
+      .setColor(ACCENT_PLUM)
       .setContentTitle(title)
       .setContentText(body)
       .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+      .setShowWhen(true)
+      .setWhen(System.currentTimeMillis())
       .setPriority(NotificationCompat.PRIORITY_HIGH)
       .setAutoCancel(true)
       .setSilent(!soundEnabled)
+    if (!subText.isNullOrBlank()) builder.setSubText(subText)
     if (pi != null) builder.setContentIntent(pi)
 
     val id = synchronized(this) {

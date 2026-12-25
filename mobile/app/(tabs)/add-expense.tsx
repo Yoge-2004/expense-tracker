@@ -17,7 +17,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../../context/AuthContext';
 import { useAlert } from '../../context/AlertContext';
 import { getCurrencySymbol } from '../../services/currency';
-import { Colors } from '../../constants/theme';
+import { Colors, ensureColorContrast } from '../../constants/theme';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import * as Haptics from 'expo-haptics';
@@ -337,37 +337,30 @@ export default function AddExpenseScreen() {
         {/* Top Header */}
         <View style={[styles.header, { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }]}>
           <View style={{ flex: 1, paddingRight: 12 }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <Text style={[styles.pageTitle, { color: c.text }]}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <Text display style={[styles.pageTitle, { color: c.text }]}>
                 {isEditMode
                   ? params.editType === 'income'
-                    ? 'Edit Inflow'
+                    ? 'Edit income'
                     : params.editType === 'savings'
-                    ? 'Edit Milestone'
+                    ? 'Edit goal'
                     : params.editType === 'budget'
-                    ? 'Edit Budget'
-                    : 'Edit Expense'
-                  : 'Record Outflow'}
+                    ? 'Edit budget'
+                    : 'Edit expense'
+                  : 'Add record'}
               </Text>
               {isEditMode && (
-                <View
-                  style={{
-                    backgroundColor: 'rgba(245, 158, 11, 0.15)',
-                    paddingHorizontal: 8,
-                    paddingVertical: 2,
-                    borderRadius: 6,
-                    borderWidth: 1,
-                    borderColor: c.warning,
-                  }}
-                >
-                  <Text style={{ color: c.warning, fontSize: 11, fontWeight: '700' }}>EDITING</Text>
+                <View style={[styles.editBadge, { backgroundColor: c.warning + '22' }]}>
+                  <Text style={{ color: ensureColorContrast(c.warning, c.bg, 4.5), fontSize: 11, fontWeight: '700' }}>
+                    Editing
+                  </Text>
                 </View>
               )}
             </View>
             <Text style={[styles.pageSubtitle, { color: c.textMuted }]}>
               {isEditMode
-                ? 'Update existing transaction or plan details'
-                : 'Log a purchase, inflow or set category budget limits'}
+                ? 'Update the details below and save your changes.'
+                : 'Log a purchase, income, savings goal, or spending cap.'}
             </Text>
           </View>
 
@@ -376,128 +369,64 @@ export default function AddExpenseScreen() {
               <TouchableOpacity
                 onPress={resetToAddNew}
                 activeOpacity={0.8}
-                style={{
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  gap: 5,
-                  backgroundColor: c.fillSubtle,
-                  paddingHorizontal: 12,
-                  paddingVertical: 8,
-                  borderRadius: 10,
-                  borderWidth: 1,
-                  borderColor: c.border,
-                }}
+                style={[styles.addNewBtn, { backgroundColor: c.cardHover }]}
               >
-                <Ionicons name="add-circle" size={16} color={c.primary} />
-                <Text style={{ fontSize: 12.5, fontWeight: '700', color: c.primary }}>Add New</Text>
+                <Ionicons name="add-circle-outline" size={16} color={c.primary} />
+                <Text style={{ fontSize: 12.5, fontWeight: '600', color: ensureColorContrast(c.primary, c.cardHover, 4.5) }}>
+                  New
+                </Text>
               </TouchableOpacity>
             )}
             <ThemeToggleBtn />
           </View>
         </View>
 
-        {/* Tab Switcher: Expense vs Income vs Savings vs Budget */}
+        {/* Tab Switcher: hairline underline tabs */}
         {!isEditMode && (
-          <View style={[styles.tabsWrap, { backgroundColor: c.card, borderColor: c.border }]}>
-            <TouchableOpacity
-              onPress={() => {
-                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-                setActiveTab('expense');
-              }}
-              style={[
-                styles.tabBtn,
-                activeTab === 'expense' && { backgroundColor: c.primary },
-              ]}
-            >
-              <Ionicons
-                name="receipt-outline"
-                size={15}
-                color={activeTab === 'expense' ? (c.onPrimary) : c.textMuted}
-              />
-              <Text
-                style={[
-                  styles.tabBtnText,
-                  { color: activeTab === 'expense' ? (c.onPrimary) : c.textMuted },
-                ]}
-              >
-                Expense
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              onPress={() => {
-                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-                setActiveTab('income');
-              }}
-              style={[
-                styles.tabBtn,
-                activeTab === 'income' && { backgroundColor: c.success },
-              ]}
-            >
-              <Ionicons
-                name="cash-outline"
-                size={15}
-                color={activeTab === 'income' ? c.onSuccess : c.textMuted}
-              />
-              <Text
-                style={[
-                  styles.tabBtnText,
-                  { color: activeTab === 'income' ? c.onSuccess : c.textMuted },
-                ]}
-              >
-                Income
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              onPress={() => {
-                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-                setActiveTab('savings');
-              }}
-              style={[
-                styles.tabBtn,
-                activeTab === 'savings' && { backgroundColor: c.warning },
-              ]}
-            >
-              <Ionicons
-                name="flag-outline"
-                size={15}
-                color={activeTab === 'savings' ? c.onWarning : c.textMuted}
-              />
-              <Text
-                style={[
-                  styles.tabBtnText,
-                  { color: activeTab === 'savings' ? c.onWarning : c.textMuted },
-                ]}
-              >
-                Goal
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              onPress={() => {
-                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-                setActiveTab('budget');
-              }}
-              style={[
-                styles.tabBtn,
-                activeTab === 'budget' && { backgroundColor: c.teal },
-              ]}
-            >
-              <Ionicons
-                name="pie-chart-outline"
-                size={15}
-                color={activeTab === 'budget' ? c.onHighlight : c.textMuted}
-              />
-              <Text
-                style={[
-                  styles.tabBtnText,
-                  { color: activeTab === 'budget' ? c.onHighlight : c.textMuted },
-                ]}
-              >
-                Budget
-              </Text>
-            </TouchableOpacity>
+          <View style={[styles.tabsWrap, { borderBottomColor: c.border }]} accessibilityRole="tablist">
+            {(
+              [
+                { id: 'expense', label: 'Expense', icon: 'receipt-outline', color: c.primary },
+                { id: 'income', label: 'Income', icon: 'arrow-down-circle-outline', color: c.success },
+                { id: 'savings', label: 'Goal', icon: 'flag-outline', color: c.warning },
+                { id: 'budget', label: 'Budget', icon: 'pie-chart-outline', color: c.primary },
+              ] as const
+            ).map((tab) => {
+              const isActive = activeTab === tab.id;
+              const ink = ensureColorContrast(tab.color, c.bg, 4.5);
+              return (
+                <TouchableOpacity
+                  key={tab.id}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected: isActive }}
+                  onPress={() => {
+                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+                    setActiveTab(tab.id);
+                  }}
+                  style={[
+                    styles.tabBtn,
+                    isActive && { borderBottomColor: ink },
+                  ]}
+                >
+                  <Ionicons
+                    name={tab.icon}
+                    size={15}
+                    color={isActive ? ink : c.textMuted}
+                  />
+                  <Text
+                    style={[
+                      styles.tabBtnText,
+                      {
+                        color: isActive ? ink : c.textMuted,
+                        fontWeight: isActive ? '700' : '500',
+                      },
+                    ]}
+                  >
+                    {tab.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
           </View>
         )}
 

@@ -27,6 +27,11 @@ object CaptureSessionStore {
   private const val KEY_TOKEN_IV = "token_iv"
   private const val KEY_INSTANT_ENABLED = "instant_enabled"
   private const val KEY_SOUND_ENABLED = "sound_enabled"
+  private const val KEY_CATEGORIES_USER_ID = "categories_user_id"
+  private const val KEY_CATEGORIES_JSON = "categories_json"
+  private const val KEY_LAST_SYNC_AT = "last_sync_at_ms"
+  private const val KEY_LAST_RECORDED_AT = "last_recorded_at_ms"
+  private const val KEY_LAST_SYNC_ERROR = "last_sync_error"
 
   private const val ANDROID_KEYSTORE = "AndroidKeyStore"
   private const val KEY_ALIAS = "et_capture_session_aes_v1"
@@ -75,12 +80,18 @@ object CaptureSessionStore {
       val iv = cipher.iv
       val ciphertext = cipher.doFinal(cleanTok.toByteArray(Charsets.UTF_8))
 
-      prefs(context).edit()
+      val p = prefs(context)
+      val prevUid = p.getString(KEY_USER_ID, null)
+      val editor = p.edit()
         .putString(KEY_BASE_URL, cleanBase)
         .putString(KEY_USER_ID, cleanUid)
         .putString(KEY_TOKEN_ENC, Base64.encodeToString(ciphertext, Base64.NO_WRAP))
         .putString(KEY_TOKEN_IV, Base64.encodeToString(iv, Base64.NO_WRAP))
-        .apply()
+        .remove(KEY_LAST_SYNC_ERROR)
+      if (prevUid != null && prevUid != cleanUid) {
+        editor.remove(KEY_CATEGORIES_USER_ID).remove(KEY_CATEGORIES_JSON)
+      }
+      editor.commit()
     } catch (_: Exception) {
       // Never crash auth flows if the device keystore is temporarily unavailable.
     }
@@ -101,7 +112,74 @@ object CaptureSessionStore {
       .remove(KEY_USER_ID)
       .remove(KEY_TOKEN_ENC)
       .remove(KEY_TOKEN_IV)
+      .remove(KEY_CATEGORIES_USER_ID)
+      .remove(KEY_CATEGORIES_JSON)
+      .remove(KEY_LAST_SYNC_ERROR)
+      .commit()
+  }
+
+  fun saveCategoriesJson(context: Context, userId: String, json: String) {
+    val cleanUid = userId.trim()
+    val cleanJson = json.trim()
+    if (cleanUid.isEmpty() || cleanJson.isEmpty()) return
+    prefs(context).edit()
+      .putString(KEY_CATEGORIES_USER_ID, cleanUid)
+      .putString(KEY_CATEGORIES_JSON, cleanJson)
       .apply()
+  }
+
+  fun loadCategoriesJson(context: Context, userId: String): String? {
+    val p = prefs(context)
+    val storedUid = p.getString(KEY_CATEGORIES_USER_ID, null)?.trim()
+    if (storedUid != userId.trim()) return null
+    return p.getString(KEY_CATEGORIES_JSON, null)?.takeIf { it.isNotBlank() }
+  }
+
+  fun recordSyncResult(context: Context, recordedCount: Int, errorCode: String?) {
+    val now = System.currentTimeMillis()
+    val editor = prefs(context).edit().putLong(KEY_LAST_SYNC_AT, now)
+    if (recordedCount > 0) {
+      editor.putLong(KEY_LAST_RECORDED_AT, now)
+    }
+    if (errorCode.isNullOrBlank()) {
+      editor.remove(KEY_LAST_SYNC_ERROR)
+    } else {
+      editor.putString(KEY_LAST_SYNC_ERROR, errorCode)
+    }
+    editor.apply()
+  }
+
+  fun getLastSyncAtMs(context: Context): Long = prefs(context).getLong(KEY_LAST_SYNC_AT, 0L)
+
+  fun getLastRecordedAtMs(context: Context): Long = prefs(context).getLong(KEY_LAST_RECORDED_AT, 0L)
+
+  fun getLastSyncError(context: Context): String? = prefs(context).getString(KEY_LAST_SYNC_ERROR, null)
+
+  fun hasStoredSession(context: Context): Boolean {
+    val p = prefs(context)
+    return !p.getString(KEY_BASE_URL, null).isNullOrBlank() &&
+      !p.getString(KEY_USER_ID, null).isNullOrBlank() &&
+      !p.getString(KEY_TOKEN_ENC, null).isNullOrBlank() &&
+      !p.getString(KEY_TOKEN_IV, null).isNullOrBlank()
+  }
+
+  fun isStoredSessionExpired(context: Context): Boolean {
+    val p = prefs(context)
+    val encB64 = p.getString(KEY_TOKEN_ENC, null).orEmpty()
+    val ivB64 = p.getString(KEY_TOKEN_IV, null).orEmpty()
+    if (encB64.isEmpty() || ivB64.isEmpty()) return false
+    return try {
+      val ks = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
+      val key = ks.getKey(KEY_ALIAS, null) as? SecretKey ?: return false
+      val iv = Base64.decode(ivB64, Base64.NO_WRAP)
+      val ciphertext = Base64.decode(encB64, Base64.NO_WRAP)
+      val cipher = Cipher.getInstance(TRANSFORMATION)
+      cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(GCM_TAG_BITS, iv))
+      val token = String(cipher.doFinal(ciphertext), Charsets.UTF_8)
+      token.isBlank() || isJwtExpired(token)
+    } catch (_: Exception) {
+      false
+    }
   }
 
   fun setPreferences(context: Context, instantAlertsEnabled: Boolean, soundEnabled: Boolean) {

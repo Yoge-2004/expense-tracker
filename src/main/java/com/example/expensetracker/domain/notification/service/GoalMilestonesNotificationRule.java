@@ -30,11 +30,13 @@ public class GoalMilestonesNotificationRule implements NotificationRule {
                 continue;
             }
             String title = milestone == 100 ? "Goal reached: " + goal.getName()
+                    : milestone == 50 ? "Halfway to " + goal.getName()
                     : goal.getName() + " is " + milestone + "% funded";
             String body = milestone == 100
-                    ? "You saved the full " + NotificationRules.money(user.getCurrency(), goal.getTargetAmount()) + "."
-                    : NotificationRules.money(user.getCurrency(), goal.getCurrentAmount()) + " of "
-                    + NotificationRules.money(user.getCurrency(), goal.getTargetAmount()) + " saved.";
+                    ? "Full " + NotificationRules.money(user.getCurrency(), goal.getTargetAmount())
+                            + " saved — nice work staying consistent."
+                    : NotificationRules.money(user.getCurrency(), goal.getCurrentAmount()) + " set aside out of "
+                    + NotificationRules.money(user.getCurrency(), goal.getTargetAmount()) + ".";
             result.add(new PendingNotification(NotificationType.GOAL_MILESTONE, title, body,
                     "goals", "goal:" + goal.getId() + ":" + milestone));
         }

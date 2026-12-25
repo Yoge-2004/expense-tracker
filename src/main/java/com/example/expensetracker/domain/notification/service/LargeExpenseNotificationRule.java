@@ -49,9 +49,9 @@ public class LargeExpenseNotificationRule implements NotificationRule {
             long times = expense.getAmount().divide(average, 0, RoundingMode.HALF_UP).longValue();
             String name = expense.getDescription() == null || expense.getDescription().isBlank() ? "An expense" : expense.getDescription();
             result.add(new PendingNotification(NotificationType.LARGE_EXPENSE,
-                    "Large expense: " + name,
+                    "Bigger spend than usual: " + name,
                     NotificationRules.money(user.getCurrency(), expense.getAmount()) + " is about " + times
-                            + "x your usual expense.",
+                            + "x what you typically spend — double-check if it wasn’t planned.",
                     "dashboard", "large:" + expense.getId()));
         }
         return result;

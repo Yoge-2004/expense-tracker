@@ -30,11 +30,12 @@ export const SearchField = memo(function SearchField({ onSearch, colors }: Searc
   };
 
   return (
-    <View style={[styles.searchBox, { backgroundColor: colors.inputBg, borderColor: colors.border }]}>
+    <View style={[styles.searchBox, { backgroundColor: colors.inputBg }]}>
       <Ionicons name="search" size={16} color={colors.textMuted} style={styles.searchIcon} />
       <TextInput
+        nativeID="ledger-search"
         style={[styles.searchInput, { color: colors.text }]}
-        placeholder="Search description or category..."
+        placeholder="Search description or category"
         placeholderTextColor={colors.textMuted}
         value={text}
         onChangeText={change}
@@ -60,9 +61,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     borderRadius: 12,
-    borderWidth: 1,
     paddingHorizontal: 12,
-    height: 44,
+    height: 42,
   },
   searchIcon: {
     marginRight: 8,
@@ -70,7 +70,7 @@ const styles = StyleSheet.create({
   searchInput: {
     flex: 1,
     fontSize: 14,
-    fontWeight: '600',
+    fontWeight: '500',
     height: '100%',
   },
 });

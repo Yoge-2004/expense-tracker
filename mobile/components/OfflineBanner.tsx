@@ -1,27 +1,22 @@
 /**
- * OfflineBanner
- *
- * Inline notice for "couldn't reach the server / showing saved data" with an
- * explicit Retry button. Fully inherits the wallpaper theme engine tokens
- * (c.fillSubtle, c.text, c.primary, c.onPrimary) for high-contrast WCAG readability.
+ * @file OfflineBanner.tsx
+ * @description Inline single-accent notice for offline/cached states using PressScale
+ * and SignaturePulseMark instead of a stock spinner.
  */
+
 import React from 'react';
-import { usePreferences } from '../context/PreferencesContext';
-import { Colors, readableTextColor } from '../constants/theme';
-import { ActivityIndicator, StyleSheet, TouchableOpacity, View, StyleProp, ViewStyle } from 'react-native';
-import { ThemedText as Text } from './ThemedText';
+import { StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { ThemedText as Text } from './ThemedText';
+import { PressScale, SignaturePulseMark } from './ui';
+import { usePreferences } from '../context/PreferencesContext';
+import { Colors, ensureColorContrast, radius, readableTextColor } from '../constants/theme';
 
 interface OfflineBannerProps {
-  /** What the user is looking at, e.g. "Offline mode · Cached at 10:42". */
   message: string;
-  /** Called when the Retry button is pressed. */
   onRetry: () => void;
-  /** Shows a spinner in the button and ignores presses while a retry runs. */
   retrying?: boolean;
-  /** Accent colour; defaults to the app's gold / theme primary. */
   tone?: string;
-  /** Optional layout style overrides, e.g. marginHorizontal */
   style?: StyleProp<ViewStyle>;
 }
 
@@ -35,44 +30,42 @@ export const OfflineBanner: React.FC<OfflineBannerProps> = React.memo(({
   const { theme, themeColors } = usePreferences();
   const c = themeColors || Colors[theme || 'dark'];
   const bannerTone = tone || c.primary;
-  const onTone = c.onPrimary || readableTextColor(bannerTone);
+  const onTone = tone ? readableTextColor(bannerTone) : (c.onPrimary || readableTextColor(bannerTone));
+  const iconTone = ensureColorContrast(bannerTone, c.cardTotalBg, 4.5);
 
   return (
     <View
       accessibilityRole="alert"
       style={[
         styles.banner,
-        {
-          backgroundColor: c.fillSubtle,
-          borderColor: bannerTone + '4D',
-        },
+        { backgroundColor: c.cardTotalBg },
         style,
       ]}
     >
-      <View style={[styles.iconBox, { backgroundColor: bannerTone + '22' }]}>
-        <Ionicons name="cloud-offline" size={16} color={bannerTone} />
+      <View style={[styles.iconBox, { backgroundColor: c.card }]}>
+        <Ionicons name="cloud-offline-outline" size={16} color={iconTone} />
       </View>
       <Text style={[styles.message, { color: c.text }]} numberOfLines={2}>
         {message}
       </Text>
-      <TouchableOpacity
-        activeOpacity={0.7}
+      <PressScale
         disabled={retrying}
+        haptic="light"
+        scaleTo={0.93}
         onPress={onRetry}
         hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-        accessibilityRole="button"
         accessibilityLabel="Retry loading data"
-        style={[styles.retryButton, { backgroundColor: bannerTone, borderColor: bannerTone }]}
+        style={[styles.retryButton, { backgroundColor: bannerTone }]}
       >
         {retrying ? (
-          <ActivityIndicator size="small" color={onTone} />
+          <SignaturePulseMark size="sm" color={onTone} />
         ) : (
           <>
-            <Ionicons name="refresh" size={14} color={onTone} />
+            <Ionicons name="refresh" size={13} color={onTone} />
             <Text style={[styles.retryText, { color: onTone }]}>Retry</Text>
           </>
         )}
-      </TouchableOpacity>
+      </PressScale>
     </View>
   );
 });
@@ -85,10 +78,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 10,
     paddingLeft: 10,
-    paddingRight: 8,
-    paddingVertical: 8,
-    borderRadius: 14,
-    borderWidth: 1,
+    paddingRight: 10,
+    paddingVertical: 10,
+    borderRadius: radius.lg,
     marginBottom: 14,
   },
   iconBox: {
@@ -109,11 +101,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 5,
-    minWidth: 72,
-    minHeight: 32,
-    paddingHorizontal: 12,
-    borderRadius: 16,
-    borderWidth: 1,
+    minWidth: 74,
+    minHeight: 34,
+    paddingHorizontal: 13,
+    borderRadius: radius.pill,
   },
   retryText: {
     fontWeight: '700',

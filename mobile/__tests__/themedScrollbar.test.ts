@@ -35,12 +35,11 @@ describe('computeScrollbarGeometry', () => {
   });
 });
 
-describe('scrollbar colours match the website', () => {
-  it('uses the gold thumb in both themes and a lighter track in light mode', () => {
-    // Gold thumb in both themes: champagne gold on obsidian, deeper gold on light.
-    expect(Colors.dark.scrollThumb).toBe('rgba(224, 180, 84, 0.48)');
-    expect(Colors.light.scrollThumb).toBe('rgba(199, 154, 62, 0.45)');
+describe('scrollbar colours match the theme', () => {
+  it('uses neutral translucent thumbs in both themes and a lighter track in light mode', () => {
+    expect(Colors.dark.scrollThumb).toBe('rgba(255, 255, 255, 0.22)');
+    expect(Colors.light.scrollThumb).toBe('rgba(17, 17, 19, 0.22)');
     expect(Colors.dark.scrollTrack).toBe('rgba(0, 0, 0, 0.25)');
-    expect(Colors.light.scrollTrack).toBe('rgba(0, 0, 0, 0.05)');
+    expect(Colors.light.scrollTrack).toBe('rgba(0, 0, 0, 0.04)');
   });
 });

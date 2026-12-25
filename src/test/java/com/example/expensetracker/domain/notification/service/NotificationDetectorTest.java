@@ -114,7 +114,7 @@ class NotificationDetectorTest {
             assertEquals(NotificationType.BUDGET_WARNING, n.type());
             assertEquals("budget:7:2026-10-01:80", n.dedupeKey());
             assertEquals("budgets", n.route());
-            assertTrue(n.body().contains("84%"), n.body());
+            assertTrue(n.title().contains("84%"), n.title());
             assertTrue(n.title().contains("Food"));
         }
 
@@ -238,7 +238,7 @@ class NotificationDetectorTest {
             assertEquals(1, result.size());
             assertEquals(NotificationType.GOAL_MILESTONE, result.get(0).type());
             assertEquals("goal:4:50", result.get(0).dedupeKey());
-            assertEquals("Emergency fund is 50% funded", result.get(0).title());
+            assertEquals("Halfway to Emergency fund", result.get(0).title());
         }
 
         @Test

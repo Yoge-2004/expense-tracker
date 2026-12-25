@@ -9,7 +9,7 @@ import { Pressable, StyleSheet, StyleProp, ViewStyle } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { usePreferences } from '../context/PreferencesContext';
-import { Colors } from '../constants/theme';
+import { Colors, hitSlop, radius } from '../constants/theme';
 
 interface ThemeToggleBtnProps {
   style?: StyleProp<ViewStyle>;
@@ -28,23 +28,23 @@ export const ThemeToggleBtn: React.FC<ThemeToggleBtnProps> = React.memo(({ style
   return (
     <Pressable
       onPress={handlePress}
-      hitSlop={10}
+      hitSlop={hitSlop.sm}
       accessibilityRole="button"
       accessibilityLabel={`Switch to ${isLight ? 'Dark' : 'Light'} Theme`}
       style={({ pressed }) => [
         styles.toggleBtn,
         {
-          backgroundColor: c.card,
-          borderColor: c.borderAccent,
-          opacity: pressed ? 0.75 : 1,
+          backgroundColor: c.fillSubtle,
+          borderColor: c.border,
+          opacity: pressed ? 0.7 : 1,
         },
         style,
       ]}
     >
       <Ionicons
-        name={isLight ? 'sunny' : 'moon'}
-        size={19}
-        color={c.primary}
+        name={isLight ? 'moon-outline' : 'sunny-outline'}
+        size={18}
+        color={c.textMuted}
       />
     </Pressable>
   );
@@ -52,10 +52,10 @@ export const ThemeToggleBtn: React.FC<ThemeToggleBtnProps> = React.memo(({ style
 
 const styles = StyleSheet.create({
   toggleBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    borderWidth: 1.5,
+    width: 36,
+    height: 36,
+    borderRadius: radius.pill,
+    borderWidth: 1,
     justifyContent: 'center',
     alignItems: 'center',
   },

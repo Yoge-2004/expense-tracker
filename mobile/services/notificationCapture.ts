@@ -33,6 +33,24 @@ import {
 
 export type CaptureState = 'unsupported' | 'needs-access' | 'paused' | 'active';
 export type SmsPermissionStatus = 'granted' | 'denied' | 'blocked';
+export type CaptureRuntime = 'native-v2' | 'native-legacy' | 'expo-go' | 'unsupported';
+
+export interface BackgroundSyncStatus {
+  runtime: CaptureRuntime;
+  hasNativeBackgroundSync: boolean;
+  hasSession: boolean | null;
+  sessionExpired: boolean;
+  queueSize: number;
+  accessGranted: boolean;
+  hasSmsPermission: boolean;
+  canPostNotifications: boolean;
+  ignoringBatteryOptimizations: boolean | null;
+  instantAlertsEnabled: boolean;
+  isPaused: boolean;
+  lastSyncAtMs: number;
+  lastRecordedAtMs: number;
+  lastSyncError: string;
+}
 
 export const CAPTURED_TRANSACTIONS_EVENT = 'expenseTracker:capturedTransactions';
 export const CAPTURE_STATUS_EVENT = 'expenseTracker:captureStatusChanged';
@@ -155,6 +173,171 @@ export function setCapturePaused(paused: boolean): void {
   }
 }
 
+export function isBackgroundSyncSupported(): boolean {
+  if (!native || Platform.OS !== 'android') return false;
+  return typeof native.triggerBackgroundSync === 'function';
+}
+
+export function getCaptureRuntime(): CaptureRuntime {
+  if (Platform.OS !== 'android') return 'unsupported';
+  if (!native) {
+    return 'expo-go';
+  }
+  return isBackgroundSyncSupported() ? 'native-v2' : 'native-legacy';
+}
+
+export async function canPostNotifications(): Promise<boolean> {
+  if (Platform.OS !== 'android') return true;
+  if (native && typeof native.canPostNotifications === 'function') {
+    try {
+      return native.canPostNotifications();
+    } catch {
+      /* fallback below */
+    }
+  }
+  const sdk = typeof Platform.Version === 'number' ? Platform.Version : Number(Platform.Version) || 0;
+  if (sdk < 33) return true;
+  try {
+    return await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS);
+  } catch {
+    return false;
+  }
+}
+
+export async function requestPostNotificationsPermission(): Promise<SmsPermissionStatus> {
+  if (Platform.OS !== 'android') return 'granted';
+  const sdk = typeof Platform.Version === 'number' ? Platform.Version : Number(Platform.Version) || 0;
+  if (sdk < 33) return 'granted';
+  try {
+    const result = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS);
+    if (result === PermissionsAndroid.RESULTS.GRANTED) return 'granted';
+    if (result === PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN) return 'blocked';
+    return 'denied';
+  } catch {
+    return 'denied';
+  }
+}
+
+export function openAppNotificationSettings(): boolean {
+  if (!native || Platform.OS !== 'android') return false;
+  try {
+    if (typeof native.openAppNotificationSettings === 'function') {
+      return native.openAppNotificationSettings();
+    }
+  } catch {
+    /* fallback below */
+  }
+  return openCaptureAppInfo();
+}
+
+export function openBatteryOptimizationSettings(): boolean {
+  if (!native || Platform.OS !== 'android') return false;
+  try {
+    if (typeof native.openBatteryOptimizationSettings === 'function') {
+      return native.openBatteryOptimizationSettings();
+    }
+  } catch {
+    /* fallback below */
+  }
+  return openCaptureAppInfo();
+}
+
+export function syncCategoriesToNative(
+  userId: string | null | undefined,
+  categories: Array<{ id: number; name: string }> | undefined
+): void {
+  if (!native || Platform.OS !== 'android' || !userId || !categories?.length) return;
+  if (typeof native.syncCachedCategories !== 'function') return;
+  try {
+    const slim = categories
+      .filter((item) => item && typeof item.id === 'number' && item.id > 0 && typeof item.name === 'string' && item.name.trim())
+      .map((item) => ({ id: item.id, name: item.name.trim() }));
+    if (slim.length > 0) {
+      native.syncCachedCategories(userId, JSON.stringify(slim));
+    }
+  } catch {
+    /* best effort */
+  }
+}
+
+export async function getBackgroundSyncStatus(): Promise<BackgroundSyncStatus> {
+  const runtime = getCaptureRuntime();
+  if (Platform.OS !== 'android' || !native) {
+    return {
+      runtime,
+      hasNativeBackgroundSync: false,
+      hasSession: null,
+      sessionExpired: false,
+      queueSize: 0,
+      accessGranted: false,
+      hasSmsPermission: false,
+      canPostNotifications: await canPostNotifications(),
+      ignoringBatteryOptimizations: null,
+      instantAlertsEnabled: await getInstantDebitAlertsEnabled(),
+      isPaused: false,
+      lastSyncAtMs: 0,
+      lastRecordedAtMs: 0,
+      lastSyncError: '',
+    };
+  }
+
+  try {
+    if (typeof native.getBackgroundSyncStatus === 'function') {
+      const s = native.getBackgroundSyncStatus();
+      if (s && typeof s === 'object') {
+        const smsOk = s.hasSmsPermission || (await hasSmsPermission());
+        return {
+          runtime: 'native-v2',
+          hasNativeBackgroundSync: Boolean(s.hasNativeBackgroundSync),
+          hasSession: Boolean(s.hasSession),
+          sessionExpired: Boolean(s.sessionExpired),
+          queueSize: Number(s.queueSize || 0),
+          accessGranted: Boolean(s.accessGranted),
+          hasSmsPermission: smsOk,
+          canPostNotifications: Boolean(s.canPostNotifications),
+          ignoringBatteryOptimizations: Boolean(s.ignoringBatteryOptimizations),
+          instantAlertsEnabled: Boolean(s.instantAlertsEnabled),
+          isPaused: Boolean(s.isPaused),
+          lastSyncAtMs: Number(s.lastSyncAtMs || 0),
+          lastRecordedAtMs: Number(s.lastRecordedAtMs || 0),
+          lastSyncError: typeof s.lastSyncError === 'string' ? s.lastSyncError : '',
+        };
+      }
+    }
+  } catch {
+    /* fall through to legacy diagnostics */
+  }
+
+  const [smsOk, notifPostOk, instantEnabled] = await Promise.all([
+    hasSmsPermission(),
+    canPostNotifications(),
+    getInstantDebitAlertsEnabled(),
+  ]);
+  let accessGranted = false;
+  let isPaused = false;
+  let queueSize = 0;
+  try { accessGranted = native.isAccessGranted(); } catch { /* noop */ }
+  try { isPaused = native.isPaused(); } catch { /* noop */ }
+  try { queueSize = native.queueSize(); } catch { /* noop */ }
+
+  return {
+    runtime,
+    hasNativeBackgroundSync: runtime === 'native-v2',
+    hasSession: null,
+    sessionExpired: false,
+    queueSize,
+    accessGranted,
+    hasSmsPermission: smsOk,
+    canPostNotifications: notifPostOk,
+    ignoringBatteryOptimizations: null,
+    instantAlertsEnabled: instantEnabled,
+    isPaused,
+    lastSyncAtMs: 0,
+    lastRecordedAtMs: 0,
+    lastSyncError: '',
+  };
+}
+
 async function readList<T>(key: string): Promise<T[]> {
   try {
     const raw = await AsyncStorage.getItem(key);
@@ -244,6 +427,7 @@ export async function processCapturedNotifications(userId?: string | null): Prom
       typeof fetchNotificationCategories === 'function'
         ? await fetchNotificationCategories(uid)
         : undefined;
+    syncCategoriesToNative(uid, cachedCategories);
 
     const stillFailing: RetryEntry[] = [];
     const ackedKeys: string[] = [];
@@ -391,6 +575,10 @@ export function startCapturePolling(userId?: string | null): () => void {
         typeof getNotificationSoundEnabled === 'function' ? getNotificationSoundEnabled() : Promise.resolve(true),
       ]);
       native?.setCapturePreferences?.(instant, sound);
+      if (userId && typeof fetchNotificationCategories === 'function' && typeof native?.syncCachedCategories === 'function') {
+        const categories = await fetchNotificationCategories(userId).catch(() => undefined);
+        syncCategoriesToNative(userId, categories);
+      }
     } catch {
       // non-fatal outside native build
     }

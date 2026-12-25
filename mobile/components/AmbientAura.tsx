@@ -1,12 +1,23 @@
 /**
  * @file AmbientAura.tsx
- * @description Atmospheric glowing gradient background with smooth drifting organic orbs.
- * Matches the website's dark/light mesh glow effects without taxing GPU performance.
- * Integrates dynamic theme palettes and custom user wallpaper background assets.
+ * @description Rich, theme-reactive atmospheric mesh background rendered with SVG radial gradients
+ * and delicate topographic contour lines so native Android, iOS, and web all share genuine visual depth
+ * without relying on web-only CSS blur filters.
  */
 
 import React, { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, StyleSheet, View, Animated, useWindowDimensions, Image, AppState, Platform, type ImageStyle } from 'react-native';
+import {
+  AccessibilityInfo,
+  Animated,
+  AppState,
+  Image,
+  Platform,
+  StyleSheet,
+  View,
+  useWindowDimensions,
+  type ImageStyle,
+} from 'react-native';
+import Svg, { Defs, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { useOptionalPreferences, BackgroundAssetConfig } from '../context/PreferencesContext';
 import { Colors, ThemeColors } from '../constants/theme';
 
@@ -19,7 +30,11 @@ interface AmbientAuraProps {
 }
 
 /**
- * Atmospheric ambient aura background mesh with custom wallpaper and dynamic orbs.
+ * Multi-layer atmospheric backdrop:
+ * 1. Base tonal diagonal wash (follows theme canvas & cardTotalBg).
+ * 2. Soft feathered SVG radial-gradient blooms (primary / bronze accent / sage highlight) — no hard edges on Android.
+ * 3. Hairline architectural contour ribbons for quiet luxury depth behind tonal cards.
+ * 4. Optional slow breathing drift on the top bloom (native driver, pauses in background / reduced motion).
  */
 export const AmbientAura: React.FC<AmbientAuraProps> = React.memo(({
   pointerEvents = 'none',
@@ -31,13 +46,15 @@ export const AmbientAura: React.FC<AmbientAuraProps> = React.memo(({
   const theme = propTheme || prefs?.theme || 'dark';
   const themeColors = customColors || prefs?.themeColors || Colors[theme];
   const isCustomApplied = prefs?.isCustomApplied ?? false;
-  const backgroundAsset = propBackgroundAsset || (isCustomApplied ? prefs?.backgroundAsset : undefined) || { type: 'preset', presetId: 'default' };
+  const backgroundAsset =
+    propBackgroundAsset ||
+    (isCustomApplied ? prefs?.backgroundAsset : undefined) ||
+    { type: 'preset', presetId: 'default' };
+
   const { width, height } = useWindowDimensions();
   const isLight = theme === 'light';
   const [reduceMotion, setReduceMotion] = useState(false);
 
-  // The orbs only exist over a preset background. With a custom wallpaper or none they are not drawn, so
-  // their drift loops must not run either; they also stop while the app is in the background.
   const orbsVisible = backgroundAsset.type === 'preset';
   const [appActive, setAppActive] = useState(AppState.currentState !== 'background');
   useEffect(() => {
@@ -45,21 +62,16 @@ export const AmbientAura: React.FC<AmbientAuraProps> = React.memo(({
     return () => subscription.remove();
   }, []);
 
-  const orb1Anim = useRef(new Animated.Value(0)).current;
-  const orb2Anim = useRef(new Animated.Value(0)).current;
-  const orb3Anim = useRef(new Animated.Value(0)).current;
+  const driftAnim = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
     let mounted = true;
-
     AccessibilityInfo.isReduceMotionEnabled()
       .then((enabled) => {
         if (mounted) setReduceMotion(enabled);
       })
-      .catch(() => { });
-
+      .catch(() => {});
     const subscription = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduceMotion);
-
     return () => {
       mounted = false;
       subscription.remove();
@@ -68,88 +80,36 @@ export const AmbientAura: React.FC<AmbientAuraProps> = React.memo(({
 
   useEffect(() => {
     if (reduceMotion || !orbsVisible || !appActive) {
-      orb1Anim.stopAnimation();
-      orb2Anim.stopAnimation();
-      orb3Anim.stopAnimation();
+      driftAnim.stopAnimation();
       return;
     }
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(driftAnim, { toValue: 1, duration: 10000, useNativeDriver: true }),
+        Animated.timing(driftAnim, { toValue: 0, duration: 10000, useNativeDriver: true }),
+      ])
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [reduceMotion, orbsVisible, appActive, driftAnim]);
 
-    const createDrift = (anim: Animated.Value, duration: number) => {
-      return Animated.loop(
-        Animated.sequence([
-          Animated.timing(anim, {
-            toValue: 1,
-            duration,
-            useNativeDriver: true,
-          }),
-          Animated.timing(anim, {
-            toValue: 0,
-            duration,
-            useNativeDriver: true,
-          }),
-        ])
-      );
-    };
+  const bloomX = driftAnim.interpolate({ inputRange: [0, 1], outputRange: [-14, 18] });
+  const bloomY = driftAnim.interpolate({ inputRange: [0, 1], outputRange: [-10, 16] });
+  const bloomScale = driftAnim.interpolate({ inputRange: [0, 0.5, 1], outputRange: [1, 1.08, 1] });
 
-    const drift1 = createDrift(orb1Anim, 9000);
-    const drift2 = createDrift(orb2Anim, 11000);
-    const drift3 = createDrift(orb3Anim, 8000);
-
-    drift1.start();
-    drift2.start();
-    drift3.start();
-
-    return () => {
-      drift1.stop();
-      drift2.stop();
-      drift3.stop();
-    };
-  }, [reduceMotion, orbsVisible, appActive, orb1Anim, orb2Anim, orb3Anim]);
-
-  const orb1TranslateX = orb1Anim.interpolate({
-    inputRange: [0, 1],
-    outputRange: [-20, 30],
-  });
-  const orb1TranslateY = orb1Anim.interpolate({
-    inputRange: [0, 1],
-    outputRange: [-10, 40],
-  });
-  const orb1Scale = orb1Anim.interpolate({
-    inputRange: [0, 0.5, 1],
-    outputRange: [1, 1.15, 1],
-  });
-
-  const orb2TranslateX = orb2Anim.interpolate({
-    inputRange: [0, 1],
-    outputRange: [20, -35],
-  });
-  const orb2TranslateY = orb2Anim.interpolate({
-    inputRange: [0, 1],
-    outputRange: [30, -20],
-  });
-  const orb2Scale = orb2Anim.interpolate({
-    inputRange: [0, 0.5, 1],
-    outputRange: [1, 1.2, 0.95],
-  });
-
-  const orb3TranslateX = orb3Anim.interpolate({
-    inputRange: [0, 1],
-    outputRange: [-15, 25],
-  });
-  const orb3TranslateY = orb3Anim.interpolate({
-    inputRange: [0, 1],
-    outputRange: [20, -25],
-  });
-
-  // Dynamic orb colors derived from the active theme or auto-extracted palette
-  const orb1Color = themeColors.primary + (isLight ? '28' : '1E');
-  const orb2Color = themeColors.accent + '22';
-  const orb3Color = themeColors.highlight + (isLight ? '22' : '20');
   const hasCustomBg = backgroundAsset.type === 'custom' && !!backgroundAsset.uri;
-  const showAmbientOrbs = orbsVisible;
+
+  // Tuned opacities so blooms feel rich and layered on both OLED dark and pistachio light without sacrificing text contrast
+  const primaryPeak = isLight ? 0.24 : 0.28;
+  const accentPeak = isLight ? 0.20 : 0.22;
+  const highlightPeak = isLight ? 0.16 : 0.20;
+  const ribbonOpacity = isLight ? 0.09 : 0.08;
+  const meshW = Math.max(width, 360);
+  const meshH = Math.max(height, 740);
+  const bloomSize = Math.min(meshW, meshH) * 1.15;
 
   return (
-    <View style={StyleSheet.absoluteFill} pointerEvents={pointerEvents}>
+    <View style={[StyleSheet.absoluteFill, styles.clip]} pointerEvents={pointerEvents}>
       {/* Optional Custom Background Image / Wallpaper */}
       {hasCustomBg && (
         <>
@@ -168,7 +128,7 @@ export const AmbientAura: React.FC<AmbientAuraProps> = React.memo(({
             style={[
               StyleSheet.absoluteFill,
               {
-                backgroundColor: isLight ? '#FFFFFF' : '#000000',
+                backgroundColor: isLight ? themeColors.card : themeColors.bg,
                 opacity: backgroundAsset.overlayOpacity ?? 0.35,
               },
             ]}
@@ -176,72 +136,126 @@ export const AmbientAura: React.FC<AmbientAuraProps> = React.memo(({
         </>
       )}
 
-      {/* Keep the selected wallpaper clear; use palette orbs for ambient presets. */}
-      {showAmbientOrbs && <>
-        {/* Orb 1 - Primary / Luxury Highlight Glow */}
-        <Animated.View
-          style={[
-            styles.orb,
-            {
-              width: Math.min(width, height) * 1.15,
-              height: Math.min(width, height) * 1.15,
-              top: -Math.min(width, height) * 0.35,
-              right: -Math.min(width, height) * 0.25,
-              backgroundColor: orb1Color,
-              transform: [
-                { translateX: orb1TranslateX },
-                { translateY: orb1TranslateY },
-                { scale: orb1Scale },
-              ],
-            },
-          ]}
-        />
+      {/* Rich Multi-Point Feathered Mesh + Subtle Contour Lines */}
+      {orbsVisible && (
+        <>
+          <Svg
+            width="100%"
+            height="100%"
+            viewBox={`0 0 ${meshW} ${meshH}`}
+            preserveAspectRatio="xMidYMid slice"
+            style={StyleSheet.absoluteFill}
+          >
+            <Defs>
+              {/* Diagonal tonal wash grounding the whole canvas */}
+              <LinearGradient id="auraBaseWash" x1="0" y1="0" x2="1" y2="1">
+                <Stop offset="0" stopColor={themeColors.cardTotalBg} stopOpacity={isLight ? 0.72 : 0.55} />
+                <Stop offset="0.45" stopColor={themeColors.bg} stopOpacity={0} />
+                <Stop offset="1" stopColor={themeColors.cardHover} stopOpacity={isLight ? 0.65 : 0.45} />
+              </LinearGradient>
 
-        {/* Orb 2 - Accent Glow */}
-        <Animated.View
-          style={[
-            styles.orb,
-            {
-              width: Math.min(width, height) * 0.75,
-              height: Math.min(width, height) * 0.75,
-              top: height * 0.25,
-              left: -Math.min(width, height) * 0.25,
-              backgroundColor: orb2Color,
-              transform: [
-                { translateX: orb2TranslateX },
-                { translateY: orb2TranslateY },
-                { scale: orb2Scale },
-              ],
-            },
-          ]}
-        />
+              {/* Soft feathered radial blooms (true circular falloff on native & web) */}
+              <RadialGradient id="auraPrimary" cx="82%" cy="10%" rx="72%" ry="46%">
+                <Stop offset="0" stopColor={themeColors.primary} stopOpacity={primaryPeak} />
+                <Stop offset="0.45" stopColor={themeColors.primary} stopOpacity={primaryPeak * 0.42} />
+                <Stop offset="1" stopColor={themeColors.primary} stopOpacity={0} />
+              </RadialGradient>
 
-        {/* Orb 3 - Secondary Highlight Glow */}
-        <Animated.View
-          style={[
-            styles.orb,
-            {
-              width: Math.min(width, height) * 0.65,
-              height: Math.min(width, height) * 0.65,
-              bottom: height * 0.1,
-              right: -Math.min(width, height) * 0.15,
-              backgroundColor: orb3Color,
-              transform: [
-                { translateX: orb3TranslateX },
-                { translateY: orb3TranslateY },
-              ],
-            },
-          ]}
-        />
-      </>}
+              <RadialGradient id="auraAccent" cx="8%" cy="46%" rx="68%" ry="40%">
+                <Stop offset="0" stopColor={themeColors.accent} stopOpacity={accentPeak} />
+                <Stop offset="0.5" stopColor={themeColors.accent} stopOpacity={accentPeak * 0.38} />
+                <Stop offset="1" stopColor={themeColors.accent} stopOpacity={0} />
+              </RadialGradient>
+
+              <RadialGradient id="auraHighlight" cx="86%" cy="84%" rx="65%" ry="40%">
+                <Stop offset="0" stopColor={themeColors.highlight} stopOpacity={highlightPeak} />
+                <Stop offset="0.5" stopColor={themeColors.highlight} stopOpacity={highlightPeak * 0.35} />
+                <Stop offset="1" stopColor={themeColors.highlight} stopOpacity={0} />
+              </RadialGradient>
+
+              <RadialGradient id="auraSubtleCenter" cx="35%" cy="16%" rx="50%" ry="30%">
+                <Stop offset="0" stopColor={themeColors.accent} stopOpacity={isLight ? 0.10 : 0.12} />
+                <Stop offset="1" stopColor={themeColors.accent} stopOpacity={0} />
+              </RadialGradient>
+            </Defs>
+
+            <Rect x="0" y="0" width={meshW} height={meshH} fill="url(#auraBaseWash)" />
+            <Rect x="0" y="0" width={meshW} height={meshH} fill="url(#auraPrimary)" />
+            <Rect x="0" y="0" width={meshW} height={meshH} fill="url(#auraAccent)" />
+            <Rect x="0" y="0" width={meshW} height={meshH} fill="url(#auraHighlight)" />
+            <Rect x="0" y="0" width={meshW} height={meshH} fill="url(#auraSubtleCenter)" />
+
+            {/* Architectural luxury contour arcs (reminiscent of fine guilloche / metal cards) */}
+            <Path
+              d={`M -40 ${meshH * 0.18} C ${meshW * 0.28} ${meshH * 0.04}, ${meshW * 0.58} ${meshH * 0.28}, ${meshW + 40} ${meshH * 0.11}`}
+              fill="none"
+              stroke={themeColors.primary}
+              strokeOpacity={ribbonOpacity}
+              strokeWidth={1.2}
+            />
+            <Path
+              d={`M -40 ${meshH * 0.22} C ${meshW * 0.32} ${meshH * 0.08}, ${meshW * 0.62} ${meshH * 0.32}, ${meshW + 40} ${meshH * 0.16}`}
+              fill="none"
+              stroke={themeColors.accent}
+              strokeOpacity={ribbonOpacity * 0.85}
+              strokeWidth={1}
+            />
+            <Path
+              d={`M -40 ${meshH * 0.72} C ${meshW * 0.25} ${meshH * 0.62}, ${meshW * 0.7} ${meshH * 0.86}, ${meshW + 40} ${meshH * 0.68}`}
+              fill="none"
+              stroke={themeColors.highlight}
+              strokeOpacity={ribbonOpacity * 0.9}
+              strokeWidth={1.1}
+            />
+            <Path
+              d={`M -40 ${meshH * 0.76} C ${meshW * 0.22} ${meshH * 0.67}, ${meshW * 0.74} ${meshH * 0.90}, ${meshW + 40} ${meshH * 0.73}`}
+              fill="none"
+              stroke={themeColors.primary}
+              strokeOpacity={ribbonOpacity * 0.65}
+              strokeWidth={0.9}
+            />
+          </Svg>
+
+          {/* Subtle drifting top atmospheric bloom (native transform only, zero re-renders) */}
+          <Animated.View
+            style={[
+              styles.driftingLayer,
+              {
+                width: bloomSize,
+                height: bloomSize,
+                top: -bloomSize * 0.42,
+                right: -bloomSize * 0.32,
+                transform: [
+                  { translateX: bloomX },
+                  { translateY: bloomY },
+                  { scale: bloomScale },
+                ],
+              },
+            ]}
+          >
+            <Svg width="100%" height="100%" viewBox="0 0 100 100">
+              <Defs>
+                <RadialGradient id="auraDriftGlow" cx="50%" cy="50%" rx="50%" ry="50%">
+                  <Stop offset="0" stopColor={themeColors.primary} stopOpacity={isLight ? 0.18 : 0.22} />
+                  <Stop offset="0.55" stopColor={themeColors.accent} stopOpacity={isLight ? 0.08 : 0.10} />
+                  <Stop offset="1" stopColor={themeColors.primary} stopOpacity={0} />
+                </RadialGradient>
+              </Defs>
+              <Rect x="0" y="0" width="100" height="100" fill="url(#auraDriftGlow)" />
+            </Svg>
+          </Animated.View>
+        </>
+      )}
     </View>
   );
 });
 
 const styles = StyleSheet.create({
-  orb: {
+  clip: {
+    overflow: 'hidden',
+  },
+  driftingLayer: {
     position: 'absolute',
-    borderRadius: 9999,
   },
 });
 

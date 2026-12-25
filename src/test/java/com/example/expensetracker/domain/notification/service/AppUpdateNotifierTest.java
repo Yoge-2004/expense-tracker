@@ -80,7 +80,7 @@ class AppUpdateNotifierTest {
         assertEquals(NotificationType.APP_UPDATE, notice.getValue().type());
         assertEquals("app-update", notice.getValue().route());
         assertEquals("app-update:1.0.5", notice.getValue().dedupeKey());
-        assertTrue(notice.getValue().body().contains("v1.0.5"));
+        assertTrue(notice.getValue().title().contains("v1.0.5"));
         assertTrue(filter.getValue().test(behind));
         assertFalse(filter.getValue().test(current));
 

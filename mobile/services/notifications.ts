@@ -145,31 +145,31 @@ export async function ensureNotificationChannels(): Promise<void> {
   try {
     await Promise.all([
       Notifications.setNotificationChannelAsync("expense-reminders", {
-        name: "Daily Expense Reminders",
-        description: "Twice-daily reminders to keep your expense ledger up to date.",
+        name: "Daily check-ins",
+        description: "Gentle midday and evening nudges to keep spending up to date.",
         importance: Notifications.AndroidImportance.HIGH,
         sound: CUSTOM_NOTIFICATION_SOUND,
         vibrationPattern: [0, 250, 250, 250],
-        lightColor: "#D4AF37",
+        lightColor: "#8C4E79",
         enableVibrate: true,
         showBadge: true,
       }).catch(() => { }),
       Notifications.setNotificationChannelAsync(DEBIT_CHANNEL_ID, {
-        name: "Instant Debit & Transaction Alerts",
-        description: "Real-time alerts when debit/payment transactions occur.",
+        name: "Bank & UPI alerts",
+        description: "Quiet confirmations when a payment or deposit is logged for you.",
         importance: Notifications.AndroidImportance.MAX,
         sound: CUSTOM_NOTIFICATION_SOUND,
         vibrationPattern: [0, 200, 100, 200],
-        lightColor: "#D4AF37",
+        lightColor: "#8C4E79",
         enableVibrate: true,
         showBadge: true,
       }).catch(() => { }),
       Notifications.setNotificationChannelAsync(ALERTS_CHANNEL_ID, {
-        name: "ExpenseTracker Alerts",
-        description: "General reminders, savings targets, and server notifications.",
+        name: "Budgets, bills & goals",
+        description: "Heads-ups for upcoming bills, budget pacing, and goal wins.",
         importance: Notifications.AndroidImportance.HIGH,
         sound: CUSTOM_NOTIFICATION_SOUND,
-        lightColor: "#D4AF37",
+        lightColor: "#8C4E79",
         enableVibrate: true,
         showBadge: true,
       }).catch(() => { }),
@@ -488,24 +488,31 @@ export async function notifyInstantDebit(transaction: ParsedTransaction, autoAdd
     }
 
     const formattedAmt = formatNotificationAmount(transaction.amount, transaction.currency, 2);
-    const title = transaction.direction === "DEBIT"
-      ? (autoAdded ? `Auto-Added Debit: ${formattedAmt}` : `Debit Alert: ${formattedAmt}`)
-      : `Transaction Alert: ${formattedAmt}`;
+    const merchant = (transaction.merchant || '').trim();
+    const isDebit = transaction.direction === 'DEBIT';
+    const title = isDebit
+      ? merchant
+        ? `${formattedAmt} at ${merchant}`
+        : `Spent ${formattedAmt}`
+      : merchant
+        ? `Received ${formattedAmt} from ${merchant}`
+        : `Received ${formattedAmt}`;
 
-    const merchantStr = transaction.merchant ? ` at ${transaction.merchant}` : "";
-    const accStr = transaction.accountTail ? ` (Card/A/c xx${transaction.accountTail})` : "";
-    const suffix = autoAdded
-      ? `Recorded to your expenses automatically. Tap to view ledger.`
-      : `Tap to categorize or review now.`;
-    const verb = transaction.direction === "DEBIT" ? "Spent" : "Recorded";
-    const body = `${verb} ${formattedAmt}${merchantStr}${accStr}. ${suffix}`;
+    const tailStr = transaction.accountTail ? ` · ending ${transaction.accountTail}` : '';
+    const body = isDebit
+      ? autoAdded
+        ? `Logged to your spending${tailStr}. Tap to edit or pick a category.`
+        : `Looks like a new charge${tailStr}. Tap to save it.`
+      : autoAdded
+        ? `Added to your income${tailStr}. Tap to review.`
+        : `Looks like a new deposit${tailStr}. Tap to confirm.`;
 
     await Notifications.scheduleNotificationAsync({
       content: {
         title,
         body,
         sound: await resolveNotificationSound(),
-        color: "#D4AF37",
+        color: '#8C4E79',
         data: {
           appInternal: true,
           screen: "/(tabs)/index",
@@ -539,10 +546,10 @@ export async function notifyCapturedBatchSummary(expenseCount: number, incomeCou
 
     await Notifications.scheduleNotificationAsync({
       content: {
-        title: `Synced ${total} ${total === 1 ? 'Transaction' : 'Transactions'}`,
-        body: `Recorded ${parts.join(' and ')} to your ledger. Tap to review.`,
+        title: `Caught up on ${total} ${total === 1 ? 'entry' : 'entries'}`,
+        body: `Added ${parts.join(' and ')} from your recent bank alerts.`,
         sound: await resolveNotificationSound(),
-        color: '#D4AF37',
+        color: '#8C4E79',
         data: { appInternal: true, screen: '/(tabs)/index' },
         ...(Platform.OS === 'android' ? { channelId: DEBIT_CHANNEL_ID } : {}),
       },

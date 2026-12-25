@@ -173,6 +173,7 @@ class NotificationCaptureModule : Module() {
     /** Stores the authenticated session encrypted with Android Keystore for background recording. */
     Function("setCaptureSession") { baseUrl: String, userId: String, token: String ->
       CaptureSessionStore.saveSession(context, baseUrl, userId, token)
+      TransactionSyncJobService.ensurePeriodicCatchUp(context)
       BackgroundTransactionSync.syncAsync(context)
     }
 
@@ -184,6 +185,7 @@ class NotificationCaptureModule : Module() {
     /** Clears the background capture session on logout or session expiration. */
     Function("clearCaptureSession") {
       CaptureSessionStore.clearSession(context)
+      TransactionSyncJobService.cancelAll(context)
     }
 
     /** Mirrors instant-capture and notification-sound preferences into native background sync. */
@@ -201,6 +203,99 @@ class NotificationCaptureModule : Module() {
         BackgroundTransactionSync.syncAsync(context)
       }
       hasSession
+    }
+
+    /** Persists foreground-fetched categories so cold-start SMS/UPI background POSTs never wait on GET /categories. */
+    Function("syncCachedCategories") { userId: String, categoriesJson: String ->
+      BackgroundTransactionSync.syncCategoriesFromJson(context, userId, categoriesJson)
+    }
+
+    /** True when Android allows this app to post confirmation notifications (API 33+ POST_NOTIFICATIONS). */
+    Function("canPostNotifications") {
+      if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU) {
+        true
+      } else {
+        androidx.core.content.ContextCompat.checkSelfPermission(
+          context,
+          android.Manifest.permission.POST_NOTIFICATIONS
+        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+      }
+    }
+
+    /** Opens this app's notification settings screen directly. */
+    Function("openAppNotificationSettings") {
+      val intent = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+          .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+      } else {
+        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + context.packageName))
+      }
+      startSettings(intent)
+    }
+
+    /** True when the app is exempt from Android Doze / Battery Optimization delays. */
+    Function("isIgnoringBatteryOptimizations") {
+      if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.M) {
+        true
+      } else {
+        val pm = context.getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager
+        pm?.isIgnoringBatteryOptimizations(context.packageName) ?: false
+      }
+    }
+
+    /** Opens Android's Battery Optimization list (or App Info fallback) without requesting restricted permissions. */
+    Function("openBatteryOptimizationSettings") {
+      val openedList = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
+        startSettings(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+      } else {
+        false
+      }
+      if (openedList) true
+      else startSettings(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + context.packageName)))
+    }
+
+    /** Returns live diagnostics for native background transaction capture so UI can guide users accurately. */
+    Function("getBackgroundSyncStatus") {
+      val hasRawSession = CaptureSessionStore.hasStoredSession(context)
+      val sessionExpired = if (hasRawSession) CaptureSessionStore.isStoredSessionExpired(context) else false
+      val hasValidSession = hasRawSession && !sessionExpired && CaptureSessionStore.loadSession(context) != null
+      val pm = context.getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager
+      val batteryOk = if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.M) {
+        true
+      } else {
+        pm?.isIgnoringBatteryOptimizations(context.packageName) ?: false
+      }
+      val notifPostOk = if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU) {
+        true
+      } else {
+        androidx.core.content.ContextCompat.checkSelfPermission(
+          context,
+          android.Manifest.permission.POST_NOTIFICATIONS
+        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+      }
+      val enabledListeners = Settings.Secure.getString(context.contentResolver, "enabled_notification_listeners")
+      val accessGranted = enabledListeners.orEmpty().split(":").any {
+        ComponentName.unflattenFromString(it)?.packageName == context.packageName
+      }
+      val smsOk = androidx.core.content.ContextCompat.checkSelfPermission(
+        context,
+        android.Manifest.permission.RECEIVE_SMS
+      ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+      mapOf(
+        "hasNativeBackgroundSync" to true,
+        "hasSession" to hasValidSession,
+        "sessionExpired" to sessionExpired,
+        "queueSize" to CaptureStore.size(context),
+        "accessGranted" to accessGranted,
+        "hasSmsPermission" to smsOk,
+        "canPostNotifications" to notifPostOk,
+        "ignoringBatteryOptimizations" to batteryOk,
+        "instantAlertsEnabled" to CaptureSessionStore.isInstantAlertsEnabled(context),
+        "isPaused" to CaptureStore.isPaused(context),
+        "lastSyncAtMs" to CaptureSessionStore.getLastSyncAtMs(context),
+        "lastRecordedAtMs" to CaptureSessionStore.getLastRecordedAtMs(context),
+        "lastSyncError" to (CaptureSessionStore.getLastSyncError(context) ?: "")
+      )
     }
 
     /** True once Android allows this app to install APK packages ("Install unknown apps"). */

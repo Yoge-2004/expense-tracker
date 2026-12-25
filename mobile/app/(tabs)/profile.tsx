@@ -16,7 +16,6 @@ import {
   StyleSheet,
   View,
   TouchableOpacity,
-  Switch,
   ActivityIndicator,
   useWindowDimensions,
   Platform,
@@ -29,9 +28,8 @@ import { useAlert } from '../../context/AlertContext';
 import { apiRequest, ApiError, checkServerHealth, resolveAvatarUrl } from '../../services/api';
 import { OfflineBanner } from '../../components/OfflineBanner';
 import { WORLD_CURRENCIES } from '../../services/currency';
-import { Colors } from '../../constants/theme';
+import { Colors, ensureColorContrast, radius } from '../../constants/theme';
 import { Ionicons } from '@expo/vector-icons';
-import { LinearGradient } from 'expo-linear-gradient';
 import * as Haptics from 'expo-haptics';
 import * as DocumentPicker from 'expo-document-picker';
 import * as IntentLauncher from 'expo-intent-launcher';
@@ -46,12 +44,14 @@ import { MonthlyReportModal } from '../../components/MonthlyReportModal';
 import { HelpGuideModal } from '../../components/HelpGuideModal';
 import { AboutModal } from '../../components/AboutModal';
 import { ThemeStudioModal } from '../../components/ThemeStudioModal';
-import { ThemeToggleBtn } from '../../components/ThemeToggleBtn';
 import { CurrencySelectorModal } from '../../components/profile/CurrencySelectorModal';
 import { SecurityPinModal, PinChangeCredential } from '../../components/profile/SecurityPinModal';
 import { AvatarEditModal } from '../../components/profile/AvatarEditModal';
 import { DeleteAccountModal } from '../../components/profile/DeleteAccountModal';
 import { NotificationCaptureCard } from '../../components/profile/NotificationCaptureCard';
+import { AnimatedUnderlineTabs, AnimatedTabPanel } from '../../components/AnimatedUnderlineTabs';
+import { SettingsRow, SettingsToggleRow } from '../../components/settings/SettingsRow';
+import { SettingsSection } from '../../components/settings/SettingsSection';
 import { checkForAppUpdate, AppReleaseInfo, DISPLAY_VERSION } from '../../services/appUpdate';
 import { useUpdate } from '../../context/UpdateContext';
 import {
@@ -697,40 +697,15 @@ export default function ProfileScreen() {
 
         {/* Header */}
         <View style={styles.header}>
-          <Text style={[styles.pageTitle, { color: c.text }]}>Settings & Profile</Text>
+          <Text display style={[styles.pageTitle, { color: c.text }]}>Profile</Text>
           <Text style={[styles.pageSubtitle, { color: c.textMuted }]}>
-            Preferences, categories, currency, and security
+            Appearance, alerts, currency, and security
           </Text>
         </View>
 
-        {/* User Card */}
-        <StaggeredView delay={100} direction="up">
-          <View
-            style={[
-              styles.userCard,
-              {
-                backgroundColor: c.card,
-                borderColor: c.borderAccent,
-                overflow: 'hidden',
-                shadowColor: c.primary,
-                shadowOffset: { width: 0, height: 10 },
-                shadowOpacity: isLight ? 0.08 : 0.16,
-                shadowRadius: 20,
-                elevation: 7,
-              },
-            ]}
-          >
-            <LinearGradient
-              colors={isLight ? [c.primary + '14', c.surface, c.highlight + '0C'] : [c.primary + '1C', c.surface, c.highlight + '12']}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              pointerEvents="none"
-              style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}
-            />
-            <View
-              pointerEvents="none"
-              style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 3, backgroundColor: c.primary, opacity: 0.9 }}
-            />
+        {/* User Card (tonal M3 surface) */}
+        <StaggeredView delay={80} direction="up">
+          <View style={[styles.userCard, { backgroundColor: c.cardTotalBg }]}>
             <View style={styles.userCardTop}>
               <TouchableOpacity
                 activeOpacity={0.8}
@@ -739,15 +714,15 @@ export default function ProfileScreen() {
                 accessibilityRole="button"
                 accessibilityLabel="Update profile picture"
               >
-                <View style={[styles.bigAvatar, { backgroundColor: c.primary, borderColor: c.primary, borderWidth: 2.5, shadowColor: c.primary, shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.28, shadowRadius: 10, elevation: 5 }]}>
+                <View style={[styles.bigAvatar, { backgroundColor: c.primary }]}>
                   {profilePicture ? (
                     <Image source={{ uri: resolveAvatarUrl(profilePicture) || undefined }} style={styles.bigAvatarImg} />
                   ) : (
                     <Text style={[styles.avatarLetter, { color: c.onPrimary }]}>{(userName || 'U').charAt(0).toUpperCase()}</Text>
                   )}
                 </View>
-                <View style={[styles.avatarEditBadge, { backgroundColor: c.card, borderColor: c.border }]}>
-                  <Ionicons name="camera" size={12} color={c.primary} />
+                <View style={[styles.avatarEditBadge, { backgroundColor: c.card }]}>
+                  <Ionicons name="camera" size={12} color={ensureColorContrast(c.primary, c.card, 4.5)} />
                 </View>
               </TouchableOpacity>
               <View style={styles.userMeta}>
@@ -756,7 +731,7 @@ export default function ProfileScreen() {
                     <TextInput
                       style={[
                         styles.editInput,
-                        { backgroundColor: c.inputBg, borderColor: c.border, color: c.text },
+                        { backgroundColor: c.card, color: c.text },
                       ]}
                       value={nickname}
                       onChangeText={setNickname}
@@ -773,7 +748,7 @@ export default function ProfileScreen() {
                     </TouchableOpacity>
                     <TouchableOpacity
                       onPress={handleCancelEditNickname}
-                      style={[styles.cancelNickBtn, { backgroundColor: c.inputBg, borderColor: c.border }]}
+                      style={[styles.cancelNickBtn, { backgroundColor: c.card }]}
                       accessibilityLabel="Cancel editing display name"
                       accessibilityRole="button"
                     >
@@ -782,623 +757,359 @@ export default function ProfileScreen() {
                   </View>
                 ) : (
                   <View style={styles.nameRow}>
-                    <Text style={[styles.userNameText, { color: c.text }]}>{userName || 'User'}</Text>
+                    <Text display style={[styles.userNameText, { color: c.text }]}>{userName || 'User'}</Text>
                     <TouchableOpacity
                       onPress={() => {
                         setNickname(userName || '');
                         setIsEditing(true);
                       }}
+                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                       accessibilityLabel="Edit display name"
                       accessibilityRole="button"
                     >
-                      <Ionicons name="pencil" size={16} color={c.textMuted} />
+                      <Ionicons name="pencil-outline" size={16} color={c.textMuted} />
                     </TouchableOpacity>
                   </View>
                 )}
-                <Text style={[styles.memberBadgeText, { color: c.primary }]}>Active Account</Text>
+                <View style={styles.profileSummaryRow}>
+                  <Text
+                    style={[
+                      styles.memberBadgeText,
+                      { color: ensureColorContrast(c.primary, c.cardTotalBg, 4.5) },
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {isLight ? 'Light' : 'Dark'} · {currItem?.code || currency} · {hasSecurityPin ? 'PIN active' : 'No PIN'}
+                  </Text>
+                </View>
               </View>
             </View>
           </View>
         </StaggeredView>
 
-        {/* Quick Settings Category Filter Rail */}
-        <StaggeredView delay={120} direction="up">
-          <View style={[styles.settingsFilterRail, { backgroundColor: c.card, borderColor: c.border }]}>
-            {[
-              { key: 'all' as const, label: 'All', color: c.primary, text: c.onPrimary },
-              { key: 'appearance' as const, label: 'Style', color: c.highlight, text: c.onPrimary },
-              { key: 'capture' as const, label: 'Alerts', color: c.accent, text: c.onAccent || '#FFFFFF' },
-              { key: 'security' as const, label: 'Security', color: c.teal, text: '#FFFFFF' },
-              { key: 'app' as const, label: 'App', color: c.primary, text: c.onPrimary },
-            ].map((tab) => {
-              const active = settingsTab === tab.key;
-              return (
-                <TouchableOpacity
-                  key={tab.key}
-                  onPress={() => {
-                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-                    setSettingsTab(tab.key);
-                  }}
-                  style={[styles.settingsFilterPill, active && { backgroundColor: tab.color }]}
-                  accessibilityRole="tab"
-                  accessibilityState={{ selected: active }}
-                >
-                  <Text style={[styles.settingsFilterText, { color: active ? tab.text : c.textMuted }]} numberOfLines={1}>
-                    {tab.label}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
-          </View>
-        </StaggeredView>
+        {/* Quick Settings Filter (animated hairline underline tabs) */}
+        <AnimatedUnderlineTabs
+          tabs={[
+            { key: 'all', label: 'All' },
+            { key: 'appearance', label: 'Style' },
+            { key: 'capture', label: 'Alerts' },
+            { key: 'security', label: 'Security' },
+            { key: 'app', label: 'App' },
+          ]}
+          activeKey={settingsTab}
+          onChange={setSettingsTab}
+          colors={c}
+          style={{ marginBottom: 20 }}
+        />
 
-        {/* 1. Appearance & Ledger Section */}
+        <AnimatedTabPanel
+          tabKey={settingsTab}
+          tabIndex={['all', 'appearance', 'capture', 'security', 'app'].indexOf(settingsTab)}
+        >
+
+        {/* 1. Appearance & ledger */}
         {(settingsTab === 'all' || settingsTab === 'appearance') && (
-        <StaggeredView delay={150} direction="up">
-          <Text style={[styles.sectionTitle, { color: c.textMuted }]}>APPEARANCE &amp; LEDGER</Text>
-          <View style={[styles.menuBlock, { backgroundColor: c.card, borderColor: c.border }]}>
-            <TouchableOpacity
-              activeOpacity={0.8}
-              onPress={() => {
-                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => { });
-                void toggleTheme();
-              }}
-              style={[styles.menuRow, { borderBottomColor: c.border }]}
-              accessibilityRole="button"
-              accessibilityLabel={`Toggle Appearance Theme, currently ${isLight ? 'Light Elegance' : 'Dark Obsidian'}`}
-            >
-              <View style={styles.menuRowLeft}>
-                <View style={[styles.menuIconBox, { backgroundColor: c.primary + '18' }]}>
-                  <Ionicons name={isLight ? 'sunny' : 'moon'} size={18} color={c.primary} />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={[styles.menuRowTitle, { color: c.text }]}>Appearance Theme</Text>
-                  <Text style={[styles.menuRowSub, { color: c.textMuted }]}>
-                    Currently: {isLight ? 'Light Elegance' : 'Dark Obsidian'}
-                  </Text>
-                </View>
-              </View>
-              <View pointerEvents="none">
-                <ThemeToggleBtn />
-              </View>
-            </TouchableOpacity>
-
-            {/* Appearance & Theming Studio */}
-            <TouchableOpacity
-              activeOpacity={0.8}
-              onPress={() => {
-                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => { });
-                setShowThemeStudioModal(true);
-              }}
-              style={[styles.menuRow, { borderBottomColor: c.border }]}
-              accessibilityRole="button"
-              accessibilityLabel="Open Appearance and Theme Studio"
-            >
-              <View style={styles.menuRowLeft}>
-                <View style={[styles.menuIconBox, { backgroundColor: c.primary + "18" }]}>
-                  <Ionicons name="color-palette-outline" size={18} color={c.primary} />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                    <Text style={[styles.menuRowTitle, { color: c.text }]}>Studio & Appearance</Text>
-                    <View style={{ backgroundColor: c.primary + "22", paddingHorizontal: 6, paddingVertical: 1, borderRadius: 4 }}>
-                      <Text style={{ fontSize: 9.5, fontWeight: "800", color: c.primary }}>STUDIO</Text>
-                    </View>
-                  </View>
-                  <Text style={[styles.menuRowSub, { color: c.textMuted }]}>
-                    Fonts, atmospheric wallpapers & auto-extracted palettes
-                  </Text>
-                </View>
-              </View>
-              <Ionicons name="chevron-forward" size={18} color={c.textMuted} />
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              activeOpacity={0.8}
-              onPress={() => {
-                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => { });
-                setShowCurrencyModal(true);
-              }}
-              style={[styles.menuRow, { borderBottomColor: c.border }]}
-              accessibilityRole="button"
-              accessibilityLabel="Select Primary Currency"
-            >
-              <View style={styles.menuRowLeft}>
-                <View style={[styles.menuIconBox, { backgroundColor: c.teal + '18' }]}>
-                  <Text style={[styles.menuCurrencySymbol, { color: c.teal }]}>
-                    {currItem?.symbol || '₹'}
-                  </Text>
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={[styles.menuRowTitle, { color: c.text }]}>Primary Currency</Text>
-                  <Text style={[styles.menuRowSub, { color: c.textMuted }]}>
-                    {currItem ? `${currItem.code} (${currItem.name})` : currency}
-                  </Text>
-                </View>
-              </View>
-              <Ionicons name="chevron-forward" size={18} color={c.textMuted} />
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              activeOpacity={0.8}
-              onPress={() => {
-                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => { });
-                setShowCategoryModal(true);
-              }}
-              style={[styles.menuRow, { borderBottomColor: c.border }]}
-              accessibilityRole="button"
-              accessibilityLabel="Manage Categories"
-            >
-              <View style={styles.menuRowLeft}>
-                <View style={[styles.menuIconBox, { backgroundColor: c.primary + '18' }]}>
-                  <Ionicons name="pricetags-outline" size={18} color={c.primary} />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={[styles.menuRowTitle, { color: c.text }]}>Manage Categories</Text>
-                  <Text style={[styles.menuRowSub, { color: c.textMuted }]}>
-                    Create, rename, or color custom categories
-                  </Text>
-                </View>
-              </View>
-              <Ionicons name="chevron-forward" size={18} color={c.textMuted} />
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              activeOpacity={0.8}
-              onPress={() => {
-                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => { });
-                setShowReportModal(true);
-              }}
-              style={styles.menuRow}
-              accessibilityRole="button"
-              accessibilityLabel="Open Monthly Financial Report"
-            >
-              <View style={styles.menuRowLeft}>
-                <View style={[styles.menuIconBox, { backgroundColor: c.accent + '18' }]}>
-                  <Ionicons name="document-text-outline" size={18} color={c.accent} />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={[styles.menuRowTitle, { color: c.text }]}>Monthly Financial Report</Text>
-                  <Text style={[styles.menuRowSub, { color: c.textMuted }]}>
-                    Generate, share, and email executive statements
-                  </Text>
-                </View>
-              </View>
-              <Ionicons name="chevron-forward" size={18} color={c.textMuted} />
-            </TouchableOpacity>
-          </View>
-        </StaggeredView>
-
+          <StaggeredView key={`appearance-${settingsTab}`} delay={0} duration={240} direction="up">
+            <SettingsSection colors={c} title="Appearance & ledger">
+              <SettingsToggleRow
+                colors={c}
+                isLight={isLight}
+                icon={isLight ? 'sunny-outline' : 'moon-outline'}
+                iconTone="muted"
+                title="Dark mode"
+                subtitle={isLight ? 'Light paper surface' : 'Dark obsidian surface'}
+                value={!isLight}
+                onValueChange={() => { void toggleTheme(); }}
+              />
+              <SettingsRow
+                colors={c}
+                icon="color-palette-outline"
+                iconTone="primary"
+                title="Appearance studio"
+                subtitle="Fonts, wallpapers, and custom colors"
+                showChevron
+                onPress={() => setShowThemeStudioModal(true)}
+                accessibilityLabel="Open Appearance studio"
+              />
+              <SettingsRow
+                colors={c}
+                leading={<Text style={[styles.menuCurrencySymbol, { color: c.text }]}>{currItem?.symbol || '₹'}</Text>}
+                title="Currency"
+                subtitle={currItem?.name || currency}
+                value={currItem ? `${currItem.symbol} ${currItem.code}` : currency}
+                showChevron
+                onPress={() => setShowCurrencyModal(true)}
+                accessibilityLabel="Select primary currency"
+              />
+              <SettingsRow
+                colors={c}
+                icon="pricetags-outline"
+                title="Categories"
+                subtitle="Create, rename, or remove categories"
+                showChevron
+                onPress={() => setShowCategoryModal(true)}
+                accessibilityLabel="Manage categories"
+              />
+              <SettingsRow
+                colors={c}
+                icon="document-text-outline"
+                title="Monthly report"
+                subtitle="Export, share, or email summaries"
+                showChevron
+                isLast
+                onPress={() => setShowReportModal(true)}
+                accessibilityLabel="Open monthly financial report"
+              />
+            </SettingsSection>
+          </StaggeredView>
         )}
 
-        {/* 2. Auto-Capture & Alerts */}
-        {(settingsTab === 'all' || settingsTab === 'capture') && (
-        <StaggeredView delay={180} direction="up">
-          <Text style={[styles.sectionTitle, { color: c.textMuted }]}>AUTO-CAPTURE &amp; ALERTS</Text>
-          <NotificationCaptureCard colors={c} />
-          <View style={[styles.menuBlock, { backgroundColor: c.card, borderColor: c.border }]}>
-            <TouchableOpacity
-              activeOpacity={0.8}
-              onPress={() => {
-                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-                setShowAlertSwitches((prev) => !prev);
-              }}
-              style={[styles.menuRow, showAlertSwitches && { borderBottomColor: c.border }]}
-              accessibilityRole="button"
-              accessibilityState={{ expanded: showAlertSwitches }}
-            >
-              <View style={styles.menuRowLeft}>
-                <View style={[styles.menuIconBox, { backgroundColor: c.highlight + '18' }]}>
-                  <Ionicons name="notifications-outline" size={18} color={c.highlight} />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={[styles.menuRowTitle, { color: c.text }]}>Reminders &amp; Alert Toggles</Text>
-                  <Text style={[styles.menuRowSub, { color: c.textMuted }]}>
-                    {showAlertSwitches ? 'Hide daily reminders, insights & debit alerts' : 'Daily check-ins, smart schedule & confirmations'}
-                  </Text>
-                </View>
-              </View>
-              <Ionicons name={showAlertSwitches ? 'chevron-up' : 'chevron-down'} size={18} color={c.textMuted} />
-            </TouchableOpacity>
-            {showAlertSwitches && (
-              <>
-            <View style={[styles.menuRow, { borderBottomColor: c.border }]}>
-              <View style={styles.menuRowLeft}>
-                <View style={[styles.menuIconBox, { backgroundColor: c.primary + '18' }]}>
-                  <Ionicons name="notifications-outline" size={18} color={c.primary} />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={[styles.menuRowTitle, { color: c.text }]}>Daily Reminders</Text>
-                  <Text style={[styles.menuRowSub, { color: c.textMuted }]}>
-                    Twice-daily check-ins (1:30 PM & 8:30 PM)
-                  </Text>
-                </View>
-              </View>
-              <Switch
+        {/* 2. Auto-capture & alerts */}
+        {(settingsTab === 'all' || settingsTab === 'capture') && (() => {
+          const alertsExpanded = settingsTab === 'capture' || showAlertSwitches;
+          const smsExpanded = settingsTab === 'capture' || showSmsTools;
+
+          const reminderRows = (
+            <>
+              <SettingsToggleRow
+                colors={c}
+                isLight={isLight}
+                icon="notifications-outline"
+                title="Daily reminders"
+                subtitle="Twice-daily check-ins (1:30 PM & 8:30 PM)"
                 value={remindersEnabled}
                 onValueChange={handleToggleReminders}
-                trackColor={{ false: c.border, true: c.primary }}
               />
-            </View>
-
-            <View style={[styles.menuRow, { borderBottomColor: c.border }]}>
-              <View style={styles.menuRowLeft}>
-                <View style={[styles.menuIconBox, { backgroundColor: c.teal + '18' }]}>
-                  <Ionicons name="sparkles-outline" size={18} color={c.teal} />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={[styles.menuRowTitle, { color: c.text }]}>Smart Insights & Schedule</Text>
-                  <Text style={[styles.menuRowSub, { color: c.textMuted }]}>
-                    Morning plan, bills, weekend & monthly reviews
-                  </Text>
-                </View>
-              </View>
-              <Switch
+              <SettingsToggleRow
+                colors={c}
+                isLight={isLight}
+                icon="sparkles-outline"
+                title="Smart insights & schedule"
+                subtitle="Morning plan, bills, weekend & monthly reviews"
                 value={smartRemindersEnabled}
                 onValueChange={handleToggleSmartReminders}
-                trackColor={{ false: c.border, true: c.primary }}
               />
-            </View>
-
-            <View style={[styles.menuRow, { borderBottomColor: c.border }]}>
-              <View style={styles.menuRowLeft}>
-                <View style={[styles.menuIconBox, { backgroundColor: c.primary + '18' }]}>
-                  <Ionicons name="checkmark-done-circle-outline" size={18} color={c.primary} />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={[styles.menuRowTitle, { color: c.text }]}>Transaction Confirmations</Text>
-                  <Text style={[styles.menuRowSub, { color: c.textMuted }]}>
-                    In-app notification upon recording debits or credits
-                  </Text>
-                </View>
-              </View>
-              <Switch
+              <SettingsToggleRow
+                colors={c}
+                isLight={isLight}
+                icon="checkmark-done-circle-outline"
+                title="Transaction confirmations"
+                subtitle="In-app notice after recording debits or credits"
                 value={transactionAlertsEnabled}
                 onValueChange={handleToggleTransactionAlerts}
-                trackColor={{ false: c.border, true: c.primary }}
               />
-            </View>
-
-            <View style={[styles.menuRow, { borderBottomColor: c.border }]}>
-              <View style={styles.menuRowLeft}>
-                <View style={[styles.menuIconBox, { backgroundColor: c.accent + '18' }]}>
-                  <Ionicons name="flash-outline" size={18} color={c.accent} />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={[styles.menuRowTitle, { color: c.text }]}>Instant Bank Debit Detection</Text>
-                  <Text style={[styles.menuRowSub, { color: c.textMuted }]}>
-                    Auto-capture expenses from SMS alerts
-                  </Text>
-                </View>
-              </View>
-              <Switch
+              <SettingsToggleRow
+                colors={c}
+                isLight={isLight}
+                icon="flash-outline"
+                title="Instant bank debit detection"
+                subtitle="Auto-capture expenses from SMS alerts"
                 value={instantDebitEnabled}
                 onValueChange={handleToggleInstantDebit}
-                trackColor={{ false: c.border, true: c.primary }}
+                isLast={settingsTab === 'capture'}
               />
-            </View>
+            </>
+          );
 
-              </>
-            )}
-            <TouchableOpacity
-              activeOpacity={0.8}
-              onPress={() => {
-                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => { });
-                setShowSmsTools((prev) => !prev);
-              }}
-              style={[styles.menuRow, showSmsTools && { borderBottomColor: c.border }]}
-              accessibilityRole="button"
-              accessibilityState={{ expanded: showSmsTools }}
-              accessibilityLabel="SMS Tools & Diagnostics"
-            >
-              <View style={styles.menuRowLeft}>
-                <View style={[styles.menuIconBox, { backgroundColor: c.primary + '18' }]}>
-                  <Ionicons name="construct-outline" size={18} color={c.primary} />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={[styles.menuRowTitle, { color: c.text }]}>SMS Tools &amp; Diagnostics</Text>
-                  <Text style={[styles.menuRowSub, { color: c.textMuted }]}>
-                    {showSmsTools ? 'Hide clipboard ingest, test alert & system settings' : 'Clipboard ingest, test alert & system settings'}
-                  </Text>
-                </View>
-              </View>
-              <Ionicons name={showSmsTools ? 'chevron-up' : 'chevron-down'} size={18} color={c.textMuted} />
-            </TouchableOpacity>
+          const smsToolRows = (
+            <>
+              <SettingsRow
+                colors={c}
+                icon="play-outline"
+                iconTone="primary"
+                title="Test debit simulation"
+                subtitle="Simulate receiving a bank debit SMS"
+                showChevron
+                onPress={handleSimulateDebit}
+              />
+              <SettingsRow
+                colors={c}
+                icon="clipboard-outline"
+                iconTone="primary"
+                title="Ingest copied bank SMS"
+                subtitle="Parse SMS text currently on clipboard"
+                showChevron
+                onPress={handlePasteAndIngestSms}
+              />
+              <SettingsRow
+                colors={c}
+                icon="options-outline"
+                title="System notification settings"
+                subtitle="Manage notification listener access"
+                showChevron
+                isLast
+                onPress={handleOpenNotificationAccess}
+              />
+            </>
+          );
 
-            {showSmsTools && (
-              <>
-                <TouchableOpacity
-                  activeOpacity={0.8}
-                  onPress={handleSimulateDebit}
-                  style={[styles.menuRow, { borderBottomColor: c.border }]}
-                  accessibilityRole="button"
-                  accessibilityLabel="Test Debit Simulation"
-                >
-                  <View style={styles.menuRowLeft}>
-                    <View style={[styles.menuIconBox, { backgroundColor: c.accent + '18' }]}>
-                      <Ionicons name="play-outline" size={18} color={c.accent} />
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={[styles.menuRowTitle, { color: c.text }]}>Test Debit Simulation</Text>
-                      <Text style={[styles.menuRowSub, { color: c.textMuted }]}>
-                        Simulate receiving a bank debit SMS
-                      </Text>
-                    </View>
-                  </View>
-                  <Ionicons name="chevron-forward" size={18} color={c.textMuted} />
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  activeOpacity={0.8}
-                  onPress={handlePasteAndIngestSms}
-                  style={[styles.menuRow, { borderBottomColor: c.border }]}
-                  accessibilityRole="button"
-                  accessibilityLabel="Ingest Copied Bank SMS"
-                >
-                  <View style={styles.menuRowLeft}>
-                    <View style={[styles.menuIconBox, { backgroundColor: c.primary + '18' }]}>
-                      <Ionicons name="clipboard-outline" size={18} color={c.primary} />
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={[styles.menuRowTitle, { color: c.text }]}>Ingest Copied Bank SMS</Text>
-                      <Text style={[styles.menuRowSub, { color: c.textMuted }]}>
-                        Parse & record SMS text currently on clipboard
-                      </Text>
-                    </View>
-                  </View>
-                  <Ionicons name="chevron-forward" size={18} color={c.textMuted} />
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  activeOpacity={0.8}
-                  onPress={handleOpenNotificationAccess}
-                  style={styles.menuRow}
-                  accessibilityRole="button"
-                  accessibilityLabel="Open System Notification Settings"
-                >
-                  <View style={styles.menuRowLeft}>
-                    <View style={[styles.menuIconBox, { backgroundColor: c.accent + '18' }]}>
-                      <Ionicons name="notifications-outline" size={18} color={c.accent} />
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={[styles.menuRowTitle, { color: c.text }]}>System Notification Settings</Text>
-                      <Text style={[styles.menuRowSub, { color: c.textMuted }]}>
-                        Configure system notification & listener access
-                      </Text>
-                    </View>
-                  </View>
-                  <Ionicons name="chevron-forward" size={18} color={c.textMuted} />
-                </TouchableOpacity>
-
-                <View style={{ padding: 12, backgroundColor: c.primary + '14', borderRadius: 10, margin: 12, borderWidth: 1, borderColor: c.primary + '40' }}>
-                  <Text style={{ fontSize: 11.5, lineHeight: 17, color: c.text }}>
-                    <Text style={{ fontWeight: '700' }}>How Bank SMS capture works:</Text> Whenever you receive a bank debit SMS, copy it or allow Notification Access. ExpenseTracker automatically parses the amount &amp; merchant when you open the app or tap &quot;Paste SMS&quot; on the Record screen.
-                  </Text>
-                </View>
-              </>
-            )}
-          </View>
-        </StaggeredView>
-
-        )}
-
-        {/* 3. App & Updates Section */}
-        {(settingsTab === 'all' || settingsTab === 'app') && (
-        <StaggeredView delay={210} direction="up">
-          <Text style={[styles.sectionTitle, { color: c.textMuted }]}>APP &amp; UPDATES</Text>
-          <View style={[styles.menuBlock, { backgroundColor: c.card, borderColor: c.border }]}>
-            <TouchableOpacity
-              activeOpacity={0.8}
-              onPress={() => {
-                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => { });
-                setShowHelpModal(true);
-              }}
-              style={[styles.menuRow, { borderBottomColor: c.border }]}
-              accessibilityRole="button"
-              accessibilityLabel="Open User Guide and Help"
-            >
-              <View style={styles.menuRowLeft}>
-                <View style={[styles.menuIconBox, { backgroundColor: c.primary + '18' }]}>
-                  <Ionicons name="book-outline" size={18} color={c.primary} />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={[styles.menuRowTitle, { color: c.text }]}>User Guide & Help</Text>
-                  <Text style={[styles.menuRowSub, { color: c.textMuted }]}>
-                    How to use features, logging, and shortcuts
-                  </Text>
-                </View>
-              </View>
-              <Ionicons name="chevron-forward" size={18} color={c.textMuted} />
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              activeOpacity={0.8}
-              onPress={handleCheckUpdate}
-              style={[styles.menuRow, { borderBottomColor: c.border }]}
-              accessibilityRole="button"
-              accessibilityLabel="Check for Updates"
-            >
-              <View style={styles.menuRowLeft}>
-                <View style={[styles.menuIconBox, { backgroundColor: c.primary + '18' }]}>
-                  <Ionicons name="cloud-download-outline" size={18} color={c.primary} />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={[styles.menuRowTitle, { color: c.text }]}>Check for Updates</Text>
-                  <Text style={[styles.menuRowSub, { color: c.textMuted }]}>
-                    {checkingUpdate
-                      ? 'Checking GitHub releases...'
-                      : updateInfo?.hasUpdate
-                        ? 'New release available (' + updateInfo.latestVersion + ')'
-                        : 'Version ' + DISPLAY_VERSION + ' • Latest'}
-                  </Text>
-                </View>
-              </View>
-              {checkingUpdate ? (
-                <ActivityIndicator size="small" color={c.primary} />
-              ) : updateInfo?.hasUpdate ? (
-                <View style={[styles.updateBadge, { backgroundColor: c.accent }]}>
-                  <Text style={[styles.updateBadgeText, { color: c.onAccent }]}>UPDATE</Text>
-                </View>
-              ) : (
-                <Ionicons name="chevron-forward" size={18} color={c.textMuted} />
-              )}
-            </TouchableOpacity>
-
-            {Platform.OS === 'android' && (
-              <>
-                <View
-                  style={[
-                    styles.menuRow,
-                    { borderBottomColor: c.border, justifyContent: 'space-between' },
-                  ]}
-                >
-                  <View style={styles.menuRowLeft}>
-                    <View style={[styles.menuIconBox, { backgroundColor: c.primary + '18' }]}>
-                      <Ionicons name="sync-outline" size={18} color={c.primary} />
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={[styles.menuRowTitle, { color: c.text }]}>Auto-Update Daemon</Text>
-                      <Text style={[styles.menuRowSub, { color: c.textMuted }]}>
-                        {autoUpdateConfig.enabled
-                          ? 'Background daemon checks, downloads & readies APK updates'
-                          : 'Manual update checks only'}
-                      </Text>
-                    </View>
-                  </View>
-                  <Switch
-                    value={autoUpdateConfig.enabled}
-                    onValueChange={(val) => {
-                      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-                      void setAutoUpdateEnabled(val);
-                    }}
-                    trackColor={{ false: c.border, true: c.primary }}
+          return (
+            <StaggeredView key={`capture-${settingsTab}`} delay={settingsTab === 'all' ? 40 : 0} duration={240} direction="up">
+              <Text style={[styles.sectionTitle, { color: c.textMuted }]}>
+                {settingsTab === 'capture' ? 'Reminders & notifications' : 'Auto-capture & alerts'}
+              </Text>
+              <NotificationCaptureCard colors={c} />
+              <SettingsSection colors={c}>
+                {settingsTab !== 'capture' && (
+                  <SettingsRow
+                    colors={c}
+                    icon="notifications-outline"
+                    iconTone="primary"
+                    title="Reminders & alert toggles"
+                    subtitle={alertsExpanded ? 'Hide daily check-ins, insights & debit alerts' : 'Daily check-ins, smart schedule & confirmations'}
+                    showChevron
+                    chevronIcon={alertsExpanded ? 'chevron-up' : 'chevron-down'}
+                    accessibilityExpanded={alertsExpanded}
+                    onPress={() => setShowAlertSwitches((prev) => !prev)}
                   />
-                </View>
+                )}
+                {alertsExpanded && reminderRows}
+                {settingsTab !== 'capture' && (
+                  <SettingsRow
+                    colors={c}
+                    icon="construct-outline"
+                    iconTone="primary"
+                    title="SMS tools & diagnostics"
+                    subtitle={smsExpanded ? 'Hide clipboard ingest, test alert & system settings' : 'Clipboard ingest, test alert & system settings'}
+                    showChevron
+                    chevronIcon={smsExpanded ? 'chevron-up' : 'chevron-down'}
+                    isLast={!smsExpanded}
+                    accessibilityExpanded={smsExpanded}
+                    onPress={() => setShowSmsTools((prev) => !prev)}
+                  />
+                )}
+                {settingsTab !== 'capture' && smsExpanded && smsToolRows}
+              </SettingsSection>
 
-                <TouchableOpacity
-                  activeOpacity={0.8}
-                  onPress={() => {
-                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-                    void openUnknownAppsSettings();
-                  }}
-                  style={[styles.menuRow, { borderBottomColor: c.border }]}
-                  accessibilityRole="button"
-                  accessibilityLabel="Install Unknown Apps Permission"
-                >
-                  <View style={styles.menuRowLeft}>
-                    <View
-                      style={[
-                        styles.menuIconBox,
-                        { backgroundColor: (canInstallPackages ? c.teal : c.accent) + '18' },
-                      ]}
-                    >
-                      <Ionicons
-                        name={canInstallPackages ? 'shield-checkmark-outline' : 'lock-open-outline'}
-                        size={18}
-                        color={canInstallPackages ? c.teal : c.accent}
-                      />
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={[styles.menuRowTitle, { color: c.text }]}>Install Unknown Apps</Text>
-                      <Text style={[styles.menuRowSub, { color: c.textMuted }]}>
-                        {canInstallPackages
-                          ? 'Allowed • Ready for direct APK installs (Scan app on Play Protect prompt)'
-                          : 'Action needed • Tap to allow installs from Expense Tracker'}
-                      </Text>
-                    </View>
-                  </View>
-                  <Ionicons name="chevron-forward" size={18} color={c.textMuted} />
-                </TouchableOpacity>
-              </>
-            )}
-
-            <TouchableOpacity
-              activeOpacity={0.8}
-              onPress={() => {
-                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => { });
-                setShowAboutModal(true);
-              }}
-              style={styles.menuRow}
-              accessibilityRole="button"
-              accessibilityLabel="About ExpenseTracker"
-            >
-              <View style={styles.menuRowLeft}>
-                <View style={[styles.menuIconBox, { backgroundColor: c.teal + '18' }]}>
-                  <Ionicons name="information-circle-outline" size={18} color={c.teal} />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={[styles.menuRowTitle, { color: c.text }]}>About ExpenseTracker</Text>
-                  <Text style={[styles.menuRowSub, { color: c.textMuted }]}>
-                    Executive Edition • {DISPLAY_VERSION}
-                  </Text>
-                </View>
-              </View>
-              <Ionicons name="chevron-forward" size={18} color={c.textMuted} />
-            </TouchableOpacity>
-          </View>
-        </StaggeredView>
-
-        )}
-
-        {/* 4. Security & Account */}
-        {(settingsTab === 'all' || settingsTab === 'security') && (
-        <StaggeredView delay={240} direction="up">
-          <Text style={[styles.sectionTitle, { color: c.textMuted }]}>SECURITY &amp; ACCOUNT</Text>
-          <View style={[styles.menuBlock, { backgroundColor: c.card, borderColor: c.border }]}>
-            {isBiometricsAvailable && (
-              <View
-                style={[
-                  styles.menuRow,
-                  { borderBottomColor: c.border, justifyContent: 'space-between' },
-                ]}
-              >
-                <View style={styles.menuRowLeft}>
-                  <View style={[styles.menuIconBox, { backgroundColor: c.primary + '18' }]}>
-                    <Ionicons name="finger-print-outline" size={18} color={c.primary} />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={[styles.menuRowTitle, { color: c.text }]}>Biometric Unlock</Text>
-                    <Text style={[styles.menuRowSub, { color: c.textMuted }]}>
-                      {isBiometricEnabled
-                        ? 'Enabled (Face ID / Fingerprint active)'
-                        : 'Disabled (Tap to enable)'}
+              {settingsTab === 'capture' && (
+                <>
+                  <SettingsSection colors={c} title="SMS tools & diagnostics">
+                    {smsToolRows}
+                  </SettingsSection>
+                  <View style={[styles.infoCallout, { backgroundColor: c.cardTotalBg }]}>
+                    <Text style={[styles.infoCalloutText, { color: c.text }]}>
+                      <Text style={{ fontWeight: '700' }}>How bank SMS capture works: </Text>
+                      Copy a debit alert or enable Notification Access. ExpenseTracker parses the amount and merchant when you open the app or tap Paste SMS on Add.
                     </Text>
                   </View>
-                </View>
-                <Switch
+                </>
+              )}
+            </StaggeredView>
+          );
+        })()}
+
+        {/* 3. App & updates */}
+        {(settingsTab === 'all' || settingsTab === 'app') && (
+          <StaggeredView key={`app-${settingsTab}`} delay={settingsTab === 'all' ? 80 : 0} duration={240} direction="up">
+            <SettingsSection colors={c} title="App & updates">
+              <SettingsRow
+                colors={c}
+                icon="book-outline"
+                title="User guide & help"
+                subtitle="Features, logging tips, and shortcuts"
+                showChevron
+                onPress={() => setShowHelpModal(true)}
+              />
+              <SettingsRow
+                colors={c}
+                icon="cloud-download-outline"
+                iconTone="primary"
+                title="Check for updates"
+                subtitle={
+                  checkingUpdate
+                    ? 'Checking latest release...'
+                    : updateInfo?.hasUpdate
+                      ? `New release available (${updateInfo.latestVersion})`
+                      : `${DISPLAY_VERSION} · Up to date`
+                }
+                showChevron={!checkingUpdate && !updateInfo?.hasUpdate}
+                trailing={
+                  checkingUpdate ? (
+                    <ActivityIndicator size="small" color={c.primary} />
+                  ) : updateInfo?.hasUpdate ? (
+                    <View style={[styles.updateBadge, { backgroundColor: c.primary }]}>
+                      <Text style={[styles.updateBadgeText, { color: c.onPrimary }]}>Update</Text>
+                    </View>
+                  ) : undefined
+                }
+                onPress={handleCheckUpdate}
+              />
+              {Platform.OS === 'android' && (
+                <>
+                  <SettingsToggleRow
+                    colors={c}
+                    isLight={isLight}
+                    icon="sync-outline"
+                    iconTone="muted"
+                    title="Auto-update"
+                    subtitle={
+                      autoUpdateConfig.enabled
+                        ? 'Checks and prepares updates in the background'
+                        : 'Manual update checks only'
+                    }
+                    value={autoUpdateConfig.enabled}
+                    onValueChange={(val) => { void setAutoUpdateEnabled(val); }}
+                  />
+                  <SettingsRow
+                    colors={c}
+                    icon={canInstallPackages ? 'shield-checkmark-outline' : 'lock-open-outline'}
+                    iconTone={canInstallPackages ? 'success' : 'warning'}
+                    title="Install unknown apps"
+                    subtitle={
+                      canInstallPackages
+                        ? 'Allowed · Ready for direct updates'
+                        : 'Action needed · Allow installs from this app'
+                    }
+                    showChevron
+                    onPress={() => { void openUnknownAppsSettings(); }}
+                  />
+                </>
+              )}
+              <SettingsRow
+                colors={c}
+                icon="information-circle-outline"
+                title="About ExpenseTracker"
+                subtitle={`Version ${DISPLAY_VERSION}`}
+                showChevron
+                isLast
+                onPress={() => setShowAboutModal(true)}
+              />
+            </SettingsSection>
+          </StaggeredView>
+        )}
+
+        {/* 4. Security & account */}
+        {(settingsTab === 'all' || settingsTab === 'security') && (
+          <StaggeredView key={`security-${settingsTab}`} delay={settingsTab === 'all' ? 120 : 0} duration={240} direction="up">
+            <SettingsSection colors={c} title="Security">
+              {isBiometricsAvailable && (
+                <SettingsToggleRow
+                  colors={c}
+                  isLight={isLight}
+                  icon="finger-print-outline"
+                  title="Biometric unlock"
+                  subtitle={
+                    isBiometricEnabled
+                      ? 'Face ID or fingerprint enabled'
+                      : 'Off · Use face or fingerprint to unlock'
+                  }
                   value={isBiometricEnabled}
                   onValueChange={async (val) => {
-                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => { });
                     const ok = await toggleBiometrics(val);
                     if (!ok) showAlert('Biometrics', 'Biometric authentication failed or was cancelled.');
                   }}
-                  trackColor={{ false: c.border, true: c.primary }}
                 />
-              </View>
-            )}
-
-            {isBiometricsAvailable && hasSecurityPin && (
-              <View
-                style={[
-                  styles.menuRow,
-                  { borderBottomColor: c.border, justifyContent: 'space-between' },
-                ]}
-              >
-                <View style={styles.menuRowLeft}>
-                  <View style={[styles.menuIconBox, { backgroundColor: c.primary + '18' }]}>
-                    <Ionicons name="finger-print-outline" size={18} color={c.primary} />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={[styles.menuRowTitle, { color: c.text }]}>Fingerprint password reset</Text>
-                    <Text style={[styles.menuRowSub, { color: c.textMuted }]}>
-                      Fill in your PIN with your fingerprint
-                    </Text>
-                  </View>
-                </View>
-                <Switch
+              )}
+              {isBiometricsAvailable && hasSecurityPin && (
+                <SettingsToggleRow
+                  colors={c}
+                  isLight={isLight}
+                  icon="key-outline"
+                  iconTone="muted"
+                  title="Fingerprint PIN fill"
+                  subtitle="Fill your recovery PIN with fingerprint"
                   value={fingerprintResetEnabled}
                   onValueChange={async (on) => {
-                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => { });
                     if (on) {
                       setEnableFingerprintOnSave(true);
                       setShowPinModal(true);
@@ -1407,87 +1118,58 @@ export default function ProfileScreen() {
                       setFingerprintResetEnabled(false);
                     }
                   }}
-                  trackColor={{ false: c.border, true: c.primary }}
                 />
-              </View>
-            )}
+              )}
+              <SettingsRow
+                colors={c}
+                icon="shield-checkmark-outline"
+                iconTone="primary"
+                title="6-digit security PIN"
+                subtitle={hasSecurityPin ? 'Recovery without email enabled' : 'Set up for account recovery'}
+                value={hasSecurityPin ? 'Active' : 'Off'}
+                valueTone={hasSecurityPin ? 'success' : 'muted'}
+                showChevron
+                isLast
+                onPress={() => setShowPinModal(true)}
+              />
+            </SettingsSection>
 
-            <TouchableOpacity
-              activeOpacity={0.8}
-              onPress={() => {
-                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => { });
-                setShowPinModal(true);
-              }}
-              style={[styles.menuRow, { borderBottomColor: c.border }]}
-              accessibilityRole="button"
-              accessibilityLabel="Configure 6-Digit Security PIN"
-            >
-              <View style={styles.menuRowLeft}>
-                <View style={[styles.menuIconBox, { backgroundColor: c.primary + '18' }]}>
-                  <Ionicons name="shield-checkmark-outline" size={18} color={c.primary} />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={[styles.menuRowTitle, { color: c.text }]}>6-Digit Security PIN</Text>
-                  <Text style={[styles.menuRowSub, { color: c.textMuted }]}>
-                    {hasSecurityPin
-                      ? 'Active (Zero-email recovery enabled)'
-                      : 'Not configured (Tap to setup)'}
-                  </Text>
-                </View>
-              </View>
-              <Ionicons name="chevron-forward" size={18} color={c.textMuted} />
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              activeOpacity={0.8}
-              onPress={() => {
-                showAlert(
-                  'Sign Out',
-                  'Are you sure you want to sign out of your account?',
-                  [
-                    { text: 'Cancel', style: 'cancel' },
-                    { text: 'Sign Out', style: 'default', onPress: () => logout() },
-                  ],
-                  'info'
-                );
-              }}
-              style={[styles.menuRow, { borderBottomColor: c.border }]}
-              accessibilityRole="button"
-              accessibilityLabel="Sign Out"
-            >
-              <View style={styles.menuRowLeft}>
-                <View style={[styles.menuIconBox, { backgroundColor: c.textMuted + '18' }]}>
-                  <Ionicons name="log-out-outline" size={18} color={c.textMuted} />
-                </View>
-                <Text style={[styles.menuRowTitle, { color: c.text }]}>Sign Out</Text>
-              </View>
-              <Ionicons name="chevron-forward" size={18} color={c.textMuted} />
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              activeOpacity={0.8}
-              onPress={() => {
-                setShowDeleteModal(true);
-              }}
-              style={styles.menuRow}
-              accessibilityRole="button"
-              accessibilityLabel="Delete Account Permanently"
-            >
-              <View style={styles.menuRowLeft}>
-                <View style={[styles.menuIconBox, { backgroundColor: c.danger + '1A' }]}>
-                  <Ionicons name="trash-outline" size={18} color={c.danger} />
-                </View>
-                <Text style={[styles.menuRowTitle, { color: c.danger, fontWeight: '700' }]}>
-                  Delete Account Permanently
-                </Text>
-              </View>
-            </TouchableOpacity>
-          </View>
-        </StaggeredView>
-
+            <SettingsSection colors={c} title="Account">
+              <SettingsRow
+                colors={c}
+                icon="log-out-outline"
+                title="Sign out"
+                onPress={() => {
+                  showAlert(
+                    'Sign out',
+                    'Are you sure you want to sign out of your account?',
+                    [
+                      { text: 'Cancel', style: 'cancel' },
+                      { text: 'Sign out', style: 'default', onPress: () => logout() },
+                    ],
+                    'info'
+                  );
+                }}
+              />
+              <SettingsRow
+                colors={c}
+                icon="trash-outline"
+                title="Delete account"
+                destructive
+                isLast
+                onPress={() => setShowDeleteModal(true)}
+              />
+            </SettingsSection>
+          </StaggeredView>
         )}
 
-        <View style={{ height: 40 }} />
+        </AnimatedTabPanel>
+
+        <Text numeric style={[styles.versionFooter, { color: c.textMuted }]}>
+          ExpenseTracker · {DISPLAY_VERSION}
+        </Text>
+
+        <View style={{ height: 28 }} />
       </ThemedScrollView>
 
       {/* Profile Avatar Modal */}
@@ -1555,122 +1237,114 @@ export default function ProfileScreen() {
 const styles = StyleSheet.create({
   settingsFilterRail: {
     flexDirection: 'row',
-    borderRadius: 999,
-    borderWidth: StyleSheet.hairlineWidth,
-    padding: 4,
-    gap: 3,
-    marginBottom: 18,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    marginBottom: 20,
+    gap: 2,
   },
   settingsFilterPill: {
     flex: 1,
-    paddingVertical: 8,
-    borderRadius: 999,
+    paddingVertical: 11,
+    borderBottomWidth: 2,
+    borderBottomColor: 'transparent',
     alignItems: 'center',
     justifyContent: 'center',
+    minHeight: 44,
   },
   settingsFilterText: {
-    fontSize: 12,
-    fontWeight: '800',
+    fontSize: 13,
   },
   screenWrapper: { flex: 1 },
   scrollView: { flex: 1 },
   scrollContent: { paddingHorizontal: 16, paddingBottom: 30 },
-  header: { marginBottom: 20 },
-  pageTitle: { fontSize: 24, fontWeight: '800', letterSpacing: -0.5 },
-  pageSubtitle: { fontSize: 13, marginTop: 4 },
+  header: { marginBottom: 18 },
+  pageTitle: { fontSize: 30, lineHeight: 36, fontWeight: '600', letterSpacing: -0.6 },
+  pageSubtitle: { fontSize: 13.5, marginTop: 2 },
   userCard: {
-    padding: 16,
-    borderRadius: 20,
-    borderWidth: 1,
-    marginBottom: 20,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 8,
-    elevation: 2,
+    padding: 18,
+    borderRadius: radius.xl,
+    marginBottom: 18,
   },
   userCardTop: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   avatarWrapper: {
     position: 'relative',
-    width: 54,
-    height: 54,
+    width: 56,
+    height: 56,
     justifyContent: 'center',
     alignItems: 'center',
   },
   bigAvatar: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
+    width: 54,
+    height: 54,
+    borderRadius: 27,
     justifyContent: 'center',
     alignItems: 'center',
-    borderWidth: 2,
     overflow: 'hidden',
   },
-  bigAvatarImg: { width: '100%', height: '100%', borderRadius: 26 },
-  avatarLetter: { color: '#10120E', fontSize: 22, fontWeight: '900' },
+  bigAvatarImg: { width: '100%', height: '100%', borderRadius: 27 },
+  avatarLetter: { fontSize: 22, fontWeight: '700' },
   avatarEditBadge: {
     position: 'absolute',
     bottom: -2,
     right: -2,
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    borderWidth: 1.5,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
     justifyContent: 'center',
     alignItems: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.25,
-    shadowRadius: 2.5,
-    elevation: 4,
     zIndex: 10,
   },
   userMeta: { flex: 1 },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  userNameText: { fontSize: 18, fontWeight: '800' },
-  memberBadgeText: { fontSize: 12, fontWeight: '800', marginTop: 2 },
+  userNameText: { fontSize: 22, lineHeight: 28, fontWeight: '600' },
+  profileSummaryRow: { flexDirection: 'row', alignItems: 'center', marginTop: 2 },
+  memberBadgeText: { fontSize: 12.5, fontWeight: '600' },
+  rowValueWrap: { flexDirection: 'row', alignItems: 'center', gap: 6, marginLeft: 8 },
+  rowValueText: { fontSize: 13, fontWeight: '500' },
+  infoCallout: { borderRadius: radius.lg, padding: 14, marginBottom: 20 },
+  infoCalloutText: { fontSize: 12.5, lineHeight: 18 },
+  versionFooter: { textAlign: 'center', fontSize: 12, marginTop: 4, marginBottom: 8 },
   editRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   editInput: {
     flex: 1,
-    height: 36,
-    borderRadius: 8,
-    borderWidth: 1,
-    paddingHorizontal: 10,
-    fontSize: 14,
+    height: 38,
+    borderRadius: radius.md,
+    paddingHorizontal: 12,
+    fontSize: 14.5,
   },
-  saveNickBtn: { width: 36, height: 36, borderRadius: 8, justifyContent: 'center', alignItems: 'center' },
-  cancelNickBtn: { width: 36, height: 36, borderRadius: 8, borderWidth: 1, justifyContent: 'center', alignItems: 'center' },
+  saveNickBtn: { width: 38, height: 38, borderRadius: radius.pill, justifyContent: 'center', alignItems: 'center' },
+  cancelNickBtn: { width: 38, height: 38, borderRadius: radius.pill, justifyContent: 'center', alignItems: 'center' },
   sectionTitle: {
-    fontSize: 11.5,
-    fontWeight: '800',
-    letterSpacing: 0.8,
+    fontSize: 12.5,
+    fontWeight: '600',
+    letterSpacing: 0.1,
     marginBottom: 8,
     marginLeft: 4,
   },
-  menuBlock: { borderRadius: 18, borderWidth: 1, marginBottom: 20, overflow: 'hidden' },
+  menuBlock: { borderRadius: radius.lg, marginBottom: 20, overflow: 'hidden' },
   menuRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingVertical: 14,
     paddingHorizontal: 16,
-    borderBottomWidth: 1,
+    borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: 'transparent',
   },
-  menuRowLeft: { flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 },
-  menuIconBox: { width: 36, height: 36, borderRadius: 10, justifyContent: 'center', alignItems: 'center' },
-  menuCurrencySymbol: { fontSize: 16, fontWeight: '800' },
-  menuRowTitle: { fontSize: 14, fontWeight: '700' },
-  menuRowSub: { fontSize: 11.5, marginTop: 2 },
+  menuRowLeft: { flexDirection: 'row', alignItems: 'center', gap: 14, flex: 1 },
+  menuIconBox: { width: 24, height: 24, justifyContent: 'center', alignItems: 'center' },
+  themeIndicator: { width: 34, height: 34, borderRadius: 17, justifyContent: 'center', alignItems: 'center' },
+  menuCurrencySymbol: { fontSize: 17, fontWeight: '700' },
+  menuRowTitle: { fontSize: 14.5, fontWeight: '600' },
+  menuRowSub: { fontSize: 12, marginTop: 2 },
   updateBadge: {
-    paddingHorizontal: 8,
+    paddingHorizontal: 9,
     paddingVertical: 3,
-    borderRadius: 8,
+    borderRadius: radius.pill,
   },
   updateBadgeText: {
     color: '#FFF',
-    fontSize: 10,
-    fontWeight: '900',
-    letterSpacing: 0.5,
+    fontSize: 10.5,
+    fontWeight: '700',
+    letterSpacing: 0.2,
   },
 });

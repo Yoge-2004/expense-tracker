@@ -3,6 +3,7 @@ package com.example.expensetracker.domain.notification.service;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
 
@@ -21,6 +22,7 @@ import com.example.expensetracker.domain.user.model.User;
 public class UpcomingBillsNotificationRule implements NotificationRule {
 
     private static final int[] DUE_REMINDER_DAYS = {3, 1, 0};
+    private static final DateTimeFormatter FRIENDLY_DATE = DateTimeFormatter.ofPattern("MMM d", Locale.ENGLISH);
 
     private final RecurringExpenseRepository recurringExpenseRepository;
 
@@ -37,9 +39,10 @@ public class UpcomingBillsNotificationRule implements NotificationRule {
             }
             String when = days == 0 ? "today" : days == 1 ? "tomorrow" : "in " + days + " days";
             String name = bill.getDescription() == null || bill.getDescription().isBlank() ? "A bill" : bill.getDescription();
+            String friendlyDue = bill.getNextDueDate().format(FRIENDLY_DATE);
             result.add(new PendingNotification(NotificationType.SUBSCRIPTION_DUE,
                     name + " is due " + when,
-                    NotificationRules.money(user.getCurrency(), bill.getAmount()) + " is due on " + bill.getNextDueDate() + ".",
+                    NotificationRules.money(user.getCurrency(), bill.getAmount()) + " comes up on " + friendlyDue + ".",
                     "subscriptions", "bill:" + bill.getId() + ":" + bill.getNextDueDate() + ":" + days));
         }
         return result;

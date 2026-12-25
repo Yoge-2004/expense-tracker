@@ -2,13 +2,13 @@ import React, { memo } from 'react';
 import {
   View,
   TouchableOpacity,
-  ActivityIndicator,
 } from 'react-native';
-import { ThemedTextInput as TextInput , ThemedText as Text } from '../ThemedText';
+import { AppButton, LuxurySwitch } from '../ui';
+import { ThemedTextInput as TextInput, ThemedText as Text } from '../ThemedText';
 import { Ionicons } from '@expo/vector-icons';
 import { StaggeredView } from '../StaggeredView';
 import { ChoiceChips } from '../ChoiceChips';
-import { ThemeColors } from '../../constants/theme';
+import { ThemeColors, ensureColorContrast } from '../../constants/theme';
 import { IncomeKind } from '../../utils/moneyFlow';
 import { formStyles as styles } from './formStyles';
 
@@ -77,25 +77,28 @@ export const IncomeFormTab = memo(function IncomeFormTab(props: IncomeFormTabPro
   const submitError = props.submitError !== undefined ? props.submitError : (form?.submitError ?? null);
   const handleSaveIncome = props.handleSaveIncome ?? form?.handleSaveIncome ?? (() => {});
   const isSubmitting = props.isSubmitting !== undefined ? props.isSubmitting : (form?.isSubmitting ?? false);
+
+  const successInk = ensureColorContrast(c.success, c.inputBg, 4.5);
+  const dangerOnCard = ensureColorContrast(c.danger, c.card, 4.5);
+
   return (
-    <StaggeredView delay={100} direction="up">
-      <View style={[styles.formCard, { backgroundColor: c.card, borderColor: c.border }]}>
+    <StaggeredView delay={60} direction="up">
+      <View style={[styles.formCard, { backgroundColor: c.card }]}>
         <View style={styles.fieldGroup}>
-          <Text style={[styles.fieldLabel, { color: c.textMuted }]}>Source / Payor</Text>
+          <Text style={[styles.fieldLabel, { color: c.textMuted }]}>Source or payer</Text>
           <View
             style={[
               styles.inputWrap,
               {
                 backgroundColor: c.inputBg,
-                borderColor: focusedField === 'incomeSource' ? c.success : c.border,
-                borderWidth: focusedField === 'incomeSource' ? 2 : 1.5,
+                borderColor: focusedField === 'incomeSource' ? c.success : 'transparent',
               },
             ]}
           >
-            <Ionicons name="cash-outline" size={18} color={c.success} style={styles.inputIcon} />
+            <Ionicons name="cash-outline" size={18} color={successInk} style={styles.inputIcon} />
             <TextInput
               style={[styles.textInput, { color: c.text }]}
-              placeholder="e.g. Primary Tech Salary, Consulting"
+              placeholder="e.g. Salary, consulting invoice"
               placeholderTextColor={c.textMuted}
               value={incomeSource}
               onChangeText={setIncomeSource}
@@ -107,21 +110,31 @@ export const IncomeFormTab = memo(function IncomeFormTab(props: IncomeFormTabPro
 
         <View style={styles.fieldGroup}>
           <Text style={[styles.fieldLabel, { color: c.textMuted }]}>Amount ({currSymbol})</Text>
-          <View style={[styles.amountInputWrap, { backgroundColor: c.inputBg, borderColor: c.border }]}>
-            <Text style={[styles.currencyPrefix, { color: c.success }]}>{currSymbol}</Text>
+          <View
+            style={[
+              styles.amountInputWrap,
+              {
+                backgroundColor: c.inputBg,
+                borderColor: focusedField === 'incomeAmount' ? c.success : 'transparent',
+              },
+            ]}
+          >
+            <Text style={[styles.currencyPrefix, { color: successInk }]}>{currSymbol}</Text>
             <TextInput
               style={[styles.amountInput, { color: c.text }]}
               placeholder="0.00"
               placeholderTextColor={c.textMuted}
               keyboardType="decimal-pad"
               value={incomeAmount}
+              onFocus={() => setFocusedField('incomeAmount')}
+              onBlur={() => setFocusedField(null)}
               onChangeText={setIncomeAmount}
             />
           </View>
         </View>
 
         <View style={styles.fieldGroup}>
-          <Text style={[styles.fieldLabel, { color: c.textMuted }]}>Date Received (Tap to Pick)</Text>
+          <Text style={[styles.fieldLabel, { color: c.textMuted }]}>Date received</Text>
           <TouchableOpacity
             activeOpacity={0.8}
             onPress={onPickDate}
@@ -129,15 +142,14 @@ export const IncomeFormTab = memo(function IncomeFormTab(props: IncomeFormTabPro
               styles.inputWrap,
               {
                 backgroundColor: c.inputBg,
-                borderColor: c.border,
                 justifyContent: 'space-between',
               },
             ]}
           >
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
-              <Ionicons name="calendar" size={18} color={c.success} style={styles.inputIcon} />
-              <Text style={[{ fontSize: 14, fontWeight: '700', color: c.text }]}>
-                {incomeDate || 'Select Date'}
+              <Ionicons name="calendar-outline" size={18} color={successInk} />
+              <Text numeric style={{ fontSize: 14.5, fontWeight: '600', color: c.text }}>
+                {incomeDate || 'Select date'}
               </Text>
             </View>
             <Ionicons name="chevron-forward" size={16} color={c.textMuted} />
@@ -145,21 +157,20 @@ export const IncomeFormTab = memo(function IncomeFormTab(props: IncomeFormTabPro
         </View>
 
         <View style={styles.fieldGroup}>
-          <Text style={[styles.fieldLabel, { color: c.textMuted }]}>Description (Optional)</Text>
+          <Text style={[styles.fieldLabel, { color: c.textMuted }]}>Note (optional)</Text>
           <View
             style={[
               styles.inputWrap,
               {
                 backgroundColor: c.inputBg,
-                borderColor: focusedField === 'incomeDesc' ? c.success : c.border,
-                borderWidth: focusedField === 'incomeDesc' ? 2 : 1,
+                borderColor: focusedField === 'incomeDesc' ? c.success : 'transparent',
               },
             ]}
           >
             <Ionicons name="document-text-outline" size={18} color={c.textMuted} style={styles.inputIcon} />
             <TextInput
               style={[styles.textInput, { color: c.text }]}
-              placeholder="e.g. Direct deposit from employer"
+              placeholder="e.g. Monthly direct deposit"
               placeholderTextColor={c.textMuted}
               value={incomeDesc}
               onChangeText={setIncomeDesc}
@@ -187,8 +198,8 @@ export const IncomeFormTab = memo(function IncomeFormTab(props: IncomeFormTabPro
             colors={c}
           />
           {incomeKind === 'CUSTODY' && (
-            <Text style={{ color: c.textMuted, fontSize: 11.5, marginTop: 6, lineHeight: 16 }}>
-              Safekeeping / Non-Accountable: Stays logged in your ledger, clearly badged, and excluded from Monthly and Total Inflows and Outflows.
+            <Text style={{ color: c.textMuted, fontSize: 12, marginTop: 4, lineHeight: 17 }}>
+              Safekeeping stays logged with a badge and is excluded from monthly and total inflows and outflows.
             </Text>
           )}
         </View>
@@ -220,26 +231,26 @@ export const IncomeFormTab = memo(function IncomeFormTab(props: IncomeFormTabPro
           </View>
         )}
 
-        <View style={[styles.fieldGroup, (incomeKind === 'REIMBURSEMENT' || incomeKind === 'CUSTODY') && styles.hiddenGroup]}>
-          <TouchableOpacity
-            activeOpacity={0.85}
-            onPress={() => setIncomeIsRecurring(!incomeIsRecurring)}
-            style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}
-          >
-            <Ionicons
-              name={incomeIsRecurring ? 'checkbox' : 'square-outline'}
-              size={22}
-              color={incomeIsRecurring ? c.success : c.textMuted}
-            />
-            <Text style={{ color: c.text, fontWeight: '600', fontSize: 13.5 }}>
-              Recurring Stream (e.g. Wages / Retainer)
-            </Text>
-          </TouchableOpacity>
+        <View style={[styles.recurringToggleRow, { backgroundColor: c.inputBg }, (incomeKind === 'REIMBURSEMENT' || incomeKind === 'CUSTODY') && styles.hiddenGroup]}>
+          <View style={styles.recurringToggleLeft}>
+            <Ionicons name="repeat" size={20} color={incomeIsRecurring ? successInk : c.textMuted} />
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.recurringTitle, { color: c.text }]}>Repeat automatically</Text>
+              <Text style={[styles.recurringSub, { color: c.textMuted }]}>Salary, retainer, or fixed income</Text>
+            </View>
+          </View>
+          <LuxurySwitch
+            value={incomeIsRecurring}
+            onValueChange={(nextVal) => setIncomeIsRecurring(nextVal)}
+            colors={c}
+            activeColor={c.success}
+            accessibilityLabel="Repeat automatically"
+          />
         </View>
 
         {incomeIsRecurring && incomeKind !== 'REIMBURSEMENT' && incomeKind !== 'CUSTODY' && (
-          <View style={[styles.recurringBox, { backgroundColor: c.inputBg, borderColor: c.success + '4D' }]}>
-            <Text style={[styles.recurringBoxLabel, { color: c.success }]}>PAYMENT CADENCE</Text>
+          <View style={[styles.recurringBox, { backgroundColor: c.inputBg }]}>
+            <Text style={[styles.recurringBoxLabel, { color: successInk }]}>Payment schedule</Text>
             <View style={styles.freqRow}>
               {(['DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY', 'CUSTOM'] as const).map((freq) => {
                 const isSelected = incomeFrequency === freq;
@@ -252,7 +263,6 @@ export const IncomeFormTab = memo(function IncomeFormTab(props: IncomeFormTabPro
                       styles.freqChip,
                       {
                         backgroundColor: isSelected ? c.success : c.card,
-                        borderColor: isSelected ? c.success : c.border,
                       },
                     ]}
                   >
@@ -260,12 +270,12 @@ export const IncomeFormTab = memo(function IncomeFormTab(props: IncomeFormTabPro
                       style={[
                         styles.freqChipText,
                         {
-                          color: isSelected ? c.onSuccess : c.textMuted,
-                          fontWeight: isSelected ? '800' : '600',
+                          color: isSelected ? c.onSuccess : c.text,
+                          fontWeight: isSelected ? '700' : '500',
                         },
                       ]}
                     >
-                      {freq}
+                      {freq.charAt(0) + freq.slice(1).toLowerCase()}
                     </Text>
                   </TouchableOpacity>
                 );
@@ -273,15 +283,13 @@ export const IncomeFormTab = memo(function IncomeFormTab(props: IncomeFormTabPro
             </View>
 
             {incomeFrequency === 'CUSTOM' && (
-              <View style={{ marginTop: 10 }}>
-                <Text style={[styles.fieldLabel, { color: c.textMuted }]}>Custom Interval (Days)</Text>
+              <View style={{ marginTop: 4 }}>
+                <Text style={[styles.fieldLabel, { color: c.textMuted }]}>Repeat every (days)</Text>
                 <TextInput
                   style={[
-                    styles.textInput,
                     styles.customDaysInput,
                     {
                       backgroundColor: c.card,
-                      borderColor: c.border,
                       color: c.text,
                     },
                   ]}
@@ -297,34 +305,23 @@ export const IncomeFormTab = memo(function IncomeFormTab(props: IncomeFormTabPro
         )}
 
         {!!submitError && (
-          <View
-            style={[
-              styles.submitErrorBanner,
-              { backgroundColor: c.danger + '18', borderColor: c.danger + '55' },
-            ]}
-          >
-            <Ionicons name="alert-circle" size={16} color={c.danger} />
-            <Text style={[styles.submitErrorText, { color: c.danger }]}>{submitError}</Text>
+          <View style={[styles.submitErrorBanner, { backgroundColor: c.danger + '18' }]}>
+            <Ionicons name="alert-circle" size={16} color={dangerOnCard} />
+            <Text style={[styles.submitErrorText, { color: dangerOnCard }]}>{submitError}</Text>
           </View>
         )}
 
-        <TouchableOpacity
-          activeOpacity={0.85}
+        <AppButton
+          colors={c}
+          label={isEditMode && editType === 'income' ? 'Update income' : 'Save income'}
+          icon="arrow-down-circle-outline"
+          iconPosition="right"
+          size="lg"
+          bgColor={c.success}
+          fgColor={c.onSuccess}
+          loading={isSubmitting}
           onPress={handleSaveIncome}
-          disabled={isSubmitting}
-          style={[styles.submitBtn, { backgroundColor: c.success, opacity: isSubmitting ? 0.7 : 1 }]}
-        >
-          {isSubmitting ? (
-            <ActivityIndicator size="small" color={c.onSuccess} />
-          ) : (
-            <View style={styles.submitBtnInner}>
-              <Text style={[styles.submitBtnText, { color: c.onSuccess }]}>
-                {isEditMode && editType === 'income' ? 'Update Inflow' : 'Record Inflow'}
-              </Text>
-              <Ionicons name="arrow-down-circle" size={20} color={c.onSuccess} />
-            </View>
-          )}
-        </TouchableOpacity>
+        />
       </View>
     </StaggeredView>
   );

@@ -5,10 +5,9 @@
  */
 
 import React from 'react';
-import { ScrollView, TouchableOpacity } from 'react-native';
-import { ThemedText as Text } from '../ThemedText';
-import * as Haptics from 'expo-haptics';
+import { ScrollView } from 'react-native';
 import { ThemeColors } from '../../constants/theme';
+import { AppChip } from '../ui';
 import { LoanFilterTab } from './loansTypes';
 import { loansStyles as styles } from './loansStyles';
 
@@ -21,8 +20,8 @@ interface LoanFilterTabsProps {
 
 const TABS: { key: LoanFilterTab; label: string }[] = [
   { key: 'ALL', label: 'All' },
-  { key: 'LENT', label: 'Owed to You' },
-  { key: 'BORROWED', label: 'You Owe' },
+  { key: 'LENT', label: 'Owed to you' },
+  { key: 'BORROWED', label: 'You owe' },
   { key: 'PENDING', label: 'Pending' },
 ];
 
@@ -39,39 +38,16 @@ export const LoanFilterTabs: React.FC<LoanFilterTabsProps> = React.memo(({
       contentContainerStyle={styles.filterBarScroll}
       style={styles.filterBarScrollContainer}
     >
-      {TABS.map((tab) => {
-        const isSelected = activeFilter === tab.key;
-        return (
-          <TouchableOpacity
-            key={tab.key}
-            accessibilityRole="button"
-            accessibilityLabel={`Filter by ${tab.label}`}
-            onPress={() => {
-              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-              onSelectFilter(tab.key);
-            }}
-            style={[
-              styles.filterTab,
-              {
-                backgroundColor: isSelected ? c.primary : c.inputBg,
-                borderColor: isSelected ? c.primary : c.border,
-              },
-            ]}
-          >
-            <Text
-              style={[
-                styles.filterTabText,
-                {
-                  color: isSelected ? c.onPrimary : c.textMuted,
-                  fontWeight: isSelected ? '800' : '600',
-                },
-              ]}
-            >
-              {tab.label}
-            </Text>
-          </TouchableOpacity>
-        );
-      })}
+      {TABS.map((tab) => (
+        <AppChip
+          key={tab.key}
+          colors={c}
+          label={tab.label}
+          selected={activeFilter === tab.key}
+          onPress={() => onSelectFilter(tab.key)}
+          accessibilityLabel={`Filter by ${tab.label}`}
+        />
+      ))}
     </ScrollView>
   );
 });

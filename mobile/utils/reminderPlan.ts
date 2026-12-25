@@ -89,8 +89,8 @@ export function planMonthEndReminders(now: Date = new Date(), hour = 9, count = 
     if (date.getTime() <= now.getTime() + MIN_LEAD_MS) continue;
     planned.push({
       id: `${REMINDER_ID_PREFIX}month_end_${dayKey(lastDay).slice(0, 6)}`,
-      title: '⏳ Last day of the month',
-      body: 'Check your budgets and top up your savings goals before the month closes.',
+      title: 'Month wraps up today',
+      body: 'Give your budgets and savings goals a quick look before the month resets.',
       date,
       screen: '/(tabs)',
     });
@@ -128,8 +128,8 @@ export function planDueReminders(
     for (const offset of [3, 1, 0]) {
       add({
         id: `${REMINDER_ID_PREFIX}bill_${bill.id}_${dayKey(due)}_${offset}`,
-        title: `${name} is due ${whenLabel(offset)}`,
-        body: `${formatReminderMoney(currency, bill.amount)} is due on ${dayLabel(due)}. Make sure your balance can cover it.`,
+        title: offset === 0 ? `${name} renews today` : `${name} is due ${whenLabel(offset)}`,
+        body: `${formatReminderMoney(currency, bill.amount)} is due on ${dayLabel(due)} — just making sure you’re covered.`,
         date: atHour(due, -offset, hour, `bill_${bill.id}_${dayKey(due)}_${offset}`),
         screen: '/(tabs)/subscriptions',
       });
@@ -143,8 +143,8 @@ export function planDueReminders(
     const name = (income.source ?? '').trim() || 'Income';
     add({
       id: `${REMINDER_ID_PREFIX}income_${income.id}_${dayKey(due)}`,
-      title: `${name} is expected today`,
-      body: `${formatReminderMoney(currency, income.amount)} is due today. Open the app to check that it arrived.`,
+      title: `Expected today: ${name}`,
+      body: `${formatReminderMoney(currency, income.amount)} is due today. Tap once it shows up.`,
       date: atHour(due, 0, hour, `income_${income.id}_${dayKey(due)}`),
       screen: '/(tabs)',
     });
@@ -158,8 +158,8 @@ export function planDueReminders(
     for (const offset of [1, 0]) {
       add({
         id: `${REMINDER_ID_PREFIX}goal_${goal.id}_${dayKey(due)}_${offset}`,
-        title: `Savings top-up due ${whenLabel(offset)}`,
-        body: `Put ${formatReminderMoney(currency, goal.recurringAmount)} toward ${name}.`,
+        title: `Top up ${name} ${whenLabel(offset)}`,
+        body: `Setting aside ${formatReminderMoney(currency, goal.recurringAmount)} keeps this goal on pace.`,
         date: atHour(due, -offset, hour, `goal_${goal.id}_${dayKey(due)}_${offset}`),
         screen: '/(tabs)',
       });

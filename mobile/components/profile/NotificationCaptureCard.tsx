@@ -1,7 +1,8 @@
 /**
  * @file NotificationCaptureCard.tsx
- * @description Profile card for automatic bank / UPI notification & SMS capture (Android only).
- * Explains exactly what is read, and enables both SMS Read and Android Notification access.
+ * @description Settings card for automatic bank / UPI notification & SMS capture.
+ * Honestly surfaces Expo Go, legacy APK builds lacking closed-app sync, missing permissions,
+ * battery optimization warnings, expired sessions, and queued items.
  */
 
 import React, { memo, useCallback, useEffect, useRef, useState } from 'react';
@@ -9,17 +10,11 @@ import { AppState, Platform, StyleSheet, TouchableOpacity, View } from 'react-na
 import { Ionicons } from '@expo/vector-icons';
 import { ThemedText as Text } from '../ThemedText';
 import { CaptureGuideModal } from '../CaptureGuideModal';
-import { ThemeColors } from '../../constants/theme';
-import { useAlert } from '../../context/AlertContext';
+import { ThemeColors, ensureColorContrast, radius } from '../../constants/theme';
+import { PressScale } from '../ui/MotionPrimitives';
 import {
-  CaptureState,
-  getCaptureDiagnostics,
-  getCaptureState,
-  hasSmsPermission,
-  isNotificationAccessGranted,
-  openCaptureAccessSettings,
-  openCaptureAppInfo,
-  requestSmsPermissionWithStatus,
+  BackgroundSyncStatus,
+  getBackgroundSyncStatus,
   setCapturePaused,
 } from '../../services/notificationCapture';
 
@@ -28,152 +23,63 @@ export const NotificationCaptureCard = memo(function NotificationCaptureCard({
 }: {
   colors: ThemeColors;
 }) {
-  const { showAlert } = useAlert();
-  const [state, setState] = useState<CaptureState>(() => getCaptureState());
-  const [hasSms, setHasSms] = useState(false);
-  const [hasNotif, setHasNotif] = useState(false);
+  const [status, setStatus] = useState<BackgroundSyncStatus | null>(null);
   const [guideOpen, setGuideOpen] = useState(false);
   const [returnedRestricted, setReturnedRestricted] = useState(false);
-  const waitingForGrant = useRef(false);
   const mountedRef = useRef(true);
 
   const refresh = useCallback(async () => {
-    const nextState = getCaptureState();
-    const nextNotif = isNotificationAccessGranted();
-    const nextSms = await hasSmsPermission();
+    const next = await getBackgroundSyncStatus();
     if (!mountedRef.current) return;
-    setState(nextState);
-    setHasNotif(nextNotif);
-    setHasSms(nextSms);
+    setStatus(next);
   }, []);
 
   useEffect(() => {
     mountedRef.current = true;
     void refresh();
+    const sub = AppState.addEventListener('change', (next) => {
+      if (next === 'active') void refresh();
+    });
     return () => {
       mountedRef.current = false;
+      sub.remove();
     };
   }, [refresh]);
 
-  const showRestrictedHelp = useCallback(() => {
-    setReturnedRestricted(true);
+  const openGuide = useCallback((restricted = false) => {
+    setReturnedRestricted(restricted);
     setGuideOpen(true);
   }, []);
 
-  // On return from Settings: re-check
-  useEffect(() => {
-    let active = true;
-    const sub = AppState.addEventListener('change', (next) => {
-      if (next !== 'active') return;
-      void refresh().then(() => {
-        if (!active || !mountedRef.current) return;
-        const now = getCaptureState();
-        if (waitingForGrant.current) {
-          waitingForGrant.current = false;
-          if (now === 'needs-access') showRestrictedHelp();
-          else if (now === 'active') {
-            showAlert('Capture is on', 'Bank SMS and UPI debits will be recorded automatically.', undefined, 'success');
-          }
-        }
-      });
-    });
-    return () => {
-      active = false;
-      sub.remove();
-    };
-  }, [showAlert, showRestrictedHelp, refresh]);
-
-  const enableAll = useCallback(async () => {
-    setCapturePaused(false);
-
-    // Always open the interactive guided wizard when either Notification Access or SMS isn't enabled yet
-    // so the user gets visual Android Restricted Settings steps, direct Settings deep-links, and auto-verification.
-    if (!isNotificationAccessGranted() || !hasSms) {
-      setReturnedRestricted(false);
-      setGuideOpen(true);
-      return;
-    }
-
-    // 2. Request SMS permission only if not already granted
-    let smsOk: boolean = hasSms;
-    let smsBlocked = false;
-    if (!smsOk) {
-      const smsStatus = await requestSmsPermissionWithStatus();
-      if (!mountedRef.current) return;
-      smsOk = smsStatus === 'granted';
-      smsBlocked = smsStatus === 'blocked';
-      setHasSms(smsOk);
-    }
-
-    // 2. Skip Android Notification Access prompt if already granted
-    if (isNotificationAccessGranted()) {
-      await refresh();
-      if (smsBlocked) {
-        showAlert(
-          'SMS Permission Blocked',
-          'Notification access is active, but SMS permission was denied permanently. Enable SMS under App info -> Permissions to capture bank texts too.',
-          [
-            { text: 'Later', style: 'cancel' },
-            { text: 'Open App info', onPress: () => { openCaptureAppInfo(); } },
-          ],
-          'info'
-        );
-      } else if (smsOk) {
-        showAlert('Capture is on', 'Bank SMS and UPI debits will be recorded automatically.', undefined, 'success');
-      }
-      return;
-    }
-
-    // 3. Guide user to Notification Access for UPI apps
-    showAlert(
-      'Record UPI and Bank Debits?',
-      smsBlocked
-        ? 'SMS permission is currently blocked in Android Settings (enable it in App info -> Permissions). Tap Open Settings to turn on Notification access for Google Pay, PhonePe, and Paytm.'
-        : 'Android will ask you to switch on Notification access so Google Pay, PhonePe, and Paytm alerts can also be read. Only money transactions are kept; OTPs and personal chats are completely ignored. Nothing leaves your phone.',
-      [
-        { text: 'Cancel', style: 'cancel', onPress: () => void refresh() },
-        ...(smsBlocked ? [{ text: 'App info (SMS)', onPress: () => { openCaptureAppInfo(); } }] : []),
-        {
-          text: 'Open Settings',
-          onPress: () => {
-            waitingForGrant.current = true;
-            openCaptureAccessSettings();
-          },
-        },
-      ],
-      'info'
-    );
-  }, [hasSms, showAlert, refresh]);
-
   const togglePause = useCallback(() => {
-    setCapturePaused(state === 'active');
+    if (!status) return;
+    setCapturePaused(!status.isPaused);
     void refresh();
-  }, [state, refresh]);
+  }, [status, refresh]);
 
   if (Platform.OS === 'ios') {
     return (
-      <View style={[styles.block, { backgroundColor: c.card, borderColor: c.border }]}>
+      <View style={[styles.block, { backgroundColor: c.card }]}>
         <View style={styles.row}>
           <View style={styles.left}>
-            <View style={[styles.iconBox, { backgroundColor: c.primary + '18' }]}>
-              <Ionicons name="phone-portrait-outline" size={20} color={c.primary} />
+            <View style={styles.iconBox}>
+              <Ionicons name="phone-portrait-outline" size={19} color={ensureColorContrast(c.primary, c.card, 4.5)} />
             </View>
             <View style={styles.texts}>
               <Text style={[styles.title, { color: c.text }]}>iPhone transaction capture</Text>
               <Text style={[styles.sub, { color: c.textMuted }]}>
-                Use Apple Shortcuts &amp; Clipboard detection (iOS blocks silent SMS/notification reading).
+                Use Apple Shortcuts and clipboard detection.
               </Text>
             </View>
           </View>
-          <TouchableOpacity
-            activeOpacity={0.8}
-            onPress={() => setGuideOpen(true)}
-            accessibilityRole="button"
+          <PressScale
+            onPress={() => openGuide(false)}
+            haptic="light"
             accessibilityLabel="Open iPhone transaction capture guide"
-            style={[styles.button, { backgroundColor: c.primary + '18', borderColor: c.primary + '55' }]}
+            style={[styles.button, { backgroundColor: c.cardTotalBg }]}
           >
-            <Text style={[styles.buttonText, { color: c.primary }]}>Setup</Text>
-          </TouchableOpacity>
+            <Text style={[styles.buttonText, { color: ensureColorContrast(c.primary, c.cardTotalBg, 4.5) }]}>Setup</Text>
+          </PressScale>
         </View>
         <CaptureGuideModal
           visible={guideOpen}
@@ -184,82 +90,110 @@ export const NotificationCaptureCard = memo(function NotificationCaptureCard({
     );
   }
 
-  if (state === 'unsupported') return null;
+  if (!status || status.runtime === 'unsupported') return null;
 
-  const isFullyActive = state === 'active' && hasSms;
-  const isPartiallyActive = state === 'active' || hasSms;
+  const isExpoGo = status.runtime === 'expo-go';
+  const isLegacy = status.runtime === 'native-legacy';
+  const isPaused = status.isPaused;
+  const isFullyActive = !isExpoGo && !isPaused && status.accessGranted && status.hasSmsPermission;
+  const isPartiallyActive = !isExpoGo && !isPaused && (status.accessGranted || status.hasSmsPermission);
 
   let subtitle = 'Off. Record bank SMS and UPI debits automatically.';
-  if (state === 'paused') {
+  if (isExpoGo) {
+    subtitle = 'Unavailable in Expo Go. Install the Android APK to enable.';
+  } else if (isPaused) {
     subtitle = 'Paused. Detection is temporarily disabled.';
   } else if (isFullyActive) {
-    subtitle = 'Active. Bank SMS and UPI payments are recorded automatically.';
+    subtitle = isLegacy
+      ? 'Legacy APK — queues while closed, syncs when app opens.'
+      : 'Active. Bank SMS and UPI alerts record in the background.';
   } else if (isPartiallyActive) {
-    subtitle = hasNotif
-      ? 'UPI apps active · Grant SMS permission for bank text alerts.'
-      : 'Bank SMS active · Grant Notification access for UPI apps.';
+    subtitle = status.accessGranted
+      ? 'UPI active · allow Bank SMS for text alerts.'
+      : 'SMS active · turn on Notification access for UPI apps.';
+  }
+
+  let secondaryText: string | null = null;
+  let secondaryAction = 'Setup guide';
+  let secondaryRestricted = false;
+  if (isExpoGo) {
+    secondaryText = 'Preview the setup steps & iOS/Android flow';
+    secondaryAction = 'Preview guide';
+  } else if (isFullyActive && isLegacy) {
+    secondaryText = 'Update APK to v1.3.0+ for closed-app recording';
+    secondaryAction = 'Details';
+  } else if (isFullyActive && status.sessionExpired) {
+    secondaryText = 'Sign-in expired — sign in again to resume background sync';
+    secondaryAction = 'Sync health';
+  } else if (isFullyActive && status.ignoringBatteryOptimizations === false) {
+    secondaryText = 'Battery optimization may delay closed-app sync';
+    secondaryAction = 'Fix';
+  } else if (isFullyActive && !status.canPostNotifications) {
+    secondaryText = 'Confirmation alerts are off (entries save silently)';
+    secondaryAction = 'Fix';
+  } else if (isFullyActive && status.queueSize > 0) {
+    secondaryText = `${status.queueSize} alert${status.queueSize === 1 ? '' : 's'} waiting to sync`;
+    secondaryAction = 'Check status';
+  } else if (isPartiallyActive) {
+    secondaryText = !status.hasSmsPermission
+      ? 'Bank SMS permission is missing'
+      : 'UPI notification access is missing';
+  } else if (!isPartiallyActive && !isPaused) {
+    secondaryText = 'Switch greyed out on Android 13+?';
+    secondaryAction = 'Help';
+    secondaryRestricted = true;
   }
 
   return (
-    <View style={[styles.block, { backgroundColor: c.card, borderColor: c.border }]}>
+    <View style={[styles.block, { backgroundColor: c.card }]}>
       <View style={styles.row}>
         <View style={styles.left}>
-          <View style={[styles.iconBox, { backgroundColor: c.primary + '18' }]}>
-            <Ionicons name="notifications-circle-outline" size={20} color={c.primary} />
+          <View style={styles.iconBox}>
+            <Ionicons
+              name={isExpoGo ? 'flask-outline' : 'notifications-circle-outline'}
+              size={20}
+              color={ensureColorContrast(c.primary, c.card, 4.5)}
+            />
           </View>
           <View style={styles.texts}>
-            <Text style={[styles.title, { color: c.text }]}>Automatic transaction capture</Text>
+            <Text style={[styles.title, { color: c.text }]}>Automatic capture</Text>
             <Text style={[styles.sub, { color: c.textMuted }]}>{subtitle}</Text>
           </View>
         </View>
-        <TouchableOpacity
-          activeOpacity={0.8}
-          onPress={!isPartiallyActive ? () => { void enableAll(); } : togglePause}
-          accessibilityRole="button"
+        <PressScale
+          onPress={
+            isExpoGo || (!isPartiallyActive && !isPaused)
+              ? () => openGuide(false)
+              : togglePause
+          }
+          haptic="light"
           accessibilityLabel="Automatic transaction capture action"
-          style={[styles.button, { backgroundColor: c.primary + '18', borderColor: c.primary + '55' }]}
+          style={[styles.button, { backgroundColor: c.cardTotalBg }]}
         >
-          <Text style={[styles.buttonText, { color: c.primary }]}>
-            {!isPartiallyActive ? 'Enable' : state === 'active' ? 'Pause' : 'Resume'}
+          <Text style={[styles.buttonText, { color: ensureColorContrast(c.primary, c.cardTotalBg, 4.5) }]}>
+            {isExpoGo ? 'Guide' : !isPartiallyActive && !isPaused ? 'Enable' : isPaused ? 'Resume' : 'Pause'}
           </Text>
-        </TouchableOpacity>
+        </PressScale>
       </View>
-      {isPartiallyActive && (!hasSms || !hasNotif) && (
+
+      {secondaryText && (
         <View style={[styles.secondaryRow, { borderTopColor: c.border }]}>
-          <Text style={[styles.partialNotice, { color: c.textMuted }]}>
-            {!hasSms ? '• Bank SMS permission is missing' : '• UPI Notification access is missing'}
+          <Text style={[styles.partialNotice, { color: c.textMuted }]} numberOfLines={2}>
+            {secondaryText}
           </Text>
           <TouchableOpacity
-            onPress={() => {
-              setReturnedRestricted(false);
-              setGuideOpen(true);
-            }}
+            onPress={() => openGuide(secondaryRestricted)}
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             accessibilityRole="button"
-            accessibilityLabel="Complete transaction capture setup"
+            accessibilityLabel={secondaryAction}
           >
-            <Text style={[styles.completeBtnText, { color: c.primary }]}>Setup Guide</Text>
+            <Text style={[styles.completeBtnText, { color: ensureColorContrast(c.primary, c.card, 4.5) }]}>
+              {secondaryAction}
+            </Text>
           </TouchableOpacity>
         </View>
       )}
-      {!isPartiallyActive && (
-        <View style={[styles.secondaryRow, { borderTopColor: c.border }]}>
-          <Text style={[styles.partialNotice, { color: c.textMuted }]}>
-            Switch greyed out on Android 13+?
-          </Text>
-          <TouchableOpacity
-            onPress={() => {
-              setReturnedRestricted(true);
-              setGuideOpen(true);
-            }}
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            accessibilityRole="button"
-            accessibilityLabel="View restricted settings help"
-          >
-            <Text style={[styles.completeBtnText, { color: c.primary }]}>Restricted Settings Guide</Text>
-          </TouchableOpacity>
-        </View>
-      )}
+
       <CaptureGuideModal
         visible={guideOpen}
         onClose={() => setGuideOpen(false)}
@@ -272,16 +206,16 @@ export const NotificationCaptureCard = memo(function NotificationCaptureCard({
 });
 
 const styles = StyleSheet.create({
-  block: { borderRadius: 22, borderWidth: StyleSheet.hairlineWidth, marginBottom: 14, overflow: 'hidden' },
+  block: { borderRadius: radius.lg, marginBottom: 14, overflow: 'hidden' },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 14, paddingHorizontal: 16, gap: 10 },
-  secondaryRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 10, paddingHorizontal: 16, borderTopWidth: StyleSheet.hairlineWidth },
-  left: { flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 },
-  iconBox: { width: 36, height: 36, borderRadius: 10, justifyContent: 'center', alignItems: 'center' },
+  secondaryRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingVertical: 10, paddingHorizontal: 16, borderTopWidth: StyleSheet.hairlineWidth },
+  left: { flexDirection: 'row', alignItems: 'center', gap: 14, flex: 1 },
+  iconBox: { width: 24, height: 24, justifyContent: 'center', alignItems: 'center' },
   texts: { flex: 1 },
-  title: { fontSize: 14, fontWeight: '700' },
-  sub: { fontSize: 11.5, marginTop: 2 },
-  partialNotice: { fontSize: 11.5, fontWeight: '500' },
-  completeBtnText: { fontSize: 12, fontWeight: '700' },
-  button: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: 10, borderWidth: 1 },
+  title: { fontSize: 14.5, fontWeight: '600' },
+  sub: { fontSize: 12, marginTop: 2 },
+  partialNotice: { fontSize: 11.5, fontWeight: '500', flex: 1 },
+  completeBtnText: { fontSize: 12, fontWeight: '700', flexShrink: 0 },
+  button: { paddingHorizontal: 15, paddingVertical: 8, borderRadius: radius.pill },
   buttonText: { fontSize: 12.5, fontWeight: '700' },
 });

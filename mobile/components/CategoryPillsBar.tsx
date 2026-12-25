@@ -9,10 +9,11 @@ import React, { useState } from 'react';
 import { StyleSheet, View, ScrollView, TouchableOpacity } from 'react-native';
 import { ThemedText as Text } from './ThemedText';
 import { useAuth } from '../context/AuthContext';
-import { Colors, getCategoryIconName } from '../constants/theme';
+import { Colors, getCategoryColor, getCategoryIconName } from '../constants/theme';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { CalendarPickerModal } from './CalendarPickerModal';
+import { AppChip } from './ui';
 
 interface Category {
   id: number;
@@ -83,44 +84,22 @@ export const CategoryPillsBar: React.FC<CategoryPillsBarProps> = ({
       >
         {(
           [
-            { id: 'all', label: 'All Dates' },
+            { id: 'all', label: 'All dates' },
             { id: 'today', label: 'Today' },
-            { id: 'month', label: 'This Month' },
-            { id: 'last30', label: 'Last 30D' },
-            { id: 'custom', label: 'Custom Range' },
+            { id: 'month', label: 'This month' },
+            { id: 'last30', label: 'Last 30d' },
+            { id: 'custom', label: 'Custom range' },
           ] as const
-        ).map((p) => {
-          const isActive = datePreset === p.id;
-          return (
-            <TouchableOpacity
-              key={p.id}
-              activeOpacity={0.8}
-              onPress={() => handleSelectPreset(p.id)}
-              accessibilityRole="button"
-              accessibilityLabel={`Date filter: ${p.label}`}
-              accessibilityState={{ selected: isActive }}
-              style={[
-                styles.presetChip,
-                {
-                  backgroundColor: isActive ? c.primary : c.inputBg,
-                  borderColor: isActive ? c.primary : c.border,
-                },
-              ]}
-            >
-              <Text
-                style={[
-                  styles.presetText,
-                  {
-                    color: isActive ? (c.onPrimary) : c.textMuted,
-                    fontWeight: isActive ? '800' : '600',
-                  },
-                ]}
-              >
-                {p.label}
-              </Text>
-            </TouchableOpacity>
-          );
-        })}
+        ).map((p) => (
+          <AppChip
+            key={p.id}
+            colors={c}
+            label={p.label}
+            selected={datePreset === p.id}
+            onPress={() => handleSelectPreset(p.id)}
+            accessibilityLabel={`Date filter: ${p.label}`}
+          />
+        ))}
       </ScrollView>
 
       {/* Expandable Custom Date Inputs when 'custom' is active */}
@@ -198,70 +177,29 @@ export const CategoryPillsBar: React.FC<CategoryPillsBarProps> = ({
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={styles.scrollContent}
       >
-        <TouchableOpacity
-          activeOpacity={0.8}
+        <AppChip
+          colors={c}
+          label="All"
+          icon="layers-outline"
+          selected={selectedCategory === 'all'}
           onPress={() => handleSelectCat('all')}
-          accessibilityRole="button"
           accessibilityLabel="Category: All Categories"
-          accessibilityState={{ selected: selectedCategory === 'all' }}
-          style={[
-            styles.catPill,
-            {
-              backgroundColor: selectedCategory === 'all' ? c.primary : c.card,
-              borderColor: selectedCategory === 'all' ? c.primary : c.border,
-            },
-          ]}
-        >
-          <Ionicons
-            name="layers-outline"
-            size={14}
-            color={selectedCategory === 'all' ? (c.onPrimary) : c.primary}
-          />
-          <Text
-            style={[
-              styles.catPillText,
-              {
-                color: selectedCategory === 'all' ? (c.onPrimary) : c.text,
-                fontWeight: selectedCategory === 'all' ? '800' : '600',
-              },
-            ]}
-          >
-            All
-          </Text>
-        </TouchableOpacity>
+        />
 
         {safeCategories.map((cat) => {
           const isActive = selectedCategory.toLowerCase() === (cat.name || '').toLowerCase();
-          const iconColor = isActive ? (c.onPrimary) : c.primary;
+          const catColor = getCategoryColor(cat.name, undefined, c.paletteColors).color;
           return (
-            <TouchableOpacity
+            <AppChip
               key={cat.id}
-              activeOpacity={0.8}
+              colors={c}
+              label={cat.name}
+              icon={getCategoryIconName(cat.name)}
+              accentColor={catColor}
+              selected={isActive}
               onPress={() => handleSelectCat(cat.name)}
-              accessibilityRole="button"
               accessibilityLabel={`Category: ${cat.name}`}
-              accessibilityState={{ selected: isActive }}
-              style={[
-                styles.catPill,
-                {
-                  backgroundColor: isActive ? c.primary : c.card,
-                  borderColor: isActive ? c.primary : c.border,
-                },
-              ]}
-            >
-              <Ionicons name={getCategoryIconName(cat.name)} size={14} color={iconColor} />
-              <Text
-                style={[
-                  styles.catPillText,
-                  {
-                    color: isActive ? (c.onPrimary) : c.text,
-                    fontWeight: isActive ? '800' : '600',
-                  },
-                ]}
-              >
-                {cat.name}
-              </Text>
-            </TouchableOpacity>
+            />
           );
         })}
       </ScrollView>

@@ -3,6 +3,7 @@
   <uses-permission android:name="android.permission.READ_SMS" />
   <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
   <uses-permission android:name="android.permission.INTERNET" />
+  <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
   <application android:allowBackup="false">
     <!-- Reads bank/UPI transaction notifications so the app can record them. The user must switch it on
@@ -26,6 +27,12 @@
         <action android:name="android.provider.Telephony.SMS_RECEIVED" />
       </intent-filter>
     </receiver>
+
+    <!-- Durable JobScheduler retry worker for background transaction recording -->
+    <service
+      android:name="expo.modules.notificationcapture.TransactionSyncJobService"
+      android:exported="false"
+      android:permission="android.permission.BIND_JOB_SERVICE" />
 
     <!-- Handles cancelling an in-progress APK update download from the progress notification -->
     <receiver

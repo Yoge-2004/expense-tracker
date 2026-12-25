@@ -13,6 +13,59 @@ jest.mock('expo-secure-store', () => ({
   isAvailableAsync: jest.fn().mockResolvedValue(true),
 }));
 
+// Mock react-native-worklets and react-native-reanimated for Node Jest runs
+jest.mock('react-native-worklets', () => ({}));
+jest.mock('react-native-reanimated', () => {
+  const React = require('react');
+  const { View, Text, ScrollView } = require('react-native');
+  const builder = () => ({
+    duration: () => builder(),
+    delay: () => builder(),
+    springify: () => builder(),
+  });
+  return {
+    __esModule: true,
+    default: {
+      View: (props: Record<string, unknown>) => React.createElement(View, props),
+      Text: (props: Record<string, unknown>) => React.createElement(Text, props),
+      ScrollView: (props: Record<string, unknown>) => React.createElement(ScrollView, props),
+    },
+    View,
+    Text,
+    ScrollView,
+    Easing: {
+      bezier: () => (t: number) => t,
+      linear: (t: number) => t,
+      cubic: (t: number) => t,
+      inOut: (fn: (t: number) => number) => fn,
+      out: (fn: (t: number) => number) => fn,
+    },
+    FadeIn: builder(),
+    FadeInDown: builder(),
+    FadeOut: builder(),
+    FadeOutUp: builder(),
+    useSharedValue: (initial: unknown) => {
+      let current = initial;
+      return {
+        get: () => current,
+        set: (next: unknown) => {
+          current = typeof next === 'function' ? next(current) : next;
+        },
+        value: current,
+      };
+    },
+    useAnimatedStyle: (fn: () => Record<string, unknown>) => fn(),
+    useReducedMotion: () => false,
+    withSpring: (toValue: unknown) => toValue,
+    withTiming: (toValue: unknown) => toValue,
+    withDelay: (_delay: number, value: unknown) => value,
+    withRepeat: (value: unknown) => value,
+    withSequence: (...values: unknown[]) => values[values.length - 1],
+    cancelAnimation: () => undefined,
+    cubicBezier: () => 'ease',
+  };
+});
+
 // Suppress console.warn from mocked modules during tests
 const originalWarn = console.warn;
 console.warn = (...args) => {

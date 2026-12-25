@@ -170,7 +170,7 @@ final class CaptureStore {
         return;
       }
       JSONArray trimmed = pruneSeenLocked(seen, now);
-      prefs(context).edit().putString(KEY_SEEN, trimmed.toString()).apply();
+      prefs(context).edit().putString(KEY_SEEN, trimmed.toString()).commit();
     }
   }
 
@@ -211,7 +211,7 @@ final class CaptureStore {
           trimmed.put(current.opt(i));
         }
       }
-      prefs(context).edit().putString(KEY_QUEUE, trimmed.toString()).apply();
+      prefs(context).edit().putString(KEY_QUEUE, trimmed.toString()).commit();
       newSize = trimmed.length();
     }
     CaptureListener l = listener;
@@ -277,9 +277,9 @@ final class CaptureStore {
         }
       }
       if (kept.length() == 0) {
-        prefs(context).edit().remove(KEY_QUEUE).apply();
+        prefs(context).edit().remove(KEY_QUEUE).commit();
       } else {
-        prefs(context).edit().putString(KEY_QUEUE, kept.toString()).apply();
+        prefs(context).edit().putString(KEY_QUEUE, kept.toString()).commit();
       }
     }
   }

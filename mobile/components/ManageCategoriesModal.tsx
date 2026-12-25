@@ -9,16 +9,15 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   StyleSheet,
   View,
-  Modal,
   TouchableOpacity,
   ActivityIndicator,
-  useWindowDimensions,
 } from 'react-native';
 import { ThemedTextInput as TextInput , ThemedText as Text } from './ThemedText';
 import { useAuth } from '../context/AuthContext';
 import { useAlert } from '../context/AlertContext';
-import { Colors, getCategoryIconName } from '../constants/theme';
+import { Colors } from '../constants/theme';
 import { ThemedScrollView } from './ThemedScrollbar';
+import { AnimatedSheetModal, AppButton, CategoryIcon, ModalHeader } from './ui';
 import { apiRequest } from '../services/api';
 import { dedupeCategories } from '../utils/categories';
 import { Ionicons } from '@expo/vector-icons';
@@ -55,9 +54,6 @@ export const ManageCategoriesModal: React.FC<ManageCategoriesModalProps> = ({
   const {userId, theme, themeColors} = useAuth();
   const { showAlert } = useAlert();
   const c = themeColors || Colors[theme];
-
-  const { width } = useWindowDimensions();
-  const isLargeScreen = width >= 600;
 
   const [categories, setCategories] = useState<Category[]>([]);
   const [usedIds, setUsedIds] = useState<Set<number>>(new Set());
@@ -230,29 +226,29 @@ export const ManageCategoriesModal: React.FC<ManageCategoriesModalProps> = ({
   };
 
   return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
-      <View style={[styles.backdrop, { justifyContent: isLargeScreen ? 'center' : 'flex-end', padding: isLargeScreen ? 24 : 0 }]}>
-        <View style={[styles.modalCard, {
+    <AnimatedSheetModal
+      visible={visible}
+      onClose={onClose}
+      handleColor={c.textMuted + '40'}
+      sheetStyle={[
+        styles.modalCard,
+        {
           backgroundColor: c.surface,
-          borderColor: c.border,
-          borderBottomLeftRadius: isLargeScreen ? 28 : 0,
-          borderBottomRightRadius: isLargeScreen ? 28 : 0,
+          borderWidth: 0,
           maxWidth: 580,
-          width: '100%',
           alignSelf: 'center',
-        }]}>
+        },
+      ]}
+    >
           {/* Header */}
-          <View style={styles.header}>
-            <View>
-              <Text style={[styles.title, { color: c.text }]}>Manage Categories</Text>
-              <Text style={[styles.subtitle, { color: c.textMuted }]}>
-                Add custom categories or delete unused ones
-              </Text>
-            </View>
-            <TouchableOpacity onPress={onClose} style={[styles.closeBtn, { backgroundColor: c.inputBg }]}>
-              <Ionicons name="close" size={20} color={c.text} />
-            </TouchableOpacity>
-          </View>
+          <ModalHeader
+            colors={c}
+            title="Categories"
+            subtitle="Add custom categories or remove unused ones"
+            icon="pricetags-outline"
+            onClose={onClose}
+            closeLabel="Close categories"
+          />
 
           {/* Add Category Input */}
           <View style={styles.addInputRow}>
@@ -261,7 +257,7 @@ export const ManageCategoriesModal: React.FC<ManageCategoriesModalProps> = ({
                 styles.addInput,
                 {
                   backgroundColor: c.inputBg,
-                  borderColor: c.border,
+                  borderWidth: 0,
                   color: c.text,
                 },
               ]}
@@ -273,18 +269,14 @@ export const ManageCategoriesModal: React.FC<ManageCategoriesModalProps> = ({
                 if (formError) setFormError(null);
               }}
             />
-            <TouchableOpacity
-              activeOpacity={0.8}
+            <AppButton
+              colors={c}
+              label="Add"
+              icon="add"
+              size="md"
+              loading={creating}
               onPress={handleCreateCategory}
-              disabled={creating}
-              style={[styles.addBtn, { backgroundColor: c.primary }]}
-            >
-              {creating ? (
-                <ActivityIndicator size="small" color={c.onPrimary} />
-              ) : (
-                <Text style={[styles.addBtnText, { color: c.onPrimary }]}>+ Add</Text>
-              )}
-            </TouchableOpacity>
+            />
           </View>
 
           {!!formError && (
@@ -331,18 +323,25 @@ export const ManageCategoriesModal: React.FC<ManageCategoriesModalProps> = ({
                         styles.catRow,
                         {
                           backgroundColor: c.inputBg,
-                          borderColor: c.border,
+                          borderWidth: 0,
+                          borderRadius: 16,
                         },
                       ]}
                     >
                       <View style={styles.catInfo}>
-                        <Ionicons name={getCategoryIconName(cat.name)} size={16} color={c.primary} style={{ marginRight: 6 }} />
+                        <CategoryIcon
+                          colors={c}
+                          name={cat.name}
+                          size="sm"
+                          surface={c.inputBg}
+                          style={{ marginRight: 10 }}
+                        />
                         <Text style={[styles.catName, { color: c.text }]}>{cat.name}</Text>
                         {inUse && (
                           <TouchableOpacity
                             activeOpacity={0.7}
                             onPress={() => handleDeleteCategory(cat)}
-                            style={[styles.inUseBadge, { backgroundColor: c.border, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8 }]}
+                            style={[styles.inUseBadge, { backgroundColor: c.surface, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8 }]}
                           >
                             <Ionicons name="lock-closed" size={10} color={c.textMuted} style={{ marginRight: 4 }} />
                             <Text style={[styles.inUseText, { color: c.textMuted }]}>In use</Text>
@@ -362,7 +361,7 @@ export const ManageCategoriesModal: React.FC<ManageCategoriesModalProps> = ({
                         <Ionicons
                           name={inUse ? "lock-closed-outline" : "trash-outline"}
                           size={18}
-                          color={inUse ? c.textMuted : c.accent}
+                          color={inUse ? c.textMuted : c.danger}
                         />
                       </TouchableOpacity>
                     </View>
@@ -371,9 +370,7 @@ export const ManageCategoriesModal: React.FC<ManageCategoriesModalProps> = ({
               )}
             </ThemedScrollView>
           )}
-        </View>
-      </View>
-    </Modal>
+    </AnimatedSheetModal>
   );
 };
 

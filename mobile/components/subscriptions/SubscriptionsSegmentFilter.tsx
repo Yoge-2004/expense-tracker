@@ -1,15 +1,13 @@
 /**
  * @file SubscriptionsSegmentFilter.tsx
- * @description Accessible segmented filter tabs for Subscriptions and Commitments.
- * Allows instant 1-tap switching between All, Subscriptions, Inflows, and Chits/RDs
- * with Fitts's Law compliant hit targets and haptic feedback.
+ * @description Hairline underline filter tabs for Subscriptions and Commitments.
  */
 
 import React, { memo } from 'react';
-import { View, TouchableOpacity, StyleSheet, ScrollView } from 'react-native';
+import { View, TouchableOpacity, StyleSheet } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { ThemedText as Text } from '../ThemedText';
-import { ThemeColors } from '../../constants/theme';
+import { ThemeColors, ensureColorContrast, radius } from '../../constants/theme';
 import { SubscriptionFilterTab } from './subscriptionsTypes';
 
 export interface SubscriptionsSegmentFilterProps {
@@ -33,9 +31,9 @@ export const SubscriptionsSegmentFilter = memo(function SubscriptionsSegmentFilt
 }: SubscriptionsSegmentFilterProps) {
   const tabs: Array<{ id: SubscriptionFilterTab; label: string; count: number }> = [
     { id: 'all', label: 'All', count: totalCount },
-    { id: 'expenses', label: 'Subscriptions', count: subscriptionsCount },
-    { id: 'incomes', label: 'Inflows', count: incomesCount },
-    { id: 'savings', label: 'Chits & RDs', count: savingsCount },
+    { id: 'expenses', label: 'Subs', count: subscriptionsCount },
+    { id: 'incomes', label: 'Income', count: incomesCount },
+    { id: 'savings', label: 'Savings', count: savingsCount },
   ];
 
   const handlePress = (tabId: SubscriptionFilterTab) => {
@@ -45,74 +43,58 @@ export const SubscriptionsSegmentFilter = memo(function SubscriptionsSegmentFilt
     }
   };
 
+  const activeInk = ensureColorContrast(c.primary, c.bg, 4.5);
+
   return (
-    <View
-      style={[
-        styles.filterBar,
-        {
-          backgroundColor: c.fillSubtle,
-          borderColor: c.border,
-        },
-      ]}
-      accessibilityRole="tablist"
-    >
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.scrollContent}
-      >
-        {tabs.map((tab) => {
-          const isActive = activeTab === tab.id;
-          return (
-            <TouchableOpacity
-              key={tab.id}
-              activeOpacity={0.8}
-              onPress={() => handlePress(tab.id)}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: isActive }}
-              accessibilityLabel={`${tab.label} filter, ${tab.count} items`}
+    <View style={[styles.filterBar, { borderBottomColor: c.border }]} accessibilityRole="tablist">
+      {tabs.map((tab) => {
+        const isActive = activeTab === tab.id;
+        return (
+          <TouchableOpacity
+            key={tab.id}
+            activeOpacity={0.8}
+            onPress={() => handlePress(tab.id)}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: isActive }}
+            accessibilityLabel={`${tab.label} filter, ${tab.count} items`}
+            style={[
+              styles.filterTab,
+              isActive && { borderBottomColor: activeInk },
+            ]}
+          >
+            <Text
               style={[
-                styles.filterTab,
-                isActive && [
-                  styles.filterTabActive,
-                  {
-                    backgroundColor: c.card,
-                    borderColor: c.primary,
-                    shadowColor: c.primary,
-                  },
-                ],
+                styles.filterTabText,
+                {
+                  color: isActive ? activeInk : c.textMuted,
+                  fontWeight: isActive ? '700' : '500',
+                },
+              ]}
+              numberOfLines={1}
+            >
+              {tab.label}
+            </Text>
+            <View
+              style={[
+                styles.countBadge,
+                {
+                  backgroundColor: isActive ? c.primary : c.cardHover,
+                },
               ]}
             >
               <Text
+                numeric
                 style={[
-                  styles.filterTabText,
-                  { color: isActive ? c.text : c.textMuted },
-                  isActive && styles.filterTabTextActive,
+                  styles.countBadgeText,
+                  { color: isActive ? c.onPrimary : c.textMuted },
                 ]}
               >
-                {tab.label}
+                {tab.count}
               </Text>
-              <View
-                style={[
-                  styles.countBadge,
-                  {
-                    backgroundColor: isActive ? c.primary : c.inputBg,
-                  },
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.countBadgeText,
-                    { color: isActive ? c.onPrimary : c.textMuted },
-                  ]}
-                >
-                  {tab.count}
-                </Text>
-              </View>
-            </TouchableOpacity>
-          );
-        })}
-      </ScrollView>
+            </View>
+          </TouchableOpacity>
+        );
+      })}
     </View>
   );
 });
@@ -121,52 +103,36 @@ SubscriptionsSegmentFilter.displayName = 'SubscriptionsSegmentFilter';
 
 const styles = StyleSheet.create({
   filterBar: {
-    borderRadius: 14,
-    borderWidth: 1,
-    padding: 4,
-    marginBottom: 16,
-  },
-  scrollContent: {
     flexDirection: 'row',
-    gap: 6,
-    paddingHorizontal: 2,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    marginBottom: 18,
+    gap: 2,
   },
   filterTab: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 9,
-    paddingHorizontal: 12,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: 'transparent',
-    minHeight: 44, // Fitts's Law minimum touch height
-    gap: 6,
-  },
-  filterTabActive: {
-    borderWidth: 1,
-    elevation: 2,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.12,
-    shadowRadius: 4,
+    paddingVertical: 11,
+    paddingHorizontal: 4,
+    borderBottomWidth: 2,
+    borderBottomColor: 'transparent',
+    minHeight: 46,
+    gap: 5,
   },
   filterTabText: {
     fontSize: 12.5,
-    fontWeight: '600',
-  },
-  filterTabTextActive: {
-    fontWeight: '700',
   },
   countBadge: {
-    paddingHorizontal: 5,
+    paddingHorizontal: 6,
     paddingVertical: 1,
-    borderRadius: 8,
-    minWidth: 16,
+    borderRadius: radius.pill,
+    minWidth: 18,
     alignItems: 'center',
     justifyContent: 'center',
   },
   countBadgeText: {
-    fontSize: 10,
+    fontSize: 10.5,
     fontWeight: '700',
   },
 });

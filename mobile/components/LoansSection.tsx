@@ -11,10 +11,11 @@
  */
 
 import React, { useState, useMemo } from 'react';
-import { View, TouchableOpacity } from 'react-native';
+import { View } from 'react-native';
 import { ThemedText as Text } from './ThemedText';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
+import { AppButton, PressScale } from './ui';
 import {
   LoanAdjustment,
   createLoan,
@@ -280,30 +281,24 @@ export const LoansSection: React.FC<LoansSectionProps> = React.memo(({
   }, [formExpenseId, expenses]);
 
   return (
-    <View style={[styles.container, { backgroundColor: c.card, borderColor: c.border }]}>
+    <View style={styles.container}>
       {/* Header */}
       <View style={styles.headerRow}>
-        <View style={styles.headerLeft}>
-          <View style={[styles.titleIconBadge, { backgroundColor: c.primary + '18' }]}>
-            <Ionicons name="people" size={18} color={c.primary} />
-          </View>
-          <View>
-            <Text style={[styles.sectionTitle, { color: c.text }]}>Loans & Friend Adjustments</Text>
-            <Text style={[styles.sectionSubtitle, { color: c.textMuted }]}>
-              Casual friend IOUs, splits & personal loans
-            </Text>
-          </View>
+        <View style={{ flex: 1, minWidth: 0, marginRight: 10 }}>
+          <Text display style={[styles.sectionTitle, { color: c.text, fontSize: 22 }]} numberOfLines={1}>Loans &amp; splits</Text>
+          <Text style={[styles.sectionSubtitle, { color: c.textMuted }]}>
+            Friend IOUs, splits, and personal loans
+          </Text>
         </View>
-        <TouchableOpacity
-          activeOpacity={0.7}
-          accessibilityRole="button"
+        <AppButton
+          colors={c}
+          label="New"
+          icon="add"
+          variant="primary"
+          size="sm"
           accessibilityLabel="Add loan adjustment"
           onPress={() => handleOpenAddModal()}
-          style={[styles.addBtn, { backgroundColor: c.primary }]}
-        >
-          <Ionicons name="add" size={16} color={c.onPrimary} />
-          <Text style={[styles.addBtnText, { color: c.onPrimary }]}>New</Text>
-        </TouchableOpacity>
+        />
       </View>
 
       {/* KPI Metric Cards */}
@@ -317,29 +312,24 @@ export const LoansSection: React.FC<LoansSectionProps> = React.memo(({
 
       {/* Loan Category Migration Banner */}
       {loanCategoryExpenses.length > 0 && (
-        <TouchableOpacity
-          activeOpacity={0.8}
-          accessibilityRole="button"
-          accessibilityLabel={`Convert ${loanCategoryExpenses.length} transactions tagged as loan`}
+        <PressScale
+          haptic="light"
+          scaleTo={0.98}
+          accessibilityLabel={`Convert ${loanCategoryExpenses.length} ${loanCategoryExpenses.length === 1 ? 'transaction' : 'transactions'} tagged as loan`}
           onPress={() => handleOpenAddModal(loanCategoryExpenses[0])}
           style={[
             styles.loanNoticeCard,
-            {
-              backgroundColor: c.fillSubtle,
-              borderColor: c.primary + '4D',
-            },
+            { backgroundColor: c.cardTotalBg },
           ]}
         >
           <View style={styles.loanNoticeLeft}>
-            <View style={{ width: 30, height: 30, borderRadius: 8, backgroundColor: c.primary + '22', alignItems: 'center', justifyContent: 'center' }}>
-              <Ionicons name="sparkles" size={15} color={c.primary} />
-            </View>
+            <Ionicons name="sparkles-outline" size={18} color={c.primary} />
             <View style={{ flex: 1, marginLeft: 10 }}>
               <Text style={[styles.loanNoticeTitle, { color: c.text }]}>
-                {loanCategoryExpenses.length} transaction(s) tagged as &quot;Loan&quot;
+                {loanCategoryExpenses.length} {loanCategoryExpenses.length === 1 ? 'transaction' : 'transactions'} tagged as &quot;Loan&quot;
               </Text>
               <Text style={[styles.loanNoticeSub, { color: c.textMuted }]}>
-                Tap to convert into Peer Loans & keep living expenses separated.
+                Convert to peer loans to keep living expenses separated.
               </Text>
             </View>
           </View>
@@ -348,7 +338,7 @@ export const LoansSection: React.FC<LoansSectionProps> = React.memo(({
               Convert
             </Text>
           </View>
-        </TouchableOpacity>
+        </PressScale>
       )}
 
       {/* Filter Tabs */}
@@ -360,7 +350,7 @@ export const LoansSection: React.FC<LoansSectionProps> = React.memo(({
       />
 
       {/* List / Items Container */}
-      <View style={[styles.listWrapper, { borderColor: c.border }]}>
+      <View style={styles.listWrapper}>
         {filteredLoans.length === 0 ? (
           <View style={styles.emptyState}>
             <Ionicons name="people-outline" size={36} color={c.textMuted} />

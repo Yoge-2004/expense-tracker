@@ -1,19 +1,17 @@
 /**
  * @file InsightDetailModal.tsx
- * @description Bottom-sheet modal presenting deep-dive financial intelligence and recommendations.
+ * @description Standardized bottom-sheet presenting deep-dive financial intelligence
+ * and recommendations using AnimatedSheetModal, ModalHeader, and layered accent surfaces.
  */
 
 import React from 'react';
-import {
-  StyleSheet,
-  View,
-  Modal,
-  ScrollView,
-  TouchableOpacity,
-} from 'react-native';
+import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ThemedText as Text } from '../ThemedText';
-import { ThemeColors } from '../../constants/theme';
+import { AnimatedSheetModal, AppButton, ModalHeader } from '../ui';
+import { ThemeColors, ensureColorContrast, radius } from '../../constants/theme';
 import { DetailedInsightModalData } from './types';
 
 interface InsightDetailModalProps {
@@ -27,175 +25,148 @@ export const InsightDetailModal: React.FC<InsightDetailModalProps> = React.memo(
   onClose,
   colors: c,
 }) => {
+  const insets = useSafeAreaInsets();
+  const { height: windowHeight } = useWindowDimensions();
+
   if (!insight) return null;
 
+  const toneInk = ensureColorContrast(insight.color, c.cardTotalBg, 4.5);
+
   return (
-    <Modal
+    <AnimatedSheetModal
       visible={!!insight}
-      animationType="slide"
-      transparent
-      onRequestClose={onClose}
+      onClose={onClose}
+      handleColor={c.borderAccent}
+      sheetStyle={[
+        styles.sheet,
+        {
+          backgroundColor: c.card,
+          maxHeight: Math.round(windowHeight * 0.80),
+          paddingBottom: Math.max(20, insets.bottom + 12),
+        },
+      ]}
     >
-      <View style={styles.modalBackdrop}>
-        <View style={[styles.modalContent, { backgroundColor: c.surface, borderColor: c.border }]}>
-          <View style={styles.modalHeader}>
-            <View style={styles.modalHeaderTitleRow}>
-              <View
-                style={[
-                  styles.iconBox,
-                  { backgroundColor: insight.color + '20', width: 38, height: 38 },
-                ]}
-              >
-                <Ionicons
-                  name={insight.icon}
-                  size={20}
-                  color={insight.color}
-                />
-              </View>
-              <Text style={[styles.modalTitle, { color: c.text }]}>
-                {insight.title}
-              </Text>
-            </View>
-            <TouchableOpacity
-              onPress={onClose}
-              style={[styles.closeModalBtn, { backgroundColor: c.inputBg }]}
-              accessibilityLabel="Close insight details"
-            >
-              <Ionicons name="close" size={18} color={c.text} />
-            </TouchableOpacity>
+      <ModalHeader
+        colors={c}
+        title={insight.title}
+        icon={insight.icon}
+        onClose={onClose}
+        closeLabel="Close insight details"
+      />
+
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
+        <LinearGradient
+          colors={[c.cardTotalBg, c.cardHover]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.headlineCard}
+        >
+          <View style={[styles.badgeIcon, { backgroundColor: insight.color + '24' }]}>
+            <Ionicons name={insight.icon} size={20} color={toneInk} />
           </View>
+          <Text display style={[styles.modalHeadline, { color: c.text }]}>
+            {insight.headline}
+          </Text>
+        </LinearGradient>
 
-          <ScrollView showsVerticalScrollIndicator={false} style={styles.modalScroll}>
-            <Text style={[styles.modalHeadline, { color: c.text }]}>
-              {insight.headline}
-            </Text>
-
-            {/* Metrics Breakdown */}
-            <View style={[styles.metricsTable, { backgroundColor: c.inputBg, borderColor: c.border }]}>
-              {insight.metrics.map((m, idx) => (
-                <View
-                  key={idx}
-                  style={[
-                    styles.metricRow,
-                    idx !== insight.metrics.length - 1 && {
-                      borderBottomWidth: 1,
-                      borderBottomColor: c.border,
-                    },
-                  ]}
-                >
-                  <Text style={[styles.metricLabel, { color: c.textMuted }]}>{m.label}</Text>
-                  <Text style={[styles.metricValue, { color: c.text }]}>{m.value}</Text>
-                </View>
-              ))}
-            </View>
-
-            {/* Strategic Financial Recommendation */}
+        {/* Metrics Breakdown */}
+        <View style={[styles.metricsTable, { backgroundColor: c.inputBg }]}>
+          {insight.metrics.map((m, idx) => (
             <View
+              key={idx}
               style={[
-                styles.adviceBox,
-                {
-                  backgroundColor: insight.color + '15',
-                  borderColor: insight.color + '35',
+                styles.metricRow,
+                idx !== insight.metrics.length - 1 && {
+                  borderBottomWidth: StyleSheet.hairlineWidth,
+                  borderBottomColor: c.border,
                 },
               ]}
             >
-              <View style={styles.adviceTitleRow}>
-                <Ionicons name="bulb-outline" size={16} color={insight.color} />
-                <Text style={[styles.adviceTitle, { color: insight.color }]}>
-                  Strategic AI Recommendation
-                </Text>
-              </View>
-              <Text style={[styles.adviceBody, { color: c.text }]}>
-                {insight.advice}
-              </Text>
+              <Text style={[styles.metricLabel, { color: c.textMuted }]}>{m.label}</Text>
+              <Text style={[styles.metricValue, { color: c.text }]} numeric>{m.value}</Text>
             </View>
-          </ScrollView>
+          ))}
         </View>
-      </View>
-    </Modal>
+
+        {/* Strategic Recommendation */}
+        <View style={[styles.adviceBox, { backgroundColor: c.cardTotalBg }]}>
+          <View style={styles.adviceTitleRow}>
+            <Ionicons name="bulb-outline" size={16} color={toneInk} />
+            <Text style={[styles.adviceTitle, { color: toneInk }]}>
+              Suggested action
+            </Text>
+          </View>
+          <Text style={[styles.adviceBody, { color: c.text }]}>
+            {insight.advice}
+          </Text>
+        </View>
+
+        <AppButton
+          colors={c}
+          label="Got it"
+          variant="primary"
+          size="md"
+          onPress={onClose}
+        />
+      </ScrollView>
+    </AnimatedSheetModal>
   );
 });
 
 InsightDetailModal.displayName = 'InsightDetailModal';
 
 const styles = StyleSheet.create({
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.65)',
-    justifyContent: 'flex-end',
+  sheet: {
+    borderTopLeftRadius: radius.sheet,
+    borderTopRightRadius: radius.sheet,
+    paddingHorizontal: 20,
+    paddingTop: 6,
   },
-  modalContent: {
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    borderWidth: 1,
-    padding: 24,
-    maxHeight: '75%',
+  scrollContent: {
+    gap: 14,
+    paddingBottom: 6,
   },
-  modalHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 16,
-  },
-  modalHeaderTitleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
+  headlineCard: {
+    borderRadius: radius.lg,
+    padding: 16,
     gap: 10,
-    flex: 1,
-    marginRight: 8,
   },
-  modalTitle: {
-    fontSize: 18,
-    fontWeight: '800',
-    letterSpacing: -0.3,
-    flexShrink: 1,
-  },
-  iconBox: {
-    borderRadius: 10,
-    justifyContent: 'center',
+  badgeIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
     alignItems: 'center',
-  },
-  closeModalBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
     justifyContent: 'center',
-    alignItems: 'center',
-  },
-  modalScroll: {
-    marginBottom: 10,
   },
   modalHeadline: {
-    fontSize: 15,
-    fontWeight: '700',
-    lineHeight: 22,
-    marginBottom: 18,
+    fontSize: 17,
+    lineHeight: 23,
+    letterSpacing: -0.25,
   },
   metricsTable: {
-    borderRadius: 16,
-    borderWidth: 1,
+    borderRadius: radius.lg,
     paddingHorizontal: 16,
-    paddingVertical: 8,
-    marginBottom: 18,
+    paddingVertical: 4,
   },
   metricRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingVertical: 10,
+    paddingVertical: 12,
+    gap: 12,
   },
   metricLabel: {
-    fontSize: 12.5,
-    fontWeight: '600',
+    fontSize: 13,
+    fontWeight: '500',
+    flex: 1,
   },
   metricValue: {
-    fontSize: 13,
-    fontWeight: '800',
+    fontSize: 13.5,
+    fontWeight: '700',
   },
   adviceBox: {
-    borderRadius: 16,
-    borderWidth: 1,
-    padding: 16,
+    borderRadius: radius.lg,
+    padding: 15,
     gap: 6,
   },
   adviceTitleRow: {
@@ -204,14 +175,11 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   adviceTitle: {
-    fontSize: 12,
-    fontWeight: '800',
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
+    fontSize: 12.5,
+    fontWeight: '700',
   },
   adviceBody: {
-    fontSize: 13,
-    lineHeight: 19,
-    fontWeight: '500',
+    fontSize: 13.5,
+    lineHeight: 20,
   },
 });

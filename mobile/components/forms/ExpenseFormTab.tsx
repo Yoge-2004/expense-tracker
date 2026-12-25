@@ -5,11 +5,13 @@ import {
   ScrollView,
   ActivityIndicator,
 } from 'react-native';
-import { ThemedTextInput as TextInput , ThemedText as Text } from '../ThemedText';
+import { LuxurySwitch } from '../ui/MotionPrimitives';
+import { ThemedTextInput as TextInput, ThemedText as Text } from '../ThemedText';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { StaggeredView } from '../StaggeredView';
-import { ThemeColors, getCategoryIconName } from '../../constants/theme';
+import { ThemeColors, ensureColorContrast, getCategoryColor, getCategoryIconName, radius } from '../../constants/theme';
+import { AppChip, AppButton } from '../ui';
 import { SampleReceiptsPicker } from '../SampleReceiptsPicker';
 import { ParsedReceipt } from '../../services/receiptOcr';
 import { LoggingMomentum } from '../../utils/loggingMomentum';
@@ -119,9 +121,15 @@ export const ExpenseFormTab = memo(function ExpenseFormTab(props: ExpenseFormTab
   const handleSaveExpense = props.handleSaveExpense ?? form?.handleSaveExpense ?? (() => {});
   const isSubmitting = props.isSubmitting !== undefined ? props.isSubmitting : (form?.isSubmitting ?? false);
 
+  const primaryInk = ensureColorContrast(c.primary, c.inputBg, 4.5);
+  const primaryOnCard = ensureColorContrast(c.primary, c.card, 4.5);
+  const successOnCard = ensureColorContrast(c.success, c.card, 4.5);
+  const dangerOnCard = ensureColorContrast(c.danger, c.card, 4.5);
+  const warnInk = ensureColorContrast(c.warning, c.card, 4.5);
+
   return (
-    <StaggeredView delay={100} direction="up">
-      <View style={[styles.formCard, { backgroundColor: c.card, borderColor: c.border }]}>
+    <StaggeredView delay={60} direction="up">
+      <View style={[styles.formCard, { backgroundColor: c.card }]}>
         {!isEditMode && props.momentum ? (
           <View
             style={{
@@ -129,22 +137,19 @@ export const ExpenseFormTab = memo(function ExpenseFormTab(props: ExpenseFormTab
               alignItems: 'center',
               justifyContent: 'space-between',
               gap: 8,
-              paddingHorizontal: 10,
-              paddingVertical: 7,
-              borderRadius: 10,
-              borderWidth: 1,
-              borderColor: c.border,
-              backgroundColor: c.fillSubtle,
-              marginBottom: 12,
+              paddingHorizontal: 14,
+              paddingVertical: 10,
+              borderRadius: radius.pill,
+              backgroundColor: c.inputBg,
             }}
           >
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1, minWidth: 0 }}>
               <Ionicons
                 name={props.momentum.currentStreak >= 2 ? 'flame-outline' : 'sparkles-outline'}
                 size={14}
-                color={c.primary}
+                color={primaryInk}
               />
-              <Text numberOfLines={1} style={{ fontSize: 11.5, fontWeight: '700', color: c.text, flexShrink: 1 }}>
+              <Text numberOfLines={1} style={{ fontSize: 12, fontWeight: '600', color: c.text, flexShrink: 1 }}>
                 {props.momentum.currentStreak >= 2
                   ? `${props.momentum.currentStreak}-day streak`
                   : props.momentum.entriesToday > 0
@@ -153,210 +158,190 @@ export const ExpenseFormTab = memo(function ExpenseFormTab(props: ExpenseFormTab
                 {props.momentum.entriesToday > 0 ? ` · ${props.momentum.entriesToday} today` : ''}
               </Text>
             </View>
-            <Text style={{ fontSize: 11, fontWeight: '700', color: c.primary }}>
+            <Text numeric style={{ fontSize: 11.5, fontWeight: '700', color: primaryInk }}>
               {props.momentum.activeDaysThisWeek}/{props.momentum.weeklyGoal}d wk
             </Text>
           </View>
         ) : null}
-        {/* Receipt OCR Scanner Banner */}
+
+        {/* Quick Fill: Receipt OCR & SMS */}
         <View
           style={{
-            backgroundColor: c.fillSubtle,
-            borderColor: c.primary + '4D',
-            borderWidth: 1,
-            borderRadius: 14,
-            padding: 12,
-            marginBottom: 16,
+            backgroundColor: c.cardTotalBg,
+            borderRadius: 18,
+            padding: 14,
+            gap: 12,
           }}
         >
-          <View style={{ gap: 10, alignItems: 'stretch', width: '100%' }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, alignSelf: 'stretch', minWidth: 0 }}>
-              <View
-                style={{
-                  width: 36,
-                  height: 36,
-                  borderRadius: 10,
-                  backgroundColor: c.primary + '2E',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-              >
-                <Ionicons name="scan-outline" size={20} color={c.primary} />
-              </View>
-              <View style={{ flex: 1, flexGrow: 1, flexBasis: 0, minWidth: 0 }}>
-                <Text numberOfLines={1} style={{ fontSize: 13, fontWeight: '700', color: c.text }}>Receipt OCR Scanner</Text>
-                <Text style={{ fontSize: 11, color: c.textMuted, flexShrink: 1 }}>Scan bill photo or choose sample receipt to auto-fill</Text>
-              </View>
-            </View>
-
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, paddingLeft: 46, alignSelf: 'stretch' }}>
-              <TouchableOpacity
-                activeOpacity={0.8}
-                onPress={() => setShowSampleReceipts(!showSampleReceipts)}
-                style={{
-                  paddingHorizontal: 9,
-                  paddingVertical: 7,
-                  borderRadius: 8,
-                  backgroundColor: c.fillSubtle,
-                  borderWidth: 1,
-                  borderColor: c.border,
-                }}
-              >
-                <Text style={{ fontSize: 11, fontWeight: '700', color: c.primary }}>Sample</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                activeOpacity={0.85}
-                onPress={handlePasteBankSms}
-                style={{
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  gap: 5,
-                  paddingHorizontal: 11,
-                  paddingVertical: 7,
-                  borderRadius: 8,
-                  backgroundColor: c.primary + '26',
-                  borderWidth: 1,
-                  borderColor: c.primary + '55',
-                }}
-              >
-                <Ionicons name="flash-outline" size={14} color={c.primary} />
-                <Text style={{ fontSize: 11.5, fontWeight: '800', color: c.primary }}>Paste SMS</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                activeOpacity={0.85}
-                onPress={handlePickReceipt}
-                disabled={isScanningOcr}
-                style={{
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  gap: 5,
-                  paddingHorizontal: 12,
-                  paddingVertical: 7,
-                  borderRadius: 8,
-                  backgroundColor: c.primary,
-                  opacity: isScanningOcr ? 0.7 : 1,
-                }}
-              >
-                {isScanningOcr ? (
-                  <ActivityIndicator size="small" color={c.onPrimary} />
-                ) : (
-                  <>
-                    <Ionicons name="camera-outline" size={14} color={c.onPrimary} />
-                    <Text style={{ fontSize: 11.5, fontWeight: '800', color: c.onPrimary }}>Scan Bill</Text>
-                  </>
-                )}
-              </TouchableOpacity>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+            <Ionicons name="scan-outline" size={20} color={ensureColorContrast(c.primary, c.cardTotalBg, 4.5)} />
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text numberOfLines={1} style={{ fontSize: 13.5, fontWeight: '700', color: c.text }}>
+                Quick fill from bill or SMS
+              </Text>
+              <Text style={{ fontSize: 12, color: c.textMuted, marginTop: 1 }}>
+                Scan a receipt, paste a bank alert, or try a sample.
+              </Text>
             </View>
           </View>
 
-          {/* Sample Receipts Quick Selector */}
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            <TouchableOpacity
+              activeOpacity={0.85}
+              onPress={handlePickReceipt}
+              disabled={isScanningOcr}
+              style={{
+                flex: 1.15,
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 5,
+                paddingHorizontal: 10,
+                paddingVertical: 10,
+                minHeight: 40,
+                borderRadius: radius.pill,
+                backgroundColor: c.primary,
+                opacity: isScanningOcr ? 0.7 : 1,
+              }}
+            >
+              {isScanningOcr ? (
+                <ActivityIndicator size="small" color={c.onPrimary} />
+              ) : (
+                <>
+                  <Ionicons name="camera-outline" size={15} color={c.onPrimary} />
+                  <Text numberOfLines={1} style={{ fontSize: 12, fontWeight: '700', color: c.onPrimary }}>
+                    Scan bill
+                  </Text>
+                </>
+              )}
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              activeOpacity={0.85}
+              onPress={handlePasteBankSms}
+              style={{
+                flex: 1,
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 5,
+                paddingHorizontal: 10,
+                paddingVertical: 10,
+                minHeight: 40,
+                borderRadius: radius.pill,
+                backgroundColor: c.card,
+              }}
+            >
+              <Ionicons name="clipboard-outline" size={14} color={primaryOnCard} />
+              <Text numberOfLines={1} style={{ fontSize: 12, fontWeight: '600', color: primaryOnCard }}>
+                Paste SMS
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              activeOpacity={0.8}
+              onPress={() => setShowSampleReceipts(!showSampleReceipts)}
+              style={{
+                alignItems: 'center',
+                justifyContent: 'center',
+                paddingHorizontal: 14,
+                paddingVertical: 10,
+                minHeight: 40,
+                borderRadius: radius.pill,
+                backgroundColor: c.card,
+              }}
+            >
+              <Text numberOfLines={1} style={{ fontSize: 12, fontWeight: '600', color: c.text }}>
+                Sample
+              </Text>
+            </TouchableOpacity>
+          </View>
+
           <SampleReceiptsPicker visible={showSampleReceipts} onSelect={handleTestSampleReceipt} colors={c} />
 
-          {/* Extracted Details & Interactive Breakdown Chips */}
           {ocrSuccessData && (
             <View
               style={{
-                marginTop: 10,
+                marginTop: 2,
                 paddingTop: 10,
                 borderTopWidth: 1,
                 borderTopColor: c.border,
-                gap: 6,
+                gap: 8,
               }}
             >
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                  <Ionicons name="sparkles" size={12} color={c.success} />
-                  <Text style={{ fontSize: 11.5, fontWeight: '700', color: c.success }}>{ocrSuccessData.merchant} · {currSymbol}{ocrSuccessData.amount} ({ocrSuccessData.confidence}% confidence)</Text>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, flex: 1 }}>
+                  <Ionicons name="sparkles" size={13} color={ensureColorContrast(c.success, c.cardTotalBg, 4.5)} />
+                  <Text numeric numberOfLines={1} style={{ fontSize: 12, fontWeight: '600', color: ensureColorContrast(c.success, c.cardTotalBg, 4.5), flexShrink: 1 }}>
+                    {ocrSuccessData.merchant} · {currSymbol}{ocrSuccessData.amount} ({ocrSuccessData.confidence}%)
+                  </Text>
                 </View>
-                <TouchableOpacity onPress={() => setOcrSuccessData(null)}>
-                  <Ionicons name="close" size={14} color={c.textMuted} />
+                <TouchableOpacity onPress={() => setOcrSuccessData(null)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                  <Ionicons name="close" size={16} color={c.textMuted} />
                 </TouchableOpacity>
               </View>
 
-              {/* Breakdown Pills */}
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
                 {ocrSuccessData.breakdown.grandTotal ? (
                   <TouchableOpacity
-                    activeOpacity={0.7}
+                    activeOpacity={0.75}
                     onPress={() => setAmount(String(ocrSuccessData.breakdown.grandTotal))}
                     style={{
-                      backgroundColor: amount === String(ocrSuccessData.breakdown.grandTotal) ? c.primary : c.inputBg,
-                      paddingHorizontal: 8,
-                      paddingVertical: 4,
-                      borderRadius: 6,
-                      borderWidth: 1,
-                      borderColor: c.border,
+                      backgroundColor: amount === String(ocrSuccessData.breakdown.grandTotal) ? c.primary : c.card,
+                      paddingHorizontal: 12,
+                      paddingVertical: 6,
+                      borderRadius: radius.pill,
                     }}
                   >
                     <Text
+                      numeric
                       style={{
-                        fontSize: 10.5,
-                        fontWeight: '700',
+                        fontSize: 11.5,
+                        fontWeight: '600',
                         color: amount === String(ocrSuccessData.breakdown.grandTotal) ? c.onPrimary : c.text,
                       }}
                     >
-                      Total: {currSymbol}{ocrSuccessData.breakdown.grandTotal}
+                      Total {currSymbol}{ocrSuccessData.breakdown.grandTotal}
                     </Text>
                   </TouchableOpacity>
                 ) : null}
 
                 {ocrSuccessData.breakdown.subtotal ? (
                   <TouchableOpacity
-                    activeOpacity={0.7}
+                    activeOpacity={0.75}
                     onPress={() => setAmount(String(ocrSuccessData.breakdown.subtotal))}
                     style={{
-                      backgroundColor: amount === String(ocrSuccessData.breakdown.subtotal) ? c.primary : c.inputBg,
-                      paddingHorizontal: 8,
-                      paddingVertical: 4,
-                      borderRadius: 6,
-                      borderWidth: 1,
-                      borderColor: c.border,
+                      backgroundColor: amount === String(ocrSuccessData.breakdown.subtotal) ? c.primary : c.card,
+                      paddingHorizontal: 12,
+                      paddingVertical: 6,
+                      borderRadius: radius.pill,
                     }}
                   >
                     <Text
+                      numeric
                       style={{
-                        fontSize: 10.5,
-                        fontWeight: '700',
+                        fontSize: 11.5,
+                        fontWeight: '600',
                         color: amount === String(ocrSuccessData.breakdown.subtotal) ? c.onPrimary : c.text,
                       }}
                     >
-                      Subtotal: {currSymbol}{ocrSuccessData.breakdown.subtotal}
+                      Subtotal {currSymbol}{ocrSuccessData.breakdown.subtotal}
                     </Text>
                   </TouchableOpacity>
                 ) : null}
 
                 {ocrSuccessData.breakdown.totalTax ? (
-                  <View
-                    style={{
-                      backgroundColor: c.inputBg,
-                      paddingHorizontal: 8,
-                      paddingVertical: 4,
-                      borderRadius: 6,
-                      borderWidth: 1,
-                      borderColor: c.border,
-                    }}
-                  >
-                    <Text style={{ fontSize: 10.5, color: c.textMuted }}>
-                      Tax/GST: {currSymbol}{ocrSuccessData.breakdown.totalTax}
+                  <View style={{ backgroundColor: c.card, paddingHorizontal: 12, paddingVertical: 6, borderRadius: radius.pill }}>
+                    <Text numeric style={{ fontSize: 11.5, color: c.textMuted }}>
+                      Tax {currSymbol}{ocrSuccessData.breakdown.totalTax}
                     </Text>
                   </View>
                 ) : null}
 
                 {ocrSuccessData.breakdown.discount ? (
-                  <View
-                    style={{
-                      backgroundColor: c.inputBg,
-                      paddingHorizontal: 8,
-                      paddingVertical: 4,
-                      borderRadius: 6,
-                      borderWidth: 1,
-                      borderColor: c.border,
-                    }}
-                  >
-                    <Text style={{ fontSize: 10.5, color: c.success }}>
-                      Discount: -{currSymbol}{ocrSuccessData.breakdown.discount}
+                  <View style={{ backgroundColor: c.card, paddingHorizontal: 12, paddingVertical: 6, borderRadius: radius.pill }}>
+                    <Text numeric style={{ fontSize: 11.5, fontWeight: '600', color: successOnCard }}>
+                      Discount -{currSymbol}{ocrSuccessData.breakdown.discount}
                     </Text>
                   </View>
                 ) : null}
@@ -367,36 +352,42 @@ export const ExpenseFormTab = memo(function ExpenseFormTab(props: ExpenseFormTab
 
         {/* Description Input */}
         <View style={styles.fieldGroup}>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-            <Text style={[styles.fieldLabel, { color: c.textMuted, marginBottom: 0 }]}>Description / Merchant</Text>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+            <Text style={[styles.fieldLabel, { color: c.textMuted }]}>Description or merchant</Text>
             {isAiClassifying ? (
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                <ActivityIndicator size="small" color={c.primary} />
-                <Text style={{ fontSize: 10.5, color: c.textMuted, fontWeight: '600' }}>AI Classifying...</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                <ActivityIndicator size="small" color={primaryOnCard} />
+                <Text style={{ fontSize: 11, color: c.textMuted, fontWeight: '500' }}>Matching category</Text>
               </View>
             ) : (
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}><Ionicons name="flash" size={11} color={c.primary} /><Text style={{ fontSize: 10.5, color: c.primary, fontWeight: '700' }}>AI Categorizer</Text></View>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
+                <Ionicons name="sparkles-outline" size={12} color={primaryOnCard} />
+                <Text style={{ fontSize: 11, color: primaryOnCard, fontWeight: '600' }}>Auto-categorize</Text>
+              </View>
             )}
           </View>
           <View
             style={[
               styles.inputWrap,
               {
-backgroundColor: c.inputBg,
-                borderColor: errors.description ? c.accent : c.primary,
-                borderWidth: focusedField === 'expenseDesc' ? 2 : 1.5,
+                backgroundColor: c.inputBg,
+                borderColor: errors.description
+                  ? c.danger
+                  : focusedField === 'expenseDesc'
+                  ? c.primary
+                  : 'transparent',
               },
             ]}
           >
             <Ionicons
               name="pencil-outline"
               size={18}
-              color={errors.description ? c.accent : c.primary}
+              color={errors.description ? c.danger : focusedField === 'expenseDesc' ? primaryInk : c.textMuted}
               style={styles.inputIcon}
             />
             <TextInput
               style={[styles.textInput, { color: c.text }]}
-              placeholder="e.g. Blue Tokai Coffee, Figma Plan"
+              placeholder="e.g. Blue Tokai Coffee, Figma plan"
               placeholderTextColor={c.textMuted}
               value={description}
               maxLength={255}
@@ -407,120 +398,103 @@ backgroundColor: c.inputBg,
               onBlur={() => setFocusedField(null)}
             />
           </View>
-          {!!errors.description && <Text style={[styles.errorMsg, { color: c.accent }]}>{errors.description}</Text>}
+          {!!errors.description && <Text style={[styles.errorMsg, { color: dangerOnCard }]}>{errors.description}</Text>}
 
-          {/* Model 2: Vector Merchant Matcher Suggestions */}
           {merchantSuggestions && merchantSuggestions.length > 0 && (
-            <View style={{ marginTop: 6 }}>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, alignItems: 'center' }}>
-                <Text style={{ fontSize: 10.5, color: c.textMuted, fontWeight: '600' }}>Matched:</Text>
-                {merchantSuggestions.map((item, idx) => (
-                  <TouchableOpacity
-                    key={idx}
-                    activeOpacity={0.75}
-                    onPress={() => applyMerchantSuggestion(item.merchant)}
-                    style={{
-                      flexDirection: 'row',
-                      alignItems: 'center',
-                      gap: 4,
-                      backgroundColor: c.primary + '1F',
-                      borderColor: c.primary + '55',
-                      borderWidth: 1,
-                      paddingHorizontal: 8,
-                      paddingVertical: 4,
-                      borderRadius: 8,
-                    }}
-                  >
-                    <Ionicons name="checkmark-circle-outline" size={12} color={c.primary} />
-                    <Text style={{ fontSize: 11, fontWeight: '700', color: c.text }}>{item.merchant}</Text>
-                    <Text style={{ fontSize: 9.5, color: c.primary, fontWeight: '800' }}>{Math.round(item.similarity * 100)}%</Text>
-                  </TouchableOpacity>
-                ))}
-              </ScrollView>
-            </View>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, alignItems: 'center', paddingTop: 2 }}>
+              <Text style={{ fontSize: 11, color: c.textMuted, fontWeight: '500' }}>Matched:</Text>
+              {merchantSuggestions.map((item, idx) => (
+                <TouchableOpacity
+                  key={idx}
+                  activeOpacity={0.75}
+                  onPress={() => applyMerchantSuggestion(item.merchant)}
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 4,
+                    backgroundColor: c.inputBg,
+                    paddingHorizontal: 10,
+                    paddingVertical: 5,
+                    borderRadius: radius.pill,
+                  }}
+                >
+                  <Ionicons name="checkmark-circle-outline" size={12} color={primaryInk} />
+                  <Text style={{ fontSize: 11.5, fontWeight: '600', color: c.text }}>{item.merchant}</Text>
+                  <Text numeric style={{ fontSize: 10.5, color: primaryInk, fontWeight: '700' }}>
+                    {Math.round(item.similarity * 100)}%
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
           )}
 
-          {/* Model 1: Classifier Suggestion Pill */}
           {aiSuggestion && (
             <View
               style={{
-                backgroundColor: c.primary + '1A',
-                borderColor: c.primary + '4D',
-                borderWidth: 1,
-                borderRadius: 12,
-                padding: 10,
-                marginTop: 8,
+                backgroundColor: c.inputBg,
+                borderRadius: 14,
+                padding: 12,
+                marginTop: 2,
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 8,
               }}
             >
-              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1, flexWrap: 'wrap' }}>
-                  <Ionicons name="flash" size={13} color={c.primary} />
-                  <Text style={[styles.fieldLabel, { color: c.textMuted, marginBottom: 0 }]}>AI Suggestion:</Text>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                    <Ionicons name={getCategoryIconName(aiSuggestion.matchedCatName || aiSuggestion.category)} size={13} color={c.primary} />
-                    <Text style={{ fontSize: 12.5, fontWeight: '700', color: c.primary }}>
-                      {aiSuggestion.matchedCatName ||
-                        aiSuggestion.category.replace(/_/g, ' ').replace(/\b\w/g, (ch) => ch.toUpperCase())}
-                    </Text>
-                  </View>
-                  <View
-                    style={{
-                      backgroundColor: c.success + '26',
-                      paddingHorizontal: 6,
-                      paddingVertical: 2,
-                      borderRadius: 6,
-                    }}
-                  >
-                    <Text style={{ fontSize: 10.5, fontWeight: '700', color: c.success }}>
-                      {Math.round(aiSuggestion.confidence * 100)}% match
-                    </Text>
-                  </View>
-                </View>
-                {aiSuggestion.matchedCatId && categoryId !== aiSuggestion.matchedCatId && (
-                  <TouchableOpacity
-                    onPress={() => {
-                      if (aiSuggestion.matchedCatId) {
-                        setCategoryId(aiSuggestion.matchedCatId);
-                        userOverrodeCategory.current = false;
-                        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-                      }
-                    }}
-                    style={{
-                      backgroundColor: c.primary,
-                      paddingHorizontal: 10,
-                      paddingVertical: 5,
-                      borderRadius: 8,
-                    }}
-                  >
-                    <Text style={{ fontSize: 11, fontWeight: '800', color: c.onPrimary }}>Apply</Text>
-                  </TouchableOpacity>
-                )}
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1, flexWrap: 'wrap' }}>
+                <Ionicons name={getCategoryIconName(aiSuggestion.matchedCatName || aiSuggestion.category)} size={14} color={primaryInk} />
+                <Text style={{ fontSize: 12.5, fontWeight: '600', color: c.text }}>
+                  Suggested:{' '}
+                  <Text style={{ fontWeight: '700', color: primaryInk }}>
+                    {aiSuggestion.matchedCatName ||
+                      aiSuggestion.category.replace(/_/g, ' ').replace(/\b\w/g, (ch) => ch.toUpperCase())}
+                  </Text>
+                </Text>
+                <Text numeric style={{ fontSize: 11, fontWeight: '600', color: ensureColorContrast(c.success, c.inputBg, 4.5) }}>
+                  {Math.round(aiSuggestion.confidence * 100)}%
+                </Text>
               </View>
+              {aiSuggestion.matchedCatId && categoryId !== aiSuggestion.matchedCatId && (
+                <TouchableOpacity
+                  onPress={() => {
+                    if (aiSuggestion.matchedCatId) {
+                      setCategoryId(aiSuggestion.matchedCatId);
+                      userOverrodeCategory.current = false;
+                      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+                    }
+                  }}
+                  style={{
+                    backgroundColor: c.primary,
+                    paddingHorizontal: 12,
+                    paddingVertical: 6,
+                    borderRadius: radius.pill,
+                  }}
+                >
+                  <Text style={{ fontSize: 11.5, fontWeight: '700', color: c.onPrimary }}>Apply</Text>
+                </TouchableOpacity>
+              )}
             </View>
           )}
 
-          {/* Model 3: Duplicate Transaction Similarity Alert */}
           {duplicateMatch && (
             <View
               style={{
-                backgroundColor: c.warning + '1F',
-                borderColor: c.warning + '59',
-                borderWidth: 1,
-                borderRadius: 10,
-                padding: 10,
-                marginTop: 8,
+                backgroundColor: c.warning + '1A',
+                borderRadius: 12,
+                padding: 12,
+                marginTop: 2,
                 flexDirection: 'row',
                 alignItems: 'center',
                 gap: 8,
               }}
             >
-              <Ionicons name="warning-outline" size={18} color={c.warning} />
+              <Ionicons name="warning-outline" size={18} color={warnInk} />
               <View style={{ flex: 1 }}>
-                <Text style={{ fontSize: 11.5, fontWeight: '700', color: c.warning }}>
-                  Similar Transaction Detected ({Math.round(duplicateMatch.similarity * 100)}% Match)
+                <Text numeric style={{ fontSize: 12, fontWeight: '700', color: warnInk }}>
+                  Similar entry found ({Math.round(duplicateMatch.similarity * 100)}% match)
                 </Text>
-                <Text style={{ fontSize: 11, color: c.textMuted, marginTop: 2 }}>
-                  &quot;{duplicateMatch.text}&quot; recorded recently with matching amount.
+                <Text style={{ fontSize: 11.5, color: c.textMuted, marginTop: 2 }}>
+                  &quot;{duplicateMatch.text}&quot; was logged recently with this amount.
                 </Text>
               </View>
             </View>
@@ -535,70 +509,60 @@ backgroundColor: c.inputBg,
               styles.amountInputWrap,
               {
                 backgroundColor: c.inputBg,
-                borderColor: errors.amount ? c.accent : c.border,
+                borderColor: errors.amount
+                  ? c.danger
+                  : focusedField === 'expenseAmount'
+                  ? c.primary
+                  : 'transparent',
               },
             ]}
           >
-            <Text style={[styles.currencyPrefix, { color: c.primary }]}>{currSymbol}</Text>
+            <Text style={[styles.currencyPrefix, { color: primaryInk }]}>{currSymbol}</Text>
             <TextInput
               style={[styles.amountInput, { color: c.text }]}
               placeholder="0.00"
               placeholderTextColor={c.textMuted}
               keyboardType="decimal-pad"
               value={amount}
+              onFocus={() => setFocusedField('expenseAmount')}
+              onBlur={() => setFocusedField(null)}
               onChangeText={(v) => {
                 setAmount(v);
                 if (errors.amount) setErrors((prev) => ({ ...prev, amount: '' }));
               }}
             />
           </View>
-          {!!errors.amount && <Text style={[styles.errorMsg, { color: c.accent }]}>{errors.amount}</Text>}
+          {!!errors.amount && <Text style={[styles.errorMsg, { color: dangerOnCard }]}>{errors.amount}</Text>}
         </View>
 
         {/* Category Selector */}
         <View style={styles.fieldGroup}>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-            <Text style={[styles.fieldLabel, { color: c.textMuted, marginBottom: 0 }]}>Category</Text>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+            <Text style={[styles.fieldLabel, { color: c.textMuted }]}>Category</Text>
             <TouchableOpacity onPress={onOpenManageCategories} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-              <Ionicons name="settings-outline" size={13} color={c.primary} />
-              <Text style={{ fontSize: 12, fontWeight: '700', color: c.primary }}>Manage</Text>
+              <Ionicons name="options-outline" size={14} color={primaryOnCard} />
+              <Text style={{ fontSize: 12.5, fontWeight: '600', color: primaryOnCard }}>Manage</Text>
             </TouchableOpacity>
           </View>
 
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.catChipsScroll}>
             {categories.map((cat) => {
               const isSelected = categoryId === cat.id;
+              const catColor = getCategoryColor(cat.name, undefined, c.paletteColors).color;
               return (
-                <TouchableOpacity
+                <AppChip
                   key={cat.id}
-                  activeOpacity={0.8}
+                  colors={c}
+                  label={cat.name}
+                  selected={isSelected}
+                  icon={getCategoryIconName(cat.name)}
+                  accentColor={catColor}
                   onPress={() => {
                     userOverrodeCategory.current = true;
-                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
                     setCategoryId(cat.id);
                     if (errors.category) setErrors((prev) => ({ ...prev, category: '' }));
                   }}
-                  style={[
-                    styles.catChip,
-                    {
-                      backgroundColor: isSelected ? c.primary : c.inputBg,
-                      borderColor: isSelected ? c.primary : c.border,
-                    },
-                  ]}
-                >
-                  <Ionicons name={getCategoryIconName(cat.name)} size={14} color={isSelected ? (c.onPrimary) : c.primary} style={{ marginRight: 4 }} />
-                  <Text
-                    style={[
-                      styles.catChipText,
-                      {
-                        color: isSelected ? (c.onPrimary) : c.text,
-                        fontWeight: isSelected ? '800' : '600',
-                      },
-                    ]}
-                  >
-                    {cat.name}
-                  </Text>
-                </TouchableOpacity>
+                />
               );
             })}
           </ScrollView>
@@ -606,7 +570,7 @@ backgroundColor: c.inputBg,
 
         {/* Date Input */}
         <View style={styles.fieldGroup}>
-          <Text style={[styles.fieldLabel, { color: c.textMuted }]}>Date (Tap to Pick)</Text>
+          <Text style={[styles.fieldLabel, { color: c.textMuted }]}>Date</Text>
           <TouchableOpacity
             activeOpacity={0.8}
             onPress={onPickDate}
@@ -614,61 +578,45 @@ backgroundColor: c.inputBg,
               styles.inputWrap,
               {
                 backgroundColor: c.inputBg,
-                borderColor: errors.date ? c.accent : c.border,
+                borderColor: errors.date ? c.danger : 'transparent',
                 justifyContent: 'space-between',
               },
             ]}
           >
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
-              <Ionicons name="calendar" size={18} color={c.primary} style={styles.inputIcon} />
-              <Text style={[{ fontSize: 14, fontWeight: '700', color: c.text }]}>
-                {expenseDate || 'Select Date'}
+              <Ionicons name="calendar-outline" size={18} color={primaryInk} />
+              <Text numeric style={{ fontSize: 14.5, fontWeight: '600', color: c.text }}>
+                {expenseDate || 'Select date'}
               </Text>
             </View>
             <Ionicons name="chevron-forward" size={16} color={c.textMuted} />
           </TouchableOpacity>
-          {!!errors.date && <Text style={[styles.errorMsg, { color: c.accent }]}>{errors.date}</Text>}
+          {!!errors.date && <Text style={[styles.errorMsg, { color: dangerOnCard }]}>{errors.date}</Text>}
         </View>
 
         {/* Recurring Switch */}
-        <View style={[styles.recurringToggleRow, { backgroundColor: c.inputBg, borderColor: c.border }]}>
+        <View style={[styles.recurringToggleRow, { backgroundColor: c.inputBg }]}>
           <View style={styles.recurringToggleLeft}>
-            <Ionicons name="repeat" size={20} color={isRecurring ? c.primary : c.textMuted} />
-            <View>
-              <Text style={[styles.recurringTitle, { color: c.text }]}>Recurring Commitment</Text>
-              <Text style={[styles.recurringSub, { color: c.textMuted }]}>Auto-generate subscription run-rate</Text>
+            <Ionicons name="repeat" size={20} color={isRecurring ? primaryInk : c.textMuted} />
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.recurringTitle, { color: c.text }]}>Repeat automatically</Text>
+              <Text style={[styles.recurringSub, { color: c.textMuted }]}>Track this as a subscription</Text>
             </View>
           </View>
 
-          <TouchableOpacity
-            activeOpacity={0.8}
-            onPress={() => {
-              toggleRecurring(!isRecurring);
-            }}
-            style={[
-              styles.togglePill,
-              {
-                backgroundColor: isRecurring ? c.primary : c.card,
-                borderColor: isRecurring ? c.primary : c.border,
-              },
-            ]}
-          >
-            <View
-              style={[
-                styles.toggleKnob,
-                {
-                  backgroundColor: isRecurring ? (c.onPrimary) : c.textMuted,
-                  transform: [{ translateX: isRecurring ? 18 : 2 }],
-                },
-              ]}
-            />
-          </TouchableOpacity>
+          <LuxurySwitch
+            value={isRecurring}
+            onValueChange={(val) => toggleRecurring(val)}
+            colors={c}
+            isLight={props.theme === 'light'}
+            accessibilityLabel="Repeat automatically"
+          />
         </View>
 
         {/* Recurring Interval Configuration Panel */}
         {isRecurring && !isEditMode && (
-          <View style={[styles.recurringBox, { backgroundColor: c.inputBg, borderColor: c.border }]}>
-            <Text style={[styles.recurringBoxLabel, { color: c.textMuted }]}>BILLING FREQUENCY</Text>
+          <View style={[styles.recurringBox, { backgroundColor: c.inputBg }]}>
+            <Text style={[styles.recurringBoxLabel, { color: c.textMuted }]}>Billing cycle</Text>
             <View style={styles.freqRow}>
               {['DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY', 'CUSTOM'].map((freq) => {
                 const isSelected = frequency === freq;
@@ -681,7 +629,6 @@ backgroundColor: c.inputBg,
                       styles.freqChip,
                       {
                         backgroundColor: isSelected ? c.primary : c.card,
-                        borderColor: isSelected ? c.primary : c.border,
                       },
                     ]}
                   >
@@ -689,12 +636,12 @@ backgroundColor: c.inputBg,
                       style={[
                         styles.freqChipText,
                         {
-                          color: isSelected ? (c.onPrimary) : c.textMuted,
-                          fontWeight: isSelected ? '800' : '600',
+                          color: isSelected ? c.onPrimary : c.text,
+                          fontWeight: isSelected ? '700' : '500',
                         },
                       ]}
                     >
-                      {freq}
+                      {freq.charAt(0) + freq.slice(1).toLowerCase()}
                     </Text>
                   </TouchableOpacity>
                 );
@@ -702,14 +649,14 @@ backgroundColor: c.inputBg,
             </View>
 
             {frequency === 'CUSTOM' && (
-<View style={{ marginTop: 10 }}>
-                <Text style={[styles.fieldLabel, { color: c.textMuted }]}>Custom Cycle (in Days)</Text>
+              <View style={{ marginTop: 4 }}>
+                <Text style={[styles.fieldLabel, { color: c.textMuted }]}>Repeat every (days)</Text>
                 <TextInput
                   style={[
                     styles.customDaysInput,
                     {
                       backgroundColor: c.card,
-                      borderColor: errors.intervalDays ? c.accent : c.border,
+                      borderColor: errors.intervalDays ? c.danger : 'transparent',
                       color: c.text,
                     },
                   ]}
@@ -722,46 +669,29 @@ backgroundColor: c.inputBg,
                     if (errors.intervalDays) setErrors((prev) => ({ ...prev, intervalDays: '' }));
                   }}
                 />
-                {!!errors.intervalDays && <Text style={[styles.errorMsg, { color: c.accent }]}>{errors.intervalDays}</Text>}
+                {!!errors.intervalDays && <Text style={[styles.errorMsg, { color: dangerOnCard }]}>{errors.intervalDays}</Text>}
               </View>
             )}
           </View>
         )}
 
         {!!submitError && (
-          <View
-            style={[
-              styles.submitErrorBanner,
-              { backgroundColor: c.danger + '18', borderColor: c.danger + '55' },
-            ]}
-          >
-            <Ionicons name="alert-circle" size={16} color={c.danger} />
-            <Text style={[styles.submitErrorText, { color: c.danger }]}>{submitError}</Text>
+          <View style={[styles.submitErrorBanner, { backgroundColor: c.danger + '18' }]}>
+            <Ionicons name="alert-circle" size={16} color={dangerOnCard} />
+            <Text style={[styles.submitErrorText, { color: dangerOnCard }]}>{submitError}</Text>
           </View>
         )}
 
         {/* Submit Button */}
-        <TouchableOpacity
-          activeOpacity={0.85}
+        <AppButton
+          colors={c}
+          label={isEditMode ? 'Update expense' : 'Save expense'}
+          icon={isEditMode ? 'checkmark-circle-outline' : 'add-circle-outline'}
+          iconPosition="right"
+          size="lg"
+          loading={isSubmitting}
           onPress={handleSaveExpense}
-          disabled={isSubmitting}
-          style={[styles.submitBtn, { backgroundColor: c.primary, opacity: isSubmitting ? 0.7 : 1 }]}
-        >
-          {isSubmitting ? (
-            <ActivityIndicator size="small" color={c.onPrimary} />
-          ) : (
-            <View style={styles.submitBtnInner}>
-              <Text style={[styles.submitBtnText, { color: c.onPrimary }]}>
-                {isEditMode ? 'Update Expense' : 'Log Transaction'}
-              </Text>
-              <Ionicons
-                name={isEditMode ? 'checkmark-circle' : 'add-circle'}
-                size={20}
-                color={c.onPrimary}
-              />
-            </View>
-          )}
-        </TouchableOpacity>
+        />
       </View>
     </StaggeredView>
   );

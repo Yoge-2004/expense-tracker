@@ -2,14 +2,15 @@ import React, { useState, useRef, useMemo, memo } from 'react';
 import {
   StyleSheet,
   View,
-  TouchableOpacity,
+  Pressable,
   Animated,
   PanResponder,
 } from 'react-native';
 import { ThemedText as Text } from '../ThemedText';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-import { getCategoryColor, getCategoryIconName } from '../../constants/theme';
+import { ensureColorContrast, radius, spacing } from '../../constants/theme';
+import { CategoryIcon } from '../ui/CategoryIcon';
 import { kindOf } from '../../utils/moneyFlow';
 import { TransactionRowProps } from './dashboardTypes';
 
@@ -24,6 +25,7 @@ function areRowPropsEqual(prev: TransactionRowProps, next: TransactionRowProps) 
     prev.tx.incomeKind === next.tx.incomeKind &&
     prev.currSymbol === next.currSymbol &&
     prev.isStealth === next.isStealth &&
+    prev.hideDate === next.hideDate &&
     prev.colors === next.colors &&
     prev.onPress === next.onPress &&
     prev.onEdit === next.onEdit &&
@@ -31,11 +33,17 @@ function areRowPropsEqual(prev: TransactionRowProps, next: TransactionRowProps) 
   );
 }
 
+/**
+ * Quiet banking-grade transaction row:
+ * - Subtle monochrome category glyph (no rainbow circles).
+ * - Clean single-value amount aligned right (tap row for details/edit, swipe left/right for delete/edit).
+ */
 export const TransactionRow = memo(function TransactionRow({
   tx,
   colors,
   currSymbol,
   isStealth,
+  hideDate = false,
   onPress,
   onEdit,
   onDelete,
@@ -46,9 +54,12 @@ export const TransactionRow = memo(function TransactionRow({
     : null;
   const isCustody = resolvedKind === 'CUSTODY';
   const isReimbursement = resolvedKind === 'REIMBURSEMENT';
-  const catColor = isIncome
-    ? (isCustody ? colors.warning : isReimbursement ? colors.primary : colors.success)
-    : getCategoryColor(tx.categoryOrSource || 'General', undefined, colors.paletteColors).color;
+
+  const amountColor = isCustody
+    ? colors.textMuted
+    : isIncome
+      ? ensureColorContrast(colors.success, colors.card, 4.5)
+      : ensureColorContrast(colors.danger, colors.card, 4.5);
 
   const [pan] = useState(() => new Animated.ValueXY({ x: 0, y: 0 }));
   const isSwiping = useRef(false);
@@ -129,27 +140,26 @@ export const TransactionRow = memo(function TransactionRow({
   );
   const { bgOpacity, deleteOpacity, deleteScale, editOpacity, editScale } = animatedNodes;
 
-  const badgeLabel = isCustody
-    ? 'Non-Accountable'
+  const metaTag = isCustody
+    ? 'Safekeeping'
     : isReimbursement
       ? 'Reimbursement'
       : tx.isRecurring
         ? (isIncome ? 'Recurring' : 'Subscription')
         : null;
-  const badgeColor = isCustody
-    ? colors.warning
-    : isReimbursement
-      ? colors.primary
-      : isIncome
-        ? colors.success
-        : colors.primary;
+
+  const subtitleParts = [
+    isIncome ? (isCustody ? 'Excluded' : tx.categoryOrSource || 'Inflow') : tx.categoryOrSource,
+    metaTag,
+    !hideDate && tx.date ? tx.date : null,
+  ].filter(Boolean);
 
   return (
     <View style={styles.swipeRowWrapper}>
       <Animated.View
         style={[
           styles.swipeRowBg,
-          { backgroundColor: colors.surface, opacity: bgOpacity },
+          { backgroundColor: colors.surfaceHover, opacity: bgOpacity },
         ]}
       >
         <Animated.View
@@ -173,91 +183,58 @@ export const TransactionRow = memo(function TransactionRow({
       </Animated.View>
 
       <Animated.View style={{ transform: [{ translateX: pan.x }] }} {...panResponder.panHandlers}>
-        <TouchableOpacity
-          activeOpacity={0.68}
+        <Pressable
           onPress={() => {
             if (!isSwiping.current) onPress(tx);
           }}
           onLongPress={() => onPress(tx)}
-          style={[styles.row, { backgroundColor: colors.card }]}
+          accessibilityRole="button"
+          accessibilityLabel={`${tx.title}, ${isIncome ? '+' : '-'}${currSymbol}${tx.amount}`}
+          style={({ pressed }) => [
+            styles.row,
+            { backgroundColor: pressed ? colors.fillSubtle : 'transparent' },
+          ]}
         >
-          {/* Left: Vibrant Squircle Icon + Clean Meta Stack */}
           <View style={styles.left}>
-            <View style={[styles.iconTile, { backgroundColor: catColor + '1A' }]}>
-              {isIncome ? (
-                <Ionicons
-                  name={isCustody ? 'shield-checkmark-outline' : 'arrow-down-circle'}
-                  size={20}
-                  color={catColor}
-                />
-              ) : (
-                <Ionicons
-                  name={getCategoryIconName(tx.categoryOrSource || 'General')}
-                  size={19}
-                  color={catColor}
-                />
-              )}
-            </View>
+            <CategoryIcon
+              colors={colors}
+              name={tx.categoryOrSource || 'General'}
+              iconOverride={
+                isIncome
+                  ? (isCustody ? 'shield-checkmark-outline' : 'arrow-down-outline')
+                  : undefined
+              }
+              colorOverride={
+                isCustody
+                  ? colors.textMuted
+                  : isIncome
+                    ? colors.success
+                    : undefined
+              }
+              size="md"
+              shape="squircle"
+            />
 
             <View style={styles.meta}>
               <Text style={[styles.title, { color: colors.text }]} numberOfLines={1}>
                 {tx.title}
               </Text>
-              <View style={styles.subLine}>
-                <Text style={[styles.catName, { color: catColor }]} numberOfLines={1}>
-                  {isIncome
-                    ? (isCustody ? `Safekeeping` : tx.categoryOrSource || 'Inflow')
-                    : tx.categoryOrSource}
-                </Text>
-                <Text style={[styles.dot, { color: colors.textMuted }]}>·</Text>
-                <Text style={[styles.date, { color: colors.textMuted }]} numberOfLines={1}>
-                  {tx.date}
-                </Text>
-              </View>
-              {badgeLabel && (
-                <View style={[styles.tagPill, { backgroundColor: badgeColor + '18' }]}>
-                  <Text style={[styles.tagText, { color: badgeColor }]}>{badgeLabel}</Text>
-                </View>
-              )}
+              <Text style={[styles.subLine, { color: colors.textMuted }]} numberOfLines={1}>
+                {subtitleParts.join(' · ')}
+              </Text>
             </View>
           </View>
 
-          {/* Right: Crisp Tabular Amount + Non-Overlapping Quick Actions */}
-          <View style={styles.right}>
-            <Text
-              style={[
-                styles.amount,
-                { color: isCustody ? colors.textMuted : isIncome ? colors.success : colors.text },
-              ]}
-              numberOfLines={1}
-            >
-              {isIncome ? (isCustody ? '' : '+') : '-'}
-              {currSymbol}
-              {isStealth ? '••••' : tx.amount.toLocaleString(undefined, { minimumFractionDigits: 2 })}
-            </Text>
-
-            <View style={styles.actions}>
-              <TouchableOpacity
-                onPress={() => onEdit(tx)}
-                hitSlop={{ top: 8, bottom: 8, left: 8, right: 6 }}
-                style={[styles.actionBtn, { backgroundColor: colors.highlight + '1E' }]}
-                accessibilityRole="button"
-                accessibilityLabel={`Edit ${tx.title}`}
-              >
-                <Ionicons name="pencil-outline" size={12} color={colors.highlight} />
-              </TouchableOpacity>
-              <TouchableOpacity
-                onPress={() => onDelete(tx)}
-                hitSlop={{ top: 8, bottom: 8, left: 6, right: 8 }}
-                style={[styles.actionBtn, { backgroundColor: colors.danger + '16' }]}
-                accessibilityRole="button"
-                accessibilityLabel={`Delete ${tx.title}`}
-              >
-                <Ionicons name="trash-outline" size={12} color={colors.danger} />
-              </TouchableOpacity>
-            </View>
-          </View>
-        </TouchableOpacity>
+          <Text
+            numeric
+            style={[styles.amount, { color: amountColor }]}
+            numberOfLines={1}
+          >
+            {isIncome ? (isCustody ? '' : '+') : '-'}
+            {currSymbol}
+            {isStealth ? '••••' : tx.amount.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+          </Text>
+        </Pressable>
       </Animated.View>
     </View>
   );
@@ -269,7 +246,6 @@ const styles = StyleSheet.create({
   },
   swipeRowBg: {
     ...StyleSheet.absoluteFill,
-    borderRadius: 14,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
@@ -279,21 +255,22 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    paddingVertical: 7,
-    paddingHorizontal: 11,
-    borderRadius: 10,
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    borderRadius: radius.sm,
   },
   swipeActionText: {
     fontSize: 12,
-    fontWeight: '800',
+    fontWeight: '700',
   },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 12,
-    paddingVertical: 12,
-    paddingHorizontal: 4,
+    gap: spacing.md,
+    paddingVertical: 13,
+    paddingHorizontal: 14,
+    minHeight: 58,
   },
   left: {
     flexDirection: 'row',
@@ -302,10 +279,10 @@ const styles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
   },
-  iconTile: {
-    width: 44,
-    height: 44,
-    borderRadius: 14,
+  iconBox: {
+    width: 36,
+    height: 36,
+    borderRadius: radius.sm,
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,
@@ -316,62 +293,18 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   title: {
-    fontSize: 14.5,
-    fontWeight: '700',
-    letterSpacing: -0.2,
+    fontSize: 15,
+    fontWeight: '500',
+    letterSpacing: -0.15,
   },
   subLine: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    minWidth: 0,
-  },
-  catName: {
-    fontSize: 11.5,
-    fontWeight: '600',
-    flexShrink: 1,
-  },
-  dot: {
-    fontSize: 11,
-  },
-  date: {
-    fontSize: 11.5,
-    fontVariant: ['tabular-nums'],
-    flexShrink: 0,
-  },
-  tagPill: {
-    alignSelf: 'flex-start',
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    borderRadius: 6,
-    marginTop: 2,
-  },
-  tagText: {
-    fontSize: 9.5,
-    fontWeight: '800',
-    letterSpacing: 0.2,
-  },
-  right: {
-    alignItems: 'flex-end',
-    flexShrink: 0,
-    gap: 6,
+    fontSize: 12.5,
+    fontWeight: '400',
   },
   amount: {
     fontSize: 15,
-    fontWeight: '800',
-    letterSpacing: -0.3,
-    fontVariant: ['tabular-nums'],
-  },
-  actions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  actionBtn: {
-    width: 24,
-    height: 24,
-    borderRadius: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
+    fontWeight: '600',
+    letterSpacing: -0.2,
+    flexShrink: 0,
   },
 });

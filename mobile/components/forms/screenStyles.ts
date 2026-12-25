@@ -1,4 +1,5 @@
 import { StyleSheet } from 'react-native';
+import { radius } from '../../constants/theme';
 
 export const screenStyles = StyleSheet.create({
   screenWrapper: {
@@ -17,35 +18,52 @@ export const screenStyles = StyleSheet.create({
     alignItems: 'center',
   },
   header: {
-    marginBottom: 20,
+    marginBottom: 18,
   },
   pageTitle: {
-    fontSize: 26,
-    fontWeight: '900',
+    fontSize: 30,
+    lineHeight: 36,
+    fontWeight: '600',
     letterSpacing: -0.6,
   },
   pageSubtitle: {
-    fontSize: 13,
-    marginTop: 2,
+    fontSize: 13.5,
+    marginTop: 4,
+    lineHeight: 19,
   },
   tabsWrap: {
     flexDirection: 'row',
-    borderRadius: 16,
-    borderWidth: 1,
-    padding: 4,
-    marginBottom: 20,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    marginBottom: 18,
+    gap: 2,
   },
   tabBtn: {
     flex: 1,
     flexDirection: 'row',
     justifyContent: 'center',
     alignItems: 'center',
-    gap: 8,
-    paddingVertical: 10,
-    borderRadius: 12,
+    gap: 5,
+    paddingVertical: 11,
+    borderBottomWidth: 2,
+    borderBottomColor: 'transparent',
+    minHeight: 46,
   },
   tabBtnText: {
     fontSize: 13.5,
-    fontWeight: '800',
+    fontWeight: '600',
+  },
+  editBadge: {
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+    borderRadius: radius.pill,
+  },
+  addNewBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 13,
+    paddingVertical: 8,
+    borderRadius: radius.pill,
+    minHeight: 40,
   },
 });

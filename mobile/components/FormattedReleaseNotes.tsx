@@ -104,16 +104,16 @@ function getAlertMeta(
 ): { label: string; icon: keyof typeof Ionicons.glyphMap; color: string } {
   switch (alertType) {
     case 'tip':
-      return { label: 'TIP', icon: 'bulb-outline', color: colors.success };
+      return { label: 'Tip', icon: 'bulb-outline', color: colors.success };
     case 'important':
-      return { label: 'IMPORTANT', icon: 'alert-circle-outline', color: colors.primary };
+      return { label: 'Important', icon: 'alert-circle-outline', color: colors.primary };
     case 'warning':
-      return { label: 'WARNING', icon: 'warning-outline', color: colors.warning };
+      return { label: 'Warning', icon: 'warning-outline', color: colors.warning };
     case 'caution':
-      return { label: 'CAUTION', icon: 'flame-outline', color: colors.danger };
+      return { label: 'Caution', icon: 'flame-outline', color: colors.danger };
     case 'note':
     default:
-      return { label: 'NOTE', icon: 'information-circle-outline', color: colors.highlight };
+      return { label: 'Note', icon: 'information-circle-outline', color: colors.highlight };
   }
 }
 
@@ -340,6 +340,7 @@ function InlineFormattedText({
   text,
   colors: c,
   boldDefault = false,
+  displayFont = false,
   align = 'left',
   allowSoftWrap = true,
   selectable = false,
@@ -348,6 +349,7 @@ function InlineFormattedText({
   text: string;
   colors: ThemeColors;
   boldDefault?: boolean;
+  displayFont?: boolean;
   align?: TableAlignment;
   allowSoftWrap?: boolean;
   selectable?: boolean;
@@ -365,12 +367,13 @@ function InlineFormattedText({
 
   return (
     <Text
+      display={displayFont}
       selectable={selectable}
       style={[
         styles.inlineText,
         { color: c.text, textAlign: align },
         fontSize !== undefined && { fontSize, lineHeight: Math.round(fontSize * 1.42) },
-        boldDefault && styles.boldText,
+        boldDefault && !displayFont && styles.boldText,
       ]}
     >
       {renderInlineTokens(tokens, c, codeTextColor, inherited, allowSoftWrap, 'in')}
@@ -443,12 +446,12 @@ function MarkdownTable({
       : { flex: layout.flexes[colIdx], minWidth: 0 };
 
   const tableContent = (
-    <View style={[styles.tableBox, { backgroundColor: c.card, borderColor }]}>
+    <View style={[styles.tableBox, { backgroundColor: c.card }]}>
       <View
         style={[
           styles.tableRow,
           styles.tableHeaderRow,
-          { backgroundColor: c.fillStrong, borderBottomColor: borderColor },
+          { backgroundColor: c.cardTotalBg, borderBottomColor: borderColor },
         ]}
       >
         {headers.map((header, colIdx) => (
@@ -550,10 +553,10 @@ function CodeBlockView({
 }) {
   const borderColor = c.inputBorder || c.border;
   return (
-    <View style={[styles.codeBlockBox, { backgroundColor: c.fillSubtle, borderColor }]}>
+    <View style={[styles.codeBlockBox, { backgroundColor: c.bg }]}>
       {language ? (
-        <View style={[styles.codeBlockHeader, { backgroundColor: c.fillStrong, borderBottomColor: borderColor }]}>
-          <Text style={[styles.codeBlockLang, { color: c.textMuted }]}>{language.toUpperCase()}</Text>
+        <View style={[styles.codeBlockHeader, { backgroundColor: c.cardTotalBg, borderBottomColor: borderColor }]}>
+          <Text style={[styles.codeBlockLang, { color: c.textMuted }]}>{language}</Text>
         </View>
       ) : null}
       <ScrollView horizontal nestedScrollEnabled showsHorizontalScrollIndicator>
@@ -581,14 +584,13 @@ function BlockquoteView({
           styles.blockquoteBox,
           indentPx > 0 && { marginLeft: indentPx },
           {
-            backgroundColor: c.fillSubtle,
+            backgroundColor: c.card,
             borderLeftColor: meta.color,
-            borderColor: c.inputBorder || c.border,
           },
         ]}
       >
         <View style={styles.alertHeader}>
-          <Ionicons name={meta.icon} size={13} color={meta.color} />
+          <Ionicons name={meta.icon} size={14} color={meta.color} />
           <Text style={[styles.alertLabel, { color: meta.color }]}>{meta.label}</Text>
         </View>
         {block.text ? <InlineFormattedText text={block.text} colors={c} fontSize={12} /> : null}
@@ -602,9 +604,8 @@ function BlockquoteView({
         styles.blockquoteBox,
         indentPx > 0 && { marginLeft: indentPx },
         {
-          backgroundColor: c.fillSubtle,
+          backgroundColor: c.card,
           borderLeftColor: c.primary,
-          borderColor: c.border,
         },
       ]}
     >
@@ -648,18 +649,18 @@ function ReleaseBlockView({
   if (block.type === 'heading') {
     const level = block.level || 2;
     const isTopHeading = level <= 2;
-    const headingFontSize = level === 1 ? 15 : level === 2 ? 13.5 : level === 3 ? 12.5 : 12;
+    const headingFontSize = level === 1 ? 16 : level === 2 ? 14.5 : level === 3 ? 13 : 12.2;
 
     return (
       <View
         style={[
           styles.headingRow,
           index > 0 && (isTopHeading ? styles.headingSpacing : styles.subheadingSpacing),
-          isTopHeading && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.inputBorder || c.border, paddingBottom: 6 },
+          isTopHeading && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.border, paddingBottom: 6 },
         ]}
       >
         {isTopHeading ? (
-          <View style={[styles.headingIconWrap, { backgroundColor: c.primary + '1F' }]}>
+          <View style={[styles.headingIconWrap, { backgroundColor: c.cardTotalBg }]}>
             <Ionicons name={block.icon || 'cube-outline'} size={14} color={c.primary} />
           </View>
         ) : (
@@ -669,7 +670,8 @@ function ReleaseBlockView({
           <InlineFormattedText
             text={block.text}
             colors={c}
-            boldDefault
+            displayFont={isTopHeading}
+            boldDefault={!isTopHeading}
             fontSize={headingFontSize}
           />
         </View>
@@ -724,14 +726,11 @@ function ReleaseBlockView({
   if (block.type === 'changelog-link') {
     return (
       <TouchableOpacity
-        activeOpacity={0.75}
+        activeOpacity={0.78}
         onPress={() => block.url && openExternalUrl(block.url)}
         style={[
           styles.changelogLinkBtn,
-          {
-            backgroundColor: c.card,
-            borderColor: c.borderAccent || c.border,
-          },
+          { backgroundColor: c.cardTotalBg },
         ]}
       >
         <Ionicons name="git-compare-outline" size={15} color={c.primary} />
@@ -763,7 +762,7 @@ export const FormattedReleaseNotes: React.FC<FormattedReleaseNotesProps> = memo(
 
     if (blocks.length === 0) {
       return (
-        <View style={[styles.emptyContainer, { borderColor: c.inputBorder || c.border }, style]}>
+        <View style={[styles.emptyContainer, { backgroundColor: c.inputBg }, style]}>
           <Text style={[styles.emptyText, { color: c.textMuted }]}>
             No release notes provided for this version.
           </Text>
@@ -775,10 +774,7 @@ export const FormattedReleaseNotes: React.FC<FormattedReleaseNotesProps> = memo(
       <View
         style={[
           styles.container,
-          {
-            backgroundColor: c.bg,
-            borderColor: c.inputBorder || c.border,
-          },
+          { backgroundColor: c.inputBg },
           style,
         ]}
       >
@@ -808,10 +804,9 @@ FormattedReleaseNotes.displayName = 'FormattedReleaseNotes';
 
 const styles = StyleSheet.create({
   container: {
-    borderWidth: 1,
-    borderRadius: 14,
+    borderRadius: 16,
     overflow: 'hidden',
-    marginVertical: 10,
+    marginVertical: 4,
     flexShrink: 1,
   },
   scrollView: {
@@ -909,11 +904,10 @@ const styles = StyleSheet.create({
     fontSize: 12,
   },
   blockquoteBox: {
-    borderWidth: StyleSheet.hairlineWidth,
     borderLeftWidth: 3,
-    borderRadius: 8,
-    paddingVertical: 8,
-    paddingHorizontal: 10,
+    borderRadius: 10,
+    paddingVertical: 9,
+    paddingHorizontal: 11,
     gap: 4,
   },
   alertHeader: {
@@ -922,25 +916,23 @@ const styles = StyleSheet.create({
     gap: 5,
   },
   alertLabel: {
-    fontSize: 10.5,
-    fontWeight: '800',
-    letterSpacing: 0.6,
+    fontSize: 11.5,
+    fontWeight: '700',
+    letterSpacing: 0.1,
   },
   codeBlockBox: {
-    borderWidth: 1,
-    borderRadius: 10,
+    borderRadius: 12,
     overflow: 'hidden',
     marginVertical: 2,
   },
   codeBlockHeader: {
     borderBottomWidth: StyleSheet.hairlineWidth,
     paddingHorizontal: 10,
-    paddingVertical: 4,
+    paddingVertical: 5,
   },
   codeBlockLang: {
-    fontSize: 10,
-    fontWeight: '700',
-    letterSpacing: 0.6,
+    fontSize: 11,
+    fontWeight: '600',
   },
   codeBlockText: {
     fontSize: 11,
@@ -966,8 +958,7 @@ const styles = StyleSheet.create({
     fontSize: 10,
   },
   tableBox: {
-    borderWidth: 1,
-    borderRadius: 10,
+    borderRadius: 12,
     overflow: 'hidden',
     marginVertical: 2,
   },
@@ -976,11 +967,11 @@ const styles = StyleSheet.create({
     alignItems: 'stretch',
   },
   tableHeaderRow: {
-    borderBottomWidth: 1,
+    borderBottomWidth: StyleSheet.hairlineWidth,
   },
   tableCell: {
-    paddingVertical: 7,
-    paddingHorizontal: 9,
+    paddingVertical: 8,
+    paddingHorizontal: 10,
     justifyContent: 'center',
   },
   paragraphRow: {
@@ -991,20 +982,18 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    borderRadius: 8,
-    borderWidth: 1,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    borderRadius: 999,
     marginTop: 6,
   },
   changelogLinkText: {
-    fontSize: 12,
+    fontSize: 12.5,
     fontWeight: '700',
   },
   emptyContainer: {
     padding: 16,
-    borderWidth: 1,
-    borderRadius: 12,
+    borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
   },

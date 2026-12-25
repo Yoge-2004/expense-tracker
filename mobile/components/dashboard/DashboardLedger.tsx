@@ -1,7 +1,6 @@
 import React, { memo, useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import {
   View,
-  TouchableOpacity,
   Pressable,
   ScrollView,
   FlatList,
@@ -11,18 +10,18 @@ import {
   LayoutChangeEvent,
   Animated,
   Platform,
-  ActivityIndicator,
   StyleSheet,
 } from 'react-native';
 import { ThemedText as Text } from '../ThemedText';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-import { ThemeColors, hitSlop } from '../../constants/theme';
-import { ThemedScrollbar } from '../ThemedScrollbar';
+import { ThemeColors, ensureColorContrast, hitSlop, radius, spacing } from '../../constants/theme';
 import { CategoryPillsBar, DatePresetType } from '../CategoryPillsBar';
+import { AnimatedUnderlineTabs } from '../AnimatedUnderlineTabs';
 import { SearchField } from './SearchField';
 import { TransactionRow } from './TransactionRow';
 import { UnifiedTxItem } from './dashboardTypes';
+import { SignaturePulseMark } from '../ui/SignatureLoader';
 
 export interface DashboardLedgerProps {
   colors: ThemeColors;
@@ -55,12 +54,33 @@ export interface DashboardLedgerProps {
   onOpenHelpGuide?: () => void;
 }
 
-// Isolate bounded VirtualizedList from ancestor ScrollView to prevent nesting warnings
+type FeedEntry =
+  | { kind: 'header'; key: string; label: string }
+  | { kind: 'row'; key: string; tx: UnifiedTxItem; isFirst: boolean; isLast: boolean };
+
 const ScrollContext = (ScrollView as unknown as { Context?: React.Context<unknown> }).Context;
 
+const DATE_FMT = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
+const DATE_FMT_YEAR = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+
+function toIsoDay(raw: string): string {
+  return (raw || '').split('T')[0] || '';
+}
+
+function formatDayHeading(iso: string, todayIso: string, yesterdayIso: string): string {
+  if (!iso) return 'Undated';
+  if (iso === todayIso) return 'Today';
+  if (iso === yesterdayIso) return 'Yesterday';
+  const parts = iso.split('-').map(Number);
+  if (parts.length !== 3 || parts.some((n) => Number.isNaN(n))) return iso;
+  const d = new Date(parts[0], parts[1] - 1, parts[2]);
+  const thisYear = new Date().getFullYear();
+  return parts[0] === thisYear ? DATE_FMT.format(d) : DATE_FMT_YEAR.format(d);
+}
+
+/** Open, date-grouped activity ledger without heavy nested wrapper borders. */
 export const DashboardLedger = memo(function DashboardLedger({
   colors: c,
-  theme,
   currSymbol,
   isStealthMode,
   categories,
@@ -94,14 +114,17 @@ export const DashboardLedger = memo(function DashboardLedger({
   const [ledgerScrollY] = useState(() => new Animated.Value(0));
   const [ledgerContentHeight, setLedgerContentHeight] = useState(0);
   const [ledgerViewHeight, setLedgerViewHeight] = useState(0);
-  const ledgerFlatListRef = useRef<FlatList<UnifiedTxItem>>(null);
+  const ledgerFlatListRef = useRef<FlatList<FeedEntry>>(null);
   const loadMoreTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  void ledgerScrollY; void ledgerContentHeight; void ledgerViewHeight; void loadMoreTimerRef;
 
-  const isDark = theme === 'dark';
   const activeFilterCount =
     (selectedCategory !== 'all' ? 1 : 0) +
     (datePreset !== 'all' ? 1 : 0) +
     (sortOption !== 'date-desc' ? 1 : 0);
+
+  const groupByDate = sortOption === 'date-desc' || sortOption === 'date-asc';
+  const primaryInk = ensureColorContrast(c.primary, c.bg, 4.5);
 
   useEffect(() => {
     return () => {
@@ -135,10 +158,53 @@ export const DashboardLedger = memo(function DashboardLedger({
     [ledgerTab, setLedgerTab]
   );
 
-  const displayedTransactions = useMemo(
-    () => unifiedTransactions.slice(0, displayLimit),
-    [unifiedTransactions, displayLimit]
-  );
+  const feedEntries = useMemo<FeedEntry[]>(() => {
+    const sliced = unifiedTransactions.slice(0, displayLimit);
+    if (!groupByDate) {
+      return sliced.map((tx, idx) => ({
+        kind: 'row',
+        key: tx.uniqueKey,
+        tx,
+        isFirst: idx === 0,
+        isLast: idx === sliced.length - 1,
+      }));
+    }
+
+    const now = new Date();
+    const fmt = (d: Date) =>
+      `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const todayIso = fmt(now);
+    const yest = new Date(now);
+    yest.setDate(now.getDate() - 1);
+    const yesterdayIso = fmt(yest);
+
+    const groups: { day: string; items: UnifiedTxItem[] }[] = [];
+    for (const tx of sliced) {
+      const day = toIsoDay(tx.date);
+      const last = groups[groups.length - 1];
+      if (last && last.day === day) last.items.push(tx);
+      else groups.push({ day, items: [tx] });
+    }
+
+    const out: FeedEntry[] = [];
+    for (const g of groups) {
+      out.push({
+        kind: 'header',
+        key: `hdr-${g.day || 'none'}`,
+        label: formatDayHeading(g.day, todayIso, yesterdayIso),
+      });
+      g.items.forEach((tx, idx) => {
+        out.push({
+          kind: 'row',
+          key: tx.uniqueKey,
+          tx,
+          isFirst: idx === 0,
+          isLast: idx === g.items.length - 1,
+        });
+      });
+    }
+    return out;
+  }, [unifiedTransactions, displayLimit, groupByDate]);
 
   const onLedgerContentSize = useCallback((_w: number, h: number) => setLedgerContentHeight(h), []);
   const onLedgerLayout = useCallback((e: LayoutChangeEvent) => setLedgerViewHeight(e.nativeEvent.layout.height), []);
@@ -173,109 +239,118 @@ export const DashboardLedger = memo(function DashboardLedger({
     }, 120);
   }, [isLoadingMore, displayLimit, unifiedTransactions.length]);
 
-  const renderRow = useCallback(
-    ({ item }: { item: UnifiedTxItem }) => (
-      <TransactionRow
-        tx={item}
-        colors={c}
-        currSymbol={currSymbol}
-        isStealth={isStealthMode}
-        onPress={onRowPress}
-        onEdit={onRowEdit}
-        onDelete={onRowDelete}
-      />
-    ),
-    [c, currSymbol, isStealthMode, onRowPress, onRowEdit, onRowDelete]
+  const renderItem = useCallback(
+    ({ item }: { item: FeedEntry }) => {
+      if (item.kind === 'header') {
+        return (
+          <View style={styles.dayHeader}>
+            <Text style={[styles.dayHeaderText, { color: c.textMuted }]}>{item.label}</Text>
+          </View>
+        );
+      }
+
+      return (
+        <View
+          style={[
+            styles.rowShell,
+            {
+              backgroundColor: c.card,
+              borderBottomWidth: item.isLast ? 0 : StyleSheet.hairlineWidth,
+              borderBottomColor: c.border,
+              borderTopLeftRadius: item.isFirst ? 20 : 0,
+              borderTopRightRadius: item.isFirst ? 20 : 0,
+              borderBottomLeftRadius: item.isLast ? 20 : 0,
+              borderBottomRightRadius: item.isLast ? 20 : 0,
+            },
+          ]}
+        >
+          <TransactionRow
+            tx={item.tx}
+            colors={c}
+            currSymbol={currSymbol}
+            isStealth={isStealthMode}
+            hideDate={groupByDate}
+            onPress={onRowPress}
+            onEdit={onRowEdit}
+            onDelete={onRowDelete}
+          />
+        </View>
+      );
+    },
+    [c, currSymbol, isStealthMode, groupByDate, onRowPress, onRowEdit, onRowDelete]
   );
 
-  const renderSeparator = useCallback(
-    () => <View style={[styles.hairline, { backgroundColor: c.border }]} />,
-    [c.border]
-  );
+  const handleLoadMore = useCallback(() => {
+    setDisplayLimit((prev) => Math.min(prev + 25, unifiedTransactions.length));
+  }, [unifiedTransactions.length]);
 
   const renderListFooter = useCallback(() => {
     if (unifiedTransactions.length === 0) return null;
 
-    const isBusy = isLoading || isRefreshing || isLoadingMore;
     const hasMore = displayLimit < unifiedTransactions.length;
-
-    if (isBusy || hasMore) {
+    if (hasMore) {
+      const remaining = unifiedTransactions.length - displayLimit;
       return (
-        <View style={styles.endBanner}>
-          <ActivityIndicator size="small" color={c.primary} />
-          <Text style={[styles.endText, { color: c.textMuted }]}>
-            {isLoading || isRefreshing ? 'Loading transactions...' : 'Loading more...'}
+        <Pressable
+          onPress={handleLoadMore}
+          accessibilityRole="button"
+          style={({ pressed }) => [
+            styles.loadMoreBtn,
+            { backgroundColor: c.card },
+            pressed && { opacity: 0.78 },
+          ]}
+        >
+          <Text numeric style={[styles.loadMoreText, { color: primaryInk }]}>
+            Show {Math.min(25, remaining)} more ({remaining} left)
           </Text>
-        </View>
+        </Pressable>
       );
     }
 
     return (
       <View style={styles.endBanner}>
-        <Text style={[styles.endText, { color: c.textMuted }]}>
-          All {unifiedTransactions.length} transaction{unifiedTransactions.length === 1 ? '' : 's'} shown
+        <Text numeric style={[styles.endText, { color: c.textMuted }]}>
+          {unifiedTransactions.length} transaction{unifiedTransactions.length === 1 ? '' : 's'} shown
         </Text>
       </View>
     );
-  }, [
-    unifiedTransactions.length,
-    isLoading,
-    isRefreshing,
-    isLoadingMore,
-    displayLimit,
-    c.primary,
-    c.textMuted,
-  ]);
+  }, [unifiedTransactions.length, displayLimit, handleLoadMore, c.card, c.border, c.textMuted, primaryInk]);
 
-  const keyExtractor = useCallback((item: UnifiedTxItem) => item.uniqueKey, []);
+  const keyExtractor = useCallback((item: FeedEntry) => item.key, []);
 
   const listElement = (
-    <>
-      <FlatList
-        ref={ledgerFlatListRef}
-        data={displayedTransactions}
-        keyExtractor={keyExtractor}
-        renderItem={renderRow}
-        ItemSeparatorComponent={renderSeparator}
-        ListFooterComponent={renderListFooter}
-        style={styles.innerListScroll}
-        contentContainerStyle={styles.listContent}
-        nestedScrollEnabled={true}
-        showsVerticalScrollIndicator={false}
-        scrollEventThrottle={16}
-        onScroll={onLedgerScroll}
-        onContentSizeChange={onLedgerContentSize}
-        onLayout={onLedgerLayout}
-        onEndReached={handleEndReached}
-        onEndReachedThreshold={0.4}
-        initialNumToRender={12}
-        maxToRenderPerBatch={10}
-        windowSize={5}
-        removeClippedSubviews={Platform.OS !== 'web'}
-        bounces={false}
-        overScrollMode="never"
-      />
-      <ThemedScrollbar
-        scrollY={ledgerScrollY}
-        contentHeight={ledgerContentHeight}
-        viewHeight={ledgerViewHeight}
-        trackColor={c.scrollTrack}
-        thumbColor={c.scrollThumb}
-      />
-    </>
+    <FlatList
+      ref={ledgerFlatListRef}
+      data={feedEntries}
+      keyExtractor={keyExtractor}
+      renderItem={renderItem}
+      ListFooterComponent={renderListFooter}
+      scrollEnabled={false}
+      style={styles.innerListScroll}
+      contentContainerStyle={styles.listContent}
+      showsVerticalScrollIndicator={false}
+      onContentSizeChange={onLedgerContentSize}
+      onLayout={onLedgerLayout}
+      onScroll={onLedgerScroll}
+      removeClippedSubviews={Platform.OS !== 'web'}
+    />
   );
 
+  const tabs: Array<{ id: 'all' | 'expenses' | 'incomes'; label: string; count: number }> = [
+    { id: 'all', label: 'All', count: filteredExpensesCount + filteredIncomesCount },
+    { id: 'expenses', label: 'Outflows', count: filteredExpensesCount },
+    { id: 'incomes', label: 'Inflows', count: filteredIncomesCount },
+  ];
+
   return (
-    <View style={[styles.sheet, { backgroundColor: c.card, borderColor: c.border }]}>
-      {/* Clean Activity Header */}
+    <View style={styles.section}>
+      {/* Open Section Header */}
       <View style={styles.header}>
         <View style={styles.headerLeft}>
-          <Text style={[styles.title, { color: c.text }]}>Activity</Text>
-          <View style={[styles.countPill, { backgroundColor: c.accent + '22' }]}>
-            <Text numeric style={[styles.countText, { color: c.accent }]}>
-              {unifiedTransactions.length}
-            </Text>
-          </View>
+          <Text display style={[styles.title, { color: c.text }]}>Activity</Text>
+          <Text numeric style={[styles.countText, { color: primaryInk }]}>
+            {unifiedTransactions.length}
+          </Text>
         </View>
 
         <View style={styles.headerActions}>
@@ -283,15 +358,11 @@ export const DashboardLedger = memo(function DashboardLedger({
             <Pressable
               onPress={onOpenHelpGuide}
               hitSlop={hitSlop.sm}
-              style={({ pressed }) => [
-                styles.iconPill,
-                { backgroundColor: c.fillSubtle },
-                pressed && { opacity: 0.7 },
-              ]}
+              style={({ pressed }) => [styles.iconBtn, pressed && { opacity: 0.55 }]}
               accessibilityRole="button"
               accessibilityLabel="Gestures & Help Guide"
             >
-              <Ionicons name="help-circle-outline" size={16} color={c.textMuted} />
+              <Ionicons name="help-circle-outline" size={18} color={c.textMuted} />
             </Pressable>
           )}
           <Pressable
@@ -300,115 +371,42 @@ export const DashboardLedger = memo(function DashboardLedger({
             accessibilityRole="button"
             accessibilityState={{ expanded: showFilters }}
             accessibilityLabel={activeFilterCount > 0 ? `Filters, ${activeFilterCount} active` : 'Filters'}
-            style={({ pressed }) => [
-              styles.filterPill,
-              {
-                backgroundColor: showFilters || activeFilterCount > 0 ? c.highlight + '22' : c.fillSubtle,
-                borderColor: showFilters || activeFilterCount > 0 ? c.highlight + '66' : 'transparent',
-              },
-              pressed && { opacity: 0.75 },
-            ]}
+            style={({ pressed }) => [styles.filterBtn, pressed && { opacity: 0.65 }]}
           >
             <Ionicons
               name={showFilters ? 'options' : 'options-outline'}
-              size={14}
-              color={c.highlight}
+              size={16}
+              color={showFilters || activeFilterCount > 0 ? primaryInk : c.textMuted}
             />
             <Text
               style={[
                 styles.filterText,
-                { color: showFilters || activeFilterCount > 0 ? c.highlight : c.text },
+                { color: showFilters || activeFilterCount > 0 ? primaryInk : c.textMuted },
               ]}
             >
-              Filters
+              Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}
             </Text>
-            {activeFilterCount > 0 && (
-              <View style={[styles.filterDot, { backgroundColor: c.highlight }]}>
-                <Text numeric style={[styles.filterDotText, { color: c.onHighlight }]}>{activeFilterCount}</Text>
-              </View>
-            )}
           </Pressable>
         </View>
       </View>
 
-      {/* Compact Stream Pills */}
-      <View
-        style={[
-          styles.streamBar,
-          { backgroundColor: c.fillSubtle },
-        ]}
-        {...streamTabsResponder.panHandlers}
-      >
-        <TouchableOpacity
-          onPress={() => {
-            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-            setLedgerTab('all');
-          }}
-          style={[
-            styles.streamTab,
-            ledgerTab === 'all' && { backgroundColor: c.card, shadowOpacity: isDark ? 0.2 : 0.08 },
-          ]}
-        >
-          <Text
-            style={[
-              styles.streamTabText,
-              { color: ledgerTab === 'all' ? c.text : c.textMuted, fontWeight: ledgerTab === 'all' ? '800' : '600' },
-            ]}
-            numberOfLines={1}
-          >
-            All ({filteredExpensesCount + filteredIncomesCount})
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          onPress={() => {
-            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-            setLedgerTab('expenses');
-          }}
-          style={[
-            styles.streamTab,
-            ledgerTab === 'expenses' && { backgroundColor: c.card, shadowOpacity: isDark ? 0.2 : 0.08 },
-          ]}
-        >
-          <Text
-            style={[
-              styles.streamTabText,
-              { color: ledgerTab === 'expenses' ? c.danger : c.textMuted, fontWeight: ledgerTab === 'expenses' ? '800' : '600' },
-            ]}
-            numberOfLines={1}
-          >
-            Outflows ({filteredExpensesCount})
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          onPress={() => {
-            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-            setLedgerTab('incomes');
-          }}
-          style={[
-            styles.streamTab,
-            ledgerTab === 'incomes' && { backgroundColor: c.card, shadowOpacity: isDark ? 0.2 : 0.08 },
-          ]}
-        >
-          <Text
-            style={[
-              styles.streamTabText,
-              { color: ledgerTab === 'incomes' ? c.success : c.textMuted, fontWeight: ledgerTab === 'incomes' ? '800' : '600' },
-            ]}
-            numberOfLines={1}
-          >
-            Inflows ({filteredIncomesCount})
-          </Text>
-        </TouchableOpacity>
+      {/* Animated Underline Stream Tabs */}
+      <View {...streamTabsResponder.panHandlers}>
+        <AnimatedUnderlineTabs
+          tabs={tabs.map((t) => ({ key: t.id, label: t.label, count: t.count }))}
+          activeKey={ledgerTab}
+          onChange={setLedgerTab}
+          colors={c}
+          style={{ marginBottom: 12 }}
+        />
       </View>
 
-      {/* Clean Search Bar */}
+      {/* Search */}
       <SearchField onSearch={onSearch} colors={c} />
 
-      {/* Collapsible Filter & Sort Drawer (keeps main feed breathable by default) */}
+      {/* Collapsible Filter Drawer */}
       {showFilters && (
-        <View style={[styles.filterDrawer, { backgroundColor: c.inputBg, borderColor: c.border }]}>
+        <View style={[styles.filterDrawer, { backgroundColor: c.card }]}>
           <CategoryPillsBar
             categories={categories}
             selectedCategory={selectedCategory}
@@ -420,7 +418,7 @@ export const DashboardLedger = memo(function DashboardLedger({
             endDate={endDate}
             onEndDateChange={onEndDateChange}
           />
-          <Text style={[styles.sortTitle, { color: c.textMuted }]}>SORT ORDER</Text>
+          <Text style={[styles.sortTitle, { color: c.textMuted }]}>Sort order</Text>
           <View style={styles.sortWrap}>
             {([
               { id: 'date-desc', label: 'Latest' },
@@ -430,14 +428,13 @@ export const DashboardLedger = memo(function DashboardLedger({
             ] as const).map((s) => {
               const isSelected = sortOption === s.id;
               return (
-                <TouchableOpacity
+                <Pressable
                   key={s.id}
                   onPress={() => setSortOption(s.id)}
                   style={[
                     styles.sortChip,
                     {
-                      backgroundColor: isSelected ? c.primary : c.card,
-                      borderColor: isSelected ? c.primary : c.border,
+                      backgroundColor: isSelected ? c.primary : c.inputBg,
                     },
                   ]}
                 >
@@ -449,31 +446,31 @@ export const DashboardLedger = memo(function DashboardLedger({
                   >
                     {s.label}
                   </Text>
-                </TouchableOpacity>
+                </Pressable>
               );
             })}
           </View>
         </View>
       )}
 
-      {/* Borderless Feed Container */}
+      {/* Date-Grouped Open Feed */}
       <View style={styles.feedWrap}>
         {unifiedTransactions.length === 0 ? (
           isLoading || isRefreshing ? (
-            <View style={styles.emptyBox}>
-              <ActivityIndicator size="large" color={c.primary} />
-              <Text style={[styles.emptySub, { color: c.textMuted, marginTop: 10 }]}>
+            <View style={[styles.emptyBox, { backgroundColor: c.card }]}>
+              <SignaturePulseMark color={c.primary} accentColor={c.accent} size="md" />
+              <Text style={[styles.emptySub, { color: c.textMuted, marginTop: 12 }]}>
                 Loading transactions...
               </Text>
             </View>
           ) : (
-            <View style={styles.emptyBox}>
-              <Ionicons name="receipt-outline" size={34} color={c.textMuted} />
-              <Text style={[styles.emptyTitle, { color: c.text }]}>No activity found</Text>
+            <View style={[styles.emptyBox, { backgroundColor: c.card }]}>
+              <Ionicons name="receipt-outline" size={32} color={c.textMuted} />
+              <Text style={[styles.emptyTitle, { color: c.text }]}>No activity yet</Text>
               <Text style={[styles.emptySub, { color: c.textMuted }]}>
                 {searchQuery || selectedCategory !== 'all' || datePreset !== 'all'
-                  ? 'Try adjusting your search or filters.'
-                  : 'Tap + below to log your first transaction.'}
+                  ? 'Try clearing your search or filters.'
+                  : 'Tap + below to record your first entry.'}
               </Text>
             </View>
           )
@@ -488,107 +485,92 @@ export const DashboardLedger = memo(function DashboardLedger({
 });
 
 const styles = StyleSheet.create({
-  sheet: {
-    borderRadius: 26,
-    borderWidth: 1,
-    padding: 16,
-    marginBottom: 16,
+  section: {
+    marginBottom: spacing.xl,
   },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 12,
+    marginBottom: spacing.md,
   },
   headerLeft: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'baseline',
     gap: 8,
   },
   title: {
-    fontSize: 18,
-    fontWeight: '800',
+    fontSize: 22,
     letterSpacing: -0.4,
-  },
-  countPill: {
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 999,
+    lineHeight: 28,
   },
   countText: {
-    fontSize: 11.5,
-    fontWeight: '800',
-    fontVariant: ['tabular-nums'],
+    fontSize: 13.5,
+    fontWeight: '600',
   },
   headerActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 8,
   },
-  iconPill: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
+  iconBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: radius.pill,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  filterPill: {
+  filterBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    paddingHorizontal: 11,
-    paddingVertical: 7,
-    borderRadius: 999,
-    borderWidth: 1,
+    paddingHorizontal: 6,
+    paddingVertical: 6,
   },
   filterText: {
-    fontSize: 12,
-    fontWeight: '700',
+    fontSize: 13.5,
+    fontWeight: '500',
   },
   filterDot: {
     minWidth: 16,
     height: 16,
-    borderRadius: 8,
+    borderRadius: radius.pill,
     paddingHorizontal: 4,
     alignItems: 'center',
     justifyContent: 'center',
   },
   filterDotText: {
     fontSize: 10,
-    fontWeight: '800',
+    fontWeight: '700',
   },
-  streamBar: {
+  streamRow: {
     flexDirection: 'row',
-    borderRadius: 14,
-    padding: 3,
-    gap: 3,
-    marginBottom: 10,
-  },
-  streamTab: {
-    flex: 1,
-    paddingVertical: 7,
-    paddingHorizontal: 6,
-    borderRadius: 11,
     alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowRadius: 4,
+    gap: 18,
+    marginBottom: spacing.md,
   },
-  streamTabText: {
-    fontSize: 11.5,
+  streamChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingVertical: 4,
+  },
+  streamText: {
+    fontSize: 13.5,
+  },
+  streamCount: {
+    fontSize: 12,
+    fontWeight: '400',
   },
   filterDrawer: {
-    borderRadius: 16,
-    borderWidth: 1,
-    padding: 12,
-    marginBottom: 10,
+    borderRadius: 20,
+    padding: spacing.md,
+    marginBottom: spacing.md,
   },
   sortTitle: {
-    fontSize: 10,
-    fontWeight: '700',
-    letterSpacing: 0.9,
-    marginTop: 8,
+    fontSize: 12,
+    fontWeight: '600',
+    marginTop: spacing.sm,
     marginBottom: 6,
   },
   sortWrap: {
@@ -597,48 +579,65 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   sortChip: {
-    paddingHorizontal: 11,
-    paddingVertical: 6,
-    borderRadius: 999,
-    borderWidth: 1,
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: radius.pill,
   },
   sortChipText: {
-    fontSize: 11.5,
-    fontWeight: '700',
+    fontSize: 12,
+    fontWeight: '600',
   },
   feedWrap: {
     position: 'relative',
-    maxHeight: 520,
-    marginTop: 4,
+    marginTop: spacing.xs,
   },
   innerListScroll: {
-    maxHeight: 520,
+    width: '100%',
   },
   listContent: {
-    paddingVertical: 2,
-    paddingRight: 6,
+    paddingBottom: spacing.md,
   },
-  hairline: {
-    height: StyleSheet.hairlineWidth,
-    marginLeft: 56,
-    opacity: 0.7,
+  loadMoreBtn: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: radius.pill,
+    paddingVertical: 13,
+    marginTop: spacing.md,
+  },
+  loadMoreText: {
+    fontSize: 13.5,
+    fontWeight: '600',
+  },
+  dayHeader: {
+    paddingTop: spacing.lg,
+    paddingBottom: 6,
+    paddingHorizontal: 2,
+  },
+  dayHeaderText: {
+    fontSize: 12.5,
+    fontWeight: '600',
+    letterSpacing: 0.1,
+  },
+  rowShell: {
+    overflow: 'hidden',
   },
   endBanner: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    paddingVertical: 14,
+    paddingVertical: spacing.lg,
   },
   endText: {
-    fontSize: 11.5,
-    fontWeight: '600',
+    fontSize: 12,
+    fontWeight: '500',
   },
   emptyBox: {
     alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: 36,
     paddingHorizontal: 16,
+    borderRadius: 20,
   },
   emptyTitle: {
     fontSize: 15,
