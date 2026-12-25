@@ -434,3 +434,27 @@ export const FontPresets: Record<FontChoice, FontTokens> = {
 };
 
 export const Fonts: FontTokens = FontPresets.grotesk;
+
+/** Canonical spacing, corner-radius, and minimum touch-target tokens. */
+export const spacing = {
+  xs: 4,
+  sm: 8,
+  md: 12,
+  lg: 16,
+  xl: 20,
+  xxl: 24,
+} as const;
+
+export const radius = {
+  sm: 8,
+  md: 12,
+  lg: 16,
+  xl: 20,
+  sheet: 26,
+  pill: 999,
+} as const;
+
+export const hitSlop = {
+  sm: { top: 8, right: 8, bottom: 8, left: 8 },
+  md: { top: 10, right: 10, bottom: 10, left: 10 },
+} as const;

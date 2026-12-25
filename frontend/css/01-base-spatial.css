@@ -54,6 +54,14 @@ body.stealth-mode .stealth-val { filter: blur(10px); user-select: none; transiti
 
 .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 .serif { font-family: var(--font-display); }
+h1, h2, h3 { text-wrap: balance; }
+p { text-wrap: pretty; }
+.kpi-val, .tx-amt, .plan-val, .money-val { font-variant-numeric: tabular-nums; }
+button, [role="button"], .btn, .quick-chip, .slicer-pill { cursor: pointer; }
+@media (pointer: coarse) {
+  .btn, .btn-icon, .input, .select { min-height: 44px; }
+  .btn-icon { min-width: 44px; }
+}
 
 /* Choreographed Spring Entrances & Stroke-Draw Animations */
 @keyframes springReveal {

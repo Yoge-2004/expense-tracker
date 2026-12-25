@@ -25,9 +25,14 @@ export function fontForWeight(fonts: ReturnType<typeof useOptionalActiveFonts>, 
   return fonts.body;
 }
 
+export interface ThemedTextProps extends TextProps {
+  /** Aligns digit widths so monetary amounts and counts never jitter on updates. */
+  numeric?: boolean;
+}
+
 /** Applies the active Appearance Studio font while preserving explicit mono/custom styles. */
-export const ThemedText = forwardRef<React.ElementRef<typeof NativeText>, TextProps>(
-  ({ style, ...props }, ref) => {
+export const ThemedText = forwardRef<React.ElementRef<typeof NativeText>, ThemedTextProps>(
+  ({ style, numeric, ...props }, ref) => {
     const activeFonts = useOptionalActiveFonts();
     const flattenedStyle = (StyleSheet.flatten(style as StyleProp<TextStyle>) || {}) as TextStyle;
     const fontFamily = fontForWeight(activeFonts, flattenedStyle);
@@ -40,6 +45,7 @@ export const ThemedText = forwardRef<React.ElementRef<typeof NativeText>, TextPr
         style={[
           style,
           { fontFamily },
+          numeric ? { fontVariant: ['tabular-nums'] } : undefined,
           isCustomFont && Platform.OS === 'android' ? { fontWeight: undefined } : undefined,
         ]}
       />

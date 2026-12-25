@@ -2,6 +2,7 @@ import React, { memo, useState, useRef, useEffect, useCallback, useMemo } from '
 import {
   View,
   TouchableOpacity,
+  Pressable,
   ScrollView,
   FlatList,
   PanResponder,
@@ -16,7 +17,7 @@ import {
 import { ThemedText as Text } from '../ThemedText';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-import { ThemeColors } from '../../constants/theme';
+import { ThemeColors, hitSlop } from '../../constants/theme';
 import { ThemedScrollbar } from '../ThemedScrollbar';
 import { CategoryPillsBar, DatePresetType } from '../CategoryPillsBar';
 import { SearchField } from './SearchField';
@@ -271,7 +272,7 @@ export const DashboardLedger = memo(function DashboardLedger({
         <View style={styles.headerLeft}>
           <Text style={[styles.title, { color: c.text }]}>Activity</Text>
           <View style={[styles.countPill, { backgroundColor: c.accent + '22' }]}>
-            <Text style={[styles.countText, { color: c.accent }]}>
+            <Text numeric style={[styles.countText, { color: c.accent }]}>
               {unifiedTransactions.length}
             </Text>
           </View>
@@ -279,24 +280,33 @@ export const DashboardLedger = memo(function DashboardLedger({
 
         <View style={styles.headerActions}>
           {onOpenHelpGuide && (
-            <TouchableOpacity
-              activeOpacity={0.75}
+            <Pressable
               onPress={onOpenHelpGuide}
-              style={[styles.iconPill, { backgroundColor: c.fillSubtle }]}
+              hitSlop={hitSlop.sm}
+              style={({ pressed }) => [
+                styles.iconPill,
+                { backgroundColor: c.fillSubtle },
+                pressed && { opacity: 0.7 },
+              ]}
+              accessibilityRole="button"
               accessibilityLabel="Gestures & Help Guide"
             >
               <Ionicons name="help-circle-outline" size={16} color={c.textMuted} />
-            </TouchableOpacity>
+            </Pressable>
           )}
-          <TouchableOpacity
-            activeOpacity={0.8}
+          <Pressable
             onPress={toggleFilterPanel}
-            style={[
+            hitSlop={hitSlop.sm}
+            accessibilityRole="button"
+            accessibilityState={{ expanded: showFilters }}
+            accessibilityLabel={activeFilterCount > 0 ? `Filters, ${activeFilterCount} active` : 'Filters'}
+            style={({ pressed }) => [
               styles.filterPill,
               {
                 backgroundColor: showFilters || activeFilterCount > 0 ? c.highlight + '22' : c.fillSubtle,
                 borderColor: showFilters || activeFilterCount > 0 ? c.highlight + '66' : 'transparent',
               },
+              pressed && { opacity: 0.75 },
             ]}
           >
             <Ionicons
@@ -314,10 +324,10 @@ export const DashboardLedger = memo(function DashboardLedger({
             </Text>
             {activeFilterCount > 0 && (
               <View style={[styles.filterDot, { backgroundColor: c.highlight }]}>
-                <Text style={[styles.filterDotText, { color: c.onHighlight }]}>{activeFilterCount}</Text>
+                <Text numeric style={[styles.filterDotText, { color: c.onHighlight }]}>{activeFilterCount}</Text>
               </View>
             )}
-          </TouchableOpacity>
+          </Pressable>
         </View>
       </View>
 

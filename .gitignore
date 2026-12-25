@@ -68,3 +68,4 @@ artifacts/
 frontend-min/
 scripts/frontend-tools/node_modules/
 .gradle/
+.sonar/
