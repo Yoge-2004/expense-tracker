@@ -48,14 +48,9 @@ export class SoundFx {
   notify() {
     if (!this.enabled) return;
     if (this._notifAudio) {
-      try {
-        this._notifAudio.currentTime = 0;
-        const p = this._notifAudio.play();
-        if (p && typeof p.catch === "function") p.catch(() => this.chime());
-        return;
-      } catch {
-        // fallback to Web Audio below
-      }
+      this._notifAudio.currentTime = 0;
+      void this._notifAudio.play().catch(() => this.chime());
+      return;
     }
     this.chime();
   }

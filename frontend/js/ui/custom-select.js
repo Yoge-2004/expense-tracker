@@ -28,13 +28,14 @@ export function initCustomSelects() {
     .cselect-chev { flex-shrink: 0; pointer-events: none; transition: transform 0.22s cubic-bezier(0.16,1,0.3,1); color: var(--muted); }
     .cselect-wrap.open .cselect-chev { transform: rotate(180deg); color: var(--c1); }
     .cselect-portal-menu {
-      position: fixed; z-index: 440; max-height: min(290px, calc(100dvh - 32px)); overflow-y: auto; overscroll-behavior: contain;
+      position: fixed; z-index: 440; inset: auto; margin: 0; max-height: min(290px, calc(100dvh - 32px)); overflow-y: auto; overscroll-behavior: contain;
       padding: 6px; border-radius: 14px;
       background: var(--surface-solid); border: 1px solid rgba(var(--c4-rgb), 0.44);
       box-shadow: 0 26px 60px -14px rgba(0, 0, 0, 0.82), inset 0 1px 0 var(--rim);
       display: none; flex-direction: column; gap: 2px;
       animation: menuDrop 0.16s cubic-bezier(0.16, 1, 0.3, 1) forwards;
     }
+    .cselect-portal-menu:is(:popover-open, .\:popover-open),
     .cselect-portal-menu.open { display: flex; }
     .cselect-search-wrap {
       position: sticky; top: 0; z-index: 2; padding: 2px 2px 6px;
@@ -62,6 +63,7 @@ export function initCustomSelects() {
   const portal = document.createElement("div");
   portal.id = "cselectPortalMenu";
   portal.className = "cselect-portal-menu";
+  portal.setAttribute("popover", "manual");
   document.body.appendChild(portal);
 
   let activeWrap = null;
@@ -96,12 +98,21 @@ export function initCustomSelects() {
 
   const closePortal = (restoreFocus = false) => {
     const prevBtn = activeBtn;
-    portal.classList.remove("open");
     activeWrap?.classList.remove("open");
     activeBtn?.setAttribute("aria-expanded", "false");
     activeWrap = activeSel = activeBtn = activeSync = null;
+    portal.classList.remove("open");
+    if (typeof portal.hidePopover === "function") {
+      try { if (portal.matches(":popover-open")) portal.hidePopover(); } catch {}
+    }
+    if (portal.parentNode !== document.body) document.body.appendChild(portal);
     if (restoreFocus && prevBtn && prevBtn.isConnected) prevBtn.focus();
   };
+  portal.addEventListener("toggle", (e) => {
+    if (e.newState === "closed" && activeWrap && !portal.matches(":popover-open")) {
+      closePortal(false);
+    }
+  });
 
   document.addEventListener("click", (e) => {
     if (!e.target?.closest?.(".cselect-wrap") && !e.target?.closest?.("#cselectPortalMenu")) closePortal(false);
@@ -126,7 +137,7 @@ export function initCustomSelects() {
     if (performance.now() - openStamp < 260) return;
     if (e.target === portal || portal.contains(e.target)) return;
     if (portal.contains(document.activeElement)) return;
-    if (activeWrap && e.target instanceof Element && !e.target.contains(activeWrap) && e.target !== document) return;
+    if (activeWrap && e.target instanceof Element && !e.target.contains(activeWrap)) return;
     if (e.target === document && Math.abs(window.scrollY - openScrollY) < 8) return;
     closePortal();
   }, { passive: true, capture: true });
@@ -222,9 +233,14 @@ export function initCustomSelects() {
         sInp.addEventListener("touchend", (ev) => ev.stopPropagation());
       }
 
+      const host = sel.closest("dialog[open]") || document.body;
+      if (portal.parentNode !== host) host.appendChild(portal);
       positionPortal(btn, opts.length, needsSearch);
       portal.scrollTop = 0;
       portal.classList.add("open");
+      if (typeof portal.showPopover === "function") {
+        try { if (!portal.matches(":popover-open")) portal.showPopover(); } catch {}
+      }
       if (needsSearch && !isCoarsePointer()) {
         setTimeout(() => portal.querySelector(".cselect-search")?.focus({ preventScroll: true }), 20);
       }

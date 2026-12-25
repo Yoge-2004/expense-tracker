@@ -44,7 +44,7 @@ function evalArithmetic(expr) {
       i++;
     }
     if (i === start) throw new Error("Invalid expression");
-    return parseFloat(src.slice(start, i));
+    return Number.parseFloat(src.slice(start, i));
   };
   const result = parseExpr();
   if (i !== src.length || !Number.isFinite(result)) throw new Error("Invalid expression");
@@ -92,7 +92,7 @@ export class CalculatorWidget {
     document.getElementById("calcFxBtn")?.addEventListener("click", () => {
       const from = document.getElementById("calcFxFrom")?.value || "USD";
       const to = document.getElementById("calcFxTo")?.value || "INR";
-      const cur = parseFloat(this._valEl.textContent) || parseFloat(this._buf) || 0;
+      const cur = Number.parseFloat(this._valEl.textContent) || Number.parseFloat(this._buf) || 0;
       if (!cur) return;
       const converted = (cur * (FX_TO_INR[from] || 1)) / (FX_TO_INR[to] || 1);
       this._rawResult = converted;
@@ -111,7 +111,7 @@ export class CalculatorWidget {
     if (k === "C") { this._buf = ""; this._rawResult = 0; this._exprEl.textContent = "0"; this._valEl.textContent = "0"; return; }
     if (k === "BS") { this._buf = this._buf.slice(0, -1); this._exprEl.textContent = this._buf || "0"; return; }
     if (k === "USE") {
-      const v = parseFloat(this._valEl.textContent);
+      const v = Number.parseFloat(this._valEl.textContent);
       if (!Number.isNaN(v) && v > 0) {
         this._pop?.classList.remove("open");
         this._bus.emit("calculator:use", v);

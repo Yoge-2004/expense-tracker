@@ -10,6 +10,8 @@ export function initTooltips() {
   st.textContent = `
     #etGlassTooltip {
       position: fixed;
+      inset: auto;
+      margin: 0;
       z-index: 9999;
       pointer-events: none;
       max-width: min(290px, 86vw);
@@ -54,6 +56,7 @@ export function initTooltips() {
   const tip = document.createElement("div");
   tip.id = "etGlassTooltip";
   tip.setAttribute("role", "tooltip");
+  tip.setAttribute("popover", "manual");
   document.body.appendChild(tip);
 
   let activeEl = null;
@@ -65,11 +68,20 @@ export function initTooltips() {
     activeEl = null;
     errorMode = false;
     tip.classList.remove("show", "is-error");
+    if (typeof tip.hidePopover === "function") {
+      try { if (tip.matches(":popover-open")) tip.hidePopover(); } catch {}
+    }
+    if (tip.parentNode !== document.body) document.body.appendChild(tip);
   };
 
   const positionAt = (el, text, isError = false) => {
     activeEl = el;
     errorMode = isError;
+    const host = el.closest?.("dialog[open]") || document.body;
+    if (tip.parentNode !== host) host.appendChild(tip);
+    if (typeof tip.showPopover === "function") {
+      try { if (!tip.matches(":popover-open")) tip.showPopover(); } catch {}
+    }
     tip.textContent = text;
     tip.classList.toggle("is-error", isError);
     tip.style.left = "-9999px";

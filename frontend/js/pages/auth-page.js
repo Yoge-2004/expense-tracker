@@ -306,7 +306,17 @@ initCustomSelects();
 
 // v69: Non-Blocking Inline + Submit-Capture Validation (Never silently disables Submit buttons)
 (function initStrictAuthValidation() {
-  const emailRx = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  const emailRx = {
+    test(value) {
+      const s = String(value || "");
+      if (/\s/.test(s)) return false;
+      const at = s.indexOf("@");
+      if (at <= 0 || at !== s.lastIndexOf("@") || at === s.length - 1) return false;
+      const domain = s.slice(at + 1);
+      const dot = domain.indexOf(".");
+      return dot > 0 && domain.lastIndexOf(".") < domain.length - 1;
+    },
+  };
   const userRx  = /^[a-zA-Z0-9._]{3,30}$/;
   const pinRx   = /^\d{6}$/;
 
@@ -493,7 +503,7 @@ initCustomSelects();
 
 
 // v54: Query GET /api/auth/config so Email OTP fields hide cleanly when SMTP/Email is not configured
-(async function initAuthEmailConfig() {
+void (async function initAuthEmailConfig() {
   if (!document.getElementById("registerForm") && !document.getElementById("stepReq")) return;
   try {
     const res = await fetch(buildApiUrl("/api/auth/config"), { credentials: "same-origin" });

@@ -232,7 +232,7 @@ export function initProfileSecurity({
       x.setAttribute("tabindex", active ? "0" : "-1");
     });
     document.querySelectorAll("#profileModal [data-prof-panel]").forEach((p) => { p.hidden = p.dataset.profPanel !== tab; });
-    if (tab === "security") loadPasskeysList();
+    if (tab === "security") void loadPasskeysList();
   };
   document.getElementById("profileTabs")?.addEventListener("click", (e) => {
     const b = e.target.closest("[data-prof-tab]");

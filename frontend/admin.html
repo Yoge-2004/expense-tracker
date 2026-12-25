@@ -195,7 +195,7 @@
   </div>
 
   <!-- Create User Modal -->
-  <div id="createUserModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="createUserTitle" hidden>
+  <dialog id="createUserModal" class="modal-backdrop" closedby="any" aria-labelledby="createUserTitle">
     <div class="modal-box" style="max-width:480px;">
       <div class="sec-head" style="margin-bottom:12px;">
         <div><span class="eyebrow">Super Admin Provisioning</span><h3 id="createUserTitle" class="serif" style="margin:2px 0 0;font-size:1.35rem;">Create New User</h3></div>
@@ -220,10 +220,10 @@
         <button type="submit" class="btn btn-primary btn-block" style="margin-top:10px;">Provision Account</button>
       </form>
     </div>
-  </div>
+  </dialog>
 
   <!-- User Deep-Dive Inspect Modal -->
-  <div id="inspectUserModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="inspectUserTitle" hidden>
+  <dialog id="inspectUserModal" class="modal-backdrop" closedby="any" aria-labelledby="inspectUserTitle">
     <div class="modal-box" style="max-width:520px;">
       <div class="sec-head" style="margin-bottom:12px;">
         <div><span class="eyebrow">Account Forensics</span><h3 id="inspectUserTitle" class="serif" style="margin:2px 0 0;font-size:1.35rem;">User Details</h3></div>
@@ -231,7 +231,7 @@
       </div>
       <div id="inspectUserBody" class="plan-sub">Loading user telemetry…</div>
     </div>
-  </div>
+  </dialog>
 
   <script type="module" src="js/pages/admin-page.js"></script>
 </body>

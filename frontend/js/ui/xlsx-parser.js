@@ -193,7 +193,7 @@ export async function parseXlsxBlob(blob) {
     });
   }
   if (!sheetDefs.length) {
-    Array.from(files.keys()).filter(k => /^xl\/worksheets\/sheet\d+\.xml$/.test(k)).sort().forEach((path, i) => {
+    Array.from(files.keys()).filter(k => /^xl\/worksheets\/sheet\d+\.xml$/.test(k)).sort((a, b) => a.localeCompare(b)).forEach((path, i) => {
       sheetDefs.push({ name: `Sheet ${i + 1}`, path });
     });
   }

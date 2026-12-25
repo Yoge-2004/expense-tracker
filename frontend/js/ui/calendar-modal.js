@@ -269,13 +269,13 @@ export class CalendarPickerModal {
         return;
       }
 
-      let mNum = parseInt(mStr, 10);
+      let mNum = Number.parseInt(mStr, 10);
       if (mStr.length >= 1 && mNum > 12) { mNum = 12; mm.value = "12"; }
       if (padOnBlur && mStr && mNum >= 1) mm.value = String(mNum).padStart(2, "0");
 
-      let dNum = parseInt(dStr, 10);
+      let dNum = Number.parseInt(dStr, 10);
       if (dd) {
-        const yNumTmp = yStr.length === 4 ? parseInt(yStr, 10) : 2024;
+        const yNumTmp = yStr.length === 4 ? Number.parseInt(yStr, 10) : 2024;
         const maxDays = (mNum >= 1 && mNum <= 12) ? new Date(yNumTmp, mNum, 0).getDate() : 31;
         if (dStr.length >= 1 && dNum > maxDays) { dNum = maxDays; dd.value = String(maxDays).padStart(2, "0"); }
         if (padOnBlur && dStr && dNum >= 1) dd.value = String(dNum).padStart(2, "0");
@@ -296,7 +296,7 @@ export class CalendarPickerModal {
     const padSinglePart = (part) => {
       const raw = part.value.replace(/\D/g, "");
       if (!raw) return;
-      const num = parseInt(raw, 10);
+      const num = Number.parseInt(raw, 10);
       if (part !== yyyy && raw.length === 1 && num >= 1) {
         part.value = String(num).padStart(2, "0");
       }
@@ -316,7 +316,7 @@ export class CalendarPickerModal {
         if (part.value !== cleaned) part.value = cleaned;
 
         const isDeleting = Boolean(e?.inputType && String(e.inputType).startsWith("delete"));
-        const singleNum = cleaned.length === 1 ? parseInt(cleaned, 10) : 0;
+        const singleNum = cleaned.length === 1 ? Number.parseInt(cleaned, 10) : 0;
         const autoPadThreshold = part === dd ? 4 : (part === mm ? 2 : 99);
         const shouldAutoPadAndAdvance = !isDeleting && cleaned.length === 1 && singleNum >= autoPadThreshold;
 
@@ -371,11 +371,11 @@ export class CalendarPickerModal {
           const minVal = part === yyyy ? 1900 : 1;
           let maxVal = part === yyyy ? 2100 : (part === mm ? 12 : 31);
           if (part === dd) {
-            const yTmp = yyyy.value.length === 4 ? parseInt(yyyy.value, 10) : 2024;
-            const mTmp = mm.value ? parseInt(mm.value, 10) : 1;
+            const yTmp = yyyy.value.length === 4 ? Number.parseInt(yyyy.value, 10) : 2024;
+            const mTmp = mm.value ? Number.parseInt(mm.value, 10) : 1;
             maxVal = (mTmp >= 1 && mTmp <= 12) ? new Date(yTmp, mTmp, 0).getDate() : 31;
           }
-          const cur = parseInt(part.value, 10);
+          const cur = Number.parseInt(part.value, 10);
           const next = Number.isFinite(cur)
             ? (cur + delta > maxVal ? minVal : (cur + delta < minVal ? maxVal : cur + delta))
             : (part === yyyy ? new Date().getFullYear() : minVal);

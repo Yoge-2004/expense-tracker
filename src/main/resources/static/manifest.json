@@ -1,26 +1,71 @@
 {
   "$schema": "https://json.schemastore.org/web-manifest-combined.json",
+  "id": "/",
   "name": "ExpenseTracker Pro",
   "short_name": "ExpenseTracker",
-  "description": "Smart, privacy-first personal finance and expense intelligence platform.",
-  "start_url": "index.html",
-  "scope": "./",
+  "description": "Smart, privacy-first personal finance and expense intelligence platform with receipt OCR, 5-mode ML analytics, multi-currency budgets, and WebAuthn passkeys.",
+  "start_url": "/index.html",
+  "scope": "/",
   "display": "standalone",
-  "background_color": "#10120E",
-  "theme_color": "#10120E",
-  "orientation": "portrait-primary",
+  "display_override": ["window-controls-overlay", "standalone"],
+  "background_color": "#0f1619",
+  "theme_color": "#0f1619",
+  "orientation": "any",
   "icons": [
     {
-      "src": "assets/icon-192.png",
+      "src": "/assets/badge-72.png",
       "type": "image/png",
-      "sizes": "192x192",
-      "purpose": "any maskable"
+      "sizes": "72x72",
+      "purpose": "any"
     },
     {
-      "src": "assets/icon-512.png",
+      "src": "/assets/icon-192.png",
+      "type": "image/png",
+      "sizes": "192x192",
+      "purpose": "any"
+    },
+    {
+      "src": "/assets/icon-192.png",
+      "type": "image/png",
+      "sizes": "192x192",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/assets/icon-512.png",
       "type": "image/png",
       "sizes": "512x512",
-      "purpose": "any maskable"
+      "purpose": "any"
+    },
+    {
+      "src": "/assets/icon-512.png",
+      "type": "image/png",
+      "sizes": "512x512",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Financial Cockpit",
+      "short_name": "Dashboard",
+      "description": "Open your spatial personal finance dashboard",
+      "url": "/dashboard.html",
+      "icons": [{ "src": "/assets/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Create Account",
+      "short_name": "Register",
+      "description": "Set up a new ExpenseTracker Pro vault",
+      "url": "/register.html",
+      "icons": [{ "src": "/assets/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    }
+  ],
+  "screenshots": [
+    {
+      "src": "/assets/og-cover.png",
+      "sizes": "1376x768",
+      "type": "image/png",
+      "form_factor": "wide",
+      "label": "ExpenseTracker Pro Spatial Financial Cockpit"
     }
   ],
   "categories": ["finance", "productivity", "utilities"]

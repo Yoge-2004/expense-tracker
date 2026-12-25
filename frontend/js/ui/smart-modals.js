@@ -125,12 +125,29 @@ function mountSmartExpenseParser() {
     if (!raw) return;
 
     let text = raw;
-    // 1. Extract amount
-    const amtMatch = text.match(/(?:₹|rs\.?|inr|\$)?\s*(\d+(?:,\d+)*(?:\.\d{1,2})?)/i);
-    if (amtMatch) {
-      const amt = Number(amtMatch[1].replace(/,/g, ""));
+    // 1. Extract amount (linear scan, no regex backtracking)
+    const numStart = text.search(/\d/);
+    if (numStart >= 0) {
+      let numEnd = numStart;
+      while (numEnd < text.length && ((text[numEnd] >= "0" && text[numEnd] <= "9") || text[numEnd] === ",")) numEnd++;
+      if (numEnd < text.length && text[numEnd] === ".") {
+        let decEnd = numEnd + 1;
+        let decCount = 0;
+        while (decEnd < text.length && decCount < 2 && text[decEnd] >= "0" && text[decEnd] <= "9") {
+          decEnd++;
+          decCount++;
+        }
+        if (decCount > 0) numEnd = decEnd;
+      }
+      const amt = Number(text.slice(numStart, numEnd).replace(/,/g, ""));
       if (!Number.isNaN(amt) && amt > 0) setInputVal(document.getElementById("expAmount"), amt);
-      text = text.replace(amtMatch[0], " ");
+      let cutStart = numStart;
+      while (cutStart > 0 && /\s/.test(text[cutStart - 1])) cutStart--;
+      const beforeLower = text.slice(0, cutStart).toLowerCase();
+      for (const prefix of ["rs.", "rs", "inr", "₹", "$"]) {
+        if (beforeLower.endsWith(prefix)) { cutStart -= prefix.length; break; }
+      }
+      text = `${text.slice(0, cutStart)} ${text.slice(numEnd)}`;
     }
 
     // 2. Extract relative date

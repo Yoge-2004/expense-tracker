@@ -5,12 +5,13 @@ Allow: /register.html
 Allow: /assets/
 Allow: /css/
 Allow: /js/
-Allow: /images/
 Allow: /favicon.ico
 Allow: /manifest.json
+Allow: /sitemap.xml
 
 # Disallow private user sessions, authenticated interfaces, and error fallbacks
 Disallow: /dashboard.html
+Disallow: /admin.html
 Disallow: /forgot-password.html
 Disallow: /api/
 Disallow: /400.html

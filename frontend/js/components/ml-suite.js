@@ -21,7 +21,7 @@ export class MlSuite {
       if (!btn) return;
       this._mode = btn.dataset.mlMode;
       document.querySelectorAll("#mlTabs [data-ml-mode]").forEach(b => b.classList.toggle("active", b === btn));
-      if (["anomalies", "forecast", "duplicates"].includes(this._mode)) this.run();
+      if (["anomalies", "forecast", "duplicates"].includes(this._mode)) void this.run();
     });
 
     document.getElementById("mlQuickTests")?.addEventListener("click", (e) => {
@@ -29,15 +29,15 @@ export class MlSuite {
       if (!btn) return;
       const inp = document.getElementById("mlQueryInput");
       if (inp) inp.value = btn.dataset.mlSample;
-      this.run();
+      void this.run();
     });
 
-    document.getElementById("mlRunBtn")?.addEventListener("click", () => this.run());
+    document.getElementById("mlRunBtn")?.addEventListener("click", () => { void this.run(); });
     document.getElementById("mlQueryInput")?.addEventListener("keydown", (e) => {
       if (e.key === "Enter") {
         e.preventDefault();
         if (e.isComposing || e.keyCode === 229) return;
-        this.run();
+        void this.run();
       }
     });
 
@@ -61,7 +61,7 @@ export class MlSuite {
   }
 
   async checkHealth() {
-    if (this._healthChecked && this._healthPromise) return this._healthPromise;
+    if (this._healthChecked && this._healthPromise != null) return this._healthPromise;
     this._healthChecked = true;
     const badge = document.getElementById("mlHealthBadge");
     this._healthPromise = (async () => {

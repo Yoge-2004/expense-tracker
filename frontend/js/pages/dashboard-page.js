@@ -62,7 +62,7 @@ const finance = new FinanceService(http, session);
 const theme = new ThemeEngine(bus);
 const toast = new ToastService();
 const modal = new ModalManager();
-new CalendarPickerModal();
+const calendarPicker = new CalendarPickerModal();
 const whatIf = new WhatIfSimulator();
 
 const spatialVault = new DashboardSpatialScene(bus);
@@ -127,8 +127,8 @@ const mlSuite = new MlSuite(finance, toast, () => rawSnapshot.expenses || []);
 const charts = new ChartsView(bus);
 const ledger = new LedgerView(bus);
 const planning = new PlanningView(bus);
-new CalculatorWidget(bus);
-new ThemeStudio(theme, toast);
+const calculator = new CalculatorWidget(bus);
+const themeStudio = new ThemeStudio(theme, toast);
 
 let rawSnapshot = { expenses: [], incomes: [], budgets: [], goals: [], loans: [], recurring: [], categories: [], notifications: [] };
 
@@ -343,7 +343,7 @@ const setDrawer = (open) => {
     if (open) { drawer.removeAttribute("inert"); appShell?.setAttribute("inert", ""); drawer.querySelector("button,a")?.focus(); }
     else {
       drawer.setAttribute("inert", "");
-      if (!document.querySelector(".modal-backdrop.open:not(dialog)")) {
+      if (!document.querySelector("dialog[open]")) {
         appShell?.removeAttribute("inert");
         openDrawerBtn?.focus();
       }
@@ -354,7 +354,7 @@ openDrawerBtn?.addEventListener("click", () => setDrawer(true));
 document.getElementById("closeDrawerBtn")?.addEventListener("click", () => setDrawer(false));
 scrim?.addEventListener("click", () => setDrawer(false));
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && !e.defaultPrevented && drawer?.classList.contains("open") && !document.querySelector("dialog[open]") && !document.querySelector(".modal-backdrop.open:not(dialog)")) setDrawer(false);
+  if (e.key === "Escape" && !e.defaultPrevented && drawer?.classList.contains("open") && !document.querySelector("dialog[open]")) setDrawer(false);
 });
 
 const syncMenuExpanded = () => {
@@ -496,7 +496,7 @@ document.getElementById("expenseForm")?.addEventListener("submit", async (e) => 
     setFieldValue("expRecurring", "false", true);
     setFieldValue("expFrequency", "MONTHLY", true);
     bus.emit("expense:ai:reset");
-    modal.close("expenseModal"); burstConfetti(); soundFx.chime(); toast.show(id ? "Expense updated" : payload.isRecurring ? "Recurring commitment recorded" : "Expense recorded"); refreshData();
+    modal.close("expenseModal"); burstConfetti(); soundFx.chime(); toast.show(id ? "Expense updated" : payload.isRecurring ? "Recurring commitment recorded" : "Expense recorded"); void refreshData();
   } catch (err) { toast.error(err.message); }
 });
 bus.on("expense:edit", (id) => {
@@ -530,7 +530,7 @@ bus.on("expense:edit", (id) => {
   bus.emit("expense:ai:reset");
   modal.open("expenseModal");
 });
-bus.on("expense:delete", async (id) => { try { await finance.deleteExpense(id); toast.show("Expense deleted"); refreshData(); } catch (err) { toast.error(err.message); } });
+bus.on("expense:delete", async (id) => { try { await finance.deleteExpense(id); toast.show("Expense deleted"); void refreshData(); } catch (err) { toast.error(err.message); } });
 bus.on("expense:split", (id) => {
   const item = rawSnapshot.expenses.find(x => Number(x.id) === id); if (!item) return;
   document.getElementById("loanPerson").value = "";
@@ -553,19 +553,19 @@ function renderNotificationsModal() {
   renderNotificationsListDom();
   notificationsPlugin?.handleIncoming(rawSnapshot.notifications || []);
 }
-document.getElementById("markNotifReadBtn")?.addEventListener("click", async () => { try { await finance.markNotificationsRead(); toast.show("Marked read"); refreshData(); } catch (err) { toast.error(err.message); } });
-document.getElementById("clearNotifBtn")?.addEventListener("click", async () => { try { await finance.clearNotifications(); toast.show("Cleared"); refreshData(); } catch (err) { toast.error(err.message); } });
+document.getElementById("markNotifReadBtn")?.addEventListener("click", async () => { try { await finance.markNotificationsRead(); toast.show("Marked read"); void refreshData(); } catch (err) { toast.error(err.message); } });
+document.getElementById("clearNotifBtn")?.addEventListener("click", async () => { try { await finance.clearNotifications(); toast.show("Cleared"); void refreshData(); } catch (err) { toast.error(err.message); } });
 document.getElementById("sendTestNotifModalBtn")?.addEventListener("click", async () => {
   try {
     await finance.testNotification();
     soundFx.notify();
     toast.show("Test alert sent");
     void notificationsPlugin.showBrowserNotification("ExpenseTracker PRO", "Test alert from Notifications Inbox.");
-    refreshData();
+    void refreshData();
   } catch (err) { toast.error(err.message); }
 });
 
-new CommandPalette(modal, [
+const commandPalette = new CommandPalette(modal, [
   { id: "new-exp", label: "Record New Expense (+ OCR / Bank SMS)", kbd: "Enter", run: openNewExpense },
   { id: "new-inc", label: "Record New Income",                     kbd: "",      run: () => modal.open("incomeModal") },
   { id: "studio",  label: "Open Theme System & Wallpaper",         kbd: "Alt+T", run: () => modal.open("studioModal") },
@@ -597,7 +597,7 @@ async function flushAppearanceSave() {
     _saveAppInFlight = false;
     if (_saveAppQueued) {
       _saveAppQueued = false;
-      flushAppearanceSave();
+      void flushAppearanceSave();
     }
   }
 }
@@ -685,7 +685,7 @@ document.getElementById("spatialInspectBtn")?.addEventListener("click", () => {
 });
 document.getElementById("exitSpatialBtn")?.addEventListener("click", () => setSpatialInspect(false));
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && !e.defaultPrevented && document.body.classList.contains("spatial-inspect") && !document.querySelector("dialog[open]") && !document.querySelector(".modal-backdrop.open:not(dialog)")) setSpatialInspect(false);
+  if (e.key === "Escape" && !e.defaultPrevented && document.body.classList.contains("spatial-inspect") && !document.querySelector("dialog[open]")) setSpatialInspect(false);
   if (e.altKey && e.key.toLowerCase() === "v") { e.preventDefault(); setSpatialInspect(!document.body.classList.contains("spatial-inspect")); }
 });
 
@@ -802,7 +802,12 @@ const expenseAiPlugin = initExpenseAutoCategory({
 
 mountImportTemplateButton({ toast });
 
+const mountedControllers = [calendarPicker, calculator, themeStudio, commandPalette];
+window.addEventListener("pagehide", () => {
+  mountedControllers.forEach((ctrl) => ctrl?.dispose?.());
+}, { once: true });
+
 // Initial boot after every plugin and renderer is wired
-finance.getAppearance().then(dto => theme.hydrateFromCloud(dto)).catch(() => {});
-refreshData();
-mlSuite.checkHealth();
+void finance.getAppearance().then(dto => theme.hydrateFromCloud(dto)).catch(() => {});
+void refreshData();
+void mlSuite.checkHealth();
