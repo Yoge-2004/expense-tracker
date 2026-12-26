@@ -57,6 +57,7 @@ public class MonthlyHtmlReportGenerator {
         this.clock = Objects.requireNonNull(clock, "Clock must not be null");
     }
 
+    /** Constructs or generates monthly report html. */
     public String buildMonthlyReportHtml(String userName, MonthlyReportDto report) {
         return buildMonthlyReportHtml(userName, report, 1L);
     }

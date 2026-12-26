@@ -178,23 +178,28 @@ public class User {
         return securityPinHash != null && !securityPinHash.isBlank();
     }
 
+    /** Returns the failed pin attempts. */
     public int getFailedPinAttempts() {
         return failedPinAttempts != null ? failedPinAttempts : 0;
     }
 
+    /** Updates the failed pin attempts. */
     public void setFailedPinAttempts(int failedPinAttempts) {
         this.failedPinAttempts = failedPinAttempts;
     }
 
+    /** Returns the role. */
     public Role getRole() {
         return role != null ? role : Role.ROLE_USER;
     }
 
+    /** Checks whether admin. */
     public boolean isAdmin() {
         Role r = getRole();
         return r == Role.ROLE_ADMIN || r == Role.ROLE_SUPER_ADMIN;
     }
 
+    /** Checks whether super admin. */
     public boolean isSuperAdmin() {
         return getRole() == Role.ROLE_SUPER_ADMIN;
     }

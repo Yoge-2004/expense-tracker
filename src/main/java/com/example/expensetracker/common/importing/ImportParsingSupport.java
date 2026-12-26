@@ -65,6 +65,7 @@ public final class ImportParsingSupport {
             strictFormatter("dd.MM.uuuu")
     );
 
+    /** Executes {@code cleanBankNarration} (clean bank narration). */
     public static String cleanBankNarration(String raw) {
         if (raw == null || raw.isBlank()) {
             return "Bank Transaction";
@@ -98,6 +99,7 @@ public final class ImportParsingSupport {
         return clean.isEmpty() ? "Bank Transaction" : clean;
     }
 
+    /** Executes {@code parseDateString} (parse date string). */
     public static LocalDate parseDateString(String fallbackStr) {
         if (fallbackStr == null || fallbackStr.isBlank()) {
             throw new IllegalArgumentException("Unrecognised date format: ''. Expected YYYY-MM-DD, DD/MM/YYYY, etc.");
@@ -142,6 +144,7 @@ public final class ImportParsingSupport {
         }
     }
 
+    /** Executes {@code parseDateCell} (parse date cell). */
     public static LocalDate parseDateCell(Cell cell) {
         if (cell == null) {
             return null;
@@ -259,6 +262,7 @@ public final class ImportParsingSupport {
         return inQuotes;
     }
 
+    /** Executes {@code parseCsvLine} (parse csv line). */
     public static List<String> parseCsvLine(String line) {
         List<String> tokens = new ArrayList<>();
         if (line == null) {
@@ -286,6 +290,7 @@ public final class ImportParsingSupport {
         return tokens;
     }
 
+    /** Executes {@code parseHeader} (parse header). */
     public static Map<String, Integer> parseHeader(String headerLine) {
         Map<String, Integer> col = new HashMap<>();
         List<String> headers = parseCsvLine(headerLine);
@@ -296,6 +301,7 @@ public final class ImportParsingSupport {
         return col;
     }
 
+    /** Retrieves column. */
     public static Integer findColumn(Map<String, Integer> colMap, String... candidates) {
         if (colMap == null || colMap.isEmpty() || candidates == null) {
             return null;
@@ -320,6 +326,7 @@ public final class ImportParsingSupport {
         return null;
     }
 
+    /** Returns the cell value as string. */
     public static String getCellValueAsString(Cell cell) {
         if (cell == null) {
             return "";
@@ -362,6 +369,7 @@ public final class ImportParsingSupport {
         return "";
     }
 
+    /** Executes {@code parseCellAmount} (parse cell amount). */
     public static BigDecimal parseCellAmount(Cell cell) {
         if (cell == null) {
             return null;
@@ -392,6 +400,7 @@ public final class ImportParsingSupport {
         return BigDecimal.valueOf(value);
     }
 
+    /** Checks whether row empty. */
     public static boolean isRowEmpty(Row row) {
         if (row == null) {
             return true;

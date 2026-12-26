@@ -283,6 +283,7 @@ public class MlRetrainingProcessRunnerImpl implements MlRetrainingProcessRunner 
         }
     }
 
+    /** Executes {@code scrubSensitiveEnvironment} (scrub sensitive environment). */
     public static void scrubSensitiveEnvironment(Map<String, String> environment) {
         if (environment == null || environment.isEmpty()) {
             return;
@@ -740,6 +741,7 @@ public class MlRetrainingProcessRunnerImpl implements MlRetrainingProcessRunner 
         return collapseTqdm(logText);
     }
 
+    /** Executes {@code collapseTqdm} (collapse tqdm). */
     public static String collapseTqdm(String logText) {
         if (logText == null || logText.isBlank()) {
             return "";
@@ -765,6 +767,7 @@ public class MlRetrainingProcessRunnerImpl implements MlRetrainingProcessRunner 
         return String.join("\n", result);
     }
 
+    /** Checks whether tqdm line. */
     public static boolean isTqdmLine(String line) {
         if (line == null) {
             return false;

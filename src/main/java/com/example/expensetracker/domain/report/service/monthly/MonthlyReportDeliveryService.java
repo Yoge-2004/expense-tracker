@@ -151,6 +151,7 @@ public class MonthlyReportDeliveryService {
         }
     }
 
+    /** Persists or records outcome. */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void recordOutcome(User user, int year, int month, boolean success, String errorMsg) {
         Optional<MonthlyReportLog> existing =

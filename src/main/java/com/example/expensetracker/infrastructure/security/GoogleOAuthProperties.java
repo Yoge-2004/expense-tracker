@@ -99,6 +99,7 @@ public record GoogleOAuthProperties(
         return "";
     }
 
+    /** Executes {@code effectiveAllowedClientIds} (effective allowed client ids). */
     public Set<String> effectiveAllowedClientIds() {
         Set<String> result = new LinkedHashSet<>();
         if (clientId != null && !clientId.isBlank()) {

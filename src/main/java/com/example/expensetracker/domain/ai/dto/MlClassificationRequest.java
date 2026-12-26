@@ -18,6 +18,7 @@ public record MlClassificationRequest(
         @NotBlank @Size(max = 4000) String description,
         @JsonProperty("topN") @JsonAlias({"top_n", "topN"}) @Min(1) @Max(10) Integer topN
 ) {
+    /** Executes {@code effectiveTopN} (effective top n). */
     public int effectiveTopN() {
         return topN == null ? 3 : topN;
     }

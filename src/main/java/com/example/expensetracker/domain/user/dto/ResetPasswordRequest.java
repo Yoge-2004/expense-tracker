@@ -28,6 +28,7 @@ public record ResetPasswordRequest(
         String newPassword
 ) {
 
+    /** Checks whether verification code present. */
     @AssertTrue(message = "OTP or Security PIN is required")
     @SuppressWarnings("unused")
     public boolean isVerificationCodePresent() {

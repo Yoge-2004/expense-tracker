@@ -620,10 +620,12 @@ public class DatabaseSnapshotServiceImpl implements DatabaseSnapshotService {
     private record TargetColumn(String name, int jdbcType, boolean nullable, String columnDef) {}
     private record MissingColumnDefault(String targetName, java.util.function.Function<ResultSet, Object> valueProvider) {}
 
+    /** Executes {@code encrypt} (encrypt). */
     public static void encrypt(Path input, Path output, String password) throws IOException, GeneralSecurityException {
         SnapshotCrypto.encrypt(input, output, password);
     }
 
+    /** Executes {@code decrypt} (decrypt). */
     public static void decrypt(Path input, Path output, String password) throws IOException, GeneralSecurityException {
         SnapshotCrypto.decrypt(input, output, password);
     }

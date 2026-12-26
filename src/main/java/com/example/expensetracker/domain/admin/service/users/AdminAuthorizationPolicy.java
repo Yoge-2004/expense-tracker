@@ -25,10 +25,12 @@ public class AdminAuthorizationPolicy {
 
     private final StepUpPinVerifier stepUpPinVerifier;
 
+    /** Validates step up pin. */
     public void verifyStepUpPin(User actor, String stepUpPin) {
         stepUpPinVerifier.verify(actor, stepUpPin);
     }
 
+    /** Executes {@code rank} (rank). */
     public static int rank(Role role) {
         return role == null ? 0 : role.rank();
     }
@@ -54,6 +56,7 @@ public class AdminAuthorizationPolicy {
         }
     }
 
+    /** Executes {@code requireSuperAdminForPrivilegedRole} (require super admin for privileged role). */
     public void requireSuperAdminForPrivilegedRole(User actor, Role role) {
         if (actor == null) {
             throw new ForbiddenException("Authenticated actor is required");
@@ -63,6 +66,7 @@ public class AdminAuthorizationPolicy {
         }
     }
 
+    /** Validates not last super admin. */
     public void checkNotLastSuperAdmin(long superAdminCount, String violationMessage) {
         if (superAdminCount <= 1) {
             throw new BadRequestException(violationMessage);

@@ -25,6 +25,7 @@ import java.nio.file.StandardCopyOption;
 @Component
 public class ReceiptImagePreprocessor {
 
+    /** Executes {@code preprocessAndSaveImage} (preprocess and save image). */
     public void preprocessAndSaveImage(MultipartFile file, Path outputPath) throws IOException {
         BufferedImage original = null;
         try (InputStream is = file.getInputStream()) {

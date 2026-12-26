@@ -83,6 +83,7 @@ public class CorsConfig {
         this(corsProperties, (Environment) null);
     }
 
+    /** Executes {@code corsConfigurationSource} (cors configuration source). */
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration config = new CorsConfiguration();

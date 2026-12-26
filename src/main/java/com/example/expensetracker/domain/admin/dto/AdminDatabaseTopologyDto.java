@@ -28,16 +28,19 @@ public record AdminDatabaseTopologyDto(
         @JsonAlias({"huggingFaceSpaces"})
         HuggingFaceSpaceState huggingFace
 ) {
+    /** Executes {@code serverDatabase} (server database). */
     @JsonProperty("serverDatabase")
     public ServerDatabaseState serverDatabase() {
         return server;
     }
 
+    /** Executes {@code neonCloudDatabase} (neon cloud database). */
     @JsonProperty("neonCloudDatabase")
     public NeonDatabaseState neonCloudDatabase() {
         return neon;
     }
 
+    /** Executes {@code huggingFaceSpaces} (hugging face spaces). */
     @JsonProperty("huggingFaceSpaces")
     public HuggingFaceSpaceState huggingFaceSpaces() {
         return huggingFace;

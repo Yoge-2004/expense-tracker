@@ -476,6 +476,7 @@ public class WebAuthnServiceImpl implements WebAuthnService {
         }
     }
 
+    /** Executes {@code sanitizeLabel} (sanitize label). */
     public static String sanitizeLabel(String label, int nextIndex) {
         if (label == null) {
             return "Passkey #" + nextIndex;

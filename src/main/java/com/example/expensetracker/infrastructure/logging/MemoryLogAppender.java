@@ -31,6 +31,7 @@ public class MemoryLogAppender extends AppenderBase<ILoggingEvent> {
     private final AtomicInteger bufferSize = new AtomicInteger(0);
     private static final DateTimeFormatter ISO_FMT = DateTimeFormatter.ISO_INSTANT.withZone(ZoneOffset.UTC);
 
+    /** Executes {@code register} (register). */
     @PostConstruct
     public void register() {
         Logger root = (Logger) LoggerFactory.getLogger(Logger.ROOT_LOGGER_NAME);
@@ -40,6 +41,7 @@ public class MemoryLogAppender extends AppenderBase<ILoggingEvent> {
         root.addAppender(this);
     }
 
+    /** Executes {@code unregister} (unregister). */
     @PreDestroy
     public void unregister() {
         Logger root = (Logger) LoggerFactory.getLogger(Logger.ROOT_LOGGER_NAME);
@@ -77,6 +79,7 @@ public class MemoryLogAppender extends AppenderBase<ILoggingEvent> {
         }
     }
 
+    /** Returns the recent logs. */
     public List<LogEntryDto> getRecentLogs(int limit, String levelFilter, String queryFilter) {
         List<LogEntryDto> result = new ArrayList<>();
         String lvl = (levelFilter != null) ? levelFilter.trim().toUpperCase(Locale.ROOT) : "ALL";

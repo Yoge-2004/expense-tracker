@@ -47,6 +47,7 @@ public class SecurityConfig {
 
     @Bean
     // Spring's default session-backed CSRF is replaced by BrowserCsrfFilter (HMAC double-submit) for cookie sessions.
+    /** Executes {@code securityFilterChain} (security filter chain). */
     @SuppressWarnings("java:S4502")
     public SecurityFilterChain securityFilterChain(HttpSecurity http) {
         String cspPolicy = cspPropertiesProvider.getIfAvailable(CspProperties::defaults).buildPolicyHeader();
@@ -168,6 +169,7 @@ public class SecurityConfig {
         return http.build();
     }
 
+    /** Executes {@code jwtFilterServletRegistration} (jwt filter servlet registration). */
     @Bean
     public FilterRegistrationBean<JwtAuthenticationFilter> jwtFilterServletRegistration(JwtAuthenticationFilter filter) {
         FilterRegistrationBean<JwtAuthenticationFilter> registration = new FilterRegistrationBean<>(filter);
@@ -175,6 +177,7 @@ public class SecurityConfig {
         return registration;
     }
 
+    /** Executes {@code browserCsrfFilterServletRegistration} (browser csrf filter servlet registration). */
     @Bean
     public FilterRegistrationBean<BrowserCsrfFilter> browserCsrfFilterServletRegistration(BrowserCsrfFilter filter) {
         FilterRegistrationBean<BrowserCsrfFilter> registration = new FilterRegistrationBean<>(filter);

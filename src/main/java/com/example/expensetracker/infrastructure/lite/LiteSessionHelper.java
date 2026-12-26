@@ -30,6 +30,7 @@ public class LiteSessionHelper {
     private final UserProfileService userProfileService;
     private final BrowserSessionCookieService browserSessionCookieService;
 
+    /** Executes {@code resolveUser} (resolve user). */
     public Optional<User> resolveUser(HttpServletRequest request) {
         String liteToken = BrowserSessionCookieService.extractCookie(request, LITE_COOKIE);
         if (liteToken == null) {
@@ -64,6 +65,7 @@ public class LiteSessionHelper {
         return browserSessionCookieService.createSignedCsrfToken(liteToken);
     }
 
+    /** Executes {@code issueCookie} (issue cookie). */
     public void issueCookie(User user, HttpServletRequest request, HttpServletResponse response) {
         String jwt = jwtService.generateToken(user.getId(), user.getEmail());
         boolean secure = isSecureRequest(request);
@@ -77,6 +79,7 @@ public class LiteSessionHelper {
                 .toString());
     }
 
+    /** Removes cookie. */
     public void clearCookie(HttpServletRequest request, HttpServletResponse response) {
         boolean secure = isSecureRequest(request);
         response.addHeader(HttpHeaders.SET_COOKIE, ResponseCookie.from(LITE_COOKIE, "")

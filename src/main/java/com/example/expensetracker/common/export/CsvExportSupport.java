@@ -5,6 +5,7 @@ public final class CsvExportSupport {
 
     private CsvExportSupport() {}
 
+    /** Executes {@code quotedCell} (quoted cell). */
     public static String quotedCell(String value) {
         String safeValue = value == null ? "" : value;
         if (!safeValue.isEmpty() && isFormulaPrefix(safeValue.charAt(0))) {

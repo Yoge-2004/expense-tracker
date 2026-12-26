@@ -58,6 +58,7 @@ public class NotificationPreference extends BaseEntity {
         return result;
     }
 
+    /** Updates the disabled. */
     public void setDisabled(Collection<NotificationType> types) {
         if (types == null || types.isEmpty()) {
             this.disabledTypes = "";

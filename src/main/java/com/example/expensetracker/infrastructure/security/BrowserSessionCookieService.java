@@ -94,10 +94,12 @@ public class BrowserSessionCookieService {
                 && authorizationHeader.regionMatches(true, 0, "Bearer ", 0, 7);
     }
 
+    /** Checks whether browser request. */
     public boolean isBrowserRequest(HttpServletRequest request) {
         return "1".equals(request.getHeader(BROWSER_HEADER));
     }
 
+    /** Executes {@code issueIfBrowser} (issue if browser). */
     public boolean issueIfBrowser(HttpServletRequest request, HttpServletResponse response, String token) {
         return issueIfBrowser(request, response, token, true);
     }
@@ -114,6 +116,7 @@ public class BrowserSessionCookieService {
         return true;
     }
 
+    /** Executes {@code issue} (issue). */
     public void issue(HttpServletRequest request, HttpServletResponse response, String token) {
         issue(request, response, token, true);
     }
@@ -137,6 +140,7 @@ public class BrowserSessionCookieService {
     }
 
     // CSRF_COOKIE intentionally omits HttpOnly to match issue() when clearing the double-submit XSRF token.
+    /** Removes clear. */
     @SuppressWarnings("java:S3330")
     public void clear(HttpServletRequest request, HttpServletResponse response) {
         boolean secure = resolveSecureFlag(request);
@@ -146,6 +150,7 @@ public class BrowserSessionCookieService {
                 .httpOnly(false).secure(secure).sameSite("Lax").path("/").maxAge(Duration.ZERO).build().toString());
     }
 
+    /** Removes lite. */
     public void clearLite(HttpServletRequest request, HttpServletResponse response) {
         boolean secure = isHttpsRequest(request);
         response.addHeader("Set-Cookie", ResponseCookie.from(LITE_SESSION_COOKIE, "")
@@ -205,6 +210,7 @@ public class BrowserSessionCookieService {
         return constantTimeEquals(suppliedMac, csrfMac(sessionToken, nonce));
     }
 
+    /** Checks whether csrf token valid. */
     public boolean isCsrfTokenValid(String sessionToken, String submittedToken, String cookieToken) {
         if (submittedToken == null || cookieToken == null
                 || !constantTimeEquals(submittedToken, cookieToken)) {

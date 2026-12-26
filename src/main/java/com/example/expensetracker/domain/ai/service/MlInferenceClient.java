@@ -84,6 +84,7 @@ public class MlInferenceClient {
         return requestFactory;
     }
 
+    /** Executes {@code shutdown} (shutdown). */
     @PreDestroy
     public void shutdown() {
         if (ownedHttpClient != null) {
@@ -91,6 +92,7 @@ public class MlInferenceClient {
         }
     }
 
+    /** Executes {@code classify} (classify). */
     public MlClassificationResponse classify(MlClassificationRequest request) {
         if (request == null || request.description() == null || request.description().isBlank()) {
             throw new IllegalArgumentException("Classification description is required");
@@ -119,22 +121,27 @@ public class MlInferenceClient {
         }
     }
 
+    /** Executes {@code matchMerchant} (match merchant). */
     public Map<String, Object> matchMerchant(Map<String, Object> payload) {
         return postGeneric("/api/v1/merchants/match", payload);
     }
 
+    /** Validates duplicates. */
     public Map<String, Object> checkDuplicates(Map<String, Object> payload) {
         return postGeneric("/api/v1/duplicates/check", payload);
     }
 
+    /** Executes {@code scoreAnomalies} (score anomalies). */
     public Map<String, Object> scoreAnomalies(Map<String, Object> payload) {
         return postGeneric("/api/v1/anomalies/score", payload);
     }
 
+    /** Executes {@code forecastSpending} (forecast spending). */
     public Map<String, Object> forecastSpending(Map<String, Object> payload) {
         return postGeneric("/api/v1/forecast/spending", payload);
     }
 
+    /** Executes {@code health} (health). */
     public Map<String, Object> health() {
         try {
             Map<String, Object> body = client.get()
@@ -149,6 +156,7 @@ public class MlInferenceClient {
         }
     }
 
+    /** Returns the logs. */
     public List<MlLogEntryDto> getLogs(int lines, String level, String query) {
         try {
             int safeLines = Math.clamp(lines, 1, 1000);
@@ -169,6 +177,7 @@ public class MlInferenceClient {
         }
     }
 
+    /** Executes {@code reloadModels} (reload models). */
     public Map<String, Object> reloadModels() {
         try {
             Map<String, Object> body = client.post()

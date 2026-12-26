@@ -55,6 +55,7 @@ public class MlFeedbackService {
         this.expenseRepository = Objects.requireNonNull(expenseRepository, "expenseRepository");
     }
 
+    /** Constructs or generates create. */
     public MlFeedbackResponse create(User user, MlFeedbackRequest request) {
         if (user == null || user.getId() == null) {
             throw new IllegalArgumentException("Authenticated user is required");
@@ -103,11 +104,13 @@ public class MlFeedbackService {
         return new MlFeedbackResponse(feedback.getFeedbackId(), feedback.getTrainingStatus());
     }
 
+    /** Executes {@code countEligible} (count eligible). */
     @Transactional(readOnly = true)
     public long countEligible() {
         return repository.countByTrainingStatusIn(TRAINING_READY_STATUSES);
     }
 
+    /** Retrieves eligible. */
     @Transactional(readOnly = true)
     public MlFeedbackPageResponse fetchEligible(String after, int limit) {
         int safeLimit = Math.clamp(limit, 1, 1000);
@@ -144,6 +147,7 @@ public class MlFeedbackService {
         return new MlFeedbackPageResponse(records, nextCursor);
     }
 
+    /** Executes {@code consume} (consume). */
     public int consume(MlFeedbackConsumeRequest request) {
         if (request == null || request.feedbackIds() == null || request.feedbackIds().isEmpty()) {
             return 0;

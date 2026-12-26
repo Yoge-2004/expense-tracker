@@ -118,22 +118,27 @@ public class ResilientRoutingDataSource implements DataSource, AutoCloseable {
         }
     }
 
+    /** Updates the recovery handler. */
     public void setRecoveryHandler(RecoveryHandler handler) {
         this.recoveryHandler = handler;
     }
 
+    /** Executes {@code mode} (mode). */
     public Mode mode() {
         return mode.get();
     }
 
+    /** Executes {@code primaryDataSource} (primary data source). */
     public DataSource primaryDataSource() {
         return primaryDs;
     }
 
+    /** Executes {@code fallbackDataSource} (fallback data source). */
     public DataSource fallbackDataSource() {
         return fallbackDs;
     }
 
+    /** Executes {@code lastModeChange} (last mode change). */
     public Instant lastModeChange() {
         return lastModeChange;
     }

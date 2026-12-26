@@ -23,16 +23,19 @@ public record MlClassificationResponse(
         @JsonProperty("modelRevision") @JsonAlias({"model_revision", "modelRevision"}) String modelRevision,
         @JsonProperty("modelType") @JsonAlias({"model_type", "modelType"}) String modelType
 ) {
+    /** Executes {@code top_k} (top_k). */
     @JsonProperty("top_k")
     public List<Map<String, Object>> top_k() {
         return topK;
     }
 
+    /** Executes {@code model_revision} (model_revision). */
     @JsonProperty("model_revision")
     public String model_revision() {
         return modelRevision;
     }
 
+    /** Executes {@code model_type} (model_type). */
     @JsonProperty("model_type")
     public String model_type() {
         return modelType;

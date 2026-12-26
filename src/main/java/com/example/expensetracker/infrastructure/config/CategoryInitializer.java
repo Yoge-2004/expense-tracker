@@ -35,6 +35,7 @@ public class CategoryInitializer {
 
     private final CategoryRepository categoryRepository;
 
+    /** Executes {@code initGlobalCategories} (init global categories). */
     @EventListener(ApplicationReadyEvent.class)
     @Order(1)
     @Transactional

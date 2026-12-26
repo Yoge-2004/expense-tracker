@@ -128,6 +128,7 @@ public class LoanAdjustment extends BaseEntity {
     @JoinColumn(name = "user_id", nullable = false)
     private User user;
 
+    /** Checks whether settled. */
     public boolean isSettled() {
         return Boolean.TRUE.equals(isSettled);
     }

@@ -37,6 +37,7 @@ public record UserProfileDto(
         @Schema(description = "Role assigned to the user", example = "ROLE_USER")
         String role
 ) {
+    /** Executes {@code from} (from). */
     public static UserProfileDto from(User user) {
         if (user == null) {
             return null;

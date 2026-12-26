@@ -54,26 +54,36 @@ public class ExecutiveReportData {
         this.loans = loans != null ? loans : Collections.emptyList();
     }
 
+    /** Executes {@code expenses} (expenses). */
     public List<Expense> expenses() { return expenses; }
+    /** Executes {@code incomes} (incomes). */
     public List<Income> incomes() { return incomes; }
+    /** Executes {@code savingsGoals} (savings goals). */
     public List<SavingsGoal> savingsGoals() { return savingsGoals; }
+    /** Executes {@code subscriptions} (subscriptions). */
     public List<RecurringExpense> subscriptions() { return subscriptions; }
+    /** Executes {@code budgets} (budgets). */
     public List<Budget> budgets() { return budgets; }
+    /** Executes {@code loans} (loans). */
     public List<LoanAdjustment> loans() { return loans; }
 
+    /** Executes {@code nz} (nz). */
     public static BigDecimal nz(BigDecimal value) {
         return value == null ? BigDecimal.ZERO : value;
     }
 
+    /** Executes {@code total} (total). */
     public static BigDecimal total(List<Expense> values) {
         return values.stream().map(x -> nz(x.getAmount())).reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
+    /** Executes {@code fmt} (fmt). */
     public static String fmt(BigDecimal value) {
         if (value == null) return "0.00";
         return String.format(Locale.US, "%,.2f", value);
     }
 
+    /** Executes {@code categoryName} (category name). */
     public static String categoryName(Category cat) {
         if (cat == null) {
             return "Uncategorized";
@@ -113,6 +123,7 @@ public class ExecutiveReportData {
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
+    /** Executes {@code insights} (insights). */
     public List<String> insights(BigDecimal spend, BigDecimal income, String symbol) {
         String top = expenses.stream()
                 .collect(Collectors.groupingBy(

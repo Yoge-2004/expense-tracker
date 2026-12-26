@@ -21,6 +21,7 @@ public record SyncResult(int inserted, int updated, int deleted, int skipped, in
         return inserted == 0 && updated == 0 && deleted == 0 && skipped == 0 && conflicts == 0;
     }
 
+    /** Executes {@code changed} (changed). */
     public int changed() {
         return inserted + updated + deleted;
     }

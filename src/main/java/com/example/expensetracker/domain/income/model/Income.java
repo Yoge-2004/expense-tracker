@@ -128,6 +128,7 @@ public class Income extends BaseEntity {
         this.user = user;
     }
 
+    /** Returns the is recurring. */
     public Boolean getIsRecurring() {
         return isRecurring != null && isRecurring;
     }

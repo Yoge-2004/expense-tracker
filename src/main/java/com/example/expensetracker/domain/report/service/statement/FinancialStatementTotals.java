@@ -15,6 +15,7 @@ public record FinancialStatementTotals(
         BigDecimal expenses
 ) {
 
+    /** Executes {@code calculate} (calculate). */
     public static FinancialStatementTotals calculate(List<Expense> expenses, List<Income> incomes) {
         BigDecimal earnedIncome = BigDecimal.ZERO;
         BigDecimal reimbursements = BigDecimal.ZERO;
@@ -38,6 +39,7 @@ public record FinancialStatementTotals(
         return new FinancialStatementTotals(earnedIncome, reimbursements, expenseTotal);
     }
 
+    /** Executes {@code netSavings} (net savings). */
     public BigDecimal netSavings() {
         return earnedIncome.subtract(expenses);
     }

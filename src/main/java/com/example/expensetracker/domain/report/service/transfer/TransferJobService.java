@@ -110,6 +110,7 @@ public class TransferJobService {
         this.clock = clock;
     }
 
+    /** Executes {@code shutdown} (shutdown). */
     @PreDestroy
     public void shutdown() {
         executor.shutdownNow();
@@ -212,6 +213,7 @@ public class TransferJobService {
         return record.toDto();
     }
 
+    /** Executes {@code listJobs} (list jobs). */
     public List<TransferJobDto> listJobs(Long userId) {
         evictExpiredAndTrim(userId);
         return jobs.values().stream()
@@ -221,11 +223,13 @@ public class TransferJobService {
                 .toList();
     }
 
+    /** Returns the job. */
     public TransferJobDto getJob(Long userId, String jobId) {
         evictExpiredAndTrim(userId);
         return requireOwnedJob(userId, jobId).toDto();
     }
 
+    /** Returns the download artifact. */
     public DownloadArtifact getDownloadArtifact(Long userId, String jobId) {
         evictExpiredAndTrim(userId);
         JobRecord record = requireOwnedJob(userId, jobId);
@@ -238,6 +242,7 @@ public class TransferJobService {
         return new DownloadArtifact(record.filename, record.contentType, record.artifactBytes);
     }
 
+    /** Executes {@code cancelOrDeleteJob} (cancel or delete job). */
     public TransferJobDto cancelOrDeleteJob(Long userId, String jobId) {
         JobRecord record = requireOwnedJob(userId, jobId);
         record.cancelled.set(true);

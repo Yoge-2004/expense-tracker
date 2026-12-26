@@ -437,10 +437,12 @@ public class AdminMlGovernanceServiceImpl implements AdminMlGovernanceService {
         }
     }
 
+    /** Executes {@code collapseTqdmProgress} (collapse tqdm progress). */
     public static String collapseTqdmProgress(String logText) {
         return MlRetrainingProcessRunnerImpl.collapseTqdm(logText);
     }
 
+    /** Checks whether tqdm line. */
     public static boolean isTqdmLine(String line) {
         return MlRetrainingProcessRunnerImpl.isTqdmLine(line);
     }

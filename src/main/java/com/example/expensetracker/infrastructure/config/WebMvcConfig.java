@@ -71,6 +71,7 @@ public class WebMvcConfig implements WebMvcConfigurer {
         this.explicitRateLimitInterceptor = rateLimitInterceptor;
     }
 
+    /** Executes {@code restClientBuilder} (rest client builder). */
     @Bean
     @ConditionalOnMissingBean
     public RestClient.Builder restClientBuilder() {
@@ -86,6 +87,7 @@ public class WebMvcConfig implements WebMvcConfigurer {
                 .build();
     }
 
+    /** Executes {@code clock} (clock). */
     @Bean
     @ConditionalOnMissingBean
     public static Clock clock() {

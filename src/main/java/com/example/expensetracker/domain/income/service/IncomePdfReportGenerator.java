@@ -112,6 +112,7 @@ public class IncomePdfReportGenerator implements CurrencyAwareDocumentExporter<U
         return generate(user, preferredCurrency, rawIncomes);
     }
 
+    /** Constructs or generates generate. */
     public byte[] generate(User user, String preferredCurrency, List<Income> rawIncomes) {
         CurrencyFormats.Metadata curr = CurrencyFormats.resolve(
                 preferredCurrency, user != null ? user.getCurrency() : null);

@@ -55,24 +55,44 @@ public class MlFeedback extends BaseEntity {
     @JoinColumn(name = "user_id", nullable = false)
     private User user;
 
+    /** Returns the id. */
     public Long getId() { return id; }
+    /** Updates the id. */
     public void setId(Long id) { this.id = id; }
+    /** Returns the feedback id. */
     public String getFeedbackId() { return feedbackId; }
+    /** Updates the feedback id. */
     public void setFeedbackId(String feedbackId) { this.feedbackId = feedbackId; }
+    /** Returns the transaction id. */
     public String getTransactionId() { return transactionId; }
+    /** Updates the transaction id. */
     public void setTransactionId(String transactionId) { this.transactionId = transactionId; }
+    /** Returns the text. */
     public String getText() { return text; }
+    /** Updates the text. */
     public void setText(String text) { this.text = text; }
+    /** Returns the predicted category. */
     public String getPredictedCategory() { return predictedCategory; }
+    /** Updates the predicted category. */
     public void setPredictedCategory(String predictedCategory) { this.predictedCategory = predictedCategory; }
+    /** Returns the corrected category. */
     public String getCorrectedCategory() { return correctedCategory; }
+    /** Updates the corrected category. */
     public void setCorrectedCategory(String correctedCategory) { this.correctedCategory = correctedCategory; }
+    /** Returns the confidence. */
     public Double getConfidence() { return confidence; }
+    /** Updates the confidence. */
     public void setConfidence(Double confidence) { this.confidence = confidence; }
+    /** Returns the model version. */
     public String getModelVersion() { return modelVersion; }
+    /** Updates the model version. */
     public void setModelVersion(String modelVersion) { this.modelVersion = modelVersion; }
+    /** Returns the training status. */
     public String getTrainingStatus() { return trainingStatus; }
+    /** Updates the training status. */
     public void setTrainingStatus(String trainingStatus) { this.trainingStatus = trainingStatus; }
+    /** Returns the user. */
     public User getUser() { return user; }
+    /** Updates the user. */
     public void setUser(User user) { this.user = user; }
 }

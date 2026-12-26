@@ -101,6 +101,7 @@ public class Expense extends BaseEntity {
         return Boolean.TRUE.equals(isRecurring);
     }
 
+    /** Updates the recurring. */
     public void setRecurring(boolean recurring) {
         this.isRecurring = recurring;
         this.recurringUpdate = recurring;

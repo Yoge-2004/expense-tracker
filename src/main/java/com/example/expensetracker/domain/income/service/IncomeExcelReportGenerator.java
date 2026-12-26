@@ -113,6 +113,7 @@ public class IncomeExcelReportGenerator implements CurrencyAwareDocumentExporter
         return generate(user, preferredCurrency, incomes);
     }
 
+    /** Constructs or generates generate. */
     public byte[] generate(User user, String preferredCurrency, List<Income> incomes) {
         CurrencyFormats.Metadata curr = CurrencyFormats.resolve(
                 preferredCurrency, user != null ? user.getCurrency() : null);

@@ -30,12 +30,14 @@ public record ExecutiveReportDateRange(LocalDate from, LocalDate to) {
         return new ExecutiveReportDateRange(start, end);
     }
 
+    /** Executes {@code contains} (contains). */
     public boolean contains(LocalDate date) {
         return date != null
                 && (from == null || !date.isBefore(from))
                 && (to == null || !date.isAfter(to));
     }
 
+    /** Executes {@code label} (label). */
     public String label() {
         if (from == null && to == null) return "All time";
         if (from == null) return "Through " + to;

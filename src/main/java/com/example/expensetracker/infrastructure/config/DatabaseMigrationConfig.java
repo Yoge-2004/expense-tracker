@@ -63,6 +63,7 @@ public class DatabaseMigrationConfig {
         this.dataSource = Objects.requireNonNull(dataSource, "dataSource must not be null");
     }
 
+    /** Executes {@code runSchemaMigrations} (run schema migrations). */
     @EventListener(ApplicationStartedEvent.class)
     @Order(1)
     public void runSchemaMigrations() {

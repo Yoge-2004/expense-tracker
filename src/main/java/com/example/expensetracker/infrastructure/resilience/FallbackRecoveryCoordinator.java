@@ -82,10 +82,12 @@ public class FallbackRecoveryCoordinator implements ResilientRoutingDataSource.R
         }
     }
 
+    /** Checks whether active. */
     public boolean isActive() {
         return routing != null;
     }
 
+    /** Executes {@code mode} (mode). */
     public ResilientRoutingDataSource.Mode mode() {
         return routing == null ? ResilientRoutingDataSource.Mode.PRIMARY : routing.mode();
     }

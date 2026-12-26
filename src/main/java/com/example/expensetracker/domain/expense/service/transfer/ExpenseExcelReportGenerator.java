@@ -95,11 +95,13 @@ public class ExpenseExcelReportGenerator implements CurrencyAwareDocumentExporte
         return generate(user, preferredCurrency, expenses);
     }
 
+    /** Constructs or generates generate. */
     public byte[] generate(User user, String preferredCurrency, List<Expense> expenses) {
         CurrencyFormats.Metadata curr = CurrencyFormats.resolve(preferredCurrency, user != null ? user.getCurrency() : null);
         return generate(user, preferredCurrency, expenses, curr);
     }
 
+    /** Constructs or generates generate. */
     public byte[] generate(User user, String preferredCurrency, List<Expense> expenses, CurrencyFormats.Metadata curr) {
         Objects.requireNonNull(curr, "CurrencyFormats.Metadata must not be null");
         List<Expense> safeExpenses = expenses == null ? List.of() : expenses.stream().filter(Objects::nonNull).toList();

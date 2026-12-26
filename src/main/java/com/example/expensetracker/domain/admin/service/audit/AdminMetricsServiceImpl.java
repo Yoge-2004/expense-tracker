@@ -103,6 +103,7 @@ public class AdminMetricsServiceImpl implements AdminMetricsService {
         this.clock = clock != null ? clock : Clock.systemUTC();
     }
 
+    /** Executes {@code onApplicationReady} (on application ready). */
     @EventListener(ApplicationReadyEvent.class)
     public void onApplicationReady() {
         log.info("Initializing AdminMetricsService with initial pre-aggregation rollup");

@@ -75,6 +75,7 @@ public class DataInitializer {
     @Value("${app.demo.password:}")
     private String demoPassword;
 
+    /** Executes {@code seedDemoData} (seed demo data). */
     @EventListener(ApplicationReadyEvent.class)
     @Order(10)
     @Transactional

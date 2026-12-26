@@ -46,10 +46,12 @@ public class AuthEmailServiceImpl implements AuthEmailService {
         this(mailSenderProvider, otpDeliveryListenerProvider, "", false);
     }
 
+    /** Updates the configured mail host. */
     public void setConfiguredMailHost(String configuredMailHost) {
         this.configuredMailHost = configuredMailHost;
     }
 
+    /** Updates the mail enabled. */
     public void setMailEnabled(boolean mailEnabled) {
         this.mailEnabled = mailEnabled;
     }

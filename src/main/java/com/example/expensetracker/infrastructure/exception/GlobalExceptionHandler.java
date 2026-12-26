@@ -190,6 +190,7 @@ public class GlobalExceptionHandler {
             DataAccessException.class, CannotCreateTransactionException.class,
             JDBCConnectionException.class, DatabaseUnavailableException.class
     })
+    /** Executes {@code handleDatabaseUnavailable} (handle database unavailable). */
     public ResponseEntity<?> handleDatabaseUnavailable(Exception ex, HttpServletRequest request) {
         log.error("Database connection failure at '{}': {}", safeUri(request), safeMsg(ex), ex);
         if (BrowserErrorPageController.isBrowserHtmlRequest(request)) {

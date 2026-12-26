@@ -73,6 +73,7 @@ public class AppUpdateNotifier {
         this.taskExecutor = taskExecutor;
     }
 
+    /** Validates check. */
     @Scheduled(cron = "0 15 */6 * * *", zone = "${app.notifications.zone:Asia/Kolkata}")
     public void check() {
         if (!enabled || !schedulerEnabled) {

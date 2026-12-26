@@ -113,6 +113,7 @@ public class ExecutiveExcelReportGenerator implements ReportExportStrategy {
         return generate(data, range, currency);
     }
 
+    /** Constructs or generates generate. */
     public byte[] generate(ExecutiveReportData d, ExecutiveReportDateRange range, String currency) {
         Objects.requireNonNull(d, "ExecutiveReportData must not be null");
         Objects.requireNonNull(range, "ExecutiveReportDateRange must not be null");

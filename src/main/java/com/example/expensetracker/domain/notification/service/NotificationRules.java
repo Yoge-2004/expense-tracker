@@ -44,6 +44,7 @@ public final class NotificationRules {
         return 0;
     }
 
+    /** Executes {@code average} (average). */
     public static BigDecimal average(List<BigDecimal> values) {
         if (values == null || values.isEmpty()) {
             return BigDecimal.ZERO;

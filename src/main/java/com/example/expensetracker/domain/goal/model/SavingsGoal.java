@@ -133,22 +133,27 @@ public class SavingsGoal extends BaseEntity {
         this.user = user;
     }
 
+    /** Returns the current amount. */
     public BigDecimal getCurrentAmount() {
         return currentAmount != null ? currentAmount : BigDecimal.ZERO;
     }
 
+    /** Updates the current amount. */
     public void setCurrentAmount(BigDecimal currentAmount) {
         this.currentAmount = currentAmount != null ? currentAmount : BigDecimal.ZERO;
     }
 
+    /** Returns the status. */
     public String getStatus() {
         return status != null ? status : "IN_PROGRESS";
     }
 
+    /** Returns the is recurring. */
     public Boolean getIsRecurring() {
         return Boolean.TRUE.equals(isRecurring);
     }
 
+    /** Updates the is recurring. */
     public void setIsRecurring(Boolean recurring) {
         this.isRecurring = Boolean.TRUE.equals(recurring);
     }

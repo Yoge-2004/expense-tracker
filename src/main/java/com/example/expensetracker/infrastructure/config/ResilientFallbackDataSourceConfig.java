@@ -76,6 +76,7 @@ public class ResilientFallbackDataSourceConfig {
     @Value("${app.fallback-db.password:${FALLBACK_DB_PASSWORD:}}")
     private String fallbackDbPassword;
 
+    /** Executes {@code dataSource} (data source). */
     @Bean
     @Primary
     public DataSource dataSource(ObjectProvider<Clock> clockProvider) {

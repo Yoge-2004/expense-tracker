@@ -24,6 +24,7 @@ public enum Role {
         this.rank = rank;
     }
 
+    /** Executes {@code rank} (rank). */
     public int rank() {
         return rank;
     }

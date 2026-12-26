@@ -133,6 +133,7 @@ public class LiteHtmlTemplates {
                 """.formatted(esc(title), body);
     }
 
+    /** Executes {@code flash} (flash). */
     public String flash(String msg, String err) {
         StringBuilder sb = new StringBuilder();
         if (err != null && !err.isBlank()) {
@@ -144,6 +145,7 @@ public class LiteHtmlTemplates {
         return sb.toString();
     }
 
+    /** Executes {@code navBar} (nav bar). */
     public String navBar(User user, String active, String csrfToken) {
         return """
                 <div class="nav">
@@ -177,6 +179,7 @@ public class LiteHtmlTemplates {
         );
     }
 
+    /** Executes {@code loginView} (login view). */
     public String loginView(String msg, String err) {
         String body = """
                 %s
@@ -200,10 +203,12 @@ public class LiteHtmlTemplates {
         return wrapPage("Sign In — ExpenseTracker Lite", body);
     }
 
+    /** Executes {@code registerView} (register view). */
     public String registerView(String msg, String err) {
         return registerView(msg, err, false);
     }
 
+    /** Executes {@code registerView} (register view). */
     public String registerView(String msg, String err, boolean emailVerificationEnabled) {
         String otpField = emailVerificationEnabled
                 ? "<p><label>Email verification code (6-digit OTP)"
@@ -238,6 +243,7 @@ public class LiteHtmlTemplates {
         return wrapPage("Sign Up — ExpenseTracker Lite", body);
     }
 
+    /** Executes {@code forgotPasswordView} (forgot password view). */
     public String forgotPasswordView(String msg, String err) {
         String body = """
                 %s
@@ -507,6 +513,7 @@ public class LiteHtmlTemplates {
         return wrapPage("Categories — ExpenseTracker Lite", body);
     }
 
+    /** Executes {@code profileView} (profile view). */
     public String profileView(User user, String msg, String err, String csrfToken) {
         String cur = user.getCurrency() != null ? user.getCurrency() : "INR";
         String body = """
@@ -548,6 +555,7 @@ public class LiteHtmlTemplates {
         return "<a href=\"" + href + "\">" + esc(text) + "</a>";
     }
 
+    /** Executes {@code esc} (esc). */
     public static String esc(String s) {
         return s == null ? "" : HtmlUtils.htmlEscape(s);
     }

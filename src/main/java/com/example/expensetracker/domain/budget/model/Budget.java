@@ -70,6 +70,7 @@ public class Budget {
         this.user = user;
     }
 
+    /** Returns the period. */
     public String getPeriod() {
         return period != null ? period : "MONTHLY";
     }

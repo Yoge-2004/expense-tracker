@@ -38,6 +38,7 @@ public class AppReleaseService {
             .connectTimeout(Duration.ofSeconds(10))
             .build();
 
+    /** Executes {@code shutdown} (shutdown). */
     @PreDestroy
     public void shutdown() {
         http.close();

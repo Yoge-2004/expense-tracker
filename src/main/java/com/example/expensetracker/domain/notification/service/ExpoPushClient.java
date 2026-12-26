@@ -35,6 +35,7 @@ public final class ExpoPushClient {
 
     private ExpoPushClient() {}
 
+    /** Checks whether valid token. */
     public static boolean isValidToken(String token) {
         return token != null && TOKEN.matcher(token).matches();
     }

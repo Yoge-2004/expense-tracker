@@ -37,6 +37,7 @@ public class FinancialStatementExcelStyles {
             XSSFCellStyle centeredZebra
     ) {}
 
+    /** Constructs or generates row styles. */
     public RowStyles createRowStyles(XSSFWorkbook workbook, DefaultIndexedColorMap colorMap, String currencyFormat) {
         return new RowStyles(
                 createDataRowStyle(workbook, colorMap, false, currencyFormat, HorizontalAlignment.RIGHT),
@@ -187,6 +188,7 @@ public class FinancialStatementExcelStyles {
         return i < len && value.charAt(i) >= '0' && value.charAt(i) <= '9';
     }
 
+    /** Constructs or generates modern header style. */
     public XSSFCellStyle createModernHeaderStyle(XSSFWorkbook workbook, DefaultIndexedColorMap colorMap, Color bg) {
         XSSFCellStyle style = workbook.createCellStyle();
         XSSFFont font = workbook.createFont();
@@ -235,6 +237,7 @@ public class FinancialStatementExcelStyles {
         return style;
     }
 
+    /** Constructs or generates total label style. */
     public XSSFCellStyle createTotalLabelStyle(XSSFWorkbook workbook, DefaultIndexedColorMap colorMap) {
         XSSFCellStyle style = workbook.createCellStyle();
         XSSFFont font = workbook.createFont();
@@ -260,6 +263,7 @@ public class FinancialStatementExcelStyles {
         return style;
     }
 
+    /** Constructs or generates total value style. */
     public XSSFCellStyle createTotalValueStyle(XSSFWorkbook workbook, DefaultIndexedColorMap colorMap, short format) {
         XSSFCellStyle style = workbook.createCellStyle();
         XSSFFont font = workbook.createFont();
@@ -310,6 +314,7 @@ public class FinancialStatementExcelStyles {
         return style;
     }
 
+    /** Constructs or generates prescription text style. */
     public XSSFCellStyle createPrescriptionTextStyle(XSSFWorkbook workbook, DefaultIndexedColorMap colorMap) {
         XSSFCellStyle style = workbook.createCellStyle();
         XSSFFont font = workbook.createFont();
@@ -334,6 +339,7 @@ public class FinancialStatementExcelStyles {
     }
 
 
+    /** Executes {@code currencyAwareHighExpenseThreshold} (currency aware high expense threshold). */
     public String currencyAwareHighExpenseThreshold(CurrencyFormats.Metadata curr) {
         if (curr == null) return "1000";
         if (!curr.decimals()) {

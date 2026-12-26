@@ -399,6 +399,7 @@ public class HuggingFaceDatabaseFailoverServiceImpl implements HuggingFaceDataba
         return null;
     }
 
+    /** Executes {@code backupCurrentDatabase} (backup current database). */
     public boolean backupCurrentDatabase(boolean force) {
         backupLock.lock();
         try {
@@ -799,6 +800,7 @@ public class HuggingFaceDatabaseFailoverServiceImpl implements HuggingFaceDataba
                 || lower.contains("http 429") || lower.contains("http 5");
     }
 
+    /** Executes {@code onShutdown} (on shutdown). */
     @PreDestroy
     public void onShutdown() {
         shuttingDown = true;

@@ -106,6 +106,7 @@ public class CategoryServiceImpl implements CategoryService {
         return Map.copyOf(aliases);
     }
 
+    /** Executes {@code canonicalKey} (canonical key). */
     public static String canonicalKey(String name) {
         if (name == null) {
             return "";

@@ -24,8 +24,10 @@ public enum NotificationType {
         this.userControllable = userControllable;
     }
 
+    /** Returns the label. */
     public String getLabel() { return label; }
 
+    /** Returns the description. */
     public String getDescription() { return description; }
 
     /** False for notices a user cannot switch off. */

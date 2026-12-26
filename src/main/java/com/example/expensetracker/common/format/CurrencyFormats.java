@@ -149,6 +149,7 @@ public final class CurrencyFormats {
             this(code, symbol, decimals, false);
         }
 
+        /** Executes {@code excelFormat} (excel format). */
         public String excelFormat() {
             if (!decimals) {
                 return symbolAfter

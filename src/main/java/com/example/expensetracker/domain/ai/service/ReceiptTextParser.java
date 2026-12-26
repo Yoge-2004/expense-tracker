@@ -131,6 +131,7 @@ public class ReceiptTextParser {
             "customer copy", "tax invoice/bill of supply", "original for recipient"
     );
 
+    /** Executes {@code parseReceiptText} (parse receipt text). */
     public Map<String, Object> parseReceiptText(String text) {
         Map<String, Object> result = new LinkedHashMap<>();
         if (text == null || text.isBlank()) {
