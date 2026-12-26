@@ -1,43 +1,5 @@
 package com.example.expensetracker.infrastructure.lite;
 
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.CacheControl;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.MediaType;
-import org.springframework.http.ResponseEntity;
-import org.springframework.security.access.AccessDeniedException;
-import org.springframework.security.authentication.AuthenticationManager;
-import org.springframework.security.authentication.BadCredentialsException;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.Authentication;
-import org.springframework.stereotype.Controller;
-import org.springframework.web.bind.annotation.*;
-
-import java.math.BigDecimal;
-import java.nio.charset.StandardCharsets;
-import java.time.Clock;
-import java.time.LocalDate;
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.List;
-import java.util.Locale;
-import java.util.Objects;
-
-import com.example.expensetracker.domain.budget.dto.BudgetDto;
-import com.example.expensetracker.domain.budget.dto.BudgetStatusDto;
-import com.example.expensetracker.domain.budget.service.BudgetService;
-import com.example.expensetracker.domain.expense.model.Category;
-import com.example.expensetracker.domain.expense.model.Expense;
-import com.example.expensetracker.domain.expense.service.category.CategoryService;
-import com.example.expensetracker.domain.expense.service.core.ExpenseService;
-import com.example.expensetracker.domain.income.dto.IncomeDto;
-import com.example.expensetracker.domain.income.dto.IncomeRequest;
-import com.example.expensetracker.domain.income.service.IncomeService;
 import com.example.expensetracker.domain.user.model.User;
 import com.example.expensetracker.domain.user.security.CustomUserDetails;
 import com.example.expensetracker.domain.user.service.auth.UserRegistrationService;
@@ -45,14 +7,36 @@ import com.example.expensetracker.domain.user.service.profile.UserProfileService
 import com.example.expensetracker.domain.user.service.recovery.PasswordResetService;
 import com.example.expensetracker.infrastructure.exception.RateLimitExceededException;
 import com.example.expensetracker.infrastructure.logging.LoggingUtils;
-import com.example.expensetracker.infrastructure.security.web.BrowserSessionCookieService;
 import com.example.expensetracker.infrastructure.security.bruteforce.LoginAttemptGuard;
 import com.example.expensetracker.infrastructure.security.ratelimit.RateLimited;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.MediaType;
+import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseBody;
+
+import java.nio.charset.StandardCharsets;
+import java.util.Locale;
+import java.util.Objects;
 
 /**
- * Thin SOLID controller for Zero-JS HTML 4.01 Transitional mode ({@code /lite}).
- * Delegates cookie/JWT handling to {@link LiteSessionHelper}, HTML Text Block
- * rendering to {@link LiteHtmlTemplates}, and formatting/validation to {@link LiteWebSupport}.
+ * Thin SOLID controller for Zero-JS HTML 4.01 Transitional authentication and session
+ * entrypoints ({@code /lite}, {@code /lite/login}, {@code /lite/register},
+ * {@code /lite/forgot-password}, {@code /lite/logout}).
+ *
+ * <p>Authenticated ledger views and account-management views are handled by
+ * {@link LiteLedgerController} and {@link LiteManagementController}.</p>
  */
 @Slf4j
 @Controller
@@ -65,12 +49,7 @@ public class LiteWebController {
     private final UserProfileService userProfileService;
     private final UserRegistrationService userRegistrationService;
     private final PasswordResetService passwordResetService;
-    private final ExpenseService expenseService;
-    private final IncomeService incomeService;
-    private final CategoryService categoryService;
-    private final BudgetService budgetService;
     private final LoginAttemptGuard loginAttemptGuard;
-    private final Clock clock;
 
     @Value("${app.auth.email-verification-enabled:false}")
     private boolean emailVerificationEnabled;
@@ -82,24 +61,14 @@ public class LiteWebController {
                              UserProfileService userProfileService,
                              UserRegistrationService userRegistrationService,
                              PasswordResetService passwordResetService,
-                             ExpenseService expenseService,
-                             IncomeService incomeService,
-                             CategoryService categoryService,
-                             BudgetService budgetService,
-                             LoginAttemptGuard loginAttemptGuard,
-                             ObjectProvider<Clock> clockProvider) {
+                             LoginAttemptGuard loginAttemptGuard) {
         this.authenticationManager = Objects.requireNonNull(authenticationManager, "authenticationManager must not be null");
         this.sessionHelper = Objects.requireNonNull(sessionHelper, "sessionHelper must not be null");
         this.templates = Objects.requireNonNull(templates, "templates must not be null");
         this.userProfileService = Objects.requireNonNull(userProfileService, "userProfileService must not be null");
         this.userRegistrationService = Objects.requireNonNull(userRegistrationService, "userRegistrationService must not be null");
         this.passwordResetService = Objects.requireNonNull(passwordResetService, "passwordResetService must not be null");
-        this.expenseService = Objects.requireNonNull(expenseService, "expenseService must not be null");
-        this.incomeService = Objects.requireNonNull(incomeService, "incomeService must not be null");
-        this.categoryService = Objects.requireNonNull(categoryService, "categoryService must not be null");
-        this.budgetService = Objects.requireNonNull(budgetService, "budgetService must not be null");
         this.loginAttemptGuard = Objects.requireNonNull(loginAttemptGuard, "loginAttemptGuard must not be null");
-        this.clock = clockProvider != null ? clockProvider.getIfAvailable(Clock::systemUTC) : Clock.systemUTC();
     }
 
     /** Handles HTTP GET requests to root. */
@@ -247,320 +216,6 @@ public class LiteWebController {
     public String doLogout(HttpServletRequest req, HttpServletResponse res) {
         sessionHelper.clearCookie(req, res);
         return "redirect:/lite/login?msg=Signed+out";
-    }
-
-    @GetMapping(value = "/dashboard", produces = MediaType.TEXT_HTML_VALUE)
-    @ResponseBody
-    public String dashboard(@RequestParam(required = false) String msg,
-                            @RequestParam(required = false) String err,
-                            HttpServletRequest req,
-                            HttpServletResponse res) {
-        User user = sessionHelper.resolveUser(req).orElse(null);
-        if (user == null) {
-            return redirectUnauthorized(req, res);
-        }
-        LiteWebSupport.applyNoStoreHeaders(res);
-        String cur = user.getCurrency() != null ? user.getCurrency() : "INR";
-
-        List<Expense> expenses = sortedExpenses(user);
-
-        List<IncomeDto> incomes = new ArrayList<>(incomeService.getUserIncomes(user));
-        incomes.sort(Comparator.comparing(IncomeDto::incomeDate, Comparator.nullsLast(Comparator.reverseOrder())));
-
-        BigDecimal totalIn = incomes.stream()
-                .filter(i -> LiteWebSupport.resolveLiteIncomeKind(i).countsTowardIncome())
-                .map(i -> i.amount() != null ? i.amount() : BigDecimal.ZERO)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
-        BigDecimal totalReimbursed = incomes.stream()
-                .filter(i -> LiteWebSupport.resolveLiteIncomeKind(i).offsetsExpenses())
-                .map(i -> i.amount() != null ? i.amount() : BigDecimal.ZERO)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
-        BigDecimal grossOut = expenses.stream()
-                .map(e -> e.getAmount() != null ? e.getAmount() : BigDecimal.ZERO)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
-        BigDecimal totalOut = grossOut.subtract(totalReimbursed).max(BigDecimal.ZERO);
-
-        return templates.dashboardView(
-                user, cur, totalIn.subtract(totalOut), totalIn, totalOut,
-                LocalDate.now(clock).toString(), loadAllCategories(user), expenses, incomes, msg, err,
-                sessionHelper.createCsrfToken(req)
-        );
-    }
-
-    @PostMapping("/expenses")
-    public String addExpense(@RequestParam String amount,
-                             @RequestParam(defaultValue = "") String description,
-                             @RequestParam(required = false) String date,
-                             @RequestParam(required = false) Long categoryId,
-                             HttpServletRequest req,
-                             HttpServletResponse res) {
-        User user = sessionHelper.resolveUser(req).orElse(null);
-        if (user == null) {
-            return redirectLoginPost(req, res);
-        }
-        try {
-            BigDecimal amt = LiteWebSupport.parsePositiveAmount(amount, "Amount");
-            LocalDate d = (date != null && !date.isBlank()) ? LocalDate.parse(date.trim()) : LocalDate.now(clock);
-            Expense exp = new Expense();
-            exp.setUser(user);
-            exp.setAmount(amt);
-            String cleanDesc = description.trim();
-            exp.setDescription(cleanDesc.isEmpty() ? "Expense" : cleanDesc);
-            exp.setExpenseDate(d);
-            if (categoryId != null) {
-                Category category = categoryService.getCategoryById(categoryId);
-                if (category.getUser() != null && !Objects.equals(user.getId(), category.getUser().getId())) {
-                    throw new AccessDeniedException("Category does not belong to your account");
-                }
-                exp.setCategory(category);
-            }
-            expenseService.createExpense(exp, user);
-            return "redirect:/lite/dashboard?msg=Expense+saved";
-        } catch (Exception ex) {
-            log.warn("Lite addExpense failed: {}", LoggingUtils.sanitize(ex.getMessage()));
-            return "redirect:/lite/dashboard?err=" + LiteWebSupport.enc(LiteWebSupport.safeErr(ex, "Could not save expense."));
-        }
-    }
-
-    /** Handles HTTP POST {@code /expenses/{id}/delete} to delete expense. */
-    @PostMapping("/expenses/{id}/delete")
-    public String deleteExpense(@PathVariable Long id, HttpServletRequest req, HttpServletResponse res) {
-        User user = sessionHelper.resolveUser(req).orElse(null);
-        if (user == null) {
-            return redirectLoginPost(req, res);
-        }
-        try {
-            expenseService.deleteExpense(id, user);
-            return "redirect:/lite/dashboard?msg=Expense+deleted";
-        } catch (Exception ex) {
-            log.warn("Lite deleteExpense failed: {}", LoggingUtils.sanitize(ex.getMessage()));
-            return "redirect:/lite/dashboard?err=" + LiteWebSupport.enc(LiteWebSupport.safeErr(ex, "Could not delete expense."));
-        }
-    }
-
-    @PostMapping("/incomes")
-    public String addIncome(@RequestParam String amount,
-                            @RequestParam(defaultValue = "") String source,
-                            @RequestParam(required = false) String date,
-                            HttpServletRequest req,
-                            HttpServletResponse res) {
-        User user = sessionHelper.resolveUser(req).orElse(null);
-        if (user == null) {
-            return redirectLoginPost(req, res);
-        }
-        try {
-            BigDecimal amt = LiteWebSupport.parsePositiveAmount(amount, "Amount");
-            LocalDate d = (date != null && !date.isBlank()) ? LocalDate.parse(date.trim()) : LocalDate.now(clock);
-            String cleanSource = source.trim();
-            IncomeRequest inc = new IncomeRequest(amt, cleanSource.isEmpty() ? "Income" : cleanSource, null, d, Boolean.FALSE);
-            incomeService.createIncome(inc, user);
-            return "redirect:/lite/dashboard?msg=Income+saved";
-        } catch (Exception ex) {
-            log.warn("Lite addIncome failed: {}", LoggingUtils.sanitize(ex.getMessage()));
-            return "redirect:/lite/dashboard?err=" + LiteWebSupport.enc(LiteWebSupport.safeErr(ex, "Could not save income."));
-        }
-    }
-
-    /** Handles HTTP POST {@code /incomes/{id}/delete} to delete income. */
-    @PostMapping("/incomes/{id}/delete")
-    public String deleteIncome(@PathVariable Long id, HttpServletRequest req, HttpServletResponse res) {
-        User user = sessionHelper.resolveUser(req).orElse(null);
-        if (user == null) {
-            return redirectLoginPost(req, res);
-        }
-        try {
-            incomeService.deleteIncome(id, user);
-            return "redirect:/lite/dashboard?msg=Income+deleted";
-        } catch (Exception ex) {
-            log.warn("Lite deleteIncome failed: {}", LoggingUtils.sanitize(ex.getMessage()));
-            return "redirect:/lite/dashboard?err=" + LiteWebSupport.enc(LiteWebSupport.safeErr(ex, "Could not delete income."));
-        }
-    }
-
-    @GetMapping(value = "/budgets", produces = MediaType.TEXT_HTML_VALUE)
-    @ResponseBody
-    public String budgetsPage(@RequestParam(required = false) String msg,
-                              @RequestParam(required = false) String err,
-                              HttpServletRequest req,
-                              HttpServletResponse res) {
-        User user = sessionHelper.resolveUser(req).orElse(null);
-        if (user == null) {
-            return redirectUnauthorized(req, res);
-        }
-        LiteWebSupport.applyNoStoreHeaders(res);
-        List<BudgetStatusDto> statuses = budgetService.getBudgetStatus(user.getId());
-        return templates.budgetsView(
-                user, loadAllCategories(user), statuses, msg, err, sessionHelper.createCsrfToken(req));
-    }
-
-    @PostMapping("/budgets")
-    public String saveBudget(@RequestParam Long categoryId,
-                             @RequestParam String limitAmount,
-                             @RequestParam(defaultValue = "MONTHLY") String period,
-                             HttpServletRequest req,
-                             HttpServletResponse res) {
-        User user = sessionHelper.resolveUser(req).orElse(null);
-        if (user == null) {
-            return redirectLoginPost(req, res);
-        }
-        try {
-            BigDecimal limit = LiteWebSupport.parsePositiveAmount(limitAmount, "Budget limit");
-            String normalizedPeriod = period.trim().isEmpty() ? "MONTHLY" : period.trim().toUpperCase(Locale.ROOT);
-            budgetService.setBudget(user.getId(), new BudgetDto(null, categoryId, limit, normalizedPeriod, null, null, null));
-            return "redirect:/lite/budgets?msg=Budget+saved";
-        } catch (Exception ex) {
-            log.warn("Lite saveBudget failed: {}", LoggingUtils.sanitize(ex.getMessage()));
-            return "redirect:/lite/budgets?err=" + LiteWebSupport.enc(LiteWebSupport.safeErr(ex, "Could not save budget."));
-        }
-    }
-
-    /** Handles HTTP POST {@code /budgets/{id}/delete} to delete budget. */
-    @PostMapping("/budgets/{id}/delete")
-    public String deleteBudget(@PathVariable Long id, HttpServletRequest req, HttpServletResponse res) {
-        User user = sessionHelper.resolveUser(req).orElse(null);
-        if (user == null) {
-            return redirectLoginPost(req, res);
-        }
-        try {
-            budgetService.deleteBudgetByIdForUser(id, user.getId());
-            return "redirect:/lite/budgets?msg=Budget+removed";
-        } catch (Exception ex) {
-            log.warn("Lite deleteBudget failed: {}", LoggingUtils.sanitize(ex.getMessage()));
-            return "redirect:/lite/budgets?err=" + LiteWebSupport.enc(LiteWebSupport.safeErr(ex, "Could not remove budget."));
-        }
-    }
-
-    @GetMapping(value = "/categories", produces = MediaType.TEXT_HTML_VALUE)
-    @ResponseBody
-    public String categoriesPage(@RequestParam(required = false) String msg,
-                                 @RequestParam(required = false) String err,
-                                 HttpServletRequest req,
-                                 HttpServletResponse res) {
-        User user = sessionHelper.resolveUser(req).orElse(null);
-        if (user == null) {
-            return redirectUnauthorized(req, res);
-        }
-        LiteWebSupport.applyNoStoreHeaders(res);
-        return templates.categoriesView(
-                user,
-                categoryService.getGlobalCategories(),
-                categoryService.getUserCategories(user),
-                msg,
-                err,
-                sessionHelper.createCsrfToken(req));
-    }
-
-    /** Handles HTTP POST {@code /categories} to add category. */
-    @PostMapping("/categories")
-    public String addCategory(@RequestParam String name, HttpServletRequest req, HttpServletResponse res) {
-        User user = sessionHelper.resolveUser(req).orElse(null);
-        if (user == null) {
-            return redirectLoginPost(req, res);
-        }
-        try {
-            categoryService.createCategory(name.trim(), user);
-            return "redirect:/lite/categories?msg=Category+created";
-        } catch (Exception ex) {
-            log.warn("Lite addCategory failed: {}", LoggingUtils.sanitize(ex.getMessage()));
-            return "redirect:/lite/categories?err=" + LiteWebSupport.enc(LiteWebSupport.safeErr(ex, "Could not add category."));
-        }
-    }
-
-    /** Handles HTTP POST {@code /categories/{id}/delete} to delete category. */
-    @PostMapping("/categories/{id}/delete")
-    public String deleteCategory(@PathVariable Long id, HttpServletRequest req, HttpServletResponse res) {
-        User user = sessionHelper.resolveUser(req).orElse(null);
-        if (user == null) {
-            return redirectLoginPost(req, res);
-        }
-        try {
-            categoryService.deleteCategory(id, user);
-            return "redirect:/lite/categories?msg=Category+deleted";
-        } catch (Exception ex) {
-            log.warn("Lite deleteCategory failed: {}", LoggingUtils.sanitize(ex.getMessage()));
-            return "redirect:/lite/categories?err=" + LiteWebSupport.enc(LiteWebSupport.safeErr(ex, "Could not delete category."));
-        }
-    }
-
-    @GetMapping(value = "/profile", produces = MediaType.TEXT_HTML_VALUE)
-    @ResponseBody
-    public String profilePage(@RequestParam(required = false) String msg,
-                              @RequestParam(required = false) String err,
-                              HttpServletRequest req,
-                              HttpServletResponse res) {
-        User user = sessionHelper.resolveUser(req).orElse(null);
-        if (user == null) {
-            return redirectUnauthorized(req, res);
-        }
-        LiteWebSupport.applyNoStoreHeaders(res);
-        return templates.profileView(user, msg, err, sessionHelper.createCsrfToken(req));
-    }
-
-    @PostMapping("/profile")
-    public String updateProfile(@RequestParam String name,
-                                @RequestParam String currency,
-                                HttpServletRequest req,
-                                HttpServletResponse res) {
-        User user = sessionHelper.resolveUser(req).orElse(null);
-        if (user == null) {
-            return redirectLoginPost(req, res);
-        }
-        try {
-            userProfileService.updateNameAndCurrency(user.getId(), name.trim(), LiteWebSupport.normalizeCurrency(currency));
-            return "redirect:/lite/profile?msg=Profile+updated";
-        } catch (Exception ex) {
-            log.warn("Lite updateProfile failed: {}", LoggingUtils.sanitize(ex.getMessage()));
-            return "redirect:/lite/profile?err=" + LiteWebSupport.enc(LiteWebSupport.safeErr(ex, "Could not update profile."));
-        }
-    }
-
-    /** Handles HTTP GET {@code /export/csv} to export csv. */
-    @GetMapping(value = "/export/csv", produces = "text/csv")
-    public ResponseEntity<String> exportCsv(HttpServletRequest req, HttpServletResponse res) {
-        User user = sessionHelper.resolveUser(req).orElse(null);
-        if (user == null) {
-            clearStaleLiteCookieIfPresent(req, res);
-            return ResponseEntity.status(HttpServletResponse.SC_FOUND)
-                    .header(HttpHeaders.LOCATION, "/lite/login?err=Please+sign+in")
-                    .build();
-        }
-        String csv = LiteWebSupport.buildExpensesCsv(sortedExpenses(user));
-        return ResponseEntity.ok()
-                .cacheControl(CacheControl.noStore().cachePrivate())
-                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"expenses-lite.csv\"")
-                .body(csv);
-    }
-
-    private List<Expense> sortedExpenses(User user) {
-        List<Expense> expenses = new ArrayList<>(expenseService.getUserExpenses(user));
-        expenses.sort(Comparator.comparing(Expense::getExpenseDate, Comparator.nullsLast(Comparator.reverseOrder()))
-                .thenComparing(Expense::getId, Comparator.nullsLast(Comparator.reverseOrder())));
-        return expenses;
-    }
-
-    private List<Category> loadAllCategories(User user) {
-        List<Category> cats = new ArrayList<>();
-        cats.addAll(categoryService.getGlobalCategories());
-        cats.addAll(categoryService.getUserCategories(user));
-        return cats;
-    }
-
-    private String redirectUnauthorized(HttpServletRequest req, HttpServletResponse res) {
-        clearStaleLiteCookieIfPresent(req, res);
-        res.setStatus(HttpServletResponse.SC_FOUND);
-        res.setHeader(HttpHeaders.LOCATION, "/lite/login?err=Please+sign+in");
-        return "";
-    }
-
-    private String redirectLoginPost(HttpServletRequest req, HttpServletResponse res) {
-        clearStaleLiteCookieIfPresent(req, res);
-        return "redirect:/lite/login?err=Please+sign+in";
-    }
-
-    private void clearStaleLiteCookieIfPresent(HttpServletRequest req, HttpServletResponse res) {
-        if (BrowserSessionCookieService.extractCookie(req, LiteSessionHelper.LITE_COOKIE) != null) {
-            sessionHelper.clearCookie(req, res);
-        }
     }
 
     static String csvCell(String raw) {
