@@ -34,12 +34,12 @@ public class SwaggerConfig {
 
     /** The name used to reference the JWT Bearer security scheme throughout the spec. */
     public static final String SECURITY_SCHEME_NAME = "BearerAuth";
-    static final String DEFAULT_API_VERSION = "1.0.0";
+    static final String DEFAULT_API_VERSION = "1.3.0";
 
     /**
      * Builds and returns the main {@link OpenAPI} specification bean.
      *
-     * @param apiVersion             configured API version ({@code app.api.version}, default {@code 1.0.0})
+     * @param apiVersion             configured API version ({@code app.api.version}, default {@code 1.3.0})
      * @param includeLocalhostServer whether to advertise {@code http://localhost:8080} alongside relative {@code /}
      * @return the fully configured {@link OpenAPI} instance
      */

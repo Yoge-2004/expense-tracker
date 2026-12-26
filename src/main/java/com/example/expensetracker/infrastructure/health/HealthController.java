@@ -173,7 +173,7 @@ public class HealthController {
         arch.put("javaVersion", javaVer);
         arch.put("javaMajor", javaMajor);
         arch.put("backendStack", String.format(Locale.ROOT, "Spring Boot %s (Java %s)", springBootVer, javaMajor));
-        arch.put("apachePoiVersion", "5.5");
+        arch.put("apachePoiVersion", "6.0.0");
         arch.put("virtualThreads", true);
         arch.put("frontendStack", "Modern Web ES6+ • Tesseract WebAssembly • PWA");
         arch.put("mobileStack", "React Native 0.88 (Expo SDK 58 • React 19.3)");

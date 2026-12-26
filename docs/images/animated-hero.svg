@@ -152,7 +152,7 @@
     <g transform="translate(600, 56)">
       <rect x="-212" y="-16" width="424" height="32" rx="16" fill="#141B17" stroke="#C79A3E" stroke-opacity="0.45" stroke-width="1"/>
       <circle class="live-dot" cx="-186" cy="0" r="4.5" fill="#10B981"/>
-      <text x="-168" y="4" class="mono" font-size="11.5" font-weight="700" fill="#F3DF9B" letter-spacing="0.09em">v1.2.0 LIVE  •  WEB + /LITE + ANDROID &amp; iOS</text>
+      <text x="-168" y="4" class="mono" font-size="11.5" font-weight="700" fill="#F3DF9B" letter-spacing="0.09em">v1.3.0 LIVE  •  WEB + /LITE + ANDROID &amp; iOS</text>
     </g>
 
     <!-- Brand wordmark -->
@@ -168,7 +168,7 @@
     <!-- Built-in animated feature ticker (no external typing service required) -->
     <g transform="translate(600, 212)">
       <rect x="-425" y="-19" width="850" height="38" rx="11" fill="#0F1512" stroke="#24302A" stroke-width="1"/>
-      <text class="t1 mono" x="0" y="5" text-anchor="middle" font-size="12.5" font-weight="700" fill="#E5C07B">&gt; Java 27 + Spring Boot 4.2.0 • Virtual Threads • Neon Postgres + AES-256 SQLite Failover</text>
+      <text class="t1 mono" x="0" y="5" text-anchor="middle" font-size="12.5" font-weight="700" fill="#E5C07B">&gt; Java 27 + Spring Boot 4.2.1 • Virtual Threads • Neon Postgres + AES-256 SQLite Failover</text>
       <text class="t2 mono" x="0" y="5" text-anchor="middle" font-size="12.5" font-weight="700" fill="#5EEAD4">&gt; Native Android SMS/UPI Capture Even While Closed • Smart Merchant Cleanup</text>
       <text class="t3 mono" x="0" y="5" text-anchor="middle" font-size="12.5" font-weight="700" fill="#93C5FD">&gt; Custody Safekeeping Income • Multi-Passkey WebAuthn • Keep Me Logged In</text>
       <text class="t4 mono" x="0" y="5" text-anchor="middle" font-size="12.5" font-weight="700" fill="#F9A8D4">&gt; Weekly Continuous ML Retraining • 3D WebGL Ring • Real OOXML Excel Preview</text>
