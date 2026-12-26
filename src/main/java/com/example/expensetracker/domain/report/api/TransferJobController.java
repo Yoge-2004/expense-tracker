@@ -85,6 +85,7 @@ public class TransferJobController {
                 .body(job);
     }
 
+    /** Handles HTTP GET {@code /user/{userId}/jobs} to list jobs. */
     @Operation(summary = "List recent background export and import jobs for a user")
     @ApiResponse(responseCode = "200", description = "List of recent transfer jobs")
     @GetMapping("/user/{userId}/jobs")
@@ -93,6 +94,7 @@ public class TransferJobController {
         return HttpResponseSupport.noStoreOk().body(transferJobService.listJobs(userId));
     }
 
+    /** Handles HTTP GET {@code /user/{userId}/jobs/{jobId}} to get job. */
     @Operation(summary = "Get status of a specific background transfer job")
     @ApiResponse(responseCode = "200", description = "Transfer job status snapshot")
     @GetMapping("/user/{userId}/jobs/{jobId}")
@@ -101,6 +103,7 @@ public class TransferJobController {
         return HttpResponseSupport.noStoreOk().body(transferJobService.getJob(userId, jobId));
     }
 
+    /** Handles HTTP GET {@code /user/{userId}/jobs/{jobId}/download} to download export. */
     @Operation(summary = "Download the completed file from a background export job")
     @ApiResponse(responseCode = "200", description = "Completed export file payload")
     @GetMapping("/user/{userId}/jobs/{jobId}/download")
@@ -118,6 +121,7 @@ public class TransferJobController {
                 .body(artifact.bytes());
     }
 
+    /** Handles HTTP DELETE {@code /user/{userId}/jobs/{jobId}} to cancel or delete job. */
     @Operation(summary = "Cancel a running transfer job or dismiss a completed job artifact")
     @ApiResponse(responseCode = "200", description = "Cancelled or dismissed job snapshot")
     @DeleteMapping("/user/{userId}/jobs/{jobId}")

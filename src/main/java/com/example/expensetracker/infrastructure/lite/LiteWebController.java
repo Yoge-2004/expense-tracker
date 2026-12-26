@@ -111,6 +111,7 @@ public class LiteWebController {
         this.clock = clockProvider != null ? clockProvider.getIfAvailable(Clock::systemUTC) : Clock.systemUTC();
     }
 
+    /** Handles HTTP GET requests to root. */
     @GetMapping({"", "/"})
     public String root(HttpServletRequest req) {
         return sessionHelper.resolveUser(req).isPresent() ? "redirect:/lite/dashboard" : "redirect:/lite/login";
@@ -248,6 +249,7 @@ public class LiteWebController {
         }
     }
 
+    /** Handles HTTP POST {@code /logout} to do logout. */
     @PostMapping("/logout")
     public String doLogout(HttpServletRequest req, HttpServletResponse res) {
         sessionHelper.clearCookie(req, res);
@@ -342,6 +344,7 @@ public class LiteWebController {
         }
     }
 
+    /** Handles HTTP POST {@code /expenses/{id}/delete} to delete expense. */
     @PostMapping("/expenses/{id}/delete")
     public String deleteExpense(@PathVariable Long id, HttpServletRequest req, HttpServletResponse res) {
         User user = sessionHelper.resolveUser(req).orElse(null);
@@ -380,6 +383,7 @@ public class LiteWebController {
         }
     }
 
+    /** Handles HTTP POST {@code /incomes/{id}/delete} to delete income. */
     @PostMapping("/incomes/{id}/delete")
     public String deleteIncome(@PathVariable Long id, HttpServletRequest req, HttpServletResponse res) {
         User user = sessionHelper.resolveUser(req).orElse(null);
@@ -432,6 +436,7 @@ public class LiteWebController {
         }
     }
 
+    /** Handles HTTP POST {@code /budgets/{id}/delete} to delete budget. */
     @PostMapping("/budgets/{id}/delete")
     public String deleteBudget(@PathVariable Long id, HttpServletRequest req, HttpServletResponse res) {
         User user = sessionHelper.resolveUser(req).orElse(null);
@@ -467,6 +472,7 @@ public class LiteWebController {
                 sessionHelper.createCsrfToken(req));
     }
 
+    /** Handles HTTP POST {@code /categories} to add category. */
     @PostMapping("/categories")
     public String addCategory(@RequestParam String name, HttpServletRequest req, HttpServletResponse res) {
         User user = sessionHelper.resolveUser(req).orElse(null);
@@ -482,6 +488,7 @@ public class LiteWebController {
         }
     }
 
+    /** Handles HTTP POST {@code /categories/{id}/delete} to delete category. */
     @PostMapping("/categories/{id}/delete")
     public String deleteCategory(@PathVariable Long id, HttpServletRequest req, HttpServletResponse res) {
         User user = sessionHelper.resolveUser(req).orElse(null);
@@ -529,6 +536,7 @@ public class LiteWebController {
         }
     }
 
+    /** Handles HTTP GET {@code /export/csv} to export csv. */
     @GetMapping(value = "/export/csv", produces = "text/csv")
     public ResponseEntity<String> exportCsv(HttpServletRequest req, HttpServletResponse res) {
         User user = sessionHelper.resolveUser(req).orElse(null);

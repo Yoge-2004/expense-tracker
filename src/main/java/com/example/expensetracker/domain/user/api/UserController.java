@@ -467,6 +467,7 @@ public class UserController {
     @Operation(
         summary = "Get user avatar image",
         description = "Streams the authenticated user's avatar image binary directly."
+    /** Handles HTTP GET {@code /{userId}/avatar} to get avatar. */
     )
     @ApiResponses({
         @ApiResponse(responseCode = "200", description = "Avatar image bytes returned"),
@@ -504,6 +505,7 @@ public class UserController {
     @Operation(
         summary = "Delete user avatar image",
         description = "Removes uploaded user avatar and resets to default."
+    /** Handles HTTP DELETE {@code /{userId}/avatar} to delete avatar. */
     )
     @ApiResponses({
         @ApiResponse(responseCode = "204", description = "Avatar removed"),

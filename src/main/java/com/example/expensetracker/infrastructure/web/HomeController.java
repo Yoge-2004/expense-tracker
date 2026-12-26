@@ -51,6 +51,7 @@ public class HomeController {
             summary = "API root landing endpoint",
             description = "Redirects to Swagger UI when API documentation is enabled, "
                     + "or returns a minimal service status JSON payload when Swagger UI is disabled."
+    /** Handles HTTP GET {@code /} to index. */
     )
     @ApiResponses({
             @ApiResponse(responseCode = "302", description = "Redirects to Swagger UI when enabled"),

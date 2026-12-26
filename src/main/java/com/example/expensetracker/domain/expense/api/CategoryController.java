@@ -119,6 +119,7 @@ public class CategoryController {
         return noStoreResponse(HttpStatus.OK, categories);
     }
 
+    /** Handles HTTP GET {@code /global} to get global categories. */
     @Operation(summary = "Get global categories",
         description = "Returns all system-seeded expense categories shared across all users.")
     @ApiResponses({

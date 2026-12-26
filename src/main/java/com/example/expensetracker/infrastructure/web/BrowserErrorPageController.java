@@ -64,6 +64,7 @@ public class BrowserErrorPageController implements ErrorController {
             RequestMethod.GET, RequestMethod.POST, RequestMethod.PUT, RequestMethod.PATCH,
             RequestMethod.DELETE, RequestMethod.HEAD, RequestMethod.OPTIONS
     })
+    /** Handles requests to handle error. */
     public ResponseEntity<?> handleError(HttpServletRequest request) {
         int statusCode = resolveStatusCode(request);
         String originalUri = sanitizePath(resolveOriginalUri(request));
@@ -87,10 +88,12 @@ public class BrowserErrorPageController implements ErrorController {
                 ));
     }
 
+    /** Handles requests to is browser html request. */
     public static boolean isBrowserHtmlRequest(HttpServletRequest request) {
         return isBrowserHtmlRequest(request, resolveOriginalUri(request));
     }
 
+    /** Handles requests to is browser html request. */
     public static boolean isBrowserHtmlRequest(HttpServletRequest request, String uri) {
         if (request == null) {
             return false;
@@ -110,6 +113,7 @@ public class BrowserErrorPageController implements ErrorController {
         return !HTML_ZERO_QUALITY.matcher(lower).find();
     }
 
+    /** Handles requests to build html error response. */
     public static ResponseEntity<String> buildHtmlErrorResponse(int statusCode) {
         int pageCode = mapToSupportedPage(statusCode);
         String html = loadErrorPageHtml(pageCode);
@@ -123,6 +127,7 @@ public class BrowserErrorPageController implements ErrorController {
                 .body(html);
     }
 
+    /** Handles requests to load error page html. */
     public static String loadErrorPageHtml(int pageCode) {
         int mapped = mapToSupportedPage(pageCode);
         return HTML_CACHE.computeIfAbsent(mapped, BrowserErrorPageController::readErrorPageHtml);

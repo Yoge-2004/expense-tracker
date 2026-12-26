@@ -41,6 +41,7 @@ public class PasskeyRecoveryController {
 
     private final PasskeyRecoveryService passkeyRecoveryService;
 
+    /** Handles HTTP POST {@code /options} to options. */
     @Operation(summary = "Start password reset with a passkey",
             description = "Issues a single-use WebAuthn assertion challenge without revealing account existence.")
     @ApiResponses({
@@ -60,6 +61,7 @@ public class PasskeyRecoveryController {
         return noStoreOk().body(challenge);
     }
 
+    /** Handles HTTP POST {@code /finish} to finish. */
     @Operation(summary = "Reset password with a signed passkey assertion",
             description = "Verifies the single-use user-verified passkey assertion and sets the new password.")
     @ApiResponses({

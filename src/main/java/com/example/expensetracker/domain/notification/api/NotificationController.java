@@ -102,6 +102,7 @@ public class NotificationController {
         return noStoreOk(Map.of("updated", changed));
     }
 
+    /** Handles HTTP DELETE {@code /{id}} to delete notification. */
     @Operation(summary = "Delete a single notification")
     @ApiResponses({
         @ApiResponse(responseCode = "204", description = "Notification deleted"),
@@ -119,6 +120,7 @@ public class NotificationController {
         return noStoreNoContent();
     }
 
+    /** Handles HTTP DELETE requests to clear all. */
     @Operation(summary = "Clear all notifications for the user")
     @ApiResponses({
         @ApiResponse(responseCode = "200", description = "Deleted count returned"),
@@ -137,6 +139,7 @@ public class NotificationController {
         return noStoreOk(Map.of("deleted", deleted));
     }
 
+    /** Handles HTTP GET {@code /preferences} to preferences. */
     @Operation(summary = "List notification preferences")
     @ApiResponses({
         @ApiResponse(responseCode = "200", description = "Preference list returned"),
@@ -227,6 +230,7 @@ public class NotificationController {
         return noStoreNoContent();
     }
 
+    /** Handles HTTP POST {@code /test} to test. */
     @Operation(summary = "Send a test notification to the authenticated user")
     @ApiResponses({
         @ApiResponse(responseCode = "200", description = "Test notification dispatch status returned"),

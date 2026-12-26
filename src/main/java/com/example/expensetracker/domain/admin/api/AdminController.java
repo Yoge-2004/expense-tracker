@@ -115,6 +115,7 @@ public class AdminController {
         );
     }
 
+    /** Handles HTTP GET {@code /me/permissions} to get permissions. */
     @Operation(summary = "Get admin permissions matrix", description = "Returns dynamic RBAC authority permissions for the active operator")
     @ApiResponse(responseCode = "200", description = "Operator permission matrix returned")
     @PreAuthorize("hasAnyRole('SUPPORT', 'ADMIN', 'SUPER_ADMIN')")
@@ -123,6 +124,7 @@ public class AdminController {
         return support.noStoreOk(adminUserService.getPermissions(support.requireActor(principal)));
     }
 
+    /** Handles HTTP GET {@code /metrics/summary} to get summary metrics. */
     @Operation(summary = "Get high-level summary metrics", description = "Cached KPIs: Total users, total income, total expense, and locked users")
     @ApiResponse(responseCode = "200", description = "Platform summary metrics returned")
     @PreAuthorize("hasAnyRole('SUPPORT', 'ADMIN', 'SUPER_ADMIN')")
@@ -170,6 +172,7 @@ public class AdminController {
                 query, role, support.clampedPage(page, size, 50, Sort.by("id").descending())));
     }
 
+    /** Handles HTTP GET {@code /users/{userId}/details} to get user details. */
     @Operation(summary = "Deep inspect user profile", description = "Returns complete security state, failed PIN attempts, and financial summary for a user")
     @ApiResponses({
         @ApiResponse(responseCode = "200", description = "User details returned"),
@@ -318,6 +321,7 @@ public class AdminController {
         return support.csvExportResponse(systemOpsService.exportAuditLogsCsv());
     }
 
+    /** Handles HTTP GET {@code /ml/stats} to get ml stats. */
     @Operation(summary = "Get ML model health & stats", description = "Returns categorization model health, feedback volumes, and accuracy")
     @ApiResponse(responseCode = "200", description = "ML stats returned")
     @PreAuthorize("hasAnyRole('SUPPORT', 'ADMIN', 'SUPER_ADMIN')")
@@ -360,6 +364,7 @@ public class AdminController {
         return support.noStoreOk(Map.of("message", "Feedback marked as " + decision.toLowerCase(Locale.ROOT)));
     }
 
+    /** Handles HTTP POST {@code /ml/test-prediction} to test ml prediction. */
     @Operation(summary = "Test ML prediction sandbox", description = "Executes real-time inference on a test description")
     @ApiResponses({
         @ApiResponse(responseCode = "200", description = "Prediction returned"),
@@ -371,6 +376,7 @@ public class AdminController {
         return support.noStoreOk(mlGovernanceService.testPrediction(request));
     }
 
+    /** Handles HTTP GET {@code /ml/retrain/logs} to get ml retraining logs. */
     @Operation(summary = "Get ML Retraining Automation Logs & History", description = "Returns retraining history, automated cron schedule status, evaluation benchmarks, and logs")
     @ApiResponse(responseCode = "200", description = "Retraining logs returned")
     @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
@@ -413,6 +419,7 @@ public class AdminController {
                 request, ctx.actor(), ctx.clientIp(), ctx.userAgent()));
     }
 
+    /** Handles HTTP GET {@code /resilience/status} to get resilience status. */
     @Operation(summary = "Resilience diagnostics", description = "Check database status and Hugging Face snapshot health")
     @ApiResponse(responseCode = "200", description = "Resilience diagnostics returned")
     @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
@@ -421,6 +428,7 @@ public class AdminController {
         return support.noStoreOk(resilienceService.getResilienceStatus());
     }
 
+    /** Handles HTTP GET {@code /resilience/database-state} to get database topology. */
     @Operation(summary = "Multi-cloud database cluster topology state", description = "Returns real-time health and connection metrics across Server Engine, Neon PostgreSQL, and Hugging Face Spaces")
     @ApiResponse(responseCode = "200", description = "Topology metrics returned")
     @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
@@ -461,6 +469,7 @@ public class AdminController {
         return support.noStoreOk(systemOpsService.getApplicationLogs(Math.clamp(lines, 1, 1000), level, query));
     }
 
+    /** Handles HTTP GET {@code /system/telemetry} to get telemetry. */
     @Operation(summary = "Get system runtime telemetry", description = "Live JVM memory, thread pool, and HikariCP connection status")
     @ApiResponse(responseCode = "200", description = "Telemetry snapshot returned")
     @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")

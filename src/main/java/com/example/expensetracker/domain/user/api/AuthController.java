@@ -124,6 +124,7 @@ public class AuthController {
         return userAccountManagementService.ensureAdminRole(user, adminEmail);
     }
 
+    /** Handles HTTP GET {@code /config} to get auth config. */
     @Operation(summary = "Get auth configuration", description = "Returns public configuration flags like whether email OTP verification is required.")
     @ApiResponse(responseCode = "200", description = "Authentication configuration returned")
     @SecurityRequirements
@@ -203,6 +204,7 @@ public class AuthController {
         return issueAuthResponse(user, request.rememberMe(), httpRequest, httpResponse);
     }
 
+    /** Handles HTTP GET {@code /session} to browser session. */
     @Operation(summary = "Restore a browser session", description = "Returns the signed-in profile without exposing a JWT to browser JavaScript.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Browser session profile returned"),
@@ -240,6 +242,7 @@ public class AuthController {
         return noStoreOk(BrowserProfileDto.from(user));
     }
 
+    /** Handles HTTP POST {@code /logout} to logout. */
     @Operation(summary = "Sign out of the browser session")
     @ApiResponse(responseCode = "204", description = "Browser session cookie cleared")
     @SecurityRequirements

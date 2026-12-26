@@ -71,6 +71,7 @@ public class WebAuthnController {
     private final UserProfileService users;
     private final BrowserSessionCookieService browserSessionCookieService;
 
+    /** Handles HTTP GET {@code /status} to status. */
     @Operation(summary = "Passkey status",
             description = "Tells whether the signed-in user has passkeys registered and lists them.")
     @ApiResponse(responseCode = "200", description = "`enabled` flag, user id, count, and registered passkeys")
@@ -88,6 +89,7 @@ public class WebAuthnController {
                 "credentials", credentials));
     }
 
+    /** Handles HTTP GET {@code /credentials} to list credentials. */
     @Operation(summary = "List registered passkeys",
             description = "Returns metadata for every passkey bound to the signed-in user.")
     @ApiResponse(responseCode = "200", description = "Passkey list")
@@ -100,6 +102,7 @@ public class WebAuthnController {
 
     @Operation(summary = "Start passkey registration",
             description = "Returns the WebAuthn creation options for the signed-in user. "
+    /** Handles HTTP POST {@code /register/options} to registration options. */
                     + "Pass them to the browser or device, then call `register/finish`.")
     @ApiResponse(responseCode = "200", description = "Registration options")
     @ApiResponse(responseCode = "401", description = "Authentication required")
@@ -183,6 +186,7 @@ public class WebAuthnController {
         return noStoreOk(result);
     }
 
+    /** Handles HTTP DELETE {@code /credentials} to disable. */
     @Operation(summary = "Remove all passkeys",
             description = "Disables passkey sign-in for the signed-in user.")
     @ApiResponse(responseCode = "204", description = "Passkey removed")

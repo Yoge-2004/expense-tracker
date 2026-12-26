@@ -216,6 +216,7 @@ public class MlInferenceController {
         return noStoreOk().body(res);
     }
 
+    /** Handles HTTP GET {@code /health} to health. */
     @Operation(summary = "Get ML engine health and loaded model revisions")
     @ApiResponses({
         @ApiResponse(responseCode = "200", description = "ML engine status returned"),

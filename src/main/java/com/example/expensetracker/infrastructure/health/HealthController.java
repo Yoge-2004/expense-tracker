@@ -70,6 +70,7 @@ public class HealthController {
         this(jdbcTemplate, null, DEFAULT_DATABASE_MODE, null);
     }
 
+    /** Handles HTTP GET requests to get health. */
     @Operation(summary = "Get system health status",
             description = "Checks database connectivity, JVM memory, and process uptime.")
     @ApiResponses({
@@ -122,6 +123,7 @@ public class HealthController {
         return noStoreResponse(HttpStatus.SERVICE_UNAVAILABLE, statusMap);
     }
 
+    /** Handles HTTP GET {@code /live} to liveness. */
     @Operation(summary = "Liveness probe",
             description = "Checks whether the service process is running and responsive.")
     @ApiResponse(responseCode = "200", description = "Service process is live")
@@ -134,6 +136,7 @@ public class HealthController {
         return noStoreResponse(HttpStatus.OK, statusMap);
     }
 
+    /** Handles HTTP GET {@code /ready} to readiness. */
     @Operation(summary = "Readiness probe",
             description = "Verifies database connectivity before accepting traffic.")
     @ApiResponses({
@@ -149,6 +152,7 @@ public class HealthController {
         return getHealth();
     }
 
+    /** Handles HTTP GET {@code /architecture} to get architecture. */
     @Operation(summary = "Get runtime stack summary",
             description = "Returns high-level runtime and framework version metadata.")
     @ApiResponses({

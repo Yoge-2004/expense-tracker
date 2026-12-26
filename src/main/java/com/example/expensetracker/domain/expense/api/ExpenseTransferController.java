@@ -71,6 +71,7 @@ public class ExpenseTransferController {
     private final UserProfileService userService;
     private final UserSecurity userSecurity;
 
+    /** Handles HTTP GET {@code /user/{userId}/export/csv} to export csv. */
     @Operation(summary = "Export expenses to CSV")
     @ApiResponses({
         @ApiResponse(responseCode = "200", description = "CSV file generated"),
@@ -93,6 +94,7 @@ public class ExpenseTransferController {
         return exportResponse("expenses.csv", CSV_MEDIA_TYPE, bytes);
     }
 
+    /** Handles HTTP GET {@code /user/{userId}/export/json} to export json. */
     @Operation(summary = "Export expenses to JSON")
     @ApiResponses({
         @ApiResponse(responseCode = "200", description = "JSON export generated"),
