@@ -112,8 +112,8 @@ export default function RegisterScreen() {
       setInlineError('Enter a valid email address.');
       return false;
     }
-    if (password.length < 6) {
-      setInlineError('Password must be at least 6 characters.');
+    if (password.length < 8) {
+      setInlineError('Password must be at least 8 characters.');
       return false;
     }
     if (password !== confirmPassword) {
@@ -323,7 +323,7 @@ export default function RegisterScreen() {
                   <TextInput
                     nativeID="reg-password"
                     style={[styles.passwordInput, { color: c.text }]}
-                    placeholder="Min 6 characters"
+                    placeholder="Min 8 characters"
                     placeholderTextColor={c.textMuted}
                     secureTextEntry={!showPassword}
                     value={password}

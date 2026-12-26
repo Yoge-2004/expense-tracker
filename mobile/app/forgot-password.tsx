@@ -108,8 +108,8 @@ export default function ForgotPasswordScreen() {
   };
 
   const handleFingerprintReset = async () => {
-    if (newPassword.length < 6) {
-      setInlineError('Choose a new password (at least 6 characters) first.');
+    if (newPassword.length < 8) {
+      setInlineError('Choose a new password (at least 8 characters) first.');
       return;
     }
     if (newPassword !== confirmPassword) {
@@ -137,8 +137,8 @@ export default function ForgotPasswordScreen() {
       setInlineError(hasSecurityPin ? 'Enter your 6-digit recovery PIN.' : 'Enter the 6-digit code from your email.');
       return;
     }
-    if (newPassword.length < 6) {
-      setInlineError('New password must be at least 6 characters.');
+    if (newPassword.length < 8) {
+      setInlineError('New password must be at least 8 characters.');
       return;
     }
     if (newPassword !== confirmPassword) {
@@ -289,7 +289,7 @@ export default function ForgotPasswordScreen() {
                   <TextInput
                     nativeID="forgot-new-password"
                     style={[styles.passwordInput, { color: c.text }]}
-                    placeholder="Min 6 characters"
+                    placeholder="Min 8 characters"
                     placeholderTextColor={c.textMuted}
                     secureTextEntry={!showPassword}
                     value={newPassword}

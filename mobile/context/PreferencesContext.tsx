@@ -355,8 +355,13 @@ export function createThemeColors(
   const danger = ensureColorContrast(baseColors.danger, cardSurface, 4.5);
   const onPrimary = readableTextForSurfaces(primary);
   const textColor = readableTextForSurfaces(appSurface, cardSurface, cardTotalBg);
+  const mutedSeed = fromHsl(
+    primaryHsl.h,
+    isNeutral ? 0.04 : clampVal(primaryHsl.s * 0.20, 0.08, 0.16),
+    isLight ? 0.34 : 0.72
+  );
   const mutedText = ensureColorContrast(
-    ensureColorContrast(baseColors.textMuted, appSurface, 5.5),
+    ensureColorContrast(mutedSeed, appSurface, 5.5),
     cardSurface,
     5.5
   );

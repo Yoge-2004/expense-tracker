@@ -104,23 +104,29 @@ export default function AddExpenseScreen() {
   useEffect(() => {
     if (!userId) return;
     let active = true;
-    void Promise.all([
-      AsyncStorage.getItem(`expense_cache_v4_${userId}`).catch(() => null),
-      AsyncStorage.getItem(`income_cache_v4_${userId}`).catch(() => null),
-    ]).then(([expRaw, incRaw]) => {
-      if (!active) return;
-      try {
-        const expList = expRaw ? (JSON.parse(expRaw) as { expenseDate?: string; date?: string }[]) : [];
-        const incList = incRaw ? (JSON.parse(incRaw) as { incomeDate?: string; date?: string }[]) : [];
-        const dates = [
-          ...(Array.isArray(expList) ? expList.map((e) => e.expenseDate || e.date) : []),
-          ...(Array.isArray(incList) ? incList.map((i) => i.incomeDate || i.date) : []),
-        ];
-        setMomentum(computeLoggingMomentum(dates));
-      } catch {
-        setMomentum(null);
-      }
-    });
+    void AsyncStorage.getItem(`expense_cache_v4_${userId}`)
+      .catch(() => null)
+      .then((cacheRaw) => {
+        if (!active) return;
+        try {
+          if (!cacheRaw) {
+            setMomentum(computeLoggingMomentum([]));
+            return;
+          }
+          const parsed = JSON.parse(cacheRaw) as
+            | { expenses?: { expenseDate?: string; date?: string }[]; incomes?: { incomeDate?: string; date?: string }[] }
+            | { expenseDate?: string; date?: string }[];
+          const expList = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.expenses) ? parsed.expenses : [];
+          const incList = !Array.isArray(parsed) && Array.isArray(parsed?.incomes) ? parsed.incomes : [];
+          const dates = [
+            ...expList.map((e) => e.expenseDate || e.date),
+            ...incList.map((i) => i.incomeDate || i.date),
+          ];
+          setMomentum(computeLoggingMomentum(dates));
+        } catch {
+          setMomentum(null);
+        }
+      });
     return () => {
       active = false;
     };

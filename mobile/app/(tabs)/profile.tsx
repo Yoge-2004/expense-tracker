@@ -1174,6 +1174,21 @@ export default function ProfileScreen() {
         <View style={{ height: 28 }} />
       </ThemedScrollView>
 
+      {insets.top > 0 && (
+        <View
+          pointerEvents="none"
+          style={{
+            position: 'absolute',
+            top: 0,
+            left: 0,
+            right: 0,
+            height: insets.top,
+            backgroundColor: c.bg,
+            opacity: 0.92,
+          }}
+        />
+      )}
+
       {/* Profile Avatar Modal */}
       <AvatarEditModal
         visible={showAvatarModal}
