@@ -51,8 +51,7 @@ public class TransferJobController {
 
     @Operation(summary = "Queue a background export job")
     @ApiResponse(responseCode = "202", description = "Export job accepted and queued")
-    @RateLimited(key = "transfer-export-submit", maxRequests = 15, windowSeconds = 60,
-            message = "Too many export jobs queued. Please try again in %d seconds.")
+    @RateLimited(key = "transfer-export-submit", maxRequests = 15, message = "Too many export jobs queued. Please try again in %d seconds.")
     @PostMapping("/user/{userId}/exports")
     public ResponseEntity<TransferJobDto> submitExport(
             @PathVariable Long userId,
@@ -71,8 +70,7 @@ public class TransferJobController {
 
     @Operation(summary = "Queue a background import job")
     @ApiResponse(responseCode = "202", description = "Import job accepted and queued")
-    @RateLimited(key = "transfer-import-submit", maxRequests = 15, windowSeconds = 60,
-            message = "Too many import jobs queued. Please try again in %d seconds.")
+    @RateLimited(key = "transfer-import-submit", maxRequests = 15, message = "Too many import jobs queued. Please try again in %d seconds.")
     @PostMapping(value = "/user/{userId}/imports", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<TransferJobDto> submitImport(
             @PathVariable Long userId,

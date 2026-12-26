@@ -52,8 +52,7 @@ public class PasskeyRecoveryController {
     })
     @SecurityRequirements
     @PostMapping("/options")
-    @RateLimited(key = "webauthn-recovery-options", maxRequests = 10, windowSeconds = 600,
-            message = "Too many attempts. Please try again in %d seconds.")
+    @RateLimited(key = "webauthn-recovery-options", windowSeconds = 600, message = "Too many attempts. Please try again in %d seconds.")
     public ResponseEntity<Map<String, String>> options() {
         Map<String, String> raw = passkeyRecoveryService.startRecovery();
         Map<String, String> challenge = raw != null ? raw : Map.of();
@@ -77,8 +76,7 @@ public class PasskeyRecoveryController {
     })
     @SecurityRequirements
     @PostMapping("/finish")
-    @RateLimited(key = "webauthn-recovery-finish", maxRequests = 5, windowSeconds = 600,
-            message = "Too many password reset attempts. Please try again in %d seconds.")
+    @RateLimited(key = "webauthn-recovery-finish", maxRequests = 5, windowSeconds = 600, message = "Too many password reset attempts. Please try again in %d seconds.")
     public ResponseEntity<Void> finish(@Valid @RequestBody PasskeyRecoveryRequest request) {
         passkeyRecoveryService.resetPassword(request.transactionId(), request.credential(), request.newPassword());
         log.info("Completed passkey recovery password reset");

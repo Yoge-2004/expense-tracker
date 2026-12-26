@@ -83,8 +83,7 @@ public class RangeReportController {
             content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
                 schema = @Schema(implementation = ErrorResponse.class)))
     })
-    @RateLimited(key = "report-range-export", maxRequests = 10, windowSeconds = 60,
-            message = "Too many range report export requests. Please try again in %d seconds.")
+    @RateLimited(key = "report-range-export", message = "Too many range report export requests. Please try again in %d seconds.")
     @GetMapping("/user/{userId}/export/range/{format}")
     public ResponseEntity<byte[]> exportByFormat(
             @Parameter(description = "User ID", required = true, example = "1")
@@ -118,8 +117,7 @@ public class RangeReportController {
             content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
                 schema = @Schema(implementation = ErrorResponse.class)))
     })
-    @RateLimited(key = "report-range-excel", maxRequests = 10, windowSeconds = 60,
-            message = "Too many Excel range report requests. Please try again in %d seconds.")
+    @RateLimited(key = "report-range-excel", message = "Too many Excel range report requests. Please try again in %d seconds.")
     @GetMapping("/user/{userId}/export/range/excel")
     public ResponseEntity<byte[]> excel(
             @Parameter(description = "User ID", required = true, example = "1")
@@ -151,8 +149,7 @@ public class RangeReportController {
             content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
                 schema = @Schema(implementation = ErrorResponse.class)))
     })
-    @RateLimited(key = "report-range-pdf", maxRequests = 10, windowSeconds = 60,
-            message = "Too many PDF range report requests. Please try again in %d seconds.")
+    @RateLimited(key = "report-range-pdf", message = "Too many PDF range report requests. Please try again in %d seconds.")
     @GetMapping("/user/{userId}/export/range/pdf")
     public ResponseEntity<byte[]> pdf(
             @Parameter(description = "User ID", required = true, example = "1")

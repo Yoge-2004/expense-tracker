@@ -124,8 +124,7 @@ public class ReportController {
             content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
                 schema = @Schema(implementation = ErrorResponse.class)))
     })
-    @RateLimited(key = "report-monthly-html", maxRequests = 20, windowSeconds = 60,
-            message = "Too many HTML report requests. Please try again in %d seconds.")
+    @RateLimited(key = "report-monthly-html", maxRequests = 20, message = "Too many HTML report requests. Please try again in %d seconds.")
     @GetMapping(value = "/monthly/user/{userId}/html", produces = MediaType.TEXT_HTML_VALUE)
     public ResponseEntity<String> getMonthlyReportHtml(
             @Parameter(description = "User ID", required = true, example = "1")
@@ -161,8 +160,7 @@ public class ReportController {
             content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
                 schema = @Schema(implementation = ErrorResponse.class)))
     })
-    @RateLimited(key = "report-monthly-email", maxRequests = 5, windowSeconds = 300,
-            message = "Too many monthly report email requests. Please try again in %d seconds.")
+    @RateLimited(key = "report-monthly-email", maxRequests = 5, windowSeconds = 300, message = "Too many monthly report email requests. Please try again in %d seconds.")
     @PostMapping("/monthly/user/{userId}/send-email")
     public ResponseEntity<Map<String, Object>> sendMonthlyReportEmail(
             @Parameter(description = "User ID", required = true, example = "1")
@@ -193,8 +191,7 @@ public class ReportController {
             content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
                 schema = @Schema(implementation = ErrorResponse.class)))
     })
-    @RateLimited(key = "report-export-excel", maxRequests = 10, windowSeconds = 60,
-            message = "Too many Excel export requests. Please try again in %d seconds.")
+    @RateLimited(key = "report-export-excel", message = "Too many Excel export requests. Please try again in %d seconds.")
     @GetMapping({"/user/{userId}/export/excel", "/user/{userId}/export/xlsx"})
     public ResponseEntity<byte[]> exportFinancialStatementExcel(
             @Parameter(description = "User ID", required = true, example = "1")
@@ -232,8 +229,7 @@ public class ReportController {
             content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
                 schema = @Schema(implementation = ErrorResponse.class)))
     })
-    @RateLimited(key = "report-export-pdf", maxRequests = 10, windowSeconds = 60,
-            message = "Too many PDF export requests. Please try again in %d seconds.")
+    @RateLimited(key = "report-export-pdf", message = "Too many PDF export requests. Please try again in %d seconds.")
     @GetMapping("/user/{userId}/export/pdf")
     public ResponseEntity<byte[]> exportFinancialStatementPdf(
             @Parameter(description = "User ID", required = true, example = "1")

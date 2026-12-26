@@ -93,7 +93,7 @@ public class NotificationController {
         @ApiResponse(responseCode = "429", description = "Rate limit exceeded",
                 content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     })
-    @RateLimited(key = "notif-mark-read", maxRequests = 60, windowSeconds = 60)
+    @RateLimited(key = "notif-mark-read", maxRequests = 60)
     @PostMapping(value = "/read", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<Map<String, Integer>> markRead(
             @PathVariable Long userId,
@@ -112,7 +112,7 @@ public class NotificationController {
         @ApiResponse(responseCode = "429", description = "Rate limit exceeded",
                 content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     })
-    @RateLimited(key = "notif-delete", maxRequests = 60, windowSeconds = 60)
+    @RateLimited(key = "notif-delete", maxRequests = 60)
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> deleteNotification(@PathVariable Long userId, @PathVariable Long id) {
         notificationService.deleteNotification(owner(userId), id);
@@ -129,7 +129,7 @@ public class NotificationController {
         @ApiResponse(responseCode = "429", description = "Rate limit exceeded",
                 content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     })
-    @RateLimited(key = "notif-clear-all", maxRequests = 15, windowSeconds = 60)
+    @RateLimited(key = "notif-clear-all", maxRequests = 15)
     @DeleteMapping(produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<Map<String, Integer>> clearAll(@PathVariable Long userId) {
         int deleted = notificationService.clearAll(owner(userId));
@@ -164,7 +164,7 @@ public class NotificationController {
         @ApiResponse(responseCode = "429", description = "Rate limit exceeded",
                 content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     })
-    @RateLimited(key = "notif-preferences-update", maxRequests = 30, windowSeconds = 60)
+    @RateLimited(key = "notif-preferences-update", maxRequests = 30)
     @PutMapping(
             value = "/preferences",
             consumes = MediaType.APPLICATION_JSON_VALUE,
@@ -189,7 +189,7 @@ public class NotificationController {
         @ApiResponse(responseCode = "429", description = "Rate limit exceeded",
                 content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     })
-    @RateLimited(key = "notif-device-register", maxRequests = 20, windowSeconds = 60)
+    @RateLimited(key = "notif-device-register", maxRequests = 20)
     @PostMapping(value = "/devices", consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<Void> registerDevice(
             @PathVariable Long userId,
@@ -211,7 +211,7 @@ public class NotificationController {
         @ApiResponse(responseCode = "429", description = "Rate limit exceeded",
                 content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     })
-    @RateLimited(key = "notif-device-unregister", maxRequests = 20, windowSeconds = 60)
+    @RateLimited(key = "notif-device-unregister", maxRequests = 20)
     @DeleteMapping("/devices")
     public ResponseEntity<Void> unregisterDevice(
             @PathVariable Long userId,
@@ -237,7 +237,7 @@ public class NotificationController {
         @ApiResponse(responseCode = "429", description = "Rate limit exceeded",
                 content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     })
-    @RateLimited(key = "notif-test-push", maxRequests = 5, windowSeconds = 60)
+    @RateLimited(key = "notif-test-push", maxRequests = 5)
     @PostMapping(value = "/test", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<Map<String, Boolean>> test(@PathVariable Long userId) {
         boolean sent = notificationService.sendTest(owner(userId));
