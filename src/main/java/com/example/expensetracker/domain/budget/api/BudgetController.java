@@ -73,8 +73,7 @@ public class BudgetController {
         @ApiResponse(responseCode = "429", description = "Too many budget update requests",
             content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ErrorResponse.class)))
     })
-    @RateLimited(key = "budget-set", maxRequests = 30, windowSeconds = 60,
-            message = "Too many budget update requests. Please try again in %d seconds.")
+    @RateLimited(key = "budget-set", maxRequests = 30, message = "Too many budget update requests. Please try again in %d seconds.")
     @PostMapping("/user/{userId}")
     public ResponseEntity<Map<String, String>> setBudget(
             @Parameter(description = "ID of the user setting the budget.", required = true, example = "1")
@@ -108,8 +107,7 @@ public class BudgetController {
         @ApiResponse(responseCode = "429", description = "Too many budget deletion requests",
             content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ErrorResponse.class)))
     })
-    @RateLimited(key = "budget-delete", maxRequests = 30, windowSeconds = 60,
-            message = "Too many budget deletion requests. Please try again in %d seconds.")
+    @RateLimited(key = "budget-delete", maxRequests = 30, message = "Too many budget deletion requests. Please try again in %d seconds.")
     @DeleteMapping("/{budgetId}")
     public ResponseEntity<Map<String, String>> deleteBudgetById(
             @Parameter(description = "Database ID of the budget to delete.", required = true, example = "3")
@@ -134,8 +132,7 @@ public class BudgetController {
         @ApiResponse(responseCode = "429", description = "Too many budget deletion requests",
             content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ErrorResponse.class)))
     })
-    @RateLimited(key = "budget-delete-category", maxRequests = 30, windowSeconds = 60,
-            message = "Too many budget deletion requests. Please try again in %d seconds.")
+    @RateLimited(key = "budget-delete-category", maxRequests = 30, message = "Too many budget deletion requests. Please try again in %d seconds.")
     @DeleteMapping("/user/{userId}/category/{categoryId}")
     public ResponseEntity<Map<String, String>> deleteBudgetByCategory(
             @Parameter(description = "ID of the user who owns the budget.", required = true, example = "1")

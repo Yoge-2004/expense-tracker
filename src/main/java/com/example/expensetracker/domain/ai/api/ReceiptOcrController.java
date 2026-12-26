@@ -67,7 +67,7 @@ public class ReceiptOcrController {
         @ApiResponse(responseCode = "429", description = "Rate limit exceeded",
                 content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     })
-    @RateLimited(key = "receipt-ocr-scan", maxRequests = 15, windowSeconds = 60)
+    @RateLimited(key = "receipt-ocr-scan", maxRequests = 15)
     @PostMapping(
             value = {"/api/expenses/ocr", "/api/receipts/ocr"},
             consumes = MediaType.MULTIPART_FORM_DATA_VALUE,
@@ -93,7 +93,7 @@ public class ReceiptOcrController {
         @ApiResponse(responseCode = "429", description = "Rate limit exceeded",
                 content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     })
-    @RateLimited(key = "receipt-ocr-parse-text", maxRequests = 60, windowSeconds = 60)
+    @RateLimited(key = "receipt-ocr-parse-text", maxRequests = 60)
     @PostMapping(
             value = {"/api/expenses/ocr/parse-text", "/api/receipts/parse-text"},
             consumes = MediaType.APPLICATION_JSON_VALUE,

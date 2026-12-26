@@ -84,8 +84,7 @@ public class ExpenseController {
         @ApiResponse(responseCode = "429", description = "Too many expense creation requests",
             content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ErrorResponse.class)))
     })
-    @RateLimited(key = "expense-create", maxRequests = 60, windowSeconds = 60,
-            message = "Too many expense creation requests. Please try again in %d seconds.")
+    @RateLimited(key = "expense-create", maxRequests = 60, message = "Too many expense creation requests. Please try again in %d seconds.")
     @PostMapping("/user/{userId}")
     public ResponseEntity<ExpenseDto> createExpense(
             @Parameter(description = "ID of the authenticated user creating the expense.", required = true, example = "1")
@@ -146,8 +145,7 @@ public class ExpenseController {
         @ApiResponse(responseCode = "429", description = "Too many expense update requests",
             content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ErrorResponse.class)))
     })
-    @RateLimited(key = "expense-update", maxRequests = 60, windowSeconds = 60,
-            message = "Too many expense update requests. Please try again in %d seconds.")
+    @RateLimited(key = "expense-update", maxRequests = 60, message = "Too many expense update requests. Please try again in %d seconds.")
     @PutMapping("/{expenseId}/user/{userId}")
     public ResponseEntity<ExpenseDto> updateExpense(
             @Parameter(description = "ID of the expense record to update.", required = true, example = "42")
@@ -182,8 +180,7 @@ public class ExpenseController {
         @ApiResponse(responseCode = "429", description = "Too many expense deletion requests",
             content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ErrorResponse.class)))
     })
-    @RateLimited(key = "expense-delete", maxRequests = 30, windowSeconds = 60,
-            message = "Too many expense deletion requests. Please try again in %d seconds.")
+    @RateLimited(key = "expense-delete", maxRequests = 30, message = "Too many expense deletion requests. Please try again in %d seconds.")
     @DeleteMapping("/{expenseId}/user/{userId}")
     public ResponseEntity<Void> deleteExpense(
             @Parameter(description = "ID of the user who owns the expense.", required = true, example = "1")

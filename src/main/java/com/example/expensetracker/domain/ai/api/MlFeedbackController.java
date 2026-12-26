@@ -84,7 +84,7 @@ public class MlFeedbackController {
         @ApiResponse(responseCode = "429", description = "Rate limit exceeded",
                 content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     })
-    @RateLimited(key = "ml-feedback-submit", maxRequests = 30, windowSeconds = 60)
+    @RateLimited(key = "ml-feedback-submit", maxRequests = 30)
     @PostMapping(
             value = "/ml/feedback",
             consumes = MediaType.APPLICATION_JSON_VALUE,
@@ -109,7 +109,7 @@ public class MlFeedbackController {
         @ApiResponse(responseCode = "429", description = "Rate limit exceeded",
                 content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     })
-    @RateLimited(key = "ml-feedback-count", maxRequests = 30, windowSeconds = 60)
+    @RateLimited(key = "ml-feedback-count", maxRequests = 30)
     @GetMapping(value = "/internal/ml/feedback/count", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<MlFeedbackCountResponse> countTrainingFeedback(
             @Parameter(description = "Shared secret for training jobs.", required = true)
@@ -130,7 +130,7 @@ public class MlFeedbackController {
         @ApiResponse(responseCode = "429", description = "Rate limit exceeded",
                 content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     })
-    @RateLimited(key = "ml-feedback-fetch", maxRequests = 30, windowSeconds = 60)
+    @RateLimited(key = "ml-feedback-fetch", maxRequests = 30)
     @GetMapping(value = "/internal/ml/feedback", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<MlFeedbackPageResponse> fetchTrainingFeedback(
             @Parameter(description = "Shared secret for training jobs.", required = true)
@@ -161,7 +161,7 @@ public class MlFeedbackController {
         @ApiResponse(responseCode = "429", description = "Rate limit exceeded",
                 content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     })
-    @RateLimited(key = "ml-feedback-consume", maxRequests = 30, windowSeconds = 60)
+    @RateLimited(key = "ml-feedback-consume", maxRequests = 30)
     @PostMapping(
             value = "/internal/ml/feedback/consume",
             consumes = MediaType.APPLICATION_JSON_VALUE,

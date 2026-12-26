@@ -79,8 +79,7 @@ public class CategoryController {
         @ApiResponse(responseCode = "429", description = "Too many category creation requests",
             content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ErrorResponse.class)))
     })
-    @RateLimited(key = "category-create", maxRequests = 20, windowSeconds = 60,
-            message = "Too many category creation requests. Please try again in %d seconds.")
+    @RateLimited(key = "category-create", maxRequests = 20, message = "Too many category creation requests. Please try again in %d seconds.")
     @PostMapping("/user/{userId}")
     public ResponseEntity<CategoryDto> createCategory(
             @Parameter(description = "User ID", required = true, example = "1")
@@ -155,8 +154,7 @@ public class CategoryController {
         @ApiResponse(responseCode = "429", description = "Too many category deletion requests",
             content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ErrorResponse.class)))
     })
-    @RateLimited(key = "category-delete", maxRequests = 20, windowSeconds = 60,
-            message = "Too many category deletion requests. Please try again in %d seconds.")
+    @RateLimited(key = "category-delete", maxRequests = 20, message = "Too many category deletion requests. Please try again in %d seconds.")
     @DeleteMapping("/{categoryId}/user/{userId}")
     public ResponseEntity<Void> deleteCategory(
             @Parameter(description = "Category ID", required = true, example = "6")
