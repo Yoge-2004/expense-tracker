@@ -295,22 +295,7 @@ document.getElementById("workspaceTabs")?.addEventListener("keydown", (e) => {
   }
 });
 
-// Passive cursor-follow specular sheen on cards & KPI tiles (zero layout thrashing)
-const shellEl = document.querySelector(".shell");
-if (shellEl && !window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) {
-  let rafSpot = 0;
-  shellEl.addEventListener("pointermove", (ev) => {
-    const card = ev.target?.closest?.(".card, .kpi-tile");
-    if (!card || rafSpot) return;
-    const x = ev.clientX, y = ev.clientY;
-    rafSpot = requestAnimationFrame(() => {
-      rafSpot = 0;
-      const rect = card.getBoundingClientRect();
-      card.style.setProperty("--mx", `${Math.round(x - rect.left)}px`);
-      card.style.setProperty("--my", `${Math.round(y - rect.top)}px`);
-    });
-  }, { passive: true });
-}
+// v1.4.0 perf: removed per-move card specular sheen to eliminate Intel iGPU repaint thrashing
 applyNavGroup("overview");
 
 // 3D Ring Click -> Cross-Filters Ledger Category Dropdown

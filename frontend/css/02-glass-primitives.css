@@ -411,7 +411,7 @@ input[type="radio"]:checked::after { transform: scale(1); }
 
 /* Animated Shimmer on Progress Fill */
 .progress-fill {
-  animation: barShimmer 3.2s linear infinite;
+  animation: none;
 }
 
 /* Modal Spring-Overshoot Physics */
@@ -823,7 +823,7 @@ dialog.modal-backdrop[open] .modal-box {
 }
 
 .progress-fill:not(.over) {
-  animation: transferShimmer 3.6s linear infinite;
+  animation: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
