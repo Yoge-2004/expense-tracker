@@ -1,10 +1,5 @@
 package com.example.expensetracker.infrastructure.resilience.sync;
 
-import tools.jackson.core.JacksonException;
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.ObjectMapper;
-import tools.jackson.databind.json.JsonMapper;
-
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
@@ -15,13 +10,11 @@ import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.util.Base64;
-import java.util.Locale;
-import java.util.Set;
-import java.util.regex.Pattern;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Minimal Hugging Face Hub client for the encrypted database snapshot.
@@ -40,22 +33,14 @@ import java.util.regex.Pattern;
  */
 public final class HuggingFaceFileClient {
 
-    private static final String REPO_PATTERN = "^[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._-]*\\z";
-    private static final String PATH_PATTERN = "^[A-Za-z0-9._-]++(?:/[A-Za-z0-9._-]++)*+\\z";
-    private static final Pattern REPO_REGEX = Pattern.compile(REPO_PATTERN);
-    private static final Pattern PATH_REGEX = Pattern.compile(PATH_PATTERN);
-    private static final int MAX_REPO_LENGTH = 256;
-    private static final int MAX_PATH_LENGTH = 512;
-    private static final int MAX_ERROR_BODY_CHARS = 250;
-    private static final int MAX_REDIRECTS = 5;
+    public static final String REPO_TYPE_SPACE = "space";
+    public static final String REPO_TYPE_DATASET = "dataset";
+    public static final String REPO_TYPE_MODEL = "model";
 
+    private static final int MAX_REDIRECTS = 5;
     private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(10);
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(120);
     private static final long MAX_INLINE_UPLOAD_BYTES = 5L * 1024 * 1024;
-
-    private static final Set<String> RESTRICTED_LFS_HEADERS = Set.of(
-            "host", "connection", "content-length", "expect", "upgrade", "transfer-encoding", "cookie"
-    );
 
     private static final HttpClient HTTP = HttpClient.newBuilder()
             .version(HttpClient.Version.HTTP_2)
@@ -111,17 +96,8 @@ public final class HuggingFaceFileClient {
                         + ". Configure a User Access Token with 'Write' role in Space Secrets.");
             }
             throw new IllegalStateException("Hugging Face upload failed (HTTP "
-                    + response.statusCode() + "): " + truncateBody(response.body()));
+                    + response.statusCode() + "): " + HuggingFaceHubValidation.truncateBody(response.body()));
         }
-    }
-
-    static String lfsBatchUrl(String repoType, String repo) {
-        String prefix = switch (apiSegment(repoType)) {
-            case "spaces" -> "spaces/";
-            case "datasets" -> "datasets/";
-            default -> "";
-        };
-        return "https://huggingface.co/" + prefix + requireRepo(repo) + ".git/info/lfs/objects/batch";
     }
 
     private static boolean tryLfsUpload(String repoType, String repo, String path, Path file, String token)
@@ -144,7 +120,7 @@ public final class HuggingFaceFileClient {
         }
         if (batchResponse.statusCode() < 200 || batchResponse.statusCode() >= 300) {
             throw new IllegalStateException("Hugging Face LFS negotiation failed (HTTP "
-                    + batchResponse.statusCode() + "): " + truncateBody(batchResponse.body()));
+                    + batchResponse.statusCode() + "): " + HuggingFaceHubValidation.truncateBody(batchResponse.body()));
         }
 
         JsonNode objects = MAPPER.readTree(batchResponse.body()).path("objects");
@@ -154,7 +130,7 @@ public final class HuggingFaceFileClient {
         JsonNode fileObject = objects.get(0);
         if (fileObject.has("error")) {
             throw new IllegalStateException("Hugging Face LFS rejected the snapshot: "
-                    + truncateBody(fileObject.path("error").path("message").asString("unknown error")));
+                    + HuggingFaceHubValidation.truncateBody(fileObject.path("error").path("message").asString("unknown error")));
         }
 
         JsonNode uploadAction = fileObject.path("actions").path("upload");
@@ -168,7 +144,7 @@ public final class HuggingFaceFileClient {
                 headers.properties().forEach(entry -> {
                     String headerName = entry.getKey();
                     String headerValue = entry.getValue().asString("");
-                    if (isSafeLfsHeader(headerName, headerValue)) {
+                    if (HuggingFaceHubValidation.isSafeLfsHeader(headerName, headerValue)) {
                         putBuilder.header(headerName, headerValue);
                     }
                 });
@@ -193,25 +169,9 @@ public final class HuggingFaceFileClient {
         HttpResponse<String> commitResponse = HTTP.send(commitRequest, HttpResponse.BodyHandlers.ofString());
         if (commitResponse.statusCode() < 200 || commitResponse.statusCode() >= 300) {
             throw new IllegalStateException("Hugging Face LFS commit failed (HTTP " + commitResponse.statusCode()
-                    + "): " + truncateBody(commitResponse.body()));
+                    + "): " + HuggingFaceHubValidation.truncateBody(commitResponse.body()));
         }
         return true;
-    }
-
-    static String sha256Hex(Path file) throws IOException {
-        try {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            try (InputStream input = Files.newInputStream(file)) {
-                byte[] buffer = new byte[8192];
-                int read;
-                while ((read = input.read(buffer)) != -1) {
-                    digest.update(buffer, 0, read);
-                }
-            }
-            return java.util.HexFormat.of().formatHex(digest.digest());
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 algorithm not available", e);
-        }
     }
 
     /**
@@ -247,7 +207,7 @@ public final class HuggingFaceFileClient {
                     + " repository by hand, or use a token that can create repos.");
         }
         throw new IllegalStateException("Hugging Face repository creation failed (HTTP " + status + "): "
-                + truncateBody(response.body()));
+                + HuggingFaceHubValidation.truncateBody(response.body()));
     }
 
     private static boolean repoExists(String repoType, String repo, String token)
@@ -279,46 +239,6 @@ public final class HuggingFaceFileClient {
         return null;
     }
 
-    /** Extracts the authenticated Hugging Face username from a whoami-v2 JSON response. */
-    static String extractWhoamiUsername(String body) {
-        if (body == null || body.isBlank()) {
-            return null;
-        }
-        try {
-            String name = MAPPER.readTree(body).path("name").asString("").trim();
-            return name.isEmpty() ? null : name;
-        } catch (JacksonException _) {
-            return null;
-        }
-    }
-
-    /** JSON body for POST /api/repos/create. Package-private so it is unit-testable offline. */
-    static String createRepoBody(String repoType, String repo, boolean isPrivate) {
-        return createRepoBody(repoType, repo, isPrivate, null);
-    }
-
-    /**
-     * JSON body for POST /api/repos/create. Omits {@code organization} when the repo owner
-     * matches the authenticated user's personal namespace, because Hugging Face Hub expects
-     * {@code organization} only for organization repositories.
-     */
-    static String createRepoBody(String repoType, String repo, boolean isPrivate, String authenticatedUser) {
-        String validated = requireRepo(repo);
-        int slash = validated.indexOf('/');
-        String owner = validated.substring(0, slash);
-        String name = validated.substring(slash + 1);
-        String type = "datasets".equals(apiSegment(repoType)) ? "dataset" : "model";
-        StringBuilder json = new StringBuilder();
-        json.append("{\"type\":\"").append(type)
-                .append("\",\"name\":\"").append(jsonEscape(name)).append("\"");
-        if (authenticatedUser == null || authenticatedUser.isBlank()
-                || !owner.equalsIgnoreCase(authenticatedUser.trim())) {
-            json.append(",\"organization\":\"").append(jsonEscape(owner)).append("\"");
-        }
-        json.append(",\"private\":").append(isPrivate).append("}");
-        return json.toString();
-    }
-
     /**
      * Inspects token validity and permissions with the Hugging Face whoami API.
      */
@@ -326,7 +246,7 @@ public final class HuggingFaceFileClient {
         if (token == null || token.isBlank()) {
             return "HF_TOKEN is missing or blank.";
         }
-        if (hasControlChars(token)) {
+        if (HuggingFaceHubValidation.hasControlChars(token)) {
             return "HF_TOKEN contains invalid control characters.";
         }
         try {
@@ -347,42 +267,7 @@ public final class HuggingFaceFileClient {
             Thread.currentThread().interrupt();
             return "Failed to verify HF_TOKEN with Hugging Face API: interrupted";
         } catch (Exception e) {
-            return "Failed to verify HF_TOKEN with Hugging Face API: " + truncateBody(e.getMessage());
-        }
-    }
-
-    /** Parses the HF whoami-v2 JSON response without leaking raw account metadata or PII. */
-    static String parseWhoamiDiagnosis(String body) {
-        if (body == null || body.isBlank()) {
-            return "HF_TOKEN is valid (empty scope metadata).";
-        }
-        try {
-            JsonNode root = MAPPER.readTree(body);
-            JsonNode accessToken = root.path("auth").path("accessToken");
-            String role = accessToken.path("role").asString("").trim().toLowerCase(Locale.ROOT);
-            if ("write".equals(role)) {
-                return "HF_TOKEN is VALID with WRITE scope.";
-            }
-            if ("read".equals(role)) {
-                return "HF_TOKEN has READ-ONLY scope. Direct write/backup requires a token with 'Write' role.";
-            }
-            JsonNode scoped = accessToken.path("fineGrained").path("scoped");
-            if (scoped.isArray()) {
-                for (JsonNode entry : scoped) {
-                    JsonNode permissions = entry.path("permissions");
-                    if (permissions.isArray()) {
-                        for (JsonNode perm : permissions) {
-                            String permText = perm.asString("");
-                            if ("repo.content.write".equals(permText) || "repo.write".equals(permText)) {
-                                return "HF_TOKEN is VALID with WRITE scope.";
-                            }
-                        }
-                    }
-                }
-            }
-            return "HF_TOKEN is valid (fine-grained or custom scope; verify repository write permissions).";
-        } catch (JacksonException _) {
-            return "HF_TOKEN is valid (unparseable scope metadata).";
+            return "Failed to verify HF_TOKEN with Hugging Face API: " + HuggingFaceHubValidation.truncateBody(e.getMessage());
         }
     }
 
@@ -409,7 +294,7 @@ public final class HuggingFaceFileClient {
             HttpResponse<InputStream> response = HTTP.send(reqBuilder.build(), HttpResponse.BodyHandlers.ofInputStream());
             int status = response.statusCode();
             try (InputStream bodyStream = response.body()) {
-                if (isRedirectStatus(status)) {
+                if (HuggingFaceHubValidation.isRedirectStatus(status)) {
                     String location = response.headers().firstValue("Location").orElse(null);
                     if (location == null || location.isBlank()) {
                         throw new IllegalStateException("Hugging Face download redirect missing Location header");
@@ -446,178 +331,67 @@ public final class HuggingFaceFileClient {
         throw new IllegalStateException("Hugging Face download exceeded maximum redirect limit");
     }
 
-    private static boolean isRedirectStatus(int status) {
-        return status == 301 || status == 302 || status == 303 || status == 307 || status == 308;
+    static String lfsBatchUrl(String repoType, String repo) {
+        return HuggingFaceHubValidation.lfsBatchUrl(repoType, repo);
+    }
+
+    static String sha256Hex(Path file) throws IOException {
+        return HuggingFaceHubValidation.sha256Hex(file);
+    }
+
+    static String extractWhoamiUsername(String body) {
+        return HuggingFaceHubValidation.extractWhoamiUsername(MAPPER, body);
+    }
+
+    static String createRepoBody(String repoType, String repo, boolean isPrivate) {
+        return createRepoBody(repoType, repo, isPrivate, null);
+    }
+
+    static String createRepoBody(String repoType, String repo, boolean isPrivate, String authenticatedUser) {
+        return HuggingFaceHubValidation.createRepoBody(repoType, repo, isPrivate, authenticatedUser);
+    }
+
+    static String parseWhoamiDiagnosis(String body) {
+        return HuggingFaceHubValidation.parseWhoamiDiagnosis(MAPPER, body);
     }
 
     static boolean isHuggingFaceHost(String host) {
-        if (host == null) {
-            return false;
-        }
-        String lower = host.toLowerCase(Locale.ROOT);
-        return lower.equals("huggingface.co") || lower.endsWith(".huggingface.co");
+        return HuggingFaceHubValidation.isHuggingFaceHost(host);
     }
 
     static URI validateExternalHttpsUri(String rawUrl, String label) {
-        if (rawUrl == null || rawUrl.isBlank() || hasControlChars(rawUrl)) {
-            throw new IllegalArgumentException("Invalid " + label);
-        }
-        URI uri;
-        try {
-            uri = URI.create(rawUrl.trim());
-        } catch (IllegalArgumentException e) {
-            throw new IllegalArgumentException("Invalid " + label, e);
-        }
-        if (!"https".equalsIgnoreCase(uri.getScheme())) {
-            throw new IllegalArgumentException(label + " must use HTTPS");
-        }
-        if (uri.getUserInfo() != null) {
-            throw new IllegalArgumentException(label + " must not contain userinfo");
-        }
-        String host = uri.getHost();
-        if (host == null || host.isBlank() || isForbiddenHost(host)) {
-            throw new IllegalArgumentException(label + " targets a disallowed host");
-        }
-        return uri;
-    }
-
-    private static boolean isForbiddenHost(String host) {
-        String lower = host.toLowerCase(Locale.ROOT);
-        if (lower.startsWith("[") && lower.endsWith("]")) {
-            lower = lower.substring(1, lower.length() - 1);
-        }
-        if (lower.equals("localhost") || lower.endsWith(".localhost") || lower.equals("0.0.0.0")
-                || lower.equals("::1") || lower.equals("::") || lower.startsWith("fe80:")
-                || lower.startsWith("fc") || lower.startsWith("fd")) {
-            return true;
-        }
-        if (lower.startsWith("127.") || lower.startsWith("10.") || lower.startsWith("169.254.")
-                || lower.startsWith("192.168.")) {
-            return true;
-        }
-        if (lower.startsWith("172.")) {
-            String[] parts = lower.split("\\.");
-            if (parts.length == 4) {
-                try {
-                    int second = Integer.parseInt(parts[1]);
-                    if (second >= 16 && second <= 31) {
-                        return true;
-                    }
-                } catch (NumberFormatException _) {
-                    // Not an IPv4 literal
-                }
-            }
-        }
-        return false;
-    }
-
-    private static boolean isSafeLfsHeader(String name, String value) {
-        if (name == null || name.isBlank() || hasControlChars(name) || hasControlChars(value)) {
-            return false;
-        }
-        return !RESTRICTED_LFS_HEADERS.contains(name.trim().toLowerCase(Locale.ROOT));
+        return HuggingFaceHubValidation.validateExternalHttpsUri(rawUrl, label);
     }
 
     static String requireToken(String token) {
-        if (token == null || token.isBlank() || hasControlChars(token)) {
-            throw new IllegalArgumentException("Invalid Hugging Face token");
-        }
-        return token;
+        return HuggingFaceHubValidation.requireToken(token);
     }
 
-    private static boolean hasControlChars(String value) {
-        if (value == null) {
-            return false;
-        }
-        for (int i = 0; i < value.length(); i++) {
-            char ch = value.charAt(i);
-            if (ch <= 0x1F || ch == 0x7F) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private static String truncateBody(String body) {
-        if (body == null || body.isBlank()) {
-            return "";
-        }
-        String singleLine = body.replaceAll("[\\r\\n]+", " ").trim();
-        return singleLine.length() > MAX_ERROR_BODY_CHARS
-                ? singleLine.substring(0, MAX_ERROR_BODY_CHARS) + "…"
-                : singleLine;
-    }
-
-    public static final String REPO_TYPE_SPACE = "space";
-    public static final String REPO_TYPE_DATASET = "dataset";
-    public static final String REPO_TYPE_MODEL = "model";
-
-    /** Hub API collection segment for a repo type: spaces, datasets or models. */
     static String apiSegment(String repoType) {
-        String type = repoType == null ? REPO_TYPE_SPACE : repoType.trim().toLowerCase(Locale.ROOT);
-        return switch (type) {
-            case REPO_TYPE_SPACE, "" -> "spaces";
-            case REPO_TYPE_DATASET -> "datasets";
-            case REPO_TYPE_MODEL -> "models";
-            default -> throw new IllegalArgumentException("Invalid Hugging Face repository type");
-        };
+        return HuggingFaceHubValidation.apiSegment(repoType);
     }
 
-    /** Metadata endpoint for checking whether a repo exists, e.g. https://huggingface.co/api/datasets/owner/name. */
     static String repoMetadataUrl(String repoType, String repo) {
-        return "https://huggingface.co/api/" + apiSegment(repoType) + "/" + requireRepo(repo);
+        return HuggingFaceHubValidation.repoMetadataUrl(repoType, repo);
     }
 
-    /** Commit endpoint for the repo type, e.g. https://huggingface.co/api/spaces/owner/name/commit/main. */
     static String commitUrl(String repoType, String repo) {
-        return "https://huggingface.co/api/" + apiSegment(repoType) + "/" + requireRepo(repo) + "/commit/main";
+        return HuggingFaceHubValidation.commitUrl(repoType, repo);
     }
 
     static String resolveUrl(String repoType, String repo, String path) {
-        String prefix = switch (apiSegment(repoType)) {
-            case "spaces" -> "spaces/";
-            case "datasets" -> "datasets/";
-            default -> "";
-        };
-        return "https://huggingface.co/" + prefix + requireRepo(repo) + "/resolve/main/"
-                + requirePath(path) + "?download=true";
+        return HuggingFaceHubValidation.resolveUrl(repoType, repo, path);
     }
 
     static String requireRepo(String repo) {
-        if (repo == null || repo.length() > MAX_REPO_LENGTH || !REPO_REGEX.matcher(repo).matches()) {
-            throw new IllegalArgumentException("Invalid Hugging Face repository identifier");
-        }
-        return repo;
+        return HuggingFaceHubValidation.requireRepo(repo);
     }
 
     static String requirePath(String path) {
-        if (path == null || path.length() > MAX_PATH_LENGTH || !PATH_REGEX.matcher(path).matches() || path.contains("..")) {
-            throw new IllegalArgumentException("Invalid Hugging Face file path");
-        }
-        return path;
+        return HuggingFaceHubValidation.requirePath(path);
     }
 
     static String jsonEscape(String value) {
-        StringBuilder sb = new StringBuilder(value.length() + 8);
-        for (int i = 0; i < value.length(); i++) {
-            char c = value.charAt(i);
-            switch (c) {
-                case '"' -> sb.append("\\\"");
-                case '\\' -> sb.append("\\\\");
-                case '\b' -> sb.append("\\b");
-                case '\f' -> sb.append("\\f");
-                case '\n' -> sb.append("\\n");
-                case '\r' -> sb.append("\\r");
-                case '\t' -> sb.append("\\t");
-                default -> {
-                    if (c < 0x20) {
-                        sb.append(String.format(Locale.ROOT, "\\u%04x", (int) c));
-                    } else {
-                        sb.append(c);
-                    }
-                }
-            }
-        }
-        return sb.toString();
+        return HuggingFaceHubValidation.jsonEscape(value);
     }
 }
