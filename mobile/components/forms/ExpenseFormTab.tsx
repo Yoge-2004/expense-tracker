@@ -22,9 +22,9 @@ import * as Haptics from 'expo-haptics';
 import { StaggeredView } from '../StaggeredView';
 import { ThemeColors, ensureColorContrast, getCategoryColor, getCategoryIconName, radius } from '../../constants/theme';
 import { AppChip, AppButton } from '../ui';
-import { SampleReceiptsPicker } from '../SampleReceiptsPicker';
 import { ParsedReceipt } from '../../services/receiptOcr';
 import { LoggingMomentum } from '../../utils/loggingMomentum';
+import { ExpenseQuickFillCard } from './ExpenseQuickFillCard';
 import { formStyles as styles } from './formStyles';
 
 import { useExpenseForm } from '../../hooks/useExpenseForm';
@@ -133,7 +133,6 @@ export const ExpenseFormTab = memo(function ExpenseFormTab(props: ExpenseFormTab
 
   const primaryInk = ensureColorContrast(c.primary, c.inputBg, 4.5);
   const primaryOnCard = ensureColorContrast(c.primary, c.card, 4.5);
-  const successOnCard = ensureColorContrast(c.success, c.card, 4.5);
   const dangerOnCard = ensureColorContrast(c.danger, c.card, 4.5);
   const warnInk = ensureColorContrast(c.warning, c.card, 4.5);
 
@@ -174,191 +173,20 @@ export const ExpenseFormTab = memo(function ExpenseFormTab(props: ExpenseFormTab
           </View>
         ) : null}
 
-        {/* Quick Fill: Receipt OCR & SMS */}
-        <View
-          style={{
-            backgroundColor: c.cardTotalBg,
-            borderRadius: 18,
-            padding: 14,
-            gap: 12,
-          }}
-        >
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-            <Ionicons name="scan-outline" size={20} color={ensureColorContrast(c.primary, c.cardTotalBg, 4.5)} />
-            <View style={{ flex: 1, minWidth: 0 }}>
-              <Text numberOfLines={1} style={{ fontSize: 13.5, fontWeight: '700', color: c.text }}>
-                Quick fill from bill or SMS
-              </Text>
-              <Text style={{ fontSize: 12, color: c.textMuted, marginTop: 1 }}>
-                Scan a receipt, paste a bank alert, or try a sample.
-              </Text>
-            </View>
-          </View>
-
-          <View style={{ flexDirection: 'row', gap: 8 }}>
-            <TouchableOpacity
-              activeOpacity={0.85}
-              onPress={handlePickReceipt}
-              disabled={isScanningOcr}
-              style={{
-                flex: 1.15,
-                flexDirection: 'row',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: 5,
-                paddingHorizontal: 10,
-                paddingVertical: 10,
-                minHeight: 40,
-                borderRadius: radius.pill,
-                backgroundColor: c.primary,
-                opacity: isScanningOcr ? 0.7 : 1,
-              }}
-            >
-              {isScanningOcr ? (
-                <ActivityIndicator size="small" color={c.onPrimary} />
-              ) : (
-                <>
-                  <Ionicons name="camera-outline" size={15} color={c.onPrimary} />
-                  <Text numberOfLines={1} style={{ fontSize: 12, fontWeight: '700', color: c.onPrimary }}>
-                    Scan bill
-                  </Text>
-                </>
-              )}
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              activeOpacity={0.85}
-              onPress={handlePasteBankSms}
-              style={{
-                flex: 1,
-                flexDirection: 'row',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: 5,
-                paddingHorizontal: 10,
-                paddingVertical: 10,
-                minHeight: 40,
-                borderRadius: radius.pill,
-                backgroundColor: c.card,
-              }}
-            >
-              <Ionicons name="clipboard-outline" size={14} color={primaryOnCard} />
-              <Text numberOfLines={1} style={{ fontSize: 12, fontWeight: '600', color: primaryOnCard }}>
-                Paste SMS
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              activeOpacity={0.8}
-              onPress={() => setShowSampleReceipts(!showSampleReceipts)}
-              style={{
-                alignItems: 'center',
-                justifyContent: 'center',
-                paddingHorizontal: 14,
-                paddingVertical: 10,
-                minHeight: 40,
-                borderRadius: radius.pill,
-                backgroundColor: c.card,
-              }}
-            >
-              <Text numberOfLines={1} style={{ fontSize: 12, fontWeight: '600', color: c.text }}>
-                Sample
-              </Text>
-            </TouchableOpacity>
-          </View>
-
-          <SampleReceiptsPicker visible={showSampleReceipts} onSelect={handleTestSampleReceipt} colors={c} />
-
-          {ocrSuccessData && (
-            <View
-              style={{
-                marginTop: 2,
-                paddingTop: 10,
-                borderTopWidth: 1,
-                borderTopColor: c.border,
-                gap: 8,
-              }}
-            >
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, flex: 1 }}>
-                  <Ionicons name="sparkles" size={13} color={ensureColorContrast(c.success, c.cardTotalBg, 4.5)} />
-                  <Text numeric numberOfLines={1} style={{ fontSize: 12, fontWeight: '600', color: ensureColorContrast(c.success, c.cardTotalBg, 4.5), flexShrink: 1 }}>
-                    {ocrSuccessData.merchant} · {currSymbol}{ocrSuccessData.amount} ({ocrSuccessData.confidence}%)
-                  </Text>
-                </View>
-                <TouchableOpacity onPress={() => setOcrSuccessData(null)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-                  <Ionicons name="close" size={16} color={c.textMuted} />
-                </TouchableOpacity>
-              </View>
-
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
-                {ocrSuccessData.breakdown.grandTotal ? (
-                  <TouchableOpacity
-                    activeOpacity={0.75}
-                    onPress={() => setAmount(String(ocrSuccessData.breakdown.grandTotal))}
-                    style={{
-                      backgroundColor: amount === String(ocrSuccessData.breakdown.grandTotal) ? c.primary : c.card,
-                      paddingHorizontal: 12,
-                      paddingVertical: 6,
-                      borderRadius: radius.pill,
-                    }}
-                  >
-                    <Text
-                      numeric
-                      style={{
-                        fontSize: 11.5,
-                        fontWeight: '600',
-                        color: amount === String(ocrSuccessData.breakdown.grandTotal) ? c.onPrimary : c.text,
-                      }}
-                    >
-                      Total {currSymbol}{ocrSuccessData.breakdown.grandTotal}
-                    </Text>
-                  </TouchableOpacity>
-                ) : null}
-
-                {ocrSuccessData.breakdown.subtotal ? (
-                  <TouchableOpacity
-                    activeOpacity={0.75}
-                    onPress={() => setAmount(String(ocrSuccessData.breakdown.subtotal))}
-                    style={{
-                      backgroundColor: amount === String(ocrSuccessData.breakdown.subtotal) ? c.primary : c.card,
-                      paddingHorizontal: 12,
-                      paddingVertical: 6,
-                      borderRadius: radius.pill,
-                    }}
-                  >
-                    <Text
-                      numeric
-                      style={{
-                        fontSize: 11.5,
-                        fontWeight: '600',
-                        color: amount === String(ocrSuccessData.breakdown.subtotal) ? c.onPrimary : c.text,
-                      }}
-                    >
-                      Subtotal {currSymbol}{ocrSuccessData.breakdown.subtotal}
-                    </Text>
-                  </TouchableOpacity>
-                ) : null}
-
-                {ocrSuccessData.breakdown.totalTax ? (
-                  <View style={{ backgroundColor: c.card, paddingHorizontal: 12, paddingVertical: 6, borderRadius: radius.pill }}>
-                    <Text numeric style={{ fontSize: 11.5, color: c.textMuted }}>
-                      Tax {currSymbol}{ocrSuccessData.breakdown.totalTax}
-                    </Text>
-                  </View>
-                ) : null}
-
-                {ocrSuccessData.breakdown.discount ? (
-                  <View style={{ backgroundColor: c.card, paddingHorizontal: 12, paddingVertical: 6, borderRadius: radius.pill }}>
-                    <Text numeric style={{ fontSize: 11.5, fontWeight: '600', color: successOnCard }}>
-                      Discount -{currSymbol}{ocrSuccessData.breakdown.discount}
-                    </Text>
-                  </View>
-                ) : null}
-              </ScrollView>
-            </View>
-          )}
-        </View>
+        <ExpenseQuickFillCard
+          colors={c}
+          currSymbol={currSymbol}
+          amount={amount}
+          setAmount={setAmount}
+          isScanningOcr={isScanningOcr}
+          ocrSuccessData={ocrSuccessData}
+          setOcrSuccessData={setOcrSuccessData}
+          showSampleReceipts={showSampleReceipts}
+          setShowSampleReceipts={setShowSampleReceipts}
+          handlePickReceipt={handlePickReceipt}
+          handlePasteBankSms={handlePasteBankSms}
+          handleTestSampleReceipt={handleTestSampleReceipt}
+        />
 
         {/* Description Input */}
         <View style={styles.fieldGroup}>
