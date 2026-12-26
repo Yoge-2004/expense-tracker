@@ -5,7 +5,6 @@ import {
   TouchableOpacity,
   RefreshControl,
   DeviceEventEmitter,
-  useWindowDimensions,
 } from 'react-native';
 import { ThemedText as Text } from '../../components/ThemedText';
 import { useFocusEffect, useRouter } from 'expo-router';
@@ -14,6 +13,9 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 
 import { useAuth } from '../../context/AuthContext';
+import { useWindowSizeClass } from '../../hooks/useWindowSizeClass';
+import { useIsFocused } from '@react-navigation/native';
+import { useKeyboardShortcuts } from '../../hooks/useDesktopInteractions';
 import { useAlert } from '../../context/AlertContext';
 import { apiRequest, ApiError } from '../../services/api';
 import { getCurrencySymbol } from '../../services/currency';
@@ -55,9 +57,11 @@ export default function SubscriptionsScreen() {
   const currSym = getCurrencySymbol(currency);
   const c = themeColors || Colors[theme];
 
-  const { width } = useWindowDimensions();
-  const isLargeScreen = width >= 700;
-  const isDesktopOrTV = width >= 1024;
+  const {
+    contentPadding,
+    isAtLeastExpanded,
+    isAtLeastLarge,
+  } = useWindowSizeClass();
 
   const [subscriptions, setSubscriptions] = useState<Subscription[]>([]);
   const [recurringIncomes, setRecurringIncomes] = useState<RecurringIncome[]>([]);
@@ -413,6 +417,20 @@ export default function SubscriptionsScreen() {
     );
   }
 
+  const isScreenFocused = useIsFocused();
+  const subscriptionShortcuts = useMemo(
+    () => [
+      { key: '1', handler: () => setActiveTab('all') },
+      { key: '2', handler: () => setActiveTab('expenses') },
+      { key: '3', handler: () => setActiveTab('incomes') },
+      { key: '4', handler: () => setActiveTab('savings') },
+      { key: 'r', handler: () => onRefresh() },
+    ],
+    [onRefresh]
+  );
+
+  useKeyboardShortcuts(subscriptionShortcuts, isScreenFocused);
+
   const showExpenses = activeTab === 'all' || activeTab === 'expenses';
   const showIncomes = activeTab === 'all' || activeTab === 'incomes';
   const showSavings = activeTab === 'all' || activeTab === 'savings';
@@ -427,11 +445,11 @@ export default function SubscriptionsScreen() {
           styles.scrollContent,
           {
             paddingTop: Math.max(insets.top + 10, 48),
-            maxWidth: 1100,
+            maxWidth: isAtLeastLarge ? 1320 : 1100,
             width: '100%',
             alignSelf: 'center',
-            paddingLeft: Math.max(isDesktopOrTV ? 36 : isLargeScreen ? 24 : 16, insets.left),
-            paddingRight: Math.max(isDesktopOrTV ? 36 : isLargeScreen ? 24 : 16, insets.right),
+            paddingLeft: Math.max(contentPadding, insets.left),
+            paddingRight: Math.max(contentPadding, insets.right),
             paddingBottom: Math.max(insets.bottom + 20, 36),
           },
         ]}
@@ -531,90 +549,114 @@ export default function SubscriptionsScreen() {
           </View>
         )}
 
-        {/* SECTION: RECURRING INCOMES (INFLOWS) */}
-        {showIncomes && recurringIncomes.length > 0 && (
-          <View style={styles.sectionWrap}>
-            <View style={styles.sectionHeaderRow}>
-              <View style={styles.sectionBadgeWrap}>
-                <Ionicons name="arrow-down-circle-outline" size={16} color={ensureColorContrast(c.success, c.bg, 4.5)} />
-                <Text style={[styles.sectionTitle, { color: c.text }]}>Recurring income</Text>
-              </View>
-              <Text numeric style={[styles.sectionSubtitle, { color: ensureColorContrast(c.success, c.bg, 4.5) }]}>
-                {isStealthMode ? `+${currSym}••••••/mo` : `+${currSym}${monthlyIncomeTotal.toLocaleString()}/mo`}
-              </Text>
+        {(() => {
+          const hasLeftColumn =
+            (showIncomes && recurringIncomes.length > 0) ||
+            (showSavings && recurringSavings.length > 0);
+          const hasRightColumn = showExpenses && subscriptions.length > 0;
+          const useTwoColumnSplit = isAtLeastExpanded && hasLeftColumn && hasRightColumn;
+
+          return (
+            <View
+              style={
+                useTwoColumnSplit
+                  ? { flexDirection: 'row', alignItems: 'flex-start', gap: 20 }
+                  : undefined
+              }
+            >
+              {hasLeftColumn && (
+                <View style={useTwoColumnSplit ? { flex: 1, minWidth: 0 } : undefined}>
+                  {/* SECTION: RECURRING INCOMES (INFLOWS) */}
+                  {showIncomes && recurringIncomes.length > 0 && (
+                    <View style={styles.sectionWrap}>
+                      <View style={styles.sectionHeaderRow}>
+                        <View style={styles.sectionBadgeWrap}>
+                          <Ionicons name="arrow-down-circle-outline" size={16} color={ensureColorContrast(c.success, c.bg, 4.5)} />
+                          <Text style={[styles.sectionTitle, { color: c.text }]}>Recurring income</Text>
+                        </View>
+                        <Text numeric style={[styles.sectionSubtitle, { color: ensureColorContrast(c.success, c.bg, 4.5) }]}>
+                          {isStealthMode ? `+${currSym}••••••/mo` : `+${currSym}${monthlyIncomeTotal.toLocaleString()}/mo`}
+                        </Text>
+                      </View>
+
+                      {recurringIncomes.map((inc) => (
+                        <RecurringItemCard
+                          key={`inc-${inc.id}`}
+                          item={inc}
+                          type="income"
+                          currSym={currSym}
+                          isStealthMode={isStealthMode}
+                          colors={c}
+                          onEdit={() => handleEditIncome(inc)}
+                          onDelete={() => handleDeleteIncome(inc)}
+                        />
+                      ))}
+                    </View>
+                  )}
+
+                  {/* SECTION: RECURRING CHITS & SAVINGS GOALS */}
+                  {showSavings && recurringSavings.length > 0 && (
+                    <View style={styles.sectionWrap}>
+                      <View style={styles.sectionHeaderRow}>
+                        <View style={styles.sectionBadgeWrap}>
+                          <Ionicons name="shield-checkmark-outline" size={16} color={ensureColorContrast(c.warning, c.bg, 4.5)} />
+                          <Text style={[styles.sectionTitle, { color: c.text }]}>Chits & deposits</Text>
+                        </View>
+                        <Text numeric style={[styles.sectionSubtitle, { color: ensureColorContrast(c.warning, c.bg, 4.5) }]}>
+                          {isStealthMode ? `${currSym}••••••/mo` : `${currSym}${monthlySavingsTotal.toLocaleString()}/mo`}
+                        </Text>
+                      </View>
+
+                      {recurringSavings.map((goal) => (
+                        <RecurringItemCard
+                          key={`sav-${goal.id}`}
+                          item={goal}
+                          type="savings"
+                          currSym={currSym}
+                          isStealthMode={isStealthMode}
+                          colors={c}
+                          onEdit={() => handleEditSavingsGoal(goal)}
+                          onDelete={() => handleDeleteSavingsGoal(goal)}
+                          onDeposit={(g) => setDepositModalGoal(g)}
+                        />
+                      ))}
+                    </View>
+                  )}
+                </View>
+              )}
+
+              {hasRightColumn && (
+                <View style={useTwoColumnSplit ? { flex: 1, minWidth: 0 } : undefined}>
+                  {/* SECTION: EXPENSE SUBSCRIPTIONS (OUTFLOWS) */}
+                  <View style={styles.sectionWrap}>
+                    <View style={styles.sectionHeaderRow}>
+                      <View style={styles.sectionBadgeWrap}>
+                        <Ionicons name="repeat" size={16} color={ensureColorContrast(c.danger, c.bg, 4.5)} />
+                        <Text style={[styles.sectionTitle, { color: c.text }]}>Subscriptions</Text>
+                      </View>
+                      <Text numeric style={[styles.sectionSubtitle, { color: ensureColorContrast(c.danger, c.bg, 4.5) }]}>
+                        {isStealthMode ? `-${currSym}••••••/mo` : `-${currSym}${monthlyExpenseTotal.toLocaleString()}/mo`}
+                      </Text>
+                    </View>
+
+                    {subscriptions.map((sub) => (
+                      <RecurringItemCard
+                        key={`sub-${sub.id}`}
+                        item={sub}
+                        type="expense"
+                        currSym={currSym}
+                        isStealthMode={isStealthMode}
+                        colors={c}
+                        onEdit={() => setEditingSub(sub)}
+                        onDelete={() => handleDeleteSubscription(sub)}
+                      />
+                    ))}
+                  </View>
+                </View>
+              )}
             </View>
-
-            {recurringIncomes.map((inc) => (
-              <RecurringItemCard
-                key={`inc-${inc.id}`}
-                item={inc}
-                type="income"
-                currSym={currSym}
-                isStealthMode={isStealthMode}
-                colors={c}
-                onEdit={() => handleEditIncome(inc)}
-                onDelete={() => handleDeleteIncome(inc)}
-              />
-            ))}
-          </View>
-        )}
-
-        {/* SECTION: RECURRING CHITS & SAVINGS GOALS */}
-        {showSavings && recurringSavings.length > 0 && (
-          <View style={styles.sectionWrap}>
-            <View style={styles.sectionHeaderRow}>
-              <View style={styles.sectionBadgeWrap}>
-                <Ionicons name="shield-checkmark-outline" size={16} color={ensureColorContrast(c.warning, c.bg, 4.5)} />
-                <Text style={[styles.sectionTitle, { color: c.text }]}>Chits & deposits</Text>
-              </View>
-              <Text numeric style={[styles.sectionSubtitle, { color: ensureColorContrast(c.warning, c.bg, 4.5) }]}>
-                {isStealthMode ? `${currSym}••••••/mo` : `${currSym}${monthlySavingsTotal.toLocaleString()}/mo`}
-              </Text>
-            </View>
-
-            {recurringSavings.map((goal) => (
-              <RecurringItemCard
-                key={`sav-${goal.id}`}
-                item={goal}
-                type="savings"
-                currSym={currSym}
-                isStealthMode={isStealthMode}
-                colors={c}
-                onEdit={() => handleEditSavingsGoal(goal)}
-                onDelete={() => handleDeleteSavingsGoal(goal)}
-                onDeposit={(g) => setDepositModalGoal(g)}
-              />
-            ))}
-          </View>
-        )}
-
-        {/* SECTION: EXPENSE SUBSCRIPTIONS (OUTFLOWS) */}
-        {showExpenses && subscriptions.length > 0 && (
-          <View style={styles.sectionWrap}>
-            <View style={styles.sectionHeaderRow}>
-              <View style={styles.sectionBadgeWrap}>
-                <Ionicons name="repeat" size={16} color={ensureColorContrast(c.danger, c.bg, 4.5)} />
-                <Text style={[styles.sectionTitle, { color: c.text }]}>Subscriptions</Text>
-              </View>
-              <Text numeric style={[styles.sectionSubtitle, { color: ensureColorContrast(c.danger, c.bg, 4.5) }]}>
-                {isStealthMode ? `-${currSym}••••••/mo` : `-${currSym}${monthlyExpenseTotal.toLocaleString()}/mo`}
-              </Text>
-            </View>
-
-            {subscriptions.map((sub) => (
-              <RecurringItemCard
-                key={`sub-${sub.id}`}
-                item={sub}
-                type="expense"
-                currSym={currSym}
-                isStealthMode={isStealthMode}
-                colors={c}
-                onEdit={() => setEditingSub(sub)}
-                onDelete={() => handleDeleteSubscription(sub)}
-              />
-            ))}
-          </View>
-        )}
+          );
+        })()}
       </ThemedScrollView>
 
       {/* Quick Deposit Modal for Chit / Savings */}
