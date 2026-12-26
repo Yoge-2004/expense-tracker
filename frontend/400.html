@@ -23,17 +23,36 @@
 </head>
 <body>
   <a href="#main-content" class="skip-link visually-hidden">Skip to main content</a>
-  <main id="main-content" tabindex="-1" class="error-stage" style="min-height:100vh;min-height:100dvh;display:grid;place-items:center;padding:24px;">
-    <section class="card" style="max-width:480px;width:100%;padding:36px 32px;text-align:center;">
-      <span class="badge badge-warn mono" style="margin-bottom:14px;">HTTP 400</span>
-      <div class="serif" style="font-size:clamp(3.6rem,8vw,5.2rem);line-height:0.95;font-weight:700;color:var(--c4);margin-bottom:8px;">400</div>
-      <h1 class="serif" style="font-size:1.75rem;margin:0 0 10px;">Bad Request</h1>
-      <p style="color:var(--muted);font-size:0.9rem;line-height:1.55;margin:0 0 24px;">The server could not process this request payload. Check your input parameters or return to your dashboard.</p>
-      <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
-        <a href="/dashboard.html" class="btn btn-primary">Return to Dashboard &rarr;</a>
-        <a href="/index.html" class="btn">Sign In</a>
-      </div>
-    </section>
-  </main>
+  <div class="error-shell">
+    <header class="error-topbar">
+      <a href="/dashboard.html" class="error-brand"><span class="auth-brand-dot" aria-hidden="true"></span> ExpenseTracker Pro</a>
+      <button type="button" id="errThemeToggle" class="btn btn-icon" aria-label="Switch Theme"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg></button>
+    </header>
+    <main id="main-content" tabindex="-1" class="error-center">
+      <section class="card error-card">
+        <div class="error-card-top">
+          <span class="badge badge-warn mono">HTTP 400</span>
+          <span class="eyebrow">Status Notice</span>
+        </div>
+        <div class="error-code-num" aria-hidden="true">400</div>
+        <h1>Bad Request</h1>
+        <p>The server could not process this request payload. Double-check your parameters or return to your dashboard.</p>
+        <div class="error-card-actions">
+          <a href="/dashboard.html" class="btn btn-primary">Return to Dashboard &rarr;</a>
+          <a href="/index.html" class="btn">Sign In</a>
+          <button type="button" class="btn" onclick="window.location.reload()">Retry</button>
+        </div>
+      </section>
+    </main>
+    <footer class="error-foot">ExpenseTracker Pro · Privacy-first personal finance ledger</footer>
+  </div>
+  <script>
+    document.getElementById("errThemeToggle")?.addEventListener("click", () => {
+      const root = document.documentElement;
+      const next = root.getAttribute("data-theme") === "light" ? "dark" : "light";
+      root.setAttribute("data-theme", next);
+      try { localStorage.setItem("et_theme", next); } catch {}
+    });
+  </script>
 </body>
 </html>
