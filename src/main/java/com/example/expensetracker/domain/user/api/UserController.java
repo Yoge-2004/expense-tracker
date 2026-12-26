@@ -1,19 +1,17 @@
 package com.example.expensetracker.domain.user.api;
 
-import com.example.expensetracker.common.web.HttpResponseSupport;
-import com.example.expensetracker.infrastructure.logging.LoggingUtils;
-
 import com.example.expensetracker.common.ErrorResponse;
+import com.example.expensetracker.common.web.HttpResponseSupport;
 import com.example.expensetracker.domain.user.dto.profile.AvatarUploadResponse;
 import com.example.expensetracker.domain.user.dto.profile.DeleteAccountRequest;
-import com.example.expensetracker.domain.user.dto.recovery.PinVerificationResponse;
-import com.example.expensetracker.domain.user.dto.recovery.SecurityPinRequest;
 import com.example.expensetracker.domain.user.dto.profile.UpdateCurrencyRequest;
 import com.example.expensetracker.domain.user.dto.profile.UpdateProfileRequest;
 import com.example.expensetracker.domain.user.dto.profile.UserAppearanceDto;
 import com.example.expensetracker.domain.user.dto.profile.UserProfileDto;
 import com.example.expensetracker.domain.user.dto.profile.UsernameAvailabilityDto;
 import com.example.expensetracker.domain.user.dto.profile.UsernameSuggestionsDto;
+import com.example.expensetracker.domain.user.dto.recovery.PinVerificationResponse;
+import com.example.expensetracker.domain.user.dto.recovery.SecurityPinRequest;
 import com.example.expensetracker.domain.user.model.User;
 import com.example.expensetracker.domain.user.security.UserSecurity;
 import com.example.expensetracker.domain.user.service.auth.AccountDeletionReauthVerifier;
@@ -23,9 +21,9 @@ import com.example.expensetracker.domain.user.service.profile.UserAccountManagem
 import com.example.expensetracker.domain.user.service.profile.UserAppearanceService;
 import com.example.expensetracker.domain.user.service.profile.UserAvatarService;
 import com.example.expensetracker.domain.user.service.profile.UserProfileService;
-import com.example.expensetracker.infrastructure.security.web.BrowserSessionCookieService;
 import com.example.expensetracker.infrastructure.security.oauth.GoogleIdTokenVerifier;
 import com.example.expensetracker.infrastructure.security.ratelimit.RateLimited;
+import com.example.expensetracker.infrastructure.security.web.BrowserSessionCookieService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -45,17 +43,20 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.net.URI;
-import java.util.Currency;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
-import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 
 /**
  * REST controller for user account lookup, profile updates, appearance preferences, avatar uploads, and deletion.
@@ -74,13 +75,6 @@ public class UserController {
     private static final String CACHE_CONTROL_NO_STORE = "no-store";
     private static final String PRAGMA_NO_CACHE = "no-cache";
     private static final String CACHE_CONTROL_PRIVATE_AVATAR = "private, max-age=3600";
-    private static final int MAX_LOG_FIELD_LENGTH = 64;
-
-    private static final Pattern USERNAME_PATTERN = Pattern.compile("^[a-zA-Z0-9._]{3,30}$");
-    private static final Pattern SIX_DIGIT_PIN_PATTERN = Pattern.compile("^\\d{6}$");
-    private static final Set<String> VALID_ISO_4217_CODES = Currency.getAvailableCurrencies().stream()
-            .map(Currency::getCurrencyCode)
-            .collect(Collectors.toUnmodifiableSet());
 
     private final UserProfileService userProfileService;
     private final UserRegistrationService userRegistrationService;
@@ -142,7 +136,7 @@ public class UserController {
         }
 
         String trimmed = username.trim();
-        if (!USERNAME_PATTERN.matcher(trimmed).matches()) {
+        if (!UserControllerSupport.USERNAME_PATTERN.matcher(trimmed).matches()) {
             return ResponseEntity.ok(new UsernameAvailabilityDto(
                     false, null, "Username must be 3-30 alphanumeric characters, dots, or underscores"));
         }
@@ -167,7 +161,8 @@ public class UserController {
     public ResponseEntity<UsernameSuggestionsDto> suggestUsernames(
             @RequestParam(required = false, defaultValue = "user") String base) {
         List<String> suggestions = userProfileService.suggestUsernames(base);
-        log.info("Generated {} username suggestions for base='{}'", suggestions.size(), sanitizeForLog(base));
+        log.info("Generated {} username suggestions for base='{}'",
+                suggestions.size(), UserControllerSupport.sanitizeForLog(base));
         return ResponseEntity.ok(new UsernameSuggestionsDto(suggestions));
     }
 
@@ -194,7 +189,7 @@ public class UserController {
         userSecurity.validateUserAccess(userId);
         User user = userProfileService.findById(userId)
                 .orElseThrow(() -> new IllegalArgumentException("User not found"));
-        return noStoreOk(UserProfileDto.from(user));
+        return HttpResponseSupport.noStoreOk(UserProfileDto.from(user));
     }
 
     // ─── PUT /api/users/{userId} ───────────────────────────────────────────────
@@ -220,7 +215,7 @@ public class UserController {
         log.info("Received request to update profile for userId={}", userId);
         userSecurity.validateUserAccess(userId);
         User updated = userProfileService.updateProfile(userId, request.name(), request.profilePictureUrl());
-        return noStoreOk(UserProfileDto.from(updated));
+        return HttpResponseSupport.noStoreOk(UserProfileDto.from(updated));
     }
 
     // ─── PUT /api/users/{userId}/security-pin ──────────────────────────────────
@@ -256,13 +251,13 @@ public class UserController {
         log.info("Received request to update Security PIN for userId={}", userId);
         userSecurity.validateUserAccess(userId);
 
-        String normalizedPin = requireValidPin(body);
+        String normalizedPin = UserControllerSupport.requireValidPin(body);
         if (userSecurityPinService.hasSecurityPin(userId)) {
-            requireCurrentCredentialForPinChange(userId, body);
+            UserControllerSupport.requireCurrentCredentialForPinChange(userId, body, userSecurityPinService);
         }
         userSecurityPinService.updateSecurityPin(userId, normalizedPin);
         log.info("Security PIN successfully updated for userId={}", userId);
-        return noStoreOk(Map.of("message", "Security PIN updated successfully"));
+        return HttpResponseSupport.noStoreOk(Map.of("message", "Security PIN updated successfully"));
     }
 
     // ─── POST /api/users/{userId}/verify-security-pin ──────────────────────────
@@ -292,9 +287,9 @@ public class UserController {
         log.info("Received request to verify Security PIN for userId={}", userId);
         userSecurity.validateUserAccess(userId);
 
-        String normalizedPin = requireValidPin(body);
+        String normalizedPin = UserControllerSupport.requireValidPin(body);
         boolean valid = userSecurityPinService.verifySecurityPin(userId, normalizedPin);
-        return noStoreOk(new PinVerificationResponse(valid, valid ? null : "Incorrect Security PIN"));
+        return HttpResponseSupport.noStoreOk(new PinVerificationResponse(valid, valid ? null : "Incorrect Security PIN"));
     }
 
     // ─── DELETE /api/users/{userId} ───────────────────────────────────────────
@@ -336,7 +331,9 @@ public class UserController {
         User user = userProfileService.findById(userId)
                 .orElseThrow(() -> new IllegalArgumentException("User not found"));
 
-        if (!verifyDeletionCredentials(user, request)) {
+        boolean verified = UserControllerSupport.verifyDeletionCredentials(
+                user, request, deletionReauthVerifiers, passwordEncoder, userSecurityPinService, googleIdTokenVerifier);
+        if (!verified) {
             log.warn("Account deletion denied for userId={}: Invalid credentials confirmation", userId);
             boolean hasPassword = request != null && request.password() != null && !request.password().isBlank();
             String errorMsg = hasPassword
@@ -381,15 +378,10 @@ public class UserController {
         log.info("Received request to update currency for userId={}", userId);
         userSecurity.validateUserAccess(userId);
 
-        String rawCurrency = body != null ? body.currency() : null;
-        String normalizedCurrency = rawCurrency != null ? rawCurrency.trim().toUpperCase(Locale.ROOT) : "";
-        if (!VALID_ISO_4217_CODES.contains(normalizedCurrency)) {
-            throw new IllegalArgumentException("Currency must be a valid 3-letter ISO 4217 code (e.g., USD, EUR, INR)");
-        }
-
+        String normalizedCurrency = UserControllerSupport.requireValidCurrency(body);
         userProfileService.updateCurrency(userId, normalizedCurrency);
         log.info("Currency successfully updated to '{}' for userId={}", normalizedCurrency, userId);
-        return noStoreOk(Map.of(
+        return HttpResponseSupport.noStoreOk(Map.of(
                 "message", "Currency preference updated successfully",
                 "currency", normalizedCurrency
         ));
@@ -412,7 +404,7 @@ public class UserController {
             @PathVariable Long userId) {
         log.info("Received request for user appearance: userId={}", userId);
         userSecurity.validateUserAccess(userId);
-        return noStoreOk(userAppearanceService.getAppearance(userId));
+        return HttpResponseSupport.noStoreOk(userAppearanceService.getAppearance(userId));
     }
 
     // ─── PUT /api/users/{userId}/appearance ───────────────────────────────────
@@ -434,7 +426,7 @@ public class UserController {
             @Valid @RequestBody UserAppearanceDto dto) {
         log.info("Received request to update user appearance: userId={}", userId);
         userSecurity.validateUserAccess(userId);
-        return noStoreOk(userAppearanceService.updateAppearance(userId, dto));
+        return HttpResponseSupport.noStoreOk(userAppearanceService.updateAppearance(userId, dto));
     }
 
     // ─── POST /api/users/{userId}/avatar ─────────────────────────────────────
@@ -459,15 +451,15 @@ public class UserController {
         userSecurity.validateUserAccess(userId);
 
         String avatarUrl = userAvatarService.storeAvatar(userId, file);
-        return noStoreOk(new AvatarUploadResponse(avatarUrl, "Profile picture updated successfully"));
+        return HttpResponseSupport.noStoreOk(new AvatarUploadResponse(avatarUrl, "Profile picture updated successfully"));
     }
 
     // ─── GET /api/users/{userId}/avatar ──────────────────────────────────────
 
+    /** Handles HTTP GET {@code /{userId}/avatar} to get avatar. */
     @Operation(
         summary = "Get user avatar image",
         description = "Streams the authenticated user's avatar image binary directly."
-    /** Handles HTTP GET {@code /{userId}/avatar} to get avatar. */
     )
     @ApiResponses({
         @ApiResponse(responseCode = "200", description = "Avatar image bytes returned"),
@@ -481,7 +473,7 @@ public class UserController {
         return userAvatarService.getAvatar(userId)
                 .map(avatar -> {
                     if (avatar.isRedirect()) {
-                        URI safeRedirect = parseSafeHttpsUri(avatar.redirectUrl());
+                        URI safeRedirect = UserControllerSupport.parseSafeHttpsUri(avatar.redirectUrl());
                         if (safeRedirect == null) {
                             log.warn("Rejected unsafe avatar redirect URL for userId={}", userId);
                             return ResponseEntity.notFound().<byte[]>build();
@@ -502,10 +494,10 @@ public class UserController {
 
     // ─── DELETE /api/users/{userId}/avatar ───────────────────────────────────
 
+    /** Handles HTTP DELETE {@code /{userId}/avatar} to delete avatar. */
     @Operation(
         summary = "Delete user avatar image",
         description = "Removes uploaded user avatar and resets to default."
-    /** Handles HTTP DELETE {@code /{userId}/avatar} to delete avatar. */
     )
     @ApiResponses({
         @ApiResponse(responseCode = "204", description = "Avatar removed"),
@@ -519,93 +511,5 @@ public class UserController {
 
         userAvatarService.deleteAvatar(userId);
         return ResponseEntity.noContent().build();
-    }
-
-    private boolean verifyDeletionCredentials(User user, DeleteAccountRequest request) {
-        if (request == null) {
-            return false;
-        }
-        for (AccountDeletionReauthVerifier verifier : deletionReauthVerifiers) {
-            if (verifier.verify(user, request)) {
-                return true;
-            }
-        }
-        if (request.password() != null && !request.password().isBlank()) {
-            return user.getPassword() != null && passwordEncoder.matches(request.password(), user.getPassword());
-        }
-        if (request.securityPin() != null && !request.securityPin().isBlank()) {
-            return userSecurityPinService.verifySecurityPin(user.getId(), request.securityPin().trim());
-        }
-        if (request.googleIdToken() != null && !request.googleIdToken().isBlank()) {
-            try {
-                GoogleIdTokenVerifier.VerifiedIdentity identity =
-                        googleIdTokenVerifier.verify(request.googleIdToken());
-                return identity != null
-                        && identity.email() != null
-                        && user.getEmail() != null
-                        && identity.email().equalsIgnoreCase(user.getEmail());
-            } catch (Exception e) {
-                log.warn("Google ID token verification failed during account deletion for userId={}: {}",
-                        user.getId(), sanitizeForLog(e.getMessage()));
-            }
-        }
-        return false;
-    }
-
-    /**
-     * Proves the caller knows the existing PIN (or the account password) before it is replaced. Deliberately done
-     * here, outside any transaction: a wrong PIN must keep its failed-attempt count, which a rollback would erase.
-     */
-    private void requireCurrentCredentialForPinChange(Long userId, SecurityPinRequest body) {
-        String currentPin = body != null && body.currentPin() != null ? body.currentPin().trim() : "";
-        String currentPassword = body != null ? body.currentPassword() : null;
-        if (!currentPin.isEmpty()) {
-            if (!SIX_DIGIT_PIN_PATTERN.matcher(currentPin).matches()) {
-                throw new IllegalArgumentException("Current Security PIN must be exactly 6 numeric digits");
-            }
-            if (!userSecurityPinService.verifySecurityPin(userId, currentPin)) {
-                throw new IllegalArgumentException("Current Security PIN is incorrect");
-            }
-            return;
-        }
-        if (currentPassword != null && !currentPassword.isEmpty()) {
-            if (!userSecurityPinService.verifyAccountPassword(userId, currentPassword)) {
-                throw new IllegalArgumentException("Current password is incorrect");
-            }
-            return;
-        }
-        throw new IllegalArgumentException(
-                "Enter your current Security PIN (or your account password) to change your PIN");
-    }
-
-    private static String requireValidPin(SecurityPinRequest body) {
-        String pin = body != null ? body.pin() : null;
-        if (pin == null || !SIX_DIGIT_PIN_PATTERN.matcher(pin.trim()).matches()) {
-            throw new IllegalArgumentException("Security PIN must be exactly 6 numeric digits");
-        }
-        return pin.trim();
-    }
-
-    private static <T> ResponseEntity<T> noStoreOk(T body) {
-        return HttpResponseSupport.noStoreOk(body);
-    }
-
-    private static URI parseSafeHttpsUri(String rawUrl) {
-        if (rawUrl == null || rawUrl.isBlank()) {
-            return null;
-        }
-        try {
-            URI uri = URI.create(rawUrl.trim());
-            if ("https".equalsIgnoreCase(uri.getScheme()) && uri.getHost() != null && !uri.getHost().isBlank()) {
-                return uri;
-            }
-        } catch (IllegalArgumentException _) {
-            return null;
-        }
-        return null;
-    }
-
-    private static String sanitizeForLog(String value) {
-        return LoggingUtils.sanitize(value, MAX_LOG_FIELD_LENGTH);
     }
 }
