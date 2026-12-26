@@ -133,9 +133,12 @@ export class SpatialEngine {
     });
     window.addEventListener("pointerup", () => { this.drag.active = false; });
 
+    let cachedMaxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+    window.addEventListener("resize", () => {
+      cachedMaxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+    }, { passive: true });
     window.addEventListener("scroll", () => {
-      const max = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
-      this.scrollRatio = Math.min(1, Math.max(0, window.scrollY / max));
+      this.scrollRatio = Math.min(1, Math.max(0, window.scrollY / cachedMaxScroll));
     }, { passive: true });
 
     document.addEventListener("visibilitychange", () => {

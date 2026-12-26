@@ -126,15 +126,24 @@ export function initFloatingDock() {
 
   // Zero-click macOS Gaussian magnification curve on pointer glide
   let raf = 0, lastX = 0;
+  let btnCenters = [];
+  const cacheCenters = () => {
+    btnCenters = btns.map((b) => {
+      const r = b.getBoundingClientRect();
+      return r.left + r.width * 0.5;
+    });
+  };
+  dock.addEventListener("pointerenter", cacheCenters, { passive: true });
+  window.addEventListener("resize", cacheCenters, { passive: true });
   dock.addEventListener("pointermove", (e) => {
     lastX = e.clientX;
+    if (!btnCenters.length) cacheCenters();
     if (raf) return;
     raf = requestAnimationFrame(() => {
       raf = 0;
       const radius = 128;
-      btns.forEach((b) => {
-        const r = b.getBoundingClientRect();
-        const cx = r.left + r.width * 0.5;
+      btns.forEach((b, i) => {
+        const cx = btnCenters[i] ?? 0;
         const dist = Math.abs(lastX - cx);
         if (dist < radius) {
           const t = Math.cos((dist / radius) * (Math.PI * 0.5));

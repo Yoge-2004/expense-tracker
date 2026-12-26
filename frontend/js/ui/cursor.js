@@ -25,7 +25,7 @@ export function initLuxuryCursor() {
       background: var(--c4, #d4ae6d);
       box-shadow: 0 0 8px rgba(var(--c4-rgb, 212,174,109), 0.7);
       transform: rotate(45deg);
-      transition: transform 0.2s cubic-bezier(0.16,1,0.3,1), width 0.18s ease, height 0.18s ease, background 0.18s ease;
+      transition: transform 0.2s cubic-bezier(0.16,1,0.3,1), background-color 0.18s ease;
     }
     .luxe-cursor-core.is-pointer .luxe-cursor-core-gem {
       transform: rotate(135deg) scale(1.22);
@@ -36,8 +36,7 @@ export function initLuxuryCursor() {
       transform: rotate(45deg) scale(0.65);
     }
     .luxe-cursor-core.is-text .luxe-cursor-core-gem {
-      width: 2.5px; height: 20px; margin: -6px 0 0 2.5px;
-      border-radius: 2px; transform: rotate(0deg);
+      border-radius: 2px; transform: scaleX(0.32) scaleY(2.5);
       background: var(--c1, #4b9aab);
     }
 
@@ -46,8 +45,7 @@ export function initLuxuryCursor() {
       margin: -19px 0 0 -19px; pointer-events: none; z-index: 9998;
       display: grid; place-items: center;
       transform: translate3d(-100px, -100px, 0);
-      transition: width 0.22s cubic-bezier(0.16,1,0.3,1), height 0.22s cubic-bezier(0.16,1,0.3,1),
-                  margin 0.22s cubic-bezier(0.16,1,0.3,1), opacity 0.18s ease;
+      transition: opacity 0.18s ease;
     }
     .luxe-reticle-svg {
       position: absolute; inset: 0; width: 100%; height: 100%;
@@ -68,14 +66,11 @@ export function initLuxuryCursor() {
       white-space: nowrap;
     }
 
-    .luxe-cursor-reticle.is-pointer {
-      width: 48px; height: 48px; margin: -24px 0 0 -24px;
-    }
     .luxe-cursor-reticle.is-pointer .luxe-reticle-svg {
-      transform: rotate(45deg);
+      transform: rotate(45deg) scale(1.26);
     }
-    .luxe-cursor-reticle.has-label {
-      width: 60px; height: 60px; margin: -30px 0 0 -30px;
+    .luxe-cursor-reticle.has-label .luxe-reticle-svg {
+      transform: scale(1.58);
     }
     .luxe-cursor-reticle.has-label .luxe-reticle-badge {
       opacity: 1; transform: scale(1);
@@ -83,8 +78,8 @@ export function initLuxuryCursor() {
       background: rgba(var(--c1-rgb, 75,154,171), 0.85);
       border: 1px solid rgba(var(--c1-rgb, 75,154,171), 0.9);
     }
-    .luxe-cursor-reticle.is-drag {
-      width: 68px; height: 68px; margin: -34px 0 0 -34px;
+    .luxe-cursor-reticle.is-drag .luxe-reticle-svg {
+      transform: scale(1.78);
     }
     .luxe-cursor-reticle.is-drag .luxe-reticle-badge {
       opacity: 1; transform: scale(1);
@@ -93,7 +88,8 @@ export function initLuxuryCursor() {
       color: #0f1619;
       border: 1px solid var(--c4, #d4ae6d);
     }
-    .luxe-cursor-reticle.is-text { opacity: 0.16; width: 24px; height: 24px; margin: -12px 0 0 -12px; }
+    .luxe-cursor-reticle.is-text { opacity: 0.16; }
+    .luxe-cursor-reticle.is-text .luxe-reticle-svg { transform: scale(0.63); }
     .luxe-cursor-reticle.is-down .luxe-reticle-svg { transform: scale(0.82); }
     .luxe-cursor-hidden { opacity: 0 !important; }
   `;

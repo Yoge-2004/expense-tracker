@@ -249,9 +249,8 @@ function applyNavGroup(g = "overview") {
     sec.style.display = show ? "" : "none";
     if (show) {
       sec.classList.remove("section-glide-in");
-      void sec.offsetWidth;
       sec.style.animationDelay = `${Math.min(visIdx * 55, 240)}ms`;
-      sec.classList.add("section-glide-in");
+      requestAnimationFrame(() => sec.classList.add("section-glide-in"));
       sec.classList.add("is-revealed");
       sec.querySelectorAll(".reveal-ready").forEach(c => c.classList.add("is-revealed"));
       visIdx++;
@@ -265,8 +264,14 @@ function applyNavGroup(g = "overview") {
 }
 function switchNavGroupSmooth(group) {
   const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
-  if (!reduced && typeof document.startViewTransition === "function") {
-    document.startViewTransition(() => applyNavGroup(group));
+  if (!reduced && !document.hidden && typeof document.startViewTransition === "function") {
+    try {
+      const vt = document.startViewTransition(() => applyNavGroup(group));
+      vt?.ready?.catch(() => {});
+      vt?.finished?.catch(() => {});
+    } catch {
+      applyNavGroup(group);
+    }
   } else {
     applyNavGroup(group);
   }
@@ -515,7 +520,25 @@ bus.on("expense:edit", (id) => {
   bus.emit("expense:ai:reset");
   modal.open("expenseModal");
 });
-bus.on("expense:delete", async (id) => { try { await finance.deleteExpense(id); toast.show("Expense deleted"); void refreshData(); } catch (err) { toast.error(err.message); } });
+bus.on("expense:delete", async (id) => {
+  const item = rawSnapshot.expenses.find(x => Number(x.id) === Number(id));
+  const label = item?.description ? `"${item.description}"` : "this expense";
+  const ok = await uiConfirm({
+    eyebrow: "Delete Expense",
+    title: "Confirm Deletion",
+    message: `Permanently delete ${label}? This action cannot be undone.`,
+    confirmText: "Delete",
+    danger: true,
+  });
+  if (!ok) return;
+  try {
+    await finance.deleteExpense(id);
+    toast.show("Expense deleted");
+    void refreshData();
+  } catch (err) {
+    toast.error(err.message);
+  }
+});
 bus.on("expense:split", (id) => {
   const item = rawSnapshot.expenses.find(x => Number(x.id) === id); if (!item) return;
   document.getElementById("loanPerson").value = "";
@@ -529,10 +552,23 @@ bus.on("expense:split", (id) => {
 
 // Income, Budgets, Goals, Loans CRUD moved to features/planning-crud-plugin.js
 
+let notifVisibleLimit = 40;
 function renderNotificationsListDom() {
   const el = document.getElementById("notifList"); if (!el) return;
   const list = rawSnapshot.notifications || [];
-  el.innerHTML = list.length ? list.map(n => `<div class="tx-row" style="min-height:54px;"><div><strong>${esc(n.title || "Alert")}</strong><div class="plan-sub">${esc(n.message || n.body || "")}</div></div><div style="display:flex;gap:6px;align-items:center;"><span class="badge ${n.read ? "" : "badge-warn"}">${n.read ? "Read" : "New"}</span><button type="button" class="btn btn-xs btn-danger" data-del-notif="${esc(n.id)}" title="Delete notification" aria-label="Delete notification">&times;</button></div></div>`).join("") : `<p class="plan-sub">All caught up — no notifications.</p>`;
+  if (!list.length) {
+    el.innerHTML = `<p class="plan-sub">All caught up — no notifications.</p>`;
+    return;
+  }
+  const visible = list.slice(0, notifVisibleLimit);
+  const moreBtn = list.length > notifVisibleLimit
+    ? `<div style="display:flex;justify-content:center;padding-top:10px;"><button type="button" class="btn btn-xs" id="notifLoadMoreBtn">Show more (${list.length - notifVisibleLimit} remaining)</button></div>`
+    : "";
+  el.innerHTML = visible.map(n => `<div class="tx-row" style="min-height:54px;"><div><strong>${esc(n.title || "Alert")}</strong><div class="plan-sub">${esc(n.message || n.body || "")}</div></div><div style="display:flex;gap:6px;align-items:center;"><span class="badge ${n.read ? "" : "badge-warn"}">${n.read ? "Read" : "New"}</span><button type="button" class="btn btn-xs btn-danger" data-del-notif="${esc(n.id)}" title="Delete notification" aria-label="Delete notification">&times;</button></div></div>`).join("") + moreBtn;
+  document.getElementById("notifLoadMoreBtn")?.addEventListener("click", () => {
+    notifVisibleLimit += 40;
+    renderNotificationsListDom();
+  }, { once: true });
 }
 function renderNotificationsModal() {
   renderNotificationsListDom();
@@ -652,8 +688,7 @@ document.addEventListener("click", (e) => {
   requestAnimationFrame(() => {
     host.querySelectorAll(".tab-pane:not([hidden]), .ledger-list, .plan-grid, #mlResultBox").forEach((pane) => {
       pane.classList.remove("tab-panel-enter");
-      void pane.offsetWidth;
-      pane.classList.add("tab-panel-enter");
+      requestAnimationFrame(() => pane.classList.add("tab-panel-enter"));
     });
   });
 });
@@ -679,15 +714,13 @@ document.getElementById("mfPrev")?.addEventListener("click", () => {
   const b = document.getElementById("mfBody");
   if (!b) return;
   b.classList.remove("mf-slide-next", "mf-slide-prev");
-  void b.offsetWidth;
-  b.classList.add("mf-slide-prev");
+  requestAnimationFrame(() => b.classList.add("mf-slide-prev"));
 });
 document.getElementById("mfNext")?.addEventListener("click", () => {
   const b = document.getElementById("mfBody");
   if (!b) return;
   b.classList.remove("mf-slide-next", "mf-slide-prev");
-  void b.offsetWidth;
-  b.classList.add("mf-slide-next");
+  requestAnimationFrame(() => b.classList.add("mf-slide-next"));
 });
 ["whatIfTrim", "whatIfBoost"].forEach((id) => {
   document.getElementById(id)?.addEventListener("input", () => {
@@ -695,8 +728,7 @@ document.getElementById("mfNext")?.addEventListener("click", () => {
       const el = document.getElementById(bid);
       if (!el) return;
       el.classList.remove("badge-pulse-pop");
-      void el.offsetWidth;
-      el.classList.add("badge-pulse-pop");
+      requestAnimationFrame(() => el.classList.add("badge-pulse-pop"));
     });
   });
 });

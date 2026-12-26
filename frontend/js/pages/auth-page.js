@@ -79,14 +79,14 @@ if (!document.getElementById("authSpinnerKeyframes")) {
 document.getElementById("loginForm")?.addEventListener("submit", async (e) => {
   e.preventDefault();
   const submitBtn = e.target.querySelector('button[type="submit"]');
-  setBtnBusy(submitBtn, true, "Signing in...");
+  setBtnBusy(submitBtn, true, "Signing in…");
   try {
     await auth.login(
       document.getElementById("loginEmail").value.trim(),
       document.getElementById("loginPassword").value,
       shouldRememberLogin()
     );
-    setBtnBusy(submitBtn, true, "Opening cockpit...");
+    setBtnBusy(submitBtn, true, "Opening cockpit…");
     toast.show("Welcome back — unlocking cockpit");
     window.location.href = "dashboard.html";
   } catch (err) {
@@ -98,10 +98,10 @@ document.getElementById("loginForm")?.addEventListener("submit", async (e) => {
 document.getElementById("passkeyLoginBtn")?.addEventListener("click", async (e) => {
   const btn = e.currentTarget;
   const id = document.getElementById("loginEmail")?.value.trim() || "";
-  setBtnBusy(btn, true, "Waiting for passkey...");
+  setBtnBusy(btn, true, "Waiting for passkey…");
   try {
     await auth.passkeyLogin(id, shouldRememberLogin());
-    setBtnBusy(btn, true, "Opening cockpit...");
+    setBtnBusy(btn, true, "Opening cockpit…");
     window.location.href = "dashboard.html";
   } catch (err) {
     setBtnBusy(btn, false);
@@ -170,11 +170,11 @@ function handleGoogleCredential(response) {
     setBtnBusy(gBtn, false);
     return toast.error("Google did not return a valid credential");
   }
-  setBtnBusy(gBtn, true, "Verifying Google account...");
-  toast.show("Verifying your Google account...");
+  setBtnBusy(gBtn, true, "Verifying Google account…");
+  toast.show("Verifying your Google account…");
   auth.googleOAuth(response.credential, shouldRememberLogin())
     .then(() => {
-      setBtnBusy(gBtn, true, "Opening cockpit...");
+      setBtnBusy(gBtn, true, "Opening cockpit…");
       toast.show("Signed in with Google — unlocking cockpit");
       window.location.href = "dashboard.html";
     })
@@ -216,7 +216,7 @@ if (document.getElementById("googleLoginBtn")) {
 
 document.getElementById("googleLoginBtn")?.addEventListener("click", async (e) => {
   const btn = e.currentTarget;
-  setBtnBusy(btn, true, "Connecting to Google...");
+  setBtnBusy(btn, true, "Connecting to Google…");
   try {
     let clientId = await warmUpGoogleSignIn();
     if (!clientId) {
@@ -236,7 +236,7 @@ document.getElementById("googleLoginBtn")?.addEventListener("click", async (e) =
       _googleInitializedClientId = clientId;
     }
 
-    setBtnBusy(btn, true, "Waiting for Google...");
+    setBtnBusy(btn, true, "Waiting for Google…");
     let promptSettled = false;
     const safetyReset = setTimeout(() => {
       if (!promptSettled) setBtnBusy(btn, false);
