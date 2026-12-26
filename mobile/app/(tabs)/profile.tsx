@@ -984,9 +984,9 @@ export default function ProfileScreen() {
             </View>
             <View style={{ flex: 1, minWidth: 0 }}>
         {/* 2. Auto-capture & alerts */}
-        {(settingsTab === 'all' || settingsTab === 'capture') && (() => {
-          const alertsExpanded = settingsTab === 'capture' || showAlertSwitches;
-          const smsExpanded = settingsTab === 'capture' || showSmsTools;
+        {(() => {
+          const alertsExpanded = showAlertSwitches;
+          const smsExpanded = showSmsTools;
 
           const reminderRows = (
             <>
@@ -1025,7 +1025,7 @@ export default function ProfileScreen() {
                 subtitle="Auto-capture expenses from SMS alerts"
                 value={instantDebitEnabled}
                 onValueChange={handleToggleInstantDebit}
-                isLast={settingsTab === 'capture'}
+                isLast={false}
               />
             </>
           );
@@ -1063,58 +1063,38 @@ export default function ProfileScreen() {
           );
 
           return (
-            <StaggeredView key={`capture-${settingsTab}`} delay={settingsTab === 'all' ? 40 : 0} duration={240} direction="up">
+            <StaggeredView key="capture-all" delay={40} duration={240} direction="up">
               <Text style={[styles.sectionTitle, { color: c.textMuted }]}>
-                {settingsTab === 'capture' ? 'Reminders & notifications' : 'Auto-capture & alerts'}
+                Auto-capture & alerts
               </Text>
               <NotificationCaptureCard colors={c} />
               <SettingsSection colors={c}>
-                {settingsTab !== 'capture' && (
-                  <SettingsRow
-                    colors={c}
-                    icon="notifications-outline"
-                    iconTone="primary"
-                    title="Reminders & alert toggles"
-                    subtitle={alertsExpanded ? 'Hide daily check-ins, insights & debit alerts' : 'Daily check-ins, smart schedule & confirmations'}
-                    showChevron
-                    chevronIcon={alertsExpanded ? 'chevron-up' : 'chevron-down'}
-                    accessibilityExpanded={alertsExpanded}
-                    onPress={() => setShowAlertSwitches((prev) => !prev)}
-                  />
-                )}
+                <SettingsRow
+                  colors={c}
+                  icon="notifications-outline"
+                  iconTone="primary"
+                  title="Reminders & alert toggles"
+                  subtitle={alertsExpanded ? 'Hide daily check-ins, insights & debit alerts' : 'Daily check-ins, smart schedule & confirmations'}
+                  showChevron
+                  chevronIcon={alertsExpanded ? 'chevron-up' : 'chevron-down'}
+                  accessibilityExpanded={alertsExpanded}
+                  onPress={() => setShowAlertSwitches((prev) => !prev)}
+                />
                 {alertsExpanded && reminderRows}
-                {settingsTab !== 'capture' && (
-                  <SettingsRow
-                    colors={c}
-                    icon="construct-outline"
-                    iconTone="primary"
-                    title="SMS tools & diagnostics"
-                    subtitle={smsExpanded ? 'Hide clipboard ingest, test alert & system settings' : 'Clipboard ingest, test alert & system settings'}
-                    showChevron
-                    chevronIcon={smsExpanded ? 'chevron-up' : 'chevron-down'}
-                    isLast={!smsExpanded}
-                    accessibilityExpanded={smsExpanded}
-                    onPress={() => setShowSmsTools((prev) => !prev)}
-                  />
-                )}
-                {settingsTab !== 'capture' && smsExpanded && smsToolRows}
+                <SettingsRow
+                  colors={c}
+                  icon="construct-outline"
+                  iconTone="primary"
+                  title="SMS tools & diagnostics"
+                  subtitle={smsExpanded ? 'Hide clipboard ingest, test alert & system settings' : 'Clipboard ingest, test alert & system settings'}
+                  showChevron
+                  chevronIcon={smsExpanded ? 'chevron-up' : 'chevron-down'}
+                  isLast={!smsExpanded}
+                  accessibilityExpanded={smsExpanded}
+                  onPress={() => setShowSmsTools((prev) => !prev)}
+                />
+                {smsExpanded && smsToolRows}
               </SettingsSection>
-
-              {settingsTab === 'capture' && (
-                <>
-                  <SettingsSection colors={c} title="SMS tools & diagnostics">
-                    {smsToolRows}
-                  </SettingsSection>
-                  <View style={[styles.infoCallout, { backgroundColor: c.cardTotalBg }]}>
-                    <Text style={[styles.infoCalloutText, { color: c.text }]}>
-                      <Text style={{ fontWeight: '700' }}>How bank SMS capture works: </Text>
-                      {Platform.OS === 'ios'
-                        ? 'Copy a debit alert or set up Apple Shortcuts. ExpenseTracker parses the amount and merchant when you open the app or tap Paste SMS on Add.'
-                        : 'Enable Notification Access and Bank SMS permission for automatic background capture, or tap Paste SMS on Add / Ingest copied bank SMS above.'}
-                    </Text>
-                  </View>
-                </>
-              )}
             </StaggeredView>
           );
         })()}
