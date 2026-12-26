@@ -314,9 +314,7 @@
   -webkit-overflow-scrolling: touch;
 }
 .tx-row {
-  contain: layout style paint;
-  content-visibility: auto;
-  contain-intrinsic-size: auto 82px;
+  contain: layout style;
 }
 .card {
   contain: layout style;
@@ -932,7 +930,7 @@ body.spatial-inspect .app-shell {
   background: rgba(12, 18, 22, 0.82); color: var(--ink);
   font-size: 0.78rem; font-weight: 600; letter-spacing: 0.06em;
   box-shadow: 0 20px 44px -12px rgba(0, 0, 0, 0.75);
-  backdrop-filter: blur(16px); cursor: pointer;
+  backdrop-filter: none; cursor: pointer;
   transition: opacity 0.38s ease, transform 0.42s cubic-bezier(0.16, 1, 0.3, 1);
 }
 body.spatial-inspect .spatial-exit-pill {
@@ -955,7 +953,7 @@ body.spatial-inspect .spatial-exit-pill {
     border: 1px solid rgba(var(--c4-rgb), 0.22) !important;
     background: linear-gradient(180deg, rgba(14, 21, 25, 0.78) 0%, rgba(10, 15, 19, 0.86) 100%) !important;
     box-shadow: inset 0 1px 0 rgba(255, 248, 232, 0.14), 0 24px 60px -22px rgba(0, 0, 0, 0.78) !important;
-    backdrop-filter: blur(18px) saturate(140%);
+    backdrop-filter: none;
   }
   [data-theme="light"] .rail {
     background: linear-gradient(180deg, rgba(247, 243, 235, 0.82) 0%, rgba(238, 232, 220, 0.88) 100%) !important;
@@ -971,7 +969,7 @@ body.spatial-inspect .spatial-exit-pill {
     border: 1px solid rgba(var(--c4-rgb), 0.22) !important;
     background: rgba(14, 21, 25, 0.74) !important;
     box-shadow: inset 0 1px 0 rgba(255, 248, 232, 0.14), 0 16px 40px -18px rgba(0, 0, 0, 0.7) !important;
-    backdrop-filter: blur(18px) saturate(140%);
+    backdrop-filter: none;
   }
   [data-theme="light"] .topbar {
     background: rgba(252, 249, 243, 0.82) !important;
@@ -1174,7 +1172,7 @@ body.spatial-inspect .spatial-exit-pill {
     position: sticky !important; top: 0 !important; z-index: 50 !important;
     margin: 0 !important; border-radius: 0 !important;
     padding: 10px 14px !important; gap: 10px !important;
-    backdrop-filter: blur(16px) saturate(140%);
+    backdrop-filter: none;
   }
   .search-box { max-width: none !important; }
   .shell { padding: 16px 16px 88px !important; }
@@ -1979,14 +1977,14 @@ html[data-theme="light"] .tx-row:hover {
    NEXT-LEVEL DASHBOARD ARCHITECTURE — Luminous Rail, Bento KPIs & Rows
    ========================================================================== */
 .topbar {
-  backdrop-filter: blur(20px) saturate(150%);
-  -webkit-backdrop-filter: blur(20px) saturate(150%);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
   border-bottom: 1px solid var(--line-soft);
 }
 
 .rail {
-  backdrop-filter: blur(24px) saturate(155%);
-  -webkit-backdrop-filter: blur(24px) saturate(155%);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 
 .nav-btn {
@@ -2377,8 +2375,8 @@ body.has-wallpaper .luxe-vault {
 /* Calmer, refined topbar: utility icons whisper until hovered; primary CTA stands alone */
 .topbar {
   padding: 13px 26px;
-  backdrop-filter: blur(18px) saturate(140%);
-  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 .topbar-right .btn-icon {
   background: transparent;
@@ -2462,3 +2460,402 @@ body.has-wallpaper .luxe-vault {
 @media (prefers-reduced-motion: reduce) {
   .section-glide-in, .card, .kpi-tile, .tx-row { animation: none !important; transition: none !important; }
 }
+
+/* v1.4.0-admin-mobile-overhaul */
+@media (max-width: 768px) {
+  body.admin-page .topbar {
+    margin: 10px 10px 4px !important;
+    padding: 12px 14px !important;
+    border-radius: 16px !important;
+    flex-direction: column;
+    align-items: stretch !important;
+    gap: 10px !important;
+    height: auto !important;
+  }
+  body.admin-page .topbar-left {
+    width: 100%;
+    flex-wrap: wrap;
+    justify-content: flex-start !important;
+    align-items: center;
+    gap: 6px 8px !important;
+  }
+  body.admin-page .topbar-left h1 {
+    width: 100%;
+    font-size: 1.2rem !important;
+    line-height: 1.2;
+    white-space: normal !important;
+  }
+  body.admin-page .topbar-right {
+    width: 100%;
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px !important;
+    align-items: stretch;
+  }
+  body.admin-page .topbar-right #openCreateUserBtn {
+    grid-column: 1 / -1;
+  }
+  body.admin-page .topbar-right .btn {
+    min-height: 36px;
+    justify-content: center;
+    text-align: center;
+    white-space: nowrap;
+    padding: 7px 10px !important;
+    font-size: 0.78rem !important;
+  }
+  body.admin-page .topbar-right [data-toggle-theme] {
+    width: 100% !important;
+  }
+
+  body.admin-page .shell {
+    padding: 10px 10px 56px !important;
+    gap: 12px !important;
+  }
+  body.admin-page .shell > .card {
+    padding: 14px 12px !important;
+    border-radius: 16px !important;
+  }
+
+  /* 6-KPI Executive Plinth */
+  body.admin-page .kpi-4.admin-kpi-6 {
+    padding: 0 !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 0 !important;
+    border-radius: 16px !important;
+  }
+  body.admin-page .kpi-4.admin-kpi-6 > .kpi-tile {
+    padding: 12px !important;
+    border-right: 1px solid var(--line-soft) !important;
+    border-bottom: 1px solid var(--line-soft) !important;
+  }
+  body.admin-page .kpi-4.admin-kpi-6 > .kpi-tile:nth-child(2n) {
+    border-right: 0 !important;
+  }
+  body.admin-page .kpi-4.admin-kpi-6 > .kpi-tile:nth-last-child(-n+2) {
+    border-bottom: 0 !important;
+  }
+  body.admin-page .kpi-val {
+    font-size: clamp(1rem, 4.4vw, 1.25rem) !important;
+    line-height: 1.2;
+    word-break: break-word;
+  }
+  body.admin-page .kpi-tile small,
+  body.admin-page .kpi-tile .kpi-sub {
+    font-size: 0.68rem !important;
+    line-height: 1.3;
+  }
+
+  /* Horizontal snap-scrolling Governance Tab Bar */
+  body.admin-page #adminTabs {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch;
+    scroll-snap-type: x proximity;
+    scrollbar-width: none;
+    gap: 6px !important;
+    padding: 2px 2px 6px !important;
+    margin: 0 -2px;
+  }
+  body.admin-page #adminTabs::-webkit-scrollbar { display: none; }
+  body.admin-page #adminTabs .slicer-pill {
+    scroll-snap-align: start;
+    white-space: nowrap;
+    flex-shrink: 0;
+    min-height: 36px;
+    padding: 7px 13px !important;
+    font-size: 0.78rem !important;
+  }
+
+  /* Section Headers & Toolbars across all 7 panels */
+  body.admin-page .sec-head {
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 10px !important;
+    margin-bottom: 12px !important;
+  }
+  body.admin-page .sec-head h2 {
+    font-size: 1.12rem !important;
+    line-height: 1.25;
+  }
+  body.admin-page .sec-head > div:last-child {
+    width: 100%;
+  }
+  body.admin-page .sec-head > .btn,
+  body.admin-page .sec-head > .badge {
+    align-self: flex-start;
+  }
+  body.admin-page #triggerRetrainBtn,
+  body.admin-page #exportLedgerJsonBtn,
+  body.admin-page #exportAuditBtn,
+  body.admin-page #refreshSysLogsBtn {
+    width: 100%;
+    justify-content: center;
+    min-height: 38px;
+  }
+
+  /* Resilience action toolbar */
+  body.admin-page #adm-panel-resilience .sec-head > div:last-child {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px !important;
+  }
+  body.admin-page #adm-panel-resilience #hfBackupBtn {
+    grid-column: 1 / -1;
+  }
+  body.admin-page #adm-panel-resilience .sec-head .btn {
+    width: 100%;
+    justify-content: center;
+    min-height: 36px;
+    font-size: 0.76rem !important;
+    padding: 7px 8px !important;
+  }
+
+  /* Role filter pills strip */
+  body.admin-page #adminRoleFilters {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    overflow-x: auto;
+    scrollbar-width: none;
+    width: 100%;
+    gap: 6px;
+    padding-bottom: 2px;
+  }
+  body.admin-page #adminRoleFilters::-webkit-scrollbar { display: none; }
+  body.admin-page #adminRoleFilters .slicer-pill {
+    flex-shrink: 0;
+    min-height: 32px;
+    font-size: 0.76rem;
+  }
+
+  /* ML Governance inner KPI strip, fleet grid, test box, and log scroll box */
+  body.admin-page #adminMlStats .kpi-4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 8px !important;
+    border-radius: 0 !important;
+    overflow: visible !important;
+  }
+  body.admin-page #adminMlStats .kpi-4 > .kpi-tile {
+    border: 1px solid var(--line-soft) !important;
+    border-radius: 12px !important;
+    background: var(--surface-2) !important;
+    padding: 11px 12px !important;
+  }
+  body.admin-page #mlLogScrollBox {
+    padding: 6px !important;
+    max-height: 360px !important;
+    border-radius: 12px !important;
+  }
+  body.admin-page #mlTestPredBtn {
+    width: 100%;
+    min-height: 38px;
+    justify-content: center;
+  }
+
+  /* System Telemetry 2-column compact metric grid */
+  body.admin-page #sysTelemetryGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 8px !important;
+  }
+  body.admin-page #sysTelemetryGrid > .card {
+    padding: 11px 12px !important;
+    border-radius: 12px !important;
+  }
+  body.admin-page [data-log-filter] {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    overflow-x: auto;
+    scrollbar-width: none;
+    max-width: 100%;
+    gap: 6px;
+  }
+  body.admin-page [data-log-filter]::-webkit-scrollbar { display: none; }
+  body.admin-page [data-log-filter] .slicer-pill { flex-shrink: 0; }
+
+  /* Broadcast form & quick chips */
+  body.admin-page #broadcastForm {
+    max-width: 100% !important;
+  }
+  body.admin-page #broadcastForm .field-row {
+    grid-template-columns: 1fr !important;
+  }
+  body.admin-page #broadcastForm button[type="submit"] {
+    width: 100%;
+    min-height: 42px;
+    justify-content: center;
+  }
+  body.admin-page #bcTemplates {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  body.admin-page #bcTemplates .quick-chip {
+    min-height: 34px;
+    font-size: 0.78rem;
+  }
+
+  /* Platform Ledger tables */
+  body.admin-page [data-adm-panel="ledger"] .data-table th,
+  body.admin-page [data-adm-panel="ledger"] .data-table td {
+    padding: 8px 6px !important;
+    font-size: 0.75rem !important;
+  }
+  body.admin-page [data-adm-panel="ledger"] .data-table td:first-child,
+  body.admin-page [data-adm-panel="ledger"] .data-table td:last-child {
+    white-space: nowrap;
+  }
+
+  /* Resilience content rows */
+  body.admin-page #resilienceBody .tx-row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+    padding: 11px 12px;
+    overflow-wrap: anywhere;
+  }
+
+  /* Admin Modals on mobile */
+  body.admin-page dialog.modal-backdrop .modal-box {
+    width: calc(100vw - 20px) !important;
+    max-width: calc(100vw - 20px) !important;
+    max-height: 90dvh;
+    overflow-y: auto;
+    padding: 16px 14px !important;
+    border-radius: 16px !important;
+  }
+  body.admin-page dialog.modal-backdrop .field-row {
+    grid-template-columns: 1fr !important;
+  }
+}
+
+@media (max-width: 640px) {
+  /* Transform Audit, ML, and Spring Log Consoles into clean 2-row readable entries */
+  body.admin-page .log-console {
+    padding: 6px !important;
+    gap: 6px !important;
+    max-height: 360px !important;
+  }
+  body.admin-page .log-entry {
+    grid-template-columns: auto minmax(0, 1fr) !important;
+    row-gap: 4px !important;
+    column-gap: 8px !important;
+    padding: 8px 10px !important;
+    align-items: center !important;
+  }
+  body.admin-page .log-badge {
+    grid-column: 1;
+    grid-row: 1;
+    font-size: 0.62rem !important;
+  }
+  body.admin-page .log-ts {
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: end;
+    font-size: 0.64rem !important;
+    opacity: 0.85;
+  }
+  body.admin-page .log-msg {
+    grid-column: 1 / -1 !important;
+    grid-row: 2 !important;
+    font-size: 0.72rem !important;
+    line-height: 1.45 !important;
+    overflow-wrap: anywhere !important;
+    word-break: break-word !important;
+  }
+
+  /* Transform Users table into clean stacked mobile cards (zero horizontal scroll & zero clipped Actions menu) */
+  body.admin-page #adm-panel-users .table-wrap {
+    overflow: visible !important;
+  }
+  body.admin-page #adm-panel-users .data-table,
+  body.admin-page #adm-panel-users .data-table tbody {
+    display: block;
+    width: 100%;
+  }
+  body.admin-page #adm-panel-users .data-table thead {
+    display: none;
+  }
+  body.admin-page #adm-panel-users .data-table tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px 10px;
+    padding: 12px;
+    margin-bottom: 10px;
+    border-radius: 14px;
+    background: var(--surface-2);
+    border: 1px solid var(--line-soft);
+  }
+  body.admin-page #adm-panel-users .data-table tbody tr:last-child {
+    margin-bottom: 0;
+  }
+  body.admin-page #adm-panel-users .data-table tbody td {
+    display: block;
+    padding: 0 !important;
+    border: 0 !important;
+    min-width: 0;
+  }
+  body.admin-page #adm-panel-users .data-table tbody td:nth-child(1) {
+    grid-column: 2;
+    grid-row: 1;
+    font-size: 0.7rem;
+    color: var(--muted);
+    align-self: start;
+    justify-self: end;
+  }
+  body.admin-page #adm-panel-users .data-table tbody td:nth-child(1)::before {
+    content: "#";
+  }
+  body.admin-page #adm-panel-users .data-table tbody td:nth-child(2) {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  body.admin-page #adm-panel-users .data-table tbody td:nth-child(3) {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    font-size: 0.78rem;
+    color: var(--muted);
+    overflow-wrap: anywhere;
+  }
+  body.admin-page #adm-panel-users .data-table tbody td:nth-child(4) {
+    grid-column: 1 / -1;
+    grid-row: 3;
+  }
+  body.admin-page #adm-panel-users .data-table tbody td:nth-child(5) {
+    grid-column: 1 / -1;
+    grid-row: 4;
+    padding-top: 8px !important;
+    margin-top: 2px;
+    border-top: 1px solid var(--line-soft) !important;
+  }
+  body.admin-page #adm-panel-users .data-table tbody td:nth-child(5) > div {
+    flex-wrap: wrap !important;
+    justify-content: space-between;
+    width: 100%;
+  }
+  /* Keep single-cell empty/restricted rows full width */
+  body.admin-page #adm-panel-users .data-table tbody td[colspan] {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    justify-self: stretch;
+  }
+  body.admin-page #adm-panel-users .data-table tbody td[colspan]::before {
+    content: none;
+  }
+
+  /* ML Pending Queue & Run History rows */
+  body.admin-page #adminMlStats .tx-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    padding: 11px 12px;
+  }
+  body.admin-page #adminMlStats .tx-row > div:last-child {
+    width: 100%;
+    justify-content: flex-end;
+  }
+}
+
+/* v1.4.0-list-scroll-perf */
+.tx-row::before, .tx-row::after { display: none !important; content: none !important; }
+.tx-row { transition: background-color 0.14s ease, border-color 0.14s ease !important; }
+.tx-row:hover { transform: none !important; box-shadow: none !important; }
