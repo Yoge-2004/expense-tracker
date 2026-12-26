@@ -18,6 +18,12 @@ const RBAC_CONTROL_RULES = [
   ['[data-adm-tab="broadcast"]', "canBroadcastNotifications"],
 ];
 
+/**
+ * Creates a keyboard-accessible tab controller for the Admin Console navigation bar.
+ *
+ * @param {string} [tabsContainerId="adminTabs"] - DOM ID of the tablist container element.
+ * @returns {{register: Function, activate: Function, getActive: Function}} Tab registry API.
+ */
 export function createAdminTabRegistry(tabsContainerId = "adminTabs") {
   const loaders = new Map();
   let activeTab = "users";
@@ -80,6 +86,13 @@ export function createAdminTabRegistry(tabsContainerId = "adminTabs") {
   return registry;
 }
 
+/**
+ * Applies role-based access controls to Admin Console DOM sections based on server-granted permissions.
+ *
+ * @param {object|null|undefined} perm - Permissions DTO returned by `/api/admin/permissions`.
+ * @param {string} [fallbackRole="ADMIN"] - Fallback role used when explicit permission flags are omitted.
+ * @returns {void}
+ */
 export function applyRbacMatrix(perm, fallbackRole = "ADMIN") {
   const rb = document.getElementById("admRoleBadge");
   const pb = document.getElementById("admPermBadge");

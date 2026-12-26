@@ -52,6 +52,7 @@ function formatSize(bytes?: number | null): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+/** Interactive in-app update dialog displaying release notes, download progress, and APK installation controls. */
 export default function UpdatePrompt({ visible, info, setupOnly = false, onClose }: UpdatePromptProps) {
   const { theme, themeColors } = useAuth();
   const c = themeColors || Colors[theme];

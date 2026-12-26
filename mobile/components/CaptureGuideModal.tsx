@@ -70,6 +70,7 @@ function formatLastTime(ts: number): string {
   return `${Math.floor(diffSec / 86_400)}d ago`;
 }
 
+/** Interactive setup guide explaining Android notification listener and SMS capture permissions. */
 export function CaptureGuideModal({
   visible,
   onClose,

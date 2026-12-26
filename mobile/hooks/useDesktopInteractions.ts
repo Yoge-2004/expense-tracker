@@ -119,12 +119,14 @@ function hydrateCursorPrefs() {
     .catch(() => {});
 }
 
+/** Persists the desktop custom cursor style preference (`classic`, `minimal`, `system`). */
 export function setCursorStylePreference(next: CursorStyleId): void {
   currentCursorStyle = next;
   notifyCursorListeners();
   AsyncStorage.setItem(CURSOR_STORAGE_KEY, next).catch(() => {});
 }
 
+/** Enables or disables the custom pointer cursor on desktop web viewports. */
 export function setCustomCursorPreference(config: CustomCursorConfig | null): void {
   currentCustomCursor = config;
   if (config) {
@@ -143,6 +145,7 @@ export function setCustomCursorPreference(config: CustomCursorConfig | null): vo
   notifyCursorListeners();
 }
 
+/** Enables or disables long-press tooltips on touch devices. */
 export function setTouchTooltipsPreference(enabled: boolean): void {
   currentTouchTooltipsEnabled = enabled;
   notifyCursorListeners();
@@ -531,10 +534,12 @@ export function useMouseSideButtons(handlers: {
 type DesktopEventName = 'focus-search';
 const desktopEventListeners = new Map<DesktopEventName, Set<() => void>>();
 
+/** Dispatches a typed desktop interaction event (keyboard shortcut or command trigger). */
 export function emitDesktopEvent(event: DesktopEventName): void {
   desktopEventListeners.get(event)?.forEach((fn) => fn());
 }
 
+/** Subscribes a component to a named desktop interaction event with automatic unmount cleanup. */
 export function useDesktopEvent(event: DesktopEventName, handler: () => void): void {
   useEffect(() => {
     let set = desktopEventListeners.get(event);

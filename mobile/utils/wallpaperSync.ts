@@ -24,6 +24,7 @@ export function isPortableWallpaperUri(uri?: string | null): boolean {
   return !!uri && (/^https?:\/\//i.test(uri) || /^data:image\//i.test(uri));
 }
 
+/** Computes or performs `is local wallpaper uri`. */
 export function isLocalWallpaperUri(uri?: string | null): boolean {
   return !!uri && /^(file|content|ph|assets-library):/i.test(uri);
 }
@@ -35,6 +36,7 @@ export function hashText(text: string): string {
   return (h >>> 0).toString(36) + '-' + text.length.toString(36);
 }
 
+/** Computes or performs `parse data uri`. */
 export function parseDataUri(uri: string): { ext: string; base64: string } | null {
   const m = /^data:image\/(png|jpe?g|webp|gif);base64,([A-Za-z0-9+/=\s]+)$/i.exec(uri);
   if (!m) return null;

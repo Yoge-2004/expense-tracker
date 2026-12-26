@@ -47,6 +47,7 @@ import { SavingsGoalFormTab } from '../../components/forms/SavingsGoalFormTab';
 import { BudgetFormTab } from '../../components/forms/BudgetFormTab';
 import { screenStyles as styles } from '../../components/forms/screenStyles';
 
+/** Multi-tab entry screen for creating or editing expenses, incomes, budgets, and savings goals. */
 export default function AddExpenseScreen() {
   const { userId, theme, currency, themeColors } = useAuth();
   const { showAlert } = useAlert();

@@ -52,6 +52,10 @@ function computeWeekendStats(expenses = [], today = new Date()) {
   };
 }
 
+/**
+ * Dashboard insights panel rendering AI spending anomalies, savings momentum,
+ * category concentration callouts, and actionable financial recommendations.
+ */
 export class InsightsView {
   render({ expenses = [], incomes = [], budgets = [], recurring = [] }, currency = "INR") {
     const totalIn = earnedTotal(incomes);

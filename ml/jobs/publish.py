@@ -28,6 +28,7 @@ _BLOCKED_METADATA_HOSTS = frozenset({"metadata.google.internal", "metadata.goog"
 
 class _NoRedirectHandler(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
+        """Rejects HTTP redirects to prevent SSRF or credential leakage across hosts."""
         raise HTTPError(req.full_url, code, "Redirects are not permitted", headers, fp)
 
 

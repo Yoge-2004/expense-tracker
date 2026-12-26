@@ -26,6 +26,7 @@ class _PayloadTooLargeError(Exception):
 def require_internal_token(
     x_ml_internal_token: str | None = Header(default=None, alias="X-ML-Internal-Token"),
 ) -> None:
+    """FastAPI dependency enforcing the shared internal `X-ML-Internal-Token` header."""
     expected = os.getenv("EXPENSE_ML_INTERNAL_TOKEN", "").strip()
     if not expected:
         if os.getenv("EXPENSE_ML_REQUIRE_INTERNAL_TOKEN", "0").strip() == "1":
@@ -36,6 +37,7 @@ def require_internal_token(
 
 
 def max_request_bytes() -> int:
+    """Returns the configured maximum allowed HTTP request body size in bytes."""
     raw = os.getenv("EXPENSE_ML_MAX_REQUEST_BYTES", "").strip()
     if raw:
         try:
@@ -48,12 +50,14 @@ def max_request_bytes() -> int:
 
 
 def apply_security_headers(response: Response) -> Response:
+    """Attaches defensive HTTP security headers (`X-Content-Type-Options`, `Cache-Control`, etc.) to responses."""
     response.headers.setdefault("Cache-Control", "no-store, private")
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     return response
 
 
 def sanitize_log_token(value: str, limit: int = 256) -> str:
+    """Redacts control characters and truncates untrusted strings before structured logging."""
     return _CTRL_CHARS_RE.sub("", value)[:limit]
 
 
@@ -106,6 +110,7 @@ class RequestLoggingMiddleware:
         bytes_read = 0
 
         async def bounded_receive() -> Message:
+            """ASGI receive wrapper enforcing the configured maximum request body byte limit."""
             nonlocal bytes_read
             message = await receive()
             if message["type"] == "http.request":
@@ -122,6 +127,7 @@ class RequestLoggingMiddleware:
         start = time.perf_counter()
 
         async def send_with_headers(message: Message) -> None:
+            """Executes `send with headers` for the Expense ML pipeline."""
             nonlocal status_code, response_started
             if message["type"] == "http.response.start":
                 response_started = True
@@ -150,6 +156,7 @@ class RequestLoggingMiddleware:
 
 
 async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
+    """Global FastAPI exception handler returning a sanitized HTTP 500 JSON payload."""
     safe_path = sanitize_log_token(request.url.path, 256)
     logger.exception("Unhandled error on %s: %s", safe_path, type(exc).__name__)
     return apply_security_headers(

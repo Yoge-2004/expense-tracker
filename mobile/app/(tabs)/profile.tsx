@@ -72,6 +72,7 @@ import {
   detectAndAddExpenseFromMessage,
 } from '../../services/notifications';
 
+/** User profile, appearance studio, security PIN, notification capture, and account settings screen. */
 export default function ProfileScreen() {
   const {
     userId,

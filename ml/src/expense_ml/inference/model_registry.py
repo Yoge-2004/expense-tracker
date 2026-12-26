@@ -28,6 +28,7 @@ DEFAULT_MODEL_REVISION = "production"
 
 @dataclass(frozen=True)
 class LoadedModel:
+    """Wrapper pairing a loaded category classifier with its version metadata and LRU prediction cache."""
     model: object
     model_type: str
     revision: str
@@ -52,6 +53,7 @@ class ModelRegistry:
         self._predict_cache_max = 1024
 
     def predict_cached(self, normalized_text: str, top_n: int = 3) -> dict:
+        """Returns cached top-N category predictions for a normalized transaction description."""
         key = (normalized_text, int(top_n))
         with self._predict_cache_lock:
             cached = self._predict_cache.get(key)
@@ -84,6 +86,7 @@ class ModelRegistry:
 
     @classmethod
     def from_environment(cls) -> ModelRegistry:
+        """Builds a `ModelRegistry` configured from environment variables and default artifact paths."""
         model_id = os.getenv("MODEL_ID", "").strip() or DEFAULT_MODEL_ID
         model_revision = os.getenv("MODEL_REVISION", "").strip() or DEFAULT_MODEL_REVISION
         configured_type = os.getenv("MODEL_TYPE", "").strip().lower()
@@ -150,6 +153,7 @@ class ModelRegistry:
         return cached
 
     def get_merchant_index(self) -> MerchantSimilarityIndex:
+        """Returns the loaded `MerchantSimilarityIndex` auxiliary model, if available."""
         return self._get_or_load_auxiliary(
             "_merchant_index",
             "merchant-similarity",
@@ -159,6 +163,7 @@ class ModelRegistry:
         )
 
     def get_duplicate_model(self) -> DuplicateSimilarityModel:
+        """Returns the loaded `DuplicateSimilarityModel` auxiliary model, if available."""
         return self._get_or_load_auxiliary(
             "_duplicate_model",
             "duplicate-similarity",
@@ -168,6 +173,7 @@ class ModelRegistry:
         )
 
     def get_anomaly_model(self) -> TransactionAnomalyModel:
+        """Returns the loaded `TransactionAnomalyModel` auxiliary model, if available."""
         return self._get_or_load_auxiliary(
             "_anomaly_model",
             "transaction-anomaly",
@@ -177,6 +183,7 @@ class ModelRegistry:
         )
 
     def get_forecast_model(self) -> SpendingForecastModel:
+        """Returns the loaded `SpendingForecastModel` auxiliary model, if available."""
         return self._get_or_load_auxiliary(
             "_forecast_model",
             "spending-forecast",
@@ -298,6 +305,7 @@ class ModelRegistry:
         return run_id, test_accuracy
 
     def metadata(self) -> dict:
+        """Executes `metadata` for the Expense ML pipeline."""
         model_metadata = getattr(self.loaded.model, "labels", None)
         auxiliary = self.auxiliary_status()
         run_id, test_accuracy = self._provenance

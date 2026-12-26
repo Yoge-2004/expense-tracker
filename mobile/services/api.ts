@@ -29,6 +29,7 @@ function discardLegacyCredentialFallback(key: string): Promise<void> {
   return cleanup;
 }
 
+/** Reads the optional user-configured custom backend server URL from local storage. */
 export async function getCustomServerUrl(): Promise<string | null> {
   if (memoryCustomServerUrl !== null) return memoryCustomServerUrl;
   try {
@@ -47,6 +48,7 @@ export async function getCustomServerUrl(): Promise<string | null> {
   }
 }
 
+/** Validates and persists a custom backend server URL override. */
 export async function setCustomServerUrl(url: string | null): Promise<void> {
   const sanitized = url ? validateCustomServerUrl(url) : null;
   memoryCustomServerUrl = sanitized;
@@ -94,6 +96,7 @@ function validateCustomServerUrl(value: string): string {
   return parsed.toString().replace(/\/$/, '');
 }
 
+/** Resolves the active backend API base URL (custom override or build-time default). */
 export function getEffectiveApiBaseUrl(): string {
   if (memoryCustomServerUrl) return memoryCustomServerUrl;
   return process.env.EXPO_PUBLIC_API_URL || REMOTE_API_URL;
@@ -158,6 +161,7 @@ export type ApiErrorCode =
   | 'DATABASE_WARMUP'
   | 'UNKNOWN';
 
+/** Structured HTTP error carrying status code, server message, and retryability metadata. */
 export class ApiError extends Error {
   public readonly status: number;
   public readonly code: ApiErrorCode;
@@ -258,6 +262,7 @@ function removeWebStorage(key: string): void {
   webMemoryFallback.delete(key);
 }
 
+/** Writes a key/value pair to SecureStore (native) or encrypted/scoped storage with error handling. */
 export async function safeStorageSet(key: string, value: string): Promise<void> {
   return serializedStorageOp(async () => {
   if (Platform.OS === 'web') {
@@ -308,6 +313,7 @@ async function rawStorageGet(key: string): Promise<string | null> {
   }
 }
 
+/** Reads a stored value safely without throwing on storage unavailability. */
 export async function safeStorageGet(key: string): Promise<string | null> {
   return serializedStorageOp(() => rawStorageGet(key));
 }
@@ -334,6 +340,7 @@ async function rawStorageDelete(key: string): Promise<void> {
   }
 }
 
+/** Computes or performs `safe storage delete`. */
 export async function safeStorageDelete(key: string): Promise<void> {
   return serializedStorageOp(() => rawStorageDelete(key));
 }
@@ -381,6 +388,7 @@ type StoredSession = {
 
 let memorySession: StoredSession | null = null;
 
+/** Computes or performs `save session`. */
 export async function saveSession(
   token: string,
   userId: string,
@@ -434,6 +442,7 @@ export async function saveSession(
 }
 
 let clearSessionInFlight: Promise<void> | null = null;
+/** Computes or performs `clear session`. */
 export async function clearSession(): Promise<void> {
   if (clearSessionInFlight) return clearSessionInFlight;
   clearSessionInFlight = serializedStorageOp(async () => {
@@ -460,6 +469,7 @@ export async function clearSession(): Promise<void> {
 
 const sessionExpiredListeners = new Set<() => void>();
 
+/** Computes or performs `subscribe session expired`. */
 export function subscribeSessionExpired(listener: () => void): () => void {
   sessionExpiredListeners.add(listener);
   return () => {
@@ -467,6 +477,7 @@ export function subscribeSessionExpired(listener: () => void): () => void {
   };
 }
 
+/** Computes or performs `notify session expired`. */
 export function notifySessionExpired(): void {
   for (const listener of Array.from(sessionExpiredListeners)) {
     try {
@@ -512,6 +523,7 @@ function decodeBase64Url(input: string): string | null {
   }
 }
 
+/** Computes or performs `is jwt expired`. */
 export function isJwtExpired(token: string | null | undefined, skewMs = 10_000): boolean {
   if (!token || typeof token !== 'string') return false;
   const parts = token.split('.');
@@ -527,6 +539,7 @@ export function isJwtExpired(token: string | null | undefined, skewMs = 10_000):
   }
 }
 
+/** Computes or performs `get session`. */
 export async function getSession(): Promise<{
   token: string | null;
   userId: string | null;
@@ -577,6 +590,7 @@ export async function getSession(): Promise<{
   };
 }
 
+/** Computes or performs `invalidate api cache`. */
 export function invalidateApiCache(): void {
   apiCache.clear();
 }
@@ -723,6 +737,7 @@ function isCacheInvalidatingRequest(method: string, endpoint: string): boolean {
   return true;
 }
 
+/** Computes or performs `api request`. */
 export async function apiRequest<T = unknown>(
   endpoint: string,
   options: ApiRequestOptions = {},

@@ -18,6 +18,10 @@ function isoMonthEdge(end = false) {
   return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
 }
 
+/**
+ * Accessible calendar date-picker modal supporting one-tap date presets,
+ * Day/Month/Year drill-down navigation, and keyboard controls.
+ */
 export class CalendarPickerModal {
   constructor() {
     this._targetInput = null;

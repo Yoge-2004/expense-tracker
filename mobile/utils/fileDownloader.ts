@@ -13,6 +13,7 @@ export interface SaveFileOptions {
   onComplete?: (mode: 'device' | 'share') => void;
 }
 
+/** Computes or performs `save file to device`. */
 export async function saveFileToDevice(
   fileUri: string,
   filename: string,

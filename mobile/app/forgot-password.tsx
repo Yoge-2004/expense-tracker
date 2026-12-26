@@ -29,6 +29,7 @@ import { getErrorMessage } from '../utils/errorMessage';
 import { evaluatePasswordStrength, isValidEmailFormat } from '../utils/smartEntry';
 import { Colors, ensureColorContrast, hitSlop, radius, spacing } from '../constants/theme';
 
+/** Two-step password recovery screen handling OTP dispatch and verified password reset. */
 export default function ForgotPasswordScreen() {
   const { theme, themeColors } = useAuth();
   const { showAlert } = useAlert();

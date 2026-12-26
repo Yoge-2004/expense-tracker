@@ -10,6 +10,13 @@ import { colIndexToLetter, formatExcelNumber, parseXlsxBlob } from "./xlsx-parse
 let _activeBlobUrl = null;
 const PREVIEW_RENDERERS = new Map();
 
+/**
+ * Registers a pluggable renderer strategy for a specific report preview format (OCP extension point).
+ *
+ * @param {string} kind - Report format key (e.g., `"html"`, `"pdf"`, `"xlsx"`, `"csv"`).
+ * @param {Function} handler - Renderer callback receiving container element and report payload.
+ * @returns {void}
+ */
 export function registerPreviewRenderer(kind, handler) {
   if (kind && typeof handler === "function") {
     PREVIEW_RENDERERS.set(String(kind).toLowerCase(), handler);
@@ -442,6 +449,12 @@ function ensureOverlay() {
   return overlay;
 }
 
+/**
+ * Opens the full-screen report preview modal and renders HTML, PDF, CSV, or Excel blobs inline.
+ *
+ * @param {object} options - Preview configuration (`title`, `kind`, `content`, `filename`).
+ * @returns {Promise<void>} Resolves once the preview modal is mounted and rendered.
+ */
 export async function openReportPreview({ title = "Financial Report", kind = "html", content, filename = "report" }) {
   ensureViewerStyles();
   if (_activeBlobUrl) { URL.revokeObjectURL(_activeBlobUrl); _activeBlobUrl = null; }

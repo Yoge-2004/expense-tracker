@@ -38,6 +38,7 @@ export interface UseIncomeFormOptions {
   showAlert: (title: string, message?: string, buttons?: AlertButton[], type?: AlertType) => void;
 }
 
+/** Stateful form hook managing income fields, kind classification, recurrence, and submission. */
 export function useIncomeForm({
   userId,
   currSymbol,

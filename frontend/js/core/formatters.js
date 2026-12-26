@@ -21,6 +21,12 @@ export function formatMoney(amount, currency = "INR") {
   return `${n < 0 ? "-" : ""}${SYM[currency] || `${currency} `}${formatted}`;
 }
 
+/**
+ * Formats an ISO date string into a concise locale-aware display label (e.g., `"Dec 26, 2026"`).
+ *
+ * @param {string|Date|null|undefined} iso - ISO-8601 date string or `Date` object.
+ * @returns {string} Formatted date string, or `"—"` when empty/invalid.
+ */
 export function formatDate(iso) {
   if (!iso) return "";
   const raw = Array.isArray(iso) && iso.length >= 3
@@ -31,10 +37,21 @@ export function formatDate(iso) {
   return d.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
 }
 
+/**
+ * Escapes HTML metacharacters (`&`, `<`, `>`, `"`, `'`) to neutralize XSS payloads before DOM insertion.
+ *
+ * @param {unknown} str - Raw value to escape.
+ * @returns {string} HTML-safe string.
+ */
 export function esc(str) {
   return String(str ?? "").replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
 }
 
+/**
+ * Returns today's local calendar date formatted as `YYYY-MM-DD`.
+ *
+ * @returns {string} Local ISO date string.
+ */
 export function todayISO() {
   const now = new Date();
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;

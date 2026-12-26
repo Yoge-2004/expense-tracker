@@ -25,6 +25,7 @@ def sha256_file(path: Path) -> str:
 
 
 def checksum_path_for(artifact: Path) -> Path:
+    """Returns the companion `.sha256` checksum file path for a serialized model artifact."""
     return artifact.with_name(f"{artifact.name}.sha256")
 
 

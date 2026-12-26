@@ -236,6 +236,7 @@ function RootLayoutNav() {
   );
 }
 
+/** Root Expo Router layout mounting theme, auth, alert, and update providers alongside font loading and splash-screen coordination. */
 export default function RootLayout() {
   const systemScheme = useColorScheme();
   const systemTheme: 'dark' | 'light' = systemScheme === 'light' ? 'light' : 'dark';

@@ -26,6 +26,7 @@ _WS_RE = re.compile(r"\s+")
 
 
 def normalize_text(text: object) -> str:
+    """Cleans and lowercases raw merchant/transaction descriptions for feature extraction."""
     if text is None or pd.isna(text):
         return ""
     value = unicodedata.normalize("NFKC", str(text)).strip().lower()
@@ -33,6 +34,7 @@ def normalize_text(text: object) -> str:
 
 
 def normalize_category(label: object) -> str:
+    """Normalizes a raw category label into its canonical Expense Tracker taxonomy slug."""
     if label is None or pd.isna(label):
         return ""
     value = unicodedata.normalize("NFKC", str(label)).strip().lower()
@@ -44,6 +46,7 @@ def normalize_category(label: object) -> str:
 
 
 def normalize_country(value: object) -> str:
+    """Standardizes country names and aliases into canonical ISO-style country codes."""
     if value is None or pd.isna(value):
         return "unknown"
     normalized = str(value).strip().casefold()
@@ -61,6 +64,7 @@ def normalize_country(value: object) -> str:
 
 
 def normalize_optional_text(value: object) -> str:
+    """Normalizes an optional text value, returning an empty string for null/blank inputs."""
     if value is None or pd.isna(value):
         return "unknown"
     normalized = str(value).strip()
@@ -75,6 +79,7 @@ def prepare_dataframe(
     canonicalize: bool = False,
     strict_taxonomy: bool = True,
 ) -> pd.DataFrame:
+    """Cleans, canonicalizes, validates, and deduplicates a raw transaction DataFrame."""
     missing = set(REQUIRED_COLUMNS) - set(frame.columns)
     if missing:
         raise ValueError(f"Missing required columns: {sorted(missing)}")

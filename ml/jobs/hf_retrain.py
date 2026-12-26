@@ -105,6 +105,7 @@ def _safe_extract_zip(archive: Path, workspace: Path) -> None:
 
 
 def main() -> None:
+    """CLI entrypoint parsing arguments and executing the module workflow."""
     data_root = _resolve_data_root()
     workspace = Path(tempfile.mkdtemp(prefix="expense-tracker-ml-", dir=str(data_root)))
     archive = workspace / "repo.zip"

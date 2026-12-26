@@ -35,6 +35,7 @@ def configure_resources(
     configure_torch: bool = True,
     torch_threads: int | None = None,
 ) -> dict:
+    """Configures CPU thread pools and BLAS/OpenMP concurrency environment variables."""
     threads = cpu_threads or _default_cpu_threads()
     if threads < 1:
         raise ValueError("cpu_threads must be >= 1")
@@ -72,5 +73,6 @@ def configure_resources(
 
 
 def ensure_output_dirs(*paths: Path) -> None:
+    """Creates required artifact, cache, and report output directories if missing."""
     for path in paths:
         path.mkdir(parents=True, exist_ok=True)

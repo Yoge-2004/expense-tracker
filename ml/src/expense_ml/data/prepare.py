@@ -69,12 +69,14 @@ def load_configured_datasets(
 
 
 def fingerprint(frame: pd.DataFrame) -> str:
+    """Computes a deterministic SHA-256 content fingerprint for a prepared dataset DataFrame."""
     columns = [c for c in ("text", "label", "source", "source_label", "country", "currency", "language") if c in frame]
     payload = frame.loc[:, columns].sort_values(columns).to_json(orient="records", force_ascii=False)
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
 def save_prepared(frame: pd.DataFrame, output: Path) -> dict:
+    """Persists a prepared dataset DataFrame and its metadata manifest to disk."""
     output.parent.mkdir(parents=True, exist_ok=True)
     frame.to_parquet(output, index=False)
     stats = {

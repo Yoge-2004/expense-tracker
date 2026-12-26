@@ -94,6 +94,7 @@ const TAB_META: Record<string, TabMeta> = {
   },
 };
 
+/** Adaptive Expo Router navigation shell switching between bottom tabs (compact), navigation rail (medium), and persistent drawer (expanded). */
 export default function TabLayout() {
   const { theme, themeColors, toggleTheme, toggleStealthMode } = useAuth();
   const pathname = usePathname();

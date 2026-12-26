@@ -100,6 +100,7 @@ SOURCE_LABEL_MAP: Mapping[str, Mapping[str, str]] = {
 
 
 def canonicalize_category(label: str, source: str) -> str:
+    """Maps an upstream dataset or user category alias onto the canonical taxonomy slug."""
     normalized = str(label).strip().casefold()
     mapping = SOURCE_LABEL_MAP.get(source)
     if mapping is None:
@@ -117,4 +118,5 @@ def canonicalize_category(label: str, source: str) -> str:
 
 
 def display_category(category_id: str) -> str:
+    """Converts a canonical category slug into its human-readable UI display name."""
     return DISPLAY_NAMES.get(category_id, category_id)

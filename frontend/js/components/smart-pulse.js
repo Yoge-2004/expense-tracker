@@ -81,6 +81,14 @@ function findDaysAgo(text) {
   return null;
 }
 
+/**
+ * Parses a natural-language quick-entry string (for example, "Coffee 4.50 Dining")
+ * into a structured expense draft matched against available categories.
+ *
+ * @param {string} raw - Free-form user input containing description, amount, and optional category/date.
+ * @param {Array<{id?: number|string, name?: string}>} [categories=[]] - Available expense categories for matching.
+ * @returns {{description: string, amount: number|null, category: string|null, date: string|null}} Parsed draft payload.
+ */
 export function parseNaturalExpense(raw, categories = []) {
   const text = String(raw || "").trim();
   if (!text) return null;
@@ -127,6 +135,10 @@ export function parseNaturalExpense(raw, categories = []) {
   return { amount, description, expenseDate: isoDate, paymentMethod, recurring, categoryId, categoryName: matchedCatName };
 }
 
+/**
+ * Command-bar style quick-entry component enabling one-line natural-language expense logging
+ * and live ML category suggestions directly from the dashboard header.
+ */
 export class SmartPulseBar {
   constructor(bus, { onQuickSave, onFilterCategory, onFilterSpikes, onClearSpatial } = {}) {
     this._bus = bus;

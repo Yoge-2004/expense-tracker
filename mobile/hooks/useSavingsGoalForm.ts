@@ -34,6 +34,7 @@ export interface UseSavingsGoalFormOptions {
   showAlert: (title: string, message?: string, buttons?: AlertButton[], type?: AlertType) => void;
 }
 
+/** Stateful form hook managing savings goal targets, deadlines, and submission. */
 export function useSavingsGoalForm({
   userId,
   isEditMode,

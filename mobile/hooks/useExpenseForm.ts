@@ -72,6 +72,7 @@ export interface UseExpenseFormOptions {
   showAlert: (title: string, message?: string, buttons?: AlertButton[], type?: AlertType) => void;
 }
 
+/** Stateful form hook managing expense fields, receipt OCR hydration, ML categorization, and submission. */
 export function useExpenseForm({
   userId,
   currSymbol,

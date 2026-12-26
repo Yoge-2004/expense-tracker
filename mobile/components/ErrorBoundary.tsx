@@ -33,6 +33,7 @@ interface State {
   showDetails: boolean;
 }
 
+/** React error boundary catching render exceptions and presenting a safe recovery fallback UI. */
 export class ErrorBoundary extends Component<Props, State> {
   public state: State = {
     hasError: false,

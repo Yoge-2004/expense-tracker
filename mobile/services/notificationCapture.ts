@@ -61,6 +61,7 @@ const POLL_MS = 20_000;
 const ML_CIRCUIT_COOLDOWN_MS = 2 * 60_000;
 let mlCircuitOpenUntil = 0;
 
+/** Checks whether Android notification-listener access is currently enabled for transaction capture. */
 export function isNotificationAccessGranted(): boolean {
   if (!native || Platform.OS !== 'android') return false;
   try {
@@ -70,6 +71,7 @@ export function isNotificationAccessGranted(): boolean {
   }
 }
 
+/** Checks whether Android runtime SMS read permission is granted. */
 export async function hasSmsPermission(): Promise<boolean> {
   if (Platform.OS !== 'android') return false;
   try {
@@ -81,6 +83,7 @@ export async function hasSmsPermission(): Promise<boolean> {
   }
 }
 
+/** Requests Android SMS permission and returns a detailed grant/denial status. */
 export async function requestSmsPermissionWithStatus(): Promise<SmsPermissionStatus> {
   if (Platform.OS !== 'android') return 'denied';
   try {
@@ -108,10 +111,12 @@ export async function requestSmsPermissionWithStatus(): Promise<SmsPermissionSta
   }
 }
 
+/** Requests Android SMS permission and resolves to a boolean grant flag. */
 export async function requestSmsPermission(): Promise<boolean> {
   return (await requestSmsPermissionWithStatus()) === 'granted';
 }
 
+/** Reads the current native transaction-capture queue and permission state. */
 export function getCaptureState(): CaptureState {
   if (!native || Platform.OS !== 'android') return 'unsupported';
   try {
@@ -163,6 +168,7 @@ export function getCaptureDiagnostics(): SetupDiagnostics {
   };
 }
 
+/** Pauses or resumes automatic background transaction capture. */
 export function setCapturePaused(paused: boolean): void {
   if (!native || Platform.OS !== 'android') return;
   try {
@@ -178,6 +184,7 @@ export function isBackgroundSyncSupported(): boolean {
   return typeof native.triggerBackgroundSync === 'function';
 }
 
+/** Computes or performs `get capture runtime`. */
 export function getCaptureRuntime(): CaptureRuntime {
   if (Platform.OS !== 'android') return 'unsupported';
   if (!native) {
@@ -186,6 +193,7 @@ export function getCaptureRuntime(): CaptureRuntime {
   return isBackgroundSyncSupported() ? 'native-v2' : 'native-legacy';
 }
 
+/** Computes or performs `can post notifications`. */
 export async function canPostNotifications(): Promise<boolean> {
   if (Platform.OS !== 'android') return true;
   if (native && typeof native.canPostNotifications === 'function') {
@@ -204,6 +212,7 @@ export async function canPostNotifications(): Promise<boolean> {
   }
 }
 
+/** Computes or performs `request post notifications permission`. */
 export async function requestPostNotificationsPermission(): Promise<SmsPermissionStatus> {
   if (Platform.OS !== 'android') return 'granted';
   const sdk = typeof Platform.Version === 'number' ? Platform.Version : Number(Platform.Version) || 0;
@@ -218,6 +227,7 @@ export async function requestPostNotificationsPermission(): Promise<SmsPermissio
   }
 }
 
+/** Computes or performs `open app notification settings`. */
 export function openAppNotificationSettings(): boolean {
   if (!native || Platform.OS !== 'android') return false;
   try {

@@ -22,12 +22,14 @@ import numpy as np
 
 @dataclass
 class PredictionBatch:
+    """Container holding predicted category labels, confidence scores, and top-N probability distributions."""
     labels: list[str]
     confidence: list[float]
     top_k: list[list[tuple[str, float]]]
 
 
 class TransformerCategoryModel:
+    """Fine-tuned Hugging Face Transformer wrapper for multilingual expense categorization."""
     def __init__(self, model, tokenizer, labels: list[str], max_length: int = 96):
         self.model = model
         self.tokenizer = tokenizer
@@ -36,6 +38,7 @@ class TransformerCategoryModel:
 
     @classmethod
     def build(cls, model_name: str, labels: list[str], max_length: int = 96):
+        """Initializes a fresh tokenizer and sequence-classification head for transformer fine-tuning."""
         from transformers import AutoModelForSequenceClassification, AutoTokenizer
 
         if len(labels) < 2:
@@ -53,6 +56,7 @@ class TransformerCategoryModel:
         return cls(model, tokenizer, labels, max_length)
 
     def predict(self, texts, top_n: int = 3) -> PredictionBatch:
+        """Runs inference over input records and returns structured predictions."""
         import torch
 
         if top_n < 1:
@@ -91,6 +95,7 @@ class TransformerCategoryModel:
         return PredictionBatch(labels, confidence, top_k)
 
     def save(self, path: Path) -> None:
+        """Persists the trained model artifact and its integrity checksum to disk."""
         path.mkdir(parents=True, exist_ok=True)
         self.model.save_pretrained(path)
         self.tokenizer.save_pretrained(path)
@@ -104,6 +109,7 @@ class TransformerCategoryModel:
 
     @classmethod
     def load(cls, path: Path):
+        """Loads and integrity-verifies a persisted model artifact from disk."""
         from transformers import AutoModelForSequenceClassification, AutoTokenizer
 
         metadata = json.loads((path / "metadata.json").read_text(encoding="utf-8"))

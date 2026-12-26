@@ -57,6 +57,12 @@ function colRefToIndex(ref) {
   return Math.max(0, n - 1);
 }
 
+/**
+ * Converts a zero-based spreadsheet column index into its Excel column label (e.g., `0 -> "A"`, `26 -> "AA"`).
+ *
+ * @param {number} idx - Zero-based column index.
+ * @returns {string} Uppercase Excel column letter(s).
+ */
 export function colIndexToLetter(idx) {
   let s = "", n = idx + 1;
   while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); }
@@ -133,6 +139,13 @@ function parseWorkbookStyles(xml) {
   return { cellXfs };
 }
 
+/**
+ * Formats a raw numeric Excel cell value according to its spreadsheet number format code.
+ *
+ * @param {number|string} rawVal - Raw numeric cell value.
+ * @param {string} [fmtCode="General"] - Excel format string (date, currency, percentage, or general).
+ * @returns {string} Formatted display value.
+ */
 export function formatExcelNumber(rawVal, fmtCode = "General") {
   const num = Number(rawVal);
   if (!Number.isFinite(num)) return String(rawVal ?? "");
@@ -155,6 +168,12 @@ export function formatExcelNumber(rawVal, fmtCode = "General") {
   return `${sign}${prefix}${formatted}`;
 }
 
+/**
+ * Parses an `.xlsx` `Blob` purely in the browser (zero external dependencies) into sheet names and 2D cell grids.
+ *
+ * @param {Blob} blob - Excel workbook binary blob.
+ * @returns {Promise<Array<{name: string, rows: Array<Array<string>>}>>} Parsed workbook sheets.
+ */
 export async function parseXlsxBlob(blob) {
   const files = await unzipEntries(await blob.arrayBuffer());
   const parser = new DOMParser();

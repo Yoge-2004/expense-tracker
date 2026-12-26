@@ -254,6 +254,7 @@ const SwipeableNotificationItem: React.FC<SwipeableItemProps> = React.memo(({
 });
 SwipeableNotificationItem.displayName = 'SwipeableNotificationItem';
 
+/** In-app notification inbox displaying budget alerts, bill reminders, goal milestones, and update notices. */
 export default function NotificationsScreen() {
   const { userId, theme, themeColors } = useAuth();
   const { showAlert } = useAlert();

@@ -22,6 +22,7 @@ from pathlib import Path
 
 @dataclass(frozen=True)
 class CandidateManifest:
+    """Immutable audit manifest capturing git commit, lockfile hash, and metrics for a candidate model."""
     run_id: str
     training_data_fingerprint: str
     dependency_lock_hash: str
@@ -37,6 +38,7 @@ class CandidateManifest:
     artifact_directory: str
 
     def to_dict(self) -> dict:
+        """Serializes the dataclass instance into a JSON-compatible dictionary."""
         return asdict(self)
 
 
@@ -73,6 +75,7 @@ def build_candidate_manifest(
     artifact_directory: Path,
     project_root: Path,
 ) -> CandidateManifest:
+    """Constructs a `CandidateManifest` summarizing provenance and validation metrics."""
     manifest = CandidateManifest(
         run_id=run_id,
         training_data_fingerprint=training_data_fingerprint,

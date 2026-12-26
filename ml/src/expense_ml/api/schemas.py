@@ -31,6 +31,7 @@ class ClassificationRequest(BaseModel):
     @field_validator("description")
     @classmethod
     def non_blank_description(cls, value: str) -> str:
+        """Validates that the transaction description is non-empty after trimming whitespace."""
         value = value.strip()
         if not value:
             raise ValueError("description must be non-empty")
@@ -72,6 +73,7 @@ class MerchantMatchRequest(BaseModel):
     @field_validator("query")
     @classmethod
     def non_blank_query(cls, value: str) -> str:
+        """Validates that the search query string is non-empty after trimming whitespace."""
         value = value.strip()
         if not value:
             raise ValueError("query must be non-empty")
@@ -118,6 +120,7 @@ class DuplicateCheckRequest(BaseModel):
     @field_validator("query")
     @classmethod
     def non_blank_query(cls, value: str) -> str:
+        """Validates that the search query string is non-empty after trimming whitespace."""
         value = value.strip()
         if not value:
             raise ValueError("query must be non-empty")
@@ -126,6 +129,7 @@ class DuplicateCheckRequest(BaseModel):
     @field_validator("candidates")
     @classmethod
     def validate_candidates(cls, candidates: list[str]) -> list[str]:
+        """Validates candidate transaction payloads prior to similarity or duplicate scoring."""
         for c in candidates:
             if len(c) > 500:
                 raise ValueError("individual candidate string must not exceed 500 characters")

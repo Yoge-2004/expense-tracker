@@ -111,6 +111,7 @@ class RingBufferLogHandler(logging.Handler):
                 self.log_file.parent.mkdir(parents=True, exist_ok=True)
 
     def emit(self, record: logging.LogRecord) -> None:
+        """Appends a formatted log record into the bounded in-memory log buffer."""
         try:
             timestamp = datetime.fromtimestamp(record.created, UTC).isoformat()
             raw_msg = record.getMessage()
@@ -159,6 +160,7 @@ class RingBufferLogHandler(logging.Handler):
         level: str | None = None,
         query: str | None = None,
     ) -> list[dict[str, Any]]:
+        """Queries recent buffered API log entries filtered by limit, severity level, and substring."""
         lvl_filter = (level or "ALL").strip().upper()
         min_severity = _level_severity(lvl_filter)
         q = (query or "").strip().lower()
@@ -205,6 +207,7 @@ _init_lock = threading.Lock()
 
 
 def setup_api_logging() -> RingBufferLogHandler:
+    """Attaches the in-memory ring-buffer handler to the FastAPI/Uvicorn loggers."""
     global _handler_instance
     with _init_lock:
         if _handler_instance is not None:
@@ -240,6 +243,7 @@ def setup_api_logging() -> RingBufferLogHandler:
 
 
 def get_log_handler() -> RingBufferLogHandler:
+    """Returns the singleton in-memory ring-buffer log handler."""
     if _handler_instance is None:
         return setup_api_logging()
     return _handler_instance

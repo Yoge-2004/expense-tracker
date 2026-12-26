@@ -70,6 +70,12 @@ function bindLightDismissFallback(dlg, onDismiss) {
   dlg.addEventListener("pointerup", (e) => { if (pressedOutside && outside(e)) onDismiss(); });
 }
 
+/**
+ * Opens an accessible, themed prompt dialog as a non-blocking replacement for `window.prompt()`.
+ *
+ * @param {object} options - Dialog title, message, default value, placeholder, and button labels.
+ * @returns {Promise<string|null>} Resolves with the submitted value or `null` if cancelled.
+ */
 export function uiPrompt({
   eyebrow = "Security Verification",
   title = "Confirm Action",
@@ -140,6 +146,12 @@ export function uiPrompt({
   });
 }
 
+/**
+ * Opens an accessible, themed confirmation dialog as a replacement for `window.confirm()`.
+ *
+ * @param {object} options - Dialog title, message, destructive flag, and button labels.
+ * @returns {Promise<boolean>} Resolves to `true` when confirmed, `false` otherwise.
+ */
 export function uiConfirm({
   eyebrow = "Confirm Action",
   title = "Are you sure?",

@@ -32,6 +32,7 @@ NORMALIZATION_VERSION = "2.2"
 
 @dataclass(frozen=True)
 class FetchedDataset:
+    """Container holding a fetched dataset DataFrame alongside its provenance metadata."""
     source: str
     dataset_id: str
     split: str

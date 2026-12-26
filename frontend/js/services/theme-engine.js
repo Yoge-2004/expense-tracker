@@ -342,6 +342,10 @@ function extractClustersFromCanvas(ctx) {
   return picked.slice(0, 5).map(c => rgbToHex(c.rgb[0], c.rgb[1], c.rgb[2]));
 }
 
+/**
+ * Theme, palette, typography, and custom wallpaper engine with localStorage, IndexedDB,
+ * and backend appearance synchronization.
+ */
 export class ThemeEngine {
   constructor(bus) {
     this._bus = bus;

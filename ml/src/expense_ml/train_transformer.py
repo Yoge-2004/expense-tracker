@@ -56,6 +56,7 @@ def train_transformer(
     validation_frame: pd.DataFrame | None,
     config: TrainingConfig,
 ) -> TransformerCategoryModel:
+    """Fine-tunes and persists the multilingual transformer classifier on the prepared splits."""
     from datasets import Dataset
     from transformers import (
         DataCollatorWithPadding,
@@ -92,6 +93,7 @@ def train_transformer(
     tokenization_workers = max(1, min(workers, 4))
 
     def tokenize(batch):
+        """Tokenizes a batch of transaction descriptions for transformer input."""
         encoded = tokenizer(batch["text"], truncation=True, max_length=config.max_length)
         encoded["labels"] = [label2id[x] for x in batch["label"]]
         return encoded
@@ -113,6 +115,7 @@ def train_transformer(
         )
 
     def metrics(eval_pred):
+        """Computes macro F1 and accuracy metrics from Hugging Face `Trainer` evaluation predictions."""
         from sklearn.metrics import accuracy_score, f1_score
         predictions, targets = eval_pred
         predicted = np.argmax(predictions, axis=-1)
@@ -169,6 +172,7 @@ def train_transformer(
 
 
 def torch_available_cuda() -> bool:
+    """Returns `True` when PyTorch detects an active CUDA-capable GPU."""
     try:
         import torch
         return torch.cuda.is_available()
@@ -177,6 +181,7 @@ def torch_available_cuda() -> bool:
 
 
 def tf32_available() -> bool:
+    """Returns `True` when the active CUDA device supports TensorFloat-32 acceleration."""
     try:
         import torch
         return torch.cuda.is_available() and torch.cuda.get_device_capability(0)[0] >= 8

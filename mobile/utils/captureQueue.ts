@@ -76,6 +76,7 @@ function baseDedupeKey(key: string): string {
   return key;
 }
 
+/** Checks whether a captured notification/SMS event matches a previously processed fingerprint. */
 export function isDuplicate(seen: SeenEntry[], item: CapturedItem, fp: string): boolean {
   const itemBaseKey = baseDedupeKey(item.key);
   return seen.some((s) => {
@@ -95,10 +96,12 @@ export function isDuplicate(seen: SeenEntry[], item: CapturedItem, fp: string): 
   });
 }
 
+/** Records a transaction capture fingerprint into the bounded deduplication cache. */
 export function addSeen(seen: SeenEntry[], item: CapturedItem, fp: string, now: number): SeenEntry[] {
   return pruneSeen([...seen, { key: item.key, fp, pkg: item.pkg, at: item.at || now }], now);
 }
 
+/** Removes expired or max-attempted entries from the local capture retry queue. */
 export function pruneRetry(list: RetryEntry[], now: number): RetryEntry[] {
   return list.filter((r) => now - r.at <= RETRY_MAX_AGE_MS).slice(-RETRY_MAX);
 }

@@ -51,6 +51,10 @@ function evalArithmetic(expr) {
   return result;
 }
 
+/**
+ * Floating, draggable financial calculator widget supporting keyboard input,
+ * expression evaluation, and direct insertion of computed totals into expense/income forms.
+ */
 export class CalculatorWidget {
   constructor(bus) {
     this._bus = bus;

@@ -11,6 +11,7 @@ export interface PasswordStrength {
   toneKey: 'danger' | 'warning' | 'highlight' | 'success';
 }
 
+/** Computes or performs `evaluate password strength`. */
 export function evaluatePasswordStrength(password: string): PasswordStrength {
   const value = password || '';
   if (!value) {
@@ -37,10 +38,12 @@ export function evaluatePasswordStrength(password: string): PasswordStrength {
   return { score: 4, label: 'Very strong', hint: 'Great password choice.', toneKey: 'success' };
 }
 
+/** Computes or performs `is valid email format`. */
 export function isValidEmailFormat(email: string): boolean {
   return /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/.test(email.trim());
 }
 
+/** Computes or performs `is valid username format`. */
 export function isValidUsernameFormat(username: string): boolean {
   return /^[a-zA-Z0-9._]{3,30}$/.test(username.trim());
 }

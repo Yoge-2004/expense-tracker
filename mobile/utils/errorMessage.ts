@@ -19,6 +19,7 @@ const TECHNICAL_PATTERNS: Array<{ test: RegExp; message: string }> = [
   { test: /payload too large|max upload|413/i, message: 'That file is too large. Try a smaller image or document.' },
 ];
 
+/** Extracts a clean, user-friendly error message from an unknown exception or `ApiError`. */
 export function getErrorMessage(error: unknown, fallback: string): string {
   if (error instanceof ApiError) {
     if (error.code === 'NETWORK_OFFLINE') {
@@ -63,6 +64,7 @@ export function getErrorMessage(error: unknown, fallback: string): string {
   return fallback;
 }
 
+/** Strips sensitive tokens, stack traces, or raw HTML from an error message string. */
 export function sanitizeErrorString(raw: string, fallback: string): string {
   const cleaned = raw.trim();
   if (!cleaned) return fallback;
@@ -74,6 +76,7 @@ export function sanitizeErrorString(raw: string, fallback: string): string {
   return cleaned.length > 260 ? `${cleaned.slice(0, 257)}…` : cleaned;
 }
 
+/** Returns `true` when an error represents a transient network or 5xx failure safe to retry. */
 export function isRetryableError(error: unknown): boolean {
   if (error instanceof ApiError) {
     return (

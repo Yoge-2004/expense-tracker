@@ -43,11 +43,13 @@ export function monthKey(value?: string | Date | null): string {
   return MONTH_RE.test(text) ? text : '';
 }
 
+/** Computes or performs `shift month`. */
 export function shiftMonth(month: string, delta: number): string {
   const [y, m] = month.split('-').map(Number);
   return monthKey(new Date(y, m - 1 + delta, 1));
 }
 
+/** Computes or performs `month label`. */
 export function monthLabel(month: string): string {
   const [y, m] = month.split('-').map(Number);
   return new Date(y, m - 1, 1).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });

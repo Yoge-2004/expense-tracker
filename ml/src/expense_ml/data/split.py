@@ -9,6 +9,7 @@ from sklearn.model_selection import GroupShuffleSplit
 
 @dataclass(frozen=True)
 class SplitResult:
+    """Container holding stratified train, validation, and test DataFrames with split metadata."""
     train: pd.DataFrame
     validation: pd.DataFrame
     test: pd.DataFrame
@@ -124,6 +125,7 @@ def split_dataset(
     test_size: float = 0.15,
     validation_size: float = 0.15,
 ) -> SplitResult:
+    """Splits a prepared DataFrame into leakage-free train, validation, and test partitions."""
     if (
         not 0 < test_size < 1
         or not 0 < validation_size < 1

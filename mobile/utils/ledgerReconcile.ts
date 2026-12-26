@@ -134,6 +134,7 @@ export function norm(value: unknown): string {
   return String(value ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
 }
 
+/** Computes or performs `money`. */
 export function money(value: unknown): string {
   const n = Number(value);
   return Number.isFinite(n) ? n.toFixed(2) : '0.00';
@@ -149,6 +150,7 @@ export function isoDate(value: unknown): string {
 
 const list = <T>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : []);
 
+/** Computes or performs `ledger richness`. */
 export function ledgerRichness(data: LedgerData | null | undefined): number {
   if (!data) return 0;
   return COUNTED_LISTS.reduce((sum, key) => sum + list(data[key]).length, 0);
@@ -269,6 +271,7 @@ function diffWithConflicts<T>(device: T[], server: T[], sig: (t: T) => string, p
   return separateConflicts(missing, unmatchedServer, passes);
 }
 
+/** Computes or performs `build restore plan`. */
 export function buildRestorePlan(device: LedgerData, server: LedgerData): RestorePlan {
   const serverCategoryNames = new Set(list<ReconcileCategory>(server.categories).map((c) => norm(c?.name)));
   const seen = new Set<string>();
@@ -313,6 +316,7 @@ export function withConflictsIncluded(plan: RestorePlan): RestorePlan {
   };
 }
 
+/** Computes or performs `conflict total`. */
 export function conflictTotal(plan: RestorePlan): number {
   const c = plan.conflicts;
   return c.expenses.length + c.incomes.length + c.loans.length + c.subscriptions.length;
@@ -361,6 +365,7 @@ export function planSamples(plan: RestorePlan, perKind = 2): string[] {
   return lines;
 }
 
+/** Computes or performs `plan total`. */
 export function planTotal(plan: RestorePlan): number {
   return (
     plan.categories.length + plan.expenses.length + plan.incomes.length + plan.goals.length +

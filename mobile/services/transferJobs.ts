@@ -31,6 +31,7 @@ export interface TransferJob {
   expiresAt: string;
 }
 
+/** Starts an asynchronous backend export job (CSV, Excel, or PDF) and returns its job descriptor. */
 export async function startExportJob(
   userId: string | number,
   params: { scope?: string; format?: string; from?: string; to?: string; currency?: string }
@@ -46,6 +47,7 @@ export async function startExportJob(
   });
 }
 
+/** Uploads a tabular or bank-statement file to start an asynchronous backend import job. */
 export async function startImportJob(
   userId: string | number,
   token: string,
@@ -77,21 +79,25 @@ export async function startImportJob(
   return (await res.json()) as TransferJob;
 }
 
+/** Lists recent asynchronous export and import jobs for the authenticated user. */
 export async function listTransferJobs(userId: string | number): Promise<TransferJob[]> {
   const res = await apiRequest<TransferJob[]>(`/transfers/user/${userId}/jobs`);
   return Array.isArray(res) ? res : [];
 }
 
+/** Polls the latest status and progress percentage of a specific transfer job by ID. */
 export async function getTransferJob(userId: string | number, jobId: string): Promise<TransferJob> {
   return apiRequest<TransferJob>(`/transfers/user/${userId}/jobs/${encodeURIComponent(jobId)}`);
 }
 
+/** Cancels an in-flight asynchronous transfer job. */
 export async function cancelTransferJob(userId: string | number, jobId: string): Promise<TransferJob> {
   return apiRequest<TransferJob>(`/transfers/user/${userId}/jobs/${encodeURIComponent(jobId)}`, {
     method: 'DELETE',
   });
 }
 
+/** Downloads a completed export job artifact and saves or shares it on the user's device. */
 export async function downloadTransferJobToDevice(
   userId: string | number,
   token: string,
@@ -112,6 +118,7 @@ export async function downloadTransferJobToDevice(
   return dl.uri;
 }
 
+/** Computes or performs `is terminal job status`. */
 export function isTerminalJobStatus(status: TransferJobStatus | string): boolean {
   return status === 'COMPLETED' || status === 'FAILED' || status === 'CANCELLED';
 }

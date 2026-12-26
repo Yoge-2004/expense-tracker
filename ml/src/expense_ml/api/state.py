@@ -30,9 +30,11 @@ class ModelRegistryManager:
 
     @property
     def load_error(self) -> str | None:
+        """Returns the last model-loading error message, or `None` when healthy."""
         return self._load_error
 
     def get_service(self) -> InferenceService:
+        """Returns the initialized singleton `InferenceService` instance, lazily loading models if needed."""
         if self._registry is None:
             with self._registry_lock:
                 now = time.monotonic()
@@ -51,6 +53,7 @@ class ModelRegistryManager:
         return InferenceService(reg)
 
     def reload(self) -> dict[str, Any]:
+        """Reloads active model artifacts from disk into the runtime `InferenceService`."""
         with self._reload_lock:
             try:
                 new_registry = ModelRegistry.from_environment()

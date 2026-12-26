@@ -64,6 +64,7 @@ function dayLabel(day: Date): string {
   return day.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
 }
 
+/** Computes or performs `format reminder money`. */
 export function formatReminderMoney(currency: string, amount?: number): string {
   const c = (currency || '₹').trim();
   const isAlpha = /^[A-Z]{3}$/.test(c);

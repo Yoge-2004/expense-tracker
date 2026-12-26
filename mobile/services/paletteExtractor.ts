@@ -237,11 +237,13 @@ export interface RGB {
   b: number;
 }
 
+/** Converts `(r, g, b)` integer channels into a lowercase `#rrggbb` hex color string. */
 export function rgbToHex(r: number, g: number, b: number): string {
   const clamp = (v: number) => Math.max(0, Math.min(255, Math.round(v)));
   return '#' + [clamp(r), clamp(g), clamp(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
 }
 
+/** Parses a `#rgb` or `#rrggbb` hex color string into `{ r, g, b }` numeric channels. */
 export function hexToRgb(hex: string): RGB {
   const clean = hex.replace('#', '').trim();
   if (clean.length === 3) {
@@ -258,6 +260,7 @@ export function hexToRgb(hex: string): RGB {
   };
 }
 
+/** Computes WCAG relative luminance (`0..1`) for a hex color string. */
 export function getPerceivedLuminance(r: number, g: number, b: number): number {
   return (r * 299 + g * 587 + b * 114) / 1000;
 }
@@ -282,6 +285,7 @@ export function rgbToHsl(r: number, g: number, b: number): { h: number; s: numbe
   return { h: (h + 360) % 360, s, l };
 }
 
+/** Converts `(h, s, l)` color values into a `#rrggbb` hex color string. */
 export function hslToHex(h: number, s: number, l: number): string {
   h = ((h % 360) + 360) % 360;
   const c = (1 - Math.abs(2 * l - 1)) * s;
@@ -298,11 +302,13 @@ export function hslToHex(h: number, s: number, l: number): string {
   return '#' + [clamp(r1), clamp(g1), clamp(b1)].map((x) => x.toString(16).padStart(2, '0')).join('');
 }
 
+/** Computes the shortest angular distance (`0..180` degrees) between two HSL hues. */
 export function hueDistance(h1: number, h2: number): number {
   const diff = Math.abs(h1 - h2) % 360;
   return diff > 180 ? 360 - diff : diff;
 }
 
+/** Derives a harmonious secondary gradient stop color from a primary hex swatch. */
 export function derivedGradientEnd(primary: string): string {
   return adjustBrightness(primary, 0.85);
 }
@@ -325,6 +331,7 @@ for (let i = 0; i < B64_CHARS.length; i++) {
   B64_LOOKUP[B64_CHARS.charCodeAt(i)] = i;
 }
 
+/** Computes or performs `decode base64 to uint8`. */
 export function decodeBase64ToUint8(base64: string): Uint8Array {
   // Strip possible data URI header
   const clean = base64.includes(',') ? base64.split(',')[1] : base64;
@@ -545,12 +552,14 @@ export function quantizePixels(
 
 const VIDEO_EXTENSION_RE = /\.(mp4|webm|mov|m4v|avi|mkv|m3u8|ogv)$/i;
 
+/** Computes or performs `is video wallpaper url`. */
 export function isVideoWallpaperUrl(uri?: string | null): boolean {
   if (!uri) return false;
   const cleanPath = uri.trim().split(/[?#]/)[0];
   return VIDEO_EXTENSION_RE.test(cleanPath);
 }
 
+/** Computes or performs `validate remote image content type`. */
 export function validateRemoteImageContentType(contentType?: string | null): void {
   if (!contentType) return;
   const mime = contentType.split(';')[0].trim().toLowerCase();
@@ -563,6 +572,7 @@ export function validateRemoteImageContentType(contentType?: string | null): voi
   }
 }
 
+/** Computes or performs `extract palette from image uri`. */
 export async function extractPaletteFromImageUri(
   uri: string,
   isLight: boolean

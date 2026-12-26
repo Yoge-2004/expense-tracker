@@ -47,6 +47,7 @@ export interface NotificationCategory {
   [key: string]: unknown;
 }
 
+/** Returns whether notification sound playback is enabled in user preferences. */
 export async function getNotificationSoundEnabled(): Promise<boolean> {
   try {
     const val = await AsyncStorage.getItem(NOTIFICATION_SOUND_KEY);
@@ -56,6 +57,7 @@ export async function getNotificationSoundEnabled(): Promise<boolean> {
   }
 }
 
+/** Persists the user's notification sound preference. */
 export async function setNotificationSoundEnabled(enabled: boolean): Promise<void> {
   await AsyncStorage.setItem(NOTIFICATION_SOUND_KEY, String(enabled));
   try {
@@ -1195,6 +1197,7 @@ export async function getTransactionAlertsEnabled(): Promise<boolean> {
   }
 }
 
+/** Enables or disables instant local alerts for captured debit/credit transactions. */
 export async function setTransactionAlertsEnabled(enabled: boolean): Promise<void> {
   await AsyncStorage.setItem(TRANSACTION_ALERTS_KEY, String(enabled));
 }

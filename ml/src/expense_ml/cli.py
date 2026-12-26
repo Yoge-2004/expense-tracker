@@ -33,6 +33,7 @@ def _config(path: Path) -> TrainingConfig:
 
 
 def main() -> None:
+    """CLI entrypoint parsing arguments and executing the module workflow."""
     parser = argparse.ArgumentParser(description="Expense Tracker ML training pipeline")
     sub = parser.add_subparsers(dest="command", required=True)
     prep = sub.add_parser("prepare")

@@ -27,12 +27,14 @@ from .integrity import verify_and_load_joblib, write_checksum
 
 @dataclass
 class PredictionBatch:
+    """Container holding predicted category labels, confidence scores, and top-N probability distributions."""
     labels: list[str]
     confidence: list[float]
     top_k: list[list[tuple[str, float]]]
 
 
 class TfidfCategoryModel:
+    """Calibrated linear classifier over character/word TF-IDF n-grams for fast CPU inference."""
     def __init__(
         self,
         word_vectorizer: TfidfVectorizer,
@@ -47,6 +49,7 @@ class TfidfCategoryModel:
 
     @classmethod
     def fit(cls, texts, labels, seed: int = 42) -> "TfidfCategoryModel":
+        """Fits the model on training inputs and stores learned parameters."""
         word = TfidfVectorizer(
             ngram_range=(1, 2),
             min_df=2,
@@ -76,6 +79,7 @@ class TfidfCategoryModel:
         return cls(word, char, clf, classes)
 
     def predict(self, texts, top_n: int = 3) -> PredictionBatch:
+        """Runs inference over input records and returns structured predictions."""
         if top_n < 1:
             raise ValueError("top_n must be >= 1")
         values = list(texts)
@@ -102,6 +106,7 @@ class TfidfCategoryModel:
         return PredictionBatch(labels, confidence, top_k)
 
     def save(self, path: Path) -> None:
+        """Persists the trained model artifact and its integrity checksum to disk."""
         path.mkdir(parents=True, exist_ok=True)
         artifact = path / "model.joblib"
         joblib.dump(self, artifact)
@@ -117,6 +122,7 @@ class TfidfCategoryModel:
 
     @classmethod
     def load(cls, path: Path) -> "TfidfCategoryModel":
+        """Loads and integrity-verifies a persisted model artifact from disk."""
         artifact = path / "model.joblib"
         if not artifact.is_file():
             raise FileNotFoundError(f"TF-IDF model artifact not found: {artifact}")

@@ -19,6 +19,7 @@ import {
 import { useOptionalActiveFonts } from '../context/PreferencesContext';
 import { hasSpecialSymbol, splitSymbolRuns } from '../utils/textSymbols';
 
+/** Resolves the active custom or system font family name corresponding to a numeric or named font weight. */
 export function fontForWeight(fonts: ReturnType<typeof useOptionalActiveFonts>, style: TextStyle): string {
   if (typeof style.fontFamily === 'string' && style.fontFamily.length > 0) return style.fontFamily;
   const weight = style.fontWeight === 'bold'

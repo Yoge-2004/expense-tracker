@@ -21,6 +21,10 @@ function readCookie(name) {
   return "";
 }
 
+/**
+ * Fetch-based HTTP client with automatic JWT/cookie authentication, CSRF header propagation,
+ * single-flight 401 session refresh recovery, and uniform error normalization.
+ */
 export class HttpClient {
   constructor(session) { this._session = session; }
 

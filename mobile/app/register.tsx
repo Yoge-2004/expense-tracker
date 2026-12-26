@@ -32,6 +32,7 @@ import { getErrorMessage } from '../utils/errorMessage';
 import { evaluatePasswordStrength, isValidEmailFormat, isValidUsernameFormat } from '../utils/smartEntry';
 import { Colors, ensureColorContrast, hitSlop, radius, spacing } from '../constants/theme';
 
+/** Account registration screen with live username availability checks and email OTP verification. */
 export default function RegisterScreen() {
   const { register, loginWithGoogle, theme, themeColors } = useAuth();
   const { showAlert } = useAlert();

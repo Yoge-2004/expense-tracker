@@ -31,6 +31,7 @@ def _save(fig, path: Path) -> None:
 
 
 def save_classification_figures(result: Any, out_dir: Path, prefix: str) -> None:
+    """Generates and saves confusion matrix and per-class F1 diagnostic plots."""
     labels = list(result.report.keys())
     labels = [x for x in labels if x not in {"accuracy", "micro avg", "macro avg", "weighted avg"}]
     f1 = [result.report[x]["f1-score"] for x in labels]
@@ -57,6 +58,7 @@ def save_classification_figures(result: Any, out_dir: Path, prefix: str) -> None
 
 
 def save_dataset_figures(frame: pd.DataFrame, out_dir: Path) -> None:
+    """Generates and saves class-balance and country-distribution dataset figures."""
     counts = frame["label"].value_counts().sort_values(ascending=True)
     fig, ax = plt.subplots(figsize=(10, 7))
     counts.plot.barh(ax=ax)
@@ -66,6 +68,7 @@ def save_dataset_figures(frame: pd.DataFrame, out_dir: Path) -> None:
 
 
 def save_model_comparison(results: list[dict], out_dir: Path) -> None:
+    """Generates and saves side-by-side baseline vs. transformer evaluation charts."""
     if not results:
         return
     df = pd.DataFrame(results).set_index("model_name")
@@ -80,6 +83,7 @@ def save_model_comparison(results: list[dict], out_dir: Path) -> None:
 
 
 def save_anomaly_figure(scores: np.ndarray, out_dir: Path) -> None:
+    """Generates and saves anomaly score distribution diagnostics."""
     fig, ax = plt.subplots(figsize=(9, 5))
     ax.hist(scores, bins=40)
     ax.set_title("Anomaly score distribution")
@@ -89,6 +93,7 @@ def save_anomaly_figure(scores: np.ndarray, out_dir: Path) -> None:
 
 
 def save_spending_forecast(actual: pd.Series, predicted: pd.Series, out_dir: Path) -> None:
+    """Generates and saves actual vs. predicted spending forecast plots."""
     fig, ax = plt.subplots(figsize=(12, 5))
     ax.plot(actual.index, actual.values, label="Actual")
     ax.plot(predicted.index, predicted.values, label="Predicted")
@@ -99,6 +104,7 @@ def save_spending_forecast(actual: pd.Series, predicted: pd.Series, out_dir: Pat
 
 
 def save_data_quality(frame: pd.DataFrame, out_dir: Path) -> dict:
+    """Generates and saves dataset completeness and normalization quality plots."""
     summary = {
         "rows": len(frame),
         "columns": list(frame.columns),
@@ -123,11 +129,13 @@ def save_data_quality(frame: pd.DataFrame, out_dir: Path) -> dict:
 
 
 def write_json(data: Any, path: Path) -> None:
+    """Executes `write json` for the Expense ML pipeline."""
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(data, indent=2, default=str), encoding="utf-8")
 
 
 def write_master_report(manifest: dict, report_dir: Path) -> None:
+    """Executes `write master report` for the Expense ML pipeline."""
     report_dir.mkdir(parents=True, exist_ok=True)
     rows = []
     for name, meta in manifest["models"].items():

@@ -14,6 +14,7 @@ import { processIncomingFinancialMessage } from '../services/notifications';
 import { CAPTURED_TRANSACTIONS_EVENT } from '../services/notificationCapture';
 import { buildCaptureMessageFromParams, DeepLinkCaptureParams } from '../utils/captureQueue';
 
+/** Deep-link handler screen that opens captured bank/SMS transactions for review and confirmation. */
 export default function CaptureDeepLinkScreen() {
   const params = useLocalSearchParams() as unknown as DeepLinkCaptureParams;
   const router = useRouter();

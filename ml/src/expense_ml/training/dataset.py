@@ -13,6 +13,7 @@ from ..feedback.validation import eligible_feedback
 
 
 def feedback_fingerprint(records: list[FeedbackRecord]) -> str:
+    """Computes a deterministic SHA-256 fingerprint across user-corrected ML feedback records."""
     payload = [
         {
             "feedback_id": record.feedback_id,

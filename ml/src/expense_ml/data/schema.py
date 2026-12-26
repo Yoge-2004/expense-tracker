@@ -21,6 +21,7 @@ ALL_COLUMNS = REQUIRED_COLUMNS + OPTIONAL_COLUMNS
 
 @dataclass(frozen=True)
 class TransactionExample:
+    """Typed record representing a single labeled transaction training example."""
     text: str
     label: str
     source: str

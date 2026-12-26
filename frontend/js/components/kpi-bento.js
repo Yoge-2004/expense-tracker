@@ -41,6 +41,10 @@ function animateValue(id, target, formatter, duration = 620) {
   _rafIds.set(id, requestAnimationFrame(step));
 }
 
+/**
+ * Executive KPI bento grid displaying live cashflow totals, net balance, burn rate,
+ * savings rate, and animated metric counters synced to active dashboard slicers.
+ */
 export class KpiBento {
   render({ expenses = [], incomes = [], goals = [], recurring = [] }, currency = "INR") {
     const totalIn = earnedTotal(incomes);

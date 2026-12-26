@@ -313,6 +313,12 @@ function mountProgressiveDisclosure() {
   syncLoan();
 }
 
+/**
+ * Enhances transaction modals with natural-language quick-parse, keyboard submission shortcuts,
+ * and focus management.
+ *
+ * @returns {void}
+ */
 export function initSmartModals() {
   mountSmartExpenseParser();
   mountExpenseCategoryPills();

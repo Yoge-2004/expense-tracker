@@ -50,6 +50,7 @@ export async function readPinWithFingerprint(): Promise<string | null> {
   }
 }
 
+/** Computes or performs `clear saved pin`. */
 export async function clearSavedPin(): Promise<void> {
   if (Platform.OS === 'web') return;
   try {

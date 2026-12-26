@@ -67,11 +67,21 @@ const CATEGORY_ALIASES = {
   "self care": "personal care",
 };
 
+/**
+ * Produces a lowercase, trimmed canonical lookup key for deduplicating category names.
+ *
+ * @param {string} name - Raw category display name.
+ * @returns {string} Normalized category key.
+ */
 export function canonicalCategoryKey(name) {
   const norm = String(name || "").trim().toLowerCase().replace(/\s+/g, " ");
   return CATEGORY_ALIASES[norm] || norm;
 }
 
+/**
+ * High-level API façade orchestrating expenses, incomes, budgets, savings goals, loans,
+ * recurring rules, ML classification, and async export/import transfer jobs.
+ */
 export class FinanceService {
   constructor(http, session) { this._http = http; this._session = session; }
   get uid() { return this._session.userId; }

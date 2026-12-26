@@ -39,6 +39,7 @@ sys.path.insert(0, str(ROOT / "src"))
 
 
 def install_local_package() -> None:
+    """Installs the local `expense_ml` package in editable mode for Kaggle/notebook runtimes."""
     subprocess.run([sys.executable, "-m", "pip", "install", "-q", "-e", str(ROOT)], check=True)
 
 
@@ -113,6 +114,7 @@ def fetch_standard_datasets(
     *,
     force: bool = False,
 ) -> Path:
+    """Fetches and caches the configured baseline financial transaction datasets."""
     from expense_ml.data.fetch import fetch_configured_datasets
     from expense_ml.data.prepare import save_prepared
 
@@ -138,6 +140,7 @@ def fetch_standard_datasets(
 
 
 def main() -> None:
+    """CLI entrypoint parsing arguments and executing the module workflow."""
     install_local_package()
     print_code_provenance()
     from expense_ml.resources import configure_resources

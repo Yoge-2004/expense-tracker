@@ -55,6 +55,14 @@ export const CURRENCIES = [
   { code: "RUB", symbol: "₽",   name: "Russian Ruble" },
 ];
 
+/**
+ * Populates a `<select>` element with supported ISO-4217 currencies and selects the active code.
+ *
+ * @param {HTMLSelectElement|null} selectEl - Target `<select>` DOM node.
+ * @param {string} [selectedCode="INR"] - ISO currency code to pre-select.
+ * @param {boolean} [compact=false] - When `true`, renders compact `"SYMBOL CODE"` labels instead of full names.
+ * @returns {void}
+ */
 export function populateCurrencySelect(selectEl, selectedCode = "INR", compact = false) {
   if (!selectEl) return;
   const cur = (selectedCode || selectEl.value || "INR").toUpperCase();

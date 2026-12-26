@@ -25,6 +25,7 @@ from tqdm.auto import tqdm
 
 @dataclass
 class EvaluationResult:
+    """Structured evaluation metrics bundle (macro/weighted F1, accuracy, per-class scores)."""
     model_name: str
     accuracy: float
     macro_f1: float
@@ -46,6 +47,7 @@ def evaluate_model(
     confidence_threshold: float = 0.70,
     progress: bool = True,
 ) -> EvaluationResult:
+    """Evaluates a category classifier on a labeled DataFrame and returns an `EvaluationResult`."""
     if batch_size < 1:
         raise ValueError("batch_size must be >= 1")
     if not 0 <= confidence_threshold <= 1:
@@ -106,6 +108,7 @@ def evaluate_by_country(
     confidence_threshold: float = 0.70,
     progress: bool = True,
 ) -> dict[str, dict]:
+    """Computes per-country classification metrics to detect regional performance regressions."""
     if "country" not in frame:
         return {}
     results: dict[str, dict] = {}
@@ -133,6 +136,7 @@ def validate_quality(
     minimum_confidence_coverage: float = 0.0,
     minimum_high_confidence_accuracy: float | None = None,
 ) -> None:
+    """Checks an `EvaluationResult` against minimum promotion-gate accuracy and F1 thresholds."""
     failures = []
     if result.accuracy < minimum_accuracy:
         failures.append(f"accuracy={result.accuracy:.4f} < {minimum_accuracy:.4f}")
@@ -175,5 +179,6 @@ def compare_models(results: list[EvaluationResult]) -> dict:
 
 
 def save_result(result: EvaluationResult, output: Path) -> None:
+    """Serializes an `EvaluationResult` to JSON at the target output path."""
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps(asdict(result), indent=2), encoding="utf-8")

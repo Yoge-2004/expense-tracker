@@ -8,11 +8,13 @@ from pathlib import Path
 
 @dataclass(frozen=True)
 class PromotionDecision:
+    """Structured gate verdict recording whether a candidate model beat the active production model."""
     promote: bool
     reason: str
     checks: dict[str, bool]
 
     def to_dict(self) -> dict:
+        """Serializes the dataclass instance into a JSON-compatible dictionary."""
         return asdict(self)
 
 
@@ -43,6 +45,7 @@ def evaluate_candidate(
 
 
 def write_promotion_decision(decision: PromotionDecision, output: Path) -> None:
+    """Writes a `PromotionDecision` manifest to JSON for CI and governance auditing."""
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps(decision.to_dict(), indent=2), encoding="utf-8")
 

@@ -173,6 +173,7 @@ function readableTextForSurfaces(...surfaces: string[]): string {
 const THEME_CACHE_LIMIT = 60;
 const themeColorsCache = new Map<string, ThemeColors>();
 
+/** Clears the memoized theme color palette cache after palette or wallpaper changes. */
 export function clearThemeColorsCache(): void {
   themeColorsCache.clear();
 }
@@ -188,6 +189,7 @@ function getThemeCacheKey(
   return `${theme}::custom::${customPalette.primary || ''}_${customPalette.primaryGradientEnd || ''}_${customPalette.accent || ''}_${customPalette.highlight || ''}_${customPalette.card || ''}_${customPalette.surface || ''}_${customPalette.borderAccent || ''}_${(customPalette.paletteColors || []).join(',')}`;
 }
 
+/** Computes the full semantic color token map for a given palette, light/dark mode, and optional wallpaper seed. */
 export function createThemeColors(
   theme: 'dark' | 'light',
   customPalette: ExtractedPalette | null,
@@ -429,6 +431,7 @@ for (const p of PRESET_BACKGROUNDS) {
   createThemeColors('light', null, p.id);
 }
 
+/** Resolves the effective display, heading, body, and mono font families for the selected typography preset. */
 export function resolveActiveFonts(
   fontChoice: FontChoice,
   customFontFamily?: string | null
@@ -452,6 +455,7 @@ export function resolveActiveFonts(
   return FontPresets[fontChoice] || FontPresets.grotesk;
 }
 
+/** Context provider persisting theme, currency, wallpaper, typography, and motion preferences across launches. */
 export function PreferencesProvider({
   children,
   initialTheme,
@@ -1125,6 +1129,7 @@ export function PreferencesProvider({
   return <PreferencesContext.Provider value={value}>{children}</PreferencesContext.Provider>;
 }
 
+/** Hook returning the active `PreferencesContext` value (throws if called outside `PreferencesProvider`). */
 export function usePreferences() {
   const context = useContext(PreferencesContext);
   if (!context) {
@@ -1133,11 +1138,13 @@ export function usePreferences() {
   return context;
 }
 
+/** Hook returning the active `PreferencesContext` value or `null` when mounted outside a provider. */
 export function useOptionalPreferences(): PreferencesContextType | null {
   const context = useContext(PreferencesContext);
   return context ?? null;
 }
 
+/** React hook implementing `optional active fonts` state and side effects. */
 export function useOptionalActiveFonts(): FontTokens {
   const context = useContext(PreferencesContext);
   return context?.activeFonts || FontPresets.fraunces;

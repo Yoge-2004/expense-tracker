@@ -35,6 +35,7 @@ function isValidEmail(email: string): boolean {
   return /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/.test(email);
 }
 
+/** Authentication screen supporting username/email login, Google OAuth2 sign-in, and biometric unlock. */
 export default function LoginScreen() {
   const {
     login,

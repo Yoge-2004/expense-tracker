@@ -561,6 +561,7 @@ function AuthInnerProvider({
   );
 }
 
+/** Context provider managing authenticated user state, token lifecycle, Google Sign-In, and sign-out cleanup. */
 export function AuthProvider({
   children,
   initialTheme,
@@ -589,6 +590,7 @@ export function AuthProvider({
   );
 }
 
+/** Hook returning the active authentication context (`user`, `signIn`, `signOut`, `refreshUser`). */
 export function useAuth(): AuthContextType {
   const auth = useContext(AuthContext);
   const prefs = usePreferences();

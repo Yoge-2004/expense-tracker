@@ -9,6 +9,10 @@ import { getCategoryMeta, UI_ICONS } from "../core/icons.js";
 
 const PAGE_SIZE = 50;
 
+/**
+ * Paginated, filterable transaction ledger view rendering expense and income rows
+ * with inline category badges, quick edit/delete actions, and empty states.
+ */
 export class LedgerView {
   constructor(bus) {
     this._bus = bus;

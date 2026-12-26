@@ -42,6 +42,7 @@ export interface UseBudgetFormOptions {
   showAlert: (title: string, message?: string, buttons?: AlertButton[], type?: AlertType) => void;
 }
 
+/** Stateful form hook managing category budget validation, period selection, and persistence. */
 export function useBudgetForm({
   userId,
   categories,

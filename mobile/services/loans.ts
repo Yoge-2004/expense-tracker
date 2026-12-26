@@ -54,14 +54,17 @@ export interface LoanMetrics {
   settledCount: number;
 }
 
+/** Fetches all active and settled loan/split-expense adjustment records for the authenticated user. */
 export async function getLoans(userId: number | string): Promise<LoanAdjustment[]> {
   return apiRequest(`/loans/user/${userId}`);
 }
 
+/** Fetches aggregated receivables, payables, and net loan balance metrics. */
 export async function getLoanMetrics(userId: number | string): Promise<LoanMetrics> {
   return apiRequest(`/loans/metrics/user/${userId}`);
 }
 
+/** Creates a new loan or shared-expense adjustment record. */
 export async function createLoan(
   userId: number | string,
   data: LoanAdjustmentRequest
@@ -72,6 +75,7 @@ export async function createLoan(
   });
 }
 
+/** Updates an existing loan adjustment record by ID. */
 export async function updateLoan(
   id: number,
   userId: number | string,
@@ -83,6 +87,7 @@ export async function updateLoan(
   });
 }
 
+/** Toggles the settled status of a loan adjustment record. */
 export async function toggleSettleLoan(
   id: number,
   userId: number | string
@@ -92,6 +97,7 @@ export async function toggleSettleLoan(
   });
 }
 
+/** Deletes a loan adjustment record by ID. */
 export async function deleteLoan(
   id: number,
   userId: number | string

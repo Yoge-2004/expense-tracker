@@ -55,11 +55,13 @@ def _merchant_key(text: str) -> str:
 
 @dataclass
 class MerchantMatch:
+    """Typed match record pairing a matched merchant description with its similarity score and category."""
     merchant: str
     score: float
 
 
 class MerchantSimilarityIndex:
+    """Vectorized TF-IDF cosine-similarity index for nearest-neighbor merchant lookup."""
     def __init__(self, vectorizer: TfidfVectorizer, index: NearestNeighbors, merchants: list[str]):
         self.vectorizer = vectorizer
         self.index = index
@@ -67,6 +69,7 @@ class MerchantSimilarityIndex:
 
     @classmethod
     def fit(cls, texts: list[str], max_merchants: int = 100_000) -> "MerchantSimilarityIndex":
+        """Fits the model on training inputs and stores learned parameters."""
         merchants = sorted({_merchant_key(x) for x in texts if _merchant_key(x)})
         if len(merchants) > max_merchants:
             rng = np.random.default_rng(42)
@@ -79,6 +82,7 @@ class MerchantSimilarityIndex:
         return cls(vectorizer, index, merchants)
 
     def match(self, text: str, top_k: int = 5) -> list[MerchantMatch]:
+        """Executes `match` for the Expense ML pipeline."""
         key = _merchant_key(text)
         if not key or not self.merchants or top_k < 1:
             return []
@@ -92,6 +96,7 @@ class MerchantSimilarityIndex:
         return matches
 
     def save(self, path: Path) -> None:
+        """Persists the trained model artifact and its integrity checksum to disk."""
         path.mkdir(parents=True, exist_ok=True)
         artifact = path / "model.joblib"
         joblib.dump(self, artifact)
@@ -99,17 +104,20 @@ class MerchantSimilarityIndex:
 
     @classmethod
     def load(cls, path: Path) -> "MerchantSimilarityIndex":
+        """Loads and integrity-verifies a persisted model artifact from disk."""
         target = path / "model.joblib" if path.is_dir() else path
         return verify_and_load_joblib(target, cls)
 
 
 class DuplicateSimilarityModel:
+    """Scores pairs of candidate transactions to flag potential duplicate entries."""
     def __init__(self, vectorizer: TfidfVectorizer, matrix):
         self.vectorizer = vectorizer
         self.matrix = matrix
 
     @classmethod
     def fit(cls, texts: list[str], max_rows: int = 200_000) -> "DuplicateSimilarityModel":
+        """Fits the model on training inputs and stores learned parameters."""
         if len(texts) > max_rows:
             rng = np.random.default_rng(42)
             texts = rng.choice(np.asarray(texts, dtype=object), size=max_rows, replace=False).tolist()
@@ -118,6 +126,7 @@ class DuplicateSimilarityModel:
         return cls(vectorizer, matrix)
 
     def duplicate_pairs(self, threshold: float = 0.92, max_pairs: int = 50_000) -> list[tuple[int, int, float]]:
+        """Executes `duplicate pairs` for the Expense ML pipeline."""
         nn = NearestNeighbors(metric="cosine", radius=1.0 - threshold, n_jobs=_bounded_jobs()).fit(self.matrix)
         graph = nn.radius_neighbors_graph(self.matrix, mode="distance")
         rows, cols = graph.nonzero()
@@ -132,6 +141,7 @@ class DuplicateSimilarityModel:
     def find_similar(
         self, query: str, candidates: list[str], threshold: float = 0.85, top_k: int = 5
     ) -> list[dict[str, str | float | int]]:
+        """Executes `find similar` for the Expense ML pipeline."""
         if not candidates or not query or not str(query).strip() or top_k < 1:
             return []
 
@@ -152,6 +162,7 @@ class DuplicateSimilarityModel:
         return results[:top_k]
 
     def save(self, path: Path) -> None:
+        """Persists the trained model artifact and its integrity checksum to disk."""
         path.mkdir(parents=True, exist_ok=True)
         artifact = path / "model.joblib"
         joblib.dump(self, artifact)
@@ -159,11 +170,13 @@ class DuplicateSimilarityModel:
 
     @classmethod
     def load(cls, path: Path) -> "DuplicateSimilarityModel":
+        """Loads and integrity-verifies a persisted model artifact from disk."""
         target = path / "model.joblib" if path.is_dir() else path
         return verify_and_load_joblib(target, cls)
 
 
 class TransactionAnomalyModel:
+    """Detects statistical spending outliers relative to historical category/user distributions."""
     def __init__(self, model: IsolationForest, feature_columns: list[str], scaler: StandardScaler):
         self.model = model
         self.feature_columns = feature_columns
@@ -171,6 +184,7 @@ class TransactionAnomalyModel:
 
     @classmethod
     def fit(cls, frame: pd.DataFrame, seed: int = 42) -> tuple["TransactionAnomalyModel", pd.DataFrame]:
+        """Fits the model on training inputs and stores learned parameters."""
         numeric = frame.copy()
         feature_columns = []
         for candidate in ("amount", "balance", "hour", "day_of_week"):
@@ -190,6 +204,7 @@ class TransactionAnomalyModel:
         return cls(model, feature_columns, scaler), output
 
     def score(self, frame: pd.DataFrame) -> pd.DataFrame:
+        """Executes `score` for the Expense ML pipeline."""
         numeric = frame.copy()
         for col in self.feature_columns:
             if col not in numeric.columns:
@@ -204,6 +219,7 @@ class TransactionAnomalyModel:
         return output
 
     def score_transactions(self, records: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """Executes `score transactions` for the Expense ML pipeline."""
         if not records:
             return []
         frame = pd.DataFrame(records)
@@ -220,6 +236,7 @@ class TransactionAnomalyModel:
 
     @classmethod
     def default_baseline(cls, seed: int = 42) -> "TransactionAnomalyModel":
+        """Executes `default baseline` for the Expense ML pipeline."""
         rng = np.random.default_rng(seed)
         n = 1000
         amounts = rng.exponential(scale=50.0, size=n) + rng.uniform(5.0, 500.0, size=n)
@@ -236,6 +253,7 @@ class TransactionAnomalyModel:
         return model
 
     def save(self, path: Path) -> None:
+        """Persists the trained model artifact and its integrity checksum to disk."""
         path.mkdir(parents=True, exist_ok=True)
         artifact = path / "model.joblib"
         joblib.dump(self, artifact)
@@ -243,12 +261,14 @@ class TransactionAnomalyModel:
 
     @classmethod
     def load(cls, path: Path) -> "TransactionAnomalyModel":
+        """Loads and integrity-verifies a persisted model artifact from disk."""
         target = path / "model.joblib" if path.is_dir() else path
         return verify_and_load_joblib(target, cls)
 
 
 @dataclass
 class ForecastResult:
+    """Typed output holding projected future spending totals and confidence intervals."""
     mae: float
     rmse: float
     r2: float
@@ -257,6 +277,7 @@ class ForecastResult:
 
 
 class SpendingForecastModel:
+    """Time-series forecaster projecting upcoming monthly expenditure trends."""
     def __init__(self, model: HistGradientBoostingRegressor, feature_columns: list[str]):
         self.model = model
         self.feature_columns = feature_columns
@@ -274,6 +295,7 @@ class SpendingForecastModel:
 
     @classmethod
     def fit(cls, frame: pd.DataFrame, seed: int = 42, holdout_days: int = 28):
+        """Fits the model on training inputs and stores learned parameters."""
         daily = cls._daily_frame(frame)
         if len(daily) < holdout_days + 35:
             raise ValueError("Spending forecast needs at least 63 daily observations.")
@@ -303,6 +325,7 @@ class SpendingForecastModel:
         )
 
     def forecast(self, frame: pd.DataFrame | list[dict[str, Any]], horizon_days: int = 7) -> list[dict[str, str | float]]:
+        """Executes `forecast` for the Expense ML pipeline."""
         if not 1 <= horizon_days <= 365:
             raise ValueError("horizon_days must be between 1 and 365.")
         if isinstance(frame, list):
@@ -342,6 +365,7 @@ class SpendingForecastModel:
 
     @classmethod
     def default_baseline(cls, seed: int = 42) -> "SpendingForecastModel":
+        """Executes `default baseline` for the Expense ML pipeline."""
         rng = np.random.default_rng(seed)
         dates = pd.date_range("2026-01-01", periods=90, freq="D")
         amounts = 30.0 + 10.0 * np.sin(np.arange(90) * 2 * np.pi / 7) + rng.normal(0, 5.0, 90)
@@ -350,6 +374,7 @@ class SpendingForecastModel:
         return model
 
     def save(self, path: Path) -> None:
+        """Persists the trained model artifact and its integrity checksum to disk."""
         path.mkdir(parents=True, exist_ok=True)
         artifact = path / "model.joblib"
         joblib.dump(self, artifact)
@@ -357,5 +382,6 @@ class SpendingForecastModel:
 
     @classmethod
     def load(cls, path: Path) -> "SpendingForecastModel":
+        """Loads and integrity-verifies a persisted model artifact from disk."""
         target = path / "model.joblib" if path.is_dir() else path
         return verify_and_load_joblib(target, cls)

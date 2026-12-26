@@ -16,6 +16,7 @@ import { Colors } from '../constants/theme';
 
 WebBrowser.maybeCompleteAuthSession();
 
+/** OAuth2 redirect callback screen completing `expo-auth-session` authentication flows. */
 export default function ExpoAuthSessionScreen() {
   const router = useRouter();
   const { theme, themeColors } = useAuth();

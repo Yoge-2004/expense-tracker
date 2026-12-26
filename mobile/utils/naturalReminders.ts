@@ -102,10 +102,12 @@ const WEEKLY_REVIEW_VARIANTS: CopyPair[] = [
   { title: 'Quick Sunday recap', body: 'Five minutes reviewing this week makes next week feel lighter.' },
 ];
 
+/** Computes or performs `pick morning copy`. */
 export function pickMorningCopy(now: Date = new Date()): CopyPair {
   return MORNING_VARIANTS[seededHash(`morning-${dayKey(now)}`) % MORNING_VARIANTS.length];
 }
 
+/** Computes or performs `pick weekly review copy`. */
 export function pickWeeklyReviewCopy(now: Date = new Date()): CopyPair {
   return WEEKLY_REVIEW_VARIANTS[seededHash(`weekly-${dayKey(now)}`) % WEEKLY_REVIEW_VARIANTS.length];
 }

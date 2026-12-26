@@ -168,6 +168,7 @@ function luminance(color: string): number {
   return channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722;
 }
 
+/** Selects a high-contrast foreground text color (`#ffffff` or `#0f172a`) for a given background hex swatch. */
 export function readableTextColor(color: string): string {
   const l = luminance(color);
   return (1.05 / (l + 0.05)) >= ((l + 0.05) / 0.05) ? '#FFFFFF' : '#0F172A';
@@ -261,6 +262,7 @@ export const CategoryPalette = [
   { bg: 'rgba(100, 116, 139, 0.14)', color: '#64748B' },// 24. Mineral Steel
 ];
 
+/** Returns the theme-harmonized accent color assigned to an expense or income category. */
 export function getCategoryColor(
   name: string | undefined | null,
   index?: number,

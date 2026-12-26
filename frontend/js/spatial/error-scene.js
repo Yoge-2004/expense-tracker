@@ -24,6 +24,12 @@ function createGearGeometry(teeth = 12, innerR = 0.35, outerR = 1.0, depth = 0.2
   return new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: true, bevelThickness: 0.03, bevelSize: 0.025, bevelSegments: 2 });
 }
 
+/**
+ * Mounts a lightweight WebGL spatial backdrop tailored to the active HTTP error status code.
+ *
+ * @param {number} [code=404] - HTTP status code (`400`, `403`, `404`, `500`, `502`, `503`).
+ * @returns {Function|void} Optional cleanup callback to dispose WebGL resources.
+ */
 export function mountErrorSpatialScene(code = 404) {
   document.body.classList.add("spatial-interactive");
   const engine = new SpatialEngine("spatialCanvas");

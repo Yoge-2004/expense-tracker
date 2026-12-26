@@ -17,6 +17,7 @@ import { dedupeCategories } from '../utils/categories';
 
 export type { Category } from '../types/domain';
 
+/** Hook loading, caching, and refreshing user and system expense categories. */
 export function useCategories(userId: string | number | null) {
   const [categories, setCategories] = useState<Category[]>([]);
   const [isLoading, setIsLoading] = useState(true);

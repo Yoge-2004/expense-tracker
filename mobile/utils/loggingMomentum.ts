@@ -44,6 +44,7 @@ function pickMilestone(streak: number, total: number): { current: string | null;
   return { current: null, next: 'First Entry' };
 }
 
+/** Computes or performs `compute logging momentum`. */
 export function computeLoggingMomentum(
   dateValues: (string | Date | number | null | undefined)[],
   now: Date = new Date(),

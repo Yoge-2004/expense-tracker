@@ -44,6 +44,12 @@ export function classifyLogLevel(levelRaw = "", text = "") {
   return { cls: "lvl-info", label: lvl || "INFO" };
 }
 
+/**
+ * Renders a single structured backend/ML log entry as an escaped HTML row with severity badge styling.
+ *
+ * @param {{level?: string, ts?: string, logger?: string, msg?: string}} entry - Structured log fields.
+ * @returns {string} Escaped HTML markup for the log row.
+ */
 export function renderLogEntry({ level = "", ts = "", logger = "", msg = "" }) {
   const meta = classifyLogLevel(level, msg);
   return `<div class="log-entry ${meta.cls}" data-log-lvl="${meta.cls}">
@@ -53,6 +59,12 @@ export function renderLogEntry({ level = "", ts = "", logger = "", msg = "" }) {
   </div>`;
 }
 
+/**
+ * Parses a raw or JSON-formatted log line and renders it into a styled HTML log row.
+ *
+ * @param {string|object} line - Raw log text or parsed log record.
+ * @returns {string} Escaped HTML markup.
+ */
 export function renderStructuredLogLine(line) {
   if (line && typeof line === "object") {
     return renderLogEntry({
@@ -76,6 +88,12 @@ export function renderStructuredLogLine(line) {
   return renderLogEntry({ msg: txt });
 }
 
+/**
+ * Formats JVM/process uptime seconds from a telemetry snapshot into a readable `"Xd Xh Xm"` label.
+ *
+ * @param {object|null|undefined} tel - Admin telemetry response object.
+ * @returns {string} Human-readable uptime string.
+ */
 export function formatUptime(tel) {
   if (tel?.uptime) return `Uptime: ${tel.uptime}`;
   if (Number.isFinite(Number(tel?.uptimeSeconds))) {
@@ -88,6 +106,12 @@ export function formatUptime(tel) {
   return null;
 }
 
+/**
+ * Formats an ML category inference sandbox response into escaped HTML with confidence bars.
+ *
+ * @param {object|null|undefined} r - Prediction response payload from the ML inference endpoint.
+ * @returns {string} Escaped HTML summary of predicted category and probabilities.
+ */
 export function formatPredictionOutput(r) {
   const cat = r?.predictedCategory || r?.category || r?.label || "Unknown";
   const confPct = r?.confidence != null

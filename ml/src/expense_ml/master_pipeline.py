@@ -439,6 +439,7 @@ def train_all(
     include_transformer: bool = False,
     dataset_manifest: list[dict] | None = None,
 ) -> dict:
+    """Runs baseline TF-IDF, transformer, and auxiliary model training stages for a pipeline run."""
     run_dir.mkdir(parents=True, exist_ok=True)
     plots_dir = run_dir / "reports" / "figures"
     models_dir = run_dir / "models"
@@ -546,6 +547,7 @@ def train_all(
 
 
 def load_input(config_path: Path, prepared_path: Path) -> tuple[pd.DataFrame, TrainingConfig, list[dict]]:
+    """Loads the prepared training dataset from disk or triggers dataset fetching when absent."""
     import yaml
 
     raw = yaml.safe_load(config_path.read_text(encoding="utf-8")) or {}
@@ -565,6 +567,7 @@ def load_input(config_path: Path, prepared_path: Path) -> tuple[pd.DataFrame, Tr
 
 
 def main() -> None:
+    """CLI entrypoint parsing arguments and executing the module workflow."""
     parser = argparse.ArgumentParser(description="Master offline training pipeline for Expense Tracker ML")
     parser.add_argument("--config", type=Path, default=Path("config/datasets.yaml"))
     parser.add_argument("--prepared", type=Path, default=Path("data/prepared/transactions.parquet"))

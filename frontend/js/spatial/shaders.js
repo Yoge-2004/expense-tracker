@@ -71,6 +71,12 @@ export function createLiquidMineralMaterial({ primary = "#5eead4", secondary = "
   });
 }
 
+/**
+ * Builds a custom Three.js `ShaderMaterial` for the animated radial scan ring effect.
+ *
+ * @param {{color?: string}} [options={}] - Material configuration.
+ * @returns {object} Configured Three.js `ShaderMaterial` instance.
+ */
 export function createScanRingMaterial({ color = "#5eead4" } = {}) {
   return new THREE.ShaderMaterial({
     uniforms: {

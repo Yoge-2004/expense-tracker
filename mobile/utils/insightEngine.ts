@@ -89,6 +89,7 @@ export function parseLocalDate(value: string | Date | null | undefined): Date | 
   return Number.isNaN(fallback.getTime()) ? null : fallback;
 }
 
+/** Computes or performs `month key`. */
 export function monthKey(date: Date | null): string | null {
   if (!date) return null;
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
@@ -272,6 +273,7 @@ const normalizeDescription = (text?: string | null): string =>
     .replace(/\s+/g, ' ')
     .trim();
 
+/** Computes or performs `detect recurring`. */
 export function detectRecurring(expenses: ExpenseLike[], now = new Date(), limit = 3): Insight[] {
   const groups = new Map<string, ExpenseLike[]>();
   for (const tx of expenses) {
@@ -461,6 +463,7 @@ export function goalFeasibility(
   return out.sort((a, b) => (b.magnitude ?? 0) - (a.magnitude ?? 0)).slice(0, limit);
 }
 
+/** Computes or performs `generate insights`. */
 export function generateInsights(
   data: { expenses?: ExpenseLike[]; incomes?: IncomeLike[]; goals?: GoalLike[] },
   now = new Date()

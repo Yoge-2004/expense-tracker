@@ -32,6 +32,12 @@ export function initSpatialMotion() {
   initScrollReveals(prefersReduced || isCoarseOrMobile);
 }
 
+/**
+ * Initializes IntersectionObserver-based scroll reveal animations across dashboard sections.
+ *
+ * @param {boolean} [prefersReduced=false] - When `true`, reveals all elements immediately without motion.
+ * @returns {void}
+ */
 export function initScrollReveals(prefersReduced = false) {
   const targets = Array.from(document.querySelectorAll("main .card, main section[data-group], .kpi-grid > *, .charts-grid > *"));
   if (!targets.length) return;

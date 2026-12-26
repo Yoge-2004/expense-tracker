@@ -73,6 +73,7 @@ export const DEFAULT_AUTO_UPDATE_CONFIG: AutoUpdateConfig = {
   intervalMinutes: 30,
 };
 
+/** Formats a byte-per-second transfer rate into a human-readable speed label (e.g., `2.4 MB/s`). */
 export function formatDownloadSpeed(bps?: number | null): string {
   if (!bps || !Number.isFinite(bps) || bps <= 0) return '';
   if (bps >= 1024 * 1024) return `${(bps / (1024 * 1024)).toFixed(1)} MB/s`;
@@ -80,6 +81,7 @@ export function formatDownloadSpeed(bps?: number | null): string {
   return `${Math.round(bps)} B/s`;
 }
 
+/** Formats remaining download seconds into a concise ETA label (e.g., `12s left`). */
 export function formatDownloadEta(seconds?: number | null): string {
   if (seconds == null || !Number.isFinite(seconds) || seconds <= 0) return '';
   const whole = Math.ceil(seconds);
@@ -156,6 +158,7 @@ export function withCurrentVersion(info: AppReleaseInfo, currentVersion: string)
   };
 }
 
+/** Queries the latest release metadata and determines whether a newer app version is available. */
 export async function checkForAppUpdate(): Promise<AppReleaseInfo> {
   let etag: string | null = null;
   try {
@@ -242,6 +245,7 @@ export async function loadCachedUpdate(): Promise<AppReleaseInfo | null> {
   }
 }
 
+/** Caches downloaded release metadata locally for offline prompt display. */
 export async function saveCachedUpdate(info: AppReleaseInfo): Promise<void> {
   try {
     await AsyncStorage.setItem(UPDATE_CACHE_KEY, JSON.stringify(info));
@@ -335,6 +339,7 @@ export function canRequestPackageInstalls(): boolean {
   return true;
 }
 
+/** Returns whether the first-run install/update onboarding banner has been dismissed. */
 export async function getInitialInstallOnboardingDone(): Promise<boolean> {
   try {
     return (await AsyncStorage.getItem(INSTALL_ONBOARDING_KEY)) === 'true';
@@ -343,6 +348,7 @@ export async function getInitialInstallOnboardingDone(): Promise<boolean> {
   }
 }
 
+/** Marks the first-run install/update onboarding banner as completed. */
 export async function setInitialInstallOnboardingDone(done = true): Promise<void> {
   try {
     await AsyncStorage.setItem(INSTALL_ONBOARDING_KEY, done ? 'true' : 'false');
@@ -351,6 +357,7 @@ export async function setInitialInstallOnboardingDone(done = true): Promise<void
   }
 }
 
+/** Computes or performs `get auto update config`. */
 export async function getAutoUpdateConfig(): Promise<AutoUpdateConfig> {
   try {
     const raw = await AsyncStorage.getItem(AUTO_UPDATE_CONFIG_KEY);
@@ -369,6 +376,7 @@ export async function getAutoUpdateConfig(): Promise<AutoUpdateConfig> {
   }
 }
 
+/** Computes or performs `sync native auto update daemon`. */
 export function syncNativeAutoUpdateDaemon(config: AutoUpdateConfig): void {
   if (Platform.OS !== 'android') return;
   if (typeof native?.setAutoUpdateConfig === 'function') {
@@ -385,6 +393,7 @@ export function syncNativeAutoUpdateDaemon(config: AutoUpdateConfig): void {
   }
 }
 
+/** Computes or performs `set auto update config`. */
 export async function setAutoUpdateConfig(next: Partial<AutoUpdateConfig>): Promise<AutoUpdateConfig> {
   const current = await getAutoUpdateConfig();
   const merged: AutoUpdateConfig = { ...current, ...next };
@@ -393,6 +402,7 @@ export async function setAutoUpdateConfig(next: Partial<AutoUpdateConfig>): Prom
   return merged;
 }
 
+/** Computes or performs `refresh ready install notification`. */
 export function refreshReadyInstallNotification(versionLabel: string, expectedBytes?: number | null): void {
   if (Platform.OS !== 'android') return;
   if (typeof native?.refreshReadyNotification === 'function') {
@@ -404,6 +414,7 @@ export function refreshReadyInstallNotification(versionLabel: string, expectedBy
   }
 }
 
+/** Computes or performs `cancel active update download`. */
 export function cancelActiveUpdateDownload(): void {
   if (Platform.OS === 'android' && typeof native?.cancelApkDownload === 'function') {
     try {
@@ -414,6 +425,7 @@ export function cancelActiveUpdateDownload(): void {
   }
 }
 
+/** Computes or performs `subscribe native auto update events`. */
 export function subscribeNativeAutoUpdateEvents(handlers: {
   onProgress?: (progress: DownloadProgress) => void;
   onComplete?: (fileUri: string, versionLabel: string) => void;
@@ -509,11 +521,13 @@ const progressListeners = new Set<(progress: DownloadProgress) => void>();
 let activeDownloadPromise: Promise<string> | null = null;
 let activeDownloadUrl: string | null = null;
 
+/** Computes or performs `add download progress listener`. */
 export function addDownloadProgressListener(listener: (progress: DownloadProgress) => void): () => void {
   progressListeners.add(listener);
   return () => { progressListeners.delete(listener); };
 }
 
+/** Computes or performs `is update download active`. */
 export function isUpdateDownloadActive(url?: string): boolean {
   if (Platform.OS === 'android' && typeof native?.isApkDownloadActive === 'function') {
     try {

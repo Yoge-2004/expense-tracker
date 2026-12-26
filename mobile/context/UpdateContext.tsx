@@ -86,6 +86,7 @@ const UpdateContext = createContext<UpdateContextValue>({
 
 export const useUpdate = (): UpdateContextValue => useContext(UpdateContext);
 
+/** Context provider managing background app-update checks, download progress, and release metadata. */
 export function UpdateProvider({ children }: { children: React.ReactNode }) {
   const [info, setInfo] = useState<AppReleaseInfo | null>(null);
   const [promptVisible, setPromptVisible] = useState(false);

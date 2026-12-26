@@ -32,6 +32,7 @@ interface GoogleSigninModule {
   };
 }
 
+/** Launches Google OAuth2 sign-in and exchanges the ID token with the Expense Tracker backend. */
 export async function performGoogleSignIn(): Promise<string | null> {
   if (Platform.OS === 'web') {
     return performWebGoogleSignIn();
