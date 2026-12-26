@@ -30,7 +30,7 @@
   canvas#tank.grabbing { cursor: grabbing; }
 
   .hud-top {
-    position: fixed; top: clamp(28px, 7vh, 72px); left: 50%; transform: translateX(-50%);
+    position: fixed; top: clamp(68px, 9vh, 84px); left: 50%; transform: translateX(-50%);
     z-index: 10; text-align: center; pointer-events: none; width: min(560px, 92vw);
   }
   .hud-eyebrow {
@@ -77,9 +77,9 @@
     position: fixed; z-index: 11;
     display: inline-flex; align-items: center; gap: 8px;
     padding: 10px 18px; border-radius: 999px;
-    background: linear-gradient(135deg, #d4ae6d, #a98752);
+    background: linear-gradient(180deg, #56a7b8, #4b9aab);
     color: #101618; font-weight: 700; font-size: 0.82rem;
-    text-decoration: none; border: 1px solid rgba(255, 248, 228, 0.55);
+    text-decoration: none; border: 1px solid rgba(255, 255, 255, 0.28);
     box-shadow: 0 14px 32px -8px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.5);
     will-change: transform;
     transition: box-shadow 0.2s ease;
@@ -100,7 +100,7 @@
   <a href="/dashboard.html" class="brand-mark"><span class="brand-dot"></span> ExpenseTracker</a>
 
   <div class="hud-actions">
-    <button type="button" id="soundBtn" class="pill-btn" aria-pressed="false">🔇 Unmute Water</button>
+    <button type="button" id="soundBtn" class="pill-btn" aria-pressed="false"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg><span>Unmute Water</span></button>
   </div>
 
   <main id="main-content" tabindex="-1" class="hud-top">
@@ -274,12 +274,12 @@
       }
       audioOn = true;
       btn.setAttribute("aria-pressed", "true");
-      btn.textContent = "🔊 Mute Water";
+      btn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg><span>Mute Water</span>';
     } else {
       if (ambientGain && audioCtx) ambientGain.gain.setTargetAtTime(0.0001, audioCtx.currentTime, 0.15);
       audioOn = false;
       btn.setAttribute("aria-pressed", "false");
-      btn.textContent = "🔇 Unmute Water";
+      btn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg><span>Unmute Water</span>';
     }
   }
   function playSplashSound(intensity = 0.5) {

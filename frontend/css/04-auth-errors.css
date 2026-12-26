@@ -593,3 +593,182 @@ html[data-theme="light"] .google-gsi-shell {
   .passkey-item { transition: none !important; }
   .passkey-item:hover { transform: none !important; }
 }
+/* ==========================================================================
+   v2.0 Architectural Auth Portal & Unified Error Worlds
+   ========================================================================== */
+.auth-brand-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--font-display);
+  font-size: 1.18rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  color: var(--ink);
+  margin-bottom: 6px;
+}
+.auth-brand-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  background: var(--c1);
+  box-shadow: 0 0 0 3px rgba(var(--c1-rgb), 0.22);
+}
+
+.auth-pillars {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 18px 0 0;
+  border-top: 1px solid var(--line-soft);
+  display: grid;
+  gap: 12px;
+  max-width: 440px;
+}
+.auth-pillars li {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  color: var(--ink-2);
+}
+.auth-pillars li svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--c1);
+}
+.auth-pillars li strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.auth-stage .auth-card {
+  background: color-mix(in srgb, var(--surface-solid) 92%, transparent) !important;
+  border: 1px solid var(--line) !important;
+  box-shadow:
+    inset 0 1px 0 var(--rim),
+    0 24px 56px -22px rgba(0, 0, 0, 0.52) !important;
+}
+html[data-theme="light"] .auth-stage .auth-card {
+  background: rgba(252, 250, 245, 0.96) !important;
+  border-color: rgba(26, 35, 38, 0.14) !important;
+  box-shadow:
+    inset 0 1px 0 #ffffff,
+    0 24px 48px -20px rgba(26, 35, 38, 0.16) !important;
+}
+
+.auth-stage .btn-primary {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--c1) 92%, #ffffff 8%), var(--c1)) !important;
+  color: var(--btn-ink) !important;
+  border: 1px solid color-mix(in srgb, var(--c1) 78%, #ffffff 22%) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    0 4px 14px -4px rgba(var(--c1-rgb), 0.42) !important;
+}
+.auth-stage .btn-primary:hover {
+  filter: brightness(1.06);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.3),
+    0 8px 20px -6px rgba(var(--c1-rgb), 0.5) !important;
+}
+html[data-theme="light"] .auth-stage .btn-primary {
+  color: #ffffff !important;
+}
+
+@media (max-width: 900px) {
+  .auth-brand-row {
+    justify-content: center;
+  }
+  .auth-pillars {
+    display: none;
+  }
+}
+
+/* Unified Architectural Error Pages (400, 403, 500, 502, 503) */
+.error-shell {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 22px 24px 32px;
+  max-width: 1120px;
+  margin: 0 auto;
+  position: relative;
+  z-index: 2;
+}
+.error-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.error-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  font-family: var(--font-display);
+  font-size: 1.2rem;
+  font-weight: 700;
+  color: var(--ink);
+  text-decoration: none;
+}
+.error-center {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  padding: 28px 0;
+}
+.error-card {
+  width: 100%;
+  max-width: 500px;
+  padding: 36px 34px;
+  border-radius: 22px;
+  text-align: left;
+}
+.error-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+.error-code-num {
+  font-family: var(--font-display);
+  font-size: clamp(3.4rem, 7vw, 4.6rem);
+  font-weight: 700;
+  line-height: 0.92;
+  letter-spacing: -0.03em;
+  color: var(--c1);
+  margin: 0 0 10px;
+}
+.error-card h1 {
+  font-family: var(--font-display);
+  font-size: 1.75rem;
+  font-weight: 700;
+  line-height: 1.15;
+  margin: 0 0 10px;
+  color: var(--ink);
+}
+.error-card p {
+  margin: 0 0 24px;
+  font-size: 0.92rem;
+  line-height: 1.58;
+  color: var(--ink-2);
+}
+.error-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+.error-foot {
+  text-align: center;
+  font-size: 0.76rem;
+  color: var(--muted);
+}
+@media (max-width: 520px) {
+  .error-shell { padding: 16px 14px 24px; }
+  .error-card { padding: 26px 20px; }
+  .error-card-actions .btn { flex: 1 1 auto; }
+}
