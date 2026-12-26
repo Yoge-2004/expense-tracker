@@ -29,15 +29,15 @@ class SwaggerConfigTest {
         assertEquals(1, api.getServers().size());
         assertEquals("/", api.getServers().getFirst().getUrl());
 
-        // Blank/null version falls back safely to default 1.0.0
-        assertEquals("1.0.0", config.expenseTrackerOpenAPI("   ", false).getInfo().getVersion());
-        assertEquals("1.0.0", config.expenseTrackerOpenAPI(null, false).getInfo().getVersion());
+        // Blank/null version falls back safely to default 1.3.0
+        assertEquals("1.3.0", config.expenseTrackerOpenAPI("   ", false).getInfo().getVersion());
+        assertEquals("1.3.0", config.expenseTrackerOpenAPI(null, false).getInfo().getVersion());
     }
 
     @Test
     @DisplayName("SWAG-001: includes localhost server only when explicitly enabled")
     void includesLocalhostServerOnlyWhenEnabled() {
-        OpenAPI api = config.expenseTrackerOpenAPI("1.0.0", true);
+        OpenAPI api = config.expenseTrackerOpenAPI("1.3.0", true);
 
         assertEquals(2, api.getServers().size());
         assertEquals("/", api.getServers().get(0).getUrl());
@@ -47,7 +47,7 @@ class SwaggerConfigTest {
     @Test
     @DisplayName("SWAG-002: registers BearerAuth HTTP JWT security scheme and global security requirement")
     void registersBearerAuthSecurityScheme() {
-        OpenAPI api = config.expenseTrackerOpenAPI("1.0.0", false);
+        OpenAPI api = config.expenseTrackerOpenAPI("1.3.0", false);
 
         SecurityScheme scheme = api.getComponents().getSecuritySchemes().get(SwaggerConfig.SECURITY_SCHEME_NAME);
         assertNotNull(scheme);
