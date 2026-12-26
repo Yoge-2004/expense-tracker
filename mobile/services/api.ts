@@ -921,11 +921,11 @@ export async function fetchSystemArchitecture(): Promise<SystemArchitectureSpec>
   }
 
   return {
-    springBootVersion: '4.1.2',
+    springBootVersion: '4.2.1',
     javaVersion: '27',
     javaMajor: '27',
-    backendStack: 'Spring Boot 4.1.2 (Java 27)',
-    apachePoiVersion: '5.5.1',
+    backendStack: 'Spring Boot 4.2.1 (Java 27)',
+    apachePoiVersion: '6.0.0',
     virtualThreads: true,
     frontendStack: 'Modern Web ES6+ • Tesseract WebAssembly • PWA',
     mobileStack: 'React Native 0.88 (Expo SDK 58 • React 19.3)',

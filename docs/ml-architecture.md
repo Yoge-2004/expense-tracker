@@ -6,7 +6,7 @@ The Machine Learning subsystem operates as an asynchronous, thread-safe microser
 
 ```mermaid
 flowchart TD
-    subgraph SpringBootBackend ["Spring Boot 4.1.2 Backend (:8080)"]
+    subgraph SpringBootBackend ["Spring Boot 4.2.1 Backend (:8080)"]
         TxService["Transaction / Ledger Services"]
         AuditService["Feedback & Audit Logger"]
         AdminGovernance["Admin ML Governance Center"]
