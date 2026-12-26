@@ -1,4 +1,4 @@
-package com.example.expensetracker.infrastructure.exception;
+package com.example.expensetracker.infrastructure.exception.handler;
 
 import com.example.expensetracker.common.ErrorResponse;
 import com.example.expensetracker.infrastructure.web.BrowserErrorPageController;

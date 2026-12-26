@@ -1,4 +1,15 @@
-package com.example.expensetracker.infrastructure.exception;
+package com.example.expensetracker.infrastructure.exception.handler;
+
+import com.example.expensetracker.infrastructure.exception.BadRequestException;
+import com.example.expensetracker.infrastructure.exception.ConflictException;
+import com.example.expensetracker.infrastructure.exception.DatabaseUnavailableException;
+import com.example.expensetracker.infrastructure.exception.EmailDeliveryException;
+import com.example.expensetracker.infrastructure.exception.ExportException;
+import com.example.expensetracker.infrastructure.exception.FileStorageException;
+import com.example.expensetracker.infrastructure.exception.ForbiddenException;
+import com.example.expensetracker.infrastructure.exception.ImportException;
+import com.example.expensetracker.infrastructure.exception.RateLimitExceededException;
+import com.example.expensetracker.infrastructure.exception.ResourceNotFoundException;
 
 import com.example.expensetracker.common.ErrorResponse;
 import com.example.expensetracker.infrastructure.web.BrowserErrorPageController;

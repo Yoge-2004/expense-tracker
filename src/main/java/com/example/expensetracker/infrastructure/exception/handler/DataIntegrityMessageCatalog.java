@@ -1,4 +1,4 @@
-package com.example.expensetracker.infrastructure.exception;
+package com.example.expensetracker.infrastructure.exception.handler;
 
 import java.util.List;
 import java.util.Locale;

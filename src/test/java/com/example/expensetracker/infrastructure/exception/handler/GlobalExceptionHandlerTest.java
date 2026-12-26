@@ -1,4 +1,9 @@
-package com.example.expensetracker.infrastructure.exception;
+package com.example.expensetracker.infrastructure.exception.handler;
+
+import com.example.expensetracker.infrastructure.exception.EmailDeliveryException;
+import com.example.expensetracker.infrastructure.exception.ExportException;
+import com.example.expensetracker.infrastructure.exception.FileStorageException;
+import com.example.expensetracker.infrastructure.exception.RateLimitExceededException;
 
 import com.example.expensetracker.common.ErrorResponse;
 import jakarta.persistence.EntityNotFoundException;

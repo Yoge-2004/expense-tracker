@@ -8,7 +8,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
  * Signals that the application's database is unreachable — mapped to HTTP
  * {@code 503 Service Unavailable} via {@code @ResponseStatus} and handled
  * identically to genuine framework-level connectivity failures (see {@link
- * com.example.expensetracker.infrastructure.exception.GlobalExceptionHandler#handleDatabaseUnavailable},
+ * com.example.expensetracker.infrastructure.exception.handler.GlobalExceptionHandler#handleDatabaseUnavailable},
  * which registers this alongside {@code DataAccessException}, {@code
  * CannotCreateTransactionException}, {@code JDBCConnectionException}, and
  * {@code SQLException} in the same handler).

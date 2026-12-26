@@ -1,4 +1,4 @@
-package com.example.expensetracker.infrastructure.exception;
+package com.example.expensetracker.infrastructure.exception.handler;
 
 /**
  * Utility for sanitizing untrusted strings before writing them to application logs or error responses.
