@@ -1,0 +1,255 @@
+/* ==========================================================================
+   04a-auth-portal-polish.css — Auth Portal OAuth/GSI, Frosted Polish & v2
+   --------------------------------------------------------------------------
+   Layer:      04a (loaded immediately after 04a-auth-portal.css)
+   Provides:   .auth-divider, .auth-alt-grid, .google-gsi-shell, luminous
+               frosted glass vault polish, focus/reduced-motion accessibility,
+               and v2.0 architectural auth portal overrides.
+   ========================================================================== */
+.auth-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 16px 0 12px;
+  color: var(--muted);
+  font-size: 0.72rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.auth-divider::before,
+.auth-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--line, rgba(255, 255, 255, 0.12));
+}
+.auth-alt-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.auth-alt-btn {
+  height: 44px;
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  border-radius: 12px !important;
+  font-size: 0.86rem !important;
+  font-weight: 600 !important;
+  background: rgba(255, 255, 255, 0.04) !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s ease, background-color 0.2s ease !important;
+}
+.auth-alt-btn:hover {
+  transform: translateY(-1.5px);
+  border-color: rgba(212, 174, 109, 0.52) !important;
+  background: rgba(255, 255, 255, 0.08) !important;
+}
+html[data-theme="light"] .auth-alt-btn {
+  background: #ffffff !important;
+  border-color: rgba(24, 38, 44, 0.16) !important;
+  color: #162126 !important;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04);
+}
+html[data-theme="light"] .auth-alt-btn:hover {
+  border-color: rgba(47, 106, 126, 0.48) !important;
+  background: #f8f6f1 !important;
+}
+
+.auth-alt-grid.has-gsi-fallback {
+  grid-template-columns: 1fr;
+}
+.auth-alt-grid.has-gsi-fallback #googleLoginBtn {
+  display: none !important;
+}
+.google-gsi-fallback {
+  margin-top: 10px;
+  display: flex;
+  justify-content: center;
+  width: 100%;
+}
+.google-gsi-shell {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  max-width: 100%;
+  height: 40px;
+  border-radius: 20px;
+  overflow: hidden;
+  /* Match ancestor color-scheme so Chromium never paints an opaque white frame behind the GSI iframe in dark mode */
+  color-scheme: dark;
+  background: #131314;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+html[data-theme="light"] .google-gsi-shell {
+  color-scheme: light;
+  background: #ffffff;
+  border-color: rgba(27, 36, 39, 0.18);
+}
+.google-gsi-shell iframe {
+  display: block !important;
+  max-width: 100% !important;
+  color-scheme: inherit !important;
+  background: transparent !important;
+  border: 0 !important;
+  margin: 0 !important;
+}
+
+@media (max-width: 900px), (pointer: coarse) {
+  .pw-eye-btn {
+    min-width: 34px;
+    min-height: 34px;
+  }
+  .auth-card .eyebrow {
+    font-size: max(0.6875rem, 11px);
+  }
+}
+
+/* ==========================================================================
+   NEXT-LEVEL AUTH PORTAL POLISH — Luminous Frosted Glass Vault & Spatial Depth
+   ========================================================================== */
+.auth-card {
+  position: relative;
+  overflow: hidden;
+  background:
+    radial-gradient(380px circle at 92% 0%, rgba(var(--c4-rgb), 0.16), transparent 56%),
+    radial-gradient(320px circle at 6% 100%, rgba(var(--c1-rgb), 0.14), transparent 58%),
+    var(--surface);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid rgba(var(--c4-rgb), 0.36);
+  box-shadow:
+    inset 0 1px 0 var(--rim),
+    0 32px 68px -24px rgba(0, 0, 0, 0.56);
+}
+
+.auth-card::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2.5px;
+  background: linear-gradient(90deg, transparent 0%, var(--c4) 35%, var(--c1) 70%, transparent 100%);
+  opacity: 0.9;
+  pointer-events: none;
+}
+
+.auth-pills .badge {
+  padding: 5px 12px;
+}
+
+.passkey-item {
+  transition: border-color 0.2s ease, transform 0.2s ease, background-color 0.2s ease;
+}
+
+.passkey-item:hover {
+  border-color: rgba(var(--c1-rgb), 0.52);
+  transform: translateY(-1px);
+}
+
+/* Accessible focus rings & reduced-motion support for auth portal */
+.auth-card a:focus-visible,
+.auth-card button:focus-visible,
+.passkey-item:focus-visible {
+  outline: 2px solid var(--c1);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .auth-card { animation: none !important; }
+  .passkey-item { transition: none !important; }
+  .passkey-item:hover { transform: none !important; }
+}
+
+/* ==========================================================================
+   v2.0 Architectural Auth Portal Overrides
+   ========================================================================== */
+.auth-brand-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--font-display);
+  font-size: 1.18rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  color: var(--ink);
+  margin-bottom: 6px;
+}
+.auth-brand-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  background: var(--c1);
+  box-shadow: 0 0 0 3px rgba(var(--c1-rgb), 0.22);
+}
+
+.auth-pillars {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 18px 0 0;
+  border-top: 1px solid var(--line-soft);
+  display: grid;
+  gap: 12px;
+  max-width: 440px;
+}
+.auth-pillars li {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  color: var(--ink-2);
+}
+.auth-pillars li svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--c1);
+}
+.auth-pillars li strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.auth-stage .auth-card {
+  background: color-mix(in srgb, var(--surface-solid) 92%, transparent) !important;
+  border: 1px solid var(--line) !important;
+  box-shadow:
+    inset 0 1px 0 var(--rim),
+    0 24px 56px -22px rgba(0, 0, 0, 0.52) !important;
+}
+html[data-theme="light"] .auth-stage .auth-card {
+  background: rgba(252, 250, 245, 0.96) !important;
+  border-color: rgba(26, 35, 38, 0.14) !important;
+  box-shadow:
+    inset 0 1px 0 #ffffff,
+    0 24px 48px -20px rgba(26, 35, 38, 0.16) !important;
+}
+
+.auth-stage .btn-primary {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--c1) 92%, #ffffff 8%), var(--c1)) !important;
+  color: var(--btn-ink) !important;
+  border: 1px solid color-mix(in srgb, var(--c1) 78%, #ffffff 22%) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    0 4px 14px -4px rgba(var(--c1-rgb), 0.42) !important;
+}
+.auth-stage .btn-primary:hover {
+  filter: brightness(1.06);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.3),
+    0 8px 20px -6px rgba(var(--c1-rgb), 0.5) !important;
+}
+html[data-theme="light"] .auth-stage .btn-primary {
+  color: #ffffff !important;
+}
+
+@media (max-width: 900px) {
+  .auth-brand-row {
+    justify-content: center;
+  }
+  .auth-pillars {
+    display: none;
+  }
+}

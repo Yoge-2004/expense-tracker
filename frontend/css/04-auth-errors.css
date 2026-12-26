@@ -2,8 +2,10 @@
    04-auth-errors.css — Entrypoint for Auth Portal & Error World Styles
    --------------------------------------------------------------------------
    Imports:
-     - 04a-auth-portal.css  (spatial 3D auth portal, glass vault, OAuth/GSI)
-     - 04b-error-worlds.css (HTTP 400/403/404/500/502/503 error worlds)
+     - 04a-auth-portal.css         (spatial 3D auth portal, glass vault, controls)
+     - 04a-auth-portal-polish.css  (OAuth/GSI shell, frosted glass polish, v2 overrides)
+     - 04b-error-worlds.css        (HTTP 400/403/404/500/502/503 error worlds)
    ========================================================================== */
 @import url("./04a-auth-portal.css");
+@import url("./04a-auth-portal-polish.css");
 @import url("./04b-error-worlds.css");
