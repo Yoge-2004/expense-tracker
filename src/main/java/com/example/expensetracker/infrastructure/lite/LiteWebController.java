@@ -19,16 +19,13 @@ import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.*;
 
 import java.math.BigDecimal;
-import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.LocalDate;
-import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
-import java.util.NoSuchElementException;
 import java.util.Objects;
 
 import com.example.expensetracker.domain.budget.dto.BudgetDto;
@@ -40,8 +37,6 @@ import com.example.expensetracker.domain.expense.service.category.CategoryServic
 import com.example.expensetracker.domain.expense.service.core.ExpenseService;
 import com.example.expensetracker.domain.income.dto.IncomeDto;
 import com.example.expensetracker.domain.income.dto.IncomeRequest;
-import com.example.expensetracker.domain.income.mapper.IncomeRules;
-import com.example.expensetracker.domain.income.model.IncomeKind;
 import com.example.expensetracker.domain.income.service.IncomeService;
 import com.example.expensetracker.domain.user.model.User;
 import com.example.expensetracker.domain.user.security.CustomUserDetails;
@@ -56,17 +51,13 @@ import com.example.expensetracker.infrastructure.security.ratelimit.RateLimited;
 
 /**
  * Thin SOLID controller for Zero-JS HTML 4.01 Transitional mode ({@code /lite}).
- * Delegates cookie/JWT handling to {@link LiteSessionHelper} and HTML Text Block
- * rendering to {@link LiteHtmlTemplates}.
+ * Delegates cookie/JWT handling to {@link LiteSessionHelper}, HTML Text Block
+ * rendering to {@link LiteHtmlTemplates}, and formatting/validation to {@link LiteWebSupport}.
  */
 @Slf4j
 @Controller
 @RequestMapping("/lite")
 public class LiteWebController {
-
-    private static final int MAX_PASSWORD_BYTES = 72;
-    private static final int MAX_AMOUNT_SCALE = 4;
-    private static final BigDecimal MAX_AMOUNT = new BigDecimal("1000000000000");
 
     private final AuthenticationManager authenticationManager;
     private final LiteSessionHelper sessionHelper;
@@ -132,7 +123,7 @@ public class LiteWebController {
                           HttpServletResponse res) {
         String id = identifier.trim();
         if (id.length() < 3 || password.length() < 8) {
-            return "redirect:/lite/login?err=" + enc("Enter valid email/username and 8+ char password");
+            return "redirect:/lite/login?err=" + LiteWebSupport.enc("Enter valid email/username and 8+ char password");
         }
         String canonicalLockKey = null;
         try {
@@ -160,17 +151,17 @@ public class LiteWebController {
             sessionHelper.issueCookie(user, req, res);
             return "redirect:/lite/dashboard";
         } catch (RateLimitExceededException ex) {
-            return "redirect:/lite/login?err=" + enc(ex.getMessage());
+            return "redirect:/lite/login?err=" + LiteWebSupport.enc(ex.getMessage());
         } catch (BadCredentialsException ex) {
             loginAttemptGuard.recordFailure(id, req);
             if (canonicalLockKey != null && !canonicalLockKey.equalsIgnoreCase(id)) {
                 loginAttemptGuard.recordFailure(canonicalLockKey, req);
             }
             log.debug("Lite login failed (bad credentials) for {}: {}", LoggingUtils.maskEmail(id), LoggingUtils.sanitize(ex.getMessage()));
-            return "redirect:/lite/login?err=" + enc("Invalid credentials");
+            return "redirect:/lite/login?err=" + LiteWebSupport.enc("Invalid credentials");
         } catch (Exception ex) {
             log.debug("Lite login failed (unexpected error) for {}: {}", LoggingUtils.maskEmail(id), LoggingUtils.sanitize(ex.getMessage()));
-            return "redirect:/lite/login?err=" + enc("Invalid credentials");
+            return "redirect:/lite/login?err=" + LiteWebSupport.enc("Invalid credentials");
         }
     }
 
@@ -195,10 +186,10 @@ public class LiteWebController {
         String cleanUser = username.trim();
         String cleanEmail = email.trim().toLowerCase(Locale.ROOT);
         if (cleanName.length() < 2 || cleanUser.length() < 3 || !cleanEmail.contains("@") || password.length() < 8) {
-            return "redirect:/lite/register?err=" + enc("Fill all fields (password min 8 chars)");
+            return "redirect:/lite/register?err=" + LiteWebSupport.enc("Fill all fields (password min 8 chars)");
         }
-        if (password.getBytes(StandardCharsets.UTF_8).length > MAX_PASSWORD_BYTES) {
-            return "redirect:/lite/register?err=" + enc("Password must not exceed 72 UTF-8 bytes");
+        if (password.getBytes(StandardCharsets.UTF_8).length > LiteWebSupport.MAX_PASSWORD_BYTES) {
+            return "redirect:/lite/register?err=" + LiteWebSupport.enc("Password must not exceed 72 UTF-8 bytes");
         }
         try {
             boolean hasOtp = otp != null && !otp.isBlank();
@@ -210,13 +201,14 @@ public class LiteWebController {
             u.setUsername(cleanUser);
             u.setEmail(cleanEmail);
             u.setPassword(password);
-            u.setCurrency(normalizeCurrency(currency));
+            u.setCurrency(LiteWebSupport.normalizeCurrency(currency));
             User created = userRegistrationService.registerUser(u);
             sessionHelper.issueCookie(created, req, res);
-            return "redirect:/lite/dashboard?msg=" + enc("Account created");
+            return "redirect:/lite/dashboard?msg=" + LiteWebSupport.enc("Account created");
         } catch (Exception ex) {
             log.debug("Lite registration failed: {}", LoggingUtils.sanitize(ex.getMessage()));
-            return "redirect:/lite/register?err=" + enc(safeErr(ex, "Could not create account. Verify inputs and try again."));
+            return "redirect:/lite/register?err=" + LiteWebSupport.enc(
+                    LiteWebSupport.safeErr(ex, "Could not create account. Verify inputs and try again."));
         }
     }
 
@@ -235,17 +227,18 @@ public class LiteWebController {
         String cleanEmail = email.trim().toLowerCase(Locale.ROOT);
         String cleanCode = code.trim();
         if (!cleanEmail.contains("@") || cleanCode.length() < 4 || newPassword.length() < 8) {
-            return "redirect:/lite/forgot-password?err=" + enc("Enter valid email, OTP/PIN, and 8+ char password");
+            return "redirect:/lite/forgot-password?err=" + LiteWebSupport.enc("Enter valid email, OTP/PIN, and 8+ char password");
         }
-        if (newPassword.getBytes(StandardCharsets.UTF_8).length > MAX_PASSWORD_BYTES) {
-            return "redirect:/lite/forgot-password?err=" + enc("Password must not exceed 72 UTF-8 bytes");
+        if (newPassword.getBytes(StandardCharsets.UTF_8).length > LiteWebSupport.MAX_PASSWORD_BYTES) {
+            return "redirect:/lite/forgot-password?err=" + LiteWebSupport.enc("Password must not exceed 72 UTF-8 bytes");
         }
         try {
             passwordResetService.resetPassword(cleanEmail, cleanCode, newPassword);
-            return "redirect:/lite/login?msg=" + enc("Password updated — sign in now");
+            return "redirect:/lite/login?msg=" + LiteWebSupport.enc("Password updated — sign in now");
         } catch (Exception ex) {
             log.debug("Lite password reset failed: {}", LoggingUtils.sanitize(ex.getMessage()));
-            return "redirect:/lite/forgot-password?err=" + enc(safeErr(ex, "Could not reset password. Check verification code."));
+            return "redirect:/lite/forgot-password?err=" + LiteWebSupport.enc(
+                    LiteWebSupport.safeErr(ex, "Could not reset password. Check verification code."));
         }
     }
 
@@ -266,7 +259,7 @@ public class LiteWebController {
         if (user == null) {
             return redirectUnauthorized(req, res);
         }
-        applyNoStoreHeaders(res);
+        LiteWebSupport.applyNoStoreHeaders(res);
         String cur = user.getCurrency() != null ? user.getCurrency() : "INR";
 
         List<Expense> expenses = sortedExpenses(user);
@@ -275,11 +268,11 @@ public class LiteWebController {
         incomes.sort(Comparator.comparing(IncomeDto::incomeDate, Comparator.nullsLast(Comparator.reverseOrder())));
 
         BigDecimal totalIn = incomes.stream()
-                .filter(i -> resolveLiteIncomeKind(i).countsTowardIncome())
+                .filter(i -> LiteWebSupport.resolveLiteIncomeKind(i).countsTowardIncome())
                 .map(i -> i.amount() != null ? i.amount() : BigDecimal.ZERO)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal totalReimbursed = incomes.stream()
-                .filter(i -> resolveLiteIncomeKind(i).offsetsExpenses())
+                .filter(i -> LiteWebSupport.resolveLiteIncomeKind(i).offsetsExpenses())
                 .map(i -> i.amount() != null ? i.amount() : BigDecimal.ZERO)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal grossOut = expenses.stream()
@@ -294,21 +287,6 @@ public class LiteWebController {
         );
     }
 
-    private static IncomeKind resolveLiteIncomeKind(IncomeDto dto) {
-        if (dto == null) {
-            return IncomeKind.OTHER;
-        }
-        try {
-            IncomeKind parsed = IncomeRules.parseKind(dto.kind());
-            if (parsed != null) {
-                return parsed;
-            }
-        } catch (IllegalArgumentException _) {
-            // Fall back to inferring from source label.
-        }
-        return IncomeRules.inferKind(dto.source());
-    }
-
     @PostMapping("/expenses")
     public String addExpense(@RequestParam String amount,
                              @RequestParam(defaultValue = "") String description,
@@ -321,7 +299,7 @@ public class LiteWebController {
             return redirectLoginPost(req, res);
         }
         try {
-            BigDecimal amt = parsePositiveAmount(amount, "Amount");
+            BigDecimal amt = LiteWebSupport.parsePositiveAmount(amount, "Amount");
             LocalDate d = (date != null && !date.isBlank()) ? LocalDate.parse(date.trim()) : LocalDate.now(clock);
             Expense exp = new Expense();
             exp.setUser(user);
@@ -340,7 +318,7 @@ public class LiteWebController {
             return "redirect:/lite/dashboard?msg=Expense+saved";
         } catch (Exception ex) {
             log.warn("Lite addExpense failed: {}", LoggingUtils.sanitize(ex.getMessage()));
-            return "redirect:/lite/dashboard?err=" + enc(safeErr(ex, "Could not save expense."));
+            return "redirect:/lite/dashboard?err=" + LiteWebSupport.enc(LiteWebSupport.safeErr(ex, "Could not save expense."));
         }
     }
 
@@ -356,7 +334,7 @@ public class LiteWebController {
             return "redirect:/lite/dashboard?msg=Expense+deleted";
         } catch (Exception ex) {
             log.warn("Lite deleteExpense failed: {}", LoggingUtils.sanitize(ex.getMessage()));
-            return "redirect:/lite/dashboard?err=" + enc(safeErr(ex, "Could not delete expense."));
+            return "redirect:/lite/dashboard?err=" + LiteWebSupport.enc(LiteWebSupport.safeErr(ex, "Could not delete expense."));
         }
     }
 
@@ -371,7 +349,7 @@ public class LiteWebController {
             return redirectLoginPost(req, res);
         }
         try {
-            BigDecimal amt = parsePositiveAmount(amount, "Amount");
+            BigDecimal amt = LiteWebSupport.parsePositiveAmount(amount, "Amount");
             LocalDate d = (date != null && !date.isBlank()) ? LocalDate.parse(date.trim()) : LocalDate.now(clock);
             String cleanSource = source.trim();
             IncomeRequest inc = new IncomeRequest(amt, cleanSource.isEmpty() ? "Income" : cleanSource, null, d, Boolean.FALSE);
@@ -379,7 +357,7 @@ public class LiteWebController {
             return "redirect:/lite/dashboard?msg=Income+saved";
         } catch (Exception ex) {
             log.warn("Lite addIncome failed: {}", LoggingUtils.sanitize(ex.getMessage()));
-            return "redirect:/lite/dashboard?err=" + enc(safeErr(ex, "Could not save income."));
+            return "redirect:/lite/dashboard?err=" + LiteWebSupport.enc(LiteWebSupport.safeErr(ex, "Could not save income."));
         }
     }
 
@@ -395,7 +373,7 @@ public class LiteWebController {
             return "redirect:/lite/dashboard?msg=Income+deleted";
         } catch (Exception ex) {
             log.warn("Lite deleteIncome failed: {}", LoggingUtils.sanitize(ex.getMessage()));
-            return "redirect:/lite/dashboard?err=" + enc(safeErr(ex, "Could not delete income."));
+            return "redirect:/lite/dashboard?err=" + LiteWebSupport.enc(LiteWebSupport.safeErr(ex, "Could not delete income."));
         }
     }
 
@@ -409,7 +387,7 @@ public class LiteWebController {
         if (user == null) {
             return redirectUnauthorized(req, res);
         }
-        applyNoStoreHeaders(res);
+        LiteWebSupport.applyNoStoreHeaders(res);
         List<BudgetStatusDto> statuses = budgetService.getBudgetStatus(user.getId());
         return templates.budgetsView(
                 user, loadAllCategories(user), statuses, msg, err, sessionHelper.createCsrfToken(req));
@@ -426,13 +404,13 @@ public class LiteWebController {
             return redirectLoginPost(req, res);
         }
         try {
-            BigDecimal limit = parsePositiveAmount(limitAmount, "Budget limit");
+            BigDecimal limit = LiteWebSupport.parsePositiveAmount(limitAmount, "Budget limit");
             String normalizedPeriod = period.trim().isEmpty() ? "MONTHLY" : period.trim().toUpperCase(Locale.ROOT);
             budgetService.setBudget(user.getId(), new BudgetDto(null, categoryId, limit, normalizedPeriod, null, null, null));
             return "redirect:/lite/budgets?msg=Budget+saved";
         } catch (Exception ex) {
             log.warn("Lite saveBudget failed: {}", LoggingUtils.sanitize(ex.getMessage()));
-            return "redirect:/lite/budgets?err=" + enc(safeErr(ex, "Could not save budget."));
+            return "redirect:/lite/budgets?err=" + LiteWebSupport.enc(LiteWebSupport.safeErr(ex, "Could not save budget."));
         }
     }
 
@@ -448,7 +426,7 @@ public class LiteWebController {
             return "redirect:/lite/budgets?msg=Budget+removed";
         } catch (Exception ex) {
             log.warn("Lite deleteBudget failed: {}", LoggingUtils.sanitize(ex.getMessage()));
-            return "redirect:/lite/budgets?err=" + enc(safeErr(ex, "Could not remove budget."));
+            return "redirect:/lite/budgets?err=" + LiteWebSupport.enc(LiteWebSupport.safeErr(ex, "Could not remove budget."));
         }
     }
 
@@ -462,7 +440,7 @@ public class LiteWebController {
         if (user == null) {
             return redirectUnauthorized(req, res);
         }
-        applyNoStoreHeaders(res);
+        LiteWebSupport.applyNoStoreHeaders(res);
         return templates.categoriesView(
                 user,
                 categoryService.getGlobalCategories(),
@@ -484,7 +462,7 @@ public class LiteWebController {
             return "redirect:/lite/categories?msg=Category+created";
         } catch (Exception ex) {
             log.warn("Lite addCategory failed: {}", LoggingUtils.sanitize(ex.getMessage()));
-            return "redirect:/lite/categories?err=" + enc(safeErr(ex, "Could not add category."));
+            return "redirect:/lite/categories?err=" + LiteWebSupport.enc(LiteWebSupport.safeErr(ex, "Could not add category."));
         }
     }
 
@@ -500,7 +478,7 @@ public class LiteWebController {
             return "redirect:/lite/categories?msg=Category+deleted";
         } catch (Exception ex) {
             log.warn("Lite deleteCategory failed: {}", LoggingUtils.sanitize(ex.getMessage()));
-            return "redirect:/lite/categories?err=" + enc(safeErr(ex, "Could not delete category."));
+            return "redirect:/lite/categories?err=" + LiteWebSupport.enc(LiteWebSupport.safeErr(ex, "Could not delete category."));
         }
     }
 
@@ -514,7 +492,7 @@ public class LiteWebController {
         if (user == null) {
             return redirectUnauthorized(req, res);
         }
-        applyNoStoreHeaders(res);
+        LiteWebSupport.applyNoStoreHeaders(res);
         return templates.profileView(user, msg, err, sessionHelper.createCsrfToken(req));
     }
 
@@ -528,11 +506,11 @@ public class LiteWebController {
             return redirectLoginPost(req, res);
         }
         try {
-            userProfileService.updateNameAndCurrency(user.getId(), name.trim(), normalizeCurrency(currency));
+            userProfileService.updateNameAndCurrency(user.getId(), name.trim(), LiteWebSupport.normalizeCurrency(currency));
             return "redirect:/lite/profile?msg=Profile+updated";
         } catch (Exception ex) {
             log.warn("Lite updateProfile failed: {}", LoggingUtils.sanitize(ex.getMessage()));
-            return "redirect:/lite/profile?err=" + enc(safeErr(ex, "Could not update profile."));
+            return "redirect:/lite/profile?err=" + LiteWebSupport.enc(LiteWebSupport.safeErr(ex, "Could not update profile."));
         }
     }
 
@@ -546,21 +524,11 @@ public class LiteWebController {
                     .header(HttpHeaders.LOCATION, "/lite/login?err=Please+sign+in")
                     .build();
         }
-        List<Expense> expenses = sortedExpenses(user);
-        StringBuilder csv = new StringBuilder(Math.max(128, expenses.size() * 64));
-        csv.append("Date,Category,Amount,Description\n");
-        for (Expense e : expenses) {
-            String cat = e.getCategory() != null ? e.getCategory().getName() : "Uncategorized";
-            String desc = e.getDescription() != null ? e.getDescription() : "";
-            csv.append(e.getExpenseDate() != null ? e.getExpenseDate() : "").append(',')
-               .append(csvCell(cat)).append(',')
-               .append(e.getAmount() != null ? e.getAmount().toPlainString() : "0").append(',')
-               .append(csvCell(desc)).append('\n');
-        }
+        String csv = LiteWebSupport.buildExpensesCsv(sortedExpenses(user));
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore().cachePrivate())
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"expenses-lite.csv\"")
-                .body(csv.toString());
+                .body(csv);
     }
 
     private List<Expense> sortedExpenses(User user) {
@@ -575,11 +543,6 @@ public class LiteWebController {
         cats.addAll(categoryService.getGlobalCategories());
         cats.addAll(categoryService.getUserCategories(user));
         return cats;
-    }
-
-    private static void applyNoStoreHeaders(HttpServletResponse res) {
-        res.setHeader(HttpHeaders.CACHE_CONTROL, "no-store, private");
-        res.setHeader(HttpHeaders.PRAGMA, "no-cache");
     }
 
     private String redirectUnauthorized(HttpServletRequest req, HttpServletResponse res) {
@@ -600,69 +563,7 @@ public class LiteWebController {
         }
     }
 
-    private static BigDecimal parsePositiveAmount(String raw, String fieldLabel) {
-        if (raw == null || raw.isBlank()) {
-            throw new IllegalArgumentException(fieldLabel + " is required");
-        }
-        String trimmed = raw.trim();
-        if (trimmed.indexOf('e') >= 0 || trimmed.indexOf('E') >= 0) {
-            throw new IllegalArgumentException(fieldLabel + " must be a plain decimal number");
-        }
-        BigDecimal value = new BigDecimal(trimmed);
-        if (value.compareTo(BigDecimal.ZERO) <= 0) {
-            throw new IllegalArgumentException(fieldLabel + " must be positive");
-        }
-        if (value.scale() > MAX_AMOUNT_SCALE) {
-            throw new IllegalArgumentException(fieldLabel + " supports at most " + MAX_AMOUNT_SCALE + " decimal places");
-        }
-        if (value.compareTo(MAX_AMOUNT) > 0) {
-            throw new IllegalArgumentException(fieldLabel + " exceeds maximum allowed value");
-        }
-        return value;
-    }
-
-    private static String normalizeCurrency(String raw) {
-        String trimmed = raw != null ? raw.trim().toUpperCase(Locale.ROOT) : "";
-        return trimmed.isEmpty() ? "INR" : trimmed;
-    }
-
     static String csvCell(String raw) {
-        String safe = raw != null ? raw : "";
-        if (!safe.isEmpty()) {
-            char first = safe.charAt(0);
-            String stripped = safe.stripLeading();
-            char firstNonWs = stripped.isEmpty() ? '\0' : stripped.charAt(0);
-            if (first == '=' || first == '+' || first == '-' || first == '@'
-                    || first == '\t' || first == '\r' || first == '\n'
-                    || firstNonWs == '=' || firstNonWs == '+' || firstNonWs == '-' || firstNonWs == '@') {
-                safe = "'" + safe;
-            }
-        }
-        return "\"" + safe.replace("\"", "\"\"") + "\"";
-    }
-
-    private static String enc(String s) {
-        return URLEncoder.encode(s != null ? s : "Error", StandardCharsets.UTF_8);
-    }
-
-    private static String safeErr(Exception ex, String fallback) {
-        // Normalize ownership/existence exceptions to the generic fallback so error redirects
-        // cannot be used as a cross-user resource-ID oracle.
-        if (ex instanceof AccessDeniedException || ex instanceof NoSuchElementException) {
-            return fallback;
-        }
-        if (ex instanceof IllegalArgumentException || ex instanceof DateTimeParseException) {
-            String msg = ex.getMessage();
-            if (msg != null && !msg.isBlank() && msg.length() <= 140) {
-                String lower = msg.toLowerCase(Locale.ROOT);
-                if (!lower.contains("sql")
-                        && !lower.contains("exception")
-                        && !lower.contains("does not belong")
-                        && !lower.contains("not found")) {
-                    return msg;
-                }
-            }
-        }
-        return fallback;
+        return LiteWebSupport.csvCell(raw);
     }
 }
