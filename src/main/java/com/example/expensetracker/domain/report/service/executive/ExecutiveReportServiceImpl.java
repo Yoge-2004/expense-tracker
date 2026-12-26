@@ -1,7 +1,6 @@
 package com.example.expensetracker.domain.report.service.executive;
 
 import org.springframework.beans.factory.annotation.Autowired;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -30,7 +29,6 @@ import com.example.expensetracker.domain.user.model.User;
  *
  * @author Yogeshwaran
  */
-@Slf4j
 @Service
 @Transactional(readOnly = true)
 public class ExecutiveReportServiceImpl implements ExecutiveReportService {

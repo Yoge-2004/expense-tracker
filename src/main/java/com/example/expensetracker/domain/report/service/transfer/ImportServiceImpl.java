@@ -5,7 +5,6 @@ import com.example.expensetracker.domain.report.service.reconciliation.BankState
 import com.example.expensetracker.domain.report.service.reconciliation.BankStatementReconciliationService;
 import com.example.expensetracker.domain.report.service.reconciliation.BankStatementReconciliationServiceImpl;
 import tools.jackson.databind.ObjectMapper;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Primary;
 import org.springframework.stereotype.Service;
@@ -43,7 +42,6 @@ import com.example.expensetracker.domain.user.model.User;
  *
  * @author Yogeshwaran
  */
-@Slf4j
 @Primary
 @Service("importService")
 @Transactional(readOnly = true)

@@ -44,7 +44,6 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
@@ -75,7 +74,6 @@ import java.util.Map;
  * @author Yogeshwaran
  */
 @Tag(name = "Admin Operations", description = "Platform management, user moderation, telemetry, and resilience control")
-@Slf4j
 @RestController
 @RequestMapping("/api/admin")
 public class AdminController {
