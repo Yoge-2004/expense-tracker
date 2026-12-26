@@ -1,5 +1,5 @@
 import React, { memo, useEffect, useMemo, useState } from 'react';
-import { LayoutChangeEvent, Pressable, StyleSheet, View } from 'react-native';
+import { LayoutChangeEvent, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSpring } from 'react-native-reanimated';
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Circle, Defs, LinearGradient as SvgGradient, Path, Stop } from 'react-native-svg';
@@ -101,6 +101,8 @@ export const DashboardMetricsMatrix = memo(function DashboardMetricsMatrix({
 }: DashboardMetricsMatrixProps) {
   const [period, setPeriod] = useState<'month' | 'all'>('month');
   const [toggleW, setToggleW] = useState(0);
+  const { width: screenWidth } = useWindowDimensions();
+  const isCompact = screenWidth < 380;
   const reduced = useReducedMotion();
   const thumbX = useSharedValue(0);
 
@@ -194,18 +196,39 @@ export const DashboardMetricsMatrix = memo(function DashboardMetricsMatrix({
     <StaggeredView delay={20} direction="up">
       <View style={styles.wrap}>
         {/* Lit Signature Hero Card */}
-        <View style={[styles.heroCard, { backgroundColor: c.cardTotalBg }]}>
+        <View
+          style={[
+            styles.heroCard,
+            {
+              backgroundColor: c.cardTotalBg,
+              borderWidth: 1,
+              borderColor: c.cardTotalBorder,
+              shadowColor: c.primary,
+              shadowOffset: { width: 0, height: 10 },
+              shadowOpacity: isLight ? 0.14 : 0.24,
+              shadowRadius: 20,
+              elevation: isLight ? 4 : 6,
+            },
+          ]}
+        >
           <LinearGradient
             colors={[
-              statusBase + (isLight ? '26' : '38'),
+              statusBase + (isLight ? '30' : '44'),
               'transparent',
-              c.primary + (isLight ? '14' : '22'),
+              c.primary + (isLight ? '1E' : '2E'),
             ]}
-            locations={[0, 0.55, 1]}
+            locations={[0, 0.52, 1]}
             start={{ x: 0.95, y: 0.05 }}
             end={{ x: 0.05, y: 0.95 }}
             pointerEvents="none"
             style={StyleSheet.absoluteFill}
+          />
+          <LinearGradient
+            colors={[c.text + (isLight ? '40' : '22'), 'transparent']}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 0.8, y: 0.25 }}
+            pointerEvents="none"
+            style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 2 }}
           />
 
           <View style={styles.topRow}>
@@ -245,6 +268,8 @@ export const DashboardMetricsMatrix = memo(function DashboardMetricsMatrix({
                   >
                     <Text
                       numberOfLines={1}
+                      adjustsFontSizeToFit
+                      minimumFontScale={0.82}
                       style={[
                         styles.periodText,
                         { color: active ? primaryHeroInk : c.textMuted, fontWeight: active ? '700' : '500' },
@@ -359,15 +384,29 @@ export const DashboardMetricsMatrix = memo(function DashboardMetricsMatrix({
             disabled={!onPressAnalytics}
             haptic="light"
             scaleTo={0.97}
-            style={[styles.bentoCard, { backgroundColor: c.card }]}
+            style={[
+              styles.bentoCard,
+              {
+                backgroundColor: c.card,
+                borderWidth: 1,
+                borderColor: c.border,
+                borderTopColor: safeInk + '40',
+              },
+            ]}
             accessibilityLabel={`Safe daily spend ${money(safeDailySpend)}. Open analytics`}
           >
-            <View style={styles.bentoContent}>
+            <View style={[styles.bentoContent, isCompact && styles.bentoContentCompact]}>
               <View style={styles.bentoMeta}>
                 <Text style={[styles.metricLabel, { color: c.textMuted }]} numberOfLines={1}>
                   Safe / day
                 </Text>
-                <Text numeric style={[styles.metricVal, { color: safeInk }]} numberOfLines={1}>
+                <Text
+                  numeric
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.72}
+                  style={[styles.metricVal, { color: safeInk }]}
+                  numberOfLines={1}
+                >
                   {isStealthMode ? `${currSymbol}•••` : `${currSymbol}${money(safeDailySpend)}`}
                 </Text>
                 <Text style={[styles.metricHint, { color: c.textMuted }]} numberOfLines={1}>
@@ -414,15 +453,29 @@ export const DashboardMetricsMatrix = memo(function DashboardMetricsMatrix({
             disabled={!onPressAnalytics}
             haptic="light"
             scaleTo={0.97}
-            style={[styles.bentoCard, { backgroundColor: c.card }]}
+            style={[
+              styles.bentoCard,
+              {
+                backgroundColor: c.card,
+                borderWidth: 1,
+                borderColor: c.border,
+                borderTopColor: c.primary + '44',
+              },
+            ]}
             accessibilityLabel={`Daily burn ${money(dailyBurn)}. Open analytics`}
           >
-            <View style={styles.bentoContent}>
+            <View style={[styles.bentoContent, isCompact && styles.bentoContentCompact]}>
               <View style={styles.bentoMeta}>
                 <Text style={[styles.metricLabel, { color: c.textMuted }]} numberOfLines={1}>
                   Daily burn
                 </Text>
-                <Text numeric style={[styles.metricVal, { color: c.text }]} numberOfLines={1}>
+                <Text
+                  numeric
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.72}
+                  style={[styles.metricVal, { color: c.text }]}
+                  numberOfLines={1}
+                >
                   {isStealthMode ? `${currSymbol}•••` : `${currSymbol}${money(dailyBurn)}`}
                 </Text>
                 <Text style={[styles.metricHint, { color: c.textMuted }]} numberOfLines={1}>
@@ -462,7 +515,10 @@ export const DashboardMetricsMatrix = memo(function DashboardMetricsMatrix({
           disabled={!hasRealTopCat || !onPressTopCategory}
           haptic="light"
           scaleTo={0.985}
-          style={[styles.topCatStrip, { backgroundColor: c.card }]}
+          style={[
+            styles.topCatStrip,
+            { backgroundColor: c.card, borderWidth: 1, borderColor: c.border },
+          ]}
           accessibilityLabel={`Top spend ${resolvedTopName} ${money(activeCatAmt)}`}
         >
           <View style={styles.topCatRow}>
@@ -537,7 +593,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill,
     padding: 2,
     position: 'relative',
-    minWidth: 136,
+    minWidth: 152,
   },
   periodThumb: {
     position: 'absolute',
@@ -550,13 +606,12 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 12,
+    paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: radius.pill,
   },
   periodText: {
     fontSize: 12,
-    flexShrink: 0,
   },
   heroRow: {
     flexDirection: 'row',
@@ -627,6 +682,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 8,
+  },
+  bentoContentCompact: {
+    flexDirection: 'column',
+    alignItems: 'flex-start',
+    gap: 10,
   },
   bentoMeta: {
     flex: 1,

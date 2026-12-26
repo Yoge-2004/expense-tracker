@@ -679,10 +679,11 @@ export function useExpenseForm({
         let saveMessage = 'Transaction recorded successfully.';
         try {
           const rawCached = await AsyncStorage.getItem(`expense_cache_v4_${userId}`);
-          const cachedList = rawCached ? (JSON.parse(rawCached) as { expenseDate?: string; date?: string }[]) : [];
-          const existingDates = Array.isArray(cachedList)
-            ? cachedList.map((e) => e.expenseDate || e.date).filter(Boolean)
+          const parsed = rawCached
+            ? (JSON.parse(rawCached) as { expenses?: { expenseDate?: string; date?: string }[] } | { expenseDate?: string; date?: string }[])
             : [];
+          const cachedList = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.expenses) ? parsed.expenses : [];
+          const existingDates = cachedList.map((e) => e.expenseDate || e.date).filter(Boolean);
           const before = computeLoggingMomentum(existingDates);
           const after = computeLoggingMomentum([...existingDates, expenseDate.trim()]);
           saveMessage = buildSaveCelebrationMessage(after, before.entriesToday === 0 && after.entriesToday > 0);

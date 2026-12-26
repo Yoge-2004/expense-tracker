@@ -36,6 +36,7 @@ import {
 } from '../services/paletteExtractor';
 import { ThemedScrollView } from './ThemedScrollbar';
 import { safeStorageGet, safeStorageSet } from '../services/api';
+import { getErrorMessage } from '../utils/errorMessage';
 import { getCurrencySymbol } from '../services/currency';
 import { TypographyTab } from './theme-studio/TypographyTab';
 import { AtmosphereTab } from './theme-studio/AtmosphereTab';
@@ -356,7 +357,7 @@ export const ThemeStudioModal: React.FC<ThemeStudioModalProps> = ({ visible, onC
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
       const res = await DocumentPicker.getDocumentAsync({
         type: ['*/*'],
-        copyToCacheDirectory: true,
+        copyToCacheDirectory: false,
       });
 
       if (res.canceled || !res.assets || res.assets.length === 0) return;
@@ -377,7 +378,18 @@ export const ThemeStudioModal: React.FC<ThemeStudioModalProps> = ({ visible, onC
       if (!FileSystem.documentDirectory) throw new Error('Persistent font storage is unavailable');
       const fontUri = `${FileSystem.documentDirectory}appearance-font-${baseName}.${ext}`;
       await FileSystem.deleteAsync(fontUri, { idempotent: true });
-      await FileSystem.copyAsync({ from: picked.uri, to: fontUri });
+
+      try {
+        await FileSystem.copyAsync({ from: picked.uri, to: fontUri });
+      } catch {
+        // Fallback for scoped content:// URIs or Expo Go multi-experience caches where copyAsync rejects.
+        const base64Data = await FileSystem.readAsStringAsync(picked.uri, {
+          encoding: FileSystem.EncodingType.Base64,
+        });
+        await FileSystem.writeAsStringAsync(fontUri, base64Data, {
+          encoding: FileSystem.EncodingType.Base64,
+        });
+      }
 
       await Font.loadAsync({
         [customFamilyKey]: fontUri,
@@ -388,8 +400,9 @@ export const ThemeStudioModal: React.FC<ThemeStudioModalProps> = ({ visible, onC
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
     } catch (err: unknown) {
       console.warn('[ThemeStudio] Font load error:', err);
-      const msg = err instanceof Error ? err.message : 'Unknown error';
-      setFontStatusMsg(`Failed to import font: ${msg}`);
+      setFontStatusMsg(
+        getErrorMessage(err, 'Could not import that font file. Try choosing a local .ttf or .otf file.')
+      );
     } finally {
       setIsFontLoading(false);
       setTimeout(() => setFontStatusMsg(null), 4000);

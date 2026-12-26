@@ -17,7 +17,7 @@ import {
   useWindowDimensions,
   type ImageStyle,
 } from 'react-native';
-import Svg, { Defs, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
+import Svg, { Circle, Defs, LinearGradient, Path, Pattern, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { useOptionalPreferences, BackgroundAssetConfig } from '../context/PreferencesContext';
 import { Colors, ThemeColors } from '../constants/theme';
 
@@ -99,11 +99,11 @@ export const AmbientAura: React.FC<AmbientAuraProps> = React.memo(({
 
   const hasCustomBg = backgroundAsset.type === 'custom' && !!backgroundAsset.uri;
 
-  // Tuned opacities so blooms feel rich and layered on both OLED dark and pistachio light without sacrificing text contrast
-  const primaryPeak = isLight ? 0.24 : 0.28;
-  const accentPeak = isLight ? 0.20 : 0.22;
-  const highlightPeak = isLight ? 0.16 : 0.20;
-  const ribbonOpacity = isLight ? 0.09 : 0.08;
+  // Tuned opacities so blooms feel rich and layered on both OLED dark and tinted light without sacrificing contrast
+  const primaryPeak = isLight ? 0.28 : 0.34;
+  const accentPeak = isLight ? 0.22 : 0.26;
+  const highlightPeak = isLight ? 0.18 : 0.24;
+  const ribbonOpacity = isLight ? 0.11 : 0.10;
   const meshW = Math.max(width, 360);
   const meshH = Math.max(height, 740);
   const bloomSize = Math.min(meshW, meshH) * 1.15;
@@ -174,9 +174,19 @@ export const AmbientAura: React.FC<AmbientAuraProps> = React.memo(({
               </RadialGradient>
 
               <RadialGradient id="auraSubtleCenter" cx="35%" cy="16%" rx="50%" ry="30%">
-                <Stop offset="0" stopColor={themeColors.accent} stopOpacity={isLight ? 0.10 : 0.12} />
+                <Stop offset="0" stopColor={themeColors.accent} stopOpacity={isLight ? 0.12 : 0.15} />
                 <Stop offset="1" stopColor={themeColors.accent} stopOpacity={0} />
               </RadialGradient>
+
+              <Pattern id="auraDotGrid" width="28" height="28" patternUnits="userSpaceOnUse">
+                <Circle
+                  cx="14"
+                  cy="14"
+                  r="1"
+                  fill={themeColors.primary}
+                  fillOpacity={isLight ? 0.10 : 0.09}
+                />
+              </Pattern>
             </Defs>
 
             <Rect x="0" y="0" width={meshW} height={meshH} fill="url(#auraBaseWash)" />
@@ -184,6 +194,7 @@ export const AmbientAura: React.FC<AmbientAuraProps> = React.memo(({
             <Rect x="0" y="0" width={meshW} height={meshH} fill="url(#auraAccent)" />
             <Rect x="0" y="0" width={meshW} height={meshH} fill="url(#auraHighlight)" />
             <Rect x="0" y="0" width={meshW} height={meshH} fill="url(#auraSubtleCenter)" />
+            <Rect x="0" y="0" width={meshW} height={meshH} fill="url(#auraDotGrid)" />
 
             {/* Architectural luxury contour arcs (reminiscent of fine guilloche / metal cards) */}
             <Path

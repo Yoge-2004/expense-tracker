@@ -105,9 +105,9 @@ describe('paletteExtractor service', () => {
     it('falls back gracefully to default preset when given blank/empty pixels', () => {
       const emptyPixels = new Uint8Array(40);
       const palette = quantizePixels(emptyPixels, false);
-      // Blank pixels fall back to the default preset's dark palette (Obsidian & Champagne Gold).
-      expect(palette.primary).toBe('#E0B454');
-      expect(palette.accent).toBe('#FB7185');
+      // Blank pixels fall back to the default preset's dark palette (Velvet Plum & Pistachio).
+      expect(palette.primary).toBe('#DAA5CB');
+      expect(palette.accent).toBe('#D2AA87');
     });
   });
 

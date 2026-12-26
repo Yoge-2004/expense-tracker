@@ -1,5 +1,5 @@
 import React, { memo } from 'react';
-import { View, Pressable, Image, StyleSheet } from 'react-native';
+import { View, Pressable, Image, StyleSheet, useWindowDimensions } from 'react-native';
 import { ThemedText as Text } from '../ThemedText';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
@@ -30,6 +30,8 @@ export const DashboardHeader = memo(function DashboardHeader({
   onPressNotifications,
   colors: c,
 }: DashboardHeaderProps) {
+  const { width: screenWidth } = useWindowDimensions();
+  const isCompact = screenWidth < 360;
   const displayName = (userName || 'Account').trim();
   const primaryInk = ensureColorContrast(c.primary, c.bg, 4.5);
 
@@ -63,7 +65,7 @@ export const DashboardHeader = memo(function DashboardHeader({
         <Pressable
           onPress={() => openQuickCalculator()}
           hitSlop={hitSlop.sm}
-          style={({ pressed }) => [styles.iconBtn, pressed && { opacity: 0.55 }]}
+          style={({ pressed }) => [styles.iconBtn, isCompact && styles.iconBtnCompact, pressed && { opacity: 0.55 }]}
           accessibilityRole="button"
           accessibilityLabel="Open Quick Calculator"
         >
@@ -76,7 +78,7 @@ export const DashboardHeader = memo(function DashboardHeader({
             void toggleStealthMode();
           }}
           hitSlop={hitSlop.sm}
-          style={({ pressed }) => [styles.iconBtn, pressed && { opacity: 0.55 }]}
+          style={({ pressed }) => [styles.iconBtn, isCompact && styles.iconBtnCompact, pressed && { opacity: 0.55 }]}
           accessibilityRole="button"
           accessibilityState={{ selected: isStealthMode }}
           accessibilityLabel="Toggle Privacy Mode"
@@ -91,7 +93,7 @@ export const DashboardHeader = memo(function DashboardHeader({
         <Pressable
           onPress={onOpenExportModal}
           hitSlop={hitSlop.sm}
-          style={({ pressed }) => [styles.iconBtn, pressed && { opacity: 0.55 }]}
+          style={({ pressed }) => [styles.iconBtn, isCompact && styles.iconBtnCompact, pressed && { opacity: 0.55 }]}
           accessibilityRole="button"
           accessibilityLabel="Export Data"
         >
@@ -102,7 +104,7 @@ export const DashboardHeader = memo(function DashboardHeader({
           <Pressable
             onPress={onPressNotifications}
             hitSlop={hitSlop.sm}
-            style={({ pressed }) => [styles.iconBtn, pressed && { opacity: 0.55 }]}
+            style={({ pressed }) => [styles.iconBtn, isCompact && styles.iconBtnCompact, pressed && { opacity: 0.55 }]}
             accessibilityRole="button"
             accessibilityLabel={
               unreadNotifications > 0 ? `Notifications, ${unreadNotifications} unread` : 'Notifications'
@@ -173,6 +175,10 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  iconBtnCompact: {
+    width: 32,
+    height: 32,
   },
   bellWrap: {
     position: 'relative',
