@@ -8,7 +8,6 @@ import { ExtractedPalette } from '../services/paletteExtractor';
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { AppState } from 'react-native';
 import {
-  ApiError,
   getSession,
   saveSession,
   clearSession,
@@ -22,12 +21,20 @@ import {
   notifySessionExpired,
 } from '../services/api';
 import nativeCapture from '../modules/notification-capture';
-import * as LocalAuthentication from 'expo-local-authentication';
 import { ensurePushPermissionsAndRegister, unregisterPushToken } from '../services/notifications';
 import { PreferencesProvider, usePreferences, BackgroundAssetConfig } from './PreferencesContext';
+import { useBiometricAuth } from '../hooks/useBiometricAuth';
 import { ThemeColors, FontTokens } from '../constants/theme';
 
 export { usePreferences } from './PreferencesContext';
+
+interface AuthResponse {
+  token?: string;
+  userId?: string | number;
+  name?: string;
+  profilePictureUrl?: string | null;
+  currency?: string;
+}
 
 interface AuthStateContextType {
   isLoading: boolean;
@@ -73,8 +80,6 @@ function AuthInnerProvider({
   const [userId, setUserId] = useState<string | null>(null);
   const [userName, setUserName] = useState<string | null>(null);
   const [profilePicture, setProfilePicture] = useState<string | null>(null);
-  const [isBiometricsAvailable, setIsBiometricsAvailable] = useState(false);
-  const [isBiometricEnabled, setIsBiometricEnabled] = useState(false);
 
   const { setCurrencyState, syncAppearanceFromCloud } = usePreferences();
 
@@ -85,36 +90,35 @@ function AuthInnerProvider({
     setProfilePicture(null);
   }, []);
 
+  const handleBiometricSessionRestored = useCallback(
+    (savedToken: string, savedUserId: string, savedName: string) => {
+      setToken(savedToken);
+      setUserId(savedUserId);
+      setUserName(savedName);
+      syncAppearanceFromCloud(savedUserId).catch(() => {});
+    },
+    [syncAppearanceFromCloud]
+  );
+
+  const {
+    isBiometricsAvailable,
+    isBiometricEnabled,
+    checkBiometricsSupport,
+    saveBiometricCredentials,
+    loginWithBiometrics,
+    toggleBiometrics,
+  } = useBiometricAuth({
+    token,
+    userId,
+    userName,
+    onSessionRestored: handleBiometricSessionRestored,
+  });
+
   useEffect(() => {
     return subscribeSessionExpired(() => {
       clearAuthState();
     });
   }, [clearAuthState]);
-
-  const checkBiometricsSupport = async () => {
-    try {
-      const hasHardware = await LocalAuthentication.hasHardwareAsync();
-      const isEnrolled = await LocalAuthentication.isEnrolledAsync();
-      setIsBiometricsAvailable(hasHardware && isEnrolled);
-
-      const savedPref = await safeStorageGet('biometric_enabled');
-      const savedToken = await safeStorageGet('biometric_saved_token');
-      const savedUserId = await safeStorageGet('biometric_saved_userId');
-      if (savedToken && isJwtExpired(savedToken)) {
-        await Promise.all([
-          safeStorageDelete('biometric_saved_token'),
-          safeStorageDelete('biometric_saved_userId'),
-          safeStorageDelete('biometric_saved_name'),
-          safeStorageDelete('biometric_enabled'),
-        ]);
-        setIsBiometricEnabled(false);
-        return;
-      }
-      setIsBiometricEnabled(savedPref === 'true' && !!savedToken && !!savedUserId);
-    } catch (e) {
-      console.warn('[AuthContext] Error checking biometrics support:', e);
-    }
-  };
 
   const refreshUserProfile = useCallback(async (targetUserId?: string): Promise<void> => {
     const uid = targetUserId || userId;
@@ -184,7 +188,7 @@ function AuthInnerProvider({
       }
     }
     void loadSession();
-  }, [refreshUserProfile, syncAppearanceFromCloud]);
+  }, [refreshUserProfile, syncAppearanceFromCloud, checkBiometricsSupport]);
 
   // Revalidate active JWT when returning to the foreground so expired tokens redirect cleanly.
   const lastSessionValidationRef = useRef(0);
@@ -207,43 +211,35 @@ function AuthInnerProvider({
     return () => subscription.remove();
   }, [token, userId, clearAuthState]);
 
-  /**
-   * Stores a separate credential for biometric unlock.
-   * This is called only after the user explicitly enables biometrics.
-   */
-  const saveBiometricCredentials = async (jwtToken: string, uid: string, name: string) => {
-    try {
-      await safeStorageSet('biometric_saved_token', jwtToken);
-      await safeStorageSet('biometric_saved_userId', uid);
-      await safeStorageSet('biometric_saved_name', name || 'User');
-      await safeStorageSet('biometric_enabled', 'true');
-      setIsBiometricEnabled(true);
-    } catch (e) {
-      console.warn('[AuthContext] Could not store biometric credentials:', e);
-      throw e;
-    }
-  };
+  const applyAuthenticatedSession = useCallback(
+    async (data: AuthResponse, rememberMe: boolean, missingCredsMessage: string): Promise<void> => {
+      if (!data || !data.token || !data.userId) {
+        throw new Error(missingCredsMessage);
+      }
+      const photo = data.profilePictureUrl || null;
+      const displayName = data.name || 'User';
+      const uidStr = data.userId.toString();
+      await saveSession(data.token, uidStr, displayName, photo, rememberMe);
+      if (rememberMe && (await safeStorageGet('biometric_enabled')) === 'true') {
+        await saveBiometricCredentials(data.token, uidStr, displayName).catch(() => {});
+      }
+      setToken(data.token);
+      setUserId(uidStr);
+      setUserName(displayName);
+      setProfilePicture(photo);
 
-  /**
-   * Removes the biometric unlock credential and preference completely.
-   */
-  const clearBiometricCredentials = async () => {
-    await Promise.all([
-      safeStorageDelete('biometric_saved_token'),
-      safeStorageDelete('biometric_saved_userId'),
-      safeStorageDelete('biometric_saved_name'),
-      safeStorageDelete('biometric_enabled'),
-    ]);
-    setIsBiometricEnabled(false);
-  };
-
-  interface AuthResponse {
-    token?: string;
-    userId?: string | number;
-    name?: string;
-    profilePictureUrl?: string | null;
-    currency?: string;
-  }
+      if (data.currency) {
+        setCurrencyState(data.currency);
+        try {
+          await safeStorageSet('user_currency', data.currency);
+        } catch (e) {
+          console.warn('[AuthContext] Failed saving currency preference:', e);
+        }
+      }
+      syncAppearanceFromCloud(uidStr).catch(() => {});
+    },
+    [saveBiometricCredentials, setCurrencyState, syncAppearanceFromCloud]
+  );
 
   const loginWithGoogle = useCallback(async (idToken: string, rememberMe: boolean = true): Promise<void> => {
     setIsLoading(true);
@@ -252,35 +248,11 @@ function AuthInnerProvider({
         method: 'POST',
         body: JSON.stringify({ idToken, rememberMe }),
       });
-
-      if (data && data.token && data.userId) {
-        const photo = data.profilePictureUrl || null;
-        const displayName = data.name || 'User';
-        await saveSession(data.token, data.userId.toString(), displayName, photo, rememberMe);
-        if (rememberMe && (await safeStorageGet('biometric_enabled')) === 'true') {
-          await saveBiometricCredentials(data.token, data.userId.toString(), displayName).catch(() => {});
-        }
-        setToken(data.token);
-        setUserId(data.userId.toString());
-        setUserName(displayName);
-        setProfilePicture(photo);
-
-        if (data.currency) {
-          setCurrencyState(data.currency);
-          try {
-            await safeStorageSet('user_currency', data.currency);
-          } catch (e) {
-            console.warn('[AuthContext] Failed saving currency preference:', e);
-          }
-        }
-        syncAppearanceFromCloud(data.userId.toString()).catch(() => {});
-      } else {
-        throw new Error('Google OAuth failed: Incomplete response credentials.');
-      }
+      await applyAuthenticatedSession(data, rememberMe, 'Google OAuth failed: Incomplete response credentials.');
     } finally {
       setIsLoading(false);
     }
-  }, [setCurrencyState, syncAppearanceFromCloud]);
+  }, [applyAuthenticatedSession]);
 
   const login = useCallback(async (email: string, password: string, rememberMe: boolean = true): Promise<void> => {
     setIsLoading(true);
@@ -289,116 +261,11 @@ function AuthInnerProvider({
         method: 'POST',
         body: JSON.stringify({ email: email.trim(), password, rememberMe }),
       });
-
-      if (data && data.token && data.userId) {
-        const photo = data.profilePictureUrl || null;
-        const displayName = data.name || 'User';
-        await saveSession(data.token, data.userId.toString(), displayName, photo, rememberMe);
-        if (rememberMe && (await safeStorageGet('biometric_enabled')) === 'true') {
-          await saveBiometricCredentials(data.token, data.userId.toString(), displayName).catch(() => {});
-        }
-        setToken(data.token);
-        setUserId(data.userId.toString());
-        setUserName(displayName);
-        setProfilePicture(photo);
-
-        if (data.currency) {
-          setCurrencyState(data.currency);
-          try {
-            await safeStorageSet('user_currency', data.currency);
-          } catch (e) {
-            console.warn('[AuthContext] Failed saving currency preference:', e);
-          }
-        }
-        syncAppearanceFromCloud(data.userId.toString()).catch(() => {});
-      } else {
-        throw new Error('Authentication response was missing security credentials.');
-      }
+      await applyAuthenticatedSession(data, rememberMe, 'Authentication response was missing security credentials.');
     } finally {
       setIsLoading(false);
     }
-  }, [setCurrencyState, syncAppearanceFromCloud]);
-
-  const loginWithBiometrics = useCallback(async (): Promise<boolean> => {
-    try {
-      const hasHardware = await LocalAuthentication.hasHardwareAsync();
-      const isEnrolled = await LocalAuthentication.isEnrolledAsync();
-      if (!hasHardware || !isEnrolled) return false;
-
-      const savedToken = await safeStorageGet('biometric_saved_token');
-      const savedUserId = await safeStorageGet('biometric_saved_userId');
-      const savedName = await safeStorageGet('biometric_saved_name');
-      const savedPref = await safeStorageGet('biometric_enabled');
-
-      if (savedPref !== 'true' || !savedToken || !savedUserId) return false;
-      if (isJwtExpired(savedToken)) {
-        await clearBiometricCredentials();
-        return false;
-      }
-
-      const authRes = await LocalAuthentication.authenticateAsync({
-        promptMessage: 'Unlock Expense Tracker',
-        fallbackLabel: 'Use password',
-        cancelLabel: 'Cancel',
-        disableDeviceFallback: false,
-      });
-
-      if (!authRes.success) return false;
-
-      // Verify saved credential is still accepted by the backend when online so revoked sessions don't loop.
-      try {
-        await apiRequest(`/users/${savedUserId}`, {
-          headers: { Authorization: `Bearer ${savedToken}` },
-          skipAuthRedirect: true,
-          skipCache: true,
-        });
-      } catch (verifyErr) {
-        if (verifyErr instanceof ApiError && (verifyErr.status === 401 || verifyErr.status === 403)) {
-          await clearBiometricCredentials();
-          throw new Error('Saved biometric session expired or was revoked. Please sign in with your password once.');
-        }
-      }
-
-      await saveSession(savedToken, savedUserId, savedName || 'User');
-      setToken(savedToken);
-      setUserId(savedUserId);
-      setUserName(savedName || 'User');
-      syncAppearanceFromCloud(savedUserId).catch(() => {});
-      return true;
-    } catch (e) {
-      if (e instanceof Error && e.message.includes('revoked')) {
-        throw e;
-      }
-      console.warn('[AuthContext] Biometric login error:', e);
-      return false;
-    }
-  }, [syncAppearanceFromCloud]);
-
-  const toggleBiometrics = useCallback(async (enabled: boolean): Promise<boolean> => {
-    try {
-      if (enabled) {
-        if (!token || !userId) return false;
-
-        const hasHardware = await LocalAuthentication.hasHardwareAsync();
-        const isEnrolled = await LocalAuthentication.isEnrolledAsync();
-        if (!hasHardware || !isEnrolled) return false;
-
-        const authRes = await LocalAuthentication.authenticateAsync({
-          promptMessage: 'Confirm biometrics to enable quick unlock',
-        });
-        if (!authRes.success) return false;
-
-        await saveBiometricCredentials(token, userId, userName || 'User');
-        return true;
-      }
-
-      await clearBiometricCredentials();
-      return true;
-    } catch (e) {
-      console.warn('[AuthContext] Error toggling biometrics:', e);
-      return false;
-    }
-  }, [token, userId, userName]);
+  }, [applyAuthenticatedSession]);
 
   const sendSignupOtp = useCallback(async (email: string, name: string): Promise<void> => {
     await apiRequest('/auth/signup/send-otp', {
@@ -424,7 +291,7 @@ function AuthInnerProvider({
         username: sanitizedUsername,
         email: email.trim(),
         password,
-        otp: (otp || "").trim(),
+        otp: (otp || '').trim(),
         currency: userCurrency,
       };
       if (securityPin && securityPin.trim().length === 6) {
@@ -457,16 +324,13 @@ function AuthInnerProvider({
       // Needs the session, so it must run before the session is cleared.
       if (userId) await unregisterPushToken(userId);
       await clearSession();
-      setToken(null);
-      setUserId(null);
-      setUserName(null);
-      setProfilePicture(null);
+      clearAuthState();
     } catch (e) {
       console.error('[AuthContext] Error during logout:', e);
     } finally {
       setIsLoading(false);
     }
-  }, [userId]);
+  }, [userId, clearAuthState]);
 
   const updateUserProfile = useCallback(async ({ name, profilePictureUrl }: { name?: string; profilePictureUrl?: string }): Promise<void> => {
     if (!userId) return;
