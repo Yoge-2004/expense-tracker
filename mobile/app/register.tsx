@@ -6,12 +6,10 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  FlatList,
   KeyboardAvoidingView,
   Platform,
   Pressable,
   ScrollView,
-  StyleSheet,
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -19,9 +17,11 @@ import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import { ThemedText as Text, ThemedTextInput as TextInput } from '../components/ThemedText';
-import { AnimatedSheetModal, ModalHeader, PressScale, SignaturePulseMark } from '../components/ui';
+import { PressScale, SignaturePulseMark } from '../components/ui';
 import { AmbientAura } from '../components/AmbientAura';
 import { ThemeToggleBtn } from '../components/ThemeToggleBtn';
+import { RegisterCurrencyModal } from '../components/auth/RegisterCurrencyModal';
+import { registerStyles as styles } from '../components/auth/registerStyles';
 import { useAuth } from '../context/AuthContext';
 import { useAlert } from '../context/AlertContext';
 import { apiRequest } from '../services/api';
@@ -30,7 +30,7 @@ import { performGoogleSignIn } from '../services/googleAuth';
 import { requestNotificationPermissions, scheduleDailyExpenseReminders } from '../services/notifications';
 import { getErrorMessage } from '../utils/errorMessage';
 import { evaluatePasswordStrength, isValidEmailFormat, isValidUsernameFormat } from '../utils/smartEntry';
-import { Colors, ensureColorContrast, hitSlop, radius, spacing } from '../constants/theme';
+import { Colors, ensureColorContrast, hitSlop } from '../constants/theme';
 
 /** Account registration screen with live username availability checks and email OTP verification. */
 export default function RegisterScreen() {
@@ -500,171 +500,15 @@ export default function RegisterScreen() {
         </View>
       </ScrollView>
 
-      <AnimatedSheetModal
+      <RegisterCurrencyModal
         visible={showCurrencyModal}
+        currency={currency}
+        colors={c}
+        primaryInk={primaryInk}
+        bottomInset={insets.bottom}
+        onSelect={setCurrency}
         onClose={() => setShowCurrencyModal(false)}
-        handleColor={c.borderAccent}
-        sheetStyle={[
-          styles.currencySheet,
-          { backgroundColor: c.card, paddingBottom: Math.max(20, insets.bottom + 14) },
-        ]}
-      >
-        <ModalHeader
-          colors={c}
-          title="Choose currency"
-          subtitle="Pick your default display currency"
-          icon="globe-outline"
-          onClose={() => setShowCurrencyModal(false)}
-        />
-        <FlatList
-          data={WORLD_CURRENCIES}
-          keyExtractor={(item) => item.code}
-          style={{ maxHeight: 400 }}
-          contentContainerStyle={{ gap: 8, paddingBottom: 8 }}
-          renderItem={({ item }) => {
-            const isSelected = item.code === currency;
-            return (
-              <PressScale
-                haptic="selection"
-                scaleTo={0.98}
-                onPress={() => {
-                  setCurrency(item.code);
-                  setShowCurrencyModal(false);
-                }}
-                style={[
-                  styles.currencyModalItem,
-                  { backgroundColor: isSelected ? c.cardTotalBg : c.inputBg },
-                ]}
-              >
-                <View style={styles.modalItemLeft}>
-                  <Text style={styles.modalItemFlag}>{item.flag}</Text>
-                  <View>
-                    <Text style={[styles.modalItemName, { color: c.text }]}>{item.name}</Text>
-                    <Text style={[styles.modalItemCode, { color: c.textMuted }]}>{item.code}</Text>
-                  </View>
-                </View>
-                <Text style={[styles.modalItemSymbol, { color: isSelected ? primaryInk : c.text }]}>
-                  {item.symbol}
-                </Text>
-              </PressScale>
-            );
-          }}
-        />
-      </AnimatedSheetModal>
+      />
     </KeyboardAvoidingView>
   );
 }
-
-const styles = StyleSheet.create({
-  container: { flex: 1, overflow: 'hidden' },
-  scrollContent: { flexGrow: 1, paddingHorizontal: spacing.xl },
-  inner: { flex: 1, width: '100%', maxWidth: 420, alignSelf: 'center' },
-  topBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: spacing.xl,
-  },
-  backCircle: {
-    width: 40,
-    height: 40,
-    borderRadius: radius.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  heroBlock: { marginBottom: spacing.xl, gap: 6 },
-  title: { fontSize: 34, letterSpacing: -0.9, lineHeight: 38 },
-  subtitle: { fontSize: 14.5, lineHeight: 20 },
-  formStack: { gap: 14 },
-  row2: { flexDirection: 'row', gap: 12 },
-  half: { flex: 1 },
-  rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  fieldGroup: { gap: 6 },
-  label: { fontSize: 13, fontWeight: '600' },
-  optionalTag: { fontSize: 12, fontWeight: '600' },
-  inputBox: {
-    height: 48,
-    borderRadius: radius.md,
-    borderWidth: 1.5,
-    paddingHorizontal: 14,
-    fontSize: 15.5,
-    fontWeight: '500',
-  },
-  currBox: {
-    height: 48,
-    borderRadius: radius.md,
-    paddingHorizontal: 12,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  currText: { fontSize: 14, fontWeight: '600' },
-  passwordWrap: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    height: 48,
-    borderRadius: radius.md,
-    borderWidth: 1.5,
-    paddingLeft: 14,
-    paddingRight: 4,
-  },
-  passwordInput: { flex: 1, fontSize: 15.5, fontWeight: '500', height: '100%' },
-  eyeBtn: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
-  strengthWrap: { gap: 5, marginTop: 2 },
-  strengthBars: { flexDirection: 'row', gap: 5 },
-  strengthBar: { flex: 1, height: 4, borderRadius: 2 },
-  strengthLabel: { fontSize: 11.5, fontWeight: '600' },
-  errorBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    padding: 12,
-    borderRadius: radius.md,
-  },
-  errorText: { flex: 1, fontSize: 12.5, lineHeight: 17, fontWeight: '600' },
-  altBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 10,
-    height: 48,
-    borderRadius: radius.pill,
-  },
-  altBtnText: { fontSize: 15, fontWeight: '600' },
-  dividerRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginVertical: 2 },
-  dividerLine: { flex: 1, height: StyleSheet.hairlineWidth },
-  dividerText: { fontSize: 12.5, fontWeight: '500' },
-  primaryBtn: { height: 52, borderRadius: radius.pill, justifyContent: 'center', alignItems: 'center', marginTop: 4 },
-  btnInner: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  btnText: { fontSize: 15.5, fontWeight: '700' },
-  linkText: { fontSize: 13.5, fontWeight: '600' },
-  footer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    borderTopWidth: StyleSheet.hairlineWidth,
-    paddingTop: spacing.lg,
-    marginTop: spacing.xxl,
-  },
-  footerText: { fontSize: 14, fontWeight: '500' },
-  footerCta: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44 },
-  footerLink: { fontSize: 14, fontWeight: '700' },
-  currencySheet: {
-    borderTopLeftRadius: radius.sheet,
-    borderTopRightRadius: radius.sheet,
-    paddingHorizontal: 20,
-    paddingTop: 6,
-  },
-  currencyModalItem: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    padding: 13,
-    borderRadius: radius.md,
-  },
-  modalItemLeft: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  modalItemFlag: { fontSize: 20 },
-  modalItemName: { fontSize: 14, fontWeight: '600' },
-  modalItemCode: { fontSize: 12 },
-  modalItemSymbol: { fontSize: 16, fontWeight: '700' },
-});
