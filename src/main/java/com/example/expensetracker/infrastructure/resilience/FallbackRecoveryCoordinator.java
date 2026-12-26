@@ -20,8 +20,7 @@ import java.util.concurrent.locks.ReentrantLock;
 import java.util.regex.Pattern;
 import javax.sql.DataSource;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -41,9 +40,9 @@ import com.example.expensetracker.infrastructure.logging.LoggingUtils;
  * because there is then no routing data source and nothing to merge.</p>
  */
 @Component
+@Slf4j
 public class FallbackRecoveryCoordinator implements ResilientRoutingDataSource.RecoveryHandler {
 
-    private static final Logger log = LoggerFactory.getLogger(FallbackRecoveryCoordinator.class);
     private static final Pattern SQL_IDENTIFIER_PATTERN = Pattern.compile("^[a-zA-Z0-9_]+$");
     private static final Pattern CREDENTIAL_IN_URL_PATTERN = Pattern.compile("(://)[^/@\\s]*@");
     private static final Pattern SECRET_PARAM_PATTERN =

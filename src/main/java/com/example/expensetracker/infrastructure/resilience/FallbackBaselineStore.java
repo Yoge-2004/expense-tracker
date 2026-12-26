@@ -1,8 +1,7 @@
 package com.example.expensetracker.infrastructure.resilience;
 
 import com.example.expensetracker.infrastructure.resilience.FallbackSchemaManager.Tbl;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.extern.slf4j.Slf4j;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -21,9 +20,9 @@ import java.util.Set;
  * Manages the fallback database's baseline hashes, delta detection, and conflict bookkeeping.
  */
 @SuppressWarnings("java:S2077") // Table/column identifiers are validated via FallbackSchemaManager.q
+@Slf4j
 final class FallbackBaselineStore {
 
-    private static final Logger log = LoggerFactory.getLogger(FallbackBaselineStore.class);
     private static final int BATCH = 200;
     private static final int MAX_KEY_OR_REASON_LEN = 1000;
     private static final int MAX_ROW_JSON_LEN = 100_000;

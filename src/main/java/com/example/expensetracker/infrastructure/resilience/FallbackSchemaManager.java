@@ -1,7 +1,6 @@
 package com.example.expensetracker.infrastructure.resilience;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.extern.slf4j.Slf4j;
 import java.sql.Connection;
 import java.sql.DatabaseMetaData;
 import java.sql.ResultSet;
@@ -30,9 +29,9 @@ import com.example.expensetracker.infrastructure.logging.LoggingUtils;
  * foreign-key dependency order.
  */
 @SuppressWarnings("java:S2077") // Dynamic SQL uses strictly validated identifiers via SAFE_IDENTIFIER
+@Slf4j
 final class FallbackSchemaManager {
 
-    private static final Logger log = LoggerFactory.getLogger(FallbackSchemaManager.class);
     private static final Pattern SAFE_IDENTIFIER = Pattern.compile("^[a-zA-Z0-9_$]+$");
     private static final Set<String> SUPPORT_TABLES = Set.of(
             FallbackSyncEngine.BASELINE_TABLE,
