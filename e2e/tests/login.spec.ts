@@ -2,7 +2,10 @@ import { test, expect } from '@playwright/test';
 import { installVirtualAuthenticator } from './support/webauthn';
 import { fakeJwt } from './support/dashboard';
 
-function stubAuthApi(page: import('@playwright/test').Page, emailVerificationEnabled = false) {
+async function stubAuthApi(page: import('@playwright/test').Page, emailVerificationEnabled = false) {
+  await page.route('https://accounts.google.com/gsi/client*', (route) =>
+    route.fulfill({ status: 200, contentType: 'application/javascript', body: '' })
+  );
   return page.route('**/api/**', async (route) => {
     const url = new URL(route.request().url());
     const json = (body: unknown, status = 200) => route.fulfill({

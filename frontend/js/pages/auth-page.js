@@ -163,6 +163,7 @@ function renderGoogleFallbackButton() {
 
 let _googleReadyPromise = null;
 let _googleInitializedClientId = "";
+let _googleInitializedApi = null;
 
 function handleGoogleCredential(response) {
   const gBtn = document.getElementById("googleLoginBtn");
@@ -191,13 +192,14 @@ function warmUpGoogleSignIn() {
     loadGoogleGsiScript().catch(() => null),
   ]).then(([cfg]) => {
     const clientId = cfg?.googleClientId || cfg?.googleOAuthClientId || "";
-    if (clientId && window.google?.accounts?.id && _googleInitializedClientId !== clientId) {
+    if (clientId && window.google?.accounts?.id && (_googleInitializedClientId !== clientId || _googleInitializedApi !== window.google.accounts.id)) {
       window.google.accounts.id.initialize({
         client_id: clientId,
         callback: handleGoogleCredential,
         use_fedcm_for_prompt: true,
       });
       _googleInitializedClientId = clientId;
+      _googleInitializedApi = window.google.accounts.id;
     }
     return clientId;
   }).catch(() => {
@@ -227,13 +229,19 @@ document.getElementById("googleLoginBtn")?.addEventListener("click", async (e) =
         setBtnBusy(btn, false);
         return toast.error("Google OAuth Client ID is not configured on the backend");
       }
-      await loadGoogleGsiScript();
+    }
+    await loadGoogleGsiScript();
+    if (!window.google?.accounts?.id) {
+      throw new Error("Could not load Google Sign-In SDK");
+    }
+    if (_googleInitializedClientId !== clientId || _googleInitializedApi !== window.google.accounts.id) {
       window.google.accounts.id.initialize({
         client_id: clientId,
         callback: handleGoogleCredential,
         use_fedcm_for_prompt: true,
       });
       _googleInitializedClientId = clientId;
+      _googleInitializedApi = window.google.accounts.id;
     }
 
     setBtnBusy(btn, true, "Waiting for Google…");
