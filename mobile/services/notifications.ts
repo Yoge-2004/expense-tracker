@@ -24,16 +24,21 @@ import { getCurrencySymbol } from './currency';
 import { apiRequest, getSession, invalidateApiCache } from './api';
 import nativeCapture from '../modules/notification-capture';
 import { parseFinancialMessage, ParsedTransaction } from './debitParser';
-import { APP_UPDATE_ROUTE, CURRENT_APP_VERSION } from './appUpdate';
 import { LoanAdjustment } from './loans';
+import {
+  NotificationRuntimeDeps,
+  SERVER_PUSH_KEY,
+  ensurePushPermissionsAndRegisterWithDeps,
+  registerAppUpdateTapListenerWithDeps,
+  registerPushTokenWithDeps,
+  scheduleLoanRemindersWithDeps,
+  unregisterPushTokenRemote,
+} from './notificationPushAndLoans';
 
 const REMINDERS_STORAGE_KEY = 'expense_tracker_daily_reminders_enabled';
 const MIDDAY_NOTIFICATION_ID = 'daily_midday_expense_reminder';
 const EVENING_NOTIFICATION_ID = 'daily_evening_expense_reminder';
 
-const PUSH_TOKEN_KEY = 'expense_tracker_push_token';
-const PUSH_PROMPTED_KEY = 'expense_tracker_push_permission_prompted';
-const SERVER_PUSH_KEY = 'expense_tracker_server_push_active';
 const INSTANT_DEBIT_STORAGE_KEY = 'expense_tracker_instant_debit_alerts_enabled';
 const NOTIFICATION_SOUND_KEY = 'expense_tracker_notification_sound_enabled';
 export const CUSTOM_NOTIFICATION_SOUND = 'custom_chime.wav';
@@ -1258,227 +1263,40 @@ export async function notifyTransactionRecorded(transaction: RecordedTransaction
   }
 }
 
-/**
- * Registers this phone with the server so it can receive push notifications. Never shows a permission
- * prompt (that happens at sign-up or in settings); it only registers when permission is already granted.
- * Returns true when the phone is registered.
- */
+/** Builds the runtime dependency bag passed to extracted push/loan notification modules (DIP). */
+function buildNotificationRuntimeDeps(): NotificationRuntimeDeps {
+  return {
+    isExpoGo,
+    Notifications,
+    remindersChannelId: REMINDERS_CHANNEL_ID,
+    ensureNotificationChannels,
+    requestNotificationPermissions,
+    resolveNotificationSound,
+    formatNotificationAmount,
+  };
+}
+
+/** Registers this phone with the server for push notifications when permission is granted. */
 export async function registerPushToken(userId: string): Promise<boolean> {
-  if (isExpoGo || !Notifications) return false;
-  try {
-    const permission = await Notifications.getPermissionsAsync();
-    if (permission.status !== 'granted') return false;
-
-    if (Platform.OS === 'android') {
-      try {
-        await ensureNotificationChannels();
-      } catch (channelErr) {
-        console.warn('[Notifications] Channel setup error during push registration:', channelErr);
-      }
-    }
-
-    const easConfig = (Constants as unknown as { easConfig?: { projectId?: string } }).easConfig;
-    const projectId = Constants.expoConfig?.extra?.eas?.projectId ?? easConfig?.projectId;
-    const token = (await Notifications.getExpoPushTokenAsync(projectId ? { projectId } : undefined)).data;
-    if (!token || !token.trim()) return false;
-    await apiRequest(`/notifications/user/${userId}/devices`, {
-      method: 'POST',
-      body: JSON.stringify({
-        token,
-        platform: Platform.OS === 'ios' ? 'IOS' : 'ANDROID',
-        // Lets the server tell which phones are behind when a new version is published.
-        appVersion: CURRENT_APP_VERSION,
-      }),
-    });
-    await AsyncStorage.multiSet([[PUSH_TOKEN_KEY, token], [SERVER_PUSH_KEY, '1']]);
-    return true;
-  } catch (e) {
-    console.log('[Notifications] Push registration skipped:', e);
-    return false;
-  }
+  return registerPushTokenWithDeps(userId, buildNotificationRuntimeDeps());
 }
 
-/**
- * Ensures notification permissions are requested once per install on login/session restore
- * (essential on Android 13+ / OAuth / biometric logins) before registering the Expo push token.
- */
+/** Prompts once per install for notification permissions before registering the push token. */
 export async function ensurePushPermissionsAndRegister(userId: string): Promise<boolean> {
-  if (isExpoGo || !Notifications) return false;
-  try {
-    const current = await Notifications.getPermissionsAsync();
-    const alreadyGranted =
-      current.granted || current.ios?.status === Notifications.IosAuthorizationStatus.PROVISIONAL;
-
-    if (!alreadyGranted && current.canAskAgain !== false) {
-      const prompted = await AsyncStorage.getItem(PUSH_PROMPTED_KEY);
-      if (prompted !== '1') {
-        await AsyncStorage.setItem(PUSH_PROMPTED_KEY, '1').catch(() => { });
-        await requestNotificationPermissions();
-      }
-    }
-    return await registerPushToken(userId);
-  } catch (e) {
-    console.log('[Notifications] ensurePushPermissionsAndRegister skipped:', e);
-    return false;
-  }
+  return ensurePushPermissionsAndRegisterWithDeps(userId, buildNotificationRuntimeDeps());
 }
 
-/**
- * Calls back when the user taps the server's "update available" push notification, so the app can open its update
- * popup. Returns a function that stops listening, or null where notifications are unavailable (Expo Go).
- */
+/** Subscribes to tap responses on server "update available" push notifications. */
 export function registerAppUpdateTapListener(onTap: () => void): (() => void) | null {
-  if (isExpoGo || !Notifications) return null;
-  try {
-    const subscription = Notifications.addNotificationResponseReceivedListener((response: NotificationsType.NotificationResponse) => {
-      const data = response?.notification?.request?.content?.data as { route?: string } | undefined;
-      if (data?.route === APP_UPDATE_ROUTE) {
-        onTap();
-      }
-    });
-    return () => subscription.remove();
-  } catch {
-    return null;
-  }
+  return registerAppUpdateTapListenerWithDeps(onTap, { isExpoGo, Notifications });
 }
 
 /** Stops server push to this phone (call while still signed in, e.g. on logout). */
 export async function unregisterPushToken(userId: string): Promise<void> {
-  try {
-    const token = await AsyncStorage.getItem(PUSH_TOKEN_KEY);
-    if (token) {
-      await apiRequest(`/notifications/user/${userId}/devices?token=${encodeURIComponent(token)}`, { method: 'DELETE' });
-    }
-  } catch (e) {
-    console.log('[Notifications] Push unregistration skipped:', e);
-  } finally {
-    await AsyncStorage.multiRemove([PUSH_TOKEN_KEY, SERVER_PUSH_KEY]).catch(() => { });
-  }
+  return unregisterPushTokenRemote(userId);
 }
 
-/**
- * Schedules customized collection/repayment reminders for unsettled peer loans & friend adjustments.
- */
+/** Schedules customized collection/repayment reminders for unsettled peer loans & friend adjustments. */
 export async function scheduleLoanReminders(loans: LoanAdjustment[], currSymbol: string = '₹'): Promise<void> {
-  if (isExpoGo || !Notifications) return;
-  try {
-    const hasPermission = await requestNotificationPermissions();
-    if (!hasPermission) return;
-
-    for (const loan of loans) {
-      const id = `${REMINDER_ID_PREFIX}loan_${loan.id}`;
-      // If loan is settled or reminder not enabled, cancel any existing reminder
-      if (loan.isSettled || !loan.reminderEnabled) {
-        await Notifications.cancelScheduledNotificationAsync(id).catch(() => { });
-        continue;
-      }
-
-      const isLent = loan.type === 'LENT';
-      const title = isLent
-        ? `Collect from ${loan.counterparty}`
-        : `Pay back ${loan.counterparty}`;
-      const formattedAmt = formatNotificationAmount(loan.amount, currSymbol);
-      const body = isLent
-        ? `Reminder to collect ${formattedAmt} from ${loan.counterparty}${loan.notes ? ` (${loan.notes})` : ''}.`
-        : `Reminder to repay ${formattedAmt} to ${loan.counterparty}${loan.notes ? ` (${loan.notes})` : ''}.`;
-
-      // Parse custom time (e.g. "10:00" or default to 10:00 AM)
-      let hour = 10;
-      let minute = 0;
-      if (loan.reminderTime && loan.reminderTime.includes(':')) {
-        const parts = loan.reminderTime.split(':');
-        const parsedHour = Number.parseInt(parts[0], 10);
-        const parsedMinute = Number.parseInt(parts[1], 10);
-        if (!Number.isNaN(parsedHour) && parsedHour >= 0 && parsedHour <= 23) {
-          hour = parsedHour;
-        }
-        if (!Number.isNaN(parsedMinute) && parsedMinute >= 0 && parsedMinute <= 59) {
-          minute = parsedMinute;
-        }
-      }
-
-      const freq = (loan.reminderFrequency || 'ONCE').toUpperCase();
-
-      if (freq === 'DAILY') {
-        await Notifications.scheduleNotificationAsync({
-          identifier: id,
-          content: {
-            title,
-            body,
-            sound: await resolveNotificationSound(),
-            color: '#D4AF37',
-            data: { appInternal: true, screen: '/(tabs)' },
-            ...(Platform.OS === 'android' ? { channelId: REMINDERS_CHANNEL_ID } : {}),
-          },
-          trigger: {
-            type: Notifications.SchedulableTriggerInputTypes.DAILY,
-            hour,
-            minute,
-          },
-        }).catch(() => { });
-      } else if (freq === 'WEEKLY') {
-        await Notifications.scheduleNotificationAsync({
-          identifier: id,
-          content: {
-            title,
-            body,
-            sound: await resolveNotificationSound(),
-            color: '#D4AF37',
-            data: { appInternal: true, screen: '/(tabs)' },
-            ...(Platform.OS === 'android' ? { channelId: REMINDERS_CHANNEL_ID } : {}),
-          },
-          trigger: {
-            type: Notifications.SchedulableTriggerInputTypes.WEEKLY,
-            weekday: 2,
-            hour,
-            minute,
-          },
-        }).catch(() => { });
-      } else if (freq === 'MONTHLY') {
-        await Notifications.scheduleNotificationAsync({
-          identifier: id,
-          content: {
-            title,
-            body,
-            sound: await resolveNotificationSound(),
-            color: '#D4AF37',
-            data: { appInternal: true, screen: '/(tabs)' },
-            ...(Platform.OS === 'android' ? { channelId: REMINDERS_CHANNEL_ID } : {}),
-          },
-          trigger: {
-            type: Notifications.SchedulableTriggerInputTypes.MONTHLY,
-            day: 1,
-            hour,
-            minute,
-          },
-        }).catch(() => { });
-      } else {
-        // ONE-TIME on reminderDate or dueDate
-        const rawTargetDate = loan.reminderDate || loan.dueDate || loan.adjustmentDate;
-        const targetDateStr = rawTargetDate ? rawTargetDate.slice(0, 10) : '';
-        if (/^\d{4}-\d{2}-\d{2}$/.test(targetDateStr)) {
-          const targetDate = new Date(`${targetDateStr}T${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}:00`);
-          if (!Number.isNaN(targetDate.getTime()) && targetDate.getTime() > Date.now()) {
-            await Notifications.scheduleNotificationAsync({
-              identifier: id,
-              content: {
-                title,
-                body,
-                sound: await resolveNotificationSound(),
-                color: '#D4AF37',
-                data: { appInternal: true, screen: '/(tabs)' },
-                ...(Platform.OS === 'android' ? { channelId: REMINDERS_CHANNEL_ID } : {}),
-              },
-              trigger: {
-                type: Notifications.SchedulableTriggerInputTypes.DATE,
-                date: targetDate,
-              },
-            }).catch(() => { });
-          }
-        }
-      }
-    }
-  } catch (err) {
-    console.warn('[Notifications] Failed to schedule loan reminders:', err);
-  }
+  return scheduleLoanRemindersWithDeps(loans, currSymbol, buildNotificationRuntimeDeps());
 }

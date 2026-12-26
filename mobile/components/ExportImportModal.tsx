@@ -12,12 +12,12 @@
  * />
  * ```
  */
+import { styles } from './exportImportStyles';
 import React, { useEffect, useMemo, useState, useCallback } from 'react';
 import {
   AppState,
   Platform,
   ScrollView,
-  StyleSheet,
   TouchableOpacity,
   View,
   useWindowDimensions,
@@ -1292,146 +1292,3 @@ export const ExportImportModal: React.FC<Props> = ({ visible, onClose, onDataImp
     </AnimatedSheetModal>
   );
 };
-
-const styles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,.68)',
-    justifyContent: 'flex-end',
-    alignItems: 'center',
-  },
-  card: {
-    borderWidth: 1,
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    padding: 20,
-  },
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 18,
-  },
-  title: { fontSize: 21, fontWeight: '900' },
-  subtitle: { fontSize: 12, marginTop: 3 },
-  close: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  label: { fontSize: 11, fontWeight: '800', letterSpacing: 1, marginBottom: 10 },
-  tabs: { flexDirection: 'row', gap: 8, marginBottom: 10 },
-  tab: { flex: 1, paddingVertical: 11, borderWidth: 1, borderRadius: 12, alignItems: 'center' },
-  periodCard: { borderWidth: 1, borderRadius: 16, padding: 12 },
-  yearRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 8,
-  },
-  year: { fontSize: 18, fontWeight: '900' },
-  monthGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginTop: 12 },
-  month: { width: '31.7%', paddingVertical: 10, borderRadius: 10, borderWidth: 1, alignItems: 'center' },
-  helper: { fontSize: 11, marginBottom: 8 },
-  dateRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  input: {
-    flex: 1,
-    minWidth: 0,
-    borderWidth: 1,
-    borderRadius: 10,
-    paddingHorizontal: 10,
-    paddingVertical: 10,
-    fontSize: 12,
-  },
-  selected: { borderWidth: 1, borderRadius: 14, padding: 13, marginVertical: 14 },
-  selectedLabel: { fontSize: 9, fontWeight: '800', letterSpacing: 1 },
-  selectedValue: { fontSize: 14, fontWeight: '800', marginTop: 3 },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  action: { width: '48%', borderWidth: 1, borderRadius: 15, padding: 13, minHeight: 112 },
-  icon: {
-    width: 38,
-    height: 38,
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 9,
-  },
-  actionTitle: { fontSize: 13, fontWeight: '800' },
-  actionSub: { fontSize: 10, marginTop: 3 },
-  paste: {
-    marginTop: 12,
-    borderWidth: 1,
-    borderRadius: 13,
-    padding: 13,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  jsonBox: { marginTop: 8, borderWidth: 1, borderRadius: 14, padding: 12 },
-  jsonInput: {
-    borderWidth: 1,
-    borderRadius: 10,
-    minHeight: 120,
-    padding: 10,
-    textAlignVertical: 'top',
-    fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace',
-    fontSize: 11,
-  },
-  ingest: { marginTop: 10, padding: 12, borderRadius: 10, alignItems: 'center' },
-  transferCard: {
-    borderWidth: 1,
-    borderRadius: 16,
-    padding: 14,
-    marginBottom: 16,
-  },
-  transferHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 10,
-  },
-  transferIconCol: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    flex: 1,
-    minWidth: 0,
-    marginRight: 10,
-  },
-  transferIconBox: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  transferFilename: {
-    fontSize: 13,
-    fontWeight: '800',
-  },
-  transferStage: {
-    fontSize: 11,
-    marginTop: 2,
-  },
-  transferPct: {
-    fontSize: 14,
-    fontWeight: '900',
-  },
-  transferTrack: {
-    height: 6,
-    borderRadius: 3,
-    overflow: 'hidden',
-    marginTop: 2,
-    marginBottom: 6,
-  },
-  transferFill: {
-    height: '100%',
-    borderRadius: 3,
-  },
-  transferDetail: {
-    fontSize: 10,
-    fontWeight: '600',
-  },
-});
