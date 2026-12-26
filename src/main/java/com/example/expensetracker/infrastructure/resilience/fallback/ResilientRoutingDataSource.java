@@ -1,13 +1,10 @@
 package com.example.expensetracker.infrastructure.resilience.fallback;
 
 import com.example.expensetracker.infrastructure.resilience.sync.SyncResult;
-
-import com.example.expensetracker.infrastructure.logging.LoggingUtils;
 import lombok.extern.slf4j.Slf4j;
+
 import javax.sql.DataSource;
 import java.io.PrintWriter;
-import java.lang.reflect.InvocationTargetException;
-import java.lang.reflect.Proxy;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.SQLFeatureNotSupportedException;
@@ -23,7 +20,6 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.Condition;
 import java.util.concurrent.locks.ReentrantLock;
-import java.util.regex.Pattern;
 
 /**
  * Serves the primary database (Neon) and, while it is unreachable, a local emergency database.
@@ -38,13 +34,6 @@ import java.util.regex.Pattern;
 public class ResilientRoutingDataSource implements DataSource, AutoCloseable {
 
     private static final long PRIMARY_VALIDATION_INTERVAL_NANOS = TimeUnit.SECONDS.toNanos(5);
-    private static final int MAX_ERROR_LENGTH = 256;
-    private static final Pattern URL_CREDENTIAL_PATTERN =
-            Pattern.compile("(?i)(://[^/\\s:@]+:)([^@\\s]+)(@)");
-    private static final Pattern KV_SECRET_PATTERN =
-            Pattern.compile("(?i)(password|passwd|pwd|secret|token|api_key|apikey|access_token|auth)\\s*=\\s*([^\\s;,&'\"]+)");
-    private static final Pattern BEARER_TOKEN_PATTERN =
-            Pattern.compile("(?i)Bearer\\s+[A-Za-z0-9._~+/=-]+");
 
     /** Where requests are currently served from. */
     public enum Mode {
@@ -194,7 +183,6 @@ public class ResilientRoutingDataSource implements DataSource, AutoCloseable {
 
             CountDownLatch recoveryGate = gate;
             if (recoveryGate == null) {
-                // Recovery is doing its first merge while requests continue to use the fallback.
                 Connection connection = leasedFallbackConnection(username, password, explicit);
                 if (connection != null) {
                     return connection;
@@ -205,8 +193,6 @@ public class ResilientRoutingDataSource implements DataSource, AutoCloseable {
                 throw new SQLTransientConnectionException(
                         "Fallback recovery is still merging writes; retry the database operation.", "08001");
             }
-            // The state may now be PRIMARY, FALLBACK, or closed. Choose again so a request that
-            // waited for a successful recovery cannot accidentally return to the old store.
         }
     }
 
@@ -244,7 +230,7 @@ public class ResilientRoutingDataSource implements DataSource, AutoCloseable {
             if (connection == null) {
                 throw new SQLException("Fallback database returned a null connection");
             }
-            return trackFallbackLease(connection);
+            return ResilientRoutingSupport.trackFallbackLease(connection, this::releaseFallbackLease);
         } catch (Throwable t) {
             releaseFallbackLease();
             throw t;
@@ -288,41 +274,6 @@ public class ResilientRoutingDataSource implements DataSource, AutoCloseable {
         }
     }
 
-    private Connection trackFallbackLease(Connection connection) {
-        AtomicBoolean leaseClosed = new AtomicBoolean();
-        return (Connection) Proxy.newProxyInstance(
-                Connection.class.getClassLoader(),
-                new Class<?>[]{Connection.class},
-                (proxy, method, args) -> {
-                    String name = method.getName();
-                    if (method.getDeclaringClass() == Object.class) {
-                        return switch (name) {
-                            case "equals" -> proxy == args[0];
-                            case "hashCode" -> System.identityHashCode(proxy);
-                            case "toString" -> "FallbackLeaseProxy[" + connection + "]";
-                            default -> method.invoke(connection, args);
-                        };
-                    }
-                    if ("close".equals(name) && method.getParameterCount() == 0) {
-                        if (leaseClosed.compareAndSet(false, true)) {
-                            try {
-                                return method.invoke(connection, args);
-                            } catch (InvocationTargetException e) {
-                                throw e.getCause();
-                            } finally {
-                                releaseFallbackLease();
-                            }
-                        }
-                        return null;
-                    }
-                    try {
-                        return method.invoke(connection, args);
-                    } catch (InvocationTargetException e) {
-                        throw e.getCause();
-                    }
-                });
-    }
-
     private Connection tryPrimary(String username, String password, boolean explicit) {
         if (primaryDs == null || closed.get()) {
             return null;
@@ -331,13 +282,13 @@ public class ResilientRoutingDataSource implements DataSource, AutoCloseable {
         try {
             connection = explicit ? primaryDs.getConnection(username, password) : primaryDs.getConnection();
             if (connection == null || connection.isClosed()) {
-                closeQuietly(connection);
+                ResilientRoutingSupport.closeQuietly(connection);
                 throw new SQLException("Primary database returned an invalid connection");
             }
             long now = System.nanoTime();
             if (!hasValidatedPrimary.get() || (now - lastPrimaryValidNanos.get()) >= PRIMARY_VALIDATION_INTERVAL_NANOS) {
                 if (!connection.isValid(5)) {
-                    closeQuietly(connection);
+                    ResilientRoutingSupport.closeQuietly(connection);
                     throw new SQLException("Primary database returned an invalid connection");
                 }
                 lastPrimaryValidNanos.set(now);
@@ -345,7 +296,7 @@ public class ResilientRoutingDataSource implements DataSource, AutoCloseable {
             }
             return connection;
         } catch (Exception e) {
-            closeQuietly(connection);
+            ResilientRoutingSupport.closeQuietly(connection);
             if (!closed.get()) {
                 String reason = e.getMessage() != null && !e.getMessage().isBlank()
                         ? e.getMessage()
@@ -485,26 +436,7 @@ public class ResilientRoutingDataSource implements DataSource, AutoCloseable {
     }
 
     static String sanitizeError(String raw) {
-        if (raw == null || raw.isBlank()) {
-            return "unknown error";
-        }
-        String clean = LoggingUtils.sanitize(raw);
-        clean = URL_CREDENTIAL_PATTERN.matcher(clean).replaceAll("$1[REDACTED]$3");
-        clean = KV_SECRET_PATTERN.matcher(clean).replaceAll("$1=[REDACTED]");
-        clean = BEARER_TOKEN_PATTERN.matcher(clean).replaceAll("Bearer [REDACTED]");
-        return clean.length() > MAX_ERROR_LENGTH
-                ? clean.substring(0, MAX_ERROR_LENGTH) + "..."
-                : clean;
-    }
-
-    private static void closeQuietly(Connection connection) {
-        if (connection != null) {
-            try {
-                connection.close();
-            } catch (SQLException _) {
-                // nothing useful to do with a connection that will not close
-            }
-        }
+        return ResilientRoutingSupport.sanitizeError(raw);
     }
 
     /** Closes both pools when the application shuts down (Spring calls this as the inferred destroy method). */
@@ -526,18 +458,8 @@ public class ResilientRoutingDataSource implements DataSource, AutoCloseable {
         if (activeGate != null) {
             activeGate.countDown();
         }
-        closePool(primaryDs);
-        closePool(fallbackDs);
-    }
-
-    private static void closePool(DataSource ds) {
-        if (ds instanceof AutoCloseable closeable) {
-            try {
-                closeable.close();
-            } catch (Exception e) {
-                log.debug("Could not close a database pool cleanly: {}", sanitizeError(e.getMessage()));
-            }
-        }
+        ResilientRoutingSupport.closePool(primaryDs);
+        ResilientRoutingSupport.closePool(fallbackDs);
     }
 
     // ------------------------------------------------------------------ DataSource plumbing
