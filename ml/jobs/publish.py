@@ -89,6 +89,73 @@ def _create_commit_with_retry(api, *, repo_id: str, revision: str, operations, c
             time.sleep(2 * attempt)
 
 
+def _publish_dataset_repo(
+    api,
+    datasets_dir: Path,
+    dataset_repo_id: str | None,
+    revision: str,
+    *,
+    private: bool,
+) -> bool:
+    cleaned_dataset_repo = (dataset_repo_id or "").strip() or None
+    if not (cleaned_dataset_repo and datasets_dir.is_dir()):
+        return False
+    api.create_repo(repo_id=cleaned_dataset_repo, repo_type="dataset", private=private, exist_ok=True)
+    from huggingface_hub import CommitOperationAdd
+
+    ds_ops = [
+        CommitOperationAdd(
+            path_in_repo=file_path.relative_to(datasets_dir).as_posix(),
+            path_or_fileobj=str(file_path),
+        )
+        for file_path in sorted(p for p in datasets_dir.rglob("*") if p.is_file())
+    ]
+    if not ds_ops:
+        return False
+    api.create_commit(
+        repo_id=cleaned_dataset_repo,
+        repo_type="dataset",
+        revision="main",
+        operations=ds_ops,
+        commit_message=f"Publish cumulative training-ready dataset for {revision}",
+    )
+    return True
+
+
+def _update_and_restart_space(
+    api,
+    cleaned_space_repo: str | None,
+    *,
+    repo_id: str,
+    production_revision: str,
+    model_type: str | None,
+    token: str,
+) -> bool:
+    if not cleaned_space_repo:
+        return False
+    values = api.get_space_variables(repo_id=cleaned_space_repo)
+    desired = {
+        "MODEL_ID": repo_id,
+        "MODEL_REVISION": production_revision,
+    }
+    if model_type:
+        desired["MODEL_TYPE"] = model_type
+    vars_updated = False
+    for key, value in desired.items():
+        existing = values.get(key)
+        if existing is None or str(existing.value) != value:
+            api.add_space_variable(repo_id=cleaned_space_repo, key=key, value=value)
+            vars_updated = True
+    try:
+        api.restart_space(repo_id=cleaned_space_repo, token=token)
+    except Exception as exc:  # noqa: BLE001
+        # Updating Space variables already queues a restart; tolerate 409 conflict if restart is already in progress.
+        response = getattr(exc, "response", None)
+        if not (vars_updated and getattr(response, "status_code", None) == 409):
+            raise
+    return True
+
+
 def publish_candidate(
     candidate_dir: Path,
     *,
@@ -161,53 +228,23 @@ def publish_candidate(
         commit_message=f"Promote Expense Tracker candidate {revision} to {production_revision}",
     )
 
-    dataset_published = False
     datasets_dir = candidate_dir / "datasets"
-    cleaned_dataset_repo = (dataset_repo_id or "").strip() or None
-    if cleaned_dataset_repo and datasets_dir.is_dir():
-        api.create_repo(repo_id=cleaned_dataset_repo, repo_type="dataset", private=private, exist_ok=True)
-        from huggingface_hub import CommitOperationAdd
-        ds_ops = [
-            CommitOperationAdd(
-                path_in_repo=file_path.relative_to(datasets_dir).as_posix(),
-                path_or_fileobj=str(file_path),
-            )
-            for file_path in sorted(p for p in datasets_dir.rglob("*") if p.is_file())
-        ]
-        if ds_ops:
-            api.create_commit(
-                repo_id=cleaned_dataset_repo,
-                repo_type="dataset",
-                revision="main",
-                operations=ds_ops,
-                commit_message=f"Publish cumulative training-ready dataset for {revision}",
-            )
-            dataset_published = True
-
-    restarted = False
+    dataset_published = _publish_dataset_repo(
+        api,
+        datasets_dir,
+        dataset_repo_id,
+        revision,
+        private=private,
+    )
     cleaned_space_repo = (space_repo_id or "").strip() or None
-    if cleaned_space_repo:
-        values = api.get_space_variables(repo_id=cleaned_space_repo)
-        desired = {
-            "MODEL_ID": repo_id,
-            "MODEL_REVISION": production_revision,
-        }
-        if model_type:
-            desired["MODEL_TYPE"] = model_type
-        vars_updated = False
-        for key, value in desired.items():
-            existing = values.get(key)
-            if existing is None or str(existing.value) != value:
-                api.add_space_variable(repo_id=cleaned_space_repo, key=key, value=value)
-                vars_updated = True
-        try:
-            api.restart_space(repo_id=cleaned_space_repo, token=token)
-        except Exception as exc:  # noqa: BLE001
-            # Updating Space variables already queues a restart; tolerate 409 conflict if restart is already in progress.
-            response = getattr(exc, "response", None)
-            if not (vars_updated and getattr(response, "status_code", None) == 409):
-                raise
-        restarted = True
+    restarted = _update_and_restart_space(
+        api,
+        cleaned_space_repo,
+        repo_id=repo_id,
+        production_revision=production_revision,
+        model_type=model_type,
+        token=token,
+    )
 
     return {
         "repo_id": repo_id,

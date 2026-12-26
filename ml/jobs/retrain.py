@@ -198,6 +198,102 @@ def _evaluate_and_stage_candidate(
     return selected, revision, candidate_dir, decision
 
 
+def _prepare_augmented_training_data(
+    config: Path,
+    prepared: Path,
+    output: Path,
+    records: list,
+    *,
+    repo_id: str,
+    token: str,
+    production_revision: str,
+    dataset_repo_id: str | None,
+):
+    import yaml
+
+    from expense_ml.config import TrainingConfig
+    from expense_ml.master_pipeline import load_input
+
+    rebuild_base = os.getenv("EXPENSE_ML_REBUILD_BASE_DATASET", "0") == "1"
+    prev_frame, prev_meta = (None, None)
+    if not rebuild_base:
+        prev_frame, prev_meta = _load_previous_training_dataset(
+            repo_id,
+            token,
+            revision=production_revision,
+            dataset_repo_id=dataset_repo_id,
+        )
+
+    if prev_frame is not None:
+        base_frame = prev_frame
+        raw_cfg = yaml.safe_load(config.read_text(encoding="utf-8")) or {}
+        base_cfg = TrainingConfig.from_mapping(raw_cfg.get("training", {}))
+        config_object = TrainingConfig.from_env(
+            TrainingConfig.from_mapping({**base_cfg.__dict__, "datasets": raw_cfg.get("datasets", [])})
+        )
+        dataset_manifest = [prev_meta]
+    else:
+        base_frame, config_object, dataset_manifest = load_input(config, prepared)
+
+    training_frame = build_training_frame(base_frame, records)
+    del base_frame
+    training_rows_total = int(len(training_frame))
+    cumulative_feedback_rows = (
+        int((training_frame["source"].astype(str) == "verified-feedback").sum())
+        if "source" in training_frame
+        else 0
+    )
+    data_fingerprint = training_data_fingerprint(training_frame)
+    augmented = output / "working" / "augmented-training.parquet"
+    augmented.parent.mkdir(parents=True, exist_ok=True)
+    training_frame.to_parquet(augmented, index=False)
+    del training_frame
+    gc.collect()
+    return (
+        augmented,
+        config_object,
+        dataset_manifest,
+        prev_meta,
+        training_rows_total,
+        cumulative_feedback_rows,
+        data_fingerprint,
+    )
+
+
+def _stage_cumulative_dataset(
+    candidate_dir: Path,
+    augmented: Path,
+    *,
+    run_id: str,
+    revision: str,
+    data_fingerprint: str,
+    training_rows_total: int,
+    new_feedback_rows: int,
+    cumulative_feedback_rows: int,
+    prev_meta: dict | None,
+    dataset_manifest: list,
+) -> None:
+    staged_datasets_dir = candidate_dir / "datasets"
+    staged_datasets_dir.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(augmented, staged_datasets_dir / "training-ready.parquet")
+    (staged_datasets_dir / "dataset-manifest.json").write_text(
+        json.dumps(
+            {
+                "run_id": run_id,
+                "model_revision": revision,
+                "training_data_fingerprint": data_fingerprint,
+                "total_rows": training_rows_total,
+                "new_feedback_rows": new_feedback_rows,
+                "cumulative_feedback_rows": cumulative_feedback_rows,
+                "base_source": prev_meta["source"] if prev_meta else "raw_baseline_datasets",
+                "dataset_manifest": dataset_manifest,
+            },
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
+
+
 def run_automated_retraining() -> dict:
     """Run feedback-driven training and publish only passing candidates."""
     config = Path(os.getenv("EXPENSE_ML_CONFIG", "config/datasets.yaml"))
@@ -230,42 +326,25 @@ def run_automated_retraining() -> dict:
 
     records = _collect_feedback_records(feedback_url, feedback_token)
 
-    import yaml
-    from expense_ml.config import TrainingConfig
-    from expense_ml.master_pipeline import load_input
-
     dataset_repo_id = os.getenv("HF_DATASET_REPO", "").strip() or None
-    rebuild_base = os.getenv("EXPENSE_ML_REBUILD_BASE_DATASET", "0") == "1"
-    prev_frame, prev_meta = (None, None)
-    if not rebuild_base:
-        prev_frame, prev_meta = _load_previous_training_dataset(
-            repo_id,
-            token,
-            revision=production_revision,
-            dataset_repo_id=dataset_repo_id,
-        )
-
-    if prev_frame is not None:
-        base_frame = prev_frame
-        raw_cfg = yaml.safe_load(config.read_text(encoding="utf-8")) or {}
-        base_cfg = TrainingConfig.from_mapping(raw_cfg.get("training", {}))
-        config_object = TrainingConfig.from_env(
-            TrainingConfig.from_mapping({**base_cfg.__dict__, "datasets": raw_cfg.get("datasets", [])})
-        )
-        dataset_manifest = [prev_meta]
-    else:
-        base_frame, config_object, dataset_manifest = load_input(config, prepared)
-
-    training_frame = build_training_frame(base_frame, records)
-    del base_frame
-    training_rows_total = int(len(training_frame))
-    cumulative_feedback_rows = int((training_frame["source"].astype(str) == "verified-feedback").sum()) if "source" in training_frame else 0
-    data_fingerprint = training_data_fingerprint(training_frame)
-    augmented = output / "working" / "augmented-training.parquet"
-    augmented.parent.mkdir(parents=True, exist_ok=True)
-    training_frame.to_parquet(augmented, index=False)
-    del training_frame
-    gc.collect()
+    (
+        augmented,
+        config_object,
+        dataset_manifest,
+        prev_meta,
+        training_rows_total,
+        cumulative_feedback_rows,
+        data_fingerprint,
+    ) = _prepare_augmented_training_data(
+        config,
+        prepared,
+        output,
+        records,
+        repo_id=repo_id,
+        token=token,
+        production_revision=production_revision,
+        dataset_repo_id=dataset_repo_id,
+    )
 
     manifest = run_training_job(
         config,
@@ -301,24 +380,17 @@ def run_automated_retraining() -> dict:
     space_url = os.getenv("HF_SPACE_URL", "https://yoge-2004-expense-tracker-backend.hf.space").strip()
     # Stage the transformed, training-ready cumulative dataset alongside the promoted model
     # so the next retraining run starts from baseline + all previously corrected samples + new corrections.
-    staged_datasets_dir = candidate_dir / "datasets"
-    staged_datasets_dir.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(augmented, staged_datasets_dir / "training-ready.parquet")
-    (staged_datasets_dir / "dataset-manifest.json").write_text(
-        json.dumps(
-            {
-                "run_id": run_dir.name,
-                "model_revision": revision,
-                "training_data_fingerprint": data_fingerprint,
-                "total_rows": training_rows_total,
-                "new_feedback_rows": len(records),
-                "cumulative_feedback_rows": cumulative_feedback_rows,
-                "base_source": prev_meta["source"] if prev_meta else "raw_baseline_datasets",
-                "dataset_manifest": dataset_manifest,
-            },
-            indent=2,
-        ),
-        encoding="utf-8",
+    _stage_cumulative_dataset(
+        candidate_dir,
+        augmented,
+        run_id=run_dir.name,
+        revision=revision,
+        data_fingerprint=data_fingerprint,
+        training_rows_total=training_rows_total,
+        new_feedback_rows=len(records),
+        cumulative_feedback_rows=cumulative_feedback_rows,
+        prev_meta=prev_meta,
+        dataset_manifest=dataset_manifest,
     )
 
     published = publish_candidate(
