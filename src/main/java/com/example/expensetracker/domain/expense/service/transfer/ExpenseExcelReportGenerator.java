@@ -20,15 +20,10 @@ import java.util.Map;
 import java.util.Objects;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.poi.ooxml.POIXMLProperties;
-import org.apache.poi.ss.usermodel.BorderStyle;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.ConditionalFormattingRule;
-import org.apache.poi.ss.usermodel.DataFormat;
-import org.apache.poi.ss.usermodel.FillPatternType;
-import org.apache.poi.ss.usermodel.HorizontalAlignment;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.SheetConditionalFormatting;
-import org.apache.poi.ss.usermodel.VerticalAlignment;
 import org.apache.poi.ss.util.CellRangeAddress;
 import org.apache.poi.xddf.usermodel.XDDFColor;
 import org.apache.poi.xddf.usermodel.XDDFShapeProperties;
@@ -46,13 +41,10 @@ import org.apache.poi.xddf.usermodel.chart.XDDFDataSourcesFactory;
 import org.apache.poi.xddf.usermodel.chart.XDDFDoughnutChartData;
 import org.apache.poi.xddf.usermodel.chart.XDDFNumericalDataSource;
 import org.apache.poi.xddf.usermodel.chart.XDDFValueAxis;
-import org.apache.poi.xssf.usermodel.DefaultIndexedColorMap;
 import org.apache.poi.xssf.usermodel.XSSFCellStyle;
 import org.apache.poi.xssf.usermodel.XSSFChart;
 import org.apache.poi.xssf.usermodel.XSSFClientAnchor;
-import org.apache.poi.xssf.usermodel.XSSFColor;
 import org.apache.poi.xssf.usermodel.XSSFDrawing;
-import org.apache.poi.xssf.usermodel.XSSFFont;
 import org.apache.poi.xssf.usermodel.XSSFFormulaEvaluator;
 import org.apache.poi.xssf.usermodel.XSSFSheet;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
@@ -71,21 +63,12 @@ import org.springframework.stereotype.Component;
 @Slf4j
 @Component
 public class ExpenseExcelReportGenerator implements CurrencyAwareDocumentExporter<User, List<Expense>> {
-
-    private static final Color INK_PRIMARY    = new Color(15, 23, 42);    // #0F172A
-    private static final Color INK_MUTED      = new Color(100, 116, 139); // #64748B
-    private static final Color NAVY_HEADER    = new Color(17, 24, 39);    // #111827
-    private static final Color SLATE_SUBHDR   = new Color(30, 41, 59);    // #1E293B
     private static final Color GOLD_ACCENT    = new Color(212, 174, 109); // #D4AE6D
     private static final Color PETROL_ACCENT  = new Color(30, 58, 95);    // #1E3A5F
     private static final Color INDIGO_ACCENT  = new Color(79, 70, 229);   // #4F46E5
     private static final Color CORAL_ACCENT   = new Color(190, 75, 86);   // #BE4B56
     private static final Color EMERALD_ACCENT = new Color(22, 101, 52);   // #166534
-    private static final Color SOFT_ZEBRA     = new Color(248, 250, 252); // #F8FAFC
-    private static final Color SOFT_CARD_BG   = new Color(255, 255, 255); // #FFFFFF
-    private static final Color SOFT_BORDER    = new Color(226, 232, 240); // #E2E8F0
     private static final Color PASTEL_BAR     = new Color(191, 219, 254); // #BFDBFE
-    private static final Color EMERALD_TINT   = new Color(220, 252, 231); // #DCFCE7
 
     private final Clock clock;
 
@@ -128,7 +111,7 @@ public class ExpenseExcelReportGenerator implements CurrencyAwareDocumentExporte
             props.setCreator("ExpenseTracker");
             props.setSubjectProperty("Expense Ledger & Executive Summary (" + curr.code() + ")");
 
-            StylePalette styles = new StylePalette(workbook, curr.excelFormat());
+            ExpenseExcelStylePalette styles = new ExpenseExcelStylePalette(workbook, curr.excelFormat());
 
             XSSFSheet dashSheet = workbook.createSheet("Executive Summary");
             XSSFSheet expSheet  = workbook.createSheet("Expenses");
@@ -158,7 +141,7 @@ public class ExpenseExcelReportGenerator implements CurrencyAwareDocumentExporte
         }
     }
 
-    private int buildExpensesSheet(XSSFSheet sheet, StylePalette styles, CurrencyFormats.Metadata curr, List<Expense> expenses) {
+    private int buildExpensesSheet(XSSFSheet sheet, ExpenseExcelStylePalette styles, CurrencyFormats.Metadata curr, List<Expense> expenses) {
         sheet.setDisplayGridlines(true);
         sheet.createFreezePane(0, 1);
         sheet.setForceFormulaRecalculation(true);
@@ -234,7 +217,7 @@ public class ExpenseExcelReportGenerator implements CurrencyAwareDocumentExporte
         return rowIdx;
     }
 
-    private void buildExecutiveSummarySheet(XSSFSheet sheet, StylePalette styles, CurrencyFormats.Metadata curr,
+    private void buildExecutiveSummarySheet(XSSFSheet sheet, ExpenseExcelStylePalette styles, CurrencyFormats.Metadata curr,
                                             User user, List<Expense> expenses, int lastExpRow, LocalDate today) {
         sheet.setDisplayGridlines(false);
         sheet.setForceFormulaRecalculation(true);
@@ -253,7 +236,7 @@ public class ExpenseExcelReportGenerator implements CurrencyAwareDocumentExporte
         }
     }
 
-    private void addHeroBanner(XSSFSheet sheet, StylePalette styles, CurrencyFormats.Metadata curr, User user, LocalDate today) {
+    private void addHeroBanner(XSSFSheet sheet, ExpenseExcelStylePalette styles, CurrencyFormats.Metadata curr, User user, LocalDate today) {
         Row r0 = sheet.createRow(0);
         r0.setHeightInPoints(34);
         Row r1 = sheet.createRow(1);
@@ -271,7 +254,7 @@ public class ExpenseExcelReportGenerator implements CurrencyAwareDocumentExporte
         sheet.addMergedRegion(new CellRangeAddress(1, 1, 0, 9));
     }
 
-    private void addKpiCards(XSSFSheet sheet, StylePalette styles, int lastExpRow) {
+    private void addKpiCards(XSSFSheet sheet, ExpenseExcelStylePalette styles, int lastExpRow) {
         sheet.createRow(2).setHeightInPoints(10);
         Row kpiL = sheet.createRow(3);
         kpiL.setHeightInPoints(20);
@@ -326,7 +309,7 @@ public class ExpenseExcelReportGenerator implements CurrencyAwareDocumentExporte
         return sorted;
     }
 
-    private int addCategoryBreakdown(XSSFSheet sheet, StylePalette styles,
+    private int addCategoryBreakdown(XSSFSheet sheet, ExpenseExcelStylePalette styles,
                                      List<Map.Entry<String, BigDecimal>> sortedCats, int lastExpRow) {
         sheet.createRow(5).setHeightInPoints(12);
         Row catHdr = sheet.createRow(6);
@@ -411,7 +394,7 @@ public class ExpenseExcelReportGenerator implements CurrencyAwareDocumentExporte
         }
     }
 
-    private void addTopExpensesSpotlight(XSSFSheet sheet, StylePalette styles, List<Expense> expenses, int spotRow) {
+    private void addTopExpensesSpotlight(XSSFSheet sheet, ExpenseExcelStylePalette styles, List<Expense> expenses, int spotRow) {
         Row sh = sheet.getRow(spotRow) != null ? sheet.getRow(spotRow) : sheet.createRow(spotRow);
         sh.setHeightInPoints(25);
         String[] spotHdrs = {"Top Expense", "Category", "Date", "Amount"};
@@ -447,7 +430,7 @@ public class ExpenseExcelReportGenerator implements CurrencyAwareDocumentExporte
         }
     }
 
-    private void buildImportTemplateSheet(XSSFSheet sheet, StylePalette styles, LocalDate today) {
+    private void buildImportTemplateSheet(XSSFSheet sheet, ExpenseExcelStylePalette styles, LocalDate today) {
         sheet.setDisplayGridlines(true);
         configureLandscapePrint(sheet, true);
 
@@ -499,193 +482,4 @@ public class ExpenseExcelReportGenerator implements CurrencyAwareDocumentExporte
         return ExcelExportSupport.safeExcelText(raw);
     }
 
-    private static final class StylePalette {
-        private final XSSFWorkbook wb;
-        private final DefaultIndexedColorMap cm = new DefaultIndexedColorMap();
-        private final XSSFColor softBorder = new XSSFColor(SOFT_BORDER, cm);
-        private final XSSFColor goldAccent = new XSSFColor(GOLD_ACCENT, cm);
-        private final XSSFFont bodyFont;
-        private final XSSFFont headerFont;
-        private final XSSFFont kpiLabelFont;
-        private final XSSFFont kpiValueFont;
-
-        final XSSFCellStyle heroTitle;
-        final XSSFCellStyle heroSub;
-        final XSSFCellStyle navyHeader;
-        final XSSFCellStyle slateHeader;
-        final XSSFCellStyle emeraldHeader;
-        final XSSFCellStyle leftRow;
-        final XSSFCellStyle leftZeb;
-        final XSSFCellStyle ctrRow;
-        final XSSFCellStyle ctrZeb;
-        final XSSFCellStyle curRow;
-        final XSSFCellStyle curZeb;
-        final XSSFCellStyle intRow;
-        final XSSFCellStyle intZeb;
-        final XSSFCellStyle pctRow;
-        final XSSFCellStyle pctZeb;
-        final XSSFCellStyle recurYes;
-        final XSSFCellStyle totalLabel;
-        final XSSFCellStyle totalVal;
-        final XSSFCellStyle kpiValCur;
-        final XSSFCellStyle kpiValInt;
-        final XSSFCellStyle kpiValPct;
-
-        StylePalette(XSSFWorkbook wb, String curFmt) {
-            this.wb = wb;
-            DataFormat df = wb.createDataFormat();
-            short fmtCur = df.getFormat(curFmt);
-            short fmtInt = df.getFormat("#,##0");
-            short fmtPct = df.getFormat("0.0%");
-
-            this.bodyFont     = font(INK_PRIMARY, 10, false);
-            this.headerFont   = font(Color.WHITE, 10, true);
-            this.kpiLabelFont = font(INK_MUTED, 8, true);
-            this.kpiValueFont = font(INK_PRIMARY, 14, true);
-
-            this.heroTitle     = bannerStyle(NAVY_HEADER, Color.WHITE, 15, true, false);
-            this.heroSub       = bannerStyle(NAVY_HEADER, GOLD_ACCENT, 9, false, true);
-            this.navyHeader    = tableHeaderStyle(NAVY_HEADER);
-            this.slateHeader   = tableHeaderStyle(SLATE_SUBHDR);
-            this.emeraldHeader = tableHeaderStyle(EMERALD_ACCENT);
-
-            this.leftRow = dataRowStyle(false, null, HorizontalAlignment.LEFT);
-            this.leftZeb = dataRowStyle(true, null, HorizontalAlignment.LEFT);
-            this.ctrRow  = dataRowStyle(false, null, HorizontalAlignment.CENTER);
-            this.ctrZeb  = dataRowStyle(true, null, HorizontalAlignment.CENTER);
-            this.curRow  = dataRowStyle(false, fmtCur, HorizontalAlignment.RIGHT);
-            this.curZeb  = dataRowStyle(true, fmtCur, HorizontalAlignment.RIGHT);
-            this.intRow  = dataRowStyle(false, fmtInt, HorizontalAlignment.CENTER);
-            this.intZeb  = dataRowStyle(true, fmtInt, HorizontalAlignment.CENTER);
-            this.pctRow  = dataRowStyle(false, fmtPct, HorizontalAlignment.RIGHT);
-            this.pctZeb  = dataRowStyle(true, fmtPct, HorizontalAlignment.RIGHT);
-
-            this.recurYes   = badgeStyle(EMERALD_TINT, EMERALD_ACCENT);
-            this.totalLabel = totalStyle(null);
-            this.totalVal   = totalStyle(fmtCur);
-            this.kpiValCur  = kpiValueStyle(fmtCur);
-            this.kpiValInt  = kpiValueStyle(fmtInt);
-            this.kpiValPct  = kpiValueStyle(fmtPct);
-        }
-
-        XSSFColor color(Color c) {
-            return new XSSFColor(c, cm);
-        }
-
-        XSSFCellStyle createKpiLabelStyle(Color accent) {
-            XSSFCellStyle s = wb.createCellStyle();
-            s.setFont(kpiLabelFont);
-            s.setFillForegroundColor(color(SOFT_ZEBRA));
-            s.setFillPattern(FillPatternType.SOLID_FOREGROUND);
-            s.setAlignment(HorizontalAlignment.CENTER);
-            s.setVerticalAlignment(VerticalAlignment.CENTER);
-            s.setBorderTop(BorderStyle.MEDIUM);
-            s.setTopBorderColor(color(accent));
-            s.setBorderLeft(BorderStyle.THIN);
-            s.setLeftBorderColor(softBorder);
-            s.setBorderRight(BorderStyle.THIN);
-            s.setRightBorderColor(softBorder);
-            return s;
-        }
-
-        private XSSFFont font(Color fg, int size, boolean bold) {
-            XSSFFont f = wb.createFont();
-            f.setFontName("Calibri");
-            f.setFontHeightInPoints((short) size);
-            f.setBold(bold);
-            f.setColor(color(fg));
-            return f;
-        }
-
-        private XSSFCellStyle bannerStyle(Color bg, Color fg, int size, boolean bold, boolean bottomGold) {
-            XSSFCellStyle s = wb.createCellStyle();
-            s.setFont(font(fg, size, bold));
-            s.setFillForegroundColor(color(bg));
-            s.setFillPattern(FillPatternType.SOLID_FOREGROUND);
-            s.setVerticalAlignment(VerticalAlignment.CENTER);
-            s.setIndention((short) 1);
-            if (bottomGold) {
-                s.setBorderBottom(BorderStyle.MEDIUM);
-                s.setBottomBorderColor(goldAccent);
-            }
-            return s;
-        }
-
-        private XSSFCellStyle kpiValueStyle(short dataFmt) {
-            XSSFCellStyle s = wb.createCellStyle();
-            s.setFont(kpiValueFont);
-            s.setDataFormat(dataFmt);
-            s.setFillForegroundColor(color(SOFT_CARD_BG));
-            s.setFillPattern(FillPatternType.SOLID_FOREGROUND);
-            s.setAlignment(HorizontalAlignment.CENTER);
-            s.setVerticalAlignment(VerticalAlignment.CENTER);
-            s.setBorderBottom(BorderStyle.THIN);
-            s.setBottomBorderColor(softBorder);
-            s.setBorderLeft(BorderStyle.THIN);
-            s.setLeftBorderColor(softBorder);
-            s.setBorderRight(BorderStyle.THIN);
-            s.setRightBorderColor(softBorder);
-            return s;
-        }
-
-        private XSSFCellStyle tableHeaderStyle(Color bg) {
-            XSSFCellStyle s = wb.createCellStyle();
-            s.setFont(headerFont);
-            s.setFillForegroundColor(color(bg));
-            s.setFillPattern(FillPatternType.SOLID_FOREGROUND);
-            s.setAlignment(HorizontalAlignment.CENTER);
-            s.setVerticalAlignment(VerticalAlignment.CENTER);
-            s.setBorderBottom(BorderStyle.MEDIUM);
-            s.setBottomBorderColor(goldAccent);
-            return s;
-        }
-
-        private XSSFCellStyle dataRowStyle(boolean zebra, Short dataFmt, HorizontalAlignment align) {
-            XSSFCellStyle s = wb.createCellStyle();
-            s.setFont(bodyFont);
-            s.setFillForegroundColor(color(zebra ? SOFT_ZEBRA : Color.WHITE));
-            s.setFillPattern(FillPatternType.SOLID_FOREGROUND);
-            s.setVerticalAlignment(VerticalAlignment.CENTER);
-            s.setBorderBottom(BorderStyle.THIN);
-            s.setBottomBorderColor(softBorder);
-            s.setBorderLeft(BorderStyle.THIN);
-            s.setLeftBorderColor(softBorder);
-            s.setBorderRight(BorderStyle.THIN);
-            s.setRightBorderColor(softBorder);
-            if (dataFmt != null) {
-                s.setDataFormat(dataFmt);
-            }
-            s.setAlignment(align);
-            return s;
-        }
-
-        private XSSFCellStyle badgeStyle(Color bg, Color fg) {
-            XSSFCellStyle s = wb.createCellStyle();
-            s.setFont(font(fg, 9, true));
-            s.setFillForegroundColor(color(bg));
-            s.setFillPattern(FillPatternType.SOLID_FOREGROUND);
-            s.setAlignment(HorizontalAlignment.CENTER);
-            s.setVerticalAlignment(VerticalAlignment.CENTER);
-            s.setBorderBottom(BorderStyle.THIN);
-            s.setBottomBorderColor(softBorder);
-            s.setBorderLeft(BorderStyle.THIN);
-            s.setLeftBorderColor(softBorder);
-            s.setBorderRight(BorderStyle.THIN);
-            s.setRightBorderColor(softBorder);
-            return s;
-        }
-
-        private XSSFCellStyle totalStyle(Short dataFmt) {
-            XSSFCellStyle s = wb.createCellStyle();
-            s.setFont(headerFont);
-            s.setFillForegroundColor(color(NAVY_HEADER));
-            s.setFillPattern(FillPatternType.SOLID_FOREGROUND);
-            s.setAlignment(HorizontalAlignment.RIGHT);
-            s.setVerticalAlignment(VerticalAlignment.CENTER);
-            if (dataFmt != null) {
-                s.setDataFormat(dataFmt);
-            }
-            return s;
-        }
-    }
 }
