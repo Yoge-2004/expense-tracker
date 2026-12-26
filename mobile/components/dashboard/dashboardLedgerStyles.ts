@@ -1,371 +1,174 @@
 /**
- * @module components/dashboard/dashboardLedgerStyles
- * @description StyleSheet definitions for the dashboard ledger container, filter/search
- * controls, transaction rows, and swipe-to-act controls.
+ * @file dashboardLedgerStyles.ts
+ * @description StyleSheet definitions for DashboardLedger (SRP).
  */
-
 import { StyleSheet } from 'react-native';
+import { radius, spacing } from '../../constants/theme';
 
 export const dashboardLedgerStyles = StyleSheet.create({
-  ledgerContainer: {
-    borderRadius: 16,
-    borderWidth: 1,
-    padding: 16,
-    marginTop: 10,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.06,
-    shadowRadius: 10,
-    elevation: 3,
+  section: {
+    marginBottom: spacing.xl,
   },
-  streamTabsBar: {
+  header: {
     flexDirection: 'row',
-    borderWidth: 1,
-    borderRadius: 12,
-    padding: 3,
-    marginBottom: 10,
-    gap: 4,
-  },
-  streamTabBtn: {
-    flex: 1,
-    paddingVertical: 7,
-    borderRadius: 8,
     alignItems: 'center',
-    justifyContent: 'center',
-  },
-  streamTabText: {
-    fontSize: 12,
-  },
-  ledgerHeader: {
-    flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 14,
+    marginBottom: spacing.md,
   },
-  ledgerHeaderLeft: {
+  headerLeft: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: 8,
+  },
+  title: {
+    fontSize: 22,
+    letterSpacing: -0.4,
+    lineHeight: 28,
+  },
+  countText: {
+    fontSize: 13.5,
+    fontWeight: '600',
+  },
+  headerActions: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
   },
-  countBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 8,
-  },
-  countBadgeText: {
-    fontSize: 12,
-    fontWeight: '800',
-  },
-  helpGuideMiniBtn: {
-    width: 30,
-    height: 30,
-    borderRadius: 8,
-    borderWidth: 1,
+  iconBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: radius.pill,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  filterToggleBtn: {
+  filterBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    paddingHorizontal: 10,
+    paddingHorizontal: 6,
     paddingVertical: 6,
-    borderRadius: 10,
-    borderWidth: 1,
   },
-  filterToggleText: {
-    fontSize: 12,
+  filterText: {
+    fontSize: 13.5,
+    fontWeight: '500',
+  },
+  filterDot: {
+    minWidth: 16,
+    height: 16,
+    borderRadius: radius.pill,
+    paddingHorizontal: 4,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  filterDotText: {
+    fontSize: 10,
     fontWeight: '700',
   },
-  gestureCueBar: {
+  streamRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 10,
-    borderWidth: 1,
-    marginBottom: 8,
-    gap: 6,
+    gap: 18,
+    marginBottom: spacing.md,
   },
-  gestureCueLeft: {
+  streamChip: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    flex: 1,
+    gap: 5,
+    paddingVertical: 4,
   },
-  gestureCueRight: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
+  streamText: {
+    fontSize: 13.5,
   },
-  gestureCueText: {
-    fontSize: 11,
-    letterSpacing: -0.1,
+  streamCount: {
+    fontSize: 12,
+    fontWeight: '400',
   },
-  gestureCueDot: {
-    fontSize: 10,
+  filterDrawer: {
+    borderRadius: 20,
+    padding: spacing.md,
+    marginBottom: spacing.md,
   },
-  searchBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderRadius: 12,
-    borderWidth: 1,
-    height: 40,
-    paddingHorizontal: 10,
-    marginBottom: 10,
-  },
-  searchIcon: {
-    marginRight: 6,
-  },
-  searchInput: {
-    flex: 1,
-    fontSize: 13,
-    height: '100%',
-  },
-  advancedPanel: {
-    borderRadius: 14,
-    borderWidth: 1,
-    padding: 10,
-    marginBottom: 12,
-  },
-  advancedLabel: {
-    fontSize: 11,
-    fontWeight: '800',
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
+  sortTitle: {
+    fontSize: 12,
+    fontWeight: '600',
+    marginTop: spacing.sm,
     marginBottom: 6,
   },
-  sortChipsWrap: {
+  sortWrap: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 6,
   },
   sortChip: {
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 8,
-    borderWidth: 1,
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: radius.pill,
   },
   sortChipText: {
     fontSize: 12,
+    fontWeight: '600',
   },
-  scrollableLedgerBox: {
-    height: 380,
-    borderRadius: 16,
-    borderWidth: 1,
-    overflow: 'hidden',
-    marginTop: 4,
+  feedWrap: {
+    position: 'relative',
+    marginTop: spacing.xs,
   },
   innerListScroll: {
-    flex: 1,
-    paddingTop: 8,
-    paddingBottom: 8,
-    paddingLeft: 8,
-    paddingRight: 14,
+    width: '100%',
   },
-  emptyLedgerInside: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 24,
-    gap: 8,
+  listContent: {
+    paddingBottom: spacing.md,
   },
-  emptyLedgerTitle: {
-    fontSize: 15,
-    fontWeight: '800',
-  },
-  emptyLedgerSub: {
-    fontSize: 12,
-    textAlign: 'center',
-    lineHeight: 17,
-  },
-  transactionsList: {
-    paddingBottom: 16,
-  },
-  ledgerEndBanner: {
-    flexDirection: 'row',
+  loadMoreBtn: {
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 14,
-    paddingHorizontal: 12,
-    gap: 8,
-    marginTop: 4,
+    borderRadius: radius.pill,
+    paddingVertical: 13,
+    marginTop: spacing.md,
   },
-  ledgerEndLine: {
-    flex: 1,
-    height: 1,
-    opacity: 0.5,
-  },
-  ledgerEndContent: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  ledgerEndText: {
-    fontSize: 11,
+  loadMoreText: {
+    fontSize: 13.5,
     fontWeight: '600',
-    letterSpacing: 0.3,
-    textTransform: 'uppercase',
   },
-  loadMoreRowBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    paddingVertical: 10,
-    marginTop: 8,
-    borderRadius: 10,
-    borderWidth: 1,
+  dayHeader: {
+    paddingTop: spacing.lg,
+    paddingBottom: 6,
+    paddingHorizontal: 2,
   },
-  loadMoreRowText: {
-    fontSize: 12,
-    fontWeight: '700',
+  dayHeaderText: {
+    fontSize: 12.5,
+    fontWeight: '600',
+    letterSpacing: 0.1,
   },
-  ledgerSeparator: {
-    height: 8,
-  },
-  txCard: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    padding: 12,
-    borderRadius: 14,
-    borderWidth: 1,
-  },
-  txLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    flex: 1,
-  },
-  catIconWrap: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  catEmojiText: {
-    fontSize: 16,
-  },
-  txMeta: {
-    flex: 1,
-  },
-  txDesc: {
-    fontSize: 14,
-    fontWeight: '700',
-    marginBottom: 2,
-  },
-  txSubRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  txCatName: {
-    fontSize: 11,
-    fontWeight: '700',
-  },
-  txDot: {
-    fontSize: 8,
-  },
-  txDate: {
-    fontSize: 11,
-  },
-  recurringBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
-    paddingHorizontal: 4,
-    paddingVertical: 1,
-    borderRadius: 4,
-    marginLeft: 4,
-  },
-  recurringBadgeText: {
-    fontSize: 9,
-    fontWeight: '800',
-  },
-  txRight: {
-    alignItems: 'flex-end',
-  },
-  txAmount: {
-    fontSize: 15,
-    fontWeight: '900',
-    letterSpacing: -0.3,
-  },
-  txRowActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'flex-end',
-    gap: 6,
-    marginTop: 4,
-  },
-  txMiniActionBtn: {
-    width: 24,
-    height: 24,
-    borderRadius: 6,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  goalActionsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'flex-end',
-    gap: 8,
-    marginTop: 6,
-  },
-  goalMiniActionBtn: {
-    width: 26,
-    height: 26,
-    borderRadius: 6,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  swipeRowWrapper: {
-    position: 'relative',
-    borderRadius: 14,
+  rowShell: {
     overflow: 'hidden',
   },
-  swipeRowBg: {
-    ...StyleSheet.absoluteFill,
-    borderRadius: 14,
-    borderWidth: 1,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 14,
-  },
-  swipeActionLeft: {
+  endBanner: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 9,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.16,
-    shadowRadius: 3,
-    elevation: 2,
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: spacing.lg,
   },
-  swipeActionRight: {
-    flexDirection: 'row',
+  endText: {
+    fontSize: 12,
+    fontWeight: '500',
+  },
+  emptyBox: {
     alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 9,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.16,
-    shadowRadius: 3,
-    elevation: 2,
+    justifyContent: 'center',
+    paddingVertical: 36,
+    paddingHorizontal: 16,
+    borderRadius: 20,
   },
-  swipeActionText: {
-    color: '#FFFFFF',
-    fontSize: 11,
-    fontWeight: '800',
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
+  emptyTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    marginTop: 10,
+  },
+  emptySub: {
+    fontSize: 12.5,
+    textAlign: 'center',
+    marginTop: 4,
+    lineHeight: 18,
   },
 });
