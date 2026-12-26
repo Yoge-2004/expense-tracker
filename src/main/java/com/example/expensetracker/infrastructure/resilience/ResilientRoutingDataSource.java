@@ -1,8 +1,7 @@
 package com.example.expensetracker.infrastructure.resilience;
 
 import com.example.expensetracker.infrastructure.logging.LoggingUtils;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.extern.slf4j.Slf4j;
 import javax.sql.DataSource;
 import java.io.PrintWriter;
 import java.lang.reflect.InvocationTargetException;
@@ -33,9 +32,9 @@ import java.util.regex.Pattern;
  * move back to the primary. If the merge fails the app stays on the fallback and tries again later, so
  * nothing written during an outage is abandoned.</p>
  */
+@Slf4j
 public class ResilientRoutingDataSource implements DataSource, AutoCloseable {
 
-    private static final Logger log = LoggerFactory.getLogger(ResilientRoutingDataSource.class);
     private static final long PRIMARY_VALIDATION_INTERVAL_NANOS = TimeUnit.SECONDS.toNanos(5);
     private static final int MAX_ERROR_LENGTH = 256;
     private static final Pattern URL_CREDENTIAL_PATTERN =

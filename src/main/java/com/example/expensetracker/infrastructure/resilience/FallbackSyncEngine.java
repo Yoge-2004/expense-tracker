@@ -6,8 +6,7 @@ import com.example.expensetracker.infrastructure.resilience.FallbackBaselineStor
 import com.example.expensetracker.infrastructure.resilience.FallbackBaselineStore.TableDelta;
 import com.example.expensetracker.infrastructure.resilience.FallbackSchemaManager.Col;
 import com.example.expensetracker.infrastructure.resilience.FallbackSchemaManager.Tbl;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.extern.slf4j.Slf4j;
 import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.Date;
@@ -48,9 +47,8 @@ import java.util.Set;
  * {@link FallbackBaselineStore}, and {@link FallbackRowCodec}.</p>
  */
 @SuppressWarnings("java:S2077") // Dynamic SQL uses strictly validated identifiers via FallbackSchemaManager.q
+@Slf4j
 public final class FallbackSyncEngine {
-
-    private static final Logger log = LoggerFactory.getLogger(FallbackSyncEngine.class);
 
     public static final String BASELINE_TABLE = "fb_baseline";
     public static final String BASELINE_TABLES_TABLE = "fb_baseline_tables";
