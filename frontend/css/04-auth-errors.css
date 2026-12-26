@@ -252,8 +252,6 @@
 [data-theme="light"] .auth-hero .badge,
 [data-theme="light"] .auth-pills .badge {
   background: rgba(252, 249, 243, 0.92) !important;
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
   box-shadow: 0 4px 12px rgba(22, 33, 38, 0.08);
 }
 [data-theme="light"] .auth-hero .badge-sec {
@@ -291,7 +289,6 @@
       rgba(var(--c1-rgb), 0.52) 92deg,
       rgba(var(--c4-rgb), 0.14) 160deg,
       rgba(var(--c4-rgb), 0.14) 360deg) border-box !important;
-  backdrop-filter: blur(12px) saturate(125%);
   box-shadow: inset 0 1px 0 rgba(255, 248, 232, 0.16), 0 30px 72px -24px rgba(0, 0, 0, 0.8) !important;
   animation: authCardIn 0.42s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
@@ -571,8 +568,6 @@ html[data-theme="light"] .google-gsi-shell {
 }
 
 .auth-pills .badge {
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
   padding: 5px 12px;
 }
 
@@ -583,4 +578,18 @@ html[data-theme="light"] .google-gsi-shell {
 .passkey-item:hover {
   border-color: rgba(var(--c1-rgb), 0.52);
   transform: translateY(-1px);
+}
+
+/* Accessible focus rings & reduced-motion support for auth & error pages */
+.auth-card a:focus-visible,
+.auth-card button:focus-visible,
+.passkey-item:focus-visible {
+  outline: 2px solid var(--c1);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .auth-card { animation: none !important; }
+  .passkey-item { transition: none !important; }
+  .passkey-item:hover { transform: none !important; }
 }
