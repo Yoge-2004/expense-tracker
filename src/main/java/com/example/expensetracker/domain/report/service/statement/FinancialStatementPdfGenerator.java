@@ -4,8 +4,6 @@ import java.awt.Color;
 import java.io.ByteArrayOutputStream;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.text.DecimalFormat;
-import java.text.DecimalFormatSymbols;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
@@ -27,11 +25,8 @@ import org.openpdf.text.PageSize;
 import org.openpdf.text.Paragraph;
 import org.openpdf.text.Phrase;
 import org.openpdf.text.Rectangle;
-import org.openpdf.text.pdf.ColumnText;
-import org.openpdf.text.pdf.PdfContentByte;
 import org.openpdf.text.pdf.PdfPCell;
 import org.openpdf.text.pdf.PdfPTable;
-import org.openpdf.text.pdf.PdfPageEventHelper;
 import org.openpdf.text.pdf.PdfWriter;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -46,6 +41,29 @@ import com.example.expensetracker.domain.income.model.IncomeKind;
 import com.example.expensetracker.domain.user.model.User;
 import com.example.expensetracker.infrastructure.exception.ExportException;
 import com.example.expensetracker.infrastructure.logging.LoggingUtils;
+
+import static com.example.expensetracker.domain.report.service.statement.FinancialStatementPdfLayoutSupport.AMBER_DARK;
+import static com.example.expensetracker.domain.report.service.statement.FinancialStatementPdfLayoutSupport.AMBER_SURFACE;
+import static com.example.expensetracker.domain.report.service.statement.FinancialStatementPdfLayoutSupport.EMERALD;
+import static com.example.expensetracker.domain.report.service.statement.FinancialStatementPdfLayoutSupport.GOLD;
+import static com.example.expensetracker.domain.report.service.statement.FinancialStatementPdfLayoutSupport.HAIRLINE;
+import static com.example.expensetracker.domain.report.service.statement.FinancialStatementPdfLayoutSupport.HUNDRED;
+import static com.example.expensetracker.domain.report.service.statement.FinancialStatementPdfLayoutSupport.OBSIDIAN;
+import static com.example.expensetracker.domain.report.service.statement.FinancialStatementPdfLayoutSupport.PETROL;
+import static com.example.expensetracker.domain.report.service.statement.FinancialStatementPdfLayoutSupport.ROSE;
+import static com.example.expensetracker.domain.report.service.statement.FinancialStatementPdfLayoutSupport.SLATE_DATE;
+import static com.example.expensetracker.domain.report.service.statement.FinancialStatementPdfLayoutSupport.SLATE_LIGHT;
+import static com.example.expensetracker.domain.report.service.statement.FinancialStatementPdfLayoutSupport.SLATE_MUTED;
+import static com.example.expensetracker.domain.report.service.statement.FinancialStatementPdfLayoutSupport.SURFACE_ALT;
+import static com.example.expensetracker.domain.report.service.statement.FinancialStatementPdfLayoutSupport.VIOLET;
+import static com.example.expensetracker.domain.report.service.statement.FinancialStatementPdfLayoutSupport.addKpiCard;
+import static com.example.expensetracker.domain.report.service.statement.FinancialStatementPdfLayoutSupport.addLedgerCell;
+import static com.example.expensetracker.domain.report.service.statement.FinancialStatementPdfLayoutSupport.addLedgerHeader;
+import static com.example.expensetracker.domain.report.service.statement.FinancialStatementPdfLayoutSupport.addSectionHeading;
+import static com.example.expensetracker.domain.report.service.statement.FinancialStatementPdfLayoutSupport.addSpacerCell;
+import static com.example.expensetracker.domain.report.service.statement.FinancialStatementPdfLayoutSupport.calculateGoalProgress;
+import static com.example.expensetracker.domain.report.service.statement.FinancialStatementPdfLayoutSupport.createProgressBarCell;
+import static com.example.expensetracker.domain.report.service.statement.FinancialStatementPdfLayoutSupport.formatAmount;
 
 /**
  * Private-banking editorial OpenPDF generator producing executive financial statements:
@@ -66,24 +84,7 @@ public class FinancialStatementPdfGenerator {
 
     private static final int MAX_RECENT_EXPENSES = 10;
     private static final int MAX_CATEGORY_BARS = 6;
-    private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
-    private static final DecimalFormatSymbols US_SYMBOLS = new DecimalFormatSymbols(Locale.US);
     private static final DateTimeFormatter HERO_DATE_FMT = DateTimeFormatter.ofPattern("dd MMM yyyy");
-
-    private static final Color OBSIDIAN = new Color(15, 23, 42);
-    private static final Color GOLD = new Color(199, 154, 62);
-    private static final Color EMERALD = new Color(5, 150, 105);
-    private static final Color ROSE = new Color(220, 38, 38);
-    private static final Color PETROL = new Color(30, 58, 95);
-    private static final Color VIOLET = new Color(109, 40, 217);
-    private static final Color AMBER_DARK = new Color(180, 83, 9);
-    private static final Color AMBER_SURFACE = new Color(255, 251, 235);
-    private static final Color SLATE_MUTED = new Color(100, 116, 139);
-    private static final Color SLATE_DATE = new Color(71, 85, 105);
-    private static final Color SLATE_LIGHT = new Color(148, 163, 184);
-    private static final Color SURFACE_ALT = new Color(248, 250, 252);
-    private static final Color BAR_TRACK = new Color(226, 232, 240);
-    private static final Color HAIRLINE = new Color(226, 232, 240);
 
     private static final Comparator<Expense> RECENT_EXPENSE_COMPARATOR = Comparator
             .comparing(Expense::getExpenseDate, Comparator.nullsLast(Comparator.reverseOrder()))
@@ -143,30 +144,20 @@ public class FinancialStatementPdfGenerator {
         Document document = new Document(PageSize.A4, 30, 30, 30, 46);
         try (ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             PdfWriter writer = PdfWriter.getInstance(document, out);
-            writer.setPageEvent(new StatementPageFooter(formattedDate));
+            writer.setPageEvent(new FinancialStatementPdfLayoutSupport.StatementPageFooter(formattedDate));
             document.open();
 
-            // 1. Editorial Obsidian + Gold Hero Banner
             addHeroBanner(document, user, curr, pdfSym, formattedDate);
-
-            // 2. Floating 4-Card KPI Strip
             addKpiStrip(document, pdfSym, curr, totalIncome, totalExpenses, netSavings, savingsRate);
 
-            // 3. Custody & Reimbursement Accounting Note (only when applicable)
             if (custodyTotal.compareTo(BigDecimal.ZERO) > 0
                     || totals.reimbursements().compareTo(BigDecimal.ZERO) > 0) {
                 addAccountingDisclosure(document, pdfSym, curr, custodyTotal, totals.reimbursements());
             }
-
-            // 4. Top Spending Categories Allocation Bars
             if (!safeExpenses.isEmpty()) {
                 addCategoryAllocationSection(document, safeExpenses, pdfSym, curr);
             }
-
-            // 5. Recent Expenditures Editorial Ledger
             addRecentExpensesSection(document, recentExpenses, pdfSym, curr);
-
-            // 6. Savings Goals Progress Vault
             if (!safeGoals.isEmpty()) {
                 addSavingsGoalsSection(document, safeGoals, pdfSym, curr);
             }
@@ -257,37 +248,6 @@ public class FinancialStatementPdfGenerator {
         Paragraph spacer = new Paragraph(" ");
         spacer.setLeading(10f);
         doc.add(spacer);
-    }
-
-    private void addKpiCard(PdfPTable table, String label, String value, String caption,
-                            Color topAccent, Color valueColor) {
-        PdfPCell card = new PdfPCell();
-        card.setBackgroundColor(SURFACE_ALT);
-        card.setBorderColor(HAIRLINE);
-        card.setBorderWidth(0.75f);
-        card.setBorderWidthTop(2.2f);
-        card.setBorderColorTop(topAccent);
-        card.setPaddingTop(8);
-        card.setPaddingBottom(8);
-        card.setPaddingLeft(10);
-        card.setPaddingRight(8);
-
-        Paragraph pLbl = new Paragraph(label, FontFactory.getFont(FontFactory.HELVETICA_BOLD, 7f, topAccent));
-        Paragraph pVal = new Paragraph(value, FontFactory.getFont(FontFactory.HELVETICA_BOLD, 11.5f, valueColor));
-        pVal.setSpacingBefore(3f);
-        Paragraph pCap = new Paragraph(caption, FontFactory.getFont(FontFactory.HELVETICA, 7f, SLATE_MUTED));
-        pCap.setSpacingBefore(2f);
-
-        card.addElement(pLbl);
-        card.addElement(pVal);
-        card.addElement(pCap);
-        table.addCell(card);
-    }
-
-    private void addSpacerCell(PdfPTable table) {
-        PdfPCell spacer = new PdfPCell(new Phrase(""));
-        spacer.setBorder(Rectangle.NO_BORDER);
-        table.addCell(spacer);
     }
 
     private void addAccountingDisclosure(Document doc, String pdfSym, CurrencyFormats.Metadata curr,
@@ -493,122 +453,5 @@ public class FinancialStatementPdfGenerator {
         }
 
         doc.add(goalTable);
-    }
-
-    private void addSectionHeading(Document doc, String title, String subtitle) throws DocumentException {
-        Paragraph pTitle = new Paragraph(title, FontFactory.getFont(FontFactory.HELVETICA_BOLD, 9.5f, OBSIDIAN));
-        Paragraph pSub = new Paragraph(subtitle, FontFactory.getFont(FontFactory.HELVETICA, 7.8f, SLATE_MUTED));
-        pSub.setSpacingAfter(6f);
-        doc.add(pTitle);
-        doc.add(pSub);
-    }
-
-    private PdfPCell createProgressBarCell(float fillPct, Color fillColor) throws DocumentException {
-        PdfPTable bar = new PdfPTable(2);
-        bar.setWidthPercentage(100);
-        float clamped = Math.max(0f, Math.min(100f, fillPct));
-        float leftW = clamped <= 0f ? 0.5f : clamped;
-        float rightW = Math.max(0.5f, 100f - leftW);
-        bar.setWidths(new float[]{leftW, rightW});
-
-        PdfPCell bFill = new PdfPCell();
-        bFill.setBackgroundColor(clamped <= 0f ? BAR_TRACK : fillColor);
-        bFill.setFixedHeight(7.5f);
-        bFill.setBorder(Rectangle.NO_BORDER);
-
-        PdfPCell bEmpty = new PdfPCell();
-        bEmpty.setBackgroundColor(BAR_TRACK);
-        bEmpty.setFixedHeight(7.5f);
-        bEmpty.setBorder(Rectangle.NO_BORDER);
-
-        bar.addCell(bFill);
-        bar.addCell(bEmpty);
-
-        PdfPCell cell = new PdfPCell(bar);
-        cell.setBorder(Rectangle.BOTTOM);
-        cell.setBorderColorBottom(HAIRLINE);
-        cell.setBorderWidthBottom(0.6f);
-        cell.setPaddingTop(8);
-        cell.setPaddingBottom(8);
-        cell.setPaddingLeft(6);
-        cell.setPaddingRight(8);
-        cell.setVerticalAlignment(Element.ALIGN_MIDDLE);
-        return cell;
-    }
-
-    private void addLedgerHeader(PdfPTable table, String text, Font font, int align) {
-        PdfPCell c = new PdfPCell(new Phrase(text, font));
-        c.setBackgroundColor(OBSIDIAN);
-        c.setBorder(Rectangle.BOTTOM);
-        c.setBorderColorBottom(GOLD);
-        c.setBorderWidthBottom(1.5f);
-        c.setPaddingTop(7);
-        c.setPaddingBottom(7);
-        c.setPaddingLeft(8);
-        c.setPaddingRight(8);
-        c.setHorizontalAlignment(align);
-        table.addCell(c);
-    }
-
-    private void addLedgerCell(PdfPTable table, Phrase phrase, Color bg, int align) {
-        PdfPCell c = new PdfPCell(phrase);
-        c.setBackgroundColor(bg);
-        c.setBorder(Rectangle.BOTTOM);
-        c.setBorderColorBottom(HAIRLINE);
-        c.setBorderWidthBottom(0.6f);
-        c.setPaddingTop(6.5f);
-        c.setPaddingBottom(6.5f);
-        c.setPaddingLeft(8);
-        c.setPaddingRight(8);
-        c.setHorizontalAlignment(align);
-        c.setVerticalAlignment(Element.ALIGN_MIDDLE);
-        table.addCell(c);
-    }
-
-    private BigDecimal calculateGoalProgress(BigDecimal currentAmount, BigDecimal targetAmount) {
-        if (targetAmount == null || targetAmount.compareTo(BigDecimal.ZERO) <= 0 || currentAmount == null) {
-            return BigDecimal.ZERO;
-        }
-        return currentAmount.multiply(HUNDRED)
-                .divide(targetAmount, 1, RoundingMode.HALF_UP)
-                .max(BigDecimal.ZERO);
-    }
-
-    private String formatAmount(BigDecimal amount, boolean hasDecimals) {
-        if (amount == null) {
-            return hasDecimals ? "0.00" : "0";
-        }
-        DecimalFormat fmt = new DecimalFormat(hasDecimals ? "#,##0.00" : "#,##0", US_SYMBOLS);
-        return fmt.format(amount);
-    }
-
-    private static final class StatementPageFooter extends PdfPageEventHelper {
-        private final String generatedDate;
-        private final Font footerFont = FontFactory.getFont(FontFactory.HELVETICA, 7.5f, SLATE_MUTED);
-
-        StatementPageFooter(String generatedDate) {
-            this.generatedDate = generatedDate;
-        }
-
-        @Override
-        public void onEndPage(PdfWriter writer, Document document) {
-            PdfContentByte cb = writer.getDirectContent();
-            float left = document.left();
-            float right = document.right();
-            float y = document.bottom() - 18f;
-
-            cb.setColorStroke(HAIRLINE);
-            cb.setLineWidth(0.6f);
-            cb.moveTo(left, y + 10f);
-            cb.lineTo(right, y + 10f);
-            cb.stroke();
-
-            ColumnText.showTextAligned(cb, Element.ALIGN_LEFT,
-                    new Phrase("ExpenseTracker PRO  ·  Executive Financial Statement  ·  " + generatedDate, footerFont),
-                    left, y, 0);
-            ColumnText.showTextAligned(cb, Element.ALIGN_RIGHT,
-                    new Phrase("Page " + writer.getPageNumber(), footerFont),
-                    right, y, 0);
-        }
     }
 }
