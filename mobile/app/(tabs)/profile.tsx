@@ -52,6 +52,7 @@ import { CurrencySelectorModal } from '../../components/profile/CurrencySelector
 import { SecurityPinModal, PinChangeCredential } from '../../components/profile/SecurityPinModal';
 import { AvatarEditModal } from '../../components/profile/AvatarEditModal';
 import { DeleteAccountModal } from '../../components/profile/DeleteAccountModal';
+import { profileStyles as styles } from '../../components/profile/profileStyles';
 import { NotificationCaptureCard } from '../../components/profile/NotificationCaptureCard';
 import { AnimatedUnderlineTabs, AnimatedTabPanel } from '../../components/AnimatedUnderlineTabs';
 import { SettingsRow, SettingsToggleRow } from '../../components/settings/SettingsRow';
@@ -832,364 +833,8 @@ export default function ProfileScreen() {
           tabIndex={['all', 'appearance', 'capture', 'security', 'app'].indexOf(settingsTab)}
         >
 
-        {isAtLeastExpanded && settingsTab === 'all' ? (
-          <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 20 }}>
-            <View style={{ flex: 1, minWidth: 0 }}>
-{/* 1. Appearance & ledger */}
-        {(settingsTab === 'all' || settingsTab === 'appearance') && (
-          <StaggeredView key={`appearance-${settingsTab}`} delay={0} duration={240} direction="up">
-            <SettingsSection colors={c} title="Appearance & ledger">
-              <SettingsToggleRow
-                colors={c}
-                isLight={isLight}
-                icon={isLight ? 'sunny-outline' : 'moon-outline'}
-                iconTone="muted"
-                title="Dark mode"
-                subtitle={isLight ? 'Light paper surface' : 'Dark obsidian surface'}
-                value={!isLight}
-                onValueChange={() => { void toggleTheme(); }}
-              />
-              <SettingsRow
-                colors={c}
-                icon="color-palette-outline"
-                iconTone="primary"
-                title="Appearance studio"
-                subtitle="Fonts, wallpapers, and custom colors"
-                showChevron
-                onPress={() => setShowThemeStudioModal(true)}
-                accessibilityLabel="Open Appearance studio"
-              />
-              <SettingsRow
-                colors={c}
-                icon="navigate-outline"
-                iconTone="muted"
-                title="Pointer & tooltips"
-                subtitle="Custom cursor design and touch long-press hints"
-                value={cursorOption.shortLabel}
-                showChevron
-                onPress={() => setShowCursorModal(true)}
-                accessibilityLabel="Customize pointer cursor and tooltips"
-              />
-              <SettingsRow
-                colors={c}
-                leading={<Text style={[styles.menuCurrencySymbol, { color: c.text }]}>{currItem?.symbol || '₹'}</Text>}
-                title="Currency"
-                subtitle={currItem?.name || currency}
-                value={currItem ? `${currItem.symbol} ${currItem.code}` : currency}
-                showChevron
-                onPress={() => setShowCurrencyModal(true)}
-                accessibilityLabel="Select primary currency"
-              />
-              <SettingsRow
-                colors={c}
-                icon="pricetags-outline"
-                title="Categories"
-                subtitle="Create, rename, or remove categories"
-                showChevron
-                onPress={() => setShowCategoryModal(true)}
-                accessibilityLabel="Manage categories"
-              />
-              <SettingsRow
-                colors={c}
-                icon="document-text-outline"
-                title="Monthly report"
-                subtitle="Export, share, or email summaries"
-                showChevron
-                isLast
-                onPress={() => setShowReportModal(true)}
-                accessibilityLabel="Open monthly financial report"
-              />
-            </SettingsSection>
-          </StaggeredView>
-        )}
-
-        {/* 3. App & updates */}
-        {(settingsTab === 'all' || settingsTab === 'app') && (
-          <StaggeredView key={`app-${settingsTab}`} delay={settingsTab === 'all' ? 80 : 0} duration={240} direction="up">
-            <SettingsSection colors={c} title="App & updates">
-              <SettingsRow
-                colors={c}
-                icon="book-outline"
-                title="User guide & help"
-                subtitle="Features, logging tips, and shortcuts"
-                showChevron
-                onPress={() => setShowHelpModal(true)}
-              />
-              <SettingsRow
-                colors={c}
-                icon="cloud-download-outline"
-                iconTone="primary"
-                title="Check for updates"
-                subtitle={
-                  checkingUpdate
-                    ? 'Checking latest release...'
-                    : updateInfo?.hasUpdate
-                      ? `New release available (${updateInfo.latestVersion})`
-                      : `${DISPLAY_VERSION} · Up to date`
-                }
-                showChevron={!checkingUpdate && !updateInfo?.hasUpdate}
-                trailing={
-                  checkingUpdate ? (
-                    <ActivityIndicator size="small" color={c.primary} />
-                  ) : updateInfo?.hasUpdate ? (
-                    <View style={[styles.updateBadge, { backgroundColor: c.primary }]}>
-                      <Text style={[styles.updateBadgeText, { color: c.onPrimary }]}>Update</Text>
-                    </View>
-                  ) : undefined
-                }
-                onPress={handleCheckUpdate}
-              />
-              {Platform.OS === 'android' && (
-                <>
-                  <SettingsToggleRow
-                    colors={c}
-                    isLight={isLight}
-                    icon="sync-outline"
-                    iconTone="muted"
-                    title="Auto-update"
-                    subtitle={
-                      autoUpdateConfig.enabled
-                        ? 'Checks and prepares updates in the background'
-                        : 'Manual update checks only'
-                    }
-                    value={autoUpdateConfig.enabled}
-                    onValueChange={(val) => { void setAutoUpdateEnabled(val); }}
-                  />
-                  <SettingsRow
-                    colors={c}
-                    icon={canInstallPackages ? 'shield-checkmark-outline' : 'lock-open-outline'}
-                    iconTone={canInstallPackages ? 'success' : 'warning'}
-                    title="Install unknown apps"
-                    subtitle={
-                      canInstallPackages
-                        ? 'Allowed · Ready for direct updates'
-                        : 'Action needed · Allow installs from this app'
-                    }
-                    showChevron
-                    onPress={() => { void openUnknownAppsSettings(); }}
-                  />
-                </>
-              )}
-              <SettingsRow
-                colors={c}
-                icon="information-circle-outline"
-                title="About ExpenseTracker"
-                subtitle={`Version ${DISPLAY_VERSION}`}
-                showChevron
-                isLast
-                onPress={() => setShowAboutModal(true)}
-              />
-            </SettingsSection>
-          </StaggeredView>
-        )}
-            </View>
-            <View style={{ flex: 1, minWidth: 0 }}>
-        {/* 2. Auto-capture & alerts */}
         {(() => {
-          const alertsExpanded = showAlertSwitches;
-          const smsExpanded = showSmsTools;
-
-          const reminderRows = (
-            <>
-              <SettingsToggleRow
-                colors={c}
-                isLight={isLight}
-                icon="notifications-outline"
-                title="Daily reminders"
-                subtitle="Twice-daily check-ins (1:30 PM & 8:30 PM)"
-                value={remindersEnabled}
-                onValueChange={handleToggleReminders}
-              />
-              <SettingsToggleRow
-                colors={c}
-                isLight={isLight}
-                icon="sparkles-outline"
-                title="Smart insights & schedule"
-                subtitle="Morning plan, bills, weekend & monthly reviews"
-                value={smartRemindersEnabled}
-                onValueChange={handleToggleSmartReminders}
-              />
-              <SettingsToggleRow
-                colors={c}
-                isLight={isLight}
-                icon="checkmark-done-circle-outline"
-                title="Transaction confirmations"
-                subtitle="In-app notice after recording debits or credits"
-                value={transactionAlertsEnabled}
-                onValueChange={handleToggleTransactionAlerts}
-              />
-              <SettingsToggleRow
-                colors={c}
-                isLight={isLight}
-                icon="flash-outline"
-                title="Instant bank debit detection"
-                subtitle="Auto-capture expenses from SMS alerts"
-                value={instantDebitEnabled}
-                onValueChange={handleToggleInstantDebit}
-                isLast={false}
-              />
-            </>
-          );
-
-          const smsToolRows = (
-            <>
-              <SettingsRow
-                colors={c}
-                icon="play-outline"
-                iconTone="primary"
-                title="Test debit simulation"
-                subtitle="Simulate receiving a bank debit SMS"
-                showChevron
-                onPress={handleSimulateDebit}
-              />
-              <SettingsRow
-                colors={c}
-                icon="clipboard-outline"
-                iconTone="primary"
-                title="Ingest copied bank SMS"
-                subtitle="Parse SMS text currently on clipboard"
-                showChevron
-                onPress={handlePasteAndIngestSms}
-              />
-              <SettingsRow
-                colors={c}
-                icon="options-outline"
-                title="System notification settings"
-                subtitle="Manage notification listener access"
-                showChevron
-                isLast
-                onPress={handleOpenNotificationAccess}
-              />
-            </>
-          );
-
-          return (
-            <StaggeredView key="capture-all" delay={40} duration={240} direction="up">
-              <Text style={[styles.sectionTitle, { color: c.textMuted }]}>
-                Auto-capture & alerts
-              </Text>
-              <NotificationCaptureCard colors={c} />
-              <SettingsSection colors={c}>
-                <SettingsRow
-                  colors={c}
-                  icon="notifications-outline"
-                  iconTone="primary"
-                  title="Reminders & alert toggles"
-                  subtitle={alertsExpanded ? 'Hide daily check-ins, insights & debit alerts' : 'Daily check-ins, smart schedule & confirmations'}
-                  showChevron
-                  chevronIcon={alertsExpanded ? 'chevron-up' : 'chevron-down'}
-                  accessibilityExpanded={alertsExpanded}
-                  onPress={() => setShowAlertSwitches((prev) => !prev)}
-                />
-                {alertsExpanded && reminderRows}
-                <SettingsRow
-                  colors={c}
-                  icon="construct-outline"
-                  iconTone="primary"
-                  title="SMS tools & diagnostics"
-                  subtitle={smsExpanded ? 'Hide clipboard ingest, test alert & system settings' : 'Clipboard ingest, test alert & system settings'}
-                  showChevron
-                  chevronIcon={smsExpanded ? 'chevron-up' : 'chevron-down'}
-                  isLast={!smsExpanded}
-                  accessibilityExpanded={smsExpanded}
-                  onPress={() => setShowSmsTools((prev) => !prev)}
-                />
-                {smsExpanded && smsToolRows}
-              </SettingsSection>
-            </StaggeredView>
-          );
-        })()}
-
-        {/* 4. Security & account */}
-        {(settingsTab === 'all' || settingsTab === 'security') && (
-          <StaggeredView key={`security-${settingsTab}`} delay={settingsTab === 'all' ? 120 : 0} duration={240} direction="up">
-            <SettingsSection colors={c} title="Security">
-              {isBiometricsAvailable && (
-                <SettingsToggleRow
-                  colors={c}
-                  isLight={isLight}
-                  icon="finger-print-outline"
-                  title="Biometric unlock"
-                  subtitle={
-                    isBiometricEnabled
-                      ? 'Face ID or fingerprint enabled'
-                      : 'Off · Use face or fingerprint to unlock'
-                  }
-                  value={isBiometricEnabled}
-                  onValueChange={async (val) => {
-                    const ok = await toggleBiometrics(val);
-                    if (!ok) showAlert('Biometrics', 'Biometric authentication failed or was cancelled.');
-                  }}
-                />
-              )}
-              {isBiometricsAvailable && hasSecurityPin && (
-                <SettingsToggleRow
-                  colors={c}
-                  isLight={isLight}
-                  icon="key-outline"
-                  iconTone="muted"
-                  title="Fingerprint PIN fill"
-                  subtitle="Fill your recovery PIN with fingerprint"
-                  value={fingerprintResetEnabled}
-                  onValueChange={async (on) => {
-                    if (on) {
-                      setEnableFingerprintOnSave(true);
-                      setShowPinModal(true);
-                    } else {
-                      await clearSavedPin();
-                      setFingerprintResetEnabled(false);
-                    }
-                  }}
-                />
-              )}
-              <SettingsRow
-                colors={c}
-                icon="shield-checkmark-outline"
-                iconTone="primary"
-                title="6-digit security PIN"
-                subtitle={hasSecurityPin ? 'Recovery without email enabled' : 'Set up for account recovery'}
-                value={hasSecurityPin ? 'Active' : 'Off'}
-                valueTone={hasSecurityPin ? 'success' : 'muted'}
-                showChevron
-                isLast
-                onPress={() => setShowPinModal(true)}
-              />
-            </SettingsSection>
-
-            <SettingsSection colors={c} title="Account">
-              <SettingsRow
-                colors={c}
-                icon="log-out-outline"
-                title="Sign out"
-                onPress={() => {
-                  showAlert(
-                    'Sign out',
-                    'Are you sure you want to sign out of your account?',
-                    [
-                      { text: 'Cancel', style: 'cancel' },
-                      { text: 'Sign out', style: 'default', onPress: () => logout() },
-                    ],
-                    'info'
-                  );
-                }}
-              />
-              <SettingsRow
-                colors={c}
-                icon="trash-outline"
-                title="Delete account"
-                destructive
-                isLast
-                onPress={() => setShowDeleteModal(true)}
-              />
-            </SettingsSection>
-          </StaggeredView>
-        )}
-            </View>
-          </View>
-        ) : (
-          <>
-{/* 1. Appearance & ledger */}
-        {(settingsTab === 'all' || settingsTab === 'appearance') && (
+          const appearanceSection = (settingsTab === 'all' || settingsTab === 'appearance') && (
           <StaggeredView key={`appearance-${settingsTab}`} delay={0} duration={240} direction="up">
             <SettingsSection colors={c} title="Appearance & ledger">
               <SettingsToggleRow
@@ -1254,10 +899,8 @@ export default function ProfileScreen() {
               />
             </SettingsSection>
           </StaggeredView>
-        )}
-
-        {/* 2. Auto-capture & alerts */}
-        {(settingsTab === 'all' || settingsTab === 'capture') && (() => {
+        );
+          const captureSection = (settingsTab === 'all' || settingsTab === 'capture') && (() => {
           const alertsExpanded = settingsTab === 'capture' || showAlertSwitches;
           const smsExpanded = settingsTab === 'capture' || showSmsTools;
 
@@ -1390,10 +1033,8 @@ export default function ProfileScreen() {
               )}
             </StaggeredView>
           );
-        })()}
-
-        {/* 3. App & updates */}
-        {(settingsTab === 'all' || settingsTab === 'app') && (
+        })();
+          const appSection = (settingsTab === 'all' || settingsTab === 'app') && (
           <StaggeredView key={`app-${settingsTab}`} delay={settingsTab === 'all' ? 80 : 0} duration={240} direction="up">
             <SettingsSection colors={c} title="App & updates">
               <SettingsRow
@@ -1470,10 +1111,8 @@ export default function ProfileScreen() {
               />
             </SettingsSection>
           </StaggeredView>
-        )}
-
-        {/* 4. Security & account */}
-        {(settingsTab === 'all' || settingsTab === 'security') && (
+        );
+          const securityAccountSection = (settingsTab === 'all' || settingsTab === 'security') && (
           <StaggeredView key={`security-${settingsTab}`} delay={settingsTab === 'all' ? 120 : 0} duration={240} direction="up">
             <SettingsSection colors={c} title="Security">
               {isBiometricsAvailable && (
@@ -1555,9 +1194,32 @@ export default function ProfileScreen() {
               />
             </SettingsSection>
           </StaggeredView>
-        )}
-          </>
-        )}
+        );
+
+          if (isAtLeastExpanded && settingsTab === 'all') {
+            return (
+              <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 20 }}>
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  {appearanceSection}
+                  {appSection}
+                </View>
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  {captureSection}
+                  {securityAccountSection}
+                </View>
+              </View>
+            );
+          }
+
+          return (
+            <>
+              {appearanceSection}
+              {captureSection}
+              {appSection}
+              {securityAccountSection}
+            </>
+          );
+        })()}
 
         </AnimatedTabPanel>
 
@@ -1651,117 +1313,3 @@ export default function ProfileScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  settingsFilterRail: {
-    flexDirection: 'row',
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    marginBottom: 20,
-    gap: 2,
-  },
-  settingsFilterPill: {
-    flex: 1,
-    paddingVertical: 11,
-    borderBottomWidth: 2,
-    borderBottomColor: 'transparent',
-    alignItems: 'center',
-    justifyContent: 'center',
-    minHeight: 44,
-  },
-  settingsFilterText: {
-    fontSize: 13,
-  },
-  screenWrapper: { flex: 1 },
-  scrollView: { flex: 1 },
-  scrollContent: { paddingHorizontal: 16, paddingBottom: 30 },
-  header: { marginBottom: 18 },
-  pageTitle: { fontSize: 30, lineHeight: 36, fontWeight: '600', letterSpacing: -0.6 },
-  pageSubtitle: { fontSize: 13.5, marginTop: 2 },
-  userCard: {
-    padding: 18,
-    borderRadius: radius.xl,
-    marginBottom: 18,
-  },
-  userCardTop: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  avatarWrapper: {
-    position: 'relative',
-    width: 56,
-    height: 56,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  bigAvatar: {
-    width: 54,
-    height: 54,
-    borderRadius: 27,
-    justifyContent: 'center',
-    alignItems: 'center',
-    overflow: 'hidden',
-  },
-  bigAvatarImg: { width: '100%', height: '100%', borderRadius: 27 },
-  avatarLetter: { fontSize: 22, fontWeight: '700' },
-  avatarEditBadge: {
-    position: 'absolute',
-    bottom: -2,
-    right: -2,
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    justifyContent: 'center',
-    alignItems: 'center',
-    zIndex: 10,
-  },
-  userMeta: { flex: 1 },
-  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  userNameText: { fontSize: 22, lineHeight: 28, fontWeight: '600' },
-  profileSummaryRow: { flexDirection: 'row', alignItems: 'center', marginTop: 2 },
-  memberBadgeText: { fontSize: 12.5, fontWeight: '600' },
-  rowValueWrap: { flexDirection: 'row', alignItems: 'center', gap: 6, marginLeft: 8 },
-  rowValueText: { fontSize: 13, fontWeight: '500' },
-  infoCallout: { borderRadius: radius.lg, padding: 14, marginBottom: 20 },
-  infoCalloutText: { fontSize: 12.5, lineHeight: 18 },
-  versionFooter: { textAlign: 'center', fontSize: 12, marginTop: 4, marginBottom: 8 },
-  editRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  editInput: {
-    flex: 1,
-    height: 38,
-    borderRadius: radius.md,
-    paddingHorizontal: 12,
-    fontSize: 14.5,
-  },
-  saveNickBtn: { width: 38, height: 38, borderRadius: radius.pill, justifyContent: 'center', alignItems: 'center' },
-  cancelNickBtn: { width: 38, height: 38, borderRadius: radius.pill, justifyContent: 'center', alignItems: 'center' },
-  sectionTitle: {
-    fontSize: 12.5,
-    fontWeight: '600',
-    letterSpacing: 0.1,
-    marginBottom: 8,
-    marginLeft: 4,
-  },
-  menuBlock: { borderRadius: radius.lg, marginBottom: 20, overflow: 'hidden' },
-  menuRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingVertical: 14,
-    paddingHorizontal: 16,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: 'transparent',
-  },
-  menuRowLeft: { flexDirection: 'row', alignItems: 'center', gap: 14, flex: 1 },
-  menuIconBox: { width: 24, height: 24, justifyContent: 'center', alignItems: 'center' },
-  themeIndicator: { width: 34, height: 34, borderRadius: 17, justifyContent: 'center', alignItems: 'center' },
-  menuCurrencySymbol: { fontSize: 17, fontWeight: '700' },
-  menuRowTitle: { fontSize: 14.5, fontWeight: '600' },
-  menuRowSub: { fontSize: 12, marginTop: 2 },
-  updateBadge: {
-    paddingHorizontal: 9,
-    paddingVertical: 3,
-    borderRadius: radius.pill,
-  },
-  updateBadgeText: {
-    color: '#FFF',
-    fontSize: 10.5,
-    fontWeight: '700',
-    letterSpacing: 0.2,
-  },
-});
