@@ -559,8 +559,10 @@ public class HuggingFaceDatabaseFailoverServiceImpl implements HuggingFaceDataba
      * bookkeeping (fb_*), rows and columns sorted so that export/DDL order cannot matter, table names lower-cased
      * so a Neon export and an H2 export of the same data agree. Unlike the file hash it does not change when only
      * log-like tables did.
+     *
+     * <p>Table names are validated by {@code SAFE_SQLITE_IDENTIFIER} and column names are escaped via
+     * {@code quoteSqliteIdentifier}.</p>
      */
-    // Table names are validated by SAFE_SQLITE_IDENTIFIER and column names are escaped via quoteSqliteIdentifier.
     @SuppressWarnings("java:S2077")
     static String contentHash(Path sqliteFile, Set<String> excludedTables)
             throws IOException, SQLException, NoSuchAlgorithmException {

@@ -99,7 +99,7 @@ public class AdminUserServiceImpl implements AdminUserService {
         this.clock = clock != null ? clock : Clock.systemUTC();
     }
 
-    @Deprecated(forRemoval = false)
+    @Deprecated
     public AdminUserServiceImpl(UserRepository userRepository,
                                 UserAccountManagementService userService,
                                 ExpenseRepository expenseRepository,
@@ -114,7 +114,7 @@ public class AdminUserServiceImpl implements AdminUserService {
                 auditService, metricsService, passwordEncoder, authorizationPolicy, Clock.systemUTC());
     }
 
-    @Deprecated(forRemoval = false)
+    @Deprecated
     public AdminUserServiceImpl(UserRepository userRepository,
                                 UserAccountManagementService userService,
                                 ExpenseRepository expenseRepository,

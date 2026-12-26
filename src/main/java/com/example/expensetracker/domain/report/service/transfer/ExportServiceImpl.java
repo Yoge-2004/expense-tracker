@@ -23,7 +23,7 @@ import com.example.expensetracker.domain.income.service.IncomePdfReportGenerator
 import com.example.expensetracker.domain.user.model.User;
 
 /** Compatibility facade for callers that still require the composite export contract. */
-@Deprecated(forRemoval = false)
+@Deprecated
 public class ExportServiceImpl implements ExportService {
 
     private final ExpenseExportService expenseExports;
@@ -39,7 +39,7 @@ public class ExportServiceImpl implements ExportService {
     }
 
     /** Compatibility constructor for older direct-instantiation callers. */
-    @Deprecated(forRemoval = false)
+    @Deprecated
     public ExportServiceImpl(ExpenseRepository expenses,
                              IncomeRepository incomes,
                              SavingsGoalRepository savingsGoals,
@@ -50,7 +50,7 @@ public class ExportServiceImpl implements ExportService {
     }
 
     /** Compatibility constructor retained for older callers without budget storage. */
-    @Deprecated(forRemoval = false)
+    @Deprecated
     public ExportServiceImpl(ExpenseRepository expenses,
                              IncomeRepository incomes,
                              SavingsGoalRepository savingsGoals) {

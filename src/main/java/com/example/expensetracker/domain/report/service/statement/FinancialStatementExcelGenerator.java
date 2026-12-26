@@ -49,7 +49,7 @@ public class FinancialStatementExcelGenerator {
         this.dashboardSheetWriter = dashboardSheetWriter;
     }
 
-    @Deprecated(forRemoval = false)
+    @Deprecated
     public FinancialStatementExcelGenerator() {
         FinancialStatementExcelStyles styles = new FinancialStatementExcelStyles();
         Clock clock = Clock.systemUTC();
