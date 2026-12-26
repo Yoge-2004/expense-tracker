@@ -57,7 +57,7 @@ export const AppTooltip: React.FC<AppTooltipProps> = ({
   const [visible, setVisible] = useState(false);
   const [anchorRect, setAnchorRect] = useState<AnchorRect | null>(null);
   const [bubbleWidth, setBubbleWidth] = useState(0);
-  const anchorRef = useRef<View>(null);
+  const anchorRef = useRef<React.ComponentRef<typeof View>>(null);
   const hoverTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -77,7 +77,7 @@ export const AppTooltip: React.FC<AppTooltipProps> = ({
   const measureAnchor = useCallback(() => {
     const node = anchorRef.current;
     if (!node || typeof node.measureInWindow !== 'function') return;
-    node.measureInWindow((x, y, width, height) => {
+    node.measureInWindow((x: number, y: number, width: number, height: number) => {
       if (
         Number.isFinite(x) &&
         Number.isFinite(y) &&
