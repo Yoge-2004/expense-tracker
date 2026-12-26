@@ -45,6 +45,8 @@ import { LoggingMomentum, computeLoggingMomentum } from '../../utils/loggingMome
 import { IncomeFormTab } from '../../components/forms/IncomeFormTab';
 import { SavingsGoalFormTab } from '../../components/forms/SavingsGoalFormTab';
 import { BudgetFormTab } from '../../components/forms/BudgetFormTab';
+import { AddExpenseSidePanel, AddRecordTab } from '../../components/forms/AddExpenseSidePanel';
+import { AddExpenseTabBar } from '../../components/forms/AddExpenseTabBar';
 import { screenStyles as styles } from '../../components/forms/screenStyles';
 
 /** Multi-tab entry screen for creating or editing expenses, incomes, budgets, and savings goals. */
@@ -59,7 +61,7 @@ export default function AddExpenseScreen() {
   } = useWindowSizeClass();
 
   const params = useLocalSearchParams<{
-    editType?: 'expense' | 'income' | 'savings' | 'budget';
+    editType?: AddRecordTab;
     editId?: string;
     editDescription?: string;
     editAmount?: string;
@@ -89,7 +91,7 @@ export default function AddExpenseScreen() {
   }>();
 
   const isEditMode = Boolean(params.editId && params.editId !== 'undefined' && params.editId !== '');
-  const [activeTab, setActiveTab] = useState<'expense' | 'income' | 'savings' | 'budget'>(() => params.editType || 'expense');
+  const [activeTab, setActiveTab] = useState<AddRecordTab>(() => params.editType || 'expense');
 
   // Categories hook
   const {
@@ -426,51 +428,7 @@ export default function AddExpenseScreen() {
 
         {/* Tab Switcher: hairline underline tabs */}
         {!isEditMode && (
-          <View style={[styles.tabsWrap, { borderBottomColor: c.border }]} accessibilityRole="tablist">
-            {(
-              [
-                { id: 'expense', label: 'Expense', icon: 'receipt-outline', color: c.primary },
-                { id: 'income', label: 'Income', icon: 'arrow-down-circle-outline', color: c.success },
-                { id: 'savings', label: 'Goal', icon: 'flag-outline', color: c.warning },
-                { id: 'budget', label: 'Budget', icon: 'pie-chart-outline', color: c.primary },
-              ] as const
-            ).map((tab) => {
-              const isActive = activeTab === tab.id;
-              const ink = ensureColorContrast(tab.color, c.bg, 4.5);
-              return (
-                <TouchableOpacity
-                  key={tab.id}
-                  accessibilityRole="tab"
-                  accessibilityState={{ selected: isActive }}
-                  onPress={() => {
-                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-                    setActiveTab(tab.id);
-                  }}
-                  style={[
-                    styles.tabBtn,
-                    isActive && { borderBottomColor: ink },
-                  ]}
-                >
-                  <Ionicons
-                    name={tab.icon}
-                    size={15}
-                    color={isActive ? ink : c.textMuted}
-                  />
-                  <Text
-                    style={[
-                      styles.tabBtnText,
-                      {
-                        color: isActive ? ink : c.textMuted,
-                        fontWeight: isActive ? '700' : '500',
-                      },
-                    ]}
-                  >
-                    {tab.label}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
-          </View>
+          <AddExpenseTabBar colors={c} activeTab={activeTab} onSelectTab={setActiveTab} />
         )}
 
         {/* Tab Body Rendering (2-column form + contextual workspace panel on >= 840dp) */}
@@ -538,84 +496,15 @@ export default function AddExpenseScreen() {
           </View>
 
           {isAtLeastExpanded && (
-            <View
-              style={{
-                flex: 0.85,
-                minWidth: 260,
-                backgroundColor: c.card,
-                borderRadius: 20,
-                borderWidth: 1,
-                borderColor: c.border,
-                padding: 20,
-                gap: 14,
-              }}
-            >
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                <Ionicons
-                  name={isEditMode ? 'create-outline' : 'sparkles-outline'}
-                  size={17}
-                  color={ensureColorContrast(c.primary, c.card, 4.5)}
-                />
-                <Text style={{ color: c.text, fontSize: 15, fontWeight: '700' }}>
-                  {isEditMode ? 'Editing context' : 'Entry overview'}
-                </Text>
-              </View>
-
-              <View style={{ gap: 8 }}>
-                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <Text style={{ color: c.textMuted, fontSize: 12.5 }}>Record type</Text>
-                  <Text style={{ color: c.text, fontSize: 13, fontWeight: '600', textTransform: 'capitalize' }}>
-                    {activeTab}
-                  </Text>
-                </View>
-                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <Text style={{ color: c.textMuted, fontSize: 12.5 }}>Currency</Text>
-                  <Text numeric style={{ color: c.text, fontSize: 13, fontWeight: '600' }}>
-                    {currency} ({currSymbol})
-                  </Text>
-                </View>
-                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <Text style={{ color: c.textMuted, fontSize: 12.5 }}>Categories loaded</Text>
-                  <Text numeric style={{ color: c.text, fontSize: 13, fontWeight: '600' }}>
-                    {categories.length}
-                  </Text>
-                </View>
-              </View>
-
-              <View style={{ height: 1, backgroundColor: c.border }} />
-
-              <Text style={{ color: c.textMuted, fontSize: 12.5, lineHeight: 18 }}>
-                {activeTab === 'expense'
-                  ? 'Log one-off or recurring expenses, attach receipts, or switch to a spending cap anytime.'
-                  : activeTab === 'income'
-                  ? 'Track salary inflows, reimbursements, or recurring credits to keep your monthly net accurate.'
-                  : activeTab === 'savings'
-                  ? 'Set a target amount and optional monthly deposit cadence to track goal momentum.'
-                  : 'Assign a monthly spending limit per category to surface pacing alerts on your dashboard.'}
-              </Text>
-
-              <TouchableOpacity
-                activeOpacity={0.8}
-                onPress={() => setShowCategoryModal(true)}
-                style={{
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: 8,
-                  paddingVertical: 11,
-                  paddingHorizontal: 14,
-                  borderRadius: 12,
-                  backgroundColor: c.fillSubtle,
-                  borderWidth: 1,
-                  borderColor: c.border,
-                }}
-              >
-                <Ionicons name="pricetags-outline" size={16} color={ensureColorContrast(c.primary, c.fillSubtle, 4.5)} />
-                <Text style={{ color: c.text, fontSize: 13, fontWeight: '600' }}>
-                  Manage categories
-                </Text>
-              </TouchableOpacity>
-            </View>
+            <AddExpenseSidePanel
+              colors={c}
+              activeTab={activeTab}
+              isEditMode={isEditMode}
+              currency={currency}
+              currSymbol={currSymbol}
+              categoryCount={categories.length}
+              onManageCategories={() => setShowCategoryModal(true)}
+            />
           )}
         </View>
       </ThemedScrollView>
