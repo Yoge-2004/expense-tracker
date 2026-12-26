@@ -16,14 +16,14 @@ import java.util.Locale;
 import java.util.TimeZone;
 
 import com.example.expensetracker.infrastructure.logging.LoggingUtils;
-import com.example.expensetracker.infrastructure.resilience.ResilientRoutingDataSource;
+import com.example.expensetracker.infrastructure.resilience.fallback.ResilientRoutingDataSource;
 
 /**
  * Provides a local emergency datastore for environments where the primary database
  * becomes temporarily unreachable. The local store is NOT treated as a replica:
  * it is a mirror that is refreshed while the primary is healthy, and whatever is written
  * to it during an outage is merged back into the primary when it recovers (see
- * {@link com.example.expensetracker.infrastructure.resilience.FallbackRecoveryCoordinator}).
+ * {@link com.example.expensetracker.infrastructure.resilience.fallback.FallbackRecoveryCoordinator}).
  * Production authority remains Neon PostgreSQL.
  */
 @Slf4j

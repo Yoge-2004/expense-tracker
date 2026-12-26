@@ -36,7 +36,7 @@ import com.example.expensetracker.domain.income.repository.IncomeRepository;
 import com.example.expensetracker.domain.user.model.User;
 import com.example.expensetracker.domain.user.repository.UserRepository;
 import com.example.expensetracker.infrastructure.exception.ResourceNotFoundException;
-import com.example.expensetracker.infrastructure.resilience.DatabaseSnapshotService;
+import com.example.expensetracker.infrastructure.resilience.snapshot.DatabaseSnapshotService;
 import com.example.expensetracker.infrastructure.exception.BadRequestException;
 import com.example.expensetracker.infrastructure.exception.ForbiddenException;
 import com.example.expensetracker.domain.user.security.StepUpPinVerifier;

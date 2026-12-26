@@ -4,7 +4,7 @@ import com.example.expensetracker.domain.user.model.Role;
 import com.example.expensetracker.domain.user.model.User;
 import com.example.expensetracker.domain.user.repository.UserRepository;
 import com.example.expensetracker.infrastructure.logging.LoggingUtils;
-import com.example.expensetracker.infrastructure.resilience.PostRestoreHook;
+import com.example.expensetracker.infrastructure.resilience.fallback.PostRestoreHook;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.LocalDateTime;

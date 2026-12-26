@@ -1,8 +1,8 @@
 package com.example.expensetracker.infrastructure.health;
 
 import com.example.expensetracker.domain.user.security.CustomUserDetailsService;
-import com.example.expensetracker.infrastructure.resilience.FallbackRecoveryCoordinator;
-import com.example.expensetracker.infrastructure.resilience.ResilientRoutingDataSource;
+import com.example.expensetracker.infrastructure.resilience.fallback.FallbackRecoveryCoordinator;
+import com.example.expensetracker.infrastructure.resilience.fallback.ResilientRoutingDataSource;
 import com.example.expensetracker.infrastructure.security.web.BrowserSessionCookieService;
 import com.example.expensetracker.infrastructure.security.jwt.JwtAuthenticationFilter;
 import com.example.expensetracker.infrastructure.security.jwt.JwtService;

@@ -27,9 +27,9 @@ import com.example.expensetracker.domain.user.security.StepUpPinVerifier;
 import com.example.expensetracker.infrastructure.exception.BadRequestException;
 import com.example.expensetracker.infrastructure.exception.ForbiddenException;
 import com.example.expensetracker.infrastructure.logging.LoggingUtils;
-import com.example.expensetracker.infrastructure.resilience.FallbackRecoveryCoordinator;
-import com.example.expensetracker.infrastructure.resilience.HfDatabaseProperties;
-import com.example.expensetracker.infrastructure.resilience.HuggingFaceDatabaseFailoverService;
+import com.example.expensetracker.infrastructure.resilience.fallback.FallbackRecoveryCoordinator;
+import com.example.expensetracker.infrastructure.resilience.sync.HfDatabaseProperties;
+import com.example.expensetracker.infrastructure.resilience.sync.HuggingFaceDatabaseFailoverService;
 
 /**
  * Implementation of {@link AdminResilienceService} providing deep multi-cloud
