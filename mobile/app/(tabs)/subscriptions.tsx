@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useEffect, useRef } from 'react';
+import React, { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import {
   View,
   StyleSheet,
@@ -379,6 +379,20 @@ export default function SubscriptionsScreen() {
   const netRecurringFlow = monthlyIncomeTotal - (monthlyExpenseTotal + monthlySavingsTotal);
   const totalCommitmentCount = subscriptions.length + recurringIncomes.length + recurringSavings.length;
 
+  const isScreenFocused = useIsFocused();
+  const subscriptionShortcuts = useMemo(
+    () => [
+      { key: '1', handler: () => setActiveTab('all') },
+      { key: '2', handler: () => setActiveTab('expenses') },
+      { key: '3', handler: () => setActiveTab('incomes') },
+      { key: '4', handler: () => setActiveTab('savings') },
+      { key: 'r', handler: () => onRefresh() },
+    ],
+    [onRefresh]
+  );
+
+  useKeyboardShortcuts(subscriptionShortcuts, isScreenFocused);
+
   if (isLoading && !refreshing && totalCommitmentCount === 0) {
     return (
       <ImmersiveLoader
@@ -416,20 +430,6 @@ export default function SubscriptionsScreen() {
       </View>
     );
   }
-
-  const isScreenFocused = useIsFocused();
-  const subscriptionShortcuts = useMemo(
-    () => [
-      { key: '1', handler: () => setActiveTab('all') },
-      { key: '2', handler: () => setActiveTab('expenses') },
-      { key: '3', handler: () => setActiveTab('incomes') },
-      { key: '4', handler: () => setActiveTab('savings') },
-      { key: 'r', handler: () => onRefresh() },
-    ],
-    [onRefresh]
-  );
-
-  useKeyboardShortcuts(subscriptionShortcuts, isScreenFocused);
 
   const showExpenses = activeTab === 'all' || activeTab === 'expenses';
   const showIncomes = activeTab === 'all' || activeTab === 'incomes';

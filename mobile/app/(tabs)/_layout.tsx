@@ -342,7 +342,17 @@ export default function TabLayout() {
   );
 }
 
+type TabBarNavigationProp = {
+  emit: (event: {
+    type: string;
+    target?: string;
+    canPreventDefault?: boolean;
+  }) => { defaultPrevented?: boolean };
+  navigate: (name: string, params?: object) => void;
+};
+
 interface AdaptiveNavigationRailProps extends CustomTabBarProps {
+  navigation?: TabBarNavigationProp;
   mode: AdaptiveNavigationMode;
   colors: ThemeColors;
   activeColor: string;
@@ -417,18 +427,18 @@ function AdaptiveNavigationRail({
           const tint = focused ? activeColor : inactiveColor;
 
           const onPress = () => {
-            const event = navigation.emit({
+            const event = navigation?.emit({
               type: 'tabPress',
               target: route.key,
               canPreventDefault: true,
             });
-            if (!focused && !event.defaultPrevented) {
-              navigation.navigate(route.name, route.params);
+            if (!focused && !event?.defaultPrevented) {
+              navigation?.navigate(route.name, route.params);
             }
           };
 
           const onLongPress = () => {
-            navigation.emit({
+            navigation?.emit({
               type: 'tabLongPress',
               target: route.key,
             });
