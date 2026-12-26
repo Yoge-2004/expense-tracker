@@ -191,3 +191,39 @@ test("reports-plugin.js parses cleanly as valid ESM", () => {
   assert.match(src, /startImportJob/);
   new vm.Script(src.replace(/^export /gm, ""));
 });
+
+test("html-partials: mounts local partials and blocks unsafe URL schemes", async () => {
+  const { mountHtmlPartials } = await loadBrowserEsm(path.join(FE_JS, "core/html-partials.js"));
+  const replaced = [];
+  const fakeDoc = {
+    createElement: () => ({ innerHTML: "", get content() { return this.innerHTML; } }),
+  };
+  const makeSlot = (attr) => ({
+    getAttribute: () => attr,
+    replaceWith: (content) => replaced.push({ attr, content }),
+  });
+  const root = {
+    ownerDocument: fakeDoc,
+    querySelectorAll: () => [
+      makeSlot("partials/dashboard-modals.html"),
+      makeSlot("https://evil.example/x.html"),
+      makeSlot("javascript:alert(1)"),
+    ],
+  };
+  const fetcher = async (url) => ({
+    ok: true,
+    status: 200,
+    text: async () => `<dialog id="loaded">${url}</dialog>`,
+  });
+  const count = await mountHtmlPartials(root, fetcher);
+  assert.equal(count, 1);
+  assert.equal(replaced.length, 1);
+  assert.equal(replaced[0].attr, "partials/dashboard-modals.html");
+  assert.match(replaced[0].content, /<dialog id="loaded">/);
+
+  // Verify the real extracted partial exists and contains key modal IDs
+  const realPartial = fs.readFileSync(path.resolve(__dirname, "../partials/dashboard-modals.html"), "utf8");
+  for (const id of ["expenseModal", "incomeModal", "cmdPalette", "helpModal"]) {
+    assert.ok(realPartial.includes(`id="${id}"`), `Missing modal #${id} in dashboard-modals.html`);
+  }
+});

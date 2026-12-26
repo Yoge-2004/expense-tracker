@@ -3,6 +3,7 @@
  * @description Main dashboard page controller coordinating KPI cards, ledgers, charts, modals, notifications, live ML assistance, and appearance sync.
  */
 import { CURRENCIES, populateCurrencySelect } from "../core/currencies.js";
+import { mountHtmlPartials } from "../core/html-partials.js";
 import { initAiInsightsEnricher } from "../features/ai-insights-plugin.js";
 import { initLiveNotifications } from "../features/notifications-plugin.js";
 import { initExpenseAutoCategory } from "../features/expense-ai-plugin.js";
@@ -55,6 +56,7 @@ import { ThemeStudio } from "../components/theme-studio.js";
 const bus = new EventBus();
 const session = new SessionStore();
 if (!session.isAuthed) window.location.replace("index.html");
+await mountHtmlPartials();
 
 const http = new HttpClient(session);
 const auth = new AuthService(http, session);
