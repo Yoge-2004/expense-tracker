@@ -14,9 +14,9 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import com.example.expensetracker.domain.ai.dto.ReceiptTextRequest;
 import com.example.expensetracker.domain.notification.dto.NotificationRequests;
-import com.example.expensetracker.domain.user.dto.DeleteAccountRequest;
-import com.example.expensetracker.domain.user.dto.UserAppearanceDto;
-import com.example.expensetracker.domain.user.dto.WebAuthnFinishRequest;
+import com.example.expensetracker.domain.user.dto.profile.DeleteAccountRequest;
+import com.example.expensetracker.domain.user.dto.profile.UserAppearanceDto;
+import com.example.expensetracker.domain.user.dto.auth.WebAuthnFinishRequest;
 
 
 

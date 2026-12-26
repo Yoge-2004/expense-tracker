@@ -20,8 +20,8 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 
-import com.example.expensetracker.domain.admin.dto.AdminLogEntryDto;
-import com.example.expensetracker.domain.admin.dto.AdminTelemetryDto;
+import com.example.expensetracker.domain.admin.dto.ops.AdminLogEntryDto;
+import com.example.expensetracker.domain.admin.dto.ops.AdminTelemetryDto;
 import com.example.expensetracker.domain.admin.model.AdminAuditLog;
 import com.example.expensetracker.domain.admin.repository.AdminAuditLogRepository;
 import com.example.expensetracker.domain.admin.service.audit.AdminAuditService;

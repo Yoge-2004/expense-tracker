@@ -23,8 +23,8 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.example.expensetracker.domain.admin.dto.AdminSummaryMetricsDto;
-import com.example.expensetracker.domain.admin.dto.AdminVolumeTrendDto;
+import com.example.expensetracker.domain.admin.dto.ops.AdminSummaryMetricsDto;
+import com.example.expensetracker.domain.admin.dto.ops.AdminVolumeTrendDto;
 import com.example.expensetracker.domain.admin.model.PlatformDailyMetrics;
 import com.example.expensetracker.domain.admin.repository.PlatformDailyMetricsRepository;
 import com.example.expensetracker.domain.expense.repository.ExpenseRepository;

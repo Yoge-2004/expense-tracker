@@ -1,6 +1,6 @@
 package com.example.expensetracker.domain.admin.service.users;
 
-import com.example.expensetracker.domain.admin.dto.AdminPermissionsDto;
+import com.example.expensetracker.domain.admin.dto.user.AdminPermissionsDto;
 import com.example.expensetracker.domain.user.model.Role;
 import com.example.expensetracker.domain.user.model.User;
 

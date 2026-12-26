@@ -17,8 +17,8 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 
-import com.example.expensetracker.domain.user.dto.AuthResponse;
-import com.example.expensetracker.domain.user.dto.UserDto;
+import com.example.expensetracker.domain.user.dto.auth.AuthResponse;
+import com.example.expensetracker.domain.user.dto.profile.UserDto;
 import com.example.expensetracker.domain.user.model.User;
 
 

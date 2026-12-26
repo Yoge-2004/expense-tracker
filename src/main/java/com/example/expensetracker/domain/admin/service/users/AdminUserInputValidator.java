@@ -1,6 +1,6 @@
 package com.example.expensetracker.domain.admin.service.users;
 
-import com.example.expensetracker.domain.admin.dto.AdminUserDto;
+import com.example.expensetracker.domain.admin.dto.user.AdminUserDto;
 import com.example.expensetracker.domain.user.model.Role;
 import com.example.expensetracker.domain.user.model.User;
 import com.example.expensetracker.infrastructure.exception.BadRequestException;

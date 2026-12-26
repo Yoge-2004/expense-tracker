@@ -19,8 +19,8 @@ import java.util.UUID;
 import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import com.example.expensetracker.domain.admin.dto.AdminBroadcastRequest;
-import com.example.expensetracker.domain.admin.dto.AdminBroadcastResultDto;
+import com.example.expensetracker.domain.admin.dto.ops.AdminBroadcastRequest;
+import com.example.expensetracker.domain.admin.dto.ops.AdminBroadcastResultDto;
 import com.example.expensetracker.domain.notification.model.NotificationType;
 import com.example.expensetracker.domain.notification.service.NotificationService;
 import com.example.expensetracker.domain.notification.service.rule.PendingNotification;

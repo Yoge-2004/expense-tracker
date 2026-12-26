@@ -19,7 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.example.expensetracker.domain.admin.model.AdminAuditLog;
 import com.example.expensetracker.domain.admin.repository.AdminAuditLogRepository;
 import com.example.expensetracker.domain.expense.model.Expense;
-import com.example.expensetracker.domain.user.dto.UserAppearanceDto;
+import com.example.expensetracker.domain.user.dto.profile.UserAppearanceDto;
 import com.example.expensetracker.domain.user.model.Role;
 import com.example.expensetracker.domain.user.model.User;
 import com.example.expensetracker.domain.user.repository.UserRepository;

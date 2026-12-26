@@ -16,8 +16,8 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import com.example.expensetracker.domain.admin.dto.AdminSummaryMetricsDto;
-import com.example.expensetracker.domain.admin.dto.AdminVolumeTrendDto;
+import com.example.expensetracker.domain.admin.dto.ops.AdminSummaryMetricsDto;
+import com.example.expensetracker.domain.admin.dto.ops.AdminVolumeTrendDto;
 import com.example.expensetracker.domain.admin.repository.PlatformDailyMetricsRepository;
 import com.example.expensetracker.domain.expense.repository.ExpenseRepository;
 import com.example.expensetracker.domain.income.repository.IncomeRepository;

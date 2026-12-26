@@ -2,8 +2,8 @@ package com.example.expensetracker.domain.admin.service.audit;
 
 import java.util.List;
 
-import com.example.expensetracker.domain.admin.dto.AdminSummaryMetricsDto;
-import com.example.expensetracker.domain.admin.dto.AdminVolumeTrendDto;
+import com.example.expensetracker.domain.admin.dto.ops.AdminSummaryMetricsDto;
+import com.example.expensetracker.domain.admin.dto.ops.AdminVolumeTrendDto;
 
 
 

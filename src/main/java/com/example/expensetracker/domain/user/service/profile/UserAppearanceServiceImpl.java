@@ -13,7 +13,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Pattern;
 
-import com.example.expensetracker.domain.user.dto.UserAppearanceDto;
+import com.example.expensetracker.domain.user.dto.profile.UserAppearanceDto;
 import com.example.expensetracker.domain.user.model.User;
 import com.example.expensetracker.domain.user.model.UserAppearance;
 import com.example.expensetracker.domain.user.repository.UserAppearanceRepository;

@@ -11,7 +11,7 @@ import java.util.Map;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.*;
 
-import com.example.expensetracker.domain.user.dto.UserDto;
+import com.example.expensetracker.domain.user.dto.profile.UserDto;
 import com.example.expensetracker.domain.user.model.User;
 
 

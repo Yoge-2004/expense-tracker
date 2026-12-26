@@ -1,7 +1,7 @@
 package com.example.expensetracker.domain.user.api;
 
-import com.example.expensetracker.domain.user.dto.WebAuthnFinishRequest;
-import com.example.expensetracker.domain.user.dto.WebAuthnLoginOptionsRequest;
+import com.example.expensetracker.domain.user.dto.auth.WebAuthnFinishRequest;
+import com.example.expensetracker.domain.user.dto.auth.WebAuthnLoginOptionsRequest;
 import com.example.expensetracker.domain.user.model.User;
 import com.example.expensetracker.domain.user.security.CustomUserDetailsService;
 import com.example.expensetracker.domain.user.service.profile.UserService;

@@ -1,7 +1,7 @@
 package com.example.expensetracker.domain.admin.service.ops;
 
-import com.example.expensetracker.domain.admin.dto.AdminBroadcastRequest;
-import com.example.expensetracker.domain.admin.dto.AdminBroadcastResultDto;
+import com.example.expensetracker.domain.admin.dto.ops.AdminBroadcastRequest;
+import com.example.expensetracker.domain.admin.dto.ops.AdminBroadcastResultDto;
 import com.example.expensetracker.domain.user.model.User;
 
 

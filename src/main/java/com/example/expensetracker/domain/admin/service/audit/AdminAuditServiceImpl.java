@@ -13,7 +13,7 @@ import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.Objects;
 
-import com.example.expensetracker.domain.admin.dto.AdminAuditLogDto;
+import com.example.expensetracker.domain.admin.dto.ops.AdminAuditLogDto;
 import com.example.expensetracker.domain.admin.model.AdminAuditLog;
 import com.example.expensetracker.domain.admin.repository.AdminAuditLogRepository;
 import com.example.expensetracker.infrastructure.logging.LoggingUtils;

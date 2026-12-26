@@ -3,7 +3,7 @@ package com.example.expensetracker.domain.admin.service.audit;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
-import com.example.expensetracker.domain.admin.dto.AdminAuditLogDto;
+import com.example.expensetracker.domain.admin.dto.ops.AdminAuditLogDto;
 
 
 /**

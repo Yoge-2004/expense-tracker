@@ -14,7 +14,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.example.expensetracker.domain.admin.config.MlRetrainingProperties;
-import com.example.expensetracker.domain.admin.dto.AdminMlStatsDto;
+import com.example.expensetracker.domain.admin.dto.ml.AdminMlStatsDto;
 import com.example.expensetracker.domain.admin.service.audit.AdminAuditService;
 import com.example.expensetracker.domain.ai.model.MlFeedback;
 import com.example.expensetracker.domain.ai.repository.MlFeedbackRepository;

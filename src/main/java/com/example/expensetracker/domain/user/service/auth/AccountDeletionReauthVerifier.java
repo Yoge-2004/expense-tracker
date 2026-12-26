@@ -1,6 +1,6 @@
 package com.example.expensetracker.domain.user.service.auth;
 
-import com.example.expensetracker.domain.user.dto.DeleteAccountRequest;
+import com.example.expensetracker.domain.user.dto.profile.DeleteAccountRequest;
 import com.example.expensetracker.domain.user.model.User;
 
 /**

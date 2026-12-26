@@ -1,6 +1,6 @@
 package com.example.expensetracker.domain.user.service.profile;
 
-import com.example.expensetracker.domain.user.dto.UserAppearanceDto;
+import com.example.expensetracker.domain.user.dto.profile.UserAppearanceDto;
 
 
 /**

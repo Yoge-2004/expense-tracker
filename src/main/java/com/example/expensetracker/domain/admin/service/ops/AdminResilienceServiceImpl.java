@@ -20,7 +20,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
-import com.example.expensetracker.domain.admin.dto.AdminDatabaseTopologyDto;
+import com.example.expensetracker.domain.admin.dto.ops.AdminDatabaseTopologyDto;
 import com.example.expensetracker.domain.admin.service.audit.AdminAuditService;
 import com.example.expensetracker.domain.user.model.User;
 import com.example.expensetracker.domain.user.security.StepUpPinVerifier;

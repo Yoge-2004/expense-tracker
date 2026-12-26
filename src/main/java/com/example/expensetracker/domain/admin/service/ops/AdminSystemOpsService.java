@@ -2,8 +2,8 @@ package com.example.expensetracker.domain.admin.service.ops;
 
 import java.util.List;
 
-import com.example.expensetracker.domain.admin.dto.AdminLogEntryDto;
-import com.example.expensetracker.domain.admin.dto.AdminTelemetryDto;
+import com.example.expensetracker.domain.admin.dto.ops.AdminLogEntryDto;
+import com.example.expensetracker.domain.admin.dto.ops.AdminTelemetryDto;
 import com.example.expensetracker.domain.user.model.User;
 
 

@@ -4,8 +4,8 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import java.util.Map;
 
-import com.example.expensetracker.domain.admin.dto.AdminMlFeedbackItemDto;
-import com.example.expensetracker.domain.admin.dto.AdminMlStatsDto;
+import com.example.expensetracker.domain.admin.dto.ml.AdminMlFeedbackItemDto;
+import com.example.expensetracker.domain.admin.dto.ml.AdminMlStatsDto;
 import com.example.expensetracker.domain.ai.dto.MlClassificationRequest;
 import com.example.expensetracker.domain.ai.dto.MlClassificationResponse;
 import com.example.expensetracker.domain.user.model.User;

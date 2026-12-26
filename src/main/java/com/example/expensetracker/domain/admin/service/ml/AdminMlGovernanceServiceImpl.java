@@ -2,8 +2,8 @@ package com.example.expensetracker.domain.admin.service.ml;
 
 import com.example.expensetracker.infrastructure.logging.LoggingUtils;
 import com.example.expensetracker.domain.admin.config.MlRetrainingProperties;
-import com.example.expensetracker.domain.admin.dto.AdminMlFeedbackItemDto;
-import com.example.expensetracker.domain.admin.dto.AdminMlStatsDto;
+import com.example.expensetracker.domain.admin.dto.ml.AdminMlFeedbackItemDto;
+import com.example.expensetracker.domain.admin.dto.ml.AdminMlStatsDto;
 import com.example.expensetracker.domain.admin.service.audit.AdminAuditService;
 import com.example.expensetracker.domain.ai.dto.MlClassificationRequest;
 import com.example.expensetracker.domain.ai.dto.MlClassificationResponse;

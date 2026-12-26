@@ -1,6 +1,6 @@
 package com.example.expensetracker.domain.user.mapper;
 
-import com.example.expensetracker.domain.user.dto.UserDto;
+import com.example.expensetracker.domain.user.dto.profile.UserDto;
 import com.example.expensetracker.domain.user.model.User;
 
 

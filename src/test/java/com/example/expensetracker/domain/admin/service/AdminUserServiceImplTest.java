@@ -1,12 +1,12 @@
 package com.example.expensetracker.domain.admin.service;
 
-import com.example.expensetracker.domain.admin.dto.AdminPermissionsDto;
-import com.example.expensetracker.domain.admin.dto.AdminUserCreateRequest;
-import com.example.expensetracker.domain.admin.dto.AdminUserDetailDto;
-import com.example.expensetracker.domain.admin.dto.AdminUserDto;
-import com.example.expensetracker.domain.admin.dto.AdminUserRoleUpdateRequest;
-import com.example.expensetracker.domain.admin.dto.AdminUserStatusUpdateRequest;
-import com.example.expensetracker.domain.admin.dto.AdminUserUpdateRequest;
+import com.example.expensetracker.domain.admin.dto.user.AdminPermissionsDto;
+import com.example.expensetracker.domain.admin.dto.user.AdminUserCreateRequest;
+import com.example.expensetracker.domain.admin.dto.user.AdminUserDetailDto;
+import com.example.expensetracker.domain.admin.dto.user.AdminUserDto;
+import com.example.expensetracker.domain.admin.dto.user.AdminUserRoleUpdateRequest;
+import com.example.expensetracker.domain.admin.dto.user.AdminUserStatusUpdateRequest;
+import com.example.expensetracker.domain.admin.dto.user.AdminUserUpdateRequest;
 import com.example.expensetracker.domain.admin.service.audit.AdminAuditService;
 import com.example.expensetracker.domain.admin.service.audit.AdminMetricsService;
 import com.example.expensetracker.domain.admin.service.users.AdminAuthorizationPolicy;

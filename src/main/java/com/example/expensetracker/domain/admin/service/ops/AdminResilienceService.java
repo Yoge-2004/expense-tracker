@@ -2,7 +2,7 @@ package com.example.expensetracker.domain.admin.service.ops;
 
 import java.util.Map;
 
-import com.example.expensetracker.domain.admin.dto.AdminDatabaseTopologyDto;
+import com.example.expensetracker.domain.admin.dto.ops.AdminDatabaseTopologyDto;
 import com.example.expensetracker.domain.user.model.User;
 
 

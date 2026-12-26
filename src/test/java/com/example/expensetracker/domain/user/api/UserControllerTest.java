@@ -1,6 +1,6 @@
 package com.example.expensetracker.domain.user.api;
 
-import com.example.expensetracker.domain.user.dto.UserAppearanceDto;
+import com.example.expensetracker.domain.user.dto.profile.UserAppearanceDto;
 import com.example.expensetracker.domain.user.model.User;
 import com.example.expensetracker.domain.user.security.CustomUserDetailsService;
 import com.example.expensetracker.domain.user.security.UserSecurity;
