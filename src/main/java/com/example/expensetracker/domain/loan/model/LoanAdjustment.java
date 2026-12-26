@@ -72,7 +72,7 @@ public class LoanAdjustment extends BaseEntity {
     /**
      * Optional notes describing the occasion or reason (e.g., "Goa trip hotel split", "Dinner at cafe").
      */
-    @Column(length = 255)
+    @Column
     private String notes;
 
     /**

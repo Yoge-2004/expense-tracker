@@ -101,9 +101,6 @@ public interface UserRepository extends JpaRepository<User, Long> {
     boolean existsByUsernameIgnoreCase(String username);
 
     /**
-     * Paginated search for users across name, email, and username with optional role filter.
-     */
-    /**
      * Admin search. Parameters are never null (see {@link SearchPatterns}): {@code hasQuery} / {@code hasRole}
      * say whether a filter applies, {@code pattern} is always a real LIKE pattern and {@code role} always a real
      * value (ignored when {@code hasRole} is false).

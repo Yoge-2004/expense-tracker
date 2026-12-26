@@ -74,12 +74,6 @@ public record GoogleOAuthProperties(
     }
 
     /**
-     * Merges {@code clientId} (splitting commas if present) and {@code allowedClientIds}
-     * into an immutable set of trimmed, non-blank OAuth client IDs.
-     *
-     * @return immutable set of allowed OAuth client IDs
-     */
-    /**
      * Returns the primary Google OAuth Client ID suitable for frontend sign-in configuration
      * (first comma-delimited entry of {@code clientId}, or first non-blank entry of
      * {@code allowedClientIds}), or an empty string if unconfigured.

@@ -144,7 +144,7 @@ public class ResilientFallbackDataSourceConfig {
         primaryConfig.setConnectionTestQuery("SELECT 1");
         primaryConfig.setInitializationFailTimeout(-1);
         primaryConfig.setMaximumPoolSize(hikariMaximumPoolSize > 0 ? hikariMaximumPoolSize : (isPostgresPrimary ? 5 : 10));
-        primaryConfig.setMinimumIdle(hikariMinimumIdle >= 0 ? hikariMinimumIdle : 0);
+        primaryConfig.setMinimumIdle(Math.max(hikariMinimumIdle, 0));
         primaryConfig.setPoolName("PrimaryHikariPool");
 
         if (hikariIdleTimeoutMs >= 0) {

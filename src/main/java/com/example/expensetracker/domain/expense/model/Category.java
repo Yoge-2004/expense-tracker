@@ -72,6 +72,6 @@ public class Category extends BaseEntity {
      * Mapped via the {@code category} field on {@link Expense}.
      * Fetched lazily to prevent unintended data loading.
      */
-    @OneToMany(mappedBy = "category", fetch = FetchType.LAZY)
+    @OneToMany(mappedBy = "category")
     private List<Expense> expenses;
 }
