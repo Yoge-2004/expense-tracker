@@ -11,8 +11,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -43,9 +42,9 @@ import java.util.Map;
 @RestController
 @RequestMapping("/api/health")
 @Tag(name = "Health", description = "System liveness, readiness, and runtime stack diagnostics.")
+@Slf4j
 public class HealthController {
 
-    private static final Logger log = LoggerFactory.getLogger(HealthController.class);
     private static final String DEFAULT_DATABASE_MODE = "PRIMARY";
     private static final String FALLBACK_BOOT_VERSION = "4.2";
     private static final String FALLBACK_SPRING_VERSION = "7.1";

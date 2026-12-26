@@ -5,16 +5,14 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.extern.slf4j.Slf4j;
 
 /**
  * Shared factory for owner-only temporary files ({@code rw-------}) and directories ({@code rwx------})
  * with portable non-POSIX fallback (DRY).
  */
+@Slf4j
 public final class RestrictedTempFiles {
-
-    private static final Logger log = LoggerFactory.getLogger(RestrictedTempFiles.class);
 
     private RestrictedTempFiles() {}
 

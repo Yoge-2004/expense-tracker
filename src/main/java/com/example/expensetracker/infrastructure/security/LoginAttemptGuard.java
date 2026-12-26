@@ -1,8 +1,7 @@
 package com.example.expensetracker.infrastructure.security;
 
 import jakarta.servlet.http.HttpServletRequest;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -38,9 +37,8 @@ import com.example.expensetracker.infrastructure.logging.LoggingUtils;
  * @author Yogeshwaran
  */
 @Component
+@Slf4j
 public class LoginAttemptGuard {
-
-    private static final Logger log = LoggerFactory.getLogger(LoginAttemptGuard.class);
 
     static final int MAX_FAILURES = 8;
     /** Failures across all addresses before the whole account is locked, as a multiple of the per-address limit. */

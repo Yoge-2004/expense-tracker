@@ -19,8 +19,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.ReentrantLock;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.SmartLifecycle;
@@ -32,9 +31,9 @@ import org.springframework.stereotype.Component;
  */
 @Component
 @ConditionalOnProperty(name = "ml.autostart.enabled", havingValue = "true")
+@Slf4j
 public class MlBackendProcessManager implements SmartLifecycle {
 
-    private static final Logger log = LoggerFactory.getLogger(MlBackendProcessManager.class);
     private static final int DEFAULT_ML_PORT = 8000;
     private static final long STARTUP_HEALTH_TIMEOUT_MS = 10_000L;
     private static final long HEALTH_POLL_INTERVAL_MS = 400L;
