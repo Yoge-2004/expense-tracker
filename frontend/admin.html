@@ -34,6 +34,7 @@
       </div>
       <div class="topbar-right">
         <button type="button" id="openCreateUserBtn" class="btn btn-primary btn-sm">+ Create User</button>
+        <button type="button" id="adminLiveToggle" class="btn btn-sm" aria-pressed="true" title="Auto-refresh live telemetry every 8s"><span class="live-beacon" aria-hidden="true"></span><span id="adminLiveLabel">Live</span></button>
         <button type="button" id="adminRefreshBtn" class="btn btn-sm">Refresh All</button>
         <button type="button" id="purgeCacheBtn" class="btn btn-sm">Purge Cache</button>
         <a href="dashboard.html" class="btn btn-sm">Back to Cockpit</a>
@@ -79,7 +80,7 @@
         <div class="sec-head">
           <div><span class="eyebrow">Identity &amp; Access</span><h2>Registered Users</h2></div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-            <input id="adminUserSearch" aria-label="Search users by name, username, or email" class="input" type="search" enterkeyhint="search" placeholder="Search name, username, or email…" style="width:min(240px,100%);padding:7px 12px;font-size:0.8rem;" />
+            <input id="adminUserSearch" spellcheck="false" autocomplete="off" aria-label="Search users by name, username, or email" class="input" type="search" enterkeyhint="search" placeholder="Search name, username, or email…" style="width:min(240px,100%);padding:7px 12px;font-size:0.8rem;" />
             <div id="adminRoleFilters" class="slicer-pills">
               <button type="button" class="slicer-pill active" data-rfilter="ALL">All</button>
               <button type="button" class="slicer-pill" data-rfilter="ADMIN">Admins</button>
@@ -102,7 +103,7 @@
         <div class="sec-head">
           <div><span class="eyebrow">Global Financial Records</span><h2>Platform Ledger Explorer</h2></div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-            <input id="adminLedgerSearch" aria-label="Filter ledger by description, category, or user" class="input" type="search" enterkeyhint="search" placeholder="Filter description, category, user…" style="width:min(240px,100%);padding:7px 12px;font-size:0.8rem;" />
+            <input id="adminLedgerSearch" spellcheck="false" autocomplete="off" aria-label="Filter ledger by description, category, or user" class="input" type="search" enterkeyhint="search" placeholder="Filter description, category, user…" style="width:min(240px,100%);padding:7px 12px;font-size:0.8rem;" />
             <button type="button" id="exportLedgerJsonBtn" class="btn btn-primary btn-sm">Export Full JSON Ledger</button>
           </div>
         </div>
@@ -153,7 +154,7 @@
         <div class="sec-head">
           <div><span class="eyebrow">JVM Runtime &amp; Server Diagnostics</span><h2>System Telemetry &amp; Spring Logs</h2></div>
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-            <input id="sysLogSearch" aria-label="Filter Spring system logs" class="input" type="search" enterkeyhint="search" placeholder="Filter Spring logs…" style="width:min(210px,100%);padding:7px 12px;font-size:0.8rem;" />
+            <input id="sysLogSearch" spellcheck="false" autocomplete="off" aria-label="Filter Spring system logs" class="input" type="search" enterkeyhint="search" placeholder="Filter Spring logs…" style="width:min(210px,100%);padding:7px 12px;font-size:0.8rem;" />
             <button type="button" id="refreshSysLogsBtn" class="btn btn-sm">Reload Logs</button>
           </div>
         </div>
@@ -204,9 +205,9 @@
       <form id="createUserForm">
         <div class="field-row">
           <div class="field"><label for="cuName">Full Name</label><input id="cuName" class="input" required autocomplete="name" placeholder="Jane Doe" /></div>
-          <div class="field"><label for="cuUsername">Username</label><input id="cuUsername" class="input" required minlength="3" autocomplete="off" spellcheck="false" autocapitalize="none" autocorrect="off" placeholder="janedoe" /></div>
+          <div class="field"><label for="cuUsername">Username</label><input id="cuUsername" class="input" required minlength="3" autocomplete="username" spellcheck="false" autocapitalize="none" autocorrect="off" placeholder="janedoe" /></div>
         </div>
-        <div class="field"><label for="cuEmail">Email</label><input id="cuEmail" class="input" type="email" required autocomplete="off" spellcheck="false" placeholder="jane@company.com" /></div>
+        <div class="field"><label for="cuEmail">Email</label><input id="cuEmail" class="input" type="email" required autocomplete="email" spellcheck="false" placeholder="jane@company.com" /></div>
         <div class="field-row">
           <div class="field"><label for="cuPassword">Initial Password</label><input id="cuPassword" class="input" type="password" required minlength="8" autocomplete="new-password" placeholder="Min 8 characters" /></div>
           <div class="field"><label for="cuRole">Role</label>

@@ -20,14 +20,20 @@ const RBAC_CONTROL_RULES = [
 
 export function createAdminTabRegistry(tabsContainerId = "adminTabs") {
   const loaders = new Map();
+  let activeTab = "users";
 
   function register(tabName, loaderFn) {
     if (tabName && typeof loaderFn === "function") loaders.set(tabName, loaderFn);
     return registry;
   }
 
+  function getActiveTab() {
+    return activeTab;
+  }
+
   function activateTab(btn) {
     const tab = btn.dataset.admTab;
+    if (tab) activeTab = tab;
     document.querySelectorAll(`#${tabsContainerId} [data-adm-tab]`).forEach(b => {
       const active = b === btn;
       b.classList.toggle("active", active);
@@ -37,7 +43,10 @@ export function createAdminTabRegistry(tabsContainerId = "adminTabs") {
     document.querySelectorAll("[data-adm-panel]").forEach(p => {
       const show = p.dataset.admPanel === tab;
       p.hidden = !show;
-      if (show) { p.classList.remove("tab-panel-enter"); void p.offsetWidth; p.classList.add("tab-panel-enter"); }
+      if (show) {
+        p.classList.remove("tab-panel-enter");
+        requestAnimationFrame(() => p.classList.add("tab-panel-enter"));
+      }
     });
     const loader = loaders.get(tab);
     if (loader) loader();
@@ -67,7 +76,7 @@ export function createAdminTabRegistry(tabsContainerId = "adminTabs") {
     });
   }
 
-  const registry = { register, bind };
+  const registry = { register, bind, getActiveTab };
   return registry;
 }
 

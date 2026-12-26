@@ -158,6 +158,8 @@ async function loadAudit() {
 
 async function loadMlStats() {
   const el = document.getElementById("adminMlStats"); if (!el) return;
+  const prevTestVal = document.getElementById("mlTestPredInput")?.value || "";
+  const prevTestOut = document.getElementById("mlTestPredOut")?.textContent || "";
   const [stats, pendingRaw, logsMap] = await Promise.all([
     admin.mlStats().catch(() => ({})),
     admin.pendingFeedback().catch(() => []),
@@ -246,7 +248,7 @@ async function loadMlStats() {
     <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--line-soft);">
       <div class="eyebrow" style="margin-bottom:8px;">Live Model Test Prediction</div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
-        <input id="mlTestPredInput" class="input" style="flex:1;min-width:180px;" placeholder="Test description (e.g. Swiggy biryani 420)..." />
+        <input id="mlTestPredInput" class="input" style="flex:1;min-width:180px;" spellcheck="false" autocomplete="off" placeholder="Test description (e.g. Swiggy biryani 420)…" />
         <button type="button" id="mlTestPredBtn" class="btn btn-sm">Run Test</button>
       </div>
       <div id="mlTestPredOut" class="plan-sub" style="margin-top:8px;"></div>
@@ -264,8 +266,16 @@ async function loadMlStats() {
     </div>
     ${runsHtml}`;
 
+  if (prevTestVal) {
+    const inp = document.getElementById("mlTestPredInput");
+    if (inp) inp.value = prevTestVal;
+  }
+  if (prevTestOut) {
+    const out = document.getElementById("mlTestPredOut");
+    if (out) out.textContent = prevTestOut;
+  }
   const scrollBox = document.getElementById("mlLogScrollBox");
-  if (scrollBox) scrollBox.scrollTop = scrollBox.scrollHeight;
+  if (scrollBox) requestAnimationFrame(() => { scrollBox.scrollTop = scrollBox.scrollHeight; });
   syncMlRetrainPolling(logsMap);
 }
 
@@ -327,7 +337,7 @@ function renderMlTqdmProgress(logsMap, termLines) {
   if (!inProgress && !tqdm) return "";
   const pct = tqdm && !tqdm.indeterminate ? tqdm.percent : null;
   const stage = tqdm ? tqdm.stage : (inProgress ? "Initializing retraining pipeline" : "Last recorded stage");
-  const detail = tqdm ? tqdm.detail : (inProgress ? "Waiting for first progress update..." : "");
+  const detail = tqdm ? tqdm.detail : (inProgress ? "Waiting for first progress update…" : "");
   const runMeta = logsMap?.activeRunId ? ` · ${logsMap.activeRunId}` : "";
   const barWidth = pct != null ? `${pct}%` : "100%";
   const barOpacity = pct != null ? "1" : "0.45";
@@ -352,7 +362,7 @@ function syncMlRetrainPolling(logsMap) {
   const btn = document.getElementById("triggerRetrainBtn");
   if (btn) {
     btn.disabled = inProgress;
-    btn.textContent = inProgress ? "Training in progress..." : "Trigger Retrain";
+    btn.textContent = inProgress ? "Training in progress…" : "Trigger Retrain";
   }
   if (inProgress) {
     mlRetrainWasRunning = true;
@@ -376,7 +386,7 @@ function syncMlRetrainPolling(logsMap) {
             mount.innerHTML = renderMlTqdmProgress(fresh, freshLines);
             scrollBox.innerHTML = freshLines.length
               ? `<div class="log-console" id="mlLogConsole">` + freshLines.map(formatMlLogLine).join("") + `</div>`
-              : `<div class="plan-sub mono" id="mlLogConsole">Waiting for live training output...</div>`;
+              : `<div class="plan-sub mono" id="mlLogConsole">Waiting for live training output…</div>`;
             if (wasNearBottom) scrollBox.scrollTop = scrollBox.scrollHeight;
           }
           if (!fresh?.inProgress) {
@@ -403,6 +413,7 @@ function syncMlRetrainPolling(logsMap) {
 
 async function loadResilience() {
   const el = document.getElementById("resilienceBody"); if (!el) return;
+  const activeResLvl = el.querySelector('[data-log-filter="#springLogConsole"] .slicer-pill.active')?.dataset?.lvl || "all";
   const [st, tel, sysLogsRaw, hfSt] = await Promise.all([
     admin.resilienceStatus().catch(() => ({})),
     admin.telemetry().catch(() => ({})),
@@ -440,6 +451,10 @@ async function loadResilience() {
           msg: l.message || "",
         })).join("")}
       </div>` : `<p class="plan-sub">No Spring Boot system logs available.</p>`}`;
+  if (activeResLvl && activeResLvl !== "all") {
+    const btn = el.querySelector(`[data-log-filter="#springLogConsole"] [data-lvl="${activeResLvl}"]`);
+    if (btn) btn.click();
+  }
 }
 
 function triggerBlobDownload(blob, filename) {
@@ -509,7 +524,15 @@ document.getElementById("adminUsersBody")?.addEventListener("click", async (e) =
 
 async function initAdminConsole() {
   const ok = await loadAdmin();
-  if (ok) await loadExtendedAdminUtilities();
+  _adminHasAccess = Boolean(ok);
+  if (ok) {
+    await loadExtendedAdminUtilities();
+    const activeTab = adminTabs.getActiveTab();
+    if (activeTab === "audit") await loadAudit();
+    else if (activeTab === "ml") await loadMlStats();
+    else if (activeTab === "resilience") await loadResilience();
+    startAdminLiveRefresh();
+  }
 }
 void initAdminConsole();
 
@@ -648,8 +671,13 @@ async function loadExtendedAdminUtilities() {
     if (meta) meta.textContent = `${labels.length} periods tracked`;
     const canvas = document.getElementById("adminTrendsChart");
     if (canvas && window.Chart) {
-      trendsChartInstance?.destroy();
-      trendsChartInstance = new window.Chart(canvas, {
+      if (trendsChartInstance) {
+        trendsChartInstance.data.labels = labels;
+        trendsChartInstance.data.datasets[0].data = expData;
+        trendsChartInstance.data.datasets[1].data = usrData;
+        trendsChartInstance.update("none");
+      } else {
+        trendsChartInstance = new window.Chart(canvas, {
         type: "line",
         data: {
           labels,
@@ -667,6 +695,7 @@ async function loadExtendedAdminUtilities() {
           }
         }
       });
+      }
     }
   } catch {}
 
@@ -683,6 +712,7 @@ async function loadExtendedAdminUtilities() {
     const ib = document.getElementById("adminIncomesBody");
     if (eb) eb.innerHTML = exps.slice(0, 60).map(x => `<tr><td class="mono">${esc(String(x.expenseDate || x.date || "—").slice(0, 10))}</td><td>${esc(x.description || "—")}</td><td><span class="badge badge-sec">${esc(x.category || x.categoryName || "General")}</span></td><td class="mono" style="color:var(--outflow);">${esc(String(x.amount ?? 0))}</td></tr>`).join("") || `<tr><td colspan="4" style="color:var(--muted);">No platform expenses found.</td></tr>`;
     if (ib) ib.innerHTML = incs.slice(0, 60).map(x => `<tr><td class="mono">${esc(String(x.incomeDate || x.date || "—").slice(0, 10))}</td><td>${esc(x.source || x.description || "—")}</td><td><span class="badge badge-inflow">${esc(x.category || "Income")}</span></td><td class="mono" style="color:var(--inflow);">${esc(String(x.amount ?? 0))}</td></tr>`).join("") || `<tr><td colspan="4" style="color:var(--muted);">No platform incomes found.</td></tr>`;
+    applyLedgerFilter();
   } catch {}
 
   // 4. Dedicated System Telemetry & Spring Logs Tab + Top KPI Sync
@@ -785,23 +815,25 @@ async function loadExtendedAdminUtilities() {
     const con = document.getElementById("sysLogsConsole");
     if (con) {
       con.innerHTML = lines.slice(-160).reverse().map(renderStructuredLogLine).join("") || `<div class="plan-sub">No system logs available yet.</div>`;
+      applySysLogFilter();
     }
   } catch {}
 }
 
-document.getElementById("adminLedgerSearch")?.addEventListener("input", (e) => {
-  const q = e.target.value.trim().toLowerCase();
+function applyLedgerFilter() {
+  const q = (document.getElementById("adminLedgerSearch")?.value || "").trim().toLowerCase();
   document.querySelectorAll("#adminExpensesBody tr, #adminIncomesBody tr").forEach(tr => {
     tr.style.display = !q || tr.textContent.toLowerCase().includes(q) ? "" : "none";
   });
-});
-
-document.getElementById("sysLogSearch")?.addEventListener("input", (e) => {
-  const q = e.target.value.trim().toLowerCase();
+}
+function applySysLogFilter() {
+  const q = (document.getElementById("sysLogSearch")?.value || "").trim().toLowerCase();
   document.querySelectorAll("#sysLogsConsole .log-entry").forEach(el => {
     el.style.display = !q || el.textContent.toLowerCase().includes(q) ? "" : "none";
   });
-});
+}
+document.getElementById("adminLedgerSearch")?.addEventListener("input", applyLedgerFilter);
+document.getElementById("sysLogSearch")?.addEventListener("input", applySysLogFilter);
 
 document.getElementById("refreshSysLogsBtn")?.addEventListener("click", loadExtendedAdminUtilities);
 
@@ -894,4 +926,91 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && !e.defaultPrevented && !document.querySelector("dialog[open]")) {
     closeAdmActionMenu();
   }
+});
+
+
+/* v1.5.0: Live Auto-Refresh Engine (8s visible-tab polling, zero-flicker updates) */
+const ADMIN_LIVE_INTERVAL_MS = 8000;
+let _adminLiveEnabled = true;
+let _adminLiveTimer = null;
+let _adminLiveInFlight = false;
+let _adminHasAccess = false;
+
+function updateLiveBadgeUi(stamp) {
+  const btn = document.getElementById("adminLiveToggle");
+  const lbl = document.getElementById("adminLiveLabel");
+  const dot = btn?.querySelector(".live-beacon");
+  if (!btn) return;
+  btn.setAttribute("aria-pressed", _adminLiveEnabled ? "true" : "false");
+  if (lbl) lbl.textContent = _adminLiveEnabled ? "Live" : "Paused";
+  if (dot) dot.style.opacity = _adminLiveEnabled ? "1" : "0.28";
+  if (dot) dot.style.animationPlayState = _adminLiveEnabled ? "running" : "paused";
+  btn.title = _adminLiveEnabled
+    ? `Auto-refreshing every 8s${stamp ? ` · last updated ${stamp}` : ""}`
+    : "Auto-refresh paused (click to resume)";
+}
+
+async function runAdminLiveTick() {
+  if (!_adminLiveEnabled || !_adminHasAccess || document.hidden || _adminLiveInFlight) return;
+  if (document.querySelector("dialog[open]") || _activePortalMenu) return;
+
+  _adminLiveInFlight = true;
+  try {
+    const activeTab = adminTabs.getActiveTab();
+    const activeEl = document.activeElement;
+    const isTypingInPanel = activeEl && /^(INPUT|TEXTAREA|SELECT)$/.test(activeEl.tagName);
+
+    // Always refresh KPIs, telemetry, trends, and Spring logs
+    const ok = await loadAdmin();
+    if (!ok) {
+      _adminHasAccess = false;
+      return;
+    }
+    await loadExtendedAdminUtilities();
+
+    // Also refresh whichever secondary tab is currently visible
+    if (activeTab === "audit") {
+      await loadAudit();
+    } else if (activeTab === "resilience") {
+      await loadResilience();
+    } else if (activeTab === "ml" && !mlRetrainPollTimer && !isTypingInPanel) {
+      await loadMlStats();
+    }
+
+    const now = new Date();
+    const stamp = now.toTimeString().slice(0, 8);
+    updateLiveBadgeUi(stamp);
+  } catch {
+    // Keep live polling quiet on transient network hiccups
+  } finally {
+    _adminLiveInFlight = false;
+  }
+}
+
+function startAdminLiveRefresh() {
+  if (_adminLiveTimer) clearInterval(_adminLiveTimer);
+  _adminLiveTimer = setInterval(() => { void runAdminLiveTick(); }, ADMIN_LIVE_INTERVAL_MS);
+  updateLiveBadgeUi(new Date().toTimeString().slice(0, 8));
+}
+
+document.getElementById("adminLiveToggle")?.addEventListener("click", () => {
+  _adminLiveEnabled = !_adminLiveEnabled;
+  updateLiveBadgeUi();
+  if (_adminLiveEnabled) {
+    toast.show("Live auto-refresh enabled (every 8s)");
+    void runAdminLiveTick();
+  } else {
+    toast.show("Live auto-refresh paused");
+  }
+});
+
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && _adminLiveEnabled && _adminHasAccess) {
+    void runAdminLiveTick();
+  }
+});
+
+window.addEventListener("pagehide", () => {
+  if (_adminLiveTimer) { clearInterval(_adminLiveTimer); _adminLiveTimer = null; }
+  if (mlRetrainPollTimer) { clearInterval(mlRetrainPollTimer); mlRetrainPollTimer = null; }
 });
