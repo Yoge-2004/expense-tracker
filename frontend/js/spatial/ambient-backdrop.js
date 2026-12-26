@@ -20,7 +20,6 @@ export function initAmbientBackdrop() {
       <div class="ambient-orb ambient-orb-1"></div>
       <div class="ambient-orb ambient-orb-2"></div>
       <div class="ambient-grid"></div>
-      <div class="ambient-grain"></div>
     `;
 
   document.body.prepend(stage);

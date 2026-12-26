@@ -9,19 +9,29 @@ import { SpatialEngine } from "./webgl-engine.js";
 export class DashboardSpatialScene {
   constructor(bus) {
     this.bus = bus;
-    this.engine = new SpatialEngine("spatialCanvas", { inspectOnly: true });
-    if (!this.engine.active) return;
+    this.engine = null;
+    this._mounted = false;
 
-    this.root = new THREE.Group();
-    this.engine.scene.add(this.root);
+    const tryMount = () => {
+      if (this._mounted || !document.body.classList.contains("spatial-inspect")) return;
+      this._mounted = true;
+      this.engine = new SpatialEngine("spatialCanvas", { inspectOnly: true });
+      if (!this.engine.active) return;
 
-    this._buildVault();
-    this._syncTheme();
+      this.root = new THREE.Group();
+      this.engine.scene.add(this.root);
 
-    bus?.on("theme:changed", () => requestAnimationFrame(() => this._syncTheme()));
-    bus?.on("spatial:burst", () => this.triggerBurst());
+      this._buildVault();
+      this._syncTheme();
+      this.engine.onUpdate((t) => this._update(t));
+    };
 
-    this.engine.onUpdate((t) => this._update(t));
+    this._obs = new MutationObserver(tryMount);
+    this._obs.observe(document.body, { attributes: true, attributeFilter: ["class"] });
+    tryMount();
+
+    bus?.on("theme:changed", () => { if (this._mounted && this.engine?.active) requestAnimationFrame(() => this._syncTheme()); });
+    bus?.on("spatial:burst", () => { if (this._mounted && this.engine?.active) this.triggerBurst(); });
   }
 
   _buildVault() {

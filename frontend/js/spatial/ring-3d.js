@@ -18,10 +18,10 @@ export class AllocationRing3D {
 
     if (!this._canvas) return;
     try {
-      this._renderer = new THREE.WebGLRenderer({ canvas: this._canvas, antialias: true, alpha: true });
+      this._renderer = new THREE.WebGLRenderer({ canvas: this._canvas, antialias: true, alpha: true, powerPreference: "low-power" });
     } catch { return; }
 
-    this._renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    this._renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
     this._scene = new THREE.Scene();
     this._camera = new THREE.PerspectiveCamera(36, 1.8, 0.1, 100);
     this._camera.position.set(0, 2.85, 4.35);
@@ -35,17 +35,17 @@ export class AllocationRing3D {
     this._group = new THREE.Group();
     this._scene.add(this._group);
     this._halo = new THREE.Mesh(
-      new THREE.TorusGeometry(1.32, 0.016, 16, 96),
+      new THREE.TorusGeometry(1.32, 0.016, 10, 56),
       new THREE.MeshStandardMaterial({ color: 0xc8a26c, metalness: 0.85, roughness: 0.25, transparent: true, opacity: 0.55 })
     );
     this._halo.rotation.x = Math.PI / 2;
     this._scene.add(this._halo);
 
-    let drag = false, px = 0;
-    this._rotY = 0;
-    this._canvas.addEventListener("pointerdown", e => { drag = true; px = e.clientX; });
-    window.addEventListener("pointerup", () => { drag = false; });
-    window.addEventListener("pointermove", e => { if (drag) { this._rotY += (e.clientX - px) * 0.01; px = e.clientX; } }, { passive: true });
+    this._dragging = false; let px = 0;
+    this._rotY = 0; this._lastFrameTs = 0;
+    this._canvas.addEventListener("pointerdown", e => { this._dragging = true; px = e.clientX; });
+    window.addEventListener("pointerup", () => { this._dragging = false; });
+    window.addEventListener("pointermove", e => { if (this._dragging) { this._rotY += (e.clientX - px) * 0.01; px = e.clientX; } }, { passive: true });
     window.addEventListener("resize", () => this.resize());
 
     this._legend?.addEventListener("click", e => {
@@ -157,8 +157,8 @@ export class AllocationRing3D {
     items.forEach((it, i) => {
       const arc = Math.max(0.06, it.share * totalArc);
       const mesh = new THREE.Mesh(
-        new THREE.TorusGeometry(1.68, 0.19, 32, 72, arc),
-        new THREE.MeshPhysicalMaterial({ color: cols[i % cols.length], roughness: 0.44, metalness: 0.32, clearcoat: 0.22 })
+        new THREE.TorusGeometry(1.68, 0.19, 16, 48, arc),
+        new THREE.MeshStandardMaterial({ color: cols[i % cols.length], roughness: 0.42, metalness: 0.34 })
       );
       mesh.rotation.x = Math.PI / 2;
       mesh.rotation.z = acc;
@@ -185,13 +185,15 @@ export class AllocationRing3D {
     this._renderer = null;
   }
 
-  _loop() {
+  _loop(ts = 0) {
     if (this._disposed || !this._renderer || !this._visible || document.hidden) { this._raf = 0; return; }
-    this._raf = requestAnimationFrame(() => this._loop());
+    this._raf = requestAnimationFrame((nextTs) => this._loop(nextTs));
+    if (!this._dragging && ts && (ts - (this._lastFrameTs || 0)) < 42) return;
+    this._lastFrameTs = ts;
     this._group.rotation.y = this._clock.getElapsedTime() * 0.24 + this._rotY;
     this._segs.forEach(s => {
       const targetY = this._activeCat === s.key ? 0.3 : 0;
-      s.mesh.position.y += (targetY - s.mesh.position.y) * 0.12;
+      s.mesh.position.y += (targetY - s.mesh.position.y) * 0.16;
     });
     this._camera.lookAt(0, 0, 0);
     this._renderer.render(this._scene, this._camera);

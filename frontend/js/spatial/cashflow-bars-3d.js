@@ -27,7 +27,7 @@ export class CashflowBars3D {
       this._renderer = new THREE.WebGLRenderer({ canvas: this._canvas, antialias: true, alpha: true, powerPreference: "low-power" });
     } catch { return; }
 
-    this._renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    this._renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
     this._scene = new THREE.Scene();
     this._camera = new THREE.PerspectiveCamera(38, 2.4, 0.1, 100);
 
@@ -146,7 +146,13 @@ export class CashflowBars3D {
         this._kickAnim(16);
         return;
       }
-      this._pickPillar(e);
+      this._lastHoverEv = e;
+      if (!this._pickRaf) {
+        this._pickRaf = requestAnimationFrame(() => {
+          this._pickRaf = 0;
+          if (this._lastHoverEv) this._pickPillar(this._lastHoverEv);
+        });
+      }
     }, { passive: true });
 
     const endDrag = () => { dragging = false; this._canvas.style.cursor = "grab"; };
