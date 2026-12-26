@@ -84,15 +84,66 @@ function withColorAlpha(color: string, alpha: number): string {
   return color;
 }
 
-function blendThemeSurface(base: string, requested: string, amount = 0.18): string {
-  const channels = (value: string) => {
-    const hex = value.match(/^#([0-9a-f]{6})$/i)?.[1];
-    if (hex) return [Number.parseInt(hex.slice(0, 2), 16), Number.parseInt(hex.slice(2, 4), 16), Number.parseInt(hex.slice(4, 6), 16)];
-    const rgb = value.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/i);
-    return rgb ? [Number(rgb[1]), Number(rgb[2]), Number(rgb[3])] : [23, 26, 20];
-  };
-  const a = channels(base), b = channels(requested);
-  return '#' + a.map((value, index) => Math.round(value + (b[index] - value) * amount).toString(16).padStart(2, '0')).join('');
+function parseRgbChannels(color: string): [number, number, number] {
+  const hex = color.match(/^#([0-9a-f]{6})$/i)?.[1];
+  if (hex) return [Number.parseInt(hex.slice(0, 2), 16), Number.parseInt(hex.slice(2, 4), 16), Number.parseInt(hex.slice(4, 6), 16)];
+  const rgb = color.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/i);
+  return rgb ? [Number(rgb[1]), Number(rgb[2]), Number(rgb[3])] : [23, 26, 20];
+}
+
+function rgbColorDistance(a: string, b: string): number {
+  const [r1, g1, b1] = parseRgbChannels(a);
+  const [r2, g2, b2] = parseRgbChannels(b);
+  return Math.sqrt((r1 - r2) ** 2 + (g1 - g2) ** 2 + (b1 - b2) ** 2);
+}
+
+function toHsl(color: string): { h: number; s: number; l: number } {
+  const [r, g, b] = parseRgbChannels(color).map((v) => v / 255);
+  const max = Math.max(r, g, b), min = Math.min(r, g, b);
+  let h = 0, s = 0;
+  const l = (max + min) / 2;
+  if (max !== min) {
+    const d = max - min;
+    s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+    if (max === r) h = (g - b) / d + (g < b ? 6 : 0);
+    else if (max === g) h = (b - r) / d + 2;
+    else h = (r - g) / d + 4;
+    h *= 60;
+  }
+  return { h: (h + 360) % 360, s, l };
+}
+
+function fromHsl(h: number, s: number, l: number): string {
+  const hn = ((h % 360) + 360) % 360;
+  const sn = Math.max(0, Math.min(1, s));
+  const ln = Math.max(0, Math.min(1, l));
+  const c = (1 - Math.abs(2 * ln - 1)) * sn;
+  const x = c * (1 - Math.abs(((hn / 60) % 2) - 1));
+  const m = ln - c / 2;
+  let r1 = 0, g1 = 0, b1 = 0;
+  if (hn < 60) { r1 = c; g1 = x; }
+  else if (hn < 120) { r1 = x; g1 = c; }
+  else if (hn < 180) { g1 = c; b1 = x; }
+  else if (hn < 240) { g1 = x; b1 = c; }
+  else if (hn < 300) { r1 = x; b1 = c; }
+  else { r1 = c; b1 = x; }
+  const toHex = (v: number) => Math.max(0, Math.min(255, Math.round((v + m) * 255))).toString(16).padStart(2, '0');
+  return `#${toHex(r1)}${toHex(g1)}${toHex(b1)}`;
+}
+
+function clampVal(v: number, lo: number, hi: number): number {
+  return Math.max(lo, Math.min(hi, v));
+}
+
+function hueDiff(a: number, b: number): number {
+  const d = Math.abs(a - b) % 360;
+  return d > 180 ? 360 - d : d;
+}
+
+function normalizeToHex(color: string): string {
+  if (/^#[0-9a-f]{6}$/i.test(color)) return color.toLowerCase();
+  const [r, g, b] = parseRgbChannels(color);
+  return `#${[r, g, b].map((v) => clampVal(Math.round(v), 0, 255).toString(16).padStart(2, '0')).join('')}`;
 }
 
 function readableTextForSurfaces(...surfaces: string[]): string {
@@ -172,46 +223,116 @@ export function createThemeColors(
     return linear[0] * 0.2126 + linear[1] * 0.7152 + linear[2] * 0.0722;
   };
 
-  // Derive surfaces so every container inherits the single active accent (never plain black/charcoal or stark white).
+  // Build a crisp, luminance-anchored elevation ladder from the active primary & secondary hues so
+  // canvas -> card -> input well -> elevated sheet -> hero/stat cards never collapse into identical
+  // tones, even on saturated, bright pastel, or near-monochrome wallpapers.
+  const seedAccent = activePalette.primary || baseColors.primary;
+  const secondarySeed = activePalette.accent || baseColors.accent;
+  const primaryHsl = toHsl(seedAccent);
+  const accentHsl = toHsl(secondarySeed);
+  const isNeutral = primaryHsl.s < 0.14;
+  const huesAreClose = hueDiff(primaryHsl.h, accentHsl.h) < 28;
+  const secondaryHue = isNeutral
+    ? (primaryHsl.h + 150) % 360
+    : huesAreClose
+      ? (primaryHsl.h + 42) % 360
+      : accentHsl.h;
+
+  const isExplicitHex = (value?: string): value is string => !!value && /^#[0-9a-f]{6}$/i.test(value.trim());
+  const surfaceMatchesMode = (color: string) =>
+    isLight ? colorLuminance(color) >= 0.48 : colorLuminance(color) < 0.40;
+
   let appSurface: string;
   let cardSurface: string;
-  const seedAccent = activePalette.primary || baseColors.primary;
+  let elevatedSurface: string;
+  let inputBg: string;
+  let cardHover: string;
+  let surfaceHover: string;
+  let keyBg: string;
+  let cardTotalBg: string;
+  let cardCountBg: string;
 
-  if (customPalette) {
-    const surfaceMatchesMode = (color?: string) =>
-      !!color && (isLight ? colorLuminance(color) >= 0.45 : colorLuminance(color) < 0.45);
-    if (isLight) {
-      appSurface = activePalette.surface && surfaceMatchesMode(activePalette.surface)
-        ? blendThemeSurface(activePalette.surface, seedAccent, 0.06)
-        : blendThemeSurface('#F6F2F5', seedAccent, 0.11);
-      cardSurface = activePalette.card && surfaceMatchesMode(activePalette.card)
-        ? blendThemeSurface(activePalette.card, seedAccent, 0.04)
-        : blendThemeSurface('#FFFFFF', seedAccent, 0.055);
-    } else {
-      appSurface = activePalette.surface && surfaceMatchesMode(activePalette.surface)
-        ? blendThemeSurface(activePalette.surface, seedAccent, 0.08)
-        : blendThemeSurface('#120E14', seedAccent, 0.15);
-      cardSurface = activePalette.card && surfaceMatchesMode(activePalette.card)
-        ? blendThemeSurface(activePalette.card, seedAccent, 0.09)
-        : blendThemeSurface('#1A141D', seedAccent, 0.18);
-    }
-  } else {
-    // Preset: tint both canvas and card toward the active preset's primary/surface
-    const surfaceBase = isLight ? '#F6F3F6' : '#120E14';
-    const cardBase = isLight ? '#FFFFFF' : '#1A141D';
-    appSurface = blendThemeSurface(
-      blendThemeSurface(surfaceBase, activePalette.surface || seedAccent, isLight ? 0.18 : 0.30),
-      seedAccent,
-      isLight ? 0.08 : 0.10
+  if (isLight) {
+    const bgSat = isNeutral ? 0.05 : clampVal(primaryHsl.s * 0.30, 0.09, 0.24);
+    const cardSat = isNeutral ? 0.04 : clampVal(primaryHsl.s * 0.22, 0.06, 0.18);
+    appSurface = fromHsl(primaryHsl.h, bgSat, 0.858);
+    const defaultCard = fromHsl(primaryHsl.h, cardSat, 0.968);
+    const explicitCard =
+      customPalette && isExplicitHex(activePalette.card) && surfaceMatchesMode(activePalette.card) && rgbColorDistance(appSurface, activePalette.card) >= 24
+        ? normalizeToHex(activePalette.card)
+        : null;
+    cardSurface = explicitCard ?? defaultCard;
+    const cardLightness = toHsl(cardSurface).l;
+    const defaultElevated = fromHsl(
+      primaryHsl.h,
+      clampVal(cardSat * 0.75, 0.03, 0.14),
+      clampVal(Math.max(0.982, cardLightness + 0.014), 0.96, 0.992)
     );
-    cardSurface = blendThemeSurface(
-      blendThemeSurface(cardBase, activePalette.card || seedAccent, isLight ? 0.10 : 0.28),
-      seedAccent,
-      isLight ? 0.05 : 0.11
+    const explicitSurface =
+      customPalette &&
+      isExplicitHex(activePalette.surface) &&
+      surfaceMatchesMode(activePalette.surface) &&
+      colorLuminance(activePalette.surface) >= colorLuminance(cardSurface) &&
+      rgbColorDistance(cardSurface, activePalette.surface) >= 14
+        ? normalizeToHex(activePalette.surface)
+        : null;
+    elevatedSurface = explicitSurface ?? defaultElevated;
+    inputBg = fromHsl(primaryHsl.h, clampVal(bgSat + 0.03, 0.06, 0.26), 0.896);
+    cardHover = fromHsl(primaryHsl.h, clampVal(bgSat + 0.04, 0.07, 0.28), 0.910);
+    surfaceHover = fromHsl(primaryHsl.h, clampVal(bgSat + 0.04, 0.07, 0.28), 0.928);
+    keyBg = cardSurface;
+    cardTotalBg = fromHsl(primaryHsl.h, isNeutral ? 0.08 : clampVal(primaryHsl.s * 0.56, 0.18, 0.36), 0.842);
+    cardCountBg = fromHsl(
+      secondaryHue,
+      isNeutral ? 0.20 : clampVal(Math.max(accentHsl.s, 0.36) * 0.56, 0.22, 0.38),
+      0.898
+    );
+  } else {
+    const bgSat = isNeutral ? 0.06 : clampVal(primaryHsl.s * 0.42, 0.16, 0.34);
+    const cardSat = isNeutral ? 0.08 : clampVal(primaryHsl.s * 0.38, 0.16, 0.32);
+    appSurface = fromHsl(primaryHsl.h, bgSat, 0.060);
+    const defaultCard = fromHsl(primaryHsl.h, cardSat, 0.132);
+    const explicitCard =
+      customPalette && isExplicitHex(activePalette.card) && surfaceMatchesMode(activePalette.card) && rgbColorDistance(appSurface, activePalette.card) >= 24
+        ? normalizeToHex(activePalette.card)
+        : null;
+    cardSurface = explicitCard ?? defaultCard;
+    const cardLightness = toHsl(cardSurface).l;
+    const defaultElevated = fromHsl(
+      primaryHsl.h,
+      clampVal(cardSat + 0.02, 0.08, 0.34),
+      clampVal(Math.max(0.172, cardLightness + 0.042), 0.16, 0.34)
+    );
+    const explicitSurface =
+      customPalette &&
+      isExplicitHex(activePalette.surface) &&
+      surfaceMatchesMode(activePalette.surface) &&
+      colorLuminance(activePalette.surface) > colorLuminance(cardSurface) &&
+      rgbColorDistance(cardSurface, activePalette.surface) >= 14
+        ? normalizeToHex(activePalette.surface)
+        : null;
+    elevatedSurface = explicitSurface ?? defaultElevated;
+    inputBg = fromHsl(primaryHsl.h, clampVal(bgSat + 0.04, 0.07, 0.32), 0.090);
+    cardHover = fromHsl(primaryHsl.h, clampVal(cardSat + 0.05, 0.10, 0.36), 0.192);
+    surfaceHover = fromHsl(primaryHsl.h, clampVal(cardSat + 0.06, 0.10, 0.38), 0.218);
+    keyBg = fromHsl(primaryHsl.h, clampVal(cardSat + 0.03, 0.09, 0.34), 0.170);
+    cardTotalBg = fromHsl(primaryHsl.h, isNeutral ? 0.10 : clampVal(primaryHsl.s * 0.62, 0.24, 0.44), 0.210);
+    cardCountBg = fromHsl(
+      secondaryHue,
+      isNeutral ? 0.26 : clampVal(Math.max(accentHsl.s, 0.36) * 0.60, 0.24, 0.44),
+      isNeutral ? 0.255 : 0.215
+    );
+  }
+  if (rgbColorDistance(cardTotalBg, cardCountBg) < 20) {
+    const countHsl = toHsl(cardCountBg);
+    cardCountBg = fromHsl(
+      (countHsl.h + 45) % 360,
+      clampVal(Math.max(countHsl.s, 0.26), 0.26, 0.44),
+      isLight ? 0.905 : 0.26
     );
   }
 
-  // WCAG AA UI component contrast (3.1:1) preserves the real extracted image colors without bleaching them
+  // Ensure text readability stays crisp across canvas, cards, and featured hero surfaces.
   const primary = ensureColorContrast(
     ensureColorContrast(activePalette.primary || baseColors.primary, appSurface, 3.1),
     cardSurface,
@@ -233,7 +354,7 @@ export function createThemeColors(
   const warning = ensureColorContrast(baseColors.warning, cardSurface, 4.5);
   const danger = ensureColorContrast(baseColors.danger, cardSurface, 4.5);
   const onPrimary = readableTextForSurfaces(primary);
-  const textColor = readableTextForSurfaces(appSurface, cardSurface);
+  const textColor = readableTextForSurfaces(appSurface, cardSurface, cardTotalBg);
   const mutedText = ensureColorContrast(
     ensureColorContrast(baseColors.textMuted, appSurface, 5.5),
     cardSurface,
@@ -264,29 +385,29 @@ export function createThemeColors(
     textMuted: mutedText,
     inkDim: mutedText,
     card: cardSurface,
-    cardHover: blendThemeSurface(cardSurface, primary, isLight ? 0.09 : 0.12),
-    surface: cardSurface,
-    surfaceHover: blendThemeSurface(cardSurface, primary, isLight ? 0.09 : 0.12),
+    cardHover,
+    surface: elevatedSurface,
+    surfaceHover,
     bg: appSurface,
-    inputBg: isLight ? blendThemeSurface(cardSurface, primary, 0.10) : blendThemeSurface(appSurface, primary, 0.15),
-    fillSubtle: withColorAlpha(primary, isLight ? 0.07 : 0.09),
-    fillStrong: withColorAlpha(primary, isLight ? 0.15 : 0.20),
-    keyBg: isLight ? cardSurface : blendThemeSurface(cardSurface, primary, 0.09),
+    inputBg,
+    fillSubtle: withColorAlpha(primary, isLight ? 0.08 : 0.10),
+    fillStrong: withColorAlpha(primary, isLight ? 0.17 : 0.22),
+    keyBg,
     onSuccess: readableTextForSurfaces(success),
     onWarning: readableTextForSurfaces(warning),
     onDanger: readableTextForSurfaces(danger),
     onAccent: readableTextForSurfaces(accent),
     onHighlight: readableTextForSurfaces(highlight),
-    border: withColorAlpha(primary, isLight ? 0.13 : 0.15),
-    borderAccent: activePalette.borderAccent || withColorAlpha(primary, isLight ? 0.30 : 0.36),
-    inputBorder: isLight ? withColorAlpha(primary, 0.17) : 'rgba(236, 231, 216, 0.10)',
-    trackBg: withColorAlpha(primary, isLight ? 0.13 : 0.16),
+    border: withColorAlpha(primary, isLight ? 0.16 : 0.20),
+    borderAccent: activePalette.borderAccent || withColorAlpha(primary, isLight ? 0.34 : 0.42),
+    inputBorder: isLight ? withColorAlpha(primary, 0.20) : 'rgba(236, 231, 216, 0.10)',
+    trackBg: withColorAlpha(primary, isLight ? 0.14 : 0.18),
     scrollTrack: withColorAlpha(appSurface, isLight ? 0.20 : 0.35),
     scrollThumb: withColorAlpha(primary, isLight ? 0.32 : 0.42),
-    cardTotalBg: blendThemeSurface(cardSurface, primary, isLight ? 0.13 : 0.20),
-    cardTotalBorder: withColorAlpha(primary, isLight ? 0.26 : 0.32),
-    cardCountBg: blendThemeSurface(cardSurface, accent, isLight ? 0.12 : 0.18),
-    cardCountBorder: withColorAlpha(accent, isLight ? 0.24 : 0.32),
+    cardTotalBg,
+    cardTotalBorder: withColorAlpha(primary, isLight ? 0.28 : 0.36),
+    cardCountBg,
+    cardCountBorder: withColorAlpha(isNeutral ? primary : accent, isLight ? 0.26 : 0.34),
   };
 
   if (themeColorsCache.size >= THEME_CACHE_LIMIT) {

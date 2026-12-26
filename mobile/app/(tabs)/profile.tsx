@@ -989,7 +989,9 @@ export default function ProfileScreen() {
                   <View style={[styles.infoCallout, { backgroundColor: c.cardTotalBg }]}>
                     <Text style={[styles.infoCalloutText, { color: c.text }]}>
                       <Text style={{ fontWeight: '700' }}>How bank SMS capture works: </Text>
-                      Copy a debit alert or enable Notification Access. ExpenseTracker parses the amount and merchant when you open the app or tap Paste SMS on Add.
+                      {Platform.OS === 'ios'
+                        ? 'Copy a debit alert or set up Apple Shortcuts. ExpenseTracker parses the amount and merchant when you open the app or tap Paste SMS on Add.'
+                        : 'Enable Notification Access and Bank SMS permission for automatic background capture, or tap Paste SMS on Add / Ingest copied bank SMS above.'}
                     </Text>
                   </View>
                 </>

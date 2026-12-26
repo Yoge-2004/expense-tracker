@@ -10,7 +10,7 @@ import { AlertProvider, useAlert } from '../context/AlertContext';
 import { UpdateProvider, useUpdate } from '../context/UpdateContext';
 import { UpdateBanner } from '../components/UpdateBanner';
 import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { View, StatusBar, useColorScheme, AppState, AppStateStatus } from 'react-native';
+import { View, StatusBar, useColorScheme, AppState, AppStateStatus, Platform } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import * as WebBrowser from 'expo-web-browser';
 import { useFonts } from 'expo-font';
@@ -45,6 +45,7 @@ import {
 import { startAppBackgroundDaemons } from '../services/backgroundDaemons';
 import { readSavedTheme, safeStorageGet } from '../services/api';
 import { BootTheme, buildBootTheme, readBootTheme, writeBootTheme } from '../utils/bootTheme';
+import { shouldAutoScanClipboardOnActive } from '../utils/clipboardGuard';
 import { createThemeColors, usePreferences, BackgroundAssetConfig } from '../context/PreferencesContext';
 
 WebBrowser.maybeCompleteAuthSession();
@@ -102,6 +103,7 @@ function RootLayoutNav() {
 
   useEffect(() => {
     if (isLoading || !token || !userId) return;
+    if (!shouldAutoScanClipboardOnActive(Platform.OS)) return;
 
     const checkClipboardForSms = async () => {
       try {
