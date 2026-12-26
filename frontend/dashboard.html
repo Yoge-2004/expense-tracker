@@ -99,7 +99,7 @@
           <button type="button" id="openDrawerBtn" class="btn btn-icon mobile-menu-btn" aria-label="Menu"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg></button>
           <search class="search-box">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-            <input id="globalSearch" aria-label="Search transactions and categories" class="input" type="search" enterkeyhint="search" placeholder="Search transactions, categories… (Ctrl+K)" />
+            <input id="globalSearch" aria-label="Search transactions and categories" class="input" type="search" enterkeyhint="search" placeholder="Search transactions, categories… (Ctrl+K)"  spellcheck="false" autocomplete="off"/>
           </search>
         </div>
 
@@ -291,7 +291,7 @@
             <button type="button" class="slicer-pill" data-ml-mode="forecast">30-Day Forecast</button>
           </div>
           <div class="ml-bar">
-            <input id="mlQueryInput" aria-label="Transaction description for AI classification" class="input" type="text" enterkeyhint="search" placeholder="Describe an expense (e.g. Uber airport ride, Netflix 4K)…" />
+            <input id="mlQueryInput" aria-label="Transaction description for AI classification" class="input" type="text" enterkeyhint="search" placeholder="Describe an expense (e.g. Uber airport ride, Netflix 4K)…"  spellcheck="false" autocomplete="off"/>
             <button type="button" id="mlRunBtn" class="btn btn-primary">Analyze</button>
           </div>
           <div id="mlQuickTests" class="ml-quick">
@@ -366,8 +366,8 @@
                 <option value="highest">Highest Amount</option>
                 <option value="lowest">Lowest Amount</option>
               </select>
-              <input id="minAmtFilter" class="input mono" type="number" placeholder="Min" style="width:92px;padding:8px 10px;" aria-label="Minimum amount" />
-              <input id="maxAmtFilter" class="input mono" type="number" placeholder="Max" style="width:92px;padding:8px 10px;" aria-label="Maximum amount" />
+              <input id="minAmtFilter" class="input mono" type="number" placeholder="Min" style="width:92px;padding:8px 10px;" aria-label="Minimum amount"  spellcheck="false" autocomplete="off"/>
+              <input id="maxAmtFilter" class="input mono" type="number" placeholder="Max" style="width:92px;padding:8px 10px;" aria-label="Maximum amount"  spellcheck="false" autocomplete="off"/>
             </div>
           </div>
 
@@ -482,7 +482,7 @@
       </div>
       <form id="expenseForm">
         <input type="hidden" id="expId" />
-        <div class="field"><label for="expDesc">Description</label><input id="expDesc" class="input" required placeholder="e.g. Filter Coffee &amp; Dosa" /></div>
+        <div class="field"><label for="expDesc">Description</label><input id="expDesc" class="input" required placeholder="e.g. Filter Coffee &amp; Dosa"  spellcheck="false" autocomplete="off"/></div>
         <div class="field-row">
           <div class="field"><label for="expAmount">Amount</label><input id="expAmount" class="input mono" type="number" step="0.01" required /></div>
           <div class="field"><label for="expDate">Date</label><input id="expDate" class="input" type="date" required /></div>
@@ -701,12 +701,12 @@
       </div>
       <div class="field"><label for="wallpaperUrlInput">Wallpaper (Image, GIF, or MP4/WebM Video — Auto-Extracts 5 Colors)</label>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <input id="wallpaperUrlInput" class="input" style="flex:1;min-width:140px;" placeholder="https://example.com/scene.mp4, .gif, or .jpg" />
+          <input id="wallpaperUrlInput" class="input" style="flex:1;min-width:140px;" placeholder="https://example.com/scene.mp4, .gif, or .jpg"  spellcheck="false" autocomplete="off"/>
           <button type="button" id="applyWallpaperUrlBtn" class="btn btn-sm">Apply URL</button>
         </div>
       </div>
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px;">
-        <label class="btn btn-sm" style="cursor:pointer;">Upload Image / GIF / Video <input id="wallpaperFile" aria-label="Upload wallpaper image or video" type="file" accept="image/*,video/mp4,video/webm,video/ogg,video/quicktime" hidden /></label>
+        <label class="btn btn-sm" style="cursor:pointer;">Upload Image / GIF / Video <input id="wallpaperFile" aria-label="Upload wallpaper image or video" type="file" accept="image/*,video/mp4,video/webm,video/ogg,video/quicktime" hidden  spellcheck="false" autocomplete="off"/></label>
         <button type="button" id="clearWallpaperBtn" class="btn btn-sm">Clear Wallpaper</button>
       </div>
       <div class="field-row">
@@ -746,12 +746,12 @@
         <div style="padding:14px;border-radius:14px;border:1px solid var(--border);background:var(--surface-2);margin-bottom:12px;">
           <div class="eyebrow" style="margin-bottom:6px;">6-Digit Security PIN</div>
           <div style="display:flex;gap:8px;align-items:center;">
-            <input id="secPinInput" aria-label="Six-digit security PIN" class="input mono" type="password" inputmode="numeric" autocomplete="new-password" maxlength="6" placeholder="••••••" style="flex:1;" />
+            <input id="secPinInput" aria-label="Six-digit security PIN" class="input mono" type="password" inputmode="numeric" autocomplete="new-password" maxlength="6" placeholder="••••••" style="flex:1;"  spellcheck="false"/>
             <button type="button" id="savePinBtn" class="btn btn-primary btn-sm">Update</button>
             <button type="button" id="verifyPinBtn" class="btn btn-sm">Verify</button>
           </div>
           <div style="display:flex;gap:8px;align-items:center;margin-top:8px;">
-            <input id="secCurrentPinInput" aria-label="Current security PIN" class="input mono" type="password" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="Current PIN" style="flex:1;" />
+            <input id="secCurrentPinInput" aria-label="Current security PIN" class="input mono" type="password" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="Current PIN" style="flex:1;"  spellcheck="false"/>
             <input id="secCurrentPasswordInput" aria-label="Account password, if you forgot your PIN" class="input" type="password" maxlength="128" autocomplete="current-password" placeholder="…or account password" style="flex:1;" />
           </div>
           <div style="margin-top:6px;font-size:0.78rem;color:var(--muted);">Changing an existing PIN needs your current PIN, or your account password if you forgot it. Leave both empty when setting your first PIN.</div>
@@ -849,7 +849,7 @@
 
   <dialog id="cmdPalette" class="modal-backdrop" closedby="any" aria-label="Command Palette">
     <div class="modal-box">
-      <input id="cmdInput" aria-label="Command palette search" class="input" type="text" enterkeyhint="go" placeholder="Type a command (e.g. expense, report, stealth, theme)…" />
+      <input id="cmdInput" aria-label="Command palette search" class="input" type="text" enterkeyhint="go" placeholder="Type a command (e.g. expense, report, stealth, theme)…"  spellcheck="false" autocomplete="off"/>
       <div id="cmdResults" class="cmd-results"></div>
     </div>
   </dialog>
