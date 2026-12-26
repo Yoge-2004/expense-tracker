@@ -1,6 +1,8 @@
 /**
  * @module pages/auth-page
- * @description Handles sign-in, registration, forgot-password flows, Google OAuth GSI rendering, passkey WebAuthn auth, and keep-me-logged-in persistence.
+ * @description Handles sign-in, registration, forgot-password flows, passkey WebAuthn auth,
+ * and keep-me-logged-in persistence, delegating Google GSI OAuth to `auth-google.js` and
+ * form validation to `auth-validation.js`.
  */
 import { populateCurrencySelect } from "../core/currencies.js";
 import { esc, parseWebAuthnOptions, serializeWebAuthnAssertion } from "../core/formatters.js";
@@ -17,6 +19,8 @@ import { initTooltips } from "../ui/tooltip.js";
 import { initLuxuryCursor } from "../ui/cursor.js";
 import { mountAuthSpatialScene } from "../spatial/auth-scene.js";
 import { initSpatialMotion } from "../spatial/tilt-3d.js";
+import { initGoogleAuth } from "./auth-google.js";
+import { initStrictAuthValidation } from "./auth-validation.js";
 
 const session = new SessionStore();
 const http = new HttpClient(session);
@@ -109,173 +113,7 @@ document.getElementById("passkeyLoginBtn")?.addEventListener("click", async (e) 
   }
 });
 
-async function loadGoogleGsiScript() {
-  if (window.google?.accounts?.id) return;
-  await new Promise((resolve, reject) => {
-    const existing = document.querySelector('script[src="https://accounts.google.com/gsi/client"]');
-    if (existing) { existing.addEventListener("load", resolve, { once: true }); existing.addEventListener("error", reject, { once: true }); return; }
-    const s = document.createElement("script");
-    s.src = "https://accounts.google.com/gsi/client";
-    s.async = true; s.defer = true;
-    s.onload = resolve;
-    s.onerror = () => reject(new Error("Could not load Google Sign-In SDK"));
-    document.head.appendChild(s);
-  });
-}
-
-let _gsiResizeTimer = 0;
-function renderGoogleFallbackButton() {
-  const grid = document.getElementById("googleLoginBtn")?.closest(".auth-alt-grid");
-  if (!grid || !window.google?.accounts?.id?.renderButton) return;
-  grid.classList.add("has-gsi-fallback");
-
-  let host = document.getElementById("googleGsiFallback");
-  if (!host) {
-    host = document.createElement("div");
-    host.id = "googleGsiFallback";
-    host.className = "google-gsi-fallback";
-    grid.after(host);
-    window.addEventListener("resize", () => {
-      clearTimeout(_gsiResizeTimer);
-      _gsiResizeTimer = setTimeout(() => {
-        if (document.getElementById("googleGsiFallback")) renderGoogleFallbackButton();
-      }, 150);
-    }, { passive: true });
-  }
-  host.replaceChildren();
-  const shell = document.createElement("div");
-  shell.className = "google-gsi-shell";
-  host.appendChild(shell);
-
-  const isLight = document.documentElement.getAttribute("data-theme") === "light";
-  const measuredWidth = Math.floor((grid.getBoundingClientRect().width || grid.parentElement?.clientWidth || 300) - 4);
-  const targetWidth = Math.min(400, Math.max(200, measuredWidth));
-
-  window.google.accounts.id.renderButton(shell, {
-    theme: isLight ? "outline" : "filled_black",
-    size: "large",
-    shape: "pill",
-    width: targetWidth,
-    text: "continue_with",
-    logo_alignment: "left",
-  });
-}
-
-let _googleReadyPromise = null;
-let _googleInitializedClientId = "";
-let _googleInitializedApi = null;
-
-function handleGoogleCredential(response) {
-  const gBtn = document.getElementById("googleLoginBtn");
-  if (!response?.credential) {
-    setBtnBusy(gBtn, false);
-    return toast.error("Google did not return a valid credential");
-  }
-  setBtnBusy(gBtn, true, "Verifying Google account…");
-  toast.show("Verifying your Google account…");
-  auth.googleOAuth(response.credential, shouldRememberLogin())
-    .then(() => {
-      setBtnBusy(gBtn, true, "Opening cockpit…");
-      toast.show("Signed in with Google — unlocking cockpit");
-      window.location.href = "dashboard.html";
-    })
-    .catch((err) => {
-      setBtnBusy(gBtn, false);
-      toast.error(err.message || "Google OAuth login failed");
-    });
-}
-
-function warmUpGoogleSignIn() {
-  if (_googleReadyPromise) return _googleReadyPromise;
-  _googleReadyPromise = Promise.all([
-    auth.getConfig().catch(() => null),
-    loadGoogleGsiScript().catch(() => null),
-  ]).then(([cfg]) => {
-    const clientId = cfg?.googleClientId || cfg?.googleOAuthClientId || "";
-    if (clientId && window.google?.accounts?.id && (_googleInitializedClientId !== clientId || _googleInitializedApi !== window.google.accounts.id)) {
-      window.google.accounts.id.initialize({
-        client_id: clientId,
-        callback: handleGoogleCredential,
-        use_fedcm_for_prompt: true,
-      });
-      _googleInitializedClientId = clientId;
-      _googleInitializedApi = window.google.accounts.id;
-    }
-    return clientId;
-  }).catch(() => {
-    _googleReadyPromise = null;
-    return "";
-  });
-  return _googleReadyPromise;
-}
-
-// Pre-warm Google OAuth config + GSI SDK in parallel on page load so clicking Sign in with Google is instant
-if (document.getElementById("googleLoginBtn")) {
-  const startWarmup = () => { void warmUpGoogleSignIn(); };
-  if ("requestIdleCallback" in window) requestIdleCallback(startWarmup, { timeout: 1200 });
-  else setTimeout(startWarmup, 150);
-}
-
-document.getElementById("googleLoginBtn")?.addEventListener("click", async (e) => {
-  const btn = e.currentTarget;
-  setBtnBusy(btn, true, "Connecting to Google…");
-  try {
-    let clientId = await warmUpGoogleSignIn();
-    if (!clientId) {
-      _googleReadyPromise = null;
-      const cfg = await auth.getConfig();
-      clientId = cfg?.googleClientId || cfg?.googleOAuthClientId || "";
-      if (!clientId) {
-        setBtnBusy(btn, false);
-        return toast.error("Google OAuth Client ID is not configured on the backend");
-      }
-    }
-    await loadGoogleGsiScript();
-    if (!window.google?.accounts?.id) {
-      throw new Error("Could not load Google Sign-In SDK");
-    }
-    if (_googleInitializedClientId !== clientId || _googleInitializedApi !== window.google.accounts.id) {
-      window.google.accounts.id.initialize({
-        client_id: clientId,
-        callback: handleGoogleCredential,
-        use_fedcm_for_prompt: true,
-      });
-      _googleInitializedClientId = clientId;
-      _googleInitializedApi = window.google.accounts.id;
-    }
-
-    setBtnBusy(btn, true, "Waiting for Google…");
-    let promptSettled = false;
-    const safetyReset = setTimeout(() => {
-      if (!promptSettled) setBtnBusy(btn, false);
-    }, 6000);
-
-    window.google.accounts.id.prompt((notification) => {
-      if (notification?.isNotDisplayed?.() || notification?.isSkippedMoment?.()) {
-        promptSettled = true;
-        clearTimeout(safetyReset);
-        setBtnBusy(btn, false);
-        renderGoogleFallbackButton();
-        toast.show("Tap the Google button below to continue");
-      } else if (notification?.isDismissedMoment?.()) {
-        promptSettled = true;
-        clearTimeout(safetyReset);
-        if (notification.getDismissedReason?.() !== "credential_returned") {
-          setBtnBusy(btn, false);
-        }
-      }
-    });
-  } catch (err) {
-    setBtnBusy(btn, false);
-    toast.error(err.message || "Google Sign-In failed");
-  }
-});
-
-document.addEventListener("click", (e) => {
-  if (e.target?.closest?.("[data-toggle-theme]") && document.getElementById("googleGsiFallback")) {
-    requestAnimationFrame(() => renderGoogleFallbackButton());
-  }
-});
+initGoogleAuth({ auth, toast, shouldRememberLogin, setBtnBusy });
 
 // Live Username Availability Check
 let uTimer;
@@ -343,7 +181,6 @@ document.getElementById("resetForm")?.addEventListener("submit", async (e) => {
 
 populateCurrencySelect(document.getElementById("regCurrency"), "INR", false);
 initCustomSelects();
-
 
 // Zero-Friction Auth UX (Password Reveal Toggle, Strength Meter, OTP Countdown & Step Sync)
 (function initAuthPolish() {
@@ -421,204 +258,7 @@ initCustomSelects();
   });
 })();
 
-
-// Non-Blocking Inline + Submit-Capture Validation (Never silently disables Submit buttons)
-(function initStrictAuthValidation() {
-  const emailRx = {
-    test(value) {
-      const s = String(value || "");
-      if (/\s/.test(s)) return false;
-      const at = s.indexOf("@");
-      if (at <= 0 || at !== s.lastIndexOf("@") || at === s.length - 1) return false;
-      const domain = s.slice(at + 1);
-      const dot = domain.indexOf(".");
-      return dot > 0 && domain.lastIndexOf(".") < domain.length - 1;
-    },
-  };
-  const userRx  = /^[a-zA-Z0-9._]{3,30}$/;
-  const pinRx   = /^\d{6}$/;
-
-  const setHint = (inp, msg, forceShow = false) => {
-    if (!inp) return;
-    if (forceShow) inp.dataset.touched = "1";
-    const field = inp.closest(".field");
-    if (!field) return;
-    let h = field.querySelector(".auth-hint");
-    if (!h && msg) {
-      h = document.createElement("span");
-      h.className = "auth-hint";
-      h.id = `${inp.id || "field"}-hint-err`;
-      h.style.cssText = "display:block;margin-top:4px;font-size:0.74rem;font-weight:500;color:#ff6b7a;";
-      field.appendChild(h);
-    }
-    const touched = inp.dataset.touched === "1";
-    const showErr = Boolean(touched && msg);
-    if (h) {
-      if (!h.id) h.id = `${inp.id || "field"}-hint-err`;
-      h.textContent = showErr ? msg : "";
-      const ids = (inp.getAttribute("aria-describedby") || "").split(/\s+/).filter(id => id && id !== h.id);
-      if (showErr) ids.push(h.id);
-      if (ids.length) inp.setAttribute("aria-describedby", ids.join(" "));
-      else inp.removeAttribute("aria-describedby");
-    }
-    inp.setAttribute("aria-invalid", showErr ? "true" : "false");
-    inp.classList.toggle("is-invalid", showErr);
-    inp.classList.toggle("is-valid", Boolean(touched && !msg && inp.value.trim()));
-  };
-
-  // 1) LOGIN FORM
-  const loginForm = document.getElementById("loginForm");
-  if (loginForm) {
-    loginForm.setAttribute("novalidate", "novalidate");
-    const idInp = document.getElementById("loginEmail") || document.getElementById("loginIdentity") || loginForm.querySelector('input[type="text"], input[type="email"]');
-    const pwInp = document.getElementById("loginPassword") || loginForm.querySelector('input[type="password"]');
-    const subBtn = loginForm.querySelector('button[type="submit"]');
-    if (subBtn) subBtn.disabled = false;
-
-    const validateLogin = (forceShow = false) => {
-      const idVal = (idInp?.value || "").trim();
-      const pwVal = pwInp?.value || "";
-      const idErr = idVal.length >= 3 ? "" : "Enter your email or username (min 3 characters)";
-      const pwErr = pwVal.length >= 8 ? "" : "Password must be at least 8 characters";
-      setHint(idInp, idErr, forceShow);
-      setHint(pwInp, pwErr, forceShow);
-      const firstErr = idErr ? { el: idInp, msg: idErr } : (pwErr ? { el: pwInp, msg: pwErr } : null);
-      return firstErr;
-    };
-
-    [idInp, pwInp].forEach(el => {
-      el?.addEventListener("input", () => { el.dataset.touched = "1"; validateLogin(false); });
-      el?.addEventListener("blur",  () => { el.dataset.touched = "1"; validateLogin(false); });
-    });
-
-    loginForm.addEventListener("submit", (e) => {
-      const err = validateLogin(true);
-      if (err) {
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        err.el?.focus();
-        toast.error(err.msg);
-      }
-    }, true);
-  }
-
-  // 2) REGISTER FORM (Matches RegisterRequest.java strictly)
-  const regForm = document.getElementById("registerForm");
-  if (regForm) {
-    regForm.setAttribute("novalidate", "novalidate");
-    const nameInp = document.getElementById("regName");
-    const userInp = document.getElementById("regUsername");
-    const emailInp = document.getElementById("regEmail");
-    const passInp = document.getElementById("regPassword") || regForm.querySelector('input[type="password"]');
-    const pinInp = document.getElementById("regPin");
-    const curSel = document.getElementById("regCurrency");
-    const otpBtn = document.getElementById("sendOtpBtn");
-    const subBtn = regForm.querySelector('button[type="submit"]');
-    if (subBtn) subBtn.disabled = false;
-    if (otpBtn) otpBtn.disabled = false;
-
-    const validateReg = (forceShow = false) => {
-      const nErr = (nameInp?.value || "").trim().length >= 2 ? "" : "Enter your full name (min 2 characters)";
-      const uErr = userRx.test((userInp?.value || "").trim()) ? "" : "Username must be 3–30 chars (letters, numbers, dots, or underscores)";
-      const eErr = emailRx.test((emailInp?.value || "").trim()) ? "" : "Enter a valid email address";
-      const pErr = (passInp?.value || "").length >= 8 ? "" : "Password must be at least 8 characters";
-      const pinVal = (pinInp?.value || "").trim();
-      const pinErr = (!pinVal || pinRx.test(pinVal)) ? "" : "Security PIN must be exactly 6 digits (or leave blank)";
-      const curErr = /^[A-Za-z]{3}$/.test((curSel?.value || "INR").trim()) ? "" : "Select a valid 3-letter currency";
-
-      setHint(nameInp, nErr, forceShow);
-      setHint(userInp, uErr, forceShow);
-      setHint(emailInp, eErr, forceShow);
-      setHint(passInp, pErr, forceShow);
-      setHint(pinInp, pinErr, forceShow);
-
-      const checks = [
-        { el: nameInp, msg: nErr },
-        { el: userInp, msg: uErr },
-        { el: emailInp, msg: eErr },
-        { el: passInp, msg: pErr },
-        { el: pinInp, msg: pinErr },
-        { el: curSel, msg: curErr }
-      ];
-      return checks.find(c => c.msg) || null;
-    };
-
-    [nameInp, userInp, emailInp, passInp, pinInp, curSel].forEach(el => {
-      el?.addEventListener("input", () => { el.dataset.touched = "1"; validateReg(false); });
-      el?.addEventListener("change", () => { el.dataset.touched = "1"; validateReg(false); });
-      el?.addEventListener("blur",  () => { el.dataset.touched = "1"; validateReg(false); });
-    });
-
-    otpBtn?.addEventListener("click", (e) => {
-      const eErr = emailRx.test((emailInp?.value || "").trim()) ? "" : "Enter a valid email address before requesting OTP";
-      if (eErr) {
-        setHint(emailInp, eErr, true);
-        emailInp?.focus();
-        toast.error(eErr);
-        e.preventDefault();
-        e.stopImmediatePropagation();
-      }
-    }, true);
-
-    regForm.addEventListener("submit", (e) => {
-      const err = validateReg(true);
-      if (err) {
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        err.el?.focus();
-        toast.error(err.msg);
-      }
-    }, true);
-  }
-
-  // 3) FORGOT / RESET PASSWORD FORM (Matches ResetPasswordRequest.java strictly)
-  const resetForm = document.getElementById("resetForm") || document.querySelector("form#forgotForm") || (document.getElementById("stepReq") ? document.querySelector("form") : null);
-  if (document.getElementById("stepReq") && resetForm) {
-    resetForm.setAttribute("novalidate", "novalidate");
-    const emailInp = document.getElementById("fpEmail") || document.getElementById("resetEmail") || resetForm.querySelector('input[type="email"]');
-    const otpInp = document.getElementById("fpOtp") || document.getElementById("resetOtp");
-    const pinInp = document.getElementById("fpPin") || document.getElementById("resetPin");
-    const newPwInp = document.getElementById("fpNewPassword") || document.getElementById("resetNewPassword") || resetForm.querySelectorAll('input[type="password"]')[1] || resetForm.querySelector('input[type="password"]');
-    const sendBtn = document.getElementById("sendResetOtpBtn") || document.getElementById("fpSendOtpBtn");
-    const subBtn = resetForm.querySelector('button[type="submit"]');
-    if (subBtn) subBtn.disabled = false;
-    if (sendBtn) sendBtn.disabled = false;
-
-    const validateReset = (forceShow = false) => {
-      const eErr = emailRx.test((emailInp?.value || "").trim()) ? "" : "Enter a valid account email";
-      const codeOk = (otpInp?.value || "").trim().length >= 4 || pinRx.test((pinInp?.value || "").trim());
-      const codeErr = codeOk ? "" : "Enter your 6-digit Security PIN or email OTP";
-      const pwErr = (newPwInp?.value || "").length >= 8 ? "" : "New password must be at least 8 characters";
-
-      setHint(emailInp, eErr, forceShow);
-      setHint(pinInp || otpInp, codeErr, forceShow);
-      setHint(newPwInp, pwErr, forceShow);
-
-      const checks = [
-        { el: emailInp, msg: eErr },
-        { el: pinInp || otpInp, msg: codeErr },
-        { el: newPwInp, msg: pwErr }
-      ];
-      return checks.find(c => c.msg) || null;
-    };
-
-    [emailInp, otpInp, pinInp, newPwInp].forEach(el => {
-      el?.addEventListener("input", () => { el.dataset.touched = "1"; validateReset(false); });
-      el?.addEventListener("blur",  () => { el.dataset.touched = "1"; validateReset(false); });
-    });
-
-    resetForm.addEventListener("submit", (e) => {
-      const err = validateReset(true);
-      if (err) {
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        err.el?.focus();
-        toast.error(err.msg);
-      }
-    }, true);
-  }
-})();
-
+initStrictAuthValidation({ toast });
 
 // Query GET /api/auth/config so Email OTP fields hide cleanly when SMTP/Email is not configured
 void (async function initAuthEmailConfig() {
@@ -653,7 +293,6 @@ void (async function initAuthEmailConfig() {
     }
   } catch {}
 })();
-
 
 // Live Username Availability Check (/api/users/check-username) & 1-Tap Suggestions (/api/users/suggest-usernames)
 (function initUsernameAssist() {
