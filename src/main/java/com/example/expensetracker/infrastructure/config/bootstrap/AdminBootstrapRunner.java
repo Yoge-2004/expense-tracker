@@ -1,4 +1,4 @@
-package com.example.expensetracker.infrastructure.config;
+package com.example.expensetracker.infrastructure.config.bootstrap;
 
 import com.example.expensetracker.domain.user.model.Role;
 import com.example.expensetracker.domain.user.model.User;

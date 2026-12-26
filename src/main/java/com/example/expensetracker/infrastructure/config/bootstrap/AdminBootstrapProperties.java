@@ -1,4 +1,4 @@
-package com.example.expensetracker.infrastructure.config;
+package com.example.expensetracker.infrastructure.config.bootstrap;
 
 import com.example.expensetracker.infrastructure.logging.LoggingUtils;
 import org.springframework.boot.context.properties.ConfigurationProperties;

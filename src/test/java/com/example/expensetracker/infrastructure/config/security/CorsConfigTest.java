@@ -1,4 +1,4 @@
-package com.example.expensetracker.infrastructure.config;
+package com.example.expensetracker.infrastructure.config.security;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;

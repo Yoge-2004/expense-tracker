@@ -1,4 +1,4 @@
-package com.example.expensetracker.infrastructure.config;
+package com.example.expensetracker.infrastructure.config.security;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;

@@ -1,4 +1,4 @@
-package com.example.expensetracker.infrastructure.config;
+package com.example.expensetracker.infrastructure.config.security;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;

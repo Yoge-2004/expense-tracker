@@ -1,4 +1,4 @@
-package com.example.expensetracker.infrastructure.config;
+package com.example.expensetracker.infrastructure.config.data;
 
 import com.zaxxer.hikari.HikariConfig;
 import org.junit.jupiter.api.DisplayName;

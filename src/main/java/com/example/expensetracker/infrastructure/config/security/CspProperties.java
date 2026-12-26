@@ -1,4 +1,4 @@
-package com.example.expensetracker.infrastructure.config;
+package com.example.expensetracker.infrastructure.config.security;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
