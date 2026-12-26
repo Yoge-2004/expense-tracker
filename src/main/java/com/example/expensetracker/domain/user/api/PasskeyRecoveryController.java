@@ -5,7 +5,7 @@ import com.example.expensetracker.common.web.HttpResponseSupport;
 import com.example.expensetracker.common.ErrorResponse;
 import com.example.expensetracker.domain.user.dto.PasskeyRecoveryRequest;
 import com.example.expensetracker.domain.user.service.recovery.PasskeyRecoveryService;
-import com.example.expensetracker.infrastructure.security.RateLimited;
+import com.example.expensetracker.infrastructure.security.ratelimit.RateLimited;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;

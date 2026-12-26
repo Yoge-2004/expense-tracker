@@ -10,7 +10,7 @@ import java.util.List;
 
 import com.example.expensetracker.domain.user.model.Role;
 import com.example.expensetracker.domain.user.model.User;
-import com.example.expensetracker.infrastructure.security.RevocableUserDetails;
+import com.example.expensetracker.infrastructure.security.jwt.RevocableUserDetails;
 
 /**
  * Spring Security {@link org.springframework.security.core.userdetails.UserDetails}

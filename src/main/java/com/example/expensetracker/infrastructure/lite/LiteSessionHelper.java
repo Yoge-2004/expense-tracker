@@ -13,8 +13,8 @@ import java.util.Optional;
 import com.example.expensetracker.domain.user.model.User;
 import com.example.expensetracker.domain.user.security.CustomUserDetails;
 import com.example.expensetracker.domain.user.service.profile.UserProfileService;
-import com.example.expensetracker.infrastructure.security.BrowserSessionCookieService;
-import com.example.expensetracker.infrastructure.security.JwtService;
+import com.example.expensetracker.infrastructure.security.web.BrowserSessionCookieService;
+import com.example.expensetracker.infrastructure.security.jwt.JwtService;
 
 /**
  * Single-responsibility helper managing the HTTP-only JWT session cookie and

@@ -107,8 +107,8 @@ class CorrelationIdFilterTest {
     @DisplayName("doFilterInternal uses the address the trusted-proxy resolver selects, not the left-most forged entry")
     void doFilterInternal_usesTrustedProxyResolver() throws ServletException, IOException {
         org.springframework.test.util.ReflectionTestUtils.setField(filter, "clientIpResolver",
-                new com.example.expensetracker.infrastructure.security.ClientIpResolver(
-                        new com.example.expensetracker.infrastructure.security.TrustedProxyProperties(
+                new com.example.expensetracker.infrastructure.security.ip.ClientIpResolver(
+                        new com.example.expensetracker.infrastructure.security.ip.TrustedProxyProperties(
                                 true, "127.0.0.1/32", 0)));
         request.setRemoteAddr("127.0.0.1");
         // 1.2.3.4 is whatever the client claimed; 203.0.113.195 is what the proxy itself appended.

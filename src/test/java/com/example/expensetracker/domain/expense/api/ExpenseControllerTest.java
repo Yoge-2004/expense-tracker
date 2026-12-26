@@ -1,6 +1,6 @@
 package com.example.expensetracker.domain.expense.api;
 
-import com.example.expensetracker.infrastructure.security.BrowserSessionCookieService;
+import com.example.expensetracker.infrastructure.security.web.BrowserSessionCookieService;
 import com.example.expensetracker.domain.expense.service.category.CategoryService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -37,7 +37,7 @@ import com.example.expensetracker.domain.budget.service.BudgetService;
 import com.example.expensetracker.domain.expense.dto.ExpenseDto;
 import com.example.expensetracker.domain.expense.dto.ExpenseRequest;
 import com.example.expensetracker.domain.expense.dto.ExpenseUpdateRequest;
-import com.example.expensetracker.infrastructure.security.RateLimited;
+import com.example.expensetracker.infrastructure.security.ratelimit.RateLimited;
 import com.example.expensetracker.domain.expense.model.Category;
 import com.example.expensetracker.domain.expense.model.Expense;
 import com.example.expensetracker.domain.expense.repository.CategoryRepository;
@@ -49,8 +49,8 @@ import com.example.expensetracker.domain.report.service.transfer.ExportService;
 import com.example.expensetracker.domain.user.model.User;
 import com.example.expensetracker.domain.user.service.profile.UserService;
 import com.example.expensetracker.domain.user.security.CustomUserDetailsService;
-import com.example.expensetracker.infrastructure.security.JwtAuthenticationFilter;
-import com.example.expensetracker.infrastructure.security.JwtService;
+import com.example.expensetracker.infrastructure.security.jwt.JwtAuthenticationFilter;
+import com.example.expensetracker.infrastructure.security.jwt.JwtService;
 import com.example.expensetracker.domain.user.security.UserSecurity;
 
 

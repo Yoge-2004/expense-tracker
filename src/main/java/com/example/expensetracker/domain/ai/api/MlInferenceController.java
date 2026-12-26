@@ -6,7 +6,7 @@ import com.example.expensetracker.common.ErrorResponse;
 import com.example.expensetracker.domain.ai.dto.MlClassificationRequest;
 import com.example.expensetracker.domain.ai.dto.MlClassificationResponse;
 import com.example.expensetracker.domain.ai.service.MlInferenceClient;
-import com.example.expensetracker.infrastructure.security.RateLimited;
+import com.example.expensetracker.infrastructure.security.ratelimit.RateLimited;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;

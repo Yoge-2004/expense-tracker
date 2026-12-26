@@ -1,6 +1,6 @@
 package com.example.expensetracker.infrastructure.config;
 
-import com.example.expensetracker.infrastructure.security.RateLimitInterceptor;
+import com.example.expensetracker.infrastructure.security.ratelimit.RateLimitInterceptor;
 import java.net.http.HttpClient;
 import java.time.Clock;
 import java.time.Duration;

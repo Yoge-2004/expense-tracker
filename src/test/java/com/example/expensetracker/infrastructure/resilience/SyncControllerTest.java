@@ -1,6 +1,6 @@
 package com.example.expensetracker.infrastructure.resilience;
 
-import com.example.expensetracker.infrastructure.security.BrowserSessionCookieService;
+import com.example.expensetracker.infrastructure.security.web.BrowserSessionCookieService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -24,9 +24,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import com.example.expensetracker.domain.user.security.CustomUserDetailsService;
-import com.example.expensetracker.infrastructure.security.JwtAuthenticationFilter;
-import com.example.expensetracker.infrastructure.security.JwtService;
-import com.example.expensetracker.infrastructure.security.RateLimiterService;
+import com.example.expensetracker.infrastructure.security.jwt.JwtAuthenticationFilter;
+import com.example.expensetracker.infrastructure.security.jwt.JwtService;
+import com.example.expensetracker.infrastructure.security.ratelimit.RateLimiterService;
 
 
 

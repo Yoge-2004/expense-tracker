@@ -5,7 +5,7 @@ import com.example.expensetracker.common.web.HttpResponseSupport;
 import com.example.expensetracker.common.ErrorResponse;
 import com.example.expensetracker.domain.ai.dto.ReceiptTextRequest;
 import com.example.expensetracker.domain.ai.service.ReceiptOcrService;
-import com.example.expensetracker.infrastructure.security.RateLimited;
+import com.example.expensetracker.infrastructure.security.ratelimit.RateLimited;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;

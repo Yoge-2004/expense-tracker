@@ -10,7 +10,7 @@ import com.example.expensetracker.domain.ai.dto.MlFeedbackRequest;
 import com.example.expensetracker.domain.ai.dto.MlFeedbackResponse;
 import com.example.expensetracker.domain.ai.service.MlFeedbackService;
 import com.example.expensetracker.domain.user.security.CustomUserDetails;
-import com.example.expensetracker.infrastructure.security.RateLimited;
+import com.example.expensetracker.infrastructure.security.ratelimit.RateLimited;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;

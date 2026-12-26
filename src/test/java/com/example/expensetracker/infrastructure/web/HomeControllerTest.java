@@ -9,9 +9,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.example.expensetracker.domain.user.security.CustomUserDetailsService;
-import com.example.expensetracker.infrastructure.security.BrowserSessionCookieService;
-import com.example.expensetracker.infrastructure.security.JwtAuthenticationFilter;
-import com.example.expensetracker.infrastructure.security.JwtService;
+import com.example.expensetracker.infrastructure.security.web.BrowserSessionCookieService;
+import com.example.expensetracker.infrastructure.security.jwt.JwtAuthenticationFilter;
+import com.example.expensetracker.infrastructure.security.jwt.JwtService;
 import java.net.URI;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;

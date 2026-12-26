@@ -11,7 +11,7 @@ import com.example.expensetracker.domain.expense.model.Category;
 import com.example.expensetracker.domain.expense.model.Expense;
 import com.example.expensetracker.domain.income.dto.IncomeDto;
 import com.example.expensetracker.domain.user.model.User;
-import com.example.expensetracker.infrastructure.security.BrowserSessionCookieService;
+import com.example.expensetracker.infrastructure.security.web.BrowserSessionCookieService;
 
 /**
  * Single-responsibility HTML 4.01 Transitional template renderer for {@code /lite}

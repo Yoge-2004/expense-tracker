@@ -20,7 +20,7 @@ import com.example.expensetracker.domain.user.repository.WebAuthnChallengeReposi
 import com.example.expensetracker.domain.user.repository.WebAuthnCredentialRepository;
 import com.example.expensetracker.domain.user.security.WebAuthnCredentialRepositoryAdapter;
 import com.example.expensetracker.domain.user.service.webauthn.WebAuthnServiceImpl;
-import com.example.expensetracker.infrastructure.security.JwtService;
+import com.example.expensetracker.infrastructure.security.jwt.JwtService;
 import com.yubico.webauthn.data.ByteArray;
 import com.yubico.webauthn.data.PublicKeyCredentialDescriptor;
 import java.time.Clock;

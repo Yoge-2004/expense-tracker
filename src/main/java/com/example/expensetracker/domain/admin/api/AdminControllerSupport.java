@@ -4,7 +4,7 @@ import com.example.expensetracker.common.web.HttpResponseSupport;
 
 import com.example.expensetracker.domain.user.model.User;
 import com.example.expensetracker.domain.user.security.CustomUserDetails;
-import com.example.expensetracker.infrastructure.security.ClientIpResolver;
+import com.example.expensetracker.infrastructure.security.ip.ClientIpResolver;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.data.domain.PageRequest;

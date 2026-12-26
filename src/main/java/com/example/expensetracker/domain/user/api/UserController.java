@@ -23,9 +23,9 @@ import com.example.expensetracker.domain.user.service.profile.UserAccountManagem
 import com.example.expensetracker.domain.user.service.profile.UserAppearanceService;
 import com.example.expensetracker.domain.user.service.profile.UserAvatarService;
 import com.example.expensetracker.domain.user.service.profile.UserProfileService;
-import com.example.expensetracker.infrastructure.security.BrowserSessionCookieService;
-import com.example.expensetracker.infrastructure.security.GoogleIdTokenVerifier;
-import com.example.expensetracker.infrastructure.security.RateLimited;
+import com.example.expensetracker.infrastructure.security.web.BrowserSessionCookieService;
+import com.example.expensetracker.infrastructure.security.oauth.GoogleIdTokenVerifier;
+import com.example.expensetracker.infrastructure.security.ratelimit.RateLimited;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;

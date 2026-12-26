@@ -19,8 +19,8 @@ import com.example.expensetracker.domain.expense.model.Expense;
 import com.example.expensetracker.domain.income.dto.IncomeDto;
 import com.example.expensetracker.domain.user.model.Role;
 import com.example.expensetracker.domain.user.model.User;
-import com.example.expensetracker.infrastructure.security.BrowserCsrfFilter;
-import com.example.expensetracker.infrastructure.security.BrowserSessionCookieService;
+import com.example.expensetracker.infrastructure.security.web.BrowserCsrfFilter;
+import com.example.expensetracker.infrastructure.security.web.BrowserSessionCookieService;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;

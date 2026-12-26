@@ -1,8 +1,8 @@
 package com.example.expensetracker.domain.expense.api;
 
 import com.example.expensetracker.domain.expense.dto.CategoryRequest;
-import com.example.expensetracker.infrastructure.security.BrowserSessionCookieService;
-import com.example.expensetracker.infrastructure.security.RateLimited;
+import com.example.expensetracker.infrastructure.security.web.BrowserSessionCookieService;
+import com.example.expensetracker.infrastructure.security.ratelimit.RateLimited;
 import org.springframework.http.HttpHeaders;
 import org.springframework.security.access.AccessDeniedException;
 import java.lang.reflect.Method;
@@ -31,8 +31,8 @@ import com.example.expensetracker.domain.expense.service.category.CategoryServic
 import com.example.expensetracker.domain.user.model.User;
 import com.example.expensetracker.domain.user.service.profile.UserService;
 import com.example.expensetracker.domain.user.security.CustomUserDetailsService;
-import com.example.expensetracker.infrastructure.security.JwtAuthenticationFilter;
-import com.example.expensetracker.infrastructure.security.JwtService;
+import com.example.expensetracker.infrastructure.security.jwt.JwtAuthenticationFilter;
+import com.example.expensetracker.infrastructure.security.jwt.JwtService;
 import com.example.expensetracker.domain.user.security.UserSecurity;
 
 

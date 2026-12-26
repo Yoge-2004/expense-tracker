@@ -19,10 +19,10 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter;
 
-import com.example.expensetracker.infrastructure.security.BrowserCsrfFilter;
-import com.example.expensetracker.infrastructure.security.JwtAuthenticationFilter;
-import com.example.expensetracker.infrastructure.security.RestAccessDeniedHandler;
-import com.example.expensetracker.infrastructure.security.RestAuthenticationEntryPoint;
+import com.example.expensetracker.infrastructure.security.web.BrowserCsrfFilter;
+import com.example.expensetracker.infrastructure.security.jwt.JwtAuthenticationFilter;
+import com.example.expensetracker.infrastructure.security.web.RestAccessDeniedHandler;
+import com.example.expensetracker.infrastructure.security.web.RestAuthenticationEntryPoint;
 
 /**
  * Spring Security filter-chain, stateless session, externalized CSP header, CSRF,

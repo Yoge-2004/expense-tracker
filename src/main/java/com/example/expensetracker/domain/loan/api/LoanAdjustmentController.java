@@ -6,7 +6,7 @@ import com.example.expensetracker.domain.loan.dto.LoanAdjustmentRequest;
 import com.example.expensetracker.domain.loan.dto.LoanMetricsDto;
 import com.example.expensetracker.domain.loan.service.LoanAdjustmentService;
 import com.example.expensetracker.domain.user.security.UserSecurity;
-import com.example.expensetracker.infrastructure.security.RateLimited;
+import com.example.expensetracker.infrastructure.security.ratelimit.RateLimited;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.ArraySchema;

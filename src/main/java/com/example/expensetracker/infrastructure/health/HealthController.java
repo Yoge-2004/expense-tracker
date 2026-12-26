@@ -3,7 +3,7 @@ package com.example.expensetracker.infrastructure.health;
 import com.example.expensetracker.common.ErrorResponse;
 import com.example.expensetracker.infrastructure.resilience.FallbackRecoveryCoordinator;
 import com.example.expensetracker.infrastructure.resilience.ResilientRoutingDataSource;
-import com.example.expensetracker.infrastructure.security.RateLimited;
+import com.example.expensetracker.infrastructure.security.ratelimit.RateLimited;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;

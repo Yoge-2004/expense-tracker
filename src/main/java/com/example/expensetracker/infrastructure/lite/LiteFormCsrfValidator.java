@@ -6,8 +6,8 @@ import org.springframework.stereotype.Component;
 
 import java.util.Set;
 
-import com.example.expensetracker.infrastructure.security.BrowserSessionCookieService;
-import com.example.expensetracker.infrastructure.security.CsrfChannelValidator;
+import com.example.expensetracker.infrastructure.security.web.BrowserSessionCookieService;
+import com.example.expensetracker.infrastructure.security.web.CsrfChannelValidator;
 
 /**
  * {@link CsrfChannelValidator} implementation protecting cookie-authenticated zero-JS

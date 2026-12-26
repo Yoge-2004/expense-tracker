@@ -10,9 +10,9 @@ import com.example.expensetracker.domain.report.service.executive.ExecutiveRepor
 import com.example.expensetracker.domain.user.model.Role;
 import com.example.expensetracker.domain.user.model.User;
 import com.example.expensetracker.infrastructure.exception.RateLimitExceededException;
-import com.example.expensetracker.infrastructure.security.JwtService;
-import com.example.expensetracker.infrastructure.security.LoginAttemptGuard;
-import com.example.expensetracker.infrastructure.security.RateLimiterServiceImpl;
+import com.example.expensetracker.infrastructure.security.jwt.JwtService;
+import com.example.expensetracker.infrastructure.security.bruteforce.LoginAttemptGuard;
+import com.example.expensetracker.infrastructure.security.ratelimit.RateLimiterServiceImpl;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;

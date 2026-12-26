@@ -1,7 +1,7 @@
 package com.example.expensetracker.domain.user.api;
 
 import jakarta.servlet.http.HttpServletRequest;
-import com.example.expensetracker.infrastructure.security.BrowserSessionCookieService;
+import com.example.expensetracker.infrastructure.security.web.BrowserSessionCookieService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -30,9 +30,9 @@ import com.example.expensetracker.domain.user.security.CustomUserDetailsService;
 import com.example.expensetracker.domain.user.service.profile.UserService;
 import com.example.expensetracker.domain.user.service.recovery.PasswordResetService;
 import com.example.expensetracker.infrastructure.exception.RateLimitExceededException;
-import com.example.expensetracker.infrastructure.security.GoogleIdTokenVerifier;
-import com.example.expensetracker.infrastructure.security.JwtService;
-import com.example.expensetracker.infrastructure.security.LoginAttemptGuard;
+import com.example.expensetracker.infrastructure.security.oauth.GoogleIdTokenVerifier;
+import com.example.expensetracker.infrastructure.security.jwt.JwtService;
+import com.example.expensetracker.infrastructure.security.bruteforce.LoginAttemptGuard;
 
 @WebMvcTest(AuthController.class)
 @AutoConfigureMockMvc(addFilters = false)

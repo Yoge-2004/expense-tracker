@@ -18,7 +18,7 @@ import com.example.expensetracker.domain.user.model.Role;
 import com.example.expensetracker.domain.user.model.User;
 import com.example.expensetracker.domain.user.repository.UserRepository;
 import com.example.expensetracker.infrastructure.exception.RateLimitExceededException;
-import com.example.expensetracker.infrastructure.security.LoginAttemptGuard;
+import com.example.expensetracker.infrastructure.security.bruteforce.LoginAttemptGuard;
 
 
 /**

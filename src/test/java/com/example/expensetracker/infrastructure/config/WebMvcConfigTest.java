@@ -9,7 +9,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import com.example.expensetracker.infrastructure.security.RateLimitInterceptor;
+import com.example.expensetracker.infrastructure.security.ratelimit.RateLimitInterceptor;
 import jakarta.servlet.ServletContext;
 import java.net.http.HttpClient;
 import java.time.Clock;

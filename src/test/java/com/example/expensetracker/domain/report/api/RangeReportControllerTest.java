@@ -21,7 +21,7 @@ import com.example.expensetracker.domain.report.service.transfer.ReportExportStr
 import com.example.expensetracker.domain.user.model.User;
 import com.example.expensetracker.domain.user.security.UserSecurity;
 import com.example.expensetracker.domain.user.service.profile.UserService;
-import com.example.expensetracker.infrastructure.security.RateLimited;
+import com.example.expensetracker.infrastructure.security.ratelimit.RateLimited;
 import org.hibernate.LazyInitializationException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

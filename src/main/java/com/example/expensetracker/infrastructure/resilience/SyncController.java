@@ -1,8 +1,8 @@
 package com.example.expensetracker.infrastructure.resilience;
 
 import com.example.expensetracker.common.ErrorResponse;
-import com.example.expensetracker.infrastructure.security.ClientIpResolver;
-import com.example.expensetracker.infrastructure.security.RateLimiterService;
+import com.example.expensetracker.infrastructure.security.ip.ClientIpResolver;
+import com.example.expensetracker.infrastructure.security.ratelimit.RateLimiterService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;

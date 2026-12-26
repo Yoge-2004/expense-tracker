@@ -50,9 +50,9 @@ import com.example.expensetracker.domain.user.service.profile.UserProfileService
 import com.example.expensetracker.domain.user.service.recovery.PasswordResetService;
 import com.example.expensetracker.infrastructure.exception.RateLimitExceededException;
 import com.example.expensetracker.infrastructure.logging.LoggingUtils;
-import com.example.expensetracker.infrastructure.security.BrowserSessionCookieService;
-import com.example.expensetracker.infrastructure.security.LoginAttemptGuard;
-import com.example.expensetracker.infrastructure.security.RateLimited;
+import com.example.expensetracker.infrastructure.security.web.BrowserSessionCookieService;
+import com.example.expensetracker.infrastructure.security.bruteforce.LoginAttemptGuard;
+import com.example.expensetracker.infrastructure.security.ratelimit.RateLimited;
 
 /**
  * Thin SOLID controller for Zero-JS HTML 4.01 Transitional mode ({@code /lite}).

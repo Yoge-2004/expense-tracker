@@ -58,12 +58,12 @@ import com.example.expensetracker.domain.user.service.profile.UserAccountManagem
 import com.example.expensetracker.domain.user.service.profile.UserProfileService;
 import com.example.expensetracker.domain.user.service.recovery.PasswordResetService;
 import com.example.expensetracker.infrastructure.logging.LoggingUtils;
-import com.example.expensetracker.infrastructure.security.BrowserSessionCookieService;
-import com.example.expensetracker.infrastructure.security.GoogleIdTokenVerifier;
-import com.example.expensetracker.infrastructure.security.GoogleOAuthProperties;
-import com.example.expensetracker.infrastructure.security.JwtService;
-import com.example.expensetracker.infrastructure.security.LoginAttemptGuard;
-import com.example.expensetracker.infrastructure.security.RateLimited;
+import com.example.expensetracker.infrastructure.security.web.BrowserSessionCookieService;
+import com.example.expensetracker.infrastructure.security.oauth.GoogleIdTokenVerifier;
+import com.example.expensetracker.infrastructure.security.oauth.GoogleOAuthProperties;
+import com.example.expensetracker.infrastructure.security.jwt.JwtService;
+import com.example.expensetracker.infrastructure.security.bruteforce.LoginAttemptGuard;
+import com.example.expensetracker.infrastructure.security.ratelimit.RateLimited;
 
 /**
  * REST controller handling authentication, registration, password reset, and

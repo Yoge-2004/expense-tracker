@@ -9,7 +9,7 @@ import com.example.expensetracker.domain.expense.service.transfer.ExpenseImportS
 import com.example.expensetracker.domain.user.model.User;
 import com.example.expensetracker.domain.user.security.UserSecurity;
 import com.example.expensetracker.domain.user.service.profile.UserProfileService;
-import com.example.expensetracker.infrastructure.security.RateLimited;
+import com.example.expensetracker.infrastructure.security.ratelimit.RateLimited;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;

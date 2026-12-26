@@ -48,7 +48,7 @@ public class CorrelationIdFilter extends OncePerRequestFilter {
 
     private static final long SLOW_REQUEST_THRESHOLD_MS = 1000L;
 
-    private final com.example.expensetracker.infrastructure.security.ClientIpResolver clientIpResolver;
+    private final com.example.expensetracker.infrastructure.security.ip.ClientIpResolver clientIpResolver;
 
     public CorrelationIdFilter() {
         this(null);
@@ -60,7 +60,7 @@ public class CorrelationIdFilter extends OncePerRequestFilter {
      */
     @Autowired
     public CorrelationIdFilter(
-            @Autowired(required = false) com.example.expensetracker.infrastructure.security.ClientIpResolver clientIpResolver) {
+            @Autowired(required = false) com.example.expensetracker.infrastructure.security.ip.ClientIpResolver clientIpResolver) {
         this.clientIpResolver = clientIpResolver;
     }
 
