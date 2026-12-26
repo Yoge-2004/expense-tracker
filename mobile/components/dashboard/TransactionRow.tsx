@@ -11,8 +11,17 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { ensureColorContrast, radius, spacing } from '../../constants/theme';
 import { CategoryIcon } from '../ui/CategoryIcon';
+import { AppTooltip } from '../ui/AppTooltip';
+import { DesktopContextMenu } from '../ui/DesktopContextMenu';
 import { kindOf } from '../../utils/moneyFlow';
 import { TransactionRowProps } from './dashboardTypes';
+import { useWindowSizeClass } from '../../hooks/useWindowSizeClass';
+import {
+  getFocusRingStyle,
+  getPointerCursorStyle,
+  readPressState,
+  usePointerAndFocusState,
+} from '../../hooks/useDesktopInteractions';
 
 function areRowPropsEqual(prev: TransactionRowProps, next: TransactionRowProps) {
   return (
@@ -48,6 +57,18 @@ export const TransactionRow = memo(function TransactionRow({
   onEdit,
   onDelete,
 }: TransactionRowProps) {
+  const { isAtLeastExpanded } = useWindowSizeClass();
+  const rowPointer = usePointerAndFocusState();
+  const editPointer = usePointerAndFocusState();
+  const deletePointer = usePointerAndFocusState();
+  const showInlineRowActions =
+    isAtLeastExpanded ||
+    rowPointer.isHovered ||
+    rowPointer.isFocused ||
+    editPointer.isHovered ||
+    editPointer.isFocused ||
+    deletePointer.isHovered ||
+    deletePointer.isFocused;
   const isIncome = tx.type === 'income';
   const resolvedKind = isIncome
     ? kindOf({ kind: tx.incomeKind ?? tx.incomeRaw?.kind, source: tx.incomeRaw?.source ?? tx.categoryOrSource })
@@ -62,6 +83,8 @@ export const TransactionRow = memo(function TransactionRow({
       : ensureColorContrast(colors.danger, colors.card, 4.5);
 
   const [pan] = useState(() => new Animated.ValueXY({ x: 0, y: 0 }));
+  const [ctxMenu, setCtxMenu] = useState<{ visible: boolean; x: number; y: number }>({ visible: false, x: 0, y: 0 });
+  const contextMenuProps = { onContextMenu: (e: { preventDefault?: () => void; nativeEvent?: { pageX?: number; pageY?: number }; clientX?: number; clientY?: number }) => { e.preventDefault?.(); setCtxMenu({ visible: true, x: e.clientX ?? e.nativeEvent?.pageX ?? 120, y: e.clientY ?? e.nativeEvent?.pageY ?? 120 }); } } as Record<string, unknown>;
   const isSwiping = useRef(false);
 
   const actionRefs = useRef({ tx, onEdit, onDelete });
@@ -155,7 +178,7 @@ export const TransactionRow = memo(function TransactionRow({
   ].filter(Boolean);
 
   return (
-    <View style={styles.swipeRowWrapper}>
+    <View style={styles.swipeRowWrapper} {...rowPointer.pointerHandlers} {...contextMenuProps}>
       <Animated.View
         style={[
           styles.swipeRowBg,
@@ -182,18 +205,39 @@ export const TransactionRow = memo(function TransactionRow({
         </Animated.View>
       </Animated.View>
 
-      <Animated.View style={{ transform: [{ translateX: pan.x }] }} {...panResponder.panHandlers}>
+      <Animated.View
+        style={[
+          styles.rowOuter,
+          { transform: [{ translateX: pan.x }] },
+        ]}
+        {...panResponder.panHandlers}
+      >
         <Pressable
+          focusable
+          {...rowPointer.focusHandlers}
           onPress={() => {
             if (!isSwiping.current) onPress(tx);
           }}
           onLongPress={() => onPress(tx)}
           accessibilityRole="button"
           accessibilityLabel={`${tx.title}, ${isIncome ? '+' : '-'}${currSymbol}${tx.amount}`}
-          style={({ pressed }) => [
-            styles.row,
-            { backgroundColor: pressed ? colors.fillSubtle : 'transparent' },
+          accessibilityActions={[
+            { name: 'edit', label: `Edit ${tx.title}` },
+            { name: 'delete', label: `Delete ${tx.title}` },
           ]}
+          onAccessibilityAction={(event) => {
+            if (event.nativeEvent.actionName === 'edit') onEdit(tx);
+            else if (event.nativeEvent.actionName === 'delete') onDelete(tx);
+          }}
+          style={(pressState) => {
+            const { pressed, hovered, focused } = readPressState(pressState, rowPointer);
+            return [
+              styles.row,
+              getPointerCursorStyle(false),
+              { backgroundColor: pressed || hovered ? colors.fillSubtle : 'transparent' },
+              getFocusRingStyle(focused, colors.primary, 10),
+            ];
+          }}
         >
           <View style={styles.left}>
             <CategoryIcon
@@ -235,7 +279,85 @@ export const TransactionRow = memo(function TransactionRow({
             {isStealth ? '••••' : tx.amount.toLocaleString(undefined, { minimumFractionDigits: 2 })}
           </Text>
         </Pressable>
+
+        {showInlineRowActions ? (
+          <View style={styles.desktopRowActions}>
+            <AppTooltip label="Edit" colors={colors} placement="top">
+            <Pressable
+              focusable
+              {...editPointer.interactiveHandlers}
+              accessibilityRole="button"
+              accessibilityLabel={`Edit ${tx.title}`}
+              onPress={() => {
+                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+                onEdit(tx);
+              }}
+              style={(pressState) => {
+                const { pressed, hovered, focused } = readPressState(pressState, editPointer);
+                return [
+                  styles.desktopActionBtn,
+                  getPointerCursorStyle(false),
+                  {
+                    backgroundColor: pressed || hovered ? colors.fillStrong : 'transparent',
+                    borderColor: hovered || focused ? colors.primary : colors.border,
+                  },
+                  getFocusRingStyle(focused, colors.primary, 8),
+                ];
+              }}
+            >
+              <Ionicons name="pencil-outline" size={14} color={colors.textMuted} />
+            </Pressable>
+            </AppTooltip>
+
+            <AppTooltip label="Delete" colors={colors} placement="top">
+            <Pressable
+              focusable
+              {...deletePointer.interactiveHandlers}
+              accessibilityRole="button"
+              accessibilityLabel={`Delete ${tx.title}`}
+              onPress={() => {
+                Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {});
+                onDelete(tx);
+              }}
+              style={(pressState) => {
+                const { pressed, hovered, focused } = readPressState(pressState, deletePointer);
+                return [
+                  styles.desktopActionBtn,
+                  getPointerCursorStyle(false),
+                  {
+                    backgroundColor: pressed || hovered ? colors.danger : 'transparent',
+                    borderColor: hovered || focused ? colors.danger : colors.border,
+                  },
+                  getFocusRingStyle(focused, colors.danger, 8),
+                ];
+              }}
+            >
+              {(pressState) => {
+                const { pressed, hovered } = readPressState(pressState, deletePointer);
+                return (
+                  <Ionicons
+                    name="trash-outline"
+                    size={14}
+                    color={pressed || hovered ? colors.onDanger : colors.danger}
+                  />
+                );
+              }}
+            </Pressable>
+            </AppTooltip>
+          </View>
+        ) : null}
       </Animated.View>
+      <DesktopContextMenu
+        visible={ctxMenu.visible}
+        position={{ x: ctxMenu.x, y: ctxMenu.y }}
+        colors={colors}
+        onClose={() => setCtxMenu((prev) => ({ ...prev, visible: false }))}
+        items={[
+          { id: 'view', label: 'View details', icon: 'eye-outline', shortcut: 'Enter', onPress: () => onPress(tx) },
+          { id: 'edit', label: 'Edit', icon: 'pencil-outline', onPress: () => onEdit(tx) },
+          { id: 'delete', label: 'Delete', icon: 'trash-outline', destructive: true, onPress: () => onDelete(tx) },
+        ]}
+      />
     </View>
   );
 }, areRowPropsEqual);
@@ -263,7 +385,13 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '700',
   },
+  rowOuter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
   row: {
+    flex: 1,
+    minWidth: 0,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -271,6 +399,21 @@ const styles = StyleSheet.create({
     paddingVertical: 13,
     paddingHorizontal: 14,
     minHeight: 58,
+  },
+  desktopRowActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingRight: 12,
+    flexShrink: 0,
+  },
+  desktopActionBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 8,
+    borderWidth: StyleSheet.hairlineWidth,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   left: {
     flexDirection: 'row',

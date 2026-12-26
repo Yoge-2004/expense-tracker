@@ -1,4 +1,6 @@
-import React, { useState, useRef, useEffect, memo } from 'react';
+import React, { useState, useRef, useEffect, useCallback, memo } from 'react';
+import type { TextInput as RNTextInput } from 'react-native';
+import { useDesktopEvent } from '../../hooks/useDesktopInteractions';
 import { View, TouchableOpacity, StyleSheet } from 'react-native';
 import { ThemedTextInput as TextInput } from '../ThemedText';
 import { Ionicons } from '@expo/vector-icons';
@@ -11,7 +13,14 @@ export interface SearchFieldProps {
 
 export const SearchField = memo(function SearchField({ onSearch, colors }: SearchFieldProps) {
   const [text, setText] = useState('');
+  const inputRef = useRef<RNTextInput | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const focusInput = useCallback(() => {
+    inputRef.current?.focus();
+  }, []);
+
+  useDesktopEvent('focus-search', focusInput);
 
   useEffect(() => () => {
     if (timer.current) clearTimeout(timer.current);
@@ -33,13 +42,20 @@ export const SearchField = memo(function SearchField({ onSearch, colors }: Searc
     <View style={[styles.searchBox, { backgroundColor: colors.inputBg }]}>
       <Ionicons name="search" size={16} color={colors.textMuted} style={styles.searchIcon} />
       <TextInput
+        ref={inputRef}
         nativeID="ledger-search"
         style={[styles.searchInput, { color: colors.text }]}
-        placeholder="Search description or category"
+        placeholder="Search description or category ( / )"
         placeholderTextColor={colors.textMuted}
         value={text}
         onChangeText={change}
         returnKeyType="search"
+        onKeyPress={(e) => {
+          if (e.nativeEvent.key === 'Escape') {
+            if (text.length > 0) clear();
+            inputRef.current?.blur();
+          }
+        }}
       />
       {text.length > 0 && (
         <TouchableOpacity
