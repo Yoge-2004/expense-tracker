@@ -1,0 +1,42 @@
+<!-- ExpenseTracker PRO — Left Navigation Rail Partial (SRP) -->
+  <!-- LEFT NAVIGATION RAIL -->
+    <aside class="rail" aria-label="Workspace Navigation">
+      <div class="rail-brand">
+        <strong>ExpenseTracker</strong>
+        <span><i class="live-beacon"></i> PRO · Spatial</span>
+      </div>
+
+      <nav class="rail-nav" id="railNav">
+        <div class="nav-glider" id="navGlider"></div>
+        <button type="button" class="nav-btn active" data-nav-group="overview" data-idx="0"><span class="nav-btn-label"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg> Overview &amp; Ledger</span><span class="nav-cnt" id="railExpCnt">0</span></button>
+        <button type="button" class="nav-btn" data-nav-group="analytics" data-idx="1"><span class="nav-btn-label"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg> Analytics &amp; ML</span><span class="nav-cnt">5</span></button>
+        <button type="button" class="nav-btn" data-nav-group="planning" data-idx="2"><span class="nav-btn-label"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg> Budgets &amp; Goals</span><span class="nav-cnt">Plan</span></button>
+        <button type="button" class="nav-btn" data-nav-group="all" data-idx="3"><span class="nav-btn-label"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg> All Sections</span><span class="nav-cnt">All</span></button>
+      </nav>
+
+      <button type="button" id="railCatsBtn" class="btn btn-sm btn-block" data-open-modal="categoriesModal" style="justify-content:space-between;margin-top:6px;"><span>Manage Categories</span><span class="nav-cnt">+</span></button>
+      <button type="button" id="railHelpBtn" class="btn btn-sm btn-block" data-open-modal="helpModal" style="justify-content:space-between;margin-top:6px;"><span>Help &amp; Contact</span><span class="nav-cnt">?</span></button>
+
+      <!-- Animated Financial Health Gauge -->
+      <div class="health-widget" title="Computed from savings rate, budget adherence & recurring ratio">
+        <svg class="health-ring" viewBox="0 0 48 48" aria-hidden="true">
+          <circle class="bg" cx="24" cy="24" r="20"></circle>
+          <circle id="healthRingFg" class="fg" cx="24" cy="24" r="20"></circle>
+        </svg>
+        <div>
+          <div class="eyebrow">Health Score</div>
+          <strong id="healthScoreVal" class="mono" style="font-size:1.05rem;">--/100</strong>
+          <div id="healthStatusLabel" style="font-size:0.72rem;color:var(--muted);">Analyzing…</div>
+        </div>
+      </div>
+
+      <div class="rail-foot">
+        <button type="button" class="user-chip" data-open-modal="profileModal">
+          <span id="profileBtn" class="avatar-sq">U</span>
+          <span style="min-width:0;">
+            <strong id="welcomeLine" style="display:block;font-size:0.84rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Welcome back</strong>
+            <small style="color:var(--muted);font-size:0.7rem;">Profile · PIN · Currency</small>
+          </span>
+        </button>
+      </div>
+    </aside>

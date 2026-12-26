@@ -58,49 +58,9 @@
   </aside>
 
   <div class="app-shell">
-    <!-- LEFT NAVIGATION RAIL -->
-    <aside class="rail" aria-label="Workspace Navigation">
-      <div class="rail-brand">
-        <strong>ExpenseTracker</strong>
-        <span><i class="live-beacon"></i> PRO · Spatial</span>
-      </div>
+    <div data-partial="partials/dashboard-rail.html"></div>
 
-      <nav class="rail-nav" id="railNav">
-        <div class="nav-glider" id="navGlider"></div>
-        <button type="button" class="nav-btn active" data-nav-group="overview" data-idx="0"><span class="nav-btn-label"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg> Overview &amp; Ledger</span><span class="nav-cnt" id="railExpCnt">0</span></button>
-        <button type="button" class="nav-btn" data-nav-group="analytics" data-idx="1"><span class="nav-btn-label"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg> Analytics &amp; ML</span><span class="nav-cnt">5</span></button>
-        <button type="button" class="nav-btn" data-nav-group="planning" data-idx="2"><span class="nav-btn-label"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg> Budgets &amp; Goals</span><span class="nav-cnt">Plan</span></button>
-        <button type="button" class="nav-btn" data-nav-group="all" data-idx="3"><span class="nav-btn-label"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg> All Sections</span><span class="nav-cnt">All</span></button>
-      </nav>
-
-      <button type="button" id="railCatsBtn" class="btn btn-sm btn-block" data-open-modal="categoriesModal" style="justify-content:space-between;margin-top:6px;"><span>Manage Categories</span><span class="nav-cnt">+</span></button>
-      <button type="button" id="railHelpBtn" class="btn btn-sm btn-block" data-open-modal="helpModal" style="justify-content:space-between;margin-top:6px;"><span>Help &amp; Contact</span><span class="nav-cnt">?</span></button>
-
-      <!-- Animated Financial Health Gauge -->
-      <div class="health-widget" title="Computed from savings rate, budget adherence & recurring ratio">
-        <svg class="health-ring" viewBox="0 0 48 48" aria-hidden="true">
-          <circle class="bg" cx="24" cy="24" r="20"></circle>
-          <circle id="healthRingFg" class="fg" cx="24" cy="24" r="20"></circle>
-        </svg>
-        <div>
-          <div class="eyebrow">Health Score</div>
-          <strong id="healthScoreVal" class="mono" style="font-size:1.05rem;">--/100</strong>
-          <div id="healthStatusLabel" style="font-size:0.72rem;color:var(--muted);">Analyzing…</div>
-        </div>
-      </div>
-
-      <div class="rail-foot">
-        <button type="button" class="user-chip" data-open-modal="profileModal">
-          <span id="profileBtn" class="avatar-sq">U</span>
-          <span style="min-width:0;">
-            <strong id="welcomeLine" style="display:block;font-size:0.84rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Welcome back</strong>
-            <small style="color:var(--muted);font-size:0.7rem;">Profile · PIN · Currency</small>
-          </span>
-        </button>
-      </div>
-    </aside>
-
-    <!-- MAIN WORKSPACE -->
+  <!-- MAIN WORKSPACE -->
     <div class="main-area">
       <header class="topbar">
         <div class="topbar-left">
@@ -396,86 +356,12 @@
           </div>
         </section>
 
-        <!-- PLANNING SUITE -->
-        <section class="card" data-group="planning">
-          <div class="sec-head">
-            <div><span class="eyebrow">Budget Governance</span><h2>Monthly Category Limits</h2></div>
-            <div style="display:flex;gap:8px;">
-              <button type="button" class="btn btn-sm" data-open-modal="categoriesModal">Categories</button>
-              <button type="button" id="addBudgetBtn" class="btn btn-primary btn-sm" data-open-modal="budgetModal">+ New Budget</button>
-            </div>
-          </div>
-          <div id="budgetsGrid" class="cards-grid-3"></div>
-        </section>
-
-        <section class="card" data-group="planning">
-          <div class="sec-head">
-            <div><span class="eyebrow">Wealth Accumulation</span><h2>Savings Goals &amp; Milestones</h2></div>
-            <button type="button" id="addGoalBtn" class="btn btn-primary btn-sm" data-open-modal="goalModal">+ New Goal</button>
-          </div>
-          <div id="goalsGrid" class="cards-grid-3"></div>
-        </section>
-
-        <section class="card" data-group="planning">
-          <div class="sec-head">
-            <div><span class="eyebrow">Peer Lending &amp; Splits</span><h2>Loans &amp; Receivables</h2></div>
-            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-              <div id="loanFilterTabs" class="slicer-pills">
-                <button type="button" class="slicer-pill active" data-loan-filter="ALL">All</button>
-                <button type="button" class="slicer-pill" data-loan-filter="PENDING">Pending</button>
-                <button type="button" class="slicer-pill" data-loan-filter="LENT">Lent</button>
-                <button type="button" class="slicer-pill" data-loan-filter="BORROWED">Borrowed</button>
-              </div>
-              <button type="button" id="addLoanBtn" class="btn btn-primary btn-sm" data-open-modal="loanModal">+ New Loan</button>
-            </div>
-          </div>
-          <div id="loanMetricsBar" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;"></div>
-          <div id="loansGrid" class="cards-grid-3"></div>
-        </section>
-      </main>
+        <div data-partial="partials/dashboard-planning.html"></div>
+    </main>
     </div>
   </div>
 
-  <!-- Floating Scroll Up / Down Quick-Jump Arrows -->
-  <div class="scroll-fab-stack" aria-label="Page Scroll Navigation">
-    <button type="button" id="scrollTopBtn" class="scroll-fab" title="Scroll to Top" aria-label="Scroll to Top">
-      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 15-6-6-6 6"/></svg>
-    </button>
-    <button type="button" id="scrollBottomBtn" class="scroll-fab" title="Scroll to Bottom" aria-label="Scroll to Bottom">
-      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
-    </button>
-  </div>
-
-  <!-- Quick Calculator + Bill Splitter + FX -->
-  <button type="button" id="calcFab" class="calc-fab" title="Quick Calculator &amp; Bill Splitter" aria-label="Calculator" aria-expanded="false" aria-controls="calcPopover"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="16" height="20" x="4" y="2" rx="2"/><line x1="8" x2="16" y1="6" y2="6"/><line x1="16" x2="16" y1="14" y2="18"/><path d="M16 10h.01"/><path d="M12 10h.01"/><path d="M8 10h.01"/><path d="M12 14h.01"/><path d="M8 14h.01"/><path d="M12 18h.01"/><path d="M8 18h.01"/></svg></button>
-  <div id="calcPopover" class="calc-popover" role="dialog" aria-label="Quick Calculator">
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-      <strong style="font-size:0.86rem;">Quick Calculator</strong>
-      <button type="button" id="calcClose" class="btn btn-xs" aria-label="Close calculator"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
-    </div>
-    <div class="calc-screen"><div id="calcExpr" class="calc-expr mono">0</div><div id="calcVal" class="calc-val mono">0</div></div>
-    <div id="calcSplits" class="calc-splits">
-      <span style="font-size:0.72rem;color:var(--muted);">Split:</span>
-      <button type="button" class="slicer-pill active" data-split="1">1x</button>
-      <button type="button" class="slicer-pill" data-split="2">&divide;2</button>
-      <button type="button" class="slicer-pill" data-split="3">&divide;3</button>
-      <button type="button" class="slicer-pill" data-split="4">&divide;4</button>
-      <button type="button" class="slicer-pill" data-split="5">&divide;5</button>
-    </div>
-    <div class="calc-fx">
-      <select id="calcFxFrom" class="select" aria-label="From currency" style="padding:5px 6px;font-size:0.74rem;"><option>USD</option><option>EUR</option><option>GBP</option><option>AED</option><option>INR</option></select>
-      <span style="font-size:0.74rem;color:var(--muted);">&rarr;</span>
-      <select id="calcFxTo" class="select" aria-label="To currency" style="padding:5px 6px;font-size:0.74rem;"><option>INR</option><option>USD</option><option>EUR</option><option>GBP</option></select>
-      <button type="button" id="calcFxBtn" class="btn btn-xs">FX</button>
-    </div>
-    <div id="calcKeys" class="calc-keys">
-      <button type="button" data-k="C">AC</button><button type="button" data-k="BS">&larr;</button><button type="button" data-k="/">/</button><button type="button" data-k="*"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
-      <button type="button" data-k="7">7</button><button type="button" data-k="8">8</button><button type="button" data-k="9">9</button><button type="button" data-k="-">&minus;</button>
-      <button type="button" data-k="4">4</button><button type="button" data-k="5">5</button><button type="button" data-k="6">6</button><button type="button" data-k="+">+</button>
-      <button type="button" data-k="1">1</button><button type="button" data-k="2">2</button><button type="button" data-k="3">3</button><button type="button" data-k="=" style="background:var(--c1);color:var(--btn-ink);">=</button>
-      <button type="button" data-k="0" style="grid-column:span 2;">0</button><button type="button" data-k=".">.</button><button type="button" data-k="USE" style="background:rgba(var(--c1-rgb),0.16);color:var(--c1);">Use</button>
-    </div>
-  </div>
+  <div data-partial="partials/dashboard-floating-tools.html"></div>
 
   <!-- MODALS (mounted declaratively via core/html-partials.js) -->
   <div data-partial="partials/dashboard-modals.html"></div>

@@ -1,0 +1,37 @@
+<!-- ExpenseTracker PRO — Planning Suite Partial (Savings Goals, Subscriptions, Budgets) -->
+      <!-- PLANNING SUITE -->
+        <section class="card" data-group="planning">
+          <div class="sec-head">
+            <div><span class="eyebrow">Budget Governance</span><h2>Monthly Category Limits</h2></div>
+            <div style="display:flex;gap:8px;">
+              <button type="button" class="btn btn-sm" data-open-modal="categoriesModal">Categories</button>
+              <button type="button" id="addBudgetBtn" class="btn btn-primary btn-sm" data-open-modal="budgetModal">+ New Budget</button>
+            </div>
+          </div>
+          <div id="budgetsGrid" class="cards-grid-3"></div>
+        </section>
+
+        <section class="card" data-group="planning">
+          <div class="sec-head">
+            <div><span class="eyebrow">Wealth Accumulation</span><h2>Savings Goals &amp; Milestones</h2></div>
+            <button type="button" id="addGoalBtn" class="btn btn-primary btn-sm" data-open-modal="goalModal">+ New Goal</button>
+          </div>
+          <div id="goalsGrid" class="cards-grid-3"></div>
+        </section>
+
+        <section class="card" data-group="planning">
+          <div class="sec-head">
+            <div><span class="eyebrow">Peer Lending &amp; Splits</span><h2>Loans &amp; Receivables</h2></div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+              <div id="loanFilterTabs" class="slicer-pills">
+                <button type="button" class="slicer-pill active" data-loan-filter="ALL">All</button>
+                <button type="button" class="slicer-pill" data-loan-filter="PENDING">Pending</button>
+                <button type="button" class="slicer-pill" data-loan-filter="LENT">Lent</button>
+                <button type="button" class="slicer-pill" data-loan-filter="BORROWED">Borrowed</button>
+              </div>
+              <button type="button" id="addLoanBtn" class="btn btn-primary btn-sm" data-open-modal="loanModal">+ New Loan</button>
+            </div>
+          </div>
+          <div id="loanMetricsBar" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;"></div>
+          <div id="loansGrid" class="cards-grid-3"></div>
+        </section>
