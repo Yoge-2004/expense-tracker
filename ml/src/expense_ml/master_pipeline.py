@@ -175,7 +175,8 @@ def _fit_auxiliary_models(splits, cfg: TrainingConfig, run_cfg: TrainingConfig, 
             "reason": "No amount feature is present in the configured category datasets.",
         }
     else:
-        anomaly, scored = TransactionAnomalyModel.fit(splits.train, run_cfg.seed)
+        anomaly_sample = balanced_training_sample(splits.train, run_cfg.anomaly_max_rows, run_cfg.seed + 5)
+        anomaly, scored = TransactionAnomalyModel.fit(anomaly_sample, run_cfg.seed)
         anomaly.save(models_dir / "transaction-anomaly")
         save_anomaly_figure(scored["anomaly_score"].to_numpy(), plots_dir)
         write_json(
@@ -203,7 +204,8 @@ def _fit_auxiliary_models(splits, cfg: TrainingConfig, run_cfg: TrainingConfig, 
             "reason": "Category datasets do not provide transaction date and amount fields.",
         }
     else:
-        forecaster, forecast = SpendingForecastModel.fit(splits.train, run_cfg.seed)
+        forecast_sample = balanced_training_sample(splits.train, run_cfg.forecast_max_rows, run_cfg.seed + 6)
+        forecaster, forecast = SpendingForecastModel.fit(forecast_sample, run_cfg.seed)
         forecaster.save(models_dir / "spending-forecast")
         write_json(
             {

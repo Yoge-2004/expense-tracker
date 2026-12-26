@@ -26,6 +26,51 @@ def should_retrain(new_feedback_count: int, threshold: int, scheduled: bool, for
     return scheduled and new_feedback_count >= threshold
 
 
+
+def _load_previous_training_dataset(
+    repo_id: str,
+    token: str,
+    *,
+    revision: str = "production",
+    dataset_repo_id: str | None = None,
+):
+    """Load the previously published cumulative training-ready parquet from HF Hub if available."""
+    import pandas as pd
+    from huggingface_hub import HfHubHTTPError, hf_hub_download
+
+    targets = []
+    if dataset_repo_id:
+        targets.append((dataset_repo_id, "dataset", "training-ready.parquet", "main"))
+    targets.append((repo_id, "model", "datasets/training-ready.parquet", revision))
+
+    for target_repo, repo_type, filename, target_rev in targets:
+        try:
+            local_path = hf_hub_download(
+                repo_id=target_repo,
+                repo_type=repo_type,
+                filename=filename,
+                revision=target_rev,
+                token=token,
+            )
+            frame = pd.read_parquet(local_path)
+            if not frame.empty and {"text", "label"}.issubset(frame.columns):
+                return frame, {
+                    "source": "hf_cumulative_dataset",
+                    "repo_id": target_repo,
+                    "repo_type": repo_type,
+                    "filename": filename,
+                    "revision": target_rev,
+                    "rows": int(len(frame)),
+                }
+        except HfHubHTTPError as exc:
+            response = getattr(exc, "response", None)
+            if response is not None and response.status_code == 404:
+                continue
+        except Exception:  # noqa: BLE001 - fall back cleanly to raw baseline datasets
+            continue
+    return None, None
+
+
 def _load_current_metrics(repo_id: str, token: str, revision: str = "production") -> dict | None:
     from huggingface_hub import HfHubHTTPError, hf_hub_download
 
@@ -185,11 +230,36 @@ def run_automated_retraining() -> dict:
 
     records = _collect_feedback_records(feedback_url, feedback_token)
 
+    import yaml
+    from expense_ml.config import TrainingConfig
     from expense_ml.master_pipeline import load_input
 
-    base_frame, config_object, dataset_manifest = load_input(config, prepared)
+    dataset_repo_id = os.getenv("HF_DATASET_REPO", "").strip() or None
+    rebuild_base = os.getenv("EXPENSE_ML_REBUILD_BASE_DATASET", "0") == "1"
+    prev_frame, prev_meta = (None, None)
+    if not rebuild_base:
+        prev_frame, prev_meta = _load_previous_training_dataset(
+            repo_id,
+            token,
+            revision=production_revision,
+            dataset_repo_id=dataset_repo_id,
+        )
+
+    if prev_frame is not None:
+        base_frame = prev_frame
+        raw_cfg = yaml.safe_load(config.read_text(encoding="utf-8")) or {}
+        base_cfg = TrainingConfig.from_mapping(raw_cfg.get("training", {}))
+        config_object = TrainingConfig.from_env(
+            TrainingConfig.from_mapping({**base_cfg.__dict__, "datasets": raw_cfg.get("datasets", [])})
+        )
+        dataset_manifest = [prev_meta]
+    else:
+        base_frame, config_object, dataset_manifest = load_input(config, prepared)
+
     training_frame = build_training_frame(base_frame, records)
     del base_frame
+    training_rows_total = int(len(training_frame))
+    cumulative_feedback_rows = int((training_frame["source"].astype(str) == "verified-feedback").sum()) if "source" in training_frame else 0
     data_fingerprint = training_data_fingerprint(training_frame)
     augmented = output / "working" / "augmented-training.parquet"
     augmented.parent.mkdir(parents=True, exist_ok=True)
@@ -229,6 +299,28 @@ def run_automated_retraining() -> dict:
 
     space_repo = os.getenv("HF_SPACE_REPO", "Yoge-2004/expense-tracker-backend").strip() or None
     space_url = os.getenv("HF_SPACE_URL", "https://yoge-2004-expense-tracker-backend.hf.space").strip()
+    # Stage the transformed, training-ready cumulative dataset alongside the promoted model
+    # so the next retraining run starts from baseline + all previously corrected samples + new corrections.
+    staged_datasets_dir = candidate_dir / "datasets"
+    staged_datasets_dir.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(augmented, staged_datasets_dir / "training-ready.parquet")
+    (staged_datasets_dir / "dataset-manifest.json").write_text(
+        json.dumps(
+            {
+                "run_id": run_dir.name,
+                "model_revision": revision,
+                "training_data_fingerprint": data_fingerprint,
+                "total_rows": training_rows_total,
+                "new_feedback_rows": len(records),
+                "cumulative_feedback_rows": cumulative_feedback_rows,
+                "base_source": prev_meta["source"] if prev_meta else "raw_baseline_datasets",
+                "dataset_manifest": dataset_manifest,
+            },
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
+
     published = publish_candidate(
         candidate_dir,
         repo_id=repo_id,
@@ -239,6 +331,7 @@ def run_automated_retraining() -> dict:
         space_repo_id=space_repo,
         space_url=space_url or None,
         model_type=selected,
+        dataset_repo_id=dataset_repo_id,
     )
     # Mark feedback consumed as soon as the promoted model is committed to HF Hub so a slow
     # Space restart timeout cannot leave already-trained feedback unconsumed.

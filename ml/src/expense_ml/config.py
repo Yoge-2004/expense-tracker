@@ -50,6 +50,8 @@ class TrainingConfig:
     transformer_max_rows: int = 1_000_000
     max_merchants: int = 250_000
     duplicate_max_rows: int = 500_000
+    anomaly_max_rows: int = 200_000
+    forecast_max_rows: int = 200_000
     normalize_chunk_size: int = 250_000
     progress: bool = True
     kaggle_input_dir: Path = Path("/kaggle/input")
@@ -81,6 +83,8 @@ class TrainingConfig:
             "transformer_max_rows",
             "max_merchants",
             "duplicate_max_rows",
+            "anomaly_max_rows",
+            "forecast_max_rows",
             "normalize_chunk_size",
             "minimum_country_samples",
         ):
@@ -118,6 +122,8 @@ class TrainingConfig:
             "EXPENSE_ML_NORMALIZE_CHUNK_SIZE": "normalize_chunk_size",
             "EXPENSE_ML_MAX_MERCHANTS": "max_merchants",
             "EXPENSE_ML_DUPLICATE_MAX_ROWS": "duplicate_max_rows",
+            "EXPENSE_ML_ANOMALY_MAX_ROWS": "anomaly_max_rows",
+            "EXPENSE_ML_FORECAST_MAX_ROWS": "forecast_max_rows",
             "EXPENSE_ML_BASELINE_MAX_ROWS": "baseline_max_rows",
             "EXPENSE_ML_TRANSFORMER_MAX_ROWS": "transformer_max_rows",
             "EXPENSE_ML_MINIMUM_COUNTRY_SAMPLES": "minimum_country_samples",

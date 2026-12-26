@@ -50,6 +50,12 @@ def _commit_operations(
         if meta_path.is_file():
             operations.append(CommitOperationAdd(path_in_repo=filename, path_or_fileobj=str(meta_path)))
             staged_paths.add(filename)
+    datasets_dir = candidate_dir / "datasets"
+    if datasets_dir.is_dir():
+        for file_path in sorted(p for p in datasets_dir.rglob("*") if p.is_file()):
+            rel_path = f"datasets/{file_path.relative_to(datasets_dir).as_posix()}"
+            operations.append(CommitOperationAdd(path_in_repo=rel_path, path_or_fileobj=str(file_path)))
+            staged_paths.add(rel_path)
 
     if existing_repo_files:
         stale_paths = sorted(existing_repo_files - staged_paths - _PROTECTED_REPO_FILES)
@@ -94,6 +100,7 @@ def publish_candidate(
     space_repo_id: str | None = None,
     space_url: str | None = None,
     model_type: str | None = None,
+    dataset_repo_id: str | None = None,
 ) -> dict:
     """Publish a versioned candidate atomically, prune stale production files, and restart the Space."""
     if not candidate_dir.exists():
@@ -154,6 +161,29 @@ def publish_candidate(
         commit_message=f"Promote Expense Tracker candidate {revision} to {production_revision}",
     )
 
+    dataset_published = False
+    datasets_dir = candidate_dir / "datasets"
+    cleaned_dataset_repo = (dataset_repo_id or "").strip() or None
+    if cleaned_dataset_repo and datasets_dir.is_dir():
+        api.create_repo(repo_id=cleaned_dataset_repo, repo_type="dataset", private=private, exist_ok=True)
+        from huggingface_hub import CommitOperationAdd
+        ds_ops = [
+            CommitOperationAdd(
+                path_in_repo=file_path.relative_to(datasets_dir).as_posix(),
+                path_or_fileobj=str(file_path),
+            )
+            for file_path in sorted(p for p in datasets_dir.rglob("*") if p.is_file())
+        ]
+        if ds_ops:
+            api.create_commit(
+                repo_id=cleaned_dataset_repo,
+                repo_type="dataset",
+                revision="main",
+                operations=ds_ops,
+                commit_message=f"Publish cumulative training-ready dataset for {revision}",
+            )
+            dataset_published = True
+
     restarted = False
     cleaned_space_repo = (space_repo_id or "").strip() or None
     if cleaned_space_repo:
@@ -187,6 +217,8 @@ def publish_candidate(
         "space_repo_id": cleaned_space_repo,
         "space_url": space_url,
         "space_restarted": restarted,
+        "training_dataset_published": (datasets_dir / "training-ready.parquet").is_file(),
+        "dataset_repo_published": dataset_published,
     }
 
 
