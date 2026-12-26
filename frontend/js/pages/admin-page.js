@@ -272,8 +272,14 @@ async function loadMlStats() {
 let mlRetrainPollTimer = null;
 let mlRetrainWasRunning = false;
 
+function stripAnsi(str) {
+  return String(str || "")
+    .replace(/\u001B\[[0-?]*[ -/]*[@-~]|\u001B[@-Z\\-_]/g, "")
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "");
+}
+
 function formatMlLogLine(line) {
-  const trimmed = String(line || "").trim();
+  const trimmed = stripAnsi(line).trim();
   const tsMatch = trimmed.match(/^\[?(\d{4}-\d{2}-\d{2}[T\s]\d{2}:\d{2}:\d{2})(?:\.\d+)?Z?\]?/);
   let rest = tsMatch ? trimmed.slice(tsMatch[0].length).trimStart() : trimmed;
   const hasBracket = rest.startsWith("[");
@@ -291,7 +297,7 @@ function formatMlLogLine(line) {
 
 function parseLatestTqdm(lines) {
   for (let i = lines.length - 1; i >= 0; i--) {
-    const clean = String(lines[i] || "").replace(/^\[[^\]]+\]\s*/, "").trim();
+    const clean = stripAnsi(lines[i] || "").replace(/^\[[^\]]+\]\s*/, "").trim();
     const pctMatch = clean.match(/^(.*?):?\s*(\d{1,3})%\|[^|]*\|\s*(.+)$/);
     if (pctMatch) {
       const pct = Math.max(0, Math.min(100, Number(pctMatch[2])));
@@ -362,12 +368,17 @@ function syncMlRetrainPolling(logsMap) {
         try {
           const fresh = await admin.retrainLogs();
           const freshStr = typeof fresh?.terminalLogs === "string" ? fresh.terminalLogs.trim() : "";
-          const freshLines = freshStr ? freshStr.split(/\r?\n/).filter(Boolean).slice(-100) : [];
-          mount.innerHTML = renderMlTqdmProgress(fresh, freshLines);
-          scrollBox.innerHTML = freshLines.length
-            ? `<div class="log-console" id="mlLogConsole">` + freshLines.map(formatMlLogLine).join("") + `</div>`
-            : `<div class="plan-sub mono" id="mlLogConsole">Waiting for live training output...</div>`;
-          scrollBox.scrollTop = scrollBox.scrollHeight;
+          const freshKey = `${fresh?.status || ""}|${fresh?.inProgress ? 1 : 0}|${freshStr.length}|${freshStr.slice(-160)}`;
+          if (scrollBox.dataset.lastKey !== freshKey) {
+            scrollBox.dataset.lastKey = freshKey;
+            const freshLines = freshStr ? freshStr.split(/\r?\n/).filter(Boolean).slice(-100) : [];
+            const wasNearBottom = (scrollBox.scrollHeight - scrollBox.scrollTop - scrollBox.clientHeight) < 80;
+            mount.innerHTML = renderMlTqdmProgress(fresh, freshLines);
+            scrollBox.innerHTML = freshLines.length
+              ? `<div class="log-console" id="mlLogConsole">` + freshLines.map(formatMlLogLine).join("") + `</div>`
+              : `<div class="plan-sub mono" id="mlLogConsole">Waiting for live training output...</div>`;
+            if (wasNearBottom) scrollBox.scrollTop = scrollBox.scrollHeight;
+          }
           if (!fresh?.inProgress) {
             clearInterval(mlRetrainPollTimer);
             mlRetrainPollTimer = null;
@@ -381,7 +392,7 @@ function syncMlRetrainPolling(logsMap) {
         } catch {
           // Keep polling quietly on transient network hiccups
         }
-      }, 2500);
+      }, 1000);
     }
   } else if (mlRetrainPollTimer) {
     clearInterval(mlRetrainPollTimer);
@@ -685,20 +696,89 @@ async function loadExtendedAdminUtilities() {
     const mq = document.getElementById("admMlQueue");
     if (mq) mq.textContent = String(pend.length);
 
-    const usedMb = tel?.usedMemoryMb ?? tel?.heapUsedMb ?? tel?.memoryUsedMb;
-    const maxMb = tel?.maxMemoryMb ?? tel?.heapMaxMb ?? tel?.memoryMaxMb;
+    const heapUsed = Number(tel?.heapUsedMb ?? tel?.usedMemoryMb ?? tel?.memoryUsedMb ?? 0);
+    const heapMax = Number(tel?.heapMaxMb ?? tel?.maxMemoryMb ?? tel?.memoryMaxMb ?? 0);
+    const physUsed = Number(tel?.physicalRamUsedMb ?? 0);
+    const physTotal = Number(tel?.physicalRamTotalMb ?? 0);
+    const fmtMem = (mb) => mb >= 1024 ? `${(mb / 1024).toFixed(1)} GB` : `${Math.round(mb)} MB`;
+
     const jm = document.getElementById("admJvmMem");
     const js = document.getElementById("admJvmSub");
-    if (jm && usedMb != null) jm.textContent = `${Math.round(usedMb)} MB`;
-    if (js && maxMb != null) js.textContent = `of ${Math.round(maxMb)} MB heap`;
+    if (jm) {
+      jm.textContent = physTotal > 0 ? `${fmtMem(physUsed)} / ${fmtMem(physTotal)}` : `${Math.round(heapUsed)} MB`;
+    }
+    if (js) {
+      const cpuPart = tel?.systemCpuPercent != null ? `CPU ${Number(tel.systemCpuPercent).toFixed(1)}%` : null;
+      const heapPart = heapMax > 0 ? `JVM ${Math.round(heapUsed)}/${Math.round(heapMax)} MB` : null;
+      js.textContent = [cpuPart, heapPart].filter(Boolean).join(" · ") || "Container + JVM RAM";
+    }
     const up = document.getElementById("admUptimeSub");
     const upText = formatUptime(tel);
     if (up && upText) up.textContent = upText;
 
     const tg = document.getElementById("sysTelemetryGrid");
-    if (tg) {
-      const cards = Object.entries(tel || {}).filter(([, v]) => v !== null && typeof v !== "object").slice(0, 8);
-      tg.innerHTML = cards.length ? cards.map(([k, v]) => `<div class="card" style="padding:12px 14px;"><div class="eyebrow">${esc(k.replace(/([A-Z])/g, " $1"))}</div><div class="mono" style="font-size:1.05rem;font-weight:600;margin-top:4px;">${esc(String(v))}</div></div>`).join("") : `<div class="plan-sub">Telemetry online</div>`;
+    if (tg && tel && Object.keys(tel).length) {
+      const pct = (u, t) => (t > 0 ? Math.min(100, Math.round((u / t) * 100)) : 0);
+      const ramPct = pct(physUsed, physTotal);
+      const heapPct = pct(heapUsed, heapMax);
+      const diskUsed = Number(tel.diskUsedGb ?? 0);
+      const diskTotal = Number(tel.diskTotalGb ?? 0);
+      const diskFree = Number(tel.diskFreeGb ?? Math.max(0, diskTotal - diskUsed));
+      const diskPct = pct(diskUsed, diskTotal);
+      const bar = (p, color = "var(--c4)") =>
+        `<div style="height:5px;width:100%;border-radius:999px;background:var(--bg-input);overflow:hidden;margin-top:6px;"><div style="height:100%;width:${p}%;background:${p >= 85 ? "var(--outflow)" : color};border-radius:999px;"></div></div>`;
+
+      const tiles = [
+        {
+          label: "Container / System RAM",
+          val: physTotal > 0 ? `${fmtMem(physUsed)} / ${fmtMem(physTotal)}` : "--",
+          sub: physTotal > 0 ? `${ramPct}% used · ${fmtMem(Math.max(0, physTotal - physUsed))} free` : "Probing OS RAM",
+          barHtml: physTotal > 0 ? bar(ramPct, "var(--inflow)") : ""
+        },
+        {
+          label: "JVM Heap Memory",
+          val: heapMax > 0 ? `${Math.round(heapUsed)} / ${Math.round(heapMax)} MB` : "--",
+          sub: `${heapPct}% heap · Non-heap ${Math.round(Number(tel.nonHeapMemoryMb ?? 0))} MB`,
+          barHtml: heapMax > 0 ? bar(heapPct, "var(--c4)") : ""
+        },
+        {
+          label: "CPU Utilization",
+          val: `${Number(tel.systemCpuPercent ?? 0).toFixed(1)}% Sys`,
+          sub: `JVM ${Number(tel.processCpuPercent ?? 0).toFixed(1)}% · ${tel.availableProcessors ?? "--"} vCPUs`,
+          barHtml: bar(Math.min(100, Math.round(Number(tel.systemCpuPercent ?? 0))), "var(--c1)")
+        },
+        {
+          label: "Disk Storage",
+          val: diskTotal > 0 ? `${diskUsed} / ${diskTotal} GB` : "--",
+          sub: diskTotal > 0 ? `${diskPct}% used · ${diskFree} GB free` : "Probing storage",
+          barHtml: diskTotal > 0 ? bar(diskPct, "var(--c2)") : ""
+        },
+        {
+          label: "Threads & Runtime",
+          val: `${tel.liveThreadCount ?? "--"} live / ${tel.peakThreadCount ?? "--"} peak`,
+          sub: `Java ${tel.jvmVersion || "--"} · VThreads ${tel.virtualThreadsEnabled ? "ON" : "OFF"}`,
+          barHtml: ""
+        },
+        {
+          label: "Database & Hikari Pool",
+          val: `${tel.hikariActiveConnections ?? 0} active / ${tel.hikariTotalConnections ?? 0} total`,
+          sub: `${tel.databaseProductName || "DB"} · Max pool ${tel.hikariMaxPoolSize ?? 10}`,
+          barHtml: ""
+        },
+        {
+          label: "OS & Uptime",
+          val: upText ? upText.replace(/^Uptime:\s*/i, "") : `${tel.uptimeSeconds ?? 0}s`,
+          sub: `${tel.osName || "Linux"} · Cache ${tel.cacheSize ?? 0}`,
+          barHtml: ""
+        }
+      ];
+      tg.innerHTML = tiles.map(t => `
+        <div class="card" style="padding:12px 14px;">
+          <div class="eyebrow">${esc(t.label)}</div>
+          <div class="mono" style="font-size:0.98rem;font-weight:600;margin-top:4px;word-break:break-word;">${esc(t.val)}</div>
+          <div class="plan-sub mono" style="font-size:0.7rem;margin-top:3px;">${esc(t.sub)}</div>
+          ${t.barHtml}
+        </div>`).join("");
     }
 
     const lines = Array.isArray(logsRaw) ? logsRaw : (Array.isArray(logsRaw?.logs) ? logsRaw.logs : String(logsRaw?.content || logsRaw || "").split(/\r?\n/).filter(Boolean));

@@ -45,6 +45,8 @@ public class MlRetrainingProcessRunnerImpl implements MlRetrainingProcessRunner 
     private static final String TRUNCATED_LOG_MARKER = "[Earlier process output truncated]\n";
     private static final Pattern NON_STATUS_TOKEN_CHARS = Pattern.compile("[^A-Z0-9_]");
     private static final Pattern LINE_BREAK_PATTERN = Pattern.compile("\\r?\\n");
+    private static final Pattern ANSI_ESCAPE_PATTERN = Pattern.compile("\\u001B\\[[0-?]*[ -/]*[@-~]|\\u001B[@-Z\\\\-_]");
+    private static final Pattern CONTROL_CHAR_PATTERN = Pattern.compile("[\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F\\u007F]");
     private static final Set<String> PRESERVED_ENV_KEYS = Set.of(
             "HF_TOKEN",
             "EXPENSE_ML_CONFIG",
@@ -201,6 +203,12 @@ public class MlRetrainingProcessRunnerImpl implements MlRetrainingProcessRunner 
             environment.put("EXPENSE_ML_SCHEDULED", "1");
             environment.put("EXPENSE_ML_FORCE_RETRAIN", forceRetrain ? "1" : "0");
             environment.put("EXPENSE_ML_NO_TRANSFORMER", properties.noTransformer() ? "1" : "0");
+            // CPU-friendly defaults for 2-vCPU Spaces so all 5 models finish well within the 3600s timeout
+            putIfBlank(environment, "EXPENSE_ML_BASELINE_MAX_ROWS", "300000");
+            putIfBlank(environment, "EXPENSE_ML_MAX_MERCHANTS", "100000");
+            putIfBlank(environment, "EXPENSE_ML_DUPLICATE_MAX_ROWS", "150000");
+            putIfBlank(environment, "EXPENSE_ML_ANOMALY_MAX_ROWS", "150000");
+            putIfBlank(environment, "EXPENSE_ML_FORECAST_MAX_ROWS", "150000");
             environment.put("HF_MODEL_REPO", properties.modelRepo());
             environment.put("HF_SPACE_REPO", properties.spaceRepo());
             environment.put("HF_SPACE_URL", properties.spaceUrl());
@@ -323,7 +331,7 @@ public class MlRetrainingProcessRunnerImpl implements MlRetrainingProcessRunner 
         });
     }
 
-    private static final long LIVE_LOG_FLUSH_INTERVAL_NS = 1_500_000_000L;
+    private static final long LIVE_LOG_FLUSH_INTERVAL_NS = 400_000_000L;
     private static final int MAX_SINGLE_LINE_CHARS = 4096;
 
     private void drainOutput(Process process,
@@ -384,7 +392,9 @@ public class MlRetrainingProcessRunnerImpl implements MlRetrainingProcessRunner 
                                    StringBuilder executionLogs,
                                    ReentrantLock logLock,
                                    List<String> secretsToRedact) {
-        String safeLine = redactSecrets(rawLine, secretsToRedact);
+        String cleanedLine = CONTROL_CHAR_PATTERN.matcher(
+                ANSI_ESCAPE_PATTERN.matcher(rawLine).replaceAll("")).replaceAll("");
+        String safeLine = redactSecrets(cleanedLine, secretsToRedact);
         outputLock.lock();
         try {
             appendTail(processOutput, safeLine + "\n", MAX_RESULT_CHARS, null);
