@@ -1,7 +1,7 @@
 /**
  * @file notificationDebitPipeline.ts
- * @description Real-time bank SMS & push debit/credit parser, deduplication cache,
- * automatic ledger categorization, and instant confirmation pipeline extracted from
+ * @description Real-time bank SMS & push debit/credit parser, automatic ledger
+ * recording, and instant confirmation pipeline extracted from
  * {@link ./notifications} for SRP and DIP.
  */
 import { Platform } from 'react-native';
@@ -11,6 +11,18 @@ import { parseFinancialMessage, ParsedTransaction } from './debitParser';
 import { REMINDER_ID_PREFIX } from '../utils/reminderPlan';
 import { NATURAL_DAILY_PREFIX } from '../utils/naturalReminders';
 import type { NotificationCategory } from './notifications';
+import {
+  buildTransactionDescription,
+  classifyApiFailure,
+  fetchNotificationCategories,
+  isDebitDuplicate,
+  localDateString,
+  markDebitProcessed,
+  resolveExpenseCategory,
+  type CaptureFailureKind,
+} from './notificationDebitHelpers';
+
+export type { CaptureFailureKind };
 
 export interface IncomingMessageOptions {
   capturedAt?: number;
@@ -25,8 +37,6 @@ export interface IncomingMessageOptions {
   /** Emit a notification even when persisting to the backend failed (default false to prevent fake floods). */
   notifyOnFailure?: boolean;
 }
-
-export type CaptureFailureKind = 'auth' | 'network' | 'server' | 'client';
 
 /** Injected runtime dependencies for the debit-capture pipeline (DIP). */
 export interface DebitPipelineDeps {
@@ -44,13 +54,6 @@ export interface DebitPipelineDeps {
 }
 
 /** Creates the real-time debit/credit capture pipeline bound to injected runtime deps. */
-interface DebitCacheEntry {
-  eventTs: number;
-  seenAt: number;
-}
-
-const PROCESSED_DEBITS_CACHE = new Map<string, DebitCacheEntry[]>();
-
 export function createDebitPipelineController(deps: DebitPipelineDeps) {
   const {
     isExpoGo,
@@ -66,115 +69,6 @@ export function createDebitPipelineController(deps: DebitPipelineDeps) {
     formatNotificationAmount,
   } = deps;
 
-
-  /** Builds a clean, human-readable transaction description without account tails or amounts. */
-  function buildTransactionDescription(
-    parsed: ParsedTransaction,
-    fallbackCategoryName?: string | null,
-    isCredit = false
-  ): string {
-    const merchant = (parsed.merchant || '').trim();
-    if (merchant) {
-      return isCredit ? `Credit from ${merchant}` : merchant;
-    }
-    const cat = (fallbackCategoryName || '').trim();
-    if (cat) {
-      return cat;
-    }
-    return isCredit ? 'Bank Credit' : 'Bank Debit';
-  }
-
-  /** Fetches global and user categories once so batch SMS syncing stays fast. */
-  async function fetchNotificationCategories(uid: string): Promise<NotificationCategory[]> {
-    try {
-      const [globalCats, userCats] = await Promise.allSettled([
-        apiRequest('/categories/global'),
-        apiRequest(`/categories/user/${uid}`),
-      ]);
-      return [
-        ...(globalCats.status === 'fulfilled' && Array.isArray(globalCats.value)
-          ? (globalCats.value as NotificationCategory[])
-          : []),
-        ...(userCats.status === 'fulfilled' && Array.isArray(userCats.value)
-          ? (userCats.value as NotificationCategory[])
-          : []),
-      ];
-    } catch (e) {
-      console.debug('[Notifications] Category fetch failed:', e);
-      return [];
-    }
-  }
-
-  function classifyApiFailure(err: unknown): CaptureFailureKind {
-    const status = typeof (err as { status?: unknown })?.status === 'number'
-      ? (err as { status: number }).status
-      : 0;
-    const code = typeof (err as { code?: unknown })?.code === 'string'
-      ? (err as { code: string }).code
-      : '';
-    if (status === 401 || status === 403 || code === 'UNAUTHORIZED' || code === 'FORBIDDEN') return 'auth';
-    if (status === 0 || code === 'TIMEOUT' || code === 'NETWORK_OFFLINE') return 'network';
-    if (status === 429 || status >= 500 || code === 'DATABASE_WARMUP' || code === 'SERVER_ERROR') return 'server';
-    return 'client';
-  }
-
-  /** "YYYY-MM-DD" in the phone's local time (toISOString would use UTC and be a day off around midnight). */
-  function localDateString(ms?: number): string {
-    const d = typeof ms === 'number' && Number.isFinite(ms) && ms > 0 ? new Date(ms) : new Date();
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  }
-
-  const DEDUPLICATION_WINDOW_MS = 5 * 60 * 1000; // 5-minute sliding window
-
-  function debitFingerprint(parsed: ParsedTransaction): string {
-    return [
-      parsed.direction,
-      parsed.amount,
-      parsed.currency,
-      (parsed.merchant || '').toLowerCase(),
-      parsed.accountTail || '',
-      parsed.referenceNumber || '',
-    ].join(':');
-  }
-
-  function pruneProcessedCache(now: number): void {
-    for (const [key, entries] of PROCESSED_DEBITS_CACHE.entries()) {
-      const fresh = entries.filter((entry) => now - entry.seenAt <= DEDUPLICATION_WINDOW_MS);
-      if (fresh.length === 0) {
-        PROCESSED_DEBITS_CACHE.delete(key);
-      } else if (fresh.length !== entries.length) {
-        PROCESSED_DEBITS_CACHE.set(key, fresh);
-      }
-    }
-  }
-
-  function isDebitDuplicate(parsed: ParsedTransaction, capturedAt?: number): boolean {
-    const now = Date.now();
-    pruneProcessedCache(now);
-    const key = debitFingerprint(parsed);
-    const entries = PROCESSED_DEBITS_CACHE.get(key);
-    if (!entries || entries.length === 0) return false;
-
-    const eventTs = typeof capturedAt === 'number' && Number.isFinite(capturedAt) && capturedAt > 0
-      ? capturedAt
-      : now;
-
-    // Match only if another recorded copy occurred within the same 5-minute event window
-    return entries.some((entry) => Math.abs(eventTs - entry.eventTs) <= DEDUPLICATION_WINDOW_MS);
-  }
-
-  function markDebitProcessed(parsed: ParsedTransaction, capturedAt?: number): void {
-    const now = Date.now();
-    pruneProcessedCache(now);
-    const key = debitFingerprint(parsed);
-    const eventTs = typeof capturedAt === 'number' && Number.isFinite(capturedAt) && capturedAt > 0
-      ? capturedAt
-      : now;
-    const existing = PROCESSED_DEBITS_CACHE.get(key) || [];
-    existing.push({ eventTs, seenAt: now });
-    PROCESSED_DEBITS_CACHE.set(key, existing.slice(-10));
-  }
-
   /**
    * Triggers an immediate local push notification for a detected debit / financial transaction.
    * Notifies the user then and there when a debit message or transaction is received.
@@ -188,14 +82,14 @@ export function createDebitPipelineController(deps: DebitPipelineDeps) {
       const hasPermission = await requestNotificationPermissions();
       if (!hasPermission) return false;
 
-      if (Platform.OS === "android") {
+      if (Platform.OS === 'android') {
         await Notifications.setNotificationChannelAsync(DEBIT_CHANNEL_ID, {
-          name: "Instant Debit & Transaction Alerts",
-          description: "Real-time alerts when debit/payment transactions occur.",
+          name: 'Instant Debit & Transaction Alerts',
+          description: 'Real-time alerts when debit/payment transactions occur.',
           importance: Notifications.AndroidImportance.MAX,
           sound: CUSTOM_NOTIFICATION_SOUND,
           vibrationPattern: [0, 200, 100, 200],
-          lightColor: "#E05D5D",
+          lightColor: '#E05D5D',
           enableVibrate: true,
           showBadge: true,
         }).catch(() => { });
@@ -229,19 +123,19 @@ export function createDebitPipelineController(deps: DebitPipelineDeps) {
           color: '#8C4E79',
           data: {
             appInternal: true,
-            screen: "/(tabs)/index",
+            screen: '/(tabs)/index',
             amount: transaction.amount,
             merchant: transaction.merchant,
             direction: transaction.direction,
           },
-          ...(Platform.OS === "android" ? { channelId: DEBIT_CHANNEL_ID } : {}),
+          ...(Platform.OS === 'android' ? { channelId: DEBIT_CHANNEL_ID } : {}),
         },
         trigger: null, // null trigger schedules it immediately!
       });
 
       return true;
     } catch (error) {
-      console.warn("[Notifications] Failed to trigger instant debit notification:", error);
+      console.warn('[Notifications] Failed to trigger instant debit notification:', error);
       return false;
     }
   }
@@ -320,87 +214,23 @@ export function createDebitPipelineController(deps: DebitPipelineDeps) {
       }
 
       if (uid) {
-        // Find suitable category based on merchant text or use cached list from batch caller
-        let matchedCategoryId: number | null = null;
-        let matchedCategoryName: string | null = null;
-        try {
-          const allCats = options?.cachedCategories ?? (await fetchNotificationCategories(uid));
-
-          const merchantLower = (parsed.merchant || '').toLowerCase();
-          const queryText = parsed.merchant || rawText;
-
-          // 1. Intelligent classification via ML Inference Engine (fast timeout so batch sync never stalls)
-          if (!options?.skipMlClassify && allCats.length > 0) {
-            const mlController = typeof AbortController !== 'undefined' ? new AbortController() : null;
-            const mlTimer = setTimeout(() => mlController?.abort(), 3500);
-            try {
-              const mlRes = await apiRequest<{ category?: string; confidence?: number }>('/ml/classify', {
-                method: 'POST',
-                body: JSON.stringify({ description: queryText, top_n: 3 }),
-                signal: mlController?.signal,
-              });
-              if (mlRes?.category && (typeof mlRes.confidence !== 'number' || mlRes.confidence >= 0.40)) {
-                const mlCatNormalized = String(mlRes.category).toLowerCase().replace(/[_-]/g, ' ').trim();
-                const matched = mlCatNormalized.length > 0
-                  ? allCats.find((c: NotificationCategory) => {
-                      const name = (c.name || '').toLowerCase().replace(/[_-]/g, ' ').trim();
-                      if (!name) return false;
-                      if (name === mlCatNormalized) return true;
-                      return name.length >= 3 && mlCatNormalized.length >= 3 &&
-                        (name.includes(mlCatNormalized) || mlCatNormalized.includes(name));
-                    })
-                  : undefined;
-                if (matched?.id) {
-                  matchedCategoryId = matched.id;
-                  matchedCategoryName = matched.name || null;
-                }
-              }
-            } catch {
-              mlFailed = true;
-            } finally {
-              clearTimeout(mlTimer);
-            }
-          }
-
-          // 2. Keyword heuristic fallback
-          if (!matchedCategoryId && allCats.length > 0) {
-            const searchTarget = merchantLower || rawText.toLowerCase();
-            const matched = allCats.find((c: NotificationCategory) => {
-              const name = (c.name || '').toLowerCase().trim();
-              return name.length >= 3 && (searchTarget.includes(name) || (merchantLower && name.includes(merchantLower)));
-            });
-            if (matched?.id) {
-              matchedCategoryId = matched.id;
-              matchedCategoryName = matched.name || null;
-            }
-          }
-
-          if (!matchedCategoryId && allCats.length > 0) {
-            const other = allCats.find((c) => /other|misc|general/i.test(c.name || ''));
-            const fallbackCat = other?.id ? other : allCats.find((c) => typeof c.id === 'number' && c.id > 0);
-            if (fallbackCat?.id) {
-              matchedCategoryId = fallbackCat.id;
-              matchedCategoryName = fallbackCat.name || null;
-            }
-          }
-        } catch (e) {
-          console.debug('[Notifications] Category matching failed:', e);
-        }
+        const resolved = await resolveExpenseCategory(parsed, rawText, uid, options);
+        mlFailed = resolved.mlFailed;
 
         // Backend ExpenseRequest enforces @NotNull @Positive categoryId; if categories could not be fetched
         // (e.g. transient network/server outage), defer instead of sending an invalid HTTP 400 payload.
-        if (matchedCategoryId == null || matchedCategoryId <= 0) {
+        if (resolved.categoryId == null || resolved.categoryId <= 0) {
           return { ...parsed, addedToExpense: false, failureKind: 'network', mlFailed };
         }
 
-        const description = buildTransactionDescription(parsed, matchedCategoryName, false).slice(0, 500);
+        const description = buildTransactionDescription(parsed, resolved.categoryName, false).slice(0, 500);
 
         const payload = {
           amount: parsed.amount,
           description,
           expenseDate: localDateString(options?.capturedAt),
           isRecurring: false,
-          categoryId: matchedCategoryId,
+          categoryId: resolved.categoryId,
         };
 
         await apiRequest(`/expenses/user/${uid}`, {
@@ -632,7 +462,6 @@ export function createDebitPipelineController(deps: DebitPipelineDeps) {
       return null;
     }
   }
-
 
   return {
     buildTransactionDescription,
