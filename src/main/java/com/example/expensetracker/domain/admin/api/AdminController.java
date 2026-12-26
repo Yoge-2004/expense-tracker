@@ -134,8 +134,7 @@ public class AdminController {
     @Operation(summary = "Purge and refresh summary metrics", description = "Forces eviction of in-memory metrics cache")
     @ApiResponse(responseCode = "200", description = "Refreshed summary metrics returned")
     @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
-    @RateLimited(key = "admin-purge-metrics", maxRequests = 10, windowSeconds = 60,
-                 message = "Too many metrics cache purge requests. Please try again in %d seconds.")
+    @RateLimited(key = "admin-purge-metrics", message = "Too many metrics cache purge requests. Please try again in %d seconds.")
     @PostMapping("/metrics/purge-cache")
     public ResponseEntity<AdminSummaryMetricsDto> purgeMetricsCache(
             @AuthenticationPrincipal CustomUserDetails principal, HttpServletRequest httpRequest) {
@@ -189,8 +188,7 @@ public class AdminController {
         @ApiResponse(responseCode = "403", description = "Requires SUPER_ADMIN role")
     })
     @PreAuthorize("hasRole('SUPER_ADMIN')")
-    @RateLimited(key = "admin-create-user", maxRequests = 10, windowSeconds = 300,
-                 message = "Too many user provisioning requests. Please try again in %d seconds.")
+    @RateLimited(key = "admin-create-user", windowSeconds = 300, message = "Too many user provisioning requests. Please try again in %d seconds.")
     @PostMapping("/users")
     public ResponseEntity<AdminUserDto> createUser(
             @RequestBody @Valid AdminUserCreateRequest request,
@@ -207,8 +205,7 @@ public class AdminController {
         @ApiResponse(responseCode = "403", description = "Requires SUPER_ADMIN role")
     })
     @PreAuthorize("hasRole('SUPER_ADMIN')")
-    @RateLimited(key = "admin-update-user", maxRequests = 15, windowSeconds = 300,
-                 message = "Too many user update requests. Please try again in %d seconds.")
+    @RateLimited(key = "admin-update-user", maxRequests = 15, windowSeconds = 300, message = "Too many user update requests. Please try again in %d seconds.")
     @PutMapping("/users/{userId}")
     public ResponseEntity<AdminUserDto> updateUser(
             @PathVariable Long userId, @RequestBody @Valid AdminUserUpdateRequest request,
@@ -224,8 +221,7 @@ public class AdminController {
         @ApiResponse(responseCode = "403", description = "Requires SUPER_ADMIN role")
     })
     @PreAuthorize("hasRole('SUPER_ADMIN')")
-    @RateLimited(key = "admin-delete-user", maxRequests = 5, windowSeconds = 300,
-                 message = "Too many admin account deletion attempts. Please try again in %d seconds.")
+    @RateLimited(key = "admin-delete-user", maxRequests = 5, windowSeconds = 300, message = "Too many admin account deletion attempts. Please try again in %d seconds.")
     @DeleteMapping("/users/{userId}")
     public ResponseEntity<Map<String, String>> deleteUser(
             @PathVariable Long userId,
@@ -261,8 +257,7 @@ public class AdminController {
         @ApiResponse(responseCode = "403", description = "Requires SUPER_ADMIN role")
     })
     @PreAuthorize("hasRole('SUPER_ADMIN')")
-    @RateLimited(key = "admin-update-role", maxRequests = 5, windowSeconds = 300,
-                 message = "Too many role change attempts. Please try again in %d seconds.")
+    @RateLimited(key = "admin-update-role", maxRequests = 5, windowSeconds = 300, message = "Too many role change attempts. Please try again in %d seconds.")
     @PostMapping("/users/{userId}/role")
     public ResponseEntity<AdminUserDto> updateUserRole(
             @PathVariable Long userId, @RequestBody @Valid AdminUserRoleUpdateRequest request,
@@ -310,8 +305,7 @@ public class AdminController {
     @Operation(summary = "Export audit logs CSV", description = "Streams immutable audit trail as a downloadable CSV for compliance. Requires SUPER_ADMIN.")
     @ApiResponse(responseCode = "200", description = "Audit log CSV returned")
     @PreAuthorize("hasRole('SUPER_ADMIN')")
-    @RateLimited(key = "admin-export-audit-csv", maxRequests = 5, windowSeconds = 300,
-                 message = "Too many audit log export requests. Please try again in %d seconds.")
+    @RateLimited(key = "admin-export-audit-csv", maxRequests = 5, windowSeconds = 300, message = "Too many audit log export requests. Please try again in %d seconds.")
     @GetMapping("/audit-logs/export")
     public ResponseEntity<byte[]> exportAuditLogsCsv(
             @AuthenticationPrincipal CustomUserDetails principal, HttpServletRequest httpRequest) {
@@ -392,8 +386,7 @@ public class AdminController {
         @ApiResponse(responseCode = "403", description = "Requires SUPER_ADMIN role")
     })
     @PreAuthorize("hasRole('SUPER_ADMIN')")
-    @RateLimited(key = "admin-ml-retrain", maxRequests = 3, windowSeconds = 300,
-                 message = "Too many ML retraining requests. Please try again in %d seconds.")
+    @RateLimited(key = "admin-ml-retrain", maxRequests = 3, windowSeconds = 300, message = "Too many ML retraining requests. Please try again in %d seconds.")
     @PostMapping("/ml/retrain/trigger")
     public ResponseEntity<Map<String, Object>> triggerMlRetraining(
             @Valid @RequestBody(required = false) AdminStepUpPinRequest body,
@@ -410,8 +403,7 @@ public class AdminController {
         @ApiResponse(responseCode = "403", description = "Requires SUPER_ADMIN role")
     })
     @PreAuthorize("hasRole('SUPER_ADMIN')")
-    @RateLimited(key = "admin-broadcast", maxRequests = 5, windowSeconds = 300,
-                 message = "Too many broadcast attempts. Please try again in %d seconds.")
+    @RateLimited(key = "admin-broadcast", maxRequests = 5, windowSeconds = 300, message = "Too many broadcast attempts. Please try again in %d seconds.")
     @PostMapping("/notifications/broadcast")
     public ResponseEntity<AdminBroadcastResultDto> broadcastAnnouncement(
             @Valid @RequestBody AdminBroadcastRequest request,
@@ -444,8 +436,7 @@ public class AdminController {
         @ApiResponse(responseCode = "403", description = "Requires SUPER_ADMIN role")
     })
     @PreAuthorize("hasRole('SUPER_ADMIN')")
-    @RateLimited(key = "admin-hf-backup", maxRequests = 5, windowSeconds = 300,
-                 message = "Too many backup trigger attempts. Please try again in %d seconds.")
+    @RateLimited(key = "admin-hf-backup", maxRequests = 5, windowSeconds = 300, message = "Too many backup trigger attempts. Please try again in %d seconds.")
     @PostMapping("/resilience/hf-backup")
     public ResponseEntity<Map<String, Object>> triggerBackup(
             @Valid @RequestBody(required = false) AdminStepUpPinRequest body,
@@ -481,8 +472,7 @@ public class AdminController {
     @Operation(summary = "Purge runtime cache", description = "Clears and rebuilds platform in-memory caches")
     @ApiResponse(responseCode = "200", description = "Runtime cache purged")
     @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
-    @RateLimited(key = "admin-purge-cache", maxRequests = 10, windowSeconds = 60,
-                 message = "Too many cache purge requests. Please try again in %d seconds.")
+    @RateLimited(key = "admin-purge-cache", message = "Too many cache purge requests. Please try again in %d seconds.")
     @PostMapping("/system/cache/purge")
     public ResponseEntity<Map<String, String>> purgeCache(
             @AuthenticationPrincipal CustomUserDetails principal, HttpServletRequest httpRequest) {
@@ -521,8 +511,7 @@ public class AdminController {
         @ApiResponse(responseCode = "403", description = "Requires SUPER_ADMIN role")
     })
     @PreAuthorize("hasRole('SUPER_ADMIN')")
-    @RateLimited(key = "admin-export-ledger", maxRequests = 5, windowSeconds = 300,
-                 message = "Too many ledger export attempts. Please try again in %d seconds.")
+    @RateLimited(key = "admin-export-ledger", maxRequests = 5, windowSeconds = 300, message = "Too many ledger export attempts. Please try again in %d seconds.")
     @PostMapping({"/database/export/json", "/data/export-ledger"})
     public void exportPlatformLedgerJson(
             @Valid @RequestBody(required = false) AdminStepUpPinRequest body,
@@ -543,8 +532,7 @@ public class AdminController {
         @ApiResponse(responseCode = "403", description = "Requires SUPER_ADMIN role")
     })
     @PreAuthorize("hasRole('SUPER_ADMIN')")
-    @RateLimited(key = "admin-download-snapshot", maxRequests = 5, windowSeconds = 300,
-                 message = "Too many snapshot download attempts. Please try again in %d seconds.")
+    @RateLimited(key = "admin-download-snapshot", maxRequests = 5, windowSeconds = 300, message = "Too many snapshot download attempts. Please try again in %d seconds.")
     @PostMapping({"/database/snapshot/download", "/data/snapshot"})
     public ResponseEntity<StreamingResponseBody> downloadDatabaseSnapshot(
             @Valid @RequestBody(required = false) AdminStepUpPinRequest body,
@@ -564,8 +552,7 @@ public class AdminController {
         @ApiResponse(responseCode = "403", description = "Requires SUPER_ADMIN role")
     })
     @PreAuthorize("hasRole('SUPER_ADMIN')")
-    @RateLimited(key = "admin-trigger-snapshot", maxRequests = 5, windowSeconds = 300,
-                 message = "Too many snapshot trigger attempts. Please try again in %d seconds.")
+    @RateLimited(key = "admin-trigger-snapshot", maxRequests = 5, windowSeconds = 300, message = "Too many snapshot trigger attempts. Please try again in %d seconds.")
     @PostMapping("/database/snapshot/trigger")
     public ResponseEntity<Map<String, Object>> triggerDatabaseSnapshot(
             @Valid @RequestBody(required = false) AdminStepUpPinRequest body,

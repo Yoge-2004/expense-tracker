@@ -83,8 +83,7 @@ public class ExpenseTransferController {
         @ApiResponse(responseCode = "429", description = "Too many export requests",
             content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ErrorResponse.class)))
     })
-    @RateLimited(key = "expense-export-csv", maxRequests = 20, windowSeconds = 60,
-            message = "Too many CSV export requests. Please try again in %d seconds.")
+    @RateLimited(key = "expense-export-csv", maxRequests = 20, message = "Too many CSV export requests. Please try again in %d seconds.")
     @GetMapping("/user/{userId}/export/csv")
     public ResponseEntity<byte[]> exportCsv(@PathVariable Long userId) {
         User user = requireUser(userId);
@@ -106,8 +105,7 @@ public class ExpenseTransferController {
         @ApiResponse(responseCode = "429", description = "Too many export requests",
             content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ErrorResponse.class)))
     })
-    @RateLimited(key = "expense-export-json", maxRequests = 20, windowSeconds = 60,
-            message = "Too many JSON export requests. Please try again in %d seconds.")
+    @RateLimited(key = "expense-export-json", maxRequests = 20, message = "Too many JSON export requests. Please try again in %d seconds.")
     @GetMapping("/user/{userId}/export/json")
     public ResponseEntity<byte[]> exportJson(@PathVariable Long userId) {
         User user = requireUser(userId);
@@ -130,8 +128,7 @@ public class ExpenseTransferController {
         @ApiResponse(responseCode = "429", description = "Too many export requests",
             content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ErrorResponse.class)))
     })
-    @RateLimited(key = "expense-export-pdf", maxRequests = 10, windowSeconds = 60,
-            message = "Too many PDF export requests. Please try again in %d seconds.")
+    @RateLimited(key = "expense-export-pdf", message = "Too many PDF export requests. Please try again in %d seconds.")
     @GetMapping("/user/{userId}/export/pdf")
     public ResponseEntity<byte[]> exportPdf(
             @PathVariable Long userId,
@@ -158,8 +155,7 @@ public class ExpenseTransferController {
         @ApiResponse(responseCode = "429", description = "Too many export requests",
             content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ErrorResponse.class)))
     })
-    @RateLimited(key = "expense-export-excel", maxRequests = 10, windowSeconds = 60,
-            message = "Too many Excel export requests. Please try again in %d seconds.")
+    @RateLimited(key = "expense-export-excel", message = "Too many Excel export requests. Please try again in %d seconds.")
     @GetMapping({"/user/{userId}/export/excel", "/user/{userId}/export/xlsx"})
     public ResponseEntity<byte[]> exportExcel(
             @PathVariable Long userId,
@@ -202,8 +198,7 @@ public class ExpenseTransferController {
         @ApiResponse(responseCode = "429", description = "Too many import requests",
             content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ErrorResponse.class)))
     })
-    @RateLimited(key = "expense-import-csv", maxRequests = 10, windowSeconds = 60,
-            message = "Too many CSV import requests. Please try again in %d seconds.")
+    @RateLimited(key = "expense-import-csv", message = "Too many CSV import requests. Please try again in %d seconds.")
     @PostMapping(value = "/user/{userId}/import/csv", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<Map<String, Object>> importCsv(
             @PathVariable Long userId,
@@ -230,8 +225,7 @@ public class ExpenseTransferController {
         @ApiResponse(responseCode = "429", description = "Too many import requests",
             content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ErrorResponse.class)))
     })
-    @RateLimited(key = "expense-import-json", maxRequests = 10, windowSeconds = 60,
-            message = "Too many JSON import requests. Please try again in %d seconds.")
+    @RateLimited(key = "expense-import-json", message = "Too many JSON import requests. Please try again in %d seconds.")
     @PostMapping(value = "/user/{userId}/import/json", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<Map<String, Object>> importJson(
             @PathVariable Long userId,
@@ -260,8 +254,7 @@ public class ExpenseTransferController {
         @ApiResponse(responseCode = "429", description = "Too many import requests",
             content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ErrorResponse.class)))
     })
-    @RateLimited(key = "expense-import-excel", maxRequests = 10, windowSeconds = 60,
-            message = "Too many Excel import requests. Please try again in %d seconds.")
+    @RateLimited(key = "expense-import-excel", message = "Too many Excel import requests. Please try again in %d seconds.")
     @PostMapping(value = {"/user/{userId}/import/excel", "/user/{userId}/import/xlsx"},
             consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<Map<String, Object>> importExcel(
@@ -291,8 +284,7 @@ public class ExpenseTransferController {
         @ApiResponse(responseCode = "429", description = "Too many statement reconciliation requests",
             content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ErrorResponse.class)))
     })
-    @RateLimited(key = "expense-import-statement", maxRequests = 10, windowSeconds = 60,
-            message = "Too many bank statement reconciliation requests. Please try again in %d seconds.")
+    @RateLimited(key = "expense-import-statement", message = "Too many bank statement reconciliation requests. Please try again in %d seconds.")
     @PostMapping(value = "/user/{userId}/import/statement",
             consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<Map<String, Object>> reconcileBankStatement(

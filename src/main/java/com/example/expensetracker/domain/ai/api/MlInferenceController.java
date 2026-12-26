@@ -81,8 +81,7 @@ public class MlInferenceController {
             content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
                 schema = @Schema(implementation = ErrorResponse.class)))
     })
-    @RateLimited(key = "ml-classify", maxRequests = 60, windowSeconds = 60,
-            message = "Too many ML classification requests. Please try again in %d seconds.")
+    @RateLimited(key = "ml-classify", maxRequests = 60, message = "Too many ML classification requests. Please try again in %d seconds.")
     @PostMapping("/classify")
     public ResponseEntity<MlClassificationResponse> classify(
             @Valid @RequestBody MlClassificationRequest request) {
@@ -102,8 +101,7 @@ public class MlInferenceController {
             content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
                 schema = @Schema(implementation = ErrorResponse.class)))
     })
-    @RateLimited(key = "ml-merchant-match", maxRequests = 60, windowSeconds = 60,
-            message = "Too many merchant matching requests. Please try again in %d seconds.")
+    @RateLimited(key = "ml-merchant-match", maxRequests = 60, message = "Too many merchant matching requests. Please try again in %d seconds.")
     @PostMapping("/merchants/match")
     public ResponseEntity<Map<String, Object>> matchMerchant(@RequestBody(required = false) Map<String, Object> request) {
         Map<String, Object> safeReq = request != null ? request : Map.of();
@@ -141,8 +139,7 @@ public class MlInferenceController {
             content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
                 schema = @Schema(implementation = ErrorResponse.class)))
     })
-    @RateLimited(key = "ml-duplicates-check", maxRequests = 30, windowSeconds = 60,
-            message = "Too many duplicate check requests. Please try again in %d seconds.")
+    @RateLimited(key = "ml-duplicates-check", maxRequests = 30, message = "Too many duplicate check requests. Please try again in %d seconds.")
     @PostMapping("/duplicates/check")
     public ResponseEntity<Map<String, Object>> checkDuplicates(@RequestBody(required = false) Map<String, Object> request) {
         Map<String, Object> safeReq = request != null ? request : Map.of();
@@ -174,8 +171,7 @@ public class MlInferenceController {
             content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
                 schema = @Schema(implementation = ErrorResponse.class)))
     })
-    @RateLimited(key = "ml-anomalies-score", maxRequests = 30, windowSeconds = 60,
-            message = "Too many anomaly scoring requests. Please try again in %d seconds.")
+    @RateLimited(key = "ml-anomalies-score", maxRequests = 30, message = "Too many anomaly scoring requests. Please try again in %d seconds.")
     @PostMapping("/anomalies/score")
     public ResponseEntity<Map<String, Object>> scoreAnomalies(@RequestBody(required = false) Map<String, Object> request) {
         Map<String, Object> safeReq = request != null ? request : Map.of();
@@ -204,8 +200,7 @@ public class MlInferenceController {
             content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
                 schema = @Schema(implementation = ErrorResponse.class)))
     })
-    @RateLimited(key = "ml-forecast-spending", maxRequests = 20, windowSeconds = 60,
-            message = "Too many spending forecast requests. Please try again in %d seconds.")
+    @RateLimited(key = "ml-forecast-spending", maxRequests = 20, message = "Too many spending forecast requests. Please try again in %d seconds.")
     @PostMapping("/forecast/spending")
     public ResponseEntity<Map<String, Object>> forecastSpending(@RequestBody(required = false) Map<String, Object> request) {
         Map<String, Object> safeRequest = request != null ? request : Map.of();
