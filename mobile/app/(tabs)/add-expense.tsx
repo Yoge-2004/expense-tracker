@@ -10,11 +10,13 @@ import {
   View,
   TouchableOpacity,
   RefreshControl,
-  useWindowDimensions,
 } from 'react-native';
 import { ThemedText as Text } from '../../components/ThemedText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../../context/AuthContext';
+import { useWindowSizeClass } from '../../hooks/useWindowSizeClass';
+import { useIsFocused } from '@react-navigation/native';
+import { useKeyboardShortcuts } from '../../hooks/useDesktopInteractions';
 import { useAlert } from '../../context/AlertContext';
 import { getCurrencySymbol } from '../../services/currency';
 import { Colors, ensureColorContrast } from '../../constants/theme';
@@ -48,9 +50,10 @@ export default function AddExpenseScreen() {
   const { showAlert } = useAlert();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
-  const isLargeScreen = width >= 700;
-  const isDesktopOrTV = width >= 1024;
+  const {
+    contentPadding,
+    isAtLeastExpanded,
+  } = useWindowSizeClass();
 
   const params = useLocalSearchParams<{
     editType?: 'expense' | 'income' | 'savings' | 'budget';
@@ -289,6 +292,31 @@ export default function AddExpenseScreen() {
     );
   }
 
+  const isScreenFocused = useIsFocused();
+  const addShortcuts = useMemo(
+    () => [
+      { key: '1', handler: () => { if (!isEditMode) setActiveTab('expense'); } },
+      { key: '2', handler: () => { if (!isEditMode) setActiveTab('income'); } },
+      { key: '3', handler: () => { if (!isEditMode) setActiveTab('savings'); } },
+      { key: '4', handler: () => { if (!isEditMode) setActiveTab('budget'); } },
+      { key: 'c', alt: true, handler: () => setShowCategoryModal(true) },
+      {
+        key: 'Enter',
+        mod: true,
+        allowInInput: true,
+        handler: () => {
+          if (activeTab === 'expense') void expenseForm.handleSaveExpense();
+          else if (activeTab === 'income') void incomeForm.handleSaveIncome();
+          else if (activeTab === 'savings') void savingsGoalForm.handleSaveSavingsGoal();
+          else void budgetForm.handleSaveBudget();
+        },
+      },
+    ],
+    [activeTab, budgetForm, expenseForm, incomeForm, isEditMode, savingsGoalForm]
+  );
+
+  useKeyboardShortcuts(addShortcuts, isScreenFocused);
+
   return (
     <View style={[styles.screenWrapper, { backgroundColor: c.bg }]}>
       <AmbientAura />
@@ -299,11 +327,11 @@ export default function AddExpenseScreen() {
           styles.scrollContent,
           {
             paddingTop: Math.max(insets.top + 10, 48),
-            maxWidth: 900,
+            maxWidth: isAtLeastExpanded ? 1160 : 900,
             width: '100%',
             alignSelf: 'center',
-            paddingLeft: Math.max(isDesktopOrTV ? 36 : (isLargeScreen ? 24 : 16), insets.left),
-            paddingRight: Math.max(isDesktopOrTV ? 36 : (isLargeScreen ? 24 : 16), insets.right),
+            paddingLeft: Math.max(contentPadding, insets.left),
+            paddingRight: Math.max(contentPadding, insets.right),
             paddingBottom: Math.max(insets.bottom + 20, 36),
           },
         ]}
@@ -436,60 +464,151 @@ export default function AddExpenseScreen() {
           </View>
         )}
 
-        {/* Tab Body Rendering */}
-        {activeTab === 'income' ? (
-          <IncomeFormTab
-            colors={c}
-            currSymbol={currSymbol}
-            categories={categories}
-            onPickDate={() => {
-              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-              setCalendarTarget('income');
-              setShowCalendarModal(true);
-            }}
-            form={incomeForm}
-            isEditMode={isEditMode}
-            editType={params.editType}
-          />
-        ) : activeTab === 'savings' ? (
-          <SavingsGoalFormTab
-            colors={c}
-            currSymbol={currSymbol}
-            onPickDate={() => {
-              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-              setCalendarTarget('savings');
-              setShowCalendarModal(true);
-            }}
-            form={savingsGoalForm}
-            isEditMode={isEditMode}
-            editType={params.editType}
-          />
-        ) : activeTab === 'expense' ? (
-          <ExpenseFormTab
-            colors={c}
-            theme={theme}
-            currSymbol={currSymbol}
-            categories={categories}
-            onOpenManageCategories={() => setShowCategoryModal(true)}
-            onPickDate={() => {
-              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-              setCalendarTarget('expense');
-              setShowCalendarModal(true);
-            }}
-            form={expenseForm}
-            isEditMode={isEditMode}
-            momentum={momentum}
-          />
-        ) : (
-          <BudgetFormTab
-            colors={c}
-            theme={theme}
-            currSymbol={currSymbol}
-            categories={categories}
-            form={budgetForm}
-            isEditMode={isEditMode}
-          />
-        )}
+        {/* Tab Body Rendering (2-column form + contextual workspace panel on >= 840dp) */}
+        <View
+          style={
+            isAtLeastExpanded
+              ? { flexDirection: 'row', alignItems: 'flex-start', gap: 24 }
+              : undefined
+          }
+        >
+          <View style={isAtLeastExpanded ? { flex: 1.45, minWidth: 0 } : undefined}>
+            {activeTab === 'income' ? (
+              <IncomeFormTab
+                colors={c}
+                currSymbol={currSymbol}
+                categories={categories}
+                onPickDate={() => {
+                  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+                  setCalendarTarget('income');
+                  setShowCalendarModal(true);
+                }}
+                form={incomeForm}
+                isEditMode={isEditMode}
+                editType={params.editType}
+              />
+            ) : activeTab === 'savings' ? (
+              <SavingsGoalFormTab
+                colors={c}
+                currSymbol={currSymbol}
+                onPickDate={() => {
+                  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+                  setCalendarTarget('savings');
+                  setShowCalendarModal(true);
+                }}
+                form={savingsGoalForm}
+                isEditMode={isEditMode}
+                editType={params.editType}
+              />
+            ) : activeTab === 'expense' ? (
+              <ExpenseFormTab
+                colors={c}
+                theme={theme}
+                currSymbol={currSymbol}
+                categories={categories}
+                onOpenManageCategories={() => setShowCategoryModal(true)}
+                onPickDate={() => {
+                  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+                  setCalendarTarget('expense');
+                  setShowCalendarModal(true);
+                }}
+                form={expenseForm}
+                isEditMode={isEditMode}
+                momentum={momentum}
+              />
+            ) : (
+              <BudgetFormTab
+                colors={c}
+                theme={theme}
+                currSymbol={currSymbol}
+                categories={categories}
+                form={budgetForm}
+                isEditMode={isEditMode}
+              />
+            )}
+          </View>
+
+          {isAtLeastExpanded && (
+            <View
+              style={{
+                flex: 0.85,
+                minWidth: 260,
+                backgroundColor: c.card,
+                borderRadius: 20,
+                borderWidth: 1,
+                borderColor: c.border,
+                padding: 20,
+                gap: 14,
+              }}
+            >
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <Ionicons
+                  name={isEditMode ? 'create-outline' : 'sparkles-outline'}
+                  size={17}
+                  color={ensureColorContrast(c.primary, c.card, 4.5)}
+                />
+                <Text style={{ color: c.text, fontSize: 15, fontWeight: '700' }}>
+                  {isEditMode ? 'Editing context' : 'Entry overview'}
+                </Text>
+              </View>
+
+              <View style={{ gap: 8 }}>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <Text style={{ color: c.textMuted, fontSize: 12.5 }}>Record type</Text>
+                  <Text style={{ color: c.text, fontSize: 13, fontWeight: '600', textTransform: 'capitalize' }}>
+                    {activeTab}
+                  </Text>
+                </View>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <Text style={{ color: c.textMuted, fontSize: 12.5 }}>Currency</Text>
+                  <Text numeric style={{ color: c.text, fontSize: 13, fontWeight: '600' }}>
+                    {currency} ({currSymbol})
+                  </Text>
+                </View>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <Text style={{ color: c.textMuted, fontSize: 12.5 }}>Categories loaded</Text>
+                  <Text numeric style={{ color: c.text, fontSize: 13, fontWeight: '600' }}>
+                    {categories.length}
+                  </Text>
+                </View>
+              </View>
+
+              <View style={{ height: 1, backgroundColor: c.border }} />
+
+              <Text style={{ color: c.textMuted, fontSize: 12.5, lineHeight: 18 }}>
+                {activeTab === 'expense'
+                  ? 'Log one-off or recurring expenses, attach receipts, or switch to a spending cap anytime.'
+                  : activeTab === 'income'
+                  ? 'Track salary inflows, reimbursements, or recurring credits to keep your monthly net accurate.'
+                  : activeTab === 'savings'
+                  ? 'Set a target amount and optional monthly deposit cadence to track goal momentum.'
+                  : 'Assign a monthly spending limit per category to surface pacing alerts on your dashboard.'}
+              </Text>
+
+              <TouchableOpacity
+                activeOpacity={0.8}
+                onPress={() => setShowCategoryModal(true)}
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 8,
+                  paddingVertical: 11,
+                  paddingHorizontal: 14,
+                  borderRadius: 12,
+                  backgroundColor: c.fillSubtle,
+                  borderWidth: 1,
+                  borderColor: c.border,
+                }}
+              >
+                <Ionicons name="pricetags-outline" size={16} color={ensureColorContrast(c.primary, c.fillSubtle, 4.5)} />
+                <Text style={{ color: c.text, fontSize: 13, fontWeight: '600' }}>
+                  Manage categories
+                </Text>
+              </TouchableOpacity>
+            </View>
+          )}
+        </View>
       </ThemedScrollView>
 
       {/* Category Management Modal */}
