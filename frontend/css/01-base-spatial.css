@@ -472,9 +472,11 @@ body.has-video-wallpaper::before { display: none !important; }
 }
 
 /* v77-perf-and-touch */
-.ambient-mote, .ambient-beam { display: none !important; animation: none !important; }
-.ambient-orb-1, .ambient-orb-2, .ambient-orb-3 { animation: none !important; }
+.ambient-mote, .ambient-beam, .ambient-grain { display: none !important; animation: none !important; }
+.ambient-orb-1, .ambient-orb-2, .ambient-orb-3 { animation: none !important; will-change: auto !important; }
+.ambient-grid { will-change: auto !important; }
 .luxe-vault::before, .auth-card::before { animation: none !important; }
+.card::before, .card:hover::before { display: none !important; }
 main.shell > section[data-group]:not(:first-child) {
   content-visibility: auto;
   contain-intrinsic-size: auto 420px;

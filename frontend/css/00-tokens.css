@@ -44,7 +44,7 @@
   --border: var(--line); --border-subtle: var(--line-soft); --border-strong: var(--line);
   --surface-1: var(--surface); --text: var(--ink);
   --glass-rim-top: var(--rim); --glass-rim-bottom: rgba(0,0,0,0.35);
-  --glass-blur: blur(22px) saturate(145%);
+  --glass-blur: none;
   --shadow-3d: var(--shadow);
   --scene-bg: #0f1619; --scene-primary: #4b9aab; --scene-secondary: #7fa86d; --scene-accent: #d67b63;
   --palette-1: #4b9aab; --palette-2: #7fa86d; --palette-3: #d67b63; --palette-4: #d4ae6d; --palette-5: #a88389; --palette-6: #6894a8; --palette-7: #9ab87d; --palette-8: #c29b7a;

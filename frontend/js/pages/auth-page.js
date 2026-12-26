@@ -55,24 +55,58 @@ if (apiSel) {
 
 const shouldRememberLogin = () => document.getElementById("loginRemember")?.checked !== false;
 
+function setBtnBusy(btn, busy, label) {
+  if (!btn) return;
+  if (busy) {
+    if (!btn.dataset.origHtml) btn.dataset.origHtml = btn.innerHTML;
+    btn.disabled = true;
+    btn.setAttribute("aria-busy", "true");
+    btn.innerHTML = `<span class="auth-btn-spinner" aria-hidden="true" style="display:inline-block;width:13px;height:13px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:authBtnSpin 0.65s linear infinite;vertical-align:-2px;margin-right:7px;"></span>${esc(label)}`;
+  } else {
+    btn.disabled = false;
+    btn.removeAttribute("aria-busy");
+    if (btn.dataset.origHtml) btn.innerHTML = btn.dataset.origHtml;
+  }
+}
+if (!document.getElementById("authSpinnerKeyframes")) {
+  const st = document.createElement("style");
+  st.id = "authSpinnerKeyframes";
+  st.textContent = "@keyframes authBtnSpin{to{transform:rotate(360deg)}}";
+  document.head.appendChild(st);
+}
+
 // Login (Email or Username)
 document.getElementById("loginForm")?.addEventListener("submit", async (e) => {
   e.preventDefault();
+  const submitBtn = e.target.querySelector('button[type="submit"]');
+  setBtnBusy(submitBtn, true, "Signing in...");
   try {
     await auth.login(
       document.getElementById("loginEmail").value.trim(),
       document.getElementById("loginPassword").value,
       shouldRememberLogin()
     );
+    setBtnBusy(submitBtn, true, "Opening cockpit...");
     toast.show("Welcome back — unlocking cockpit");
-    setTimeout(() => { window.location.href = "dashboard.html"; }, 300);
-  } catch (err) { toast.error(err.message || "Login failed"); }
+    window.location.href = "dashboard.html";
+  } catch (err) {
+    setBtnBusy(submitBtn, false);
+    toast.error(err.message || "Login failed");
+  }
 });
 
-document.getElementById("passkeyLoginBtn")?.addEventListener("click", async () => {
+document.getElementById("passkeyLoginBtn")?.addEventListener("click", async (e) => {
+  const btn = e.currentTarget;
   const id = document.getElementById("loginEmail")?.value.trim() || "";
-  try { await auth.passkeyLogin(id, shouldRememberLogin()); window.location.href = "dashboard.html"; }
-  catch (err) { toast.error(err.message); }
+  setBtnBusy(btn, true, "Waiting for passkey...");
+  try {
+    await auth.passkeyLogin(id, shouldRememberLogin());
+    setBtnBusy(btn, true, "Opening cockpit...");
+    window.location.href = "dashboard.html";
+  } catch (err) {
+    setBtnBusy(btn, false);
+    toast.error(err.message);
+  }
 });
 
 async function loadGoogleGsiScript() {
@@ -127,30 +161,106 @@ function renderGoogleFallbackButton() {
   });
 }
 
-document.getElementById("googleLoginBtn")?.addEventListener("click", async () => {
-  try {
-    const cfg = await auth.getConfig();
-    const clientId = cfg?.googleClientId || cfg?.googleOAuthClientId || "";
-    if (!clientId) return toast.error("Google OAuth Client ID is not configured on the backend");
-    await loadGoogleGsiScript();
-    window.google.accounts.id.initialize({
-      client_id: clientId,
-      callback: async (response) => {
-        if (!response?.credential) return toast.error("Google did not return a valid credential");
-        try {
-          await auth.googleOAuth(response.credential, shouldRememberLogin());
-          toast.show("Signed in with Google — unlocking cockpit");
-          setTimeout(() => { window.location.href = "dashboard.html"; }, 250);
-        } catch (err) { toast.error(err.message || "Google OAuth login failed"); }
-      }
+let _googleReadyPromise = null;
+let _googleInitializedClientId = "";
+
+function handleGoogleCredential(response) {
+  const gBtn = document.getElementById("googleLoginBtn");
+  if (!response?.credential) {
+    setBtnBusy(gBtn, false);
+    return toast.error("Google did not return a valid credential");
+  }
+  setBtnBusy(gBtn, true, "Verifying Google account...");
+  toast.show("Verifying your Google account...");
+  auth.googleOAuth(response.credential, shouldRememberLogin())
+    .then(() => {
+      setBtnBusy(gBtn, true, "Opening cockpit...");
+      toast.show("Signed in with Google — unlocking cockpit");
+      window.location.href = "dashboard.html";
+    })
+    .catch((err) => {
+      setBtnBusy(gBtn, false);
+      toast.error(err.message || "Google OAuth login failed");
     });
+}
+
+function warmUpGoogleSignIn() {
+  if (_googleReadyPromise) return _googleReadyPromise;
+  _googleReadyPromise = Promise.all([
+    auth.getConfig().catch(() => null),
+    loadGoogleGsiScript().catch(() => null),
+  ]).then(([cfg]) => {
+    const clientId = cfg?.googleClientId || cfg?.googleOAuthClientId || "";
+    if (clientId && window.google?.accounts?.id && _googleInitializedClientId !== clientId) {
+      window.google.accounts.id.initialize({
+        client_id: clientId,
+        callback: handleGoogleCredential,
+        use_fedcm_for_prompt: true,
+      });
+      _googleInitializedClientId = clientId;
+    }
+    return clientId;
+  }).catch(() => {
+    _googleReadyPromise = null;
+    return "";
+  });
+  return _googleReadyPromise;
+}
+
+// Pre-warm Google OAuth config + GSI SDK in parallel on page load so clicking Sign in with Google is instant
+if (document.getElementById("googleLoginBtn")) {
+  const startWarmup = () => { void warmUpGoogleSignIn(); };
+  if ("requestIdleCallback" in window) requestIdleCallback(startWarmup, { timeout: 1200 });
+  else setTimeout(startWarmup, 150);
+}
+
+document.getElementById("googleLoginBtn")?.addEventListener("click", async (e) => {
+  const btn = e.currentTarget;
+  setBtnBusy(btn, true, "Connecting to Google...");
+  try {
+    let clientId = await warmUpGoogleSignIn();
+    if (!clientId) {
+      _googleReadyPromise = null;
+      const cfg = await auth.getConfig();
+      clientId = cfg?.googleClientId || cfg?.googleOAuthClientId || "";
+      if (!clientId) {
+        setBtnBusy(btn, false);
+        return toast.error("Google OAuth Client ID is not configured on the backend");
+      }
+      await loadGoogleGsiScript();
+      window.google.accounts.id.initialize({
+        client_id: clientId,
+        callback: handleGoogleCredential,
+        use_fedcm_for_prompt: true,
+      });
+      _googleInitializedClientId = clientId;
+    }
+
+    setBtnBusy(btn, true, "Waiting for Google...");
+    let promptSettled = false;
+    const safetyReset = setTimeout(() => {
+      if (!promptSettled) setBtnBusy(btn, false);
+    }, 6000);
+
     window.google.accounts.id.prompt((notification) => {
       if (notification?.isNotDisplayed?.() || notification?.isSkippedMoment?.()) {
+        promptSettled = true;
+        clearTimeout(safetyReset);
+        setBtnBusy(btn, false);
         renderGoogleFallbackButton();
         toast.show("Tap the Google button below to continue");
+      } else if (notification?.isDismissedMoment?.()) {
+        promptSettled = true;
+        clearTimeout(safetyReset);
+        if (notification.getDismissedReason?.() !== "credential_returned") {
+          setBtnBusy(btn, false);
+        }
       }
     });
-  } catch (err) { toast.error(err.message || "Google Sign-In failed"); }
+  } catch (err) {
+    setBtnBusy(btn, false);
+    toast.error(err.message || "Google Sign-In failed");
+  }
 });
 
 document.addEventListener("click", (e) => {
