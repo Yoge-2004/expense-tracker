@@ -1,5 +1,7 @@
 package com.example.expensetracker.domain.notification.service;
 
+import com.example.expensetracker.domain.notification.service.rule.PendingNotification;
+
 import java.util.List;
 import java.util.function.Predicate;
 

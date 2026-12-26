@@ -1,4 +1,4 @@
-package com.example.expensetracker.domain.notification.service;
+package com.example.expensetracker.domain.notification.service.release;
 
 import tools.jackson.core.JacksonException;
 import org.junit.jupiter.api.DisplayName;

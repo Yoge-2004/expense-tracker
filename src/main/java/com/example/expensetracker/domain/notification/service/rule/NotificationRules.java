@@ -1,4 +1,4 @@
-package com.example.expensetracker.domain.notification.service;
+package com.example.expensetracker.domain.notification.service.rule;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;

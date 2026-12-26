@@ -1,4 +1,4 @@
-package com.example.expensetracker.domain.notification.service;
+package com.example.expensetracker.domain.notification.service.release;
 
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;

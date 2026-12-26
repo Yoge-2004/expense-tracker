@@ -1,5 +1,8 @@
 package com.example.expensetracker.domain.notification.service;
 
+import com.example.expensetracker.domain.notification.service.rule.NotificationRule;
+import com.example.expensetracker.domain.notification.service.rule.PendingNotification;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;

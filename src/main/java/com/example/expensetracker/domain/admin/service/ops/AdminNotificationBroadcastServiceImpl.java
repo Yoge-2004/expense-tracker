@@ -23,7 +23,7 @@ import com.example.expensetracker.domain.admin.dto.AdminBroadcastRequest;
 import com.example.expensetracker.domain.admin.dto.AdminBroadcastResultDto;
 import com.example.expensetracker.domain.notification.model.NotificationType;
 import com.example.expensetracker.domain.notification.service.NotificationService;
-import com.example.expensetracker.domain.notification.service.PendingNotification;
+import com.example.expensetracker.domain.notification.service.rule.PendingNotification;
 import com.example.expensetracker.domain.user.model.User;
 import com.example.expensetracker.domain.user.repository.UserRepository;
 import com.example.expensetracker.domain.user.security.StepUpPinVerifier;

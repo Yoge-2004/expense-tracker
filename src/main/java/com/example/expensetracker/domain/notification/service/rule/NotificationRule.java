@@ -1,4 +1,4 @@
-package com.example.expensetracker.domain.notification.service;
+package com.example.expensetracker.domain.notification.service.rule;
 
 import java.time.LocalDate;
 import java.util.List;

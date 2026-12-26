@@ -1,4 +1,4 @@
-package com.example.expensetracker.domain.notification.service;
+package com.example.expensetracker.domain.notification.service.release;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;

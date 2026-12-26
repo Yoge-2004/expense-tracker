@@ -1,5 +1,7 @@
 package com.example.expensetracker.domain.notification.service;
 
+import com.example.expensetracker.domain.notification.service.rule.PendingNotification;
+
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;

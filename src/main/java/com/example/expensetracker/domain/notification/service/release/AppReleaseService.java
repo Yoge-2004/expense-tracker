@@ -1,4 +1,4 @@
-package com.example.expensetracker.domain.notification.service;
+package com.example.expensetracker.domain.notification.service.release;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;

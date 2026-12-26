@@ -1,5 +1,13 @@
 package com.example.expensetracker.domain.notification.service;
 
+import com.example.expensetracker.domain.notification.service.rule.BudgetNotificationRule;
+import com.example.expensetracker.domain.notification.service.rule.GoalMilestonesNotificationRule;
+import com.example.expensetracker.domain.notification.service.rule.LargeExpenseNotificationRule;
+import com.example.expensetracker.domain.notification.service.rule.NotificationRule;
+import com.example.expensetracker.domain.notification.service.rule.NotificationRules;
+import com.example.expensetracker.domain.notification.service.rule.PendingNotification;
+import com.example.expensetracker.domain.notification.service.rule.UpcomingBillsNotificationRule;
+
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
