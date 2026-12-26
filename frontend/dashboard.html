@@ -25,7 +25,7 @@
 <body>
   <a href="#main-content" class="skip-link visually-hidden">Skip to main content</a>
   <canvas id="spatialCanvas" aria-hidden="true"></canvas>
-  <button type="button" id="exitSpatialBtn" class="spatial-exit-pill" aria-label="Exit 3D Vault Inspect">✦ Exit 3D Vault · Click or Space to Burst · Esc</button>
+  <button type="button" id="exitSpatialBtn" class="spatial-exit-pill" aria-label="Exit 3D Vault Inspect"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg> Exit 3D Vault · Click or Space to Burst · Esc</button>
   <div class="scroll-hairline" aria-hidden="true"></div>
 
   <!-- Mobile Slide-Over Drawer -->
@@ -148,6 +148,11 @@
                 <span id="ribSaved" style="width:45%;background:var(--c2);" title="Net Savings"></span>
                 <span id="ribDisc" style="width:35%;background:var(--c3);" title="Discretionary Spend"></span>
                 <span id="ribRec" style="width:20%;background:var(--c4);" title="Recurring Mandates"></span>
+              </div>
+              <div class="ribbon-legend" aria-hidden="true">
+                <span class="ribbon-legend-item"><i class="ribbon-dot" style="background:var(--c2);"></i>Saved</span>
+                <span class="ribbon-legend-item"><i class="ribbon-dot" style="background:var(--c3);"></i>Discretionary</span>
+                <span class="ribbon-legend-item"><i class="ribbon-dot" style="background:var(--c4);"></i>Recurring</span>
               </div>
               <div id="metalCardHolder" style="font-size:0.7rem;letter-spacing:0.12em;text-transform:uppercase;color:var(--muted);margin:8px 0 4px;">PRIVATE WEALTH VAULT</div>
               <div class="tray-3">
