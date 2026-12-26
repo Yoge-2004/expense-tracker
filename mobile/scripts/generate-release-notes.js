@@ -34,7 +34,7 @@ function readReleaseSection(file, version) {
   if (end === -1) end = lines.length;
   const body = lines.slice(start + 1, end).map((l) => l.trimEnd());
   const bullets = body.filter((l) => /^\s*[-*] /.test(l));
-  const intro = body.find((l) => l.trim() && !/^\s*[-*] /.test(l)) || '';
+  const intro = body.find((l) => l.trim() && !/^\s*[-*] /.test(l) && !/^#+\s/.test(l.trim())) || '';
   if (!bullets.length) throw new Error('The RELEASE_NOTES.md entry for version ' + version + ' has no bullet points.');
   return { intro, bullets };
 }
@@ -48,8 +48,8 @@ function main() {
   const ipaShaPath = path.join(baseDir, 'expense-tracker.ipa.sha256');
   const outputPath = path.join(baseDir, 'release-notes.md');
 
-  let version = '1.2.0';
-  let versionCode = 17;
+  let version = '1.3.0';
+  let versionCode = 19;
   let packageId = 'com.yoge.expensetracker';
   let bundleId = 'com.yoge.expensetracker';
   if (fs.existsSync(appJsonPath)) {

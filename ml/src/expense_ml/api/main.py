@@ -85,7 +85,7 @@ def create_app() -> FastAPI:
     docs_enabled = os.getenv("EXPENSE_ML_ENABLE_DOCS", "0").strip() == "1"
     application = FastAPI(
         title="Expense Tracker ML API",
-        version="0.3.0",
+        version="1.3.0",
         summary="Transaction intelligence for Expense Tracker",
         description=API_DESCRIPTION,
         openapi_tags=OPENAPI_TAGS,

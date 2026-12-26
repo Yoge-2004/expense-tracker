@@ -1,17 +1,16 @@
-# Expense Tracker Mobile v1.2.0
+# Expense Tracker Mobile v1.3.0
 
-A reliability, theming, security and E2E polish release across the mobile app, web Command Studio, zero-JS `/lite` app, and Spring Boot / Python ML backend.
+
 
 ---
 
-## What's New in v1.2.0
+## What's New in v1.3.0
 
-- **Web & mobile theme engine overhaul**: Adaptive wallpaper extraction preserves semantic inflow/outflow colors, enforces WCAG >= 4.5:1 contrast, auto-computes button ink, clears stale custom font families cleanly on cloud sync, applies CSS wallpaper blur on web, syncs theme/font dropdowns, and uses the active currency symbol in typography previews.
-- **Expo Web login & layout**: Added `Platform.OS === 'web'` storage fallbacks (`localStorage` + memory) and fixed bottom tab bar label clipping on web.
-- **Reports & custody accuracy**: Excel range exports honor the user's currency, label `CUSTODY (Excluded)` rows, populate `Frequency`, and exclude custody from `TOTAL INFLOW` via evaluated `SUMIF`. Zero-JS `/lite` uses HTML5 Standards Mode and tags custody rows.
-- **Dashboard & UX fixes**: Login pill toggle alignment, modal `visibility: hidden` + focus blur, Outflow Ring rounding parity, dynamic currency filter placeholders, budget `Near Limit` / `Over Limit` insights, deduplicated `/api/ml/health` check, ML offline guard, and `390px` nowrap metrics.
-- **Security hardening**: JWT `uid` claim binding prevents deleted-account email reuse; stale browser/lite session cookies are cleared on invalid/deleted tokens.
-- **Architecture & quality gates**: Modular SOLID refactoring across backend, Python ML (`81` pytest + `11` Ruff rules), web (`8` plugins), and mobile (`ThemeStudioModal` tabs).
+- **Modern Neobank Redesign:** Rebuilt Dashboard Overview, Analytics charts (interactive tap-to-focus donut, 7D/14D/30D velocity spline, clean Budget vs Actual), and categorized Settings with quick-filter pills.
+- **Interactive Restricted-Settings Wizard:** Step-by-step Android 13+ notification capture guide with App Info visual tutorial, direct Settings deep-links, and automatic live verification on return.
+- **Full Multi-Color Theme Engine:** 24-sector circular-mean wallpaper palette extractor propagated consistently across Web and Mobile (login, dashboard, charts, alerts, and destructive actions).
+- **Semantic Category Deduplication:** Backend, Web, and Mobile canonical alias resolution prevents duplicate semantic categories.
+- **Fluid Animations & Transitions:** Enabled smooth tab shifts, stack transitions, tuned spring choreography on mobile, and GPU-accelerated view/card/modal transitions on web.
 
 ---
 
@@ -19,8 +18,8 @@ A reliability, theming, security and E2E polish release across the mobile app, w
 
 | Attribute | Details |
 | :--- | :--- |
-| **Release Version** | 1.2.0 |
-| **Android Version Code** | 18 |
+| **Release Version** | 1.3.0 |
+| **Android Version Code** | 19 |
 | **Package ID** | com.yoge.expensetracker |
 | **iOS Bundle ID** | com.yoge.expensetracker |
 | **Commit SHA** | main |
