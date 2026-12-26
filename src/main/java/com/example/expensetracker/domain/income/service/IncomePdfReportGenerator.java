@@ -8,9 +8,10 @@ import java.text.DecimalFormat;
 import java.text.DecimalFormatSymbols;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -26,8 +27,11 @@ import org.openpdf.text.PageSize;
 import org.openpdf.text.Paragraph;
 import org.openpdf.text.Phrase;
 import org.openpdf.text.Rectangle;
+import org.openpdf.text.pdf.ColumnText;
+import org.openpdf.text.pdf.PdfContentByte;
 import org.openpdf.text.pdf.PdfPCell;
 import org.openpdf.text.pdf.PdfPTable;
+import org.openpdf.text.pdf.PdfPageEventHelper;
 import org.openpdf.text.pdf.PdfWriter;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -35,14 +39,22 @@ import org.springframework.stereotype.Component;
 
 import com.example.expensetracker.common.CurrencyAwareDocumentExporter;
 import com.example.expensetracker.common.format.CurrencyFormats;
+import com.example.expensetracker.domain.income.mapper.IncomeRules;
 import com.example.expensetracker.domain.income.model.Income;
+import com.example.expensetracker.domain.income.model.IncomeKind;
 import com.example.expensetracker.domain.user.model.User;
 import com.example.expensetracker.infrastructure.exception.ExportException;
 import com.example.expensetracker.infrastructure.logging.LoggingUtils;
 
 /**
- * Dedicated OpenPDF report generator producing executive income ledger PDF statements.
- * Satisfies Single Responsibility Principle (SRP) by isolating document rendering from export coordination.
+ * Private-banking editorial OpenPDF report generator producing executive income ledger statements:
+ * <ul>
+ *   <li>Obsidian Navy + Emerald + Champagne Gold hero banner</li>
+ *   <li>Floating 4-card KPI strip separating Earned Inflow from Custody Safekeeping</li>
+ *   <li>Top income source vector allocation bars</li>
+ *   <li>Borderless-vertical audit ledger with {@code Kind} tags and repeating headers</li>
+ *   <li>Running page footer with hairline rule and page numbering</li>
+ * </ul>
  *
  * @author Yogeshwaran
  */
@@ -50,20 +62,26 @@ import com.example.expensetracker.infrastructure.logging.LoggingUtils;
 @Component
 public class IncomePdfReportGenerator implements CurrencyAwareDocumentExporter<User, List<Income>> {
 
+    private static final int MAX_SOURCE_BARS = 6;
+    private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
+    private static final DecimalFormatSymbols US_SYMBOLS = new DecimalFormatSymbols(Locale.US);
+    private static final DateTimeFormatter HERO_DATE_FMT = DateTimeFormatter.ofPattern("dd MMM yyyy");
+
     private static final Color OBSIDIAN = new Color(15, 23, 42);
-    private static final Color EMERALD_ACCENT = new Color(16, 185, 129);
+    private static final Color EMERALD = new Color(16, 185, 129);
     private static final Color EMERALD_DARK = new Color(5, 150, 105);
-    private static final Color INDIGO_ACCENT = new Color(79, 70, 229);
-    private static final Color AMBER_ACCENT = new Color(217, 119, 6);
-    private static final Color BLUE_ACCENT = new Color(37, 99, 235);
+    private static final Color GOLD = new Color(199, 154, 62);
+    private static final Color INDIGO = new Color(79, 70, 229);
+    private static final Color AMBER_DARK = new Color(180, 83, 9);
+    private static final Color AMBER_SURFACE = new Color(255, 251, 235);
+    private static final Color PETROL = new Color(30, 58, 95);
     private static final Color SLATE_MUTED = new Color(100, 116, 139);
     private static final Color SLATE_DATE = new Color(71, 85, 105);
     private static final Color SLATE_LIGHT = new Color(148, 163, 184);
     private static final Color SURFACE_ALT = new Color(248, 250, 252);
     private static final Color SURFACE_TOTAL = new Color(241, 245, 249);
-    private static final Color BORDER_LIGHT = new Color(226, 232, 240);
-    private static final Color BORDER_TOTAL = new Color(203, 213, 225);
-    private static final DecimalFormatSymbols US_SYMBOLS = new DecimalFormatSymbols(Locale.US);
+    private static final Color BAR_TRACK = new Color(226, 232, 240);
+    private static final Color HAIRLINE = new Color(226, 232, 240);
 
     private static final Comparator<Income> INCOME_LEDGER_COMPARATOR = Comparator
             .comparing(Income::getIncomeDate, Comparator.nullsLast(Comparator.reverseOrder()))
@@ -112,13 +130,29 @@ public class IncomePdfReportGenerator implements CurrencyAwareDocumentExporter<U
                 : new ArrayList<>(rawIncomes.stream().filter(Objects::nonNull).toList());
         incomes.sort(INCOME_LEDGER_COMPARATOR);
 
-        BigDecimal total = BigDecimal.ZERO;
-        Map<String, BigDecimal> srcTotals = new HashMap<>();
+        BigDecimal earnedTotal = BigDecimal.ZERO;
+        BigDecimal custodyTotal = BigDecimal.ZERO;
+        int earnedCount = 0;
+        int recurringCount = 0;
+        Map<String, BigDecimal> srcTotals = new LinkedHashMap<>();
+        Map<String, Integer> srcCounts = new LinkedHashMap<>();
+
         for (Income inc : incomes) {
             BigDecimal amt = inc.getAmount() != null ? inc.getAmount() : BigDecimal.ZERO;
-            total = total.add(amt);
-            String src = (inc.getSource() != null && !inc.getSource().isBlank()) ? inc.getSource() : "General Inflow";
-            srcTotals.merge(src, amt, BigDecimal::add);
+            IncomeKind kind = IncomeRules.effectiveKind(inc);
+            if (kind == IncomeKind.CUSTODY) {
+                custodyTotal = custodyTotal.add(amt);
+            } else if (kind.countsTowardIncome()) {
+                earnedTotal = earnedTotal.add(amt);
+                earnedCount++;
+                if (Boolean.TRUE.equals(inc.getIsRecurring())) {
+                    recurringCount++;
+                }
+                String src = (inc.getSource() != null && !inc.getSource().isBlank())
+                        ? inc.getSource().trim() : "General Inflow";
+                srcTotals.merge(src, amt, BigDecimal::add);
+                srcCounts.merge(src, 1, Integer::sum);
+            }
         }
 
         String topSrcName = "None";
@@ -132,71 +166,77 @@ public class IncomePdfReportGenerator implements CurrencyAwareDocumentExporter<U
             }
         }
 
-        BigDecimal avg = incomes.isEmpty() ? BigDecimal.ZERO
-                : total.divide(BigDecimal.valueOf(incomes.size()), 2, RoundingMode.HALF_UP);
+        BigDecimal avgEarned = earnedCount == 0 ? BigDecimal.ZERO
+                : earnedTotal.divide(BigDecimal.valueOf(earnedCount), 2, RoundingMode.HALF_UP);
+        double recurringPct = earnedCount == 0 ? 0.0 : (recurringCount * 100.0) / earnedCount;
 
         LocalDate generatedDate = LocalDate.now(clock);
-        Document document = new Document(PageSize.A4, 28, 28, 30, 30);
+        String formattedDate = generatedDate.format(HERO_DATE_FMT);
+
+        Document document = new Document(PageSize.A4, 30, 30, 30, 46);
         try (ByteArrayOutputStream out = new ByteArrayOutputStream()) {
-            PdfWriter.getInstance(document, out);
+            PdfWriter writer = PdfWriter.getInstance(document, out);
+            writer.setPageEvent(new IncomePageFooter(formattedDate));
             document.open();
 
-            // 1. Executive Slate & Emerald Banner
-            addPdfHeaderBanner(document, "Executive Inflow & Income Streams Statement",
-                    EMERALD_ACCENT, user, resolvedCurr, resolvedPdfSym, generatedDate);
+            // 1. Editorial Obsidian + Emerald Banner
+            addPdfHeaderBanner(document, user, resolvedCurr, resolvedPdfSym, formattedDate);
 
-            // 2. Executive KPI Summary Cards
-            PdfPTable kpiTable = new PdfPTable(4);
-            kpiTable.setWidthPercentage(100);
-            kpiTable.setWidths(new float[]{25, 25, 25, 25});
-            addPdfKpiCard(kpiTable, "TOTAL INFLOW",
-                    resolvedPdfSym + " " + formatAmount(total, resolvedCurr.decimals()), EMERALD_DARK);
-            addPdfKpiCard(kpiTable, "TOTAL CREDITS", incomes.size() + " Credits", INDIGO_ACCENT);
-            addPdfKpiCard(kpiTable, "AVERAGE CREDIT",
-                    resolvedPdfSym + " " + formatAmount(avg, resolvedCurr.decimals()), AMBER_ACCENT);
-            addPdfKpiCard(kpiTable, "TOP SOURCE",
-                    topSrcName + (topSrcAmt.compareTo(BigDecimal.ZERO) > 0
-                            ? " (" + resolvedPdfSym + " " + formatAmount(topSrcAmt, resolvedCurr.decimals()) + ")" : ""),
-                    BLUE_ACCENT);
-            document.add(kpiTable);
-            document.add(new Paragraph(" "));
+            // 2. Floating 4-Card KPI Strip
+            addKpiStrip(document, resolvedPdfSym, resolvedCurr, earnedTotal, custodyTotal,
+                    earnedCount, recurringPct, avgEarned, topSrcName, topSrcAmt);
 
-            // 3. Section Title
+            // 3. Source Mix Visual Breakdown
+            if (!srcTotals.isEmpty() && earnedTotal.compareTo(BigDecimal.ZERO) > 0) {
+                addSourceMixSection(document, srcTotals, srcCounts, earnedTotal, resolvedPdfSym, resolvedCurr);
+            }
+
+            // 4. Ledger Section
             Paragraph secTitle = new Paragraph("INCOME STREAMS & CREDITS AUDIT TRAIL",
-                    FontFactory.getFont(FontFactory.HELVETICA_BOLD, 10f, OBSIDIAN));
-            document.add(secTitle);
+                    FontFactory.getFont(FontFactory.HELVETICA_BOLD, 9.5f, OBSIDIAN));
             Paragraph secSub = new Paragraph(
-                    "Itemized chronological record of all logged revenue, salary, and capital inflows.",
-                    FontFactory.getFont(FontFactory.HELVETICA, 8f, SLATE_MUTED));
+                    "Itemized chronological record of revenue, salary, reimbursements, and excluded custody safekeeping.",
+                    FontFactory.getFont(FontFactory.HELVETICA, 7.8f, SLATE_MUTED));
+            secSub.setSpacingAfter(6f);
+            document.add(secTitle);
             document.add(secSub);
-            document.add(new Paragraph(" "));
 
-            // 4. Ledger Table
-            PdfPTable table = new PdfPTable(4);
+            PdfPTable table = new PdfPTable(5);
             table.setWidthPercentage(100);
-            table.setWidths(new float[]{18, 22, 38, 22});
+            table.setWidths(new float[]{14f, 20f, 14f, 32f, 20f});
             table.setHeaderRows(1);
 
-            Font headerFont = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 8.5f, Color.WHITE);
-            addHeaderCell(table, "Date", headerFont, OBSIDIAN);
-            addHeaderCell(table, "Source", headerFont, OBSIDIAN);
-            addHeaderCell(table, "Description", headerFont, OBSIDIAN);
-            addHeaderCell(table, "Amount (" + resolvedPdfSym + ")", headerFont, OBSIDIAN);
+            Font headerFont = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 8.2f, Color.WHITE);
+            addHeaderCell(table, "Date", headerFont, Element.ALIGN_CENTER);
+            addHeaderCell(table, "Source", headerFont, Element.ALIGN_LEFT);
+            addHeaderCell(table, "Kind", headerFont, Element.ALIGN_CENTER);
+            addHeaderCell(table, "Description", headerFont, Element.ALIGN_LEFT);
+            addHeaderCell(table, "Amount (" + resolvedPdfSym + ")", headerFont, Element.ALIGN_RIGHT);
 
-            Font dataFont = FontFactory.getFont(FontFactory.HELVETICA, 8.5f, OBSIDIAN);
-            Font dataFontBold = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 8.5f, EMERALD_DARK);
-            Font dateFont = FontFactory.getFont(FontFactory.HELVETICA, 8f, SLATE_DATE);
+            Font dataFont = FontFactory.getFont(FontFactory.HELVETICA, 8.2f, OBSIDIAN);
+            Font earnedAmtFont = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 8.2f, EMERALD_DARK);
+            Font custodyFont = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 8f, AMBER_DARK);
+            Font reimbFont = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 8f, INDIGO);
+            Font dateFont = FontFactory.getFont(FontFactory.HELVETICA, 7.8f, SLATE_DATE);
 
             int rowIdx = 0;
             for (Income inc : incomes) {
-                Color rowBg = (rowIdx++ % 2 == 1) ? SURFACE_ALT : Color.WHITE;
+                IncomeKind kind = IncomeRules.effectiveKind(inc);
+                boolean isCustody = kind == IncomeKind.CUSTODY;
+                boolean isReimb = kind == IncomeKind.REIMBURSEMENT;
+                Color rowBg = isCustody ? AMBER_SURFACE : ((rowIdx % 2 == 1) ? SURFACE_ALT : Color.WHITE);
+                rowIdx++;
 
-                addLedgerCell(table, inc.getIncomeDate() != null ? inc.getIncomeDate().toString() : "-",
+                addLedgerCell(table, inc.getIncomeDate() != null ? inc.getIncomeDate().toString() : "—",
                         dateFont, rowBg, Element.ALIGN_CENTER);
 
                 String srcName = (inc.getSource() != null && !inc.getSource().isBlank())
                         ? inc.getSource() : "General Inflow";
                 addLedgerCell(table, srcName, dataFont, rowBg, Element.ALIGN_LEFT);
+
+                String kindTag = isCustody ? "CUSTODY" : (isReimb ? "OFFSET" : "EARNED");
+                Font kindFont = isCustody ? custodyFont : (isReimb ? reimbFont : earnedAmtFont);
+                addLedgerCell(table, kindTag, kindFont, rowBg, Element.ALIGN_CENTER);
 
                 String desc = (inc.getDescription() != null && !inc.getDescription().isBlank())
                         ? inc.getDescription() : "—";
@@ -206,45 +246,33 @@ public class IncomePdfReportGenerator implements CurrencyAwareDocumentExporter<U
                 addLedgerCell(table, desc, dataFont, rowBg, Element.ALIGN_LEFT);
 
                 BigDecimal amt = inc.getAmount() != null ? inc.getAmount() : BigDecimal.ZERO;
+                Font amtFont = isCustody ? custodyFont : (isReimb ? reimbFont : earnedAmtFont);
                 addLedgerCell(table, resolvedPdfSym + " " + formatAmount(amt, resolvedCurr.decimals()),
-                        dataFontBold, rowBg, Element.ALIGN_RIGHT);
+                        amtFont, rowBg, Element.ALIGN_RIGHT);
             }
 
             if (incomes.isEmpty()) {
                 PdfPCell emptyCell = new PdfPCell(new Phrase("No income records found in this ledger.", dateFont));
-                emptyCell.setColspan(4);
+                emptyCell.setColspan(5);
                 emptyCell.setHorizontalAlignment(Element.ALIGN_CENTER);
                 emptyCell.setPadding(14);
                 emptyCell.setBackgroundColor(SURFACE_ALT);
-                emptyCell.setBorderColor(BORDER_LIGHT);
+                emptyCell.setBorder(Rectangle.BOTTOM);
+                emptyCell.setBorderColorBottom(HAIRLINE);
                 table.addCell(emptyCell);
             } else {
-                PdfPCell totalLabel = new PdfPCell(new Phrase("TOTAL REVENUE INFLOWS (" + resolvedPdfSym + "):",
-                        FontFactory.getFont(FontFactory.HELVETICA_BOLD, 9f, OBSIDIAN)));
-                totalLabel.setColspan(3);
-                totalLabel.setHorizontalAlignment(Element.ALIGN_RIGHT);
-                totalLabel.setVerticalAlignment(Element.ALIGN_MIDDLE);
-                totalLabel.setBackgroundColor(SURFACE_TOTAL);
-                totalLabel.setBorderColor(BORDER_TOTAL);
-                totalLabel.setPadding(7);
-                table.addCell(totalLabel);
+                addSummaryTotalRow(table, "TOTAL EARNED INFLOW (" + resolvedPdfSym + ")",
+                        resolvedPdfSym + " " + formatAmount(earnedTotal, resolvedCurr.decimals()),
+                        SURFACE_TOTAL, OBSIDIAN, EMERALD_DARK);
 
-                PdfPCell totalVal = new PdfPCell(new Phrase(
-                        resolvedPdfSym + " " + formatAmount(total, resolvedCurr.decimals()),
-                        FontFactory.getFont(FontFactory.HELVETICA_BOLD, 9.5f, EMERALD_DARK)));
-                totalVal.setHorizontalAlignment(Element.ALIGN_RIGHT);
-                totalVal.setVerticalAlignment(Element.ALIGN_MIDDLE);
-                totalVal.setBackgroundColor(SURFACE_TOTAL);
-                totalVal.setBorderColor(BORDER_TOTAL);
-                totalVal.setPadding(7);
-                table.addCell(totalVal);
+                if (custodyTotal.compareTo(BigDecimal.ZERO) > 0) {
+                    addSummaryTotalRow(table, "CUSTODY / SAFEKEEPING EXCLUDED (" + resolvedPdfSym + ")",
+                            resolvedPdfSym + " " + formatAmount(custodyTotal, resolvedCurr.decimals()),
+                            AMBER_SURFACE, AMBER_DARK, AMBER_DARK);
+                }
             }
 
             document.add(table);
-
-            // 5. Executive Footer
-            addPdfFooterNote(document);
-
             document.close();
             return out.toByteArray();
         } catch (Exception e) {
@@ -258,40 +286,31 @@ public class IncomePdfReportGenerator implements CurrencyAwareDocumentExporter<U
         }
     }
 
-    private void addLedgerCell(PdfPTable table, String text, Font font, Color rowBg, int alignment) {
-        PdfPCell cell = new PdfPCell(new Phrase(text, font));
-        cell.setBackgroundColor(rowBg);
-        cell.setBorderColor(BORDER_LIGHT);
-        cell.setPadding(6);
-        cell.setHorizontalAlignment(alignment);
-        cell.setVerticalAlignment(Element.ALIGN_MIDDLE);
-        table.addCell(cell);
-    }
-
-    private void addPdfHeaderBanner(Document doc, String subtitle, Color accentColor, User user,
-                                    CurrencyFormats.Metadata curr, String pdfSym,
-                                    LocalDate generatedDate) throws DocumentException {
+    private void addPdfHeaderBanner(Document doc, User user, CurrencyFormats.Metadata curr,
+                                    String pdfSym, String formattedDate) throws DocumentException {
         PdfPTable banner = new PdfPTable(1);
         banner.setWidthPercentage(100);
         PdfPCell bannerCell = new PdfPCell();
         bannerCell.setBackgroundColor(OBSIDIAN);
-        bannerCell.setPaddingTop(12);
-        bannerCell.setPaddingBottom(12);
-        bannerCell.setPaddingLeft(16);
-        bannerCell.setPaddingRight(16);
+        bannerCell.setPaddingTop(14);
+        bannerCell.setPaddingBottom(14);
+        bannerCell.setPaddingLeft(18);
+        bannerCell.setPaddingRight(18);
         bannerCell.setBorder(Rectangle.NO_BORDER);
 
         Paragraph pTitle = new Paragraph("EXPENSETRACKER PRO",
-                FontFactory.getFont(FontFactory.HELVETICA_BOLD, 16, Color.WHITE));
-        Paragraph pSub = new Paragraph(subtitle,
-                FontFactory.getFont(FontFactory.HELVETICA_BOLD, 10f, accentColor));
+                FontFactory.getFont(FontFactory.HELVETICA_BOLD, 16f, Color.WHITE));
+        Paragraph pSub = new Paragraph("EXECUTIVE INFLOW & INCOME STREAMS STATEMENT",
+                FontFactory.getFont(FontFactory.HELVETICA_BOLD, 9.5f, EMERALD));
         String userName = user != null && user.getName() != null && !user.getName().isBlank()
                 ? user.getName() : "Account Holder";
         String userEmail = user != null && user.getEmail() != null ? user.getEmail() : "";
+        String accountMeta = userEmail.isBlank() ? userName : userName + " (" + userEmail + ")";
         Paragraph pMeta = new Paragraph(
-                "Account: " + userName + " (" + userEmail + ")  |  Currency: " + curr.code()
-                        + " (" + pdfSym + ")  |  Generated: " + generatedDate,
-                FontFactory.getFont(FontFactory.HELVETICA, 8.5f, SLATE_LIGHT));
+                "Account: " + accountMeta + "  |  Currency: " + curr.code()
+                        + " (" + pdfSym + ")  |  Issued: " + formattedDate,
+                FontFactory.getFont(FontFactory.HELVETICA, 8.2f, SLATE_LIGHT));
+        pMeta.setSpacingBefore(4f);
 
         bannerCell.addElement(pTitle);
         bannerCell.addElement(pSub);
@@ -302,40 +321,219 @@ public class IncomePdfReportGenerator implements CurrencyAwareDocumentExporter<U
         PdfPTable rule = new PdfPTable(1);
         rule.setWidthPercentage(100);
         PdfPCell ruleCell = new PdfPCell();
-        ruleCell.setBackgroundColor(accentColor);
+        ruleCell.setBackgroundColor(EMERALD);
         ruleCell.setFixedHeight(2.5f);
         ruleCell.setBorder(Rectangle.NO_BORDER);
         rule.addCell(ruleCell);
         doc.add(rule);
-        doc.add(new Paragraph(" "));
+
+        Paragraph spacer = new Paragraph(" ");
+        spacer.setLeading(10f);
+        doc.add(spacer);
     }
 
-    private void addPdfKpiCard(PdfPTable table, String label, String value, Color accent) {
+    private void addKpiStrip(Document doc, String pdfSym, CurrencyFormats.Metadata curr,
+                             BigDecimal earnedTotal, BigDecimal custodyTotal, int earnedCount,
+                             double recurringPct, BigDecimal avgEarned,
+                             String topSrcName, BigDecimal topSrcAmt) throws DocumentException {
+        PdfPTable strip = new PdfPTable(7);
+        strip.setWidthPercentage(100);
+        strip.setWidths(new float[]{23.5f, 2f, 23.5f, 2f, 23.5f, 2f, 23.5f});
+
+        addPdfKpiCard(strip, "EARNED INFLOW", pdfSym + " " + formatAmount(earnedTotal, curr.decimals()),
+                earnedCount + " accountable credits", EMERALD_DARK);
+        addSpacerCell(strip);
+
+        if (custodyTotal.compareTo(BigDecimal.ZERO) > 0) {
+            addPdfKpiCard(strip, "CUSTODY EXCLUDED", pdfSym + " " + formatAmount(custodyTotal, curr.decimals()),
+                    "Safekeeping ledger only", AMBER_DARK);
+        } else {
+            addPdfKpiCard(strip, "AVERAGE CREDIT", pdfSym + " " + formatAmount(avgEarned, curr.decimals()),
+                    "Per earned entry", PETROL);
+        }
+        addSpacerCell(strip);
+
+        addPdfKpiCard(strip, "RECURRING RATIO", String.format(Locale.US, "%.0f%%", recurringPct),
+                "Scheduled income mix", INDIGO);
+        addSpacerCell(strip);
+
+        String topCaption = topSrcAmt.compareTo(BigDecimal.ZERO) > 0
+                ? pdfSym + " " + formatAmount(topSrcAmt, curr.decimals()) : "No earned credits";
+        addPdfKpiCard(strip, "TOP SOURCE", topSrcName, topCaption, GOLD);
+
+        doc.add(strip);
+        Paragraph spacer = new Paragraph(" ");
+        spacer.setLeading(10f);
+        doc.add(spacer);
+    }
+
+    private void addSourceMixSection(Document doc, Map<String, BigDecimal> srcTotals,
+                                     Map<String, Integer> srcCounts, BigDecimal earnedTotal,
+                                     String pdfSym, CurrencyFormats.Metadata curr) throws DocumentException {
+        Paragraph title = new Paragraph("EARNED INCOME SOURCE MIX",
+                FontFactory.getFont(FontFactory.HELVETICA_BOLD, 9.5f, OBSIDIAN));
+        Paragraph sub = new Paragraph("Primary revenue streams ranked by accountable inflow volume.",
+                FontFactory.getFont(FontFactory.HELVETICA, 7.8f, SLATE_MUTED));
+        sub.setSpacingAfter(6f);
+        doc.add(title);
+        doc.add(sub);
+
+        List<Map.Entry<String, BigDecimal>> sorted = new ArrayList<>(srcTotals.entrySet());
+        sorted.sort((a, b) -> b.getValue().compareTo(a.getValue()));
+        int limit = Math.min(sorted.size(), MAX_SOURCE_BARS);
+
+        PdfPTable box = new PdfPTable(4);
+        box.setWidthPercentage(100);
+        box.setWidths(new float[]{24f, 40f, 20f, 16f});
+
+        Font nameFont = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 8.2f, OBSIDIAN);
+        Font valFont = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 8.2f, EMERALD_DARK);
+        Font pctFont = FontFactory.getFont(FontFactory.HELVETICA, 7.8f, SLATE_MUTED);
+
+        for (int i = 0; i < limit; i++) {
+            Map.Entry<String, BigDecimal> entry = sorted.get(i);
+            String src = entry.getKey();
+            BigDecimal amt = entry.getValue();
+            double share = amt.multiply(HUNDRED).divide(earnedTotal, 1, RoundingMode.HALF_UP).doubleValue();
+            float fillPct = (float) Math.max(2.0, Math.min(100.0, share));
+
+            PdfPCell cName = new PdfPCell(new Phrase(src, nameFont));
+            cName.setBorder(Rectangle.BOTTOM);
+            cName.setBorderColorBottom(HAIRLINE);
+            cName.setPadding(6);
+            cName.setVerticalAlignment(Element.ALIGN_MIDDLE);
+            box.addCell(cName);
+
+            PdfPTable bar = new PdfPTable(2);
+            bar.setWidthPercentage(100);
+            bar.setWidths(new float[]{fillPct, Math.max(0.5f, 100f - fillPct)});
+            PdfPCell bFill = new PdfPCell();
+            bFill.setBackgroundColor(i == 0 ? EMERALD_DARK : PETROL);
+            bFill.setFixedHeight(7.5f);
+            bFill.setBorder(Rectangle.NO_BORDER);
+            PdfPCell bEmpty = new PdfPCell();
+            bEmpty.setBackgroundColor(BAR_TRACK);
+            bEmpty.setFixedHeight(7.5f);
+            bEmpty.setBorder(Rectangle.NO_BORDER);
+            bar.addCell(bFill);
+            bar.addCell(bEmpty);
+
+            PdfPCell cBar = new PdfPCell(bar);
+            cBar.setBorder(Rectangle.BOTTOM);
+            cBar.setBorderColorBottom(HAIRLINE);
+            cBar.setPaddingTop(8);
+            cBar.setPaddingBottom(8);
+            cBar.setPaddingLeft(6);
+            cBar.setPaddingRight(8);
+            cBar.setVerticalAlignment(Element.ALIGN_MIDDLE);
+            box.addCell(cBar);
+
+            PdfPCell cVal = new PdfPCell(new Phrase(pdfSym + " " + formatAmount(amt, curr.decimals()), valFont));
+            cVal.setBorder(Rectangle.BOTTOM);
+            cVal.setBorderColorBottom(HAIRLINE);
+            cVal.setPadding(6);
+            cVal.setHorizontalAlignment(Element.ALIGN_RIGHT);
+            cVal.setVerticalAlignment(Element.ALIGN_MIDDLE);
+            box.addCell(cVal);
+
+            int cnt = srcCounts.getOrDefault(src, 0);
+            PdfPCell cPct = new PdfPCell(new Phrase(String.format(Locale.US, "%.1f%% (%d)", share, cnt), pctFont));
+            cPct.setBorder(Rectangle.BOTTOM);
+            cPct.setBorderColorBottom(HAIRLINE);
+            cPct.setPadding(6);
+            cPct.setHorizontalAlignment(Element.ALIGN_RIGHT);
+            cPct.setVerticalAlignment(Element.ALIGN_MIDDLE);
+            box.addCell(cPct);
+        }
+
+        doc.add(box);
+        Paragraph spacer = new Paragraph(" ");
+        spacer.setLeading(12f);
+        doc.add(spacer);
+    }
+
+    private void addPdfKpiCard(PdfPTable table, String label, String value, String caption, Color accent) {
         PdfPCell cell = new PdfPCell();
-        cell.setPadding(8);
+        cell.setPaddingTop(8);
+        cell.setPaddingBottom(8);
+        cell.setPaddingLeft(10);
+        cell.setPaddingRight(8);
         cell.setBackgroundColor(SURFACE_ALT);
-        cell.setBorderColor(BORDER_LIGHT);
-        cell.addElement(new Paragraph(label, FontFactory.getFont(FontFactory.HELVETICA_BOLD, 7.5f, accent)));
-        cell.addElement(new Paragraph(value, FontFactory.getFont(FontFactory.HELVETICA_BOLD, 11f, OBSIDIAN)));
+        cell.setBorderColor(HAIRLINE);
+        cell.setBorderWidth(0.75f);
+        cell.setBorderWidthTop(2.2f);
+        cell.setBorderColorTop(accent);
+
+        Paragraph pLbl = new Paragraph(label, FontFactory.getFont(FontFactory.HELVETICA_BOLD, 7f, accent));
+        Paragraph pVal = new Paragraph(value, FontFactory.getFont(FontFactory.HELVETICA_BOLD, 11f, OBSIDIAN));
+        pVal.setSpacingBefore(3f);
+        Paragraph pCap = new Paragraph(caption, FontFactory.getFont(FontFactory.HELVETICA, 7f, SLATE_MUTED));
+        pCap.setSpacingBefore(2f);
+
+        cell.addElement(pLbl);
+        cell.addElement(pVal);
+        cell.addElement(pCap);
         table.addCell(cell);
     }
 
-    private void addPdfFooterNote(Document doc) throws DocumentException {
-        Paragraph footer = new Paragraph(
-                "Generated from verified immutable ledger data • ExpenseTracker Pro Financial Systems • Strictly Confidential",
-                FontFactory.getFont(FontFactory.HELVETICA_OBLIQUE, 7.5f, SLATE_LIGHT));
-        footer.setAlignment(Element.ALIGN_CENTER);
-        doc.add(new Paragraph(" "));
-        doc.add(footer);
+    private void addSpacerCell(PdfPTable table) {
+        PdfPCell spacer = new PdfPCell(new Phrase(""));
+        spacer.setBorder(Rectangle.NO_BORDER);
+        table.addCell(spacer);
     }
 
-    private void addHeaderCell(PdfPTable table, String text, Font font, Color bg) {
+    private void addHeaderCell(PdfPTable table, String text, Font font, int align) {
         PdfPCell cell = new PdfPCell(new Phrase(text, font));
-        cell.setBackgroundColor(bg);
-        cell.setHorizontalAlignment(Element.ALIGN_CENTER);
+        cell.setBackgroundColor(OBSIDIAN);
+        cell.setBorder(Rectangle.BOTTOM);
+        cell.setBorderColorBottom(EMERALD);
+        cell.setBorderWidthBottom(1.5f);
+        cell.setHorizontalAlignment(align);
         cell.setVerticalAlignment(Element.ALIGN_MIDDLE);
-        cell.setPadding(6);
+        cell.setPaddingTop(7);
+        cell.setPaddingBottom(7);
+        cell.setPaddingLeft(8);
+        cell.setPaddingRight(8);
         table.addCell(cell);
+    }
+
+    private void addLedgerCell(PdfPTable table, String text, Font font, Color rowBg, int alignment) {
+        PdfPCell cell = new PdfPCell(new Phrase(text, font));
+        cell.setBackgroundColor(rowBg);
+        cell.setBorder(Rectangle.BOTTOM);
+        cell.setBorderColorBottom(HAIRLINE);
+        cell.setBorderWidthBottom(0.6f);
+        cell.setPaddingTop(6.5f);
+        cell.setPaddingBottom(6.5f);
+        cell.setPaddingLeft(8);
+        cell.setPaddingRight(8);
+        cell.setHorizontalAlignment(alignment);
+        cell.setVerticalAlignment(Element.ALIGN_MIDDLE);
+        table.addCell(cell);
+    }
+
+    private void addSummaryTotalRow(PdfPTable table, String label, String value,
+                                    Color bg, Color labelColor, Color valColor) {
+        PdfPCell totalLabel = new PdfPCell(new Phrase(label,
+                FontFactory.getFont(FontFactory.HELVETICA_BOLD, 8.5f, labelColor)));
+        totalLabel.setColspan(4);
+        totalLabel.setHorizontalAlignment(Element.ALIGN_RIGHT);
+        totalLabel.setVerticalAlignment(Element.ALIGN_MIDDLE);
+        totalLabel.setBackgroundColor(bg);
+        totalLabel.setBorder(Rectangle.TOP | Rectangle.BOTTOM);
+        totalLabel.setBorderColor(HAIRLINE);
+        totalLabel.setPadding(7);
+        table.addCell(totalLabel);
+
+        PdfPCell totalVal = new PdfPCell(new Phrase(value,
+                FontFactory.getFont(FontFactory.HELVETICA_BOLD, 9f, valColor)));
+        totalVal.setHorizontalAlignment(Element.ALIGN_RIGHT);
+        totalVal.setVerticalAlignment(Element.ALIGN_MIDDLE);
+        totalVal.setBackgroundColor(bg);
+        totalVal.setBorder(Rectangle.TOP | Rectangle.BOTTOM);
+        totalVal.setBorderColor(HAIRLINE);
+        totalVal.setPadding(7);
+        table.addCell(totalVal);
     }
 
     private String formatAmount(BigDecimal amount, boolean hasDecimals) {
@@ -344,5 +542,35 @@ public class IncomePdfReportGenerator implements CurrencyAwareDocumentExporter<U
         }
         DecimalFormat fmt = new DecimalFormat(hasDecimals ? "#,##0.00" : "#,##0", US_SYMBOLS);
         return fmt.format(amount);
+    }
+
+    private static final class IncomePageFooter extends PdfPageEventHelper {
+        private final String generatedDate;
+        private final Font footerFont = FontFactory.getFont(FontFactory.HELVETICA, 7.5f, SLATE_MUTED);
+
+        IncomePageFooter(String generatedDate) {
+            this.generatedDate = generatedDate;
+        }
+
+        @Override
+        public void onEndPage(PdfWriter writer, Document document) {
+            PdfContentByte cb = writer.getDirectContent();
+            float left = document.left();
+            float right = document.right();
+            float y = document.bottom() - 18f;
+
+            cb.setColorStroke(HAIRLINE);
+            cb.setLineWidth(0.6f);
+            cb.moveTo(left, y + 10f);
+            cb.lineTo(right, y + 10f);
+            cb.stroke();
+
+            ColumnText.showTextAligned(cb, Element.ALIGN_LEFT,
+                    new Phrase("ExpenseTracker PRO  ·  Executive Income Statement  ·  " + generatedDate, footerFont),
+                    left, y, 0);
+            ColumnText.showTextAligned(cb, Element.ALIGN_RIGHT,
+                    new Phrase("Page " + writer.getPageNumber(), footerFont),
+                    right, y, 0);
+        }
     }
 }
