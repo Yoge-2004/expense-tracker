@@ -19,7 +19,6 @@ import {
   View,
   TouchableOpacity,
   RefreshControl,
-  useWindowDimensions,
   DeviceEventEmitter,
 } from 'react-native';
 import { ThemedText as Text } from '../../components/ThemedText';
@@ -27,6 +26,9 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ThemedScrollView } from '../../components/ThemedScrollbar';
 import { useAuth } from '../../context/AuthContext';
+import { useWindowSizeClass } from '../../hooks/useWindowSizeClass';
+import { useIsFocused } from '@react-navigation/native';
+import { emitDesktopEvent, useKeyboardShortcuts } from '../../hooks/useDesktopInteractions';
 import { useAlert } from '../../context/AlertContext';
 import { apiRequest, ApiError } from '../../services/api';
 import { getCurrencySymbol } from '../../services/currency';
@@ -163,16 +165,19 @@ export default function DashboardScreen() {
   const currSymbol = getCurrencySymbol(currency);
   const c = themeColors || Colors[theme];
 
-  // Dynamic responsive window dimensions & adaptive layout breakpoints
-  const { width } = useWindowDimensions();
-  const isTablet = width >= 600 && width < 1024;
-  const isDesktopOrTV = width >= 1024;
-  const isLargeScreen = width >= 600;
+  // Android Material 3 Window Size Classes (subtracts persistent left rail/drawer width)
+  const {
+    contentWidth: viewportContentWidth,
+    contentPadding: containerPad,
+    isAtLeastMedium: isLargeScreen,
+    isAtLeastExpanded,
+    isAtLeastLarge,
+  } = useWindowSizeClass();
 
-  const containerPad = isDesktopOrTV ? 36 : (isTablet ? 24 : 16);
-  const contentWidth = Math.min(width, 1180);
-  const effectiveWidth = contentWidth - (containerPad * 2);
-  const matrixCardWidth = isLargeScreen ? (effectiveWidth - (3 * 12)) / 4 : (effectiveWidth - 10) / 2;
+  const maxContainerWidth = isAtLeastLarge ? 1360 : 1180;
+  const contentWidth = Math.min(viewportContentWidth, maxContainerWidth);
+  const effectiveWidth = Math.max(280, contentWidth - containerPad * 2);
+  const matrixCardWidth = isLargeScreen ? (effectiveWidth - 3 * 12) / 4 : (effectiveWidth - 10) / 2;
 
   // Data states
   const [expenses, setExpenses] = useState<Expense[]>([]);
@@ -191,6 +196,7 @@ export default function DashboardScreen() {
   /** Unread notifications, shown as a badge on the bell. */
   const [unreadNotifications, setUnreadNotifications] = useState(0);
   const [activeSegment, setActiveSegment] = useState<DashboardSegment>('overview');
+  const isScreenFocused = useIsFocused();
   const [analyticsTab, setAnalyticsTab] = useState<InsightTab>('ai');
 
   // Unread count for the bell, refreshed whenever this screen comes into focus.
@@ -1033,6 +1039,36 @@ export default function DashboardScreen() {
     startTransition(() => setSearchQuery(query));
   }, []);
 
+  const dashboardShortcuts = useMemo(
+    () => [
+      {
+        key: '/',
+        handler: () => {
+          setActiveSegment('overview');
+          setTimeout(() => emitDesktopEvent('focus-search'), 40);
+        },
+      },
+      {
+        key: 'k',
+        mod: true,
+        allowInInput: true,
+        handler: () => {
+          setActiveSegment('overview');
+          setTimeout(() => emitDesktopEvent('focus-search'), 40);
+        },
+      },
+      { key: '1', handler: () => setActiveSegment('overview') },
+      { key: '2', handler: () => setActiveSegment('analytics') },
+      { key: '3', handler: () => setActiveSegment('goals') },
+      { key: 'r', handler: () => onRefresh() },
+      { key: 'e', handler: () => setExportModalVisible(true) },
+      { key: 'h', handler: () => setHelpGuideVisible(true) },
+    ],
+    [onRefresh]
+  );
+
+  useKeyboardShortcuts(dashboardShortcuts, isScreenFocused);
+
   if (!isLoading && fetchError && expenses.length === 0) {
     return (
       <View style={[styles.errorWrapper, { backgroundColor: c.bg }]}>
@@ -1077,7 +1113,7 @@ export default function DashboardScreen() {
           styles.scrollContent,
           {
             paddingTop: Math.max(insets.top + 10, 48),
-            maxWidth: 1180,
+            maxWidth: maxContainerWidth,
             width: '100%',
             alignSelf: 'center',
             paddingLeft: Math.max(containerPad, insets.left),
@@ -1290,27 +1326,61 @@ export default function DashboardScreen() {
               </StaggeredView>
             )}
 
-            {(analyticsTab === 'wealth' || analyticsTab === 'all') && (
-              <StaggeredView delay={100} direction="up">
-                <CategoryDonutChart expenses={dashboardExpenses} />
-              </StaggeredView>
-            )}
+            {analyticsTab === 'all' && isAtLeastExpanded ? (
+              <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 16 }}>
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <StaggeredView delay={100} direction="up">
+                    <CategoryDonutChart expenses={dashboardExpenses} />
+                  </StaggeredView>
+                </View>
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <StaggeredView delay={120} direction="up">
+                    <SpendTrendChart expenses={dashboardExpenses} />
+                  </StaggeredView>
+                </View>
+              </View>
+            ) : (
+              <>
+                {(analyticsTab === 'wealth' || analyticsTab === 'all') && (
+                  <StaggeredView delay={100} direction="up">
+                    <CategoryDonutChart expenses={dashboardExpenses} />
+                  </StaggeredView>
+                )}
 
-            {(analyticsTab === 'ai' || analyticsTab === 'all') && (
-              <StaggeredView delay={120} direction="up">
-                <SpendTrendChart expenses={dashboardExpenses} />
-              </StaggeredView>
+                {(analyticsTab === 'ai' || analyticsTab === 'all') && (
+                  <StaggeredView delay={120} direction="up">
+                    <SpendTrendChart expenses={dashboardExpenses} />
+                  </StaggeredView>
+                )}
+              </>
             )}
 
             {(analyticsTab === 'habits' || analyticsTab === 'all') && (
               <>
-                <StaggeredView delay={140} direction="up">
-                  <RecurringSplitChart expenses={dashboardExpenses} />
-                </StaggeredView>
+                {isAtLeastExpanded ? (
+                  <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 16 }}>
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                      <StaggeredView delay={140} direction="up">
+                        <RecurringSplitChart expenses={dashboardExpenses} />
+                      </StaggeredView>
+                    </View>
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                      <StaggeredView delay={180} direction="up">
+                        <DayOfWeekChart expenses={dashboardExpenses} />
+                      </StaggeredView>
+                    </View>
+                  </View>
+                ) : (
+                  <>
+                    <StaggeredView delay={140} direction="up">
+                      <RecurringSplitChart expenses={dashboardExpenses} />
+                    </StaggeredView>
 
-                <StaggeredView delay={180} direction="up">
-                  <DayOfWeekChart expenses={dashboardExpenses} />
-                </StaggeredView>
+                    <StaggeredView delay={180} direction="up">
+                      <DayOfWeekChart expenses={dashboardExpenses} />
+                    </StaggeredView>
+                  </>
+                )}
 
                 <StaggeredView delay={220} direction="up">
                   <BudgetVsActualChart
@@ -1328,34 +1398,44 @@ export default function DashboardScreen() {
             VIEW 3: SAVINGS GOALS & PEER LOANS
            ========================================= */}
         {activeSegment === 'goals' && (
-          <>
-            <SavingsGoalsSection
-              savingsGoals={savingsGoals}
-              colors={c}
-              currSymbol={currSymbol}
-              isStealthMode={isStealthMode}
-              isLargeScreen={isLargeScreen}
-              onEditGoal={handleGoalEdit}
-              onDeleteGoal={handleGoalDelete}
-            />
-
-            <StaggeredView delay={80} direction="up">
-              <LoansSection
-                userId={userId}
+          <View
+            style={
+              isAtLeastExpanded
+                ? { flexDirection: 'row', alignItems: 'flex-start', gap: 20 }
+                : undefined
+            }
+          >
+            <View style={isAtLeastExpanded ? { flex: 1, minWidth: 0 } : undefined}>
+              <SavingsGoalsSection
+                savingsGoals={savingsGoals}
+                colors={c}
                 currSymbol={currSymbol}
                 isStealthMode={isStealthMode}
                 isLargeScreen={isLargeScreen}
-                colors={c}
-                theme={theme}
-                loans={loans}
-                loanMetrics={loanMetrics}
-                expenses={expenses}
-                setLoans={setLoans}
-                setLoanMetrics={setLoanMetrics}
-                showAlert={showAlert}
+                onEditGoal={handleGoalEdit}
+                onDeleteGoal={handleGoalDelete}
               />
-            </StaggeredView>
-          </>
+            </View>
+
+            <View style={isAtLeastExpanded ? { flex: 1, minWidth: 0 } : undefined}>
+              <StaggeredView delay={80} direction="up">
+                <LoansSection
+                  userId={userId}
+                  currSymbol={currSymbol}
+                  isStealthMode={isStealthMode}
+                  isLargeScreen={isLargeScreen}
+                  colors={c}
+                  theme={theme}
+                  loans={loans}
+                  loanMetrics={loanMetrics}
+                  expenses={expenses}
+                  setLoans={setLoans}
+                  setLoanMetrics={setLoanMetrics}
+                  showAlert={showAlert}
+                />
+              </StaggeredView>
+            </View>
+          </View>
         )}
         </AnimatedTabPanel>
 
