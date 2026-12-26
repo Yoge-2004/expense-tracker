@@ -7,6 +7,8 @@
 import React, { useState, useCallback, useMemo, useEffect } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
+  KeyboardAvoidingView,
+  Platform,
   View,
   TouchableOpacity,
   RefreshControl,
@@ -321,6 +323,11 @@ export default function AddExpenseScreen() {
     <View style={[styles.screenWrapper, { backgroundColor: c.bg }]}>
       <AmbientAura />
 
+      <KeyboardAvoidingView
+        style={styles.scrollView}
+        behavior={Platform.OS === 'ios' ? 'padding' : Platform.OS === 'android' ? 'height' : undefined}
+        keyboardVerticalOffset={Platform.OS === 'ios' ? insets.top : 0}
+      >
       <ThemedScrollView
         style={styles.scrollView}
         contentContainerStyle={[
@@ -336,6 +343,7 @@ export default function AddExpenseScreen() {
           },
         ]}
         keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
@@ -610,6 +618,7 @@ export default function AddExpenseScreen() {
           )}
         </View>
       </ThemedScrollView>
+      </KeyboardAvoidingView>
 
       {/* Category Management Modal */}
       <ManageCategoriesModal

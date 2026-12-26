@@ -20,6 +20,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import * as Haptics from 'expo-haptics';
 import { useFocusEffect, useRouter, type Href } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useWindowSizeClass } from '../hooks/useWindowSizeClass';
 import { ThemedText as Text } from '../components/ThemedText';
 import {
   AppButton,
@@ -259,7 +260,16 @@ export default function NotificationsScreen() {
   const router = useRouter();
   const { openPrompt } = useUpdate();
   const insets = useSafeAreaInsets();
+  const { contentPadding, isAtLeastMedium, isAtLeastExpanded } = useWindowSizeClass();
   const c = themeColors || Colors[theme];
+  const contentMaxWidth = isAtLeastExpanded ? 780 : isAtLeastMedium ? 680 : undefined;
+  const horizontalPad = {
+    paddingLeft: Math.max(contentPadding, insets.left),
+    paddingRight: Math.max(contentPadding, insets.right),
+  };
+  const centeredColumn = contentMaxWidth
+    ? { maxWidth: contentMaxWidth, width: '100%' as const, alignSelf: 'center' as const }
+    : undefined;
 
   const [tab, setTab] = useState<InboxTab>('inbox');
   const [filter, setFilter] = useState<InboxFilter>('ALL');
@@ -458,7 +468,7 @@ export default function NotificationsScreen() {
       <AmbientAura />
 
       {/* Header */}
-      <View style={styles.header}>
+      <View style={[styles.header, horizontalPad, centeredColumn]}>
         <PressScale
           haptic="light"
           scaleTo={0.92}
@@ -507,7 +517,7 @@ export default function NotificationsScreen() {
       </View>
 
       {/* Primary Segmented Switcher */}
-      <View style={styles.tabsWrap}>
+      <View style={[styles.tabsWrap, horizontalPad, centeredColumn]}>
         <AnimatedUnderlineTabs
           tabs={tabs}
           activeKey={tab}
@@ -539,7 +549,7 @@ export default function NotificationsScreen() {
           keyExtractor={(item) => String(item.id)}
           stickySectionHeadersEnabled={false}
           showsVerticalScrollIndicator={false}
-          contentContainerStyle={[styles.listContent, { paddingBottom: insets.bottom + 36 }]}
+          contentContainerStyle={[styles.listContent, horizontalPad, centeredColumn, { paddingBottom: insets.bottom + 36 }]}
           refreshControl={
             <RefreshControl
               refreshing={false}
@@ -601,7 +611,7 @@ export default function NotificationsScreen() {
       ) : (
         <ScrollView
           showsVerticalScrollIndicator={false}
-          contentContainerStyle={[styles.prefsContent, { paddingBottom: insets.bottom + 36 }]}
+          contentContainerStyle={[styles.prefsContent, horizontalPad, centeredColumn, { paddingBottom: insets.bottom + 36 }]}
         >
           {/* Sound Group */}
           <Text style={[styles.groupTitle, { color: c.textMuted }]}>Sound</Text>
