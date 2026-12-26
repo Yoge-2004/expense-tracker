@@ -19,6 +19,7 @@ def test_combined_docker_runtime_declares_required_ports_and_services():
 
 
 def test_production_docker_context_excludes_training_code_and_local_data():
+    """Ensure training jobs, tests, local datasets, and build artifacts stay out of the serving image."""
     root = Path(__file__).parents[2]
     ignore = (root / ".dockerignore").read_text(encoding="utf-8")
     assert "ml/jobs" in ignore

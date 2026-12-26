@@ -26,6 +26,7 @@ target
 hf-space-payload
 **/__pycache__
 **/*.pyc
+ml/jobs
 ml/tests
 ml/notebooks
 ml/artifacts
