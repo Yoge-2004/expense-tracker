@@ -225,8 +225,7 @@ public class AuthController {
     })
     @PreAuthorize("isAuthenticated()")
     @PostMapping("/session")
-    @RateLimited(key = "auth-session-exchange", maxRequests = 10, windowSeconds = 60,
-            message = "Too many session exchange requests. Please try again in %d seconds.")
+    @RateLimited(key = "auth-session-exchange", message = "Too many session exchange requests. Please try again in %d seconds.")
     public ResponseEntity<BrowserProfileDto> exchangeLegacyBrowserSession(
             Authentication authentication,
             HttpServletRequest request,

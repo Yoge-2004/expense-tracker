@@ -79,7 +79,7 @@ public class HealthController {
         @ApiResponse(responseCode = "503", description = "Database connectivity check failed")
     })
     @SecurityRequirements
-    @RateLimited(key = "health-check", maxRequests = 60, windowSeconds = 60)
+    @RateLimited(key = "health-check", maxRequests = 60)
     @GetMapping(produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<Map<String, Object>> getHealth() {
         Map<String, Object> statusMap = new LinkedHashMap<>();
@@ -143,7 +143,7 @@ public class HealthController {
         @ApiResponse(responseCode = "503", description = "Database is not ready")
     })
     @SecurityRequirements
-    @RateLimited(key = "health-ready", maxRequests = 60, windowSeconds = 60)
+    @RateLimited(key = "health-ready", maxRequests = 60)
     @GetMapping(value = "/ready", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<Map<String, Object>> readiness() {
         return getHealth();
@@ -157,7 +157,7 @@ public class HealthController {
                 content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     })
     @SecurityRequirements
-    @RateLimited(key = "health-architecture", maxRequests = 30, windowSeconds = 60)
+    @RateLimited(key = "health-architecture", maxRequests = 30)
     @GetMapping(value = "/architecture", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<Map<String, Object>> getArchitecture() {
         Map<String, Object> arch = new LinkedHashMap<>();

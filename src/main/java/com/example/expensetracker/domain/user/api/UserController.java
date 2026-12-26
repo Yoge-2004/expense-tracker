@@ -133,8 +133,7 @@ public class UserController {
         @ApiResponse(responseCode = "200", description = "Availability status returned"),
         @ApiResponse(responseCode = "400", description = "Username query parameter is empty")
     })
-    @RateLimited(key = "user-check-username", maxRequests = 30, windowSeconds = 60,
-                 message = "Too many username checks. Please try again in %d seconds.")
+    @RateLimited(key = "user-check-username", maxRequests = 30, message = "Too many username checks. Please try again in %d seconds.")
     @GetMapping("/check-username")
     public ResponseEntity<UsernameAvailabilityDto> checkUsername(
             @RequestParam(required = false) String username) {
@@ -163,8 +162,7 @@ public class UserController {
         @ApiResponse(responseCode = "200", description = "Username suggestions generated"),
         @ApiResponse(responseCode = "429", description = "Too many suggestion requests")
     })
-    @RateLimited(key = "user-suggest-usernames", maxRequests = 20, windowSeconds = 60,
-                 message = "Too many username suggestion requests. Please try again later.")
+    @RateLimited(key = "user-suggest-usernames", maxRequests = 20, message = "Too many username suggestion requests. Please try again later.")
     @GetMapping("/suggest-usernames")
     public ResponseEntity<UsernameSuggestionsDto> suggestUsernames(
             @RequestParam(required = false, defaultValue = "user") String base) {
@@ -250,8 +248,7 @@ public class UserController {
                 schema = @Schema(implementation = ErrorResponse.class)))
     })
     @PutMapping("/{userId}/security-pin")
-    @RateLimited(key = "update-pin", windowSeconds = 300,
-                 message = "Too many PIN update attempts. Please try again in %d seconds.")
+    @RateLimited(key = "update-pin", windowSeconds = 300, message = "Too many PIN update attempts. Please try again in %d seconds.")
     public ResponseEntity<Map<String, String>> updateSecurityPin(
             @Parameter(description = "Database ID of the user.", required = true, example = "1")
             @PathVariable Long userId,
@@ -287,8 +284,7 @@ public class UserController {
                 schema = @Schema(implementation = ErrorResponse.class)))
     })
     @PostMapping("/{userId}/verify-security-pin")
-    @RateLimited(key = "verify-pin", windowSeconds = 300,
-                 message = "Too many verification attempts. Please try again later.")
+    @RateLimited(key = "verify-pin", windowSeconds = 300, message = "Too many verification attempts. Please try again later.")
     public ResponseEntity<PinVerificationResponse> verifySecurityPin(
             @Parameter(description = "Database ID of the user.", required = true, example = "1")
             @PathVariable Long userId,
@@ -327,8 +323,7 @@ public class UserController {
                 schema = @Schema(implementation = ErrorResponse.class)))
     })
     @DeleteMapping("/{userId}")
-    @RateLimited(key = "delete-account", maxRequests = 5, windowSeconds = 300,
-                 message = "Too many account deletion attempts. Please try again in %d seconds.")
+    @RateLimited(key = "delete-account", maxRequests = 5, windowSeconds = 300, message = "Too many account deletion attempts. Please try again in %d seconds.")
     public ResponseEntity<Void> deleteAccount(
             @Parameter(description = "Database ID of the user account to delete.", required = true, example = "1")
             @PathVariable Long userId,
@@ -455,8 +450,7 @@ public class UserController {
         @ApiResponse(responseCode = "403", description = "Access denied (IDOR protection)"),
         @ApiResponse(responseCode = "429", description = "Too many avatar upload attempts")
     })
-    @RateLimited(key = "user-upload-avatar", maxRequests = 10, windowSeconds = 300,
-                 message = "Too many avatar upload attempts. Please try again in %d seconds.")
+    @RateLimited(key = "user-upload-avatar", windowSeconds = 300, message = "Too many avatar upload attempts. Please try again in %d seconds.")
     @PostMapping(value = "/{userId}/avatar", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<AvatarUploadResponse> uploadAvatar(
             @PathVariable Long userId,

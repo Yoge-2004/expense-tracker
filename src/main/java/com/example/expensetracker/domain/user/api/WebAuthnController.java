@@ -104,8 +104,7 @@ public class WebAuthnController {
     @ApiResponse(responseCode = "200", description = "Registration options")
     @ApiResponse(responseCode = "401", description = "Authentication required")
     @ApiResponse(responseCode = "429", description = "Too many passkey registration challenge requests")
-    @RateLimited(key = "webauthn-register-options", maxRequests = 15, windowSeconds = 300,
-            message = "Too many passkey registration attempts. Please wait %d seconds before trying again.")
+    @RateLimited(key = "webauthn-register-options", maxRequests = 15, windowSeconds = 300, message = "Too many passkey registration attempts. Please wait %d seconds before trying again.")
     @PostMapping("/register/options")
     public ResponseEntity<Map<String, String>> registrationOptions(Authentication authentication) {
         User user = currentUser(authentication);
@@ -119,8 +118,7 @@ public class WebAuthnController {
     @ApiResponse(responseCode = "400", description = "Missing or invalid registration response")
     @ApiResponse(responseCode = "401", description = "Authentication required")
     @ApiResponse(responseCode = "429", description = "Too many passkey registration verification attempts")
-    @RateLimited(key = "webauthn-register-finish", maxRequests = 15, windowSeconds = 300,
-            message = "Too many passkey registration attempts. Please wait %d seconds before trying again.")
+    @RateLimited(key = "webauthn-register-finish", maxRequests = 15, windowSeconds = 300, message = "Too many passkey registration attempts. Please wait %d seconds before trying again.")
     @PostMapping("/register/finish")
     public ResponseEntity<Map<String, String>> registrationFinish(
             Authentication authentication,
@@ -141,8 +139,7 @@ public class WebAuthnController {
     @ApiResponse(responseCode = "200", description = "Sign-in options")
     @ApiResponse(responseCode = "400", description = "Invalid account identifier")
     @ApiResponse(responseCode = "429", description = "Too many passkey sign-in challenge requests")
-    @RateLimited(key = "webauthn-login-options", maxRequests = 15, windowSeconds = 60,
-            message = "Too many passkey sign-in attempts. Please wait %d seconds before trying again.")
+    @RateLimited(key = "webauthn-login-options", maxRequests = 15, message = "Too many passkey sign-in attempts. Please wait %d seconds before trying again.")
     @PostMapping("/login/options")
     public ResponseEntity<Map<String, String>> loginOptions(
             @Valid @RequestBody(required = false) WebAuthnLoginOptionsRequest body) {
@@ -161,8 +158,7 @@ public class WebAuthnController {
     @ApiResponse(responseCode = "200", description = "Authenticated; token returned or browser session cookie issued")
     @ApiResponse(responseCode = "401", description = "Passkey could not be verified")
     @ApiResponse(responseCode = "429", description = "Too many passkey sign-in verification attempts")
-    @RateLimited(key = "webauthn-login-finish", maxRequests = 10, windowSeconds = 300,
-            message = "Too many passkey sign-in verification attempts. Please wait %d seconds before trying again.")
+    @RateLimited(key = "webauthn-login-finish", windowSeconds = 300, message = "Too many passkey sign-in verification attempts. Please wait %d seconds before trying again.")
     @PostMapping("/login/finish")
     public ResponseEntity<Map<String, Object>> loginFinish(
             @Valid @RequestBody(required = false) WebAuthnFinishRequest request,
@@ -192,8 +188,7 @@ public class WebAuthnController {
     @ApiResponse(responseCode = "204", description = "Passkey removed")
     @ApiResponse(responseCode = "401", description = "Authentication required")
     @ApiResponse(responseCode = "429", description = "Too many passkey removal requests")
-    @RateLimited(key = "webauthn-delete-all", maxRequests = 10, windowSeconds = 300,
-            message = "Too many passkey removal attempts. Please wait %d seconds before trying again.")
+    @RateLimited(key = "webauthn-delete-all", windowSeconds = 300, message = "Too many passkey removal attempts. Please wait %d seconds before trying again.")
     @DeleteMapping("/credentials")
     public ResponseEntity<Void> disable(Authentication authentication) {
         User user = currentUser(authentication);
@@ -209,8 +204,7 @@ public class WebAuthnController {
     @ApiResponse(responseCode = "401", description = "Authentication required")
     @ApiResponse(responseCode = "404", description = "Passkey not found")
     @ApiResponse(responseCode = "429", description = "Too many passkey removal requests")
-    @RateLimited(key = "webauthn-delete-credential", maxRequests = 15, windowSeconds = 300,
-            message = "Too many passkey removal attempts. Please wait %d seconds before trying again.")
+    @RateLimited(key = "webauthn-delete-credential", maxRequests = 15, windowSeconds = 300, message = "Too many passkey removal attempts. Please wait %d seconds before trying again.")
     @DeleteMapping("/credentials/{id}")
     public ResponseEntity<Void> deleteCredential(
             Authentication authentication,
