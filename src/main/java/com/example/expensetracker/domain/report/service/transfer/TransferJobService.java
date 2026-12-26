@@ -3,10 +3,11 @@ package com.example.expensetracker.domain.report.service.transfer;
 import com.example.expensetracker.domain.expense.service.transfer.ExpenseExportService;
 import com.example.expensetracker.domain.income.service.IncomeExportService;
 import com.example.expensetracker.domain.report.dto.TransferJobDto;
-import com.example.expensetracker.domain.report.service.statement.FinancialStatementExportService;
 import com.example.expensetracker.domain.report.service.executive.ExecutiveReportData;
 import com.example.expensetracker.domain.report.service.executive.ExecutiveReportDateRange;
 import com.example.expensetracker.domain.report.service.executive.ExecutiveReportService;
+import com.example.expensetracker.domain.report.service.statement.FinancialStatementExportService;
+import com.example.expensetracker.domain.report.service.transfer.TransferJobSupport.JobRecord;
 import com.example.expensetracker.domain.user.model.User;
 import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
@@ -19,7 +20,6 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -30,8 +30,17 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
+
+import static com.example.expensetracker.domain.report.service.transfer.TransferJobSupport.CSV_MEDIA_TYPE;
+import static com.example.expensetracker.domain.report.service.transfer.TransferJobSupport.JSON_MEDIA_TYPE;
+import static com.example.expensetracker.domain.report.service.transfer.TransferJobSupport.NEWEST_FIRST;
+import static com.example.expensetracker.domain.report.service.transfer.TransferJobSupport.PDF_MEDIA_TYPE;
+import static com.example.expensetracker.domain.report.service.transfer.TransferJobSupport.XLSX_MEDIA_TYPE;
+import static com.example.expensetracker.domain.report.service.transfer.TransferJobSupport.normalizeExportFormat;
+import static com.example.expensetracker.domain.report.service.transfer.TransferJobSupport.normalizeImportFormat;
+import static com.example.expensetracker.domain.report.service.transfer.TransferJobSupport.normalizeImportKind;
+import static com.example.expensetracker.domain.report.service.transfer.TransferJobSupport.normalizeScope;
 
 /**
  * Manages asynchronous, resumable background export and import jobs.
@@ -58,23 +67,12 @@ public class TransferJobService {
     static final int MAX_JOBS_PER_USER = 20;
     static final Duration ARTIFACT_TTL = Duration.ofHours(2);
 
-    private static final String XLSX_MEDIA_TYPE =
-            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
-    private static final String PDF_MEDIA_TYPE = "application/pdf";
-    private static final String CSV_MEDIA_TYPE = "text/csv; charset=UTF-8";
-    private static final String JSON_MEDIA_TYPE = "application/json; charset=UTF-8";
-
     private final ExportService exportService;
     private final ImportService importService;
     private final ExecutiveReportService executiveReportService;
     private final ReportExportRegistry exportRegistry;
     private final ExecutorService executor;
     private final Clock clock;
-
-    private static final Comparator<JobRecord> NEWEST_FIRST = Comparator
-            .comparing((JobRecord r) -> r.createdAt)
-            .thenComparingLong(r -> r.sequence)
-            .reversed();
 
     private final ConcurrentHashMap<String, JobRecord> jobs = new ConcurrentHashMap<>();
     private final AtomicLong jobSequence = new AtomicLong(0);
@@ -493,119 +491,6 @@ public class TransferJobService {
                 if (!STATUS_RUNNING.equals(old.status) && !STATUS_QUEUED.equals(old.status)) {
                     jobs.remove(old.jobId);
                 }
-            }
-        }
-    }
-
-    private static String normalizeScope(String raw) {
-        if (raw == null || raw.isBlank()) return "statement";
-        return switch (raw.trim().toLowerCase(Locale.ROOT)) {
-            case "expense", "expenses" -> "expenses";
-            case "income", "incomes" -> "incomes";
-            case "range", "executive" -> "range";
-            case "statement", "report", "reports", "all" -> "statement";
-            default -> throw new IllegalArgumentException("Unsupported export scope: " + raw);
-        };
-    }
-
-    private static String normalizeExportFormat(String raw) {
-        if (raw == null || raw.isBlank()) return "excel";
-        return switch (raw.trim().toLowerCase(Locale.ROOT)) {
-            case "xlsx", "excel" -> "excel";
-            case "pdf" -> "pdf";
-            case "csv" -> "csv";
-            case "json" -> "json";
-            default -> throw new IllegalArgumentException("Unsupported export format: " + raw);
-        };
-    }
-
-    private static String normalizeImportKind(String raw) {
-        if (raw == null || raw.isBlank()) return "expenses";
-        return switch (raw.trim().toLowerCase(Locale.ROOT)) {
-            case "expense", "expenses" -> "expenses";
-            case "income", "incomes" -> "incomes";
-            case "statement", "bank", "bank-statement" -> "statement";
-            default -> throw new IllegalArgumentException("Unsupported import kind: " + raw);
-        };
-    }
-
-    private static String normalizeImportFormat(String rawFormat, String filename, String kind) {
-        if ("statement".equals(kind)) return "statement";
-        String candidate = rawFormat;
-        if ((candidate == null || candidate.isBlank()) && filename != null) {
-            String lower = filename.toLowerCase(Locale.ROOT);
-            if (lower.endsWith(".json")) candidate = "json";
-            else if (lower.endsWith(".xlsx") || lower.endsWith(".xls")) candidate = "excel";
-            else candidate = "csv";
-        }
-        if (candidate == null || candidate.isBlank()) return "csv";
-        return switch (candidate.trim().toLowerCase(Locale.ROOT)) {
-            case "json" -> "json";
-            case "xlsx", "xls", "excel" -> "excel";
-            case "csv" -> "csv";
-            default -> throw new IllegalArgumentException("Unsupported import format: " + candidate);
-        };
-    }
-
-    private static final class JobRecord {
-        final String jobId;
-        final Long userId;
-        final String type;
-        final String scope;
-        final String format;
-        final Instant createdAt;
-        final long sequence;
-        final AtomicBoolean cancelled = new AtomicBoolean(false);
-
-        volatile Future<?> future;
-        String status = STATUS_QUEUED;
-        int progress = 0;
-        String stage;
-        String filename;
-        String contentType;
-        long sizeBytes;
-        byte[] artifactBytes;
-        final Object lock = new Object();
-        Map<String, Object> summary = Map.of();
-        String error;
-        Instant updatedAt;
-        Instant expiresAt;
-
-        JobRecord(String jobId, Long userId, String type, String scope, String format,
-                  String stage, Instant createdAt, Instant expiresAt, long sequence) {
-            this.jobId = jobId;
-            this.userId = userId;
-            this.type = type;
-            this.scope = scope;
-            this.format = format;
-            this.stage = stage;
-            this.createdAt = createdAt;
-            this.updatedAt = createdAt;
-            this.expiresAt = expiresAt;
-            this.sequence = sequence;
-        }
-
-        TransferJobDto toDto() {
-            synchronized (lock) {
-                return new TransferJobDto(
-                        jobId,
-                        userId,
-                        type,
-                        scope,
-                        format,
-                        status,
-                        progress,
-                        stage,
-                        filename,
-                        contentType,
-                        sizeBytes,
-                        TYPE_EXPORT.equals(type) && STATUS_COMPLETED.equals(status) && artifactBytes != null,
-                        summary,
-                        error,
-                        createdAt,
-                        updatedAt,
-                        expiresAt
-                );
             }
         }
     }
