@@ -33,8 +33,9 @@
   <link rel="stylesheet" href="css/04-auth-errors.css" />
 </head>
 <body>
+  <a href="#main-content" class="skip-link visually-hidden">Skip to main content</a>
   <canvas id="spatialCanvas" aria-hidden="true"></canvas>
-  <main class="spatial-ui-layer auth-stage">
+  <main id="main-content" tabindex="-1" class="spatial-ui-layer auth-stage">
     <section class="auth-hero">
       <h1>Launch your personal finance cockpit.</h1>
       <p>Multi-currency ledgers with OTP verification, an optional 6-digit Security PIN, and live spending insights.</p>
@@ -58,7 +59,7 @@
           <div style="display:flex;gap:8px;"><input id="regEmail" class="input" type="email" required autocomplete="email" spellcheck="false" enterkeyhint="next" placeholder="you@domain.com" /><button type="button" id="sendOtpBtn" class="btn btn-sm">Send OTP</button></div>
         </div>
         <div class="field-row">
-          <div class="field"><label for="regOtp">Email OTP</label><input id="regOtp" class="input mono" inputmode="numeric" maxlength="6" autocomplete="one-time-code" enterkeyhint="next" placeholder="6-digit OTP" /></div>
+          <div class="field"><label for="regOtp">Email OTP</label><input id="regOtp" class="input mono" spellcheck="false" inputmode="numeric" maxlength="6" autocomplete="one-time-code" enterkeyhint="next" placeholder="6-digit OTP" /></div>
           <div class="field"><label for="regCurrency">Currency</label>
             <select id="regCurrency" class="select"><option value="INR">INR (₹)</option><option value="USD">USD ($)</option><option value="EUR">EUR (€)</option><option value="GBP">GBP (£)</option><option value="AED">AED</option><option value="SGD">SGD</option></select>
           </div>
