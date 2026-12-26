@@ -64,7 +64,7 @@ import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-@WebMvcTest(AdminController.class)
+@WebMvcTest({AdminController.class, AdminMlAndAuditController.class, AdminOpsAndDataController.class})
 @AutoConfigureMockMvc(addFilters = false)
 class AdminControllerTest {
 
