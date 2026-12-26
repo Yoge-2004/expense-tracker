@@ -283,34 +283,43 @@ Built with **Apache POI 6.0.0** and **OpenPDF 4.0.0**, every export is structure
 
 ## Mobile & Adaptive Desktop Suite
 
-Built on **Expo SDK 58**, **Expo Router ~58.0**, **React Native 0.88**, **React 19.3**, **Reanimated 4**, and **TypeScript 6 (strict)**.
+Built on **Expo SDK 58**, **Expo Router ~58.0**, **React Native 0.88**, **React 19.3**, **Reanimated 4**, and **TypeScript 6 (strict)** with a Material 3 Expressive tonal design system (`MOBILE-DESIGN.md` — Velvet Plum & Pistachio / Organic Charcoal, `Fraunces` display numerals, `Hanken Grotesk` UI, and `IBM Plex Mono` financial figures).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/mobile/app-collage.png">
-  <img src="docs/images/mobile/app-collage.png" alt="ExpenseTracker PRO Mobile App Collage" width="100%" />
+  <img src="docs/images/mobile/app-collage.png" alt="ExpenseTracker PRO Mobile App Collage — Auth, Executive Dashboard, Record Transaction, Subscriptions & Plans" width="100%" />
 </picture>
 
-<details>
-<summary><b>View Individual Mobile &amp; Landscape Screens</b></summary>
-<br/>
-<p align="center">
-  <img src="docs/images/mobile/auth.png" width="320" alt="Mobile Auth" />
-  <img src="docs/images/mobile/dashboard.png" width="320" alt="Mobile Dashboard" />
-  <img src="docs/images/mobile/add-expense.png" width="320" alt="Mobile Add Expense" />
-  <img src="docs/images/mobile/planning.png" width="320" alt="Mobile Planning" />
-  <img src="docs/images/mobile/navigation.png" width="320" alt="Mobile Navigation" />
-  <br/><br/>
-  <img src="docs/images/mobile/landscape.png" width="720" alt="Mobile Landscape Tablet View" />
-</p>
-</details>
+### Mobile Screen Previews
 
-### Key Mobile & Responsive Highlights
-- **Responsive Multi-Breakpoint Layouts**: Automatically adapts from single-column phone layouts to 2-column tablet/desktop workspaces with a collapsible adaptive navigation rail and hover-aware tooltips.
+| Sign-In &amp; Offline Vault | Executive Dashboard | Quick Capture &amp; OCR |
+| :---: | :---: | :---: |
+| <img src="docs/images/mobile/auth.png" width="240" alt="Mobile Auth — Biometrics, Google Sign-In, and Offline Device Vault" /> | <img src="docs/images/mobile/dashboard.png" width="240" alt="Mobile Dashboard — Executive Cash Flow, Daily Velocity, and Recent Ledger" /> | <img src="docs/images/mobile/add-expense.png" width="240" alt="Mobile Add Expense — Receipt OCR, Bank SMS Parser, and ML Category Tagging" /> |
+
+| Subscriptions, Budgets &amp; Vaults | Profile, Auto-Capture &amp; Updater |
+| :---: | :---: |
+| <img src="docs/images/mobile/planning.png" width="240" alt="Mobile Planning — Recurring Commitments, Category Budgets, and Savings Vaults" /> | <img src="docs/images/mobile/navigation.png" width="240" alt="Mobile Profile — Closed-App Auto-Capture, Daemon APK Updater, Theme Studio, and Security" /> |
+
+#### Adaptive Tablet &amp; Landscape Workspace (`>= 600dp`)
+<p align="center">
+  <img src="docs/images/mobile/landscape.png" width="820" alt="Mobile Landscape &amp; Tablet View — 84dp Adaptive Navigation Rail and 2-Column Workspace" />
+</p>
+
+### Mobile Architecture &amp; Adaptive Navigation
+- **Three-Tier Responsive Breakpoints (`useWindowSizeClass`)**:
+  - **Compact (`< 600dp`)**: Docked 4-tab bottom bar (`Home`, `Add`, `Subscriptions`, `Profile`) with Material 3 spring pill and `>= 48dp` Android / `>= 44pt` iOS touch targets.
+  - **Medium / Expanded (`600–1199dp`)**: Compact `84dp` left Navigation Rail with 2-column split dashboard and hover-aware `AppTooltip` hints.
+  - **Large / Extra-Large (`>= 1200dp`)**: Persistent `228dp` left Navigation Drawer for tablets, ChromeOS, and desktop web with full keyboard shortcuts (`Alt+1`–`Alt+4`, `Ctrl+K`).
+- **Route Map**: Auth flow (`/login`, `/register`, `/forgot-password`), primary tabs (`index`, `add-expense`, `subscriptions`, `profile`), and utility screens (`/notifications`, `/capture`).
+
+### Key Mobile Features
 - **Closed-App Automatic Transaction Capture (Android, opt-in)**: Local Expo module (`mobile/modules/notification-capture/`) uses `NotificationListenerService` (`TransactionListenerService`) — **zero SMS permissions** — plus `BackgroundTransactionSync` to parse, de-duplicate, and record bank/UPI notifications while the app is closed. Includes flood guards, OTP/chat filtering, a 10-minute cross-app dedup window, 24 h retry queue, Android 13+ *Allow restricted settings* walkthrough, and an **iPhone Shortcuts** setup guide.
-- **Automatic Daemon APK Updater (Android)**: Resumable background downloads with speed & ETA, progress notification with direct **Install** action, unknown-apps onboarding, and App Store–compliant Safari/TestFlight routing on iOS.
-- **Theme Studio & Cloud Appearance Sync**: Modular `Colors`, `Typography`, and `Atmosphere` tabs with 12 luxury palettes, custom `.ttf`/`.otf` font uploads, dynamic wallpaper palette extraction, and cloud sync across devices.
-- **Device Ledger Vault (Offline Safety Copy)**: `mobile/services/ledgerVault.ts` preserves cached ledgers before network sync can overwrite them, enabling offline export straight from the login screen and post-login reconciliation (`mobile/utils/ledgerReconcile.ts`).
-- **Floating Calculator & FX Converter**: Draggable calculator with quick bill splits (`1x`–`÷5`), modal amount injection, and 24-hour cached FX conversion (`open.er-api.com`).
+- **Automatic Daemon APK Updater (Android)**: Resumable background downloads with live speed &amp; ETA, progress notification with direct **Install** action, unknown-apps onboarding, and App Store–compliant Safari/TestFlight routing on iOS.
+- **Biometric &amp; Zero-Trust Auth**: Hardware-backed Face ID / Touch ID / Fingerprint unlock via `expo-local-authentication` + `expo-secure-store`, Google Sign-In, 30-day **Keep me logged in**, and 6-digit Step-Up Security PIN.
+- **Device Ledger Vault (Offline Safety Copy)**: `mobile/services/ledgerVault.ts` preserves cached ledgers before network sync can overwrite them, enabling offline CSV/JSON export straight from the login screen and post-login reconciliation (`mobile/utils/ledgerReconcile.ts`).
+- **Theme Studio &amp; Cloud Appearance Sync**: Modular `Colors`, `Typography`, and `Atmosphere` tabs with 12 curated palettes, custom `.ttf`/`.otf` font uploads, dynamic wallpaper palette extraction, and cloud sync across web and mobile.
+- **Floating Calculator &amp; FX Converter**: Draggable calculator with quick bill splits (`1x`–`÷5`), modal amount injection, and 24-hour cached FX conversion (`open.er-api.com`).
+- **Smart Receipt OCR &amp; Bank SMS Parser**: Snap receipts or paste bank SMS alerts directly in the Add tab for automatic amount, date, merchant, and ML category extraction.
 
 ### Touch Gestures
 
