@@ -91,9 +91,10 @@ export function initCustomSelects() {
     const w = Math.min(Math.max(r.width, needsSearch ? 220 : 160), vw - 20);
     portal.style.width = `${w}px`;
     portal.style.left = `${Math.max(10, Math.min(r.left, vw - w - 10))}px`;
-    portal.style.top = openUp
-      ? `${Math.max(offsetTop + 8, r.top - estH - 6)}px`
-      : `${Math.min(offsetTop + vh - estH - 8, r.bottom + 6)}px`;
+    const rawTop = openUp ? r.top - estH - 6 : r.bottom + 6;
+    const minTop = offsetTop + 8;
+    const maxTop = Math.max(minTop, offsetTop + vh - estH - 8);
+    portal.style.top = `${Math.max(minTop, Math.min(rawTop, maxTop))}px`;
   };
 
   const closePortal = (restoreFocus = false) => {
@@ -174,6 +175,7 @@ export function initCustomSelects() {
           ${o.value === sel.value ? `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>` : ""}
         </button>`).join("")
       : `<div style="padding:10px;font-size:0.78rem;color:var(--muted);text-align:center;">No matches</div>`;
+    portal.scrollTop = 0;
   };
 
   const enhance = (sel) => {

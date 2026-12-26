@@ -1,5 +1,4 @@
 import React, { useState, useRef, useEffect, useCallback, memo } from 'react';
-import type { TextInput as RNTextInput } from 'react-native';
 import { useDesktopEvent } from '../../hooks/useDesktopInteractions';
 import { View, TouchableOpacity, StyleSheet } from 'react-native';
 import { ThemedTextInput as TextInput } from '../ThemedText';
@@ -13,7 +12,7 @@ export interface SearchFieldProps {
 
 export const SearchField = memo(function SearchField({ onSearch, colors }: SearchFieldProps) {
   const [text, setText] = useState('');
-  const inputRef = useRef<RNTextInput | null>(null);
+  const inputRef = useRef<React.ElementRef<typeof TextInput> | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const focusInput = useCallback(() => {
