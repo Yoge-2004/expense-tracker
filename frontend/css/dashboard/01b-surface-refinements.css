@@ -1,0 +1,575 @@
+/* ExpenseTracker PRO — Dashboard Surface Refinements & Mobile Polish Partial (SRP) */
+/* ==========================================================================
+   v33 ART-DIRECTOR AESTHETIC REFINEMENT — Calm, Sculptural, Editorial Luxury
+   ========================================================================== */
+body {
+  background-image: var(--bg-glow) !important;
+  background-size: 100% 100% !important;
+}
+
+/* Fix Light Mode Search Bar & Inputs (Zero pitch-black boxes in Light Mode!) */
+html[data-theme="light"] #globalSearch,
+html[data-theme="light"] .search-box .input,
+html[data-theme="light"] .input,
+html[data-theme="light"] .textarea,
+html[data-theme="light"] .cselect-btn {
+  background: rgba(255, 255, 255, 0.78) !important;
+  color: #1a2326 !important;
+  border-color: rgba(26, 35, 38, 0.12) !important;
+  box-shadow: 0 2px 8px -4px rgba(26, 35, 38, 0.08) !important;
+}
+html[data-theme="light"] .search-box svg { color: #5a696d !important; }
+html[data-theme="light"] .topbar {
+  background: rgba(244, 240, 232, 0.86) !important;
+  border-bottom-color: rgba(26, 35, 38, 0.08) !important;
+}
+
+/* Calm, Refined Surface Proportions & Delicate Hairlines */
+.card {
+  border-radius: 20px;
+  padding: 22px 24px;
+  border: 1px solid var(--line-soft);
+  box-shadow: inset 0 1px 0 var(--rim), 0 16px 38px -26px rgba(0, 0, 0, 0.52);
+}
+html[data-theme="light"] .card {
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.95), 0 14px 34px -22px rgba(26, 35, 38, 0.14);
+}
+.card:hover {
+  border-color: var(--line);
+}
+
+/* Eliminate Box-in-a-Box Clutter inside Hero Vault */
+.luxe-vault {
+  background: linear-gradient(155deg, rgba(var(--c4-rgb), 0.1) 0%, var(--surface-solid) 48%, rgba(var(--c1-rgb), 0.09) 100%);
+  border: 1px solid rgba(var(--c4-rgb), 0.28);
+}
+.metal-card {
+  padding: 20px 22px;
+  border-radius: 16px;
+  border: 1px solid rgba(var(--c4-rgb), 0.3);
+  box-shadow: inset 0 1px 0 rgba(255, 248, 230, 0.25), 0 14px 30px -20px rgba(0,0,0,0.45);
+}
+html[data-theme="light"] .metal-card {
+  background: linear-gradient(135deg, #f9f5ec 0%, #f1eadc 52%, #e8dfd0 100%) !important;
+  border-color: rgba(181, 142, 88, 0.36) !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.9), 0 14px 28px -18px rgba(45, 35, 20, 0.16) !important;
+}
+
+/* Replace 3 Nested Grey Boxes with Clean Editorial Hairline Metric Strip */
+.tray-3 {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0;
+  margin-top: 4px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line-soft);
+}
+.tray-box {
+  background: transparent !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  padding: 2px 14px !important;
+  border-right: 1px solid var(--line-soft) !important;
+}
+.tray-box:first-child { padding-left: 2px !important; }
+.tray-box:last-child { border-right: 0 !important; }
+
+/* 12-Week Activity Mosaic Sizing (Responsive crisp squares across all desktop widths) */
+
+/* Quieter, More Refined Badges & KPI Cards */
+.kpi-tile {
+  border-top-width: 2px !important;
+  padding: 18px 20px;
+}
+.kpi-val {
+  font-family: var(--font-display);
+  font-size: 1.65rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.badge {
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  border-radius: 999px;
+  padding: 3px 10px;
+}
+.rail {
+  border-right: 1px solid var(--line-soft);
+}
+.health-widget {
+  background: transparent;
+  border: 1px solid var(--line-soft);
+}
+
+html[data-theme="light"] input#globalSearch { -webkit-appearance: none; appearance: none; background: #ffffff !important; background-color: #ffffff !important; color: #1a2326 !important; }
+
+/* Airier, Breathable Mobile Spacing (<= 640px) */
+@media (max-width: 640px) {
+  .shell { gap: 20px !important; padding: 18px 14px 96px !important; }
+  .card { padding: 20px 18px !important; }
+  .metal-card { padding: 18px 16px !important; }
+  .tray-3 { gap: 12px !important; padding-top: 14px !important; }
+  .tray-box { border-right: 0 !important; border-bottom: 1px solid var(--line-soft) !important; padding: 0 0 10px !important; }
+  .tray-box:last-child { border-bottom: 0 !important; padding-bottom: 0 !important; }
+  .hm-grid { grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 5px; }
+  .topbar { gap: 10px !important; padding: 12px 14px !important; }
+}
+
+
+/* Spatial Layering & Kinetic Dashboard Polish */
+.app-shell { position: relative; z-index: 2; }
+.nav-glider {
+  transition: transform 0.42s cubic-bezier(0.22, 1.28, 0.36, 1), background-color 0.3s ease !important;
+}
+.nav-btn {
+  transition: color 0.22s ease, transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.22s ease;
+}
+.nav-btn:hover { transform: translateX(3px); }
+
+@keyframes metalGlint {
+  0%, 72% { transform: translateX(-120%) skewX(-18deg); opacity: 0; }
+  82%     { opacity: 0.7; }
+  100%    { transform: translateX(160%) skewX(-18deg); opacity: 0; }
+}
+.metal-card {
+  transition: transform 0.34s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.34s ease;
+}
+.metal-card::before {
+  content: "";
+  position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(108deg, transparent 25%, rgba(255, 248, 228, 0.22) 50%, transparent 75%);
+  animation: metalGlint 8.5s ease-in-out infinite;
+}
+.metal-card:hover {
+  transform: translateY(-3px) scale(1.008);
+  box-shadow: 0 26px 52px -18px rgba(0, 0, 0, 0.65);
+}
+
+.tx-row {
+  position: relative;
+  transition: transform 0.24s cubic-bezier(0.16, 1, 0.3, 1),
+              border-color 0.22s ease,
+              background-color 0.22s ease,
+              box-shadow 0.24s ease;
+}
+.tx-row::before {
+  content: ""; position: absolute; left: 0; top: 18%; bottom: 18%; width: 3px;
+  border-radius: 0 4px 4px 0; background: var(--c1);
+  transform: scaleY(0); opacity: 0;
+  transition: transform 0.24s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease;
+}
+.tx-row:hover::before { transform: scaleY(1); opacity: 1; }
+.tx-row:hover {
+  transform: translateX(5px);
+  box-shadow: 0 10px 26px -14px rgba(0, 0, 0, 0.42);
+}
+
+.mobile-drawer {
+  transition: transform 0.36s cubic-bezier(0.16, 1, 0.3, 1) !important;
+}
+.drawer-scrim {
+  transition: opacity 0.28s ease !important;
+}
+
+
+/* Private-Wealth Luxury Atelier Overhaul */
+
+/* 1. Architectural Layered Surface Hierarchy & Editorial Typography */
+.card {
+  background:
+    linear-gradient(168deg, rgba(255, 250, 240, 0.045) 0%, rgba(255, 250, 240, 0.008) 38%, rgba(0, 0, 0, 0.16) 100%),
+    color-mix(in srgb, var(--surface-solid) 84%, transparent) !important;
+  border: 1px solid rgba(var(--c4-rgb), 0.18) !important;
+  border-radius: 20px !important;
+  padding: 24px 26px !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 248, 232, 0.14),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.28),
+    0 24px 54px -24px rgba(0, 0, 0, 0.72) !important;
+}
+[data-theme="light"] .card {
+  background:
+    linear-gradient(168deg, rgba(255, 255, 255, 0.92) 0%, rgba(252, 249, 243, 0.86) 100%) !important;
+  border: 1px solid rgba(var(--c1-rgb), 0.16) !important;
+  box-shadow:
+    inset 0 1px 0 #ffffff,
+    0 20px 44px -22px rgba(27, 36, 39, 0.14),
+    0 2px 6px rgba(27, 36, 39, 0.04) !important;
+}
+.sec-head h2, .sec-head h3 {
+  font-family: var(--font-display) !important;
+  font-size: 1.68rem !important;
+  font-weight: 600 !important;
+  letter-spacing: -0.015em;
+}
+.eyebrow {
+  font-size: 0.63rem !important;
+  letter-spacing: 0.2em !important;
+  color: rgba(var(--c4-rgb), 0.86) !important;
+}
+[data-theme="light"] .eyebrow { color: var(--muted) !important; }
+
+/* 2. Refined Left Rail — Smoked Obsidian + Champagne Jewel Indicator (Zero harsh cyan box) */
+.rail {
+  background: linear-gradient(180deg, rgba(11, 16, 19, 0.94) 0%, rgba(9, 13, 16, 0.97) 100%) !important;
+  border-right: 1px solid rgba(var(--c4-rgb), 0.14) !important;
+  padding: 24px 16px !important;
+}
+[data-theme="light"] .rail {
+  background: linear-gradient(180deg, rgba(242, 237, 227, 0.96) 0%, rgba(235, 229, 217, 0.98) 100%) !important;
+  border-right: 1px solid rgba(var(--c1-rgb), 0.14) !important;
+}
+.rail-brand strong {
+  font-family: var(--font-display);
+  font-size: 1.55rem !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.01em;
+}
+.nav-glider {
+  background: linear-gradient(90deg, rgba(var(--c4-rgb), 0.18) 0%, rgba(var(--c1-rgb), 0.1) 100%) !important;
+  border: 1px solid rgba(var(--c4-rgb), 0.38) !important;
+  border-radius: 12px !important;
+  box-shadow: inset 3px 0 0 var(--c4), 0 8px 20px -10px rgba(0, 0, 0, 0.55) !important;
+}
+.nav-btn.active {
+  color: var(--ink) !important;
+  font-weight: 600 !important;
+}
+.nav-btn.active svg { color: var(--c4) !important; }
+.nav-btn.active .nav-cnt {
+  background: rgba(var(--c4-rgb), 0.2) !important;
+  color: var(--c4) !important;
+  border: 1px solid rgba(var(--c4-rgb), 0.35);
+}
+
+/* 3. Spacious Topbar — Full Unclipped Search + Sculpted Champagne-Luxe CTA */
+.topbar {
+  padding: 14px 28px !important;
+  border-bottom: 1px solid rgba(var(--c4-rgb), 0.12) !important;
+  background: color-mix(in srgb, var(--bg) 78%, transparent) !important;
+}
+.topbar-left { flex: 1; min-width: 0; max-width: 440px; }
+.search-box {
+  width: 100% !important;
+  min-width: 260px !important;
+  background: rgba(var(--c1-rgb), 0.05);
+  border-radius: 999px !important;
+}
+.search-box .input {
+  border-radius: 999px !important;
+  padding: 9px 16px 9px 38px !important;
+  border-color: rgba(var(--c4-rgb), 0.18) !important;
+}
+.btn-primary {
+  background: linear-gradient(135deg, var(--c4) 0%, color-mix(in srgb, var(--c4) 76%, var(--c1)) 100%) !important;
+  color: #111618 !important;
+  border: 1px solid rgba(255, 245, 220, 0.45) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 12px 26px -10px rgba(var(--c4-rgb), 0.65) !important;
+  letter-spacing: 0.01em;
+}
+[data-theme="light"] .btn-primary {
+  background: linear-gradient(135deg, var(--c1) 0%, color-mix(in srgb, var(--c1) 78%, #102026) 100%) !important;
+  color: #fcfaf5 !important;
+  border-color: rgba(var(--c1-rgb), 0.4) !important;
+}
+
+/* 4. Private-Bank Obsidian Reserve Metal Card with Engraved Guilloché Contours */
+.luxe-vault {
+  background:
+    radial-gradient(600px circle at 12% 0%, rgba(var(--c4-rgb), 0.12), transparent 55%),
+    linear-gradient(165deg, rgba(255, 248, 232, 0.05) 0%, rgba(14, 21, 24, 0.92) 65%) !important;
+  border: 1px solid rgba(var(--c4-rgb), 0.34) !important;
+}
+.metal-card {
+  position: relative;
+  overflow: hidden;
+  border-radius: 18px !important;
+  padding: 24px 26px !important;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='320' height='180' viewBox='0 0 320 180'%3E%3Cg fill='none' stroke='%23d4ae6d' stroke-opacity='0.09' stroke-width='0.8'%3E%3Cpath d='M-20 140 Q 80 60 180 120 T 360 70'/%3E%3Cpath d='M-20 156 Q 80 76 180 136 T 360 86'/%3E%3Cpath d='M-20 124 Q 80 44 180 104 T 360 54'/%3E%3Cpath d='M-20 108 Q 80 28 180 88 T 360 38'/%3E%3C/g%3E%3C/svg%3E") right center / cover no-repeat,
+    linear-gradient(135deg, #1b2224 0%, #121719 48%, #221d16 100%) !important;
+  border: 1px solid rgba(var(--c4-rgb), 0.42) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 244, 214, 0.28),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.6),
+    0 24px 48px -18px rgba(0, 0, 0, 0.72) !important;
+}
+.metal-card #netLiquidityVal {
+  font-family: var(--font-display) !important;
+  font-size: clamp(2.35rem, 3.6vw, 3.25rem) !important;
+  font-weight: 600 !important;
+  letter-spacing: -0.025em !important;
+  line-height: 1.05 !important;
+  color: #f8f2e6 !important;
+  text-shadow: 0 2px 18px rgba(var(--c4-rgb), 0.18);
+}
+
+/* 5. Horological 3D Outflow Ring Center Aperture Telemetry HUD */
+.ring-stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+}
+.ring-center-hud {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 3;
+  text-align: center;
+  transform: translateY(-4px);
+}
+.ring-hud-label {
+  font-size: 0.56rem;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: rgba(var(--c4-rgb), 0.85);
+}
+.ring-center-hud strong {
+  font-family: var(--font-display);
+  font-size: 1.48rem;
+  font-weight: 600;
+  color: var(--ink);
+  line-height: 1.15;
+  margin-top: 2px;
+}
+.ring-hud-sub {
+  font-size: 0.68rem;
+  color: var(--muted);
+  margin-top: 2px;
+}
+
+/* 6. Sculpted KPI Wealth Tiles */
+.kpi-card {
+  padding: 20px 22px !important;
+  border-top: 1px solid rgba(var(--c4-rgb), 0.24) !important;
+}
+.kpi-val {
+  font-family: var(--font-display) !important;
+  font-size: clamp(1.7rem, 2.3vw, 2.15rem) !important;
+  font-weight: 600 !important;
+  letter-spacing: -0.02em;
+}
+
+/* 7. Asymmetric 2-Column Editorial Bento for Money Flow + What-If Simulator */
+.editorial-split-bento {
+  display: grid;
+  grid-template-columns: 1.18fr 1fr;
+  gap: 18px;
+  align-items: stretch;
+}
+@media (max-width: 1080px) {
+  .editorial-split-bento { grid-template-columns: 1fr; }
+}
+
+/* 8. Refined Slicer Active Pills (Champagne-beveled smoked glass instead of harsh solid cyan) */
+.slicer-pill.active {
+  background: linear-gradient(135deg, rgba(var(--c4-rgb), 0.24), rgba(var(--c1-rgb), 0.18)) !important;
+  color: var(--ink) !important;
+  border-color: var(--c4) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 248, 228, 0.24), 0 6px 16px -8px rgba(var(--c4-rgb), 0.5) !important;
+}
+
+/* 9. Refined Money Flow Sub-Cards (Whisper-thin luminous top rim instead of thick border) */
+.mf-tile, .flow-stat, [class*="flow-card"] {
+  border-top-width: 1.5px !important;
+}
+
+/* 10. Activity Mosaic & Floating Dock Clearance (Zero Overlap!) */
+.heatmap-card .sec-head { padding-right: 48px; }
+.hm-cell {
+  border-radius: 5px !important;
+  border-color: rgba(var(--c4-rgb), 0.12) !important;
+}
+.float-dock, .quick-scroll-dock {
+  right: 14px !important;
+  bottom: 18px !important;
+}
+
+/* Zero Floating Dock Overlap & Ring HUD Centering */
+@media (min-width: 960px) {
+  .shell { padding-right: 76px !important; }
+}
+.ring-center-hud { transform: translateY(-2px); }
+.ring-center-hud strong { font-size: 1.32rem !important; }
+
+
+/* Awwwards Spatial Glassmorphism Cockpit */
+@property --beam-angle {
+  syntax: "<angle>";
+  initial-value: 0deg;
+  inherits: false;
+}
+@keyframes borderBeamSpin {
+  to { --beam-angle: 360deg; }
+}
+
+/* Live 3D Spatial Canvas visible cleanly behind floating glass architecture */
+#spatialCanvas {
+  opacity: 0.72;
+  transition: opacity 0.6s cubic-bezier(0.16, 1, 0.3, 1), filter 0.6s ease;
+}
+[data-theme="light"] #spatialCanvas { opacity: 0.48; }
+body.spatial-inspect #spatialCanvas { opacity: 1; }
+body.spatial-inspect .app-shell {
+  opacity: 0.04;
+  transform: scale(0.97);
+  pointer-events: none;
+  filter: blur(6px);
+}
+.app-shell {
+  transition: opacity 0.55s cubic-bezier(0.16, 1, 0.3, 1),
+              transform 0.55s cubic-bezier(0.16, 1, 0.3, 1),
+              filter 0.55s ease;
+}
+.spatial-exit-pill {
+  position: fixed; bottom: 28px; left: 50%; z-index: 300;
+  transform: translate(-50%, 30px) scale(0.92);
+  opacity: 0; pointer-events: none;
+  padding: 11px 22px; border-radius: 999px;
+  border: 1px solid rgba(var(--c4-rgb), 0.55);
+  background: rgba(12, 18, 22, 0.82); color: var(--ink);
+  font-size: 0.78rem; font-weight: 600; letter-spacing: 0.06em;
+  box-shadow: 0 20px 44px -12px rgba(0, 0, 0, 0.75);
+  backdrop-filter: none; cursor: pointer;
+  transition: opacity 0.38s ease, transform 0.42s cubic-bezier(0.16, 1, 0.3, 1);
+}
+body.spatial-inspect .spatial-exit-pill {
+  opacity: 1; pointer-events: auto;
+  transform: translate(-50%, 0) scale(1);
+}
+
+/* Detached Floating Architectural Glass Rail */
+@media (min-width: 961px) {
+  .app-shell {
+    grid-template-columns: 266px minmax(0, 1fr) !important;
+  }
+  .rail {
+    margin: 14px 0 14px 14px !important;
+    height: calc(100vh - 28px) !important;
+    height: calc(100dvh - 28px) !important;
+    position: sticky !important;
+    top: 14px !important;
+    border-radius: 24px !important;
+    border: 1px solid rgba(var(--c4-rgb), 0.22) !important;
+    background: linear-gradient(180deg, rgba(14, 21, 25, 0.78) 0%, rgba(10, 15, 19, 0.86) 100%) !important;
+    box-shadow: inset 0 1px 0 rgba(255, 248, 232, 0.14), 0 24px 60px -22px rgba(0, 0, 0, 0.78) !important;
+    backdrop-filter: none;
+  }
+  [data-theme="light"] .rail {
+    background: linear-gradient(180deg, rgba(247, 243, 235, 0.82) 0%, rgba(238, 232, 220, 0.88) 100%) !important;
+    border: 1px solid rgba(var(--c1-rgb), 0.2) !important;
+    box-shadow: inset 0 1px 0 #ffffff, 0 20px 48px -22px rgba(27, 36, 39, 0.18) !important;
+  }
+
+  /* Detached Floating Pill Command Capsule */
+  .topbar {
+    margin: 14px 76px 4px 24px !important;
+    padding: 10px 16px !important;
+    border-radius: 999px !important;
+    border: 1px solid rgba(var(--c4-rgb), 0.22) !important;
+    background: rgba(14, 21, 25, 0.74) !important;
+    box-shadow: inset 0 1px 0 rgba(255, 248, 232, 0.14), 0 16px 40px -18px rgba(0, 0, 0, 0.7) !important;
+    backdrop-filter: none;
+  }
+  [data-theme="light"] .topbar {
+    background: rgba(252, 249, 243, 0.82) !important;
+    border-color: rgba(var(--c1-rgb), 0.18) !important;
+    box-shadow: inset 0 1px 0 #fff, 0 14px 34px -18px rgba(27, 36, 39, 0.16) !important;
+  }
+}
+
+/* Translucent Smoked Glass Cards so the 3D WebGL Vault glows softly behind */
+.card {
+  background:
+    linear-gradient(168deg, rgba(255, 250, 240, 0.055) 0%, rgba(255, 250, 240, 0.01) 42%, rgba(0, 0, 0, 0.14) 100%),
+    color-mix(in srgb, var(--surface-solid) 74%, transparent) !important;
+}
+[data-theme="light"] .card {
+  background:
+    linear-gradient(168deg, rgba(255, 255, 255, 0.86) 0%, rgba(252, 249, 243, 0.78) 100%) !important;
+}
+
+/* Rotating Luminous Conic-Gradient Light-Beam Border on Hero Vault Card */
+.luxe-vault {
+  position: relative;
+  border: 1px solid transparent !important;
+  background:
+    linear-gradient(165deg, rgba(18, 26, 30, 0.82), rgba(11, 16, 19, 0.86)) padding-box,
+    conic-gradient(from var(--beam-angle),
+      rgba(var(--c4-rgb), 0.14) 0deg,
+      rgba(var(--c4-rgb), 0.78) 42deg,
+      rgba(var(--c1-rgb), 0.65) 84deg,
+      rgba(var(--c4-rgb), 0.12) 150deg,
+      rgba(var(--c4-rgb), 0.12) 360deg) border-box !important;
+  animation: borderBeamSpin 9s linear infinite;
+}
+[data-theme="light"] .luxe-vault {
+  background:
+    linear-gradient(165deg, rgba(252, 249, 243, 0.9), rgba(244, 239, 229, 0.88)) padding-box,
+    conic-gradient(from var(--beam-angle),
+      rgba(var(--c1-rgb), 0.12) 0deg,
+      rgba(var(--c4-rgb), 0.72) 45deg,
+      rgba(var(--c1-rgb), 0.55) 90deg,
+      rgba(var(--c1-rgb), 0.12) 160deg,
+      rgba(var(--c1-rgb), 0.12) 360deg) border-box !important;
+}
+
+/* Pointer-Reactive Holographic Champagne Foil Specular on Obsidian Reserve Card */
+.metal-card {
+  background-image:
+    radial-gradient(420px circle at var(--mx, 28%) var(--my, 20%), rgba(255, 244, 212, 0.17), rgba(var(--c1-rgb), 0.08) 38%, transparent 68%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='320' height='180' viewBox='0 0 320 180'%3E%3Cg fill='none' stroke='%23d4ae6d' stroke-opacity='0.11' stroke-width='0.8'%3E%3Cpath d='M-20 140 Q 80 60 180 120 T 360 70'/%3E%3Cpath d='M-20 156 Q 80 76 180 136 T 360 86'/%3E%3Cpath d='M-20 124 Q 80 44 180 104 T 360 54'/%3E%3Cpath d='M-20 108 Q 80 28 180 88 T 360 38'/%3E%3C/g%3E%3C/svg%3E"),
+    linear-gradient(135deg, #1b2225 0%, #101517 48%, #241e16 100%) !important;
+}
+
+/* Horological Tourbillon SVG Dial Framing the 3D Outflow Ring */
+.ring-dial-svg {
+  position: absolute;
+  width: 248px; height: 248px;
+  color: var(--c4);
+  pointer-events: none;
+  z-index: 1;
+  opacity: 0.55;
+  animation: luxeOrbitSpin 90s linear infinite;
+}
+
+/* Unified Architectural KPI Plinth (Single Sweeping Plinth with Vertical Hairlines instead of 4 Cramped Boxes) */
+@media (min-width: 961px) {
+  .kpi-grid {
+    gap: 0 !important;
+    border-radius: 22px;
+    border: 1px solid rgba(var(--c4-rgb), 0.2);
+    background:
+      linear-gradient(170deg, rgba(255, 250, 240, 0.045) 0%, rgba(0, 0, 0, 0.14) 100%),
+      color-mix(in srgb, var(--surface-solid) 74%, transparent);
+    box-shadow: inset 0 1px 0 rgba(255, 248, 232, 0.14), 0 24px 54px -24px rgba(0, 0, 0, 0.72);
+    overflow: hidden;
+  }
+  [data-theme="light"] .kpi-grid {
+    background: rgba(252, 249, 243, 0.84);
+    border-color: rgba(var(--c1-rgb), 0.18);
+    box-shadow: inset 0 1px 0 #fff, 0 20px 44px -22px rgba(27, 36, 39, 0.14);
+  }
+  .kpi-grid > .card.kpi-card {
+    background: transparent !important;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    border-right: 1px solid rgba(var(--c4-rgb), 0.14) !important;
+    padding: 24px 26px !important;
+  }
+  .kpi-grid > .card.kpi-card:last-child {
+    border-right: none !important;
+  }
+  .kpi-grid > .card.kpi-card:hover {
+    transform: none !important;
+    background: rgba(var(--c4-rgb), 0.05) !important;
+  }
+}
+
+

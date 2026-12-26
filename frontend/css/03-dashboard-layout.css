@@ -6,6 +6,7 @@
                2. dashboard/02-responsive-and-admin.css (tablet/mobile, admin)
                3. dashboard/03-polish-and-motion.css    (KPI strip, motion)
    ========================================================================== */
-@import url("./dashboard/01-shell-and-cockpit.css");
+@import url("./dashboard/01a-shell-rail-cockpit.css");
+@import url("./dashboard/01b-surface-refinements.css");
 @import url("./dashboard/02-responsive-and-admin.css");
 @import url("./dashboard/03-polish-and-motion.css");
