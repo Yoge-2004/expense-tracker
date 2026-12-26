@@ -147,8 +147,7 @@ public class LoanAdjustmentController {
             content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
                 schema = @Schema(implementation = ErrorResponse.class)))
     })
-    @RateLimited(key = "loan-create", maxRequests = 30, windowSeconds = 60,
-            message = "Too many loan creation requests. Please try again in %d seconds.")
+    @RateLimited(key = "loan-create", maxRequests = 30, message = "Too many loan creation requests. Please try again in %d seconds.")
     @PostMapping("/user/{userId}")
     public ResponseEntity<LoanAdjustmentDto> createLoan(
             @Parameter(description = "User ID", required = true, example = "1")
@@ -182,8 +181,7 @@ public class LoanAdjustmentController {
             content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
                 schema = @Schema(implementation = ErrorResponse.class)))
     })
-    @RateLimited(key = "loan-update", maxRequests = 30, windowSeconds = 60,
-            message = "Too many loan update requests. Please try again in %d seconds.")
+    @RateLimited(key = "loan-update", maxRequests = 30, message = "Too many loan update requests. Please try again in %d seconds.")
     @PutMapping("/{id}/user/{userId}")
     public ResponseEntity<LoanAdjustmentDto> updateLoan(
             @Parameter(description = "Loan adjustment ID", required = true, example = "1")
@@ -215,8 +213,7 @@ public class LoanAdjustmentController {
             content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
                 schema = @Schema(implementation = ErrorResponse.class)))
     })
-    @RateLimited(key = "loan-settle", maxRequests = 30, windowSeconds = 60,
-            message = "Too many settlement requests. Please try again in %d seconds.")
+    @RateLimited(key = "loan-settle", maxRequests = 30, message = "Too many settlement requests. Please try again in %d seconds.")
     @PutMapping("/{id}/settle/user/{userId}")
     public ResponseEntity<LoanAdjustmentDto> toggleSettleLoan(
             @Parameter(description = "Loan adjustment ID", required = true, example = "1")
@@ -245,8 +242,7 @@ public class LoanAdjustmentController {
             content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
                 schema = @Schema(implementation = ErrorResponse.class)))
     })
-    @RateLimited(key = "loan-delete", maxRequests = 20, windowSeconds = 60,
-            message = "Too many loan deletion requests. Please try again in %d seconds.")
+    @RateLimited(key = "loan-delete", maxRequests = 20, message = "Too many loan deletion requests. Please try again in %d seconds.")
     @DeleteMapping("/{id}/user/{userId}")
     public ResponseEntity<Void> deleteLoan(
             @Parameter(description = "Loan adjustment ID", required = true, example = "1")

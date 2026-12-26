@@ -79,8 +79,7 @@ public class IncomeTransferController {
         @ApiResponse(responseCode = "429", description = "Too many export requests",
             content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ErrorResponse.class)))
     })
-    @RateLimited(key = "income-export-csv", maxRequests = 20, windowSeconds = 60,
-            message = "Too many income CSV export requests. Please try again in %d seconds.")
+    @RateLimited(key = "income-export-csv", maxRequests = 20, message = "Too many income CSV export requests. Please try again in %d seconds.")
     @GetMapping("/user/{userId}/export/csv")
     public ResponseEntity<byte[]> exportCsv(
             @Parameter(description = "User ID", required = true) @PathVariable Long userId) {
@@ -104,8 +103,7 @@ public class IncomeTransferController {
         @ApiResponse(responseCode = "429", description = "Too many export requests",
             content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ErrorResponse.class)))
     })
-    @RateLimited(key = "income-export-json", maxRequests = 20, windowSeconds = 60,
-            message = "Too many income JSON export requests. Please try again in %d seconds.")
+    @RateLimited(key = "income-export-json", maxRequests = 20, message = "Too many income JSON export requests. Please try again in %d seconds.")
     @GetMapping("/user/{userId}/export/json")
     public ResponseEntity<byte[]> exportJson(
             @Parameter(description = "User ID", required = true) @PathVariable Long userId) {
@@ -129,8 +127,7 @@ public class IncomeTransferController {
         @ApiResponse(responseCode = "429", description = "Too many export requests",
             content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ErrorResponse.class)))
     })
-    @RateLimited(key = "income-export-pdf", maxRequests = 10, windowSeconds = 60,
-            message = "Too many income PDF export requests. Please try again in %d seconds.")
+    @RateLimited(key = "income-export-pdf", message = "Too many income PDF export requests. Please try again in %d seconds.")
     @GetMapping("/user/{userId}/export/pdf")
     public ResponseEntity<byte[]> exportPdf(
             @Parameter(description = "User ID", required = true) @PathVariable Long userId,
@@ -159,8 +156,7 @@ public class IncomeTransferController {
         @ApiResponse(responseCode = "429", description = "Too many export requests",
             content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ErrorResponse.class)))
     })
-    @RateLimited(key = "income-export-excel", maxRequests = 10, windowSeconds = 60,
-            message = "Too many income Excel export requests. Please try again in %d seconds.")
+    @RateLimited(key = "income-export-excel", message = "Too many income Excel export requests. Please try again in %d seconds.")
     @GetMapping({"/user/{userId}/export/excel", "/user/{userId}/export/xlsx"})
     public ResponseEntity<byte[]> exportExcel(
             @Parameter(description = "User ID", required = true) @PathVariable Long userId,
@@ -192,8 +188,7 @@ public class IncomeTransferController {
         @ApiResponse(responseCode = "429", description = "Too many import requests",
             content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ErrorResponse.class)))
     })
-    @RateLimited(key = "income-import-csv", maxRequests = 10, windowSeconds = 60,
-            message = "Too many income CSV import requests. Please try again in %d seconds.")
+    @RateLimited(key = "income-import-csv", message = "Too many income CSV import requests. Please try again in %d seconds.")
     @PostMapping(value = "/user/{userId}/import/csv", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<Map<String, Object>> importCsv(
             @Parameter(description = "User ID", required = true) @PathVariable Long userId,
@@ -221,8 +216,7 @@ public class IncomeTransferController {
         @ApiResponse(responseCode = "429", description = "Too many import requests",
             content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ErrorResponse.class)))
     })
-    @RateLimited(key = "income-import-json", maxRequests = 10, windowSeconds = 60,
-            message = "Too many income JSON import requests. Please try again in %d seconds.")
+    @RateLimited(key = "income-import-json", message = "Too many income JSON import requests. Please try again in %d seconds.")
     @PostMapping(value = "/user/{userId}/import/json", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<Map<String, Object>> importJson(
             @Parameter(description = "User ID", required = true) @PathVariable Long userId,
@@ -250,8 +244,7 @@ public class IncomeTransferController {
         @ApiResponse(responseCode = "429", description = "Too many import requests",
             content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ErrorResponse.class)))
     })
-    @RateLimited(key = "income-import-excel", maxRequests = 10, windowSeconds = 60,
-            message = "Too many income Excel import requests. Please try again in %d seconds.")
+    @RateLimited(key = "income-import-excel", message = "Too many income Excel import requests. Please try again in %d seconds.")
     @PostMapping(value = {"/user/{userId}/import/excel", "/user/{userId}/import/xlsx"},
             consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<Map<String, Object>> importExcel(

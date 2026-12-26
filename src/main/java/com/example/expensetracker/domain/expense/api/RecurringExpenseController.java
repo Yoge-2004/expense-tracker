@@ -75,8 +75,7 @@ public class RecurringExpenseController {
         @ApiResponse(responseCode = "429", description = "Too many recurring creation requests",
             content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ErrorResponse.class)))
     })
-    @RateLimited(key = "recurring-create", maxRequests = 20, windowSeconds = 60,
-            message = "Too many recurring expense creation requests. Please try again in %d seconds.")
+    @RateLimited(key = "recurring-create", maxRequests = 20, message = "Too many recurring expense creation requests. Please try again in %d seconds.")
     @PostMapping("/user/{userId}")
     public ResponseEntity<Map<String, String>> addRecurring(
             @Parameter(description = "User ID", required = true, example = "1")
@@ -128,8 +127,7 @@ public class RecurringExpenseController {
         @ApiResponse(responseCode = "429", description = "Too many subscription update requests",
             content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ErrorResponse.class)))
     })
-    @RateLimited(key = "recurring-update", maxRequests = 30, windowSeconds = 60,
-            message = "Too many subscription update requests. Please try again in %d seconds.")
+    @RateLimited(key = "recurring-update", maxRequests = 30, message = "Too many subscription update requests. Please try again in %d seconds.")
     @PutMapping({"", "/{recId}", "/{recId}/user/{userId}"})
     public ResponseEntity<Map<String, String>> updateSubscription(
             @Parameter(description = "Subscription ID", required = true, example = "3")
@@ -164,8 +162,7 @@ public class RecurringExpenseController {
         @ApiResponse(responseCode = "429", description = "Too many subscription cancellation requests",
             content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ErrorResponse.class)))
     })
-    @RateLimited(key = "recurring-delete", maxRequests = 30, windowSeconds = 60,
-            message = "Too many subscription cancellation requests. Please try again in %d seconds.")
+    @RateLimited(key = "recurring-delete", maxRequests = 30, message = "Too many subscription cancellation requests. Please try again in %d seconds.")
     @DeleteMapping({"", "/{recId}", "/{recId}/user/{userId}"})
     public ResponseEntity<Map<String, String>> deleteSubscription(
             @Parameter(description = "Subscription ID", required = true, example = "3")

@@ -97,8 +97,7 @@ public class IncomeController {
         @ApiResponse(responseCode = "429", description = "Too many income creation requests",
             content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ErrorResponse.class)))
     })
-    @RateLimited(key = "income-create", maxRequests = 30, windowSeconds = 60,
-            message = "Too many income creation requests. Please try again in %d seconds.")
+    @RateLimited(key = "income-create", maxRequests = 30, message = "Too many income creation requests. Please try again in %d seconds.")
     @PostMapping("/user/{userId}")
     public ResponseEntity<IncomeDto> createIncome(
             @Parameter(description = "User ID", required = true, example = "1")
@@ -150,8 +149,7 @@ public class IncomeController {
         @ApiResponse(responseCode = "429", description = "Too many income update requests",
             content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ErrorResponse.class)))
     })
-    @RateLimited(key = "income-update", maxRequests = 30, windowSeconds = 60,
-            message = "Too many income update requests. Please try again in %d seconds.")
+    @RateLimited(key = "income-update", maxRequests = 30, message = "Too many income update requests. Please try again in %d seconds.")
     @PutMapping("/{incomeId}/user/{userId}")
     public ResponseEntity<IncomeDto> updateIncome(
             @Parameter(description = "Income ID", required = true, example = "1")
@@ -179,8 +177,7 @@ public class IncomeController {
         @ApiResponse(responseCode = "429", description = "Too many income deletion requests",
             content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ErrorResponse.class)))
     })
-    @RateLimited(key = "income-delete", maxRequests = 30, windowSeconds = 60,
-            message = "Too many income deletion requests. Please try again in %d seconds.")
+    @RateLimited(key = "income-delete", maxRequests = 30, message = "Too many income deletion requests. Please try again in %d seconds.")
     @DeleteMapping("/{incomeId}/user/{userId}")
     public ResponseEntity<Void> deleteIncome(
             @Parameter(description = "Income ID", required = true, example = "1")

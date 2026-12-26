@@ -86,8 +86,7 @@ public class SavingsGoalController {
             content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
                 schema = @Schema(implementation = ErrorResponse.class)))
     })
-    @RateLimited(key = "goal-create", maxRequests = 20, windowSeconds = 60,
-            message = "Too many savings goal creation requests. Please try again in %d seconds.")
+    @RateLimited(key = "goal-create", maxRequests = 20, message = "Too many savings goal creation requests. Please try again in %d seconds.")
     @PostMapping("/user/{userId}")
     public ResponseEntity<SavingsGoalDto> createGoal(
             @Parameter(description = "User ID", required = true, example = "1")
@@ -148,8 +147,7 @@ public class SavingsGoalController {
             content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
                 schema = @Schema(implementation = ErrorResponse.class)))
     })
-    @RateLimited(key = "goal-update", maxRequests = 30, windowSeconds = 60,
-            message = "Too many savings goal update requests. Please try again in %d seconds.")
+    @RateLimited(key = "goal-update", maxRequests = 30, message = "Too many savings goal update requests. Please try again in %d seconds.")
     @PutMapping("/{goalId}/user/{userId}")
     public ResponseEntity<SavingsGoalDto> updateGoal(
             @Parameter(description = "Savings goal ID", required = true, example = "1")
@@ -184,8 +182,7 @@ public class SavingsGoalController {
             content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
                 schema = @Schema(implementation = ErrorResponse.class)))
     })
-    @RateLimited(key = "goal-deposit", maxRequests = 30, windowSeconds = 60,
-            message = "Too many deposit requests. Please try again in %d seconds.")
+    @RateLimited(key = "goal-deposit", maxRequests = 30, message = "Too many deposit requests. Please try again in %d seconds.")
     @PostMapping("/{goalId}/deposit/user/{userId}")
     public ResponseEntity<SavingsGoalDto> depositToGoal(
             @Parameter(description = "Savings goal ID", required = true, example = "1")
@@ -225,8 +222,7 @@ public class SavingsGoalController {
             content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
                 schema = @Schema(implementation = ErrorResponse.class)))
     })
-    @RateLimited(key = "goal-delete", maxRequests = 20, windowSeconds = 60,
-            message = "Too many savings goal deletion requests. Please try again in %d seconds.")
+    @RateLimited(key = "goal-delete", maxRequests = 20, message = "Too many savings goal deletion requests. Please try again in %d seconds.")
     @DeleteMapping("/{goalId}/user/{userId}")
     public ResponseEntity<Void> deleteGoal(
             @Parameter(description = "Savings goal ID", required = true, example = "1")
