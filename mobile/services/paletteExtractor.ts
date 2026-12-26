@@ -488,8 +488,12 @@ export function quantizePixels(
     }
   }
 
-  // Keep the EXACT real extracted image colors for swatches (never alter hue or boost saturation)
-  const paletteColors = picked.map((c) => rgbToHex(c.r, c.g, c.b));
+  // Order picked colors so usable mid-tone vibrant hues lead primary/accent/highlight instead of
+  // near-black shadows (which otherwise get lightened aggressively during theme contrast fitting).
+  const usable = picked.filter((c) => c.l >= 0.28 && c.l <= 0.78 && c.s >= 0.16);
+  const rest = picked.filter((c) => !usable.includes(c));
+  const ordered = usable.length > 0 ? [...usable, ...rest] : picked;
+  const paletteColors = ordered.map((c) => rgbToHex(c.r, c.g, c.b));
 
   // Only fill remaining slots with gentle tonal variations if the image itself has fewer than 12 real colors
   const base = picked[0];
@@ -539,11 +543,34 @@ export function quantizePixels(
   };
 }
 
+const VIDEO_EXTENSION_RE = /\.(mp4|webm|mov|m4v|avi|mkv|m3u8|ogv)$/i;
+
+export function isVideoWallpaperUrl(uri?: string | null): boolean {
+  if (!uri) return false;
+  const cleanPath = uri.trim().split(/[?#]/)[0];
+  return VIDEO_EXTENSION_RE.test(cleanPath);
+}
+
+export function validateRemoteImageContentType(contentType?: string | null): void {
+  if (!contentType) return;
+  const mime = contentType.split(';')[0].trim().toLowerCase();
+  if (!mime || mime === 'application/octet-stream') return;
+  if (mime.startsWith('video/')) {
+    throw new Error('Video links aren’t supported as wallpapers yet. Use a JPG, PNG, WebP, or GIF image link.');
+  }
+  if (!mime.startsWith('image/')) {
+    throw new Error('That link doesn’t point to a direct image. Use a direct JPG, PNG, WebP, or GIF link.');
+  }
+}
+
 export async function extractPaletteFromImageUri(
   uri: string,
   isLight: boolean
 ): Promise<ExtractedPalette> {
   try {
+    if (isVideoWallpaperUrl(uri)) {
+      throw new Error('Video links aren’t supported as wallpapers yet. Use a JPG, PNG, WebP, or GIF image link.');
+    }
     if (Platform.OS === 'web') {
       // HTML5 offscreen canvas extraction for web
       return await new Promise<ExtractedPalette>((resolve, reject) => {
@@ -578,7 +605,18 @@ export async function extractPaletteFromImageUri(
       const extension = uri.split(/[?#]/)[0].match(/\.(jpe?g|png|webp|gif)$/i)?.[1]?.toLowerCase() || 'img';
       const destination = `${FileSystem.cacheDirectory}palette-${Date.now()}.${extension}`;
       const download = await FileSystem.downloadAsync(uri, destination);
-      if (download.status < 200 || download.status >= 300) throw new Error(`Image download failed (HTTP ${download.status}).`);
+      if (download.status < 200 || download.status >= 300) {
+        await FileSystem.deleteAsync(download.uri, { idempotent: true }).catch(() => {});
+        throw new Error(`Couldn’t download that image (HTTP ${download.status}). Check the link and try again.`);
+      }
+      const headers = (download.headers ?? {}) as Record<string, string>;
+      const contentType = headers['content-type'] ?? headers['Content-Type'] ?? null;
+      try {
+        validateRemoteImageContentType(contentType);
+      } catch (typeErr) {
+        await FileSystem.deleteAsync(download.uri, { idempotent: true }).catch(() => {});
+        throw typeErr;
+      }
       sourceUri = download.uri;
       downloadedUri = download.uri;
     }

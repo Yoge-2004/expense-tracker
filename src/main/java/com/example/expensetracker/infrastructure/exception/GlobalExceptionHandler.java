@@ -325,7 +325,7 @@ public class GlobalExceptionHandler {
             MethodArgumentNotValidException ex, HttpServletRequest request) {
         List<String> errors = new ArrayList<>();
         ex.getBindingResult().getFieldErrors()
-                .forEach(err -> errors.add(humanizeField(err.getField()) + ": " + friendlyOrDefault(err.getDefaultMessage(), "invalid value")));
+                .forEach(err -> errors.add(err.getField() + ": " + friendlyOrDefault(err.getDefaultMessage(), "invalid value")));
         ex.getBindingResult().getGlobalErrors()
                 .forEach(err -> errors.add(friendlyOrDefault(err.getDefaultMessage(), "Please double-check your entries.")));
         String message = errors.isEmpty() ? "Please double-check your entries and try again." : String.join(" · ", errors);
@@ -341,7 +341,7 @@ public class GlobalExceptionHandler {
                 .map(v -> {
                     String path = v.getPropertyPath() != null ? v.getPropertyPath().toString() : "";
                     String leaf = path.contains(".") ? path.substring(path.lastIndexOf('.') + 1) : path;
-                    return humanizeField(leaf) + ": " + friendlyOrDefault(v.getMessage(), "invalid value");
+                    return leaf + ": " + friendlyOrDefault(v.getMessage(), "invalid value");
                 })
                 .collect(Collectors.joining(" · "));
         String message = violations.isBlank() ? "Please double-check your entries and try again." : violations;
@@ -514,14 +514,6 @@ public class GlobalExceptionHandler {
             return fallback;
         }
         return trimmed;
-    }
-
-    private static String humanizeField(String field) {
-        if (field == null || field.isBlank()) {
-            return "Field";
-        }
-        String spaced = field.replaceAll("([a-z])([A-Z])", "$1 $2").replace('_', ' ').trim();
-        return Character.toUpperCase(spaced.charAt(0)) + spaced.substring(1).toLowerCase(java.util.Locale.ROOT);
     }
 
     private static String safeUri(HttpServletRequest request) {

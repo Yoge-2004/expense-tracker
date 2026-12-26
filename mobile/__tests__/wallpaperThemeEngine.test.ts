@@ -1,5 +1,10 @@
 import { clearThemeColorsCache, createThemeColors } from '../context/PreferencesContext';
-import { PRESET_BACKGROUNDS, quantizePixels } from '../services/paletteExtractor';
+import {
+  PRESET_BACKGROUNDS,
+  isVideoWallpaperUrl,
+  quantizePixels,
+  validateRemoteImageContentType,
+} from '../services/paletteExtractor';
 import { shouldAutoScanClipboardOnActive } from '../utils/clipboardGuard';
 
 function toRgb(color: string): [number, number, number] {
@@ -199,5 +204,43 @@ describe('Theme engine container hierarchy across defaults, presets, and extract
       expect(rgbDistance(dark.bg, dark.card)).toBeGreaterThanOrEqual(24);
       expect(rgbDistance(light.bg, light.card)).toBeGreaterThanOrEqual(24);
     }
+  });
+
+  it('prefers usable mid-tone vibrant hues over dark shadows so extracted primary matches applied theme', () => {
+    // 60% dark navy mountain shadow + 40% warm coral/gold sunset
+    const buf = new Uint8Array(100 * 100 * 4);
+    for (let i = 0; i < 100 * 100; i++) {
+      const isShadow = i < 6000;
+      buf[i * 4] = isShadow ? 14 : 235;
+      buf[i * 4 + 1] = isShadow ? 32 : 115;
+      buf[i * 4 + 2] = isShadow ? 62 : 70;
+      buf[i * 4 + 3] = 255;
+    }
+    const pal = quantizePixels(buf, false);
+    const applied = createThemeColors('dark', pal);
+    expect(luminance(pal.primary)).toBeGreaterThan(0.12);
+    expect(rgbDistance(pal.primary, applied.primary)).toBeLessThan(30);
+  });
+});
+
+describe('Wallpaper URL & media type validation', () => {
+  it('flags direct video URLs including query strings and fragments', () => {
+    expect(isVideoWallpaperUrl('https://cdn.example.com/bg.mp4')).toBe(true);
+    expect(isVideoWallpaperUrl('https://cdn.example.com/loop.WEBM?token=123#t=2')).toBe(true);
+    expect(isVideoWallpaperUrl('https://cdn.example.com/clip.mov')).toBe(true);
+    expect(isVideoWallpaperUrl('https://cdn.example.com/stream.m3u8')).toBe(true);
+    expect(isVideoWallpaperUrl('https://cdn.example.com/photo.jpg')).toBe(false);
+    expect(isVideoWallpaperUrl('https://cdn.example.com/anim.gif')).toBe(false);
+    expect(isVideoWallpaperUrl('https://cdn.example.com/art.webp?w=1080')).toBe(false);
+  });
+
+  it('rejects video and HTML Content-Types while allowing image/* and missing headers', () => {
+    expect(() => validateRemoteImageContentType('image/jpeg')).not.toThrow();
+    expect(() => validateRemoteImageContentType('image/gif; charset=binary')).not.toThrow();
+    expect(() => validateRemoteImageContentType('image/webp')).not.toThrow();
+    expect(() => validateRemoteImageContentType(null)).not.toThrow();
+    expect(() => validateRemoteImageContentType('video/mp4')).toThrow(/video/i);
+    expect(() => validateRemoteImageContentType('text/html; charset=utf-8')).toThrow(/direct image/i);
+    expect(() => validateRemoteImageContentType('application/json')).toThrow(/direct image/i);
   });
 });

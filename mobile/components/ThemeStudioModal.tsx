@@ -24,13 +24,14 @@ import * as Haptics from 'expo-haptics';
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import * as FileSystem from 'expo-file-system/legacy';
-import { usePreferences, BackgroundAssetConfig } from '../context/PreferencesContext';
+import { usePreferences, createThemeColors, BackgroundAssetConfig } from '../context/PreferencesContext';
 import * as Font from 'expo-font';
 import { FontChoice } from '../constants/theme';
 import {
   PresetBackground,
   ExtractedPalette,
   extractPaletteFromImageUri,
+  isVideoWallpaperUrl,
   adjustBrightness,
   hasCustomGradient,
 } from '../services/paletteExtractor';
@@ -85,6 +86,7 @@ export const ThemeStudioModal: React.FC<ThemeStudioModalProps> = ({ visible, onC
   const [customUrl, setCustomUrl] = useState('');
   const [isExtracting, setIsExtracting] = useState(false);
   const [extractSuccess, setExtractSuccess] = useState<string | null>(null);
+  const [extractIsError, setExtractIsError] = useState(false);
   const [themeProfiles, setThemeProfiles] = useState<ThemeProfile[]>([]);
   const [profileName, setProfileName] = useState('');
   const [editingProfileId, setEditingProfileId] = useState<string | null>(null);
@@ -258,10 +260,20 @@ export const ThemeStudioModal: React.FC<ThemeStudioModalProps> = ({ visible, onC
     const trimmed = customUrl.trim();
     if (!trimmed) return;
     if (!/^https?:\/\//i.test(trimmed)) {
-      setExtractSuccess('Please enter a valid http:// or https:// image URL.');
+      setExtractIsError(true);
+      setExtractSuccess('Please enter a valid http:// or https:// image link.');
+      return;
+    }
+    if (isVideoWallpaperUrl(trimmed)) {
+      setExtractIsError(true);
+      setExtractSuccess('Video links aren’t supported as wallpapers yet. Use a JPG, PNG, WebP, or GIF image link.');
       return;
     }
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+
+    // Validate & extract BEFORE overwriting the user's active wallpaper so invalid/HTML/video links fail safely.
+    const extracted = await handleExtractFromUri(trimmed, false);
+    if (!extracted) return;
 
     const newConfig: BackgroundAssetConfig = {
       type: 'custom',
@@ -270,11 +282,8 @@ export const ThemeStudioModal: React.FC<ThemeStudioModalProps> = ({ visible, onC
       blurIntensity: backgroundAsset.blurIntensity ?? 0,
     };
 
-    const extracted = await handleExtractFromUri(trimmed, false);
     await setBackgroundAsset(newConfig);
-    if (extracted) {
-      await setCustomPalette(extracted);
-    }
+    await setCustomPalette(extracted);
     await applyCustomTheme();
     const suggested = `Wallpaper theme ${themeProfiles.length + 1}`;
     setPendingThemeName(suggested);
@@ -316,6 +325,7 @@ export const ThemeStudioModal: React.FC<ThemeStudioModalProps> = ({ visible, onC
   const handleExtractFromUri = async (uri: string, persistAndApply = true) => {
     try {
       setIsExtracting(true);
+      setExtractIsError(false);
       setExtractSuccess(null);
       const palette = await extractPaletteFromImageUri(uri, isLight);
       if (persistAndApply) {
@@ -325,12 +335,16 @@ export const ThemeStudioModal: React.FC<ThemeStudioModalProps> = ({ visible, onC
         setPendingThemeName(suggested);
         setPendingSavePrompt({ uri, palette, bg: backgroundAsset, suggestedName: suggested });
       }
+      setExtractIsError(false);
       setExtractSuccess('Colors harmonized from wallpaper.');
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
       return palette;
     } catch (err) {
       console.warn('[ThemeStudio] Extraction failed:', err);
-      setExtractSuccess(err instanceof Error ? err.message : 'Could not extract colors from this image.');
+      setExtractIsError(true);
+      setExtractSuccess(
+        getErrorMessage(err, 'Could not extract colors from this image. Try a direct JPG, PNG, WebP, or GIF link.')
+      );
       return null;
     } finally {
       setIsExtracting(false);
@@ -364,6 +378,11 @@ export const ThemeStudioModal: React.FC<ThemeStudioModalProps> = ({ visible, onC
       const picked = res.assets[0];
       const fileName = picked.name || 'custom-font.ttf';
       const ext = fileName.toLowerCase().split('.').pop();
+      if (ext === 'woff' || ext === 'woff2') {
+        setFontStatusMsg('Web fonts (.woff/.woff2) aren’t supported on Android & iOS. Please pick a .ttf or .otf file.');
+        setTimeout(() => setFontStatusMsg(null), 4500);
+        return;
+      }
       if (ext !== 'ttf' && ext !== 'otf') {
         setFontStatusMsg('Please select a valid .ttf or .otf font file');
         setTimeout(() => setFontStatusMsg(null), 3500);
@@ -602,17 +621,31 @@ export const ThemeStudioModal: React.FC<ThemeStudioModalProps> = ({ visible, onC
                       Save this wallpaper theme?
                     </Text>
                     <View style={{ flexDirection: 'row', gap: 5, flexWrap: 'wrap' }}>
-                      {(pendingSavePrompt.palette?.paletteColors?.slice(0, 8) ?? [
-                        pendingSavePrompt.palette?.primary || c.primary,
-                        pendingSavePrompt.palette?.accent || c.accent,
-                        pendingSavePrompt.palette?.highlight || c.highlight,
-                        pendingSavePrompt.palette?.card || c.card,
-                      ]).map((hex, i) => (
-                        <View
-                          key={`${hex}-${i}`}
-                          style={{ width: 16, height: 16, borderRadius: 8, backgroundColor: hex }}
-                        />
-                      ))}
+                      {(() => {
+                        const preview = pendingSavePrompt.palette
+                          ? createThemeColors(theme, pendingSavePrompt.palette)
+                          : c;
+                        return [
+                          preview.primary,
+                          preview.accent,
+                          preview.highlight,
+                          preview.cardTotalBg,
+                          preview.cardCountBg,
+                          preview.card,
+                        ].map((hex, i) => (
+                          <View
+                            key={`${hex}-${i}`}
+                            style={{
+                              width: 16,
+                              height: 16,
+                              borderRadius: 8,
+                              backgroundColor: hex,
+                              borderWidth: 1,
+                              borderColor: c.border,
+                            }}
+                          />
+                        ));
+                      })()}
                     </View>
                   </View>
                 </View>
@@ -670,6 +703,7 @@ export const ThemeStudioModal: React.FC<ThemeStudioModalProps> = ({ visible, onC
                 customUrl={customUrl}
                 isExtracting={isExtracting}
                 extractSuccess={extractSuccess}
+                extractIsError={extractIsError}
                 onSelectPreset={handleSelectPreset}
                 onPickLocalImage={handlePickLocalImage}
                 onChangeCustomUrl={setCustomUrl}

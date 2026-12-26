@@ -24,6 +24,7 @@ export interface AtmosphereTabProps {
   customUrl: string;
   isExtracting: boolean;
   extractSuccess: string | null;
+  extractIsError?: boolean;
   onSelectPreset: (preset: PresetBackground) => void;
   onPickLocalImage: () => void;
   onChangeCustomUrl: (url: string) => void;
@@ -40,6 +41,7 @@ export const AtmosphereTab: React.FC<AtmosphereTabProps> = ({
   customUrl,
   isExtracting,
   extractSuccess,
+  extractIsError = false,
   onSelectPreset,
   onPickLocalImage,
   onChangeCustomUrl,
@@ -194,7 +196,9 @@ export const AtmosphereTab: React.FC<AtmosphereTabProps> = ({
         )}
 
         {extractSuccess && (
-          <Text style={[styles.successBanner, { color: c.success }]}>{extractSuccess}</Text>
+          <Text style={[styles.successBanner, { color: extractIsError ? c.danger : c.success }]}>
+            {extractSuccess}
+          </Text>
         )}
       </View>
     </View>

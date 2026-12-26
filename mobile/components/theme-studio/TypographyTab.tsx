@@ -190,7 +190,12 @@ export const TypographyTab: React.FC<TypographyTabProps> = ({
         <Text
           style={[
             styles.successBanner,
-            { color: fontStatusMsg.includes('Failed') || fontStatusMsg.includes('valid') ? c.accent : c.success },
+            {
+              color:
+                /failed|valid|aren’t supported|could not|error/i.test(fontStatusMsg)
+                  ? c.danger
+                  : c.success,
+            },
           ]}
         >
           {fontStatusMsg}

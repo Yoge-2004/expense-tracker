@@ -312,7 +312,7 @@ export function createThemeColors(
         ? normalizeToHex(activePalette.surface)
         : null;
     elevatedSurface = explicitSurface ?? defaultElevated;
-    inputBg = fromHsl(primaryHsl.h, clampVal(bgSat + 0.04, 0.07, 0.32), 0.090);
+    inputBg = fromHsl(primaryHsl.h, clampVal(bgSat + 0.04, 0.07, 0.32), 0.084);
     cardHover = fromHsl(primaryHsl.h, clampVal(cardSat + 0.05, 0.10, 0.36), 0.192);
     surfaceHover = fromHsl(primaryHsl.h, clampVal(cardSat + 0.06, 0.10, 0.38), 0.218);
     keyBg = fromHsl(primaryHsl.h, clampVal(cardSat + 0.03, 0.09, 0.34), 0.170);

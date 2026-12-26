@@ -218,7 +218,7 @@ class GlobalExceptionHandlerTest {
 
         assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
         assertNotNull(response.getBody());
-        assertTrue(response.getBody().message().contains("Email: must be a valid email"));
+        assertTrue(response.getBody().message().contains("email: must be a valid email"));
         assertTrue(response.getBody().message().contains("passwords must match"));
     }
 
@@ -386,7 +386,7 @@ class GlobalExceptionHandlerTest {
         var response = handler.handleTransactionSystemException(txEx, request);
 
         assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
-        assertEquals("Amount: must be positive", response.getBody().message());
+        assertEquals("amount: must be positive", response.getBody().message());
     }
 
     @Test
