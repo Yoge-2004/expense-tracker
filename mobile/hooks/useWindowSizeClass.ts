@@ -2,7 +2,15 @@
  * @file useWindowSizeClass.ts
  * @description Reactive Android Material 3 Window Size Class hook built on
  * `useWindowDimensions()`, supporting phones, foldables, tablets, ChromeOS,
- * and Googlebook OS resizable desktop windows.
+ * and resizable desktop windows.
+ *
+ * @example
+ * import { useWindowSizeClass } from '../hooks/useWindowSizeClass';
+ *
+ * function DashboardGrid() {
+ *   const { columns, contentPadding, navigationMode } = useWindowSizeClass();
+ *   return <View style={{ paddingHorizontal: contentPadding }} data-mode={navigationMode} />;
+ * }
  */
 
 import { useMemo } from 'react';
@@ -65,6 +73,16 @@ export interface WindowSizeClassInfo {
 /**
  * Pure classifier mapping raw viewport dimensions (dp/px) to Android Material 3
  * Window Size Classes and adaptive layout metrics.
+ *
+ * @param width - Current viewport width in density-independent pixels.
+ * @param height - Current viewport height in density-independent pixels.
+ * @returns Computed {@link WindowSizeClassInfo} layout snapshot.
+ * @example
+ * const tablet = getWindowSizeClass(820, 1180);
+ * // tablet.widthClass === 'medium', tablet.navigationMode === 'rail', tablet.columns === 2
+ *
+ * const desktop = getWindowSizeClass(1440, 900);
+ * // desktop.widthClass === 'large', desktop.navigationMode === 'drawer', desktop.columns === 3
  */
 export function getWindowSizeClass(width: number, height: number): WindowSizeClassInfo {
   const safeWidth = Number.isFinite(width) && width > 0 ? width : 0;
@@ -143,7 +161,11 @@ export function getWindowSizeClass(width: number, height: number): WindowSizeCla
 
 /**
  * Subscribes to live window dimensions and returns memoized Android Window Size Class
- * metadata for responsive layouts across phones, tablets, foldables, and Googlebook OS.
+ * metadata for responsive layouts across phones, tablets, foldables, and desktop windows.
+ *
+ * @returns Memoized {@link WindowSizeClassInfo} updated whenever viewport dimensions change.
+ * @example
+ * const { isAtLeastExpanded, contentWidth } = useWindowSizeClass();
  */
 export function useWindowSizeClass(): WindowSizeClassInfo {
   const { width, height } = useWindowDimensions();

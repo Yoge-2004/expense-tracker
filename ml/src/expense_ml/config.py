@@ -1,3 +1,18 @@
+"""Immutable ML training configuration and deterministic RNG seeding utilities.
+
+Provides validated hyperparameter, data-cap, and quality-gate configuration for
+the Expense Tracker ML training and promotion pipelines, with environment-variable
+overrides for CI, Docker, and Kaggle GPU runs.
+
+Examples:
+    Load default configuration with environment overrides and seed RNGs::
+
+        from expense_ml.config import TrainingConfig, seed_everything
+
+        cfg = TrainingConfig.from_env()
+        seed_everything(cfg.seed)
+"""
+
 from __future__ import annotations
 
 import os
@@ -9,6 +24,7 @@ import numpy as np
 
 
 def _optional_int(value: str | None) -> int | None:
+    """Parses a positive integer environment override, treating ``"auto"`` or ``None`` as unset."""
     if value is None or value.strip().lower() == "auto":
         return None
     parsed = int(value)
@@ -19,6 +35,19 @@ def _optional_int(value: str | None) -> int | None:
 
 @dataclass(frozen=True)
 class TrainingConfig:
+    """Validated, immutable configuration for ML dataset ingestion, training, and promotion.
+
+    All probability thresholds and quality gates (``minimum_accuracy``, ``minimum_macro_f1``,
+    ``confidence_threshold``) are validated in ``__post_init__`` so invalid runs fail fast
+    before allocating GPU or dataset resources.
+
+    Examples:
+        Build from a YAML dictionary or override via environment variables::
+
+            cfg = TrainingConfig.from_mapping({"epochs": 3, "batch_size": 32})
+            prod_cfg = TrainingConfig.from_env(cfg)
+    """
+
     seed: int = 42
     data_dir: Path = Path("data")
     artifacts_dir: Path = Path("artifacts")
@@ -93,6 +122,14 @@ class TrainingConfig:
 
     @classmethod
     def from_mapping(cls, values: dict) -> TrainingConfig:
+        """Constructs a ``TrainingConfig`` from a raw dictionary, coercing path fields to ``Path``.
+
+        Args:
+            values: Mapping of configuration keys (for example parsed from YAML).
+
+        Returns:
+            Validated :class:`TrainingConfig` instance.
+        """
         values = dict(values)
         for key in ("data_dir", "artifacts_dir", "model_dir", "kaggle_input_dir"):
             if key in values:
@@ -101,6 +138,20 @@ class TrainingConfig:
 
     @classmethod
     def from_env(cls, base: TrainingConfig | None = None) -> TrainingConfig:
+        """Applies ``EXPENSE_ML_*`` environment variable overrides onto ``base`` (or defaults).
+
+        Args:
+            base: Optional baseline configuration to extend.
+
+        Returns:
+            New :class:`TrainingConfig` reflecting active environment overrides.
+
+        Examples:
+            >>> import os
+            >>> os.environ["EXPENSE_ML_BATCH_SIZE"] = "32"
+            >>> TrainingConfig.from_env().batch_size
+            32
+        """
         current = base or cls()
         updates = {}
         path_keys = {
@@ -158,6 +209,11 @@ class TrainingConfig:
 
 
 def seed_everything(seed: int) -> None:
+    """Seeds Python ``random``, NumPy, and PyTorch (CPU + CUDA) for reproducible training runs.
+
+    Args:
+        seed: Deterministic integer seed applied across all supported RNG backends.
+    """
     random.seed(seed)
     np.random.seed(seed)
     try:
