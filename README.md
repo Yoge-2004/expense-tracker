@@ -279,6 +279,16 @@ Built with **Apache POI 6.0.0** and **OpenPDF 4.0.0**, every export is structure
 </picture>
 </details>
 
+### Web Studio — Tablet (`820px`) &amp; Mobile (`390px`) Previews
+
+| Web Tablet — Dashboard (`820px`) | Web Tablet — Ledger (`820px`) | Web Tablet — Budgets (`820px`) |
+| :---: | :---: | :---: |
+| <img src="docs/images/website/tablet-dashboard.png" width="280" alt="Web Studio Tablet Dashboard (820px)" /> | <img src="docs/images/website/tablet-expenses.png" width="280" alt="Web Studio Tablet Ledger (820px)" /> | <img src="docs/images/website/tablet-budgets.png" width="280" alt="Web Studio Tablet Budgets (820px)" /> |
+
+| Web Mobile — Dashboard (`390px`) | Web Mobile — Ledger (`390px`) | Web Mobile — Sign-In (`390px`) |
+| :---: | :---: | :---: |
+| <img src="docs/images/website/mobile-dashboard.png" width="220" alt="Web Studio Mobile Dashboard (390px)" /> | <img src="docs/images/website/mobile-expenses.png" width="220" alt="Web Studio Mobile Ledger (390px)" /> | <img src="docs/images/website/mobile-auth.png" width="220" alt="Web Studio Mobile Sign-In (390px)" /> |
+
 <img src="docs/images/animated-divider.svg" alt="" width="100%" />
 
 ## Mobile & Adaptive Desktop Suite
@@ -300,10 +310,27 @@ Built on **Expo SDK 58**, **Expo Router ~58.0**, **React Native 0.88**, **React 
 | :---: | :---: |
 | <img src="docs/images/mobile/planning.png" width="240" alt="Mobile Planning — Recurring Commitments, Category Budgets, and Savings Vaults" /> | <img src="docs/images/mobile/navigation.png" width="240" alt="Mobile Profile — Closed-App Auto-Capture, Daemon APK Updater, Theme Studio, and Security" /> |
 
-#### Adaptive Tablet &amp; Landscape Workspace (`>= 600dp`)
+#### Adaptive Tablet (`820dp` Rail) &amp; Landscape Previews
+
+| Tablet Dashboard (`820dp` Rail) | Tablet Planning &amp; Forecasts (`820dp`) |
+| :---: | :---: |
+| <img src="docs/images/mobile/tablet-dashboard.png" width="380" alt="Mobile App Tablet Dashboard — 84dp Navigation Rail" /> | <img src="docs/images/mobile/tablet-planning.png" width="380" alt="Mobile App Tablet Planning — Budgets, Goals & ML Forecast" /> |
+
 <p align="center">
   <img src="docs/images/mobile/landscape.png" width="820" alt="Mobile Landscape &amp; Tablet View — 84dp Adaptive Navigation Rail and 2-Column Workspace" />
 </p>
+
+#### Adaptive Desktop (`1440px` Persistent Drawer) Previews
+
+| Desktop Command Center (`1440px`) | Desktop Planning &amp; Recurring (`1440px`) |
+| :---: | :---: |
+| <img src="docs/images/mobile/desktop-dashboard.png" width="420" alt="Adaptive Desktop Dashboard — 228dp Persistent Sidebar and Multi-Column Layout" /> | <img src="docs/images/mobile/desktop-planning.png" width="420" alt="Adaptive Desktop Planning — Budgets, Goals & Recurring Rules" /> |
+
+<details>
+<summary><b>View Adaptive Desktop Sign-In (`1440px`)</b></summary>
+<br/>
+<img src="docs/images/mobile/desktop-auth.png" alt="Adaptive Desktop Sign-In — Password, Google OAuth, and Passkeys" width="100%" />
+</details>
 
 ### Mobile Architecture &amp; Adaptive Navigation
 - **Three-Tier Responsive Breakpoints (`useWindowSizeClass`)**:
@@ -411,6 +438,20 @@ Full endpoint payloads and schemas live in [docs/api-specification.md](docs/api-
 </picture>
 
 <img src="docs/images/animated-divider.svg" alt="" width="100%" />
+
+## Production Documentation
+
+Full production engineering guides and API contracts live under [`docs/`](docs/README.md):
+
+| Guide | Coverage |
+| --- | --- |
+| [Documentation Hub](docs/README.md) | Master index of all architecture specs, runbooks, and cross-language doc standards. |
+| [Developer Guide](docs/developer-guide.md) | Local setup, env vars, test suites, `curl` examples, and Javadoc / JSDoc / TSDoc / Python docstring templates. |
+| [Backend Architecture](docs/backend-architecture.md) | Java 27 + Spring Boot 4 modular domain architecture, security, rate limiting, and failover. |
+| [Frontend Architecture](docs/frontend-architecture.md) | Zero-build ES6+ module layering, CSS tokens, `HttpClient`, `EventBus`, and Three.js WebGL scenes. |
+| [Mobile &amp; Adaptive Desktop Architecture](docs/mobile-architecture.md) | Expo Router, Material 3 `useWindowSizeClass` breakpoints, offline vault, and TSX examples. |
+| [ML Architecture &amp; MLOps](docs/ml-architecture.md) | FastAPI microservice, hybrid TF-IDF + DistilBERT pipeline, anomaly detection, and retraining. |
+| [REST API Specification](docs/api-specification.md) | Complete HTTP contract, auth flows, schemas, and error responses. |
 
 ## Repository Layout
 

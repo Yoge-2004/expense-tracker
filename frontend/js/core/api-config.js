@@ -1,20 +1,48 @@
 /**
  * @module core/api-config
- * @description Smart Backend URL Auto-Discovery (Fixes 404 on Dev Ports)
+ * @description Smart backend URL auto-discovery that resolves the active API origin
+ * across Spring Boot (`:8080`), Hugging Face Spaces (`*.hf.space`), Netlify same-origin
+ * proxies (`*.netlify.app`), local dev servers (`localhost`), and static hosts.
+ *
  * @exports resolveApiBase
  * @exports setApiBase
  * @exports buildApiUrl
+ * @exports LOCAL_BACKEND
+ * @exports CLOUD_FALLBACK
+ *
+ * @example
+ *
+ * const url = buildApiUrl("/api/expenses/user/1");
+ * // Override backend target during local debugging:
+ * setApiBase("http://localhost:8080");
  */
 const CLOUD_FALLBACK = "https://yoge-2004-expense-tracker-backend.hf.space";
 const LOCAL_BACKEND  = "http://localhost:8080";
 const STORAGE_KEY    = "et_api_base_url";
 
+/**
+ * Strips one or more trailing forward slashes from a base URL string.
+ *
+ * @param {string} value - Raw URL string.
+ * @returns {string} URL without trailing slashes.
+ */
 function trimTrailingSlashes(value) {
   let end = value.length;
   while (end > 0 && value[end - 1] === "/") end--;
   return value.slice(0, end);
 }
 
+/**
+ * Resolves the active backend base URL using explicit `localStorage` overrides first,
+ * followed by host/port auto-detection.
+ *
+ * @returns {string} Empty string (`""`) for same-origin deployments, or an absolute
+ * `http(s)://...` origin with no trailing slash.
+ * @example
+ * const base = resolveApiBase();
+ * // Returns "" when served by Spring Boot :8080 or Netlify proxy,
+ * // or "http://localhost:8080" when opened via Live Server :5500.
+ */
 export function resolveApiBase() {
   try {
     const custom = localStorage.getItem(STORAGE_KEY);
@@ -43,6 +71,15 @@ export function resolveApiBase() {
   return CLOUD_FALLBACK;
 }
 
+/**
+ * Persists a custom backend origin override in `localStorage`, or clears it when blank.
+ *
+ * @param {string} url - Full `http(s)://` origin or empty string to reset to auto-discovery.
+ * @example
+ * setApiBase("http://localhost:8080");
+ * // Reset to automatic detection:
+ * setApiBase("");
+ */
 export function setApiBase(url) {
   try {
     const clean = trimTrailingSlashes(String(url || "").trim());
@@ -51,6 +88,15 @@ export function setApiBase(url) {
   } catch {}
 }
 
+/**
+ * Builds a fully qualified or same-origin API request URL from a relative path.
+ * Already-absolute `http(s)://` URLs are returned unchanged.
+ *
+ * @param {string} path - Relative API path (e.g. `"/api/health"`) or absolute URL.
+ * @returns {string} Resolved request URL ready for `fetch()`.
+ * @example
+ * const endpoint = buildApiUrl("/api/reports/monthly/user/1?year=2026&month=12");
+ */
 export function buildApiUrl(path) {
   if (/^https?:\/\//i.test(path)) return path;
   const base = resolveApiBase();
