@@ -2,7 +2,7 @@
 
 ## 1. System Topology & Technology Stack
 
-The Expense Tracker enterprise backend is built on **Java 27 (Eclipse Temurin)** and **Spring Boot 4.1.2**, engineered for autonomous cash flow governance, high-concurrency throughput, zero-trust cryptographic security, and multi-cloud database resilience.
+The Expense Tracker enterprise backend is built on **Java 27 (Eclipse Temurin)** and **Spring Boot 4.2.1**, engineered for autonomous cash flow governance, high-concurrency throughput, zero-trust cryptographic security, and multi-cloud database resilience.
 
 ```mermaid
 flowchart TD
@@ -83,7 +83,7 @@ Following a comprehensive audit of architectural health, the backend was decoupl
   * Extracted recurring scheduled commitments into [`RecurringExpenseController`](file:///home/yoge/IdeaProjects/expense-tracker-system/src/main/java/com/example/expensetracker/controller/RecurringExpenseController.java).
 * **Export & Import Engine Separation:**
   * Split monolithic statement processing into [`ExpenseExportService`](file:///home/yoge/IdeaProjects/expense-tracker-system/src/main/java/com/example/expensetracker/service/ExpenseExportService.java), [`IncomeExportService`](file:///home/yoge/IdeaProjects/expense-tracker-system/src/main/java/com/example/expensetracker/service/IncomeExportService.java), and [`FinancialStatementExportService`](file:///home/yoge/IdeaProjects/expense-tracker-system/src/main/java/com/example/expensetracker/service/FinancialStatementExportService.java).
-  * Reusable streaming pipeline with Apache POI 5.5.1 SXSSF (Streaming Workbook) to prevent JVM heap exhaustion during multi-thousand-row Excel dashboard generation.
+  * Reusable streaming pipeline with Apache POI 6.0.0 SXSSF (Streaming Workbook) to prevent JVM heap exhaustion during multi-thousand-row Excel dashboard generation.
 
 ### 2. Open/Closed Principle (OCP) & Strategy Pattern Registry
 The codebase systematically applies the Strategy and Registry patterns to allow seamless extension without modifying existing classes:
