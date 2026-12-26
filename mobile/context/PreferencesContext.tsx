@@ -15,19 +15,18 @@ import React, { createContext, useContext, useState, useEffect, useCallback, use
 import { AppState, useColorScheme } from 'react-native';
 import * as Font from 'expo-font';
 import { safeStorageGet, safeStorageSet, readSavedTheme, persistSavedTheme, apiRequest, getSession } from '../services/api';
-import { Colors, ThemeColors, FontChoice, FontTokens, FontPresets, ensureColorContrast, buildCategoryPalette } from '../constants/theme';
-import { ExtractedPalette, PRESET_BACKGROUNDS } from '../services/paletteExtractor';
+import { ThemeColors, FontChoice, FontTokens, FontPresets } from '../constants/theme';
+import { ExtractedPalette } from '../services/paletteExtractor';
 import { buildBootTheme, writeBootTheme } from '../utils/bootTheme';
-import { cloudUriToLocalWallpaper, wallpaperToCloudUri } from '../utils/wallpaperSync';
-import { clearThemeColorsCache, createThemeColors, resolveActiveFonts } from './themeColorResolver';
+import { createThemeColors, resolveActiveFonts } from './themeColorResolver';
+import {
+  BackgroundAssetConfig,
+  CloudAppearancePayload,
+  applyRemoteAppearancePayload,
+  pushAppearanceSnapshotToCloud,
+} from './appearanceCloudSync';
 
-export interface BackgroundAssetConfig {
-  type: 'preset' | 'custom' | 'none';
-  presetId?: string;
-  uri?: string;
-  overlayOpacity: number; // 0.0 - 0.9
-  blurIntensity?: number; // 0 - 20
-}
+export type { BackgroundAssetConfig } from './appearanceCloudSync';
 
 export const DEFAULT_BG_ASSET: BackgroundAssetConfig = {
   type: 'preset',
@@ -79,7 +78,6 @@ export function PreferencesProvider({
   initialTheme,
   initialPalette,
   initialBgAsset,
-  initialThemeColors,
   initialCustomApplied,
 }: {
   children: React.ReactNode;
@@ -135,6 +133,7 @@ export function PreferencesProvider({
       theme,
     };
   }, [fontChoice, customFontFamily, backgroundAsset, customPalette, theme]);
+
   const pushChainRef = useRef<Promise<void>>(Promise.resolve());
   const pushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pushWaitersRef = useRef<(() => void)[]>([]);
@@ -170,50 +169,7 @@ export function PreferencesProvider({
 
       const executeTask = async () => {
         try {
-          const session = await getSession();
-          if (!session || !session.userId) return;
-
-          const snap = latestAppearanceRef.current;
-          const basePresetId = String(snap.backgroundAsset?.presetId || 'default')
-            .replace(/_(light|dark)$/i, '') || 'default';
-          const modeSuffix = snap.theme === 'light' ? 'light' : 'dark';
-          const preset =
-            PRESET_BACKGROUNDS.find((p) => p.id === basePresetId) ||
-            PRESET_BACKGROUNDS[0];
-          const activePal =
-            snap.customPalette ?? (snap.theme === 'light' ? preset.lightPalette : preset.darkPalette);
-
-          // A wallpaper picked in the app is a local file the website cannot load: send a compressed copy.
-          // '' clears a previous cloud wallpaper (the server only overwrites non-null fields). If a custom
-          // wallpaper cannot be prepared, leave the cloud's wallpaper fields alone rather than send a path.
-          const isCustomWallpaper = snap.backgroundAsset?.type === 'custom' && !!snap.backgroundAsset.uri;
-          const cloudWallpaperUri = isCustomWallpaper
-            ? await wallpaperToCloudUri(snap.backgroundAsset?.uri)
-            : '';
-          const wallpaperUnsyncable = isCustomWallpaper && cloudWallpaperUri === null;
-
-          const payload = {
-            fontChoice: snap.fontChoice,
-            // Send empty string when using a built-in preset so the server clears any previous custom font.
-            customFontFamily: snap.fontChoice === 'custom' ? (snap.customFontFamily ?? '') : '',
-            presetId: `${basePresetId}_${modeSuffix}`,
-            primaryColor: activePal?.primary,
-            primaryGradientEnd: activePal?.primaryGradientEnd,
-            accentColor: activePal?.accent,
-            highlightColor: activePal?.highlight,
-            cardSurface: activePal?.card,
-            surface: activePal?.surface,
-            borderAccent: activePal?.borderAccent,
-            wallpaperType: wallpaperUnsyncable ? undefined : snap.backgroundAsset?.type || 'preset',
-            wallpaperUri: wallpaperUnsyncable ? undefined : cloudWallpaperUri,
-            overlayOpacity: snap.backgroundAsset?.overlayOpacity ?? 0.35,
-            blurIntensity: snap.backgroundAsset?.blurIntensity ?? 0,
-          };
-
-          await apiRequest(`/users/${session.userId}/appearance`, {
-            method: 'PUT',
-            body: JSON.stringify(payload),
-          });
+          await pushAppearanceSnapshotToCloud(latestAppearanceRef.current);
         } catch (e) {
           console.warn('[PreferencesContext] Cloud appearance push skipped/failed:', e);
         }
@@ -249,144 +205,20 @@ export function PreferencesProvider({
         const uid = explicitUserId || (await getSession()).userId;
         if (!uid) return;
 
-        interface CloudAppearancePayload {
-          fontChoice?: string | null;
-          customFontFamily?: string | null;
-          customFontData?: string | null;
-          presetId?: string | null;
-          primaryColor?: string | null;
-          primaryGradientEnd?: string | null;
-          accentColor?: string | null;
-          highlightColor?: string | null;
-          cardSurface?: string | null;
-          surface?: string | null;
-          borderAccent?: string | null;
-          wallpaperType?: string | null;
-          wallpaperUri?: string | null;
-          overlayOpacity?: number | null;
-          blurIntensity?: number | null;
-        }
-
         const remote = await apiRequest<CloudAppearancePayload>(`/users/${uid}/appearance`, { skipCache: true });
         if (!remote) return;
-        // Abort applying this pull if the user edited appearance locally while the request was in flight.
         if (pushTimerRef.current !== null || pushInFlightRef.current || lastLocalEditAtRef.current !== editStartedAt) {
           return;
         }
 
-        const nextFontChoice =
-          remote.fontChoice &&
-            ['grotesk', 'fraunces', 'mono', 'system', 'custom'].includes(remote.fontChoice)
-            ? (remote.fontChoice as FontChoice)
-            : 'fraunces';
-
-        if (
-          remote.fontChoice &&
-          ['grotesk', 'fraunces', 'mono', 'system', 'custom'].includes(remote.fontChoice)
-        ) {
-          setFontChoiceState(nextFontChoice);
-          safeStorageSet('app_font_choice', nextFontChoice).catch(() => { });
-        }
-        if (nextFontChoice === 'custom' && remote.customFontFamily) {
-          setCustomFontFamilyState(remote.customFontFamily);
-          safeStorageSet('app_custom_font_family', remote.customFontFamily).catch(() => { });
-          if (remote.customFontData) {
-            try {
-              await Font.loadAsync({ [remote.customFontFamily]: remote.customFontData });
-              safeStorageSet('app_custom_font_uri', remote.customFontData).catch(() => { });
-            } catch (fontErr) {
-              console.warn('[PreferencesContext] Remote custom font load skipped:', fontErr);
-            }
-          }
-        } else {
-          setCustomFontFamilyState(null);
-          safeStorageSet('app_custom_font_family', '').catch(() => { });
-          safeStorageSet('app_custom_font_uri', '').catch(() => { });
-        }
-
-        const presetMatch = remote.presetId
-          ? String(remote.presetId).match(/^([a-z0-9-]+?)(?:_(light|dark))?$/i)
-          : null;
-        const remoteBasePreset = presetMatch?.[1] || 'default';
-        const remoteMode: 'light' | 'dark' | null =
-          presetMatch?.[2] === 'light' || presetMatch?.[2] === 'dark'
-            ? (presetMatch[2].toLowerCase() as 'light' | 'dark')
-            : (remote.surface === '#f3efe6' || remote.surface === '#FFFFFF' || remote.surface === 'light' ? 'light' : null);
-
-        if (remoteMode) {
-          setTheme((prev) => (prev === remoteMode ? prev : remoteMode));
-          persistSavedTheme(remoteMode).catch(() => { });
-        }
-
-        const remoteIsDefaultPalette =
-          remoteBasePreset === 'default' &&
-          (!remote.primaryColor || ['#c79a3e', '#d4af37', '#e0b454', '#fafafa', '#111113', '#f5f4f0', '#181816', '#0f766e', '#36c2b0', '#1456d9', '#72a4ff', '#6d3b5e', '#daa5cb'].includes(String(remote.primaryColor).toLowerCase())) &&
-          (!remote.accentColor || ['#a23e32', '#e74c3c', '#fb7185', '#a1a1aa', '#52525b', '#f0645c', '#c0392b', '#b45309', '#e59a4b', '#1456d9', '#72a4ff', '#8e6546', '#d2aa87'].includes(String(remote.accentColor).toLowerCase())) &&
-          (!remote.highlightColor || ['#4c7a78', '#0ea5e9', '#38bdf8', '#d4d4d8', '#3f3f46', '#59b4aa', '#2a6f68', '#0e7490', '#5bc0de', '#0a7b52', '#34d399'].includes(String(remote.highlightColor).toLowerCase()));
-
-        if (remote.primaryColor && !remoteIsDefaultPalette) {
-          const fallbackColors = Colors[remoteMode ?? latestAppearanceRef.current.theme];
-          const localPal = latestAppearanceRef.current.customPalette;
-          const samePaletteColors =
-            !!localPal &&
-            localPal.primary.toLowerCase() === String(remote.primaryColor).toLowerCase() &&
-            (!remote.accentColor || localPal.accent.toLowerCase() === String(remote.accentColor).toLowerCase()) &&
-            (!remote.highlightColor || localPal.highlight.toLowerCase() === String(remote.highlightColor).toLowerCase());
-          const pal: ExtractedPalette = {
-            primary: remote.primaryColor,
-            primaryGradientEnd: remote.primaryGradientEnd || remote.primaryColor,
-            accent: remote.accentColor || fallbackColors.accent,
-            highlight: remote.highlightColor || fallbackColors.highlight,
-            card: remote.cardSurface || fallbackColors.card,
-            surface: remote.surface || fallbackColors.surface,
-            borderAccent: remote.borderAccent || fallbackColors.borderAccent,
-            // Preserve locally extracted wallpaper swatches because the cloud schema does not persist paletteColors yet.
-            ...(samePaletteColors && localPal?.paletteColors?.length ? { paletteColors: localPal.paletteColors } : {}),
-          };
-          setCustomPaletteState(pal);
-          safeStorageSet('app_custom_palette', JSON.stringify(pal)).catch(() => { });
-        } else if ('primaryColor' in remote && (!remote.primaryColor || remoteIsDefaultPalette)) {
-          setCustomPaletteState(null);
-          safeStorageSet('app_custom_palette', '').catch(() => { });
-        }
-
-        let appliedCustomWallpaper = false;
-        const remoteType = (remote.wallpaperType as 'preset' | 'custom' | 'none') || 'preset';
-        if (remote.wallpaperType) {
-          // A cloud wallpaper arrives as a data URI or URL; a data URI is stored as a file so only a short
-          // path is kept. One that cannot be used on this device (another device's file path, pushed by an
-          // older version) is ignored and the local wallpaper stays.
-          const localUri = remoteType === 'custom' ? await cloudUriToLocalWallpaper(remote.wallpaperUri) : undefined;
-          if (remoteType !== 'custom' || localUri) {
-            appliedCustomWallpaper = remoteType === 'custom' && !!localUri;
-            const bg: BackgroundAssetConfig = {
-              type: remoteType,
-              presetId: remoteBasePreset,
-              uri: localUri,
-              overlayOpacity:
-                typeof remote.overlayOpacity === 'number' ? remote.overlayOpacity : 0.35,
-              blurIntensity:
-                typeof remote.blurIntensity === 'number' ? remote.blurIntensity : 0,
-            };
-            setBackgroundAssetState(bg);
-            safeStorageSet('app_bg_asset', JSON.stringify(bg)).catch(() => { });
-          }
-        }
-
-        const hasNonDefaultAppearance =
-          appliedCustomWallpaper ||
-          remoteType === 'none' ||
-          remoteBasePreset !== 'default' ||
-          !remoteIsDefaultPalette ||
-          (nextFontChoice !== 'fraunces' && nextFontChoice !== 'grotesk');
-
-        if (hasNonDefaultAppearance) {
-          setIsCustomApplied(true);
-          safeStorageSet('app_custom_applied', 'true').catch(() => { });
-        } else if (remoteType === 'preset' && remoteBasePreset === 'default' && remoteIsDefaultPalette && (nextFontChoice === 'fraunces' || nextFontChoice === 'grotesk')) {
-          setIsCustomApplied(false);
-          safeStorageSet('app_custom_applied', 'false').catch(() => { });
-        }
+        await applyRemoteAppearancePayload(remote, latestAppearanceRef.current, {
+          setFontChoiceState,
+          setCustomFontFamilyState,
+          setTheme,
+          setCustomPaletteState,
+          setBackgroundAssetState,
+          setIsCustomApplied,
+        });
       } catch (e) {
         console.warn('[PreferencesContext] Cloud appearance pull skipped/failed:', e);
       }
@@ -397,7 +229,6 @@ export function PreferencesProvider({
   useEffect(() => {
     let mounted = true;
 
-    // Hydrate saved currency, stealth, and appearance preferences
     Promise.all([
       readSavedTheme(),
       safeStorageGet('user_currency'),
@@ -418,24 +249,19 @@ export function PreferencesProvider({
             customFontAvailable = true;
           } catch (e) {
             console.warn('[PreferencesContext] Saved custom font could not be restored:', e);
-            safeStorageSet('app_custom_font_family', '').catch(() => { });
-            safeStorageSet('app_custom_font_uri', '').catch(() => { });
+            safeStorageSet('app_custom_font_family', '').catch(() => {});
+            safeStorageSet('app_custom_font_uri', '').catch(() => {});
           }
         }
         if (!mounted) return;
         if (!userToggledThemeRef.current && (savedTheme === 'light' || savedTheme === 'dark')) setTheme(savedTheme);
-        if (savedStealth === 'true') {
-          setIsStealthMode(true);
-        }
-        if (savedCurrency) {
-          setCurrency(savedCurrency);
-        }
-        if (savedCustomFont && customFontAvailable) {
-          setCustomFontFamilyState(savedCustomFont);
-        }
+        if (savedStealth === 'true') setIsStealthMode(true);
+        if (savedCurrency) setCurrency(savedCurrency);
+        if (savedCustomFont && customFontAvailable) setCustomFontFamilyState(savedCustomFont);
         if (savedFont && ['grotesk', 'fraunces', 'mono', 'system', 'custom'].includes(savedFont)) {
-          setFontChoiceState(savedFont === 'custom' && !customFontAvailable ? 'fraunces' : savedFont as FontChoice);
+          setFontChoiceState(savedFont === 'custom' && !customFontAvailable ? 'fraunces' : (savedFont as FontChoice));
         }
+
         let hydratedBg: BackgroundAssetConfig | null = null;
         if (savedBg) {
           try {
@@ -476,17 +302,15 @@ export function PreferencesProvider({
           setIsCustomApplied(false);
         }
 
-        // Let the app render once local theme, colors and wallpaper are in place.
         setAppearanceLoaded(true);
 
-        // Check if authenticated session can pull remote appearance
         getSession()
           .then((session) => {
             if (mounted && session?.userId) {
-              syncAppearanceFromCloud(session.userId).catch(() => { });
+              syncAppearanceFromCloud(session.userId).catch(() => {});
             }
           })
-          .catch(() => { });
+          .catch(() => {});
       })
       .catch((e) => {
         console.warn('[PreferencesContext] Error hydrating preferences:', e);
@@ -498,8 +322,6 @@ export function PreferencesProvider({
     };
   }, [syncAppearanceFromCloud]);
 
-  // Pull again when the app returns to the foreground (at most once every 10s), so a change made on the
-  // website or another device shows up promptly without restarting the app.
   const lastCloudPullRef = useRef(0);
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (state) => {
@@ -509,9 +331,9 @@ export function PreferencesProvider({
       lastCloudPullRef.current = now;
       getSession()
         .then((session) => {
-          if (session?.userId) syncAppearanceFromCloud(session.userId).catch(() => { });
+          if (session?.userId) syncAppearanceFromCloud(session.userId).catch(() => {});
         })
-        .catch(() => { });
+        .catch(() => {});
     });
     return () => {
       subscription.remove();
@@ -519,8 +341,6 @@ export function PreferencesProvider({
     };
   }, [syncAppearanceFromCloud]);
 
-  // Keep the start-up snapshot current: the next launch reads it synchronously so even the first frame
-  // (the loader) already wears this theme and wallpaper.
   useEffect(() => {
     writeBootTheme(
       buildBootTheme({ theme, customApplied: isCustomApplied, palette: customPalette, bg: backgroundAsset })
@@ -548,7 +368,7 @@ export function PreferencesProvider({
   const toggleStealthMode = useCallback(async (): Promise<void> => {
     setIsStealthMode((prev) => {
       const next = !prev;
-      safeStorageSet('app_stealth_mode', next ? 'true' : 'false').catch(() => { });
+      safeStorageSet('app_stealth_mode', next ? 'true' : 'false').catch(() => {});
       return next;
     });
   }, []);
@@ -616,11 +436,7 @@ export function PreferencesProvider({
     latestAppearanceRef.current.customPalette = palette;
     setCustomPaletteState(palette);
     try {
-      if (palette) {
-        await safeStorageSet('app_custom_palette', JSON.stringify(palette));
-      } else {
-        await safeStorageSet('app_custom_palette', '');
-      }
+      await safeStorageSet('app_custom_palette', palette ? JSON.stringify(palette) : '');
     } catch (e) {
       console.warn('[PreferencesContext] Failed to save custom palette:', e);
     }
@@ -682,12 +498,10 @@ export function PreferencesProvider({
   );
 
   const themeColors = useMemo(
-    () => {
-      if (!isCustomApplied) {
-        return createThemeColors(theme, null, 'default');
-      }
-      return createThemeColors(theme, customPalette, backgroundAsset.presetId);
-    },
+    () =>
+      isCustomApplied
+        ? createThemeColors(theme, customPalette, backgroundAsset.presetId)
+        : createThemeColors(theme, null, 'default'),
     [isCustomApplied, theme, customPalette, backgroundAsset.presetId]
   );
 
