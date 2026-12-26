@@ -2459,78 +2459,75 @@ body.has-wallpaper .luxe-vault {
   .section-glide-in, .card, .kpi-tile, .tx-row { animation: none !important; transition: none !important; }
 }
 
-/* v1.4.0-admin-mobile-overhaul */
-@media (max-width: 768px) {
+/* v2.0-admin-responsive-overhaul */
+@media (max-width: 960px) {
   body.admin-page .topbar {
-    margin: 10px 10px 4px !important;
-    padding: 12px 14px !important;
+    margin: 12px 12px 6px !important;
+    padding: 14px 16px !important;
     border-radius: 16px !important;
     flex-direction: column;
     align-items: stretch !important;
-    gap: 10px !important;
+    gap: 12px !important;
     height: auto !important;
   }
   body.admin-page .topbar-left {
     width: 100%;
+    display: flex;
     flex-wrap: wrap;
     justify-content: flex-start !important;
     align-items: center;
-    gap: 6px 8px !important;
+    gap: 8px 10px !important;
   }
   body.admin-page .topbar-left h1 {
-    width: 100%;
-    font-size: 1.2rem !important;
-    line-height: 1.2;
-    white-space: normal !important;
+    font-size: 1.32rem !important;
+    line-height: 1.15;
+    white-space: nowrap !important;
+    margin-right: 4px !important;
   }
   body.admin-page .topbar-right {
     width: 100%;
-    display: grid !important;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 6px !important;
-    align-items: stretch;
-  }
-  body.admin-page .topbar-right #openCreateUserBtn {
-    grid-column: 1 / -1;
+    display: flex !important;
+    flex-wrap: wrap !important;
+    gap: 8px !important;
+    align-items: center;
+    justify-content: flex-start;
   }
   body.admin-page .topbar-right .btn {
     min-height: 36px;
     justify-content: center;
-    text-align: center;
     white-space: nowrap;
-    padding: 7px 10px !important;
+    padding: 7px 13px !important;
     font-size: 0.78rem !important;
   }
   body.admin-page .topbar-right [data-toggle-theme] {
-    width: 100% !important;
+    width: 36px !important;
+    min-width: 36px !important;
+    padding: 0 !important;
+    margin-left: auto;
   }
+}
 
+@media (max-width: 768px) {
   body.admin-page .shell {
-    padding: 10px 10px 56px !important;
-    gap: 12px !important;
+    padding: 10px 12px 56px !important;
+    gap: 14px !important;
   }
   body.admin-page .shell > .card {
-    padding: 14px 12px !important;
+    padding: 16px 14px !important;
     border-radius: 16px !important;
   }
 
-  /* 6-KPI Executive Plinth */
+  /* 6-KPI Executive Grid with clean gaps */
   body.admin-page .kpi-4.admin-kpi-6 {
-    padding: 0 !important;
+    padding: 10px !important;
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-    gap: 0 !important;
+    gap: 10px !important;
     border-radius: 16px !important;
   }
   body.admin-page .kpi-4.admin-kpi-6 > .kpi-tile {
-    padding: 12px !important;
-    border-right: 1px solid var(--line-soft) !important;
-    border-bottom: 1px solid var(--line-soft) !important;
-  }
-  body.admin-page .kpi-4.admin-kpi-6 > .kpi-tile:nth-child(2n) {
-    border-right: 0 !important;
-  }
-  body.admin-page .kpi-4.admin-kpi-6 > .kpi-tile:nth-last-child(-n+2) {
-    border-bottom: 0 !important;
+    padding: 14px !important;
+    border: 1px solid var(--line-soft) !important;
+    border-radius: 13px !important;
   }
   body.admin-page .kpi-val {
     font-size: clamp(1rem, 4.4vw, 1.25rem) !important;
@@ -2857,3 +2854,199 @@ body.has-wallpaper .luxe-vault {
 .tx-row::before, .tx-row::after { display: none !important; content: none !important; }
 .tx-row { transition: background-color 0.14s ease, border-color 0.14s ease !important; }
 .tx-row:hover { transform: none !important; box-shadow: none !important; }
+/* ==========================================================================
+   v2.0 Architectural Editorial Dashboard & Admin Redesign
+   ========================================================================== */
+
+/* 1. Calmer, high-craft Left Navigation Rail */
+.rail-brand {
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line-soft);
+  margin-bottom: 4px;
+}
+.rail-nav {
+  gap: 3px;
+}
+.nav-btn {
+  border: 1px solid transparent !important;
+  border-radius: 11px !important;
+  padding: 9px 12px !important;
+  font-weight: 500;
+  color: var(--ink-2);
+}
+.nav-btn:hover:not(.active) {
+  background: var(--surface-2) !important;
+  color: var(--ink) !important;
+  transform: translateX(2px);
+}
+.nav-btn.active {
+  background: rgba(var(--c1-rgb), 0.14) !important;
+  border-color: rgba(var(--c1-rgb), 0.28) !important;
+  color: var(--ink) !important;
+  font-weight: 600 !important;
+  box-shadow: inset 3px 0 0 var(--c1) !important;
+}
+.nav-btn.active svg {
+  color: var(--c1) !important;
+}
+.nav-btn.active .nav-cnt {
+  background: rgba(var(--c1-rgb), 0.22) !important;
+  color: var(--c1) !important;
+  border: 0 !important;
+}
+html[data-theme="light"] .nav-btn.active {
+  background: rgba(var(--c1-rgb), 0.12) !important;
+  border-color: rgba(var(--c1-rgb), 0.24) !important;
+  color: var(--ink) !important;
+  box-shadow: inset 3px 0 0 var(--c1) !important;
+}
+html[data-theme="light"] .nav-btn.active svg {
+  color: var(--c1) !important;
+}
+html[data-theme="light"] .nav-btn.active .nav-cnt {
+  background: rgba(var(--c1-rgb), 0.16) !important;
+  color: var(--c1) !important;
+}
+
+/* Ghost-style secondary rail tools separated cleanly from primary nav */
+#railCatsBtn,
+#railHelpBtn,
+#customizeLayoutBtn,
+.rail > .btn-block {
+  background: transparent !important;
+  border: 1px solid transparent !important;
+  color: var(--ink-2) !important;
+  padding: 8px 12px !important;
+  border-radius: 10px !important;
+  font-weight: 500 !important;
+  box-shadow: none !important;
+}
+#railCatsBtn {
+  margin-top: 10px !important;
+  padding-top: 12px !important;
+  border-top: 1px solid var(--line-soft) !important;
+  border-radius: 0 0 10px 10px !important;
+}
+#railCatsBtn:hover,
+#railHelpBtn:hover,
+#customizeLayoutBtn:hover,
+.rail > .btn-block:hover {
+  background: var(--surface-2) !important;
+  color: var(--ink) !important;
+  transform: translateX(2px);
+}
+
+/* 2. Refined Topbar CTA & Utility Spacing */
+.topbar-right .btn-primary {
+  padding: 8px 15px !important;
+  border-radius: 10px !important;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--c1) 92%, #ffffff 8%), var(--c1)) !important;
+  color: var(--btn-ink) !important;
+  border: 1px solid color-mix(in srgb, var(--c1) 78%, #ffffff 22%) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 2px 8px -2px rgba(0, 0, 0, 0.3) !important;
+}
+html[data-theme="light"] .topbar-right .btn-primary {
+  color: #ffffff !important;
+}
+
+/* 3. Architectural KPI Tiles — Replace heavy 3px top neon borders with crisp hairline depth */
+.kpi-4 {
+  gap: 12px !important;
+  padding: 12px !important;
+}
+.kpi-4 > .kpi-tile,
+.kpi-4 > .kpi-tile.card-accent-inflow,
+.kpi-4 > .kpi-tile.card-accent-outflow,
+.kpi-4 > .kpi-tile.card-accent-sec,
+.kpi-4 > .kpi-tile.card-accent-warn,
+.kpi-4 > .kpi-tile.card-accent-fig {
+  border: 1px solid var(--line-soft) !important;
+  border-top: 1px solid var(--line-soft) !important;
+  border-radius: 14px !important;
+  background: color-mix(in srgb, var(--surface-2) 86%, var(--surface-solid)) !important;
+  box-shadow: inset 0 1px 0 var(--rim) !important;
+  padding: 16px 18px !important;
+}
+.kpi-4 > .kpi-tile.card-accent-inflow  { box-shadow: inset 0 2px 0 rgba(var(--c2-rgb), 0.72) !important; }
+.kpi-4 > .kpi-tile.card-accent-outflow { box-shadow: inset 0 2px 0 rgba(var(--c3-rgb), 0.72) !important; }
+.kpi-4 > .kpi-tile.card-accent-sec     { box-shadow: inset 0 2px 0 rgba(var(--c1-rgb), 0.72) !important; }
+.kpi-4 > .kpi-tile.card-accent-warn    { box-shadow: inset 0 2px 0 rgba(var(--c4-rgb), 0.72) !important; }
+.kpi-4 > .kpi-tile.card-accent-fig     { box-shadow: inset 0 2px 0 rgba(var(--c5-rgb), 0.72) !important; }
+
+.kpi-4 > .kpi-tile:hover {
+  transform: translateY(-2px);
+  border-color: rgba(var(--c1-rgb), 0.35) !important;
+}
+
+/* 4. Hero Reserve Vault — Balanced Density & Clean Mobile Tray-3 */
+.luxe-vault {
+  border: 1px solid rgba(var(--c1-rgb), 0.28) !important;
+  background:
+    radial-gradient(560px circle at 96% -12%, rgba(var(--c1-rgb), 0.15), transparent 56%),
+    radial-gradient(460px circle at -8% 108%, rgba(var(--c4-rgb), 0.09), transparent 54%),
+    var(--surface-solid) !important;
+}
+.luxe-vault .tray-3 {
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  gap: 10px !important;
+  margin-top: 14px !important;
+  padding-top: 14px !important;
+  border-top: 1px solid var(--line-soft) !important;
+}
+.luxe-vault .tray-3 > .tray-box {
+  background: color-mix(in srgb, var(--surface-2) 72%, transparent) !important;
+  border: 1px solid var(--line-soft) !important;
+  border-top: 1px solid var(--line-soft) !important;
+  border-radius: 12px !important;
+  padding: 12px 14px !important;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+@media (max-width: 600px) {
+  .luxe-vault .tray-3 {
+    grid-template-columns: 1fr !important;
+    gap: 8px !important;
+  }
+  .luxe-vault .tray-3 > .tray-box {
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    padding: 11px 14px !important;
+    border-right: 1px solid var(--line-soft) !important;
+  }
+  .luxe-vault .tray-3 > .tray-box:first-child {
+    padding-left: 14px !important;
+  }
+  .luxe-vault .tray-3 > .tray-box:last-child {
+    border-right: 1px solid var(--line-soft) !important;
+  }
+}
+
+/* 5. Workspace Tabs & Admin Tabs Scroll Fade Hint on Mobile */
+@media (max-width: 960px) {
+  .workspace-tabs,
+  body.admin-page #adminTabs {
+    -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 88%, transparent 100%);
+    mask-image: linear-gradient(90deg, #000 0%, #000 88%, transparent 100%);
+    padding-right: 28px !important;
+  }
+}
+
+/* 6. Admin Registered Users Header Single-Row Alignment on Desktop */
+@media (min-width: 900px) {
+  body.admin-page #adm-panel-users .sec-head > div:last-child {
+    flex-wrap: nowrap;
+  }
+}
+/* Ensure all primary CTAs inside dashboard/admin (including Instant Log) use unified satin palette accent */
+.btn.btn-primary {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--c1) 92%, #ffffff 8%), var(--c1)) !important;
+  color: var(--btn-ink) !important;
+  border: 1px solid color-mix(in srgb, var(--c1) 78%, #ffffff 22%) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 2px 8px -2px rgba(0, 0, 0, 0.28) !important;
+}
+html[data-theme="light"] .btn.btn-primary {
+  color: #ffffff !important;
+}
