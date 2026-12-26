@@ -1,79 +1,21 @@
-import { saveFileToDevice } from "../utils/fileDownloader";
 /**
  * @file MonthlyReportModal.tsx
- * @description Monthly Financial Report generation & dispatch modal.
- * Dynamically computes available years & months based on account inception date.
- * Authenticated HTML report generation and system share sheet integration.
+ * @description Monthly Financial Report period-selector modal shell.
+ * Delegates state, inception calculation, and export/email dispatch to
+ * `useMonthlyReportController` and statement preview rendering to `MonthlyReportPreviewModal`.
  */
 
-import { styles } from './reports/monthlyReportStyles';
-import React, { useState, useEffect, useRef } from 'react';
-import {
-  StyleSheet,
-  View,
-  TouchableOpacity,
-  useWindowDimensions,
-} from 'react-native';
-import { ThemedText as Text } from './ThemedText';
+import React from 'react';
+import { TouchableOpacity, View, useWindowDimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import * as FileSystem from 'expo-file-system/legacy';
-import * as Haptics from 'expo-haptics';
-import { Colors } from '../constants/theme';
-import { ThemedScrollView } from './ThemedScrollbar';
+import { ThemedText as Text } from './ThemedText';
 import { AnimatedSheetModal, AppButton, ModalHeader } from './ui';
-import { useAuth } from '../context/AuthContext';
-import { useAlert } from '../context/AlertContext';
-import { apiRequest, ApiError, getEffectiveApiBaseUrl, getSession } from '../services/api';
-import { getCurrencySymbol } from '../services/currency';
-import { parseLocalDate } from '../utils/date';
-
-// Dynamic dimensions calculated inside component
-
-const ALL_MONTHS = [
-  { num: 1, name: 'Jan', full: 'January' },
-  { num: 2, name: 'Feb', full: 'February' },
-  { num: 3, name: 'Mar', full: 'March' },
-  { num: 4, name: 'Apr', full: 'April' },
-  { num: 5, name: 'May', full: 'May' },
-  { num: 6, name: 'Jun', full: 'June' },
-  { num: 7, name: 'Jul', full: 'July' },
-  { num: 8, name: 'Aug', full: 'August' },
-  { num: 9, name: 'Sep', full: 'September' },
-  { num: 10, name: 'Oct', full: 'October' },
-  { num: 11, name: 'Nov', full: 'November' },
-  { num: 12, name: 'Dec', full: 'December' },
-];
-
-interface TransferProgressInfo {
-  active: boolean;
-  type: 'export' | 'import';
-  filename: string;
-  stage: string;
-  percent: number;
-  detail?: string;
-  done?: boolean;
-}
-
-interface CategoryBreakdownItem {
-  categoryName: string;
-  totalAmount: number;
-  percentage: number;
-}
-
-interface TopExpenseItem {
-  description: string;
-  expenseDate: string;
-  categoryName?: string;
-  amount: number;
-}
-
-interface MonthlyReportData {
-  totalOutflow?: number;
-  dailyAverage?: number;
-  insights?: string[];
-  categoryBreakdown?: CategoryBreakdownItem[];
-  topExpenses?: TopExpenseItem[];
-}
+import { styles } from './reports/monthlyReportStyles';
+import { MonthlyReportPreviewModal } from './reports/MonthlyReportPreviewModal';
+import {
+  ALL_MONTHS,
+  useMonthlyReportController,
+} from '../hooks/useMonthlyReportController';
 
 interface MonthlyReportModalProps {
   visible: boolean;
@@ -81,427 +23,37 @@ interface MonthlyReportModalProps {
 }
 
 export const MonthlyReportModal: React.FC<MonthlyReportModalProps> = ({ visible, onClose }) => {
-  const { userId, userName, theme, currency, themeColors } = useAuth();
-  const { showAlert } = useAlert();
-  const c = themeColors || Colors[theme || 'dark'];
-  const currSym = getCurrencySymbol(currency);
-
   const { width } = useWindowDimensions();
   const isLargeScreen = width >= 600;
   const modalEffectiveWidth = Math.min(width - 40, 560);
   const monthChipWidth = Math.floor((modalEffectiveWidth - 48) / 4);
 
-  const today = new Date();
-  const currentYear = today.getFullYear();
-  const currentMonth = today.getMonth() + 1; // 1-indexed
-
-  // Dynamic Inception Bounds
-  const [startYear, setStartYear] = useState<number>(currentYear);
-  const [startMonth, setStartMonth] = useState<number>(currentMonth);
-  const [availableYears, setAvailableYears] = useState<number[]>([currentYear]);
-
-  // Selection
-  const [selectedYear, setSelectedYear] = useState<number>(currentYear);
-  const [selectedMonth, setSelectedMonth] = useState<number>(currentMonth);
-  const [loading, setLoading] = useState(false);
-  const [transferProgress, setTransferProgress] = useState<TransferProgressInfo | null>(null);
-  const progressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useEffect(() => {
-    return () => {
-      if (progressTimerRef.current) {
-        clearTimeout(progressTimerRef.current);
-        progressTimerRef.current = null;
-      }
-    };
-  }, []);
-
-  // Structured Report & HTML Preview state
-  const [reportData, setReportData] = useState<MonthlyReportData | null>(null);
-  const [previewHtml, setPreviewHtml] = useState<string | null>(null);
-  const [showPreviewModal, setShowPreviewModal] = useState(false);
-
-  /**
-   * Discovers earliest transaction or account start date.
-   */
-  useEffect(() => {
-    async function determineInception() {
-      if (!userId || !visible) return;
-      try {
-        const expenses = await apiRequest(`/expenses/user/${userId}`);
-        if (Array.isArray(expenses) && expenses.length > 0) {
-          // Find earliest date
-          const dates = expenses
-            .map((e) => e.expenseDate)
-            .filter(Boolean)
-            .sort((a, b) => a.localeCompare(b));
-          if (dates.length > 0) {
-            const earliest = parseLocalDate(dates[0]) ?? new Date(dates[0]);
-            const eYear = earliest.getFullYear();
-            const eMonth = earliest.getMonth() + 1;
-            if (!Number.isNaN(eYear) && eYear >= 2020 && eYear <= currentYear) {
-              setStartYear(eYear);
-              setStartMonth(eMonth);
-
-              const yearsList: number[] = [];
-              for (let y = eYear; y <= currentYear; y++) {
-                yearsList.push(y);
-              }
-              setAvailableYears(yearsList.reverse()); // Latest first
-              setSelectedYear(currentYear);
-              setSelectedMonth(currentMonth);
-              return;
-            }
-          }
-        }
-      } catch (e) {
-        console.warn('[MonthlyReportModal] Could not compute inception date:', e);
-      }
-      // Fallback
-      setStartYear(currentYear);
-      setStartMonth(1);
-      setAvailableYears([currentYear]);
-      setSelectedYear(currentYear);
-      setSelectedMonth(currentMonth);
-    }
-
-    if (visible) {
-      void determineInception();
-    }
-  }, [visible, userId, currentMonth, currentYear]);
-
-  /**
-   * Determines if a specific month in the selected year is selectable.
-   */
-  const isMonthValid = (monthNum: number): boolean => {
-    if (selectedYear === currentYear && monthNum > currentMonth) {
-      return false; // Future month
-    }
-    if (selectedYear === startYear && monthNum < startMonth) {
-      return false; // Month prior to account start
-    }
-    return true;
-  };
-
-  /**
-   * Fetches both the authenticated JSON report and HTML document from backend.
-   */
-  const handleFetchReport = async () => {
-    if (!userId) return;
-    setLoading(true);
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-    try {
-      const session = await getSession();
-      const token = session?.token;
-
-      // 1. Fetch JSON structured report
-      const jsonRes = await apiRequest<MonthlyReportData>(
-        `/reports/monthly/user/${userId}?year=${selectedYear}&month=${selectedMonth}`
-      );
-      setReportData(jsonRes);
-
-      // 2. Fetch authenticated standalone HTML report
-      const headers: Record<string, string> = {};
-      if (token) {
-        headers['Authorization'] = `Bearer ${token}`;
-      }
-
-      const htmlRes = await fetch(
-        `${getEffectiveApiBaseUrl()}/reports/monthly/user/${userId}/html?year=${selectedYear}&month=${selectedMonth}`,
-        { headers }
-      );
-
-      if (htmlRes.ok) {
-        const text = await htmlRes.text();
-        setPreviewHtml(text);
-      }
-
-      setShowPreviewModal(true);
-    } catch (err: unknown) {
-      console.warn('[MonthlyReportModal] Failed to generate monthly report:', err);
-      const msg = err instanceof ApiError ? err.message : 'Could not generate report for the selected month.';
-      showAlert('Report Unavailable', msg, undefined, 'error');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  /**
-   * Dispatches email report with SMTP configuration guard.
-   */
-  const handleSendEmail = async () => {
-    if (!userId) return;
-    setLoading(true);
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-    try {
-      // 1. Check if backend SMTP mail service is enabled
-      let isEmailConfigured = false;
-      try {
-        const configRes = await apiRequest<{ emailVerificationEnabled?: boolean }>('/auth/config');
-        if (configRes && typeof configRes.emailVerificationEnabled === 'boolean') {
-          isEmailConfigured = configRes.emailVerificationEnabled;
-        }
-      } catch {
-        isEmailConfigured = false;
-      }
-
-      if (!isEmailConfigured) {
-        showAlert(
-          'Email Not Configured',
-          'The backend mail server is not configured. Opening your Financial Statement in HTML view directly.',
-          [
-            { text: 'Cancel', style: 'cancel' },
-            {
-              text: 'Open HTML Statement',
-              style: 'default',
-              onPress: () => handleFetchReport(),
-            },
-          ],
-          'warning'
-        );
-        return;
-      }
-
-      // 2. Dispatch monthly report email via backend
-      await apiRequest(
-        `/reports/monthly/user/${userId}/send-email?year=${selectedYear}&month=${selectedMonth}`,
-        { method: 'POST' }
-      );
-      const monthObj = ALL_MONTHS.find((m) => m.num === selectedMonth);
-      showAlert(
-        'Statement Dispatched',
-        `The ${monthObj?.full} ${selectedYear} financial statement was emailed successfully.`,
-        undefined,
-        'success'
-      );
-      onClose();
-    } catch (err: unknown) {
-      const msg = err instanceof ApiError ? err.message : 'Could not dispatch monthly report email.';
-      showAlert('Dispatch Failed', msg, undefined, 'error');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleExportPdf = async () => {
-    if (!userId) return;
-    setLoading(true);
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-    const monthObj = ALL_MONTHS.find((m) => m.num === selectedMonth);
-    const filename = `ExpenseTracker_Statement_${monthObj?.name || 'Report'}_${selectedYear}.pdf`;
-    try {
-      const storageDir = FileSystem.cacheDirectory || FileSystem.documentDirectory;
-      if (!storageDir) {
-        throw new Error('Device storage directory is unavailable.');
-      }
-      setTransferProgress({
-        active: true,
-        type: 'export',
-        filename,
-        stage: 'Generating PDF statement...',
-        percent: 25,
-        detail: `Aggregating period: ${monthObj?.full || 'Report'} ${selectedYear}`,
-      });
-
-      const padMonth = String(selectedMonth).padStart(2, '0');
-      const lastDay = new Date(selectedYear, selectedMonth, 0).getDate();
-      const from = `${selectedYear}-${padMonth}-01`;
-      const to = `${selectedYear}-${padMonth}-${String(lastDay).padStart(2, '0')}`;
-      const params = new URLSearchParams({
-        from,
-        to,
-        currency: currency || 'INR',
-      });
-      const uri = `${storageDir}${filename}`;
-      const url = `${getEffectiveApiBaseUrl()}/reports/user/${userId}/export/range/pdf?${params.toString()}`;
-
-      const session = await getSession();
-      const token = session?.token;
-      const downloadResumable = FileSystem.createDownloadResumable(
-        url,
-        uri,
-        { headers: token ? { Authorization: `Bearer ${token}` } : {} },
-        (downloadData) => {
-          const total = downloadData.totalBytesExpectedToWrite;
-          const written = downloadData.totalBytesWritten;
-          const pct = total > 0 ? Math.round((written / total) * 100) : 75;
-          setTransferProgress({
-            active: true,
-            type: 'export',
-            filename,
-            stage: 'Streaming PDF document...',
-            percent: Math.min(95, Math.max(30, pct)),
-            detail: total > 0 ? `${Math.round(written / 1024)} KB / ${Math.round(total / 1024)} KB (${pct}%)` : `${Math.round(written / 1024)} KB received`,
-          });
-        }
-      );
-      const result = await downloadResumable.downloadAsync();
-      if (!result || result.status !== 200) {
-        throw new Error(`Server returned HTTP ${result?.status || 500}`);
-      }
-      setTransferProgress({
-        active: true,
-        type: 'export',
-        filename,
-        stage: 'Saving to device...',
-        percent: 98,
-        detail: 'Ready to write to local storage',
-      });
-      await saveFileToDevice(result.uri, filename, 'application/pdf', 'com.adobe.pdf', {
-        onComplete: () => showAlert('Download Complete', `${filename} saved successfully!`, undefined, 'success')
-      });
-      setTransferProgress({
-        active: true,
-        type: 'export',
-        filename,
-        stage: 'PDF exported successfully!',
-        percent: 100,
-        done: true,
-      });
-      if (progressTimerRef.current) clearTimeout(progressTimerRef.current);
-      progressTimerRef.current = setTimeout(() => setTransferProgress(null), 3000);
-    } catch (err: unknown) {
-      setTransferProgress(null);
-      const msg = err instanceof Error ? err.message : 'Could not export PDF statement.';
-      showAlert('PDF Export Failed', msg, undefined, 'error');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleExportExcel = async () => {
-    if (!userId) return;
-    setLoading(true);
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-    const monthObj = ALL_MONTHS.find((m) => m.num === selectedMonth);
-    const filename = `ExpenseTracker_Workbook_${monthObj?.name || 'Report'}_${selectedYear}.xlsx`;
-    try {
-      const storageDir = FileSystem.cacheDirectory || FileSystem.documentDirectory;
-      if (!storageDir) {
-        throw new Error('Device storage directory is unavailable.');
-      }
-      setTransferProgress({
-        active: true,
-        type: 'export',
-        filename,
-        stage: 'Generating Excel workbook...',
-        percent: 25,
-        detail: `Aggregating period: ${monthObj?.full || 'Report'} ${selectedYear}`,
-      });
-
-      const padMonth = String(selectedMonth).padStart(2, '0');
-      const lastDay = new Date(selectedYear, selectedMonth, 0).getDate();
-      const from = `${selectedYear}-${padMonth}-01`;
-      const to = `${selectedYear}-${padMonth}-${String(lastDay).padStart(2, '0')}`;
-      const params = new URLSearchParams({
-        from,
-        to,
-        currency: currency || 'INR',
-      });
-      const uri = `${storageDir}${filename}`;
-      const url = `${getEffectiveApiBaseUrl()}/reports/user/${userId}/export/range/excel?${params.toString()}`;
-
-      const session = await getSession();
-      const token = session?.token;
-      const downloadResumable = FileSystem.createDownloadResumable(
-        url,
-        uri,
-        { headers: token ? { Authorization: `Bearer ${token}` } : {} },
-        (downloadData) => {
-          const total = downloadData.totalBytesExpectedToWrite;
-          const written = downloadData.totalBytesWritten;
-          const pct = total > 0 ? Math.round((written / total) * 100) : 75;
-          setTransferProgress({
-            active: true,
-            type: 'export',
-            filename,
-            stage: 'Streaming Excel document...',
-            percent: Math.min(95, Math.max(30, pct)),
-            detail: total > 0 ? `${Math.round(written / 1024)} KB / ${Math.round(total / 1024)} KB (${pct}%)` : `${Math.round(written / 1024)} KB received`,
-          });
-        }
-      );
-      const result = await downloadResumable.downloadAsync();
-      if (!result || result.status !== 200) {
-        throw new Error(`Server returned HTTP ${result?.status || 500}`);
-      }
-      setTransferProgress({
-        active: true,
-        type: 'export',
-        filename,
-        stage: 'Saving to device...',
-        percent: 98,
-        detail: 'Ready to write to local storage',
-      });
-      await saveFileToDevice(result.uri, filename, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'com.microsoft.excel.xlsx', {
-        onComplete: () => showAlert('Download Complete', `${filename} saved successfully!`, undefined, 'success')
-      });
-      setTransferProgress({
-        active: true,
-        type: 'export',
-        filename,
-        stage: 'Workbook exported successfully!',
-        percent: 100,
-        done: true,
-      });
-      if (progressTimerRef.current) clearTimeout(progressTimerRef.current);
-      progressTimerRef.current = setTimeout(() => setTransferProgress(null), 3000);
-    } catch (err: unknown) {
-      setTransferProgress(null);
-      const msg = err instanceof Error ? err.message : 'Could not export Excel workbook.';
-      showAlert('Excel Export Failed', msg, undefined, 'error');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  /**
-   * Generates physical .html file on device storage and dispatches native file share dialog.
-   */
-  const handleShareHtml = async () => {
-    if (!previewHtml) {
-      showAlert('Notice', 'HTML report content is still compiling. Please retry in a moment.', undefined, 'info');
-      return;
-    }
-    try {
-      Haptics.selectionAsync().catch(() => {});
-      const sanitizedName = (userName || 'User').trim().replace(/[^a-zA-Z0-9_-]/g, '_') || 'User';
-      const fileName = `${sanitizedName}_Financial_Statement_${selectedYear}_${String(selectedMonth).padStart(2, '0')}.html`;
-      const fileUri = `${FileSystem.cacheDirectory}${fileName}`;
-
-      // Write standalone HTML document to device cache
-      await FileSystem.writeAsStringAsync(fileUri, previewHtml, {
-        encoding: FileSystem.EncodingType.UTF8,
-      });
-
-      // Dismiss modals before invoking native system share dialog so Android Dialog window does not block touches
-      setShowPreviewModal(false);
-      onClose();
-
-      setTimeout(async () => {
-        try {
-          await saveFileToDevice(
-            fileUri,
-            fileName,
-            "text/html",
-            "public.html"
-          );
-        } catch (shareErr: unknown) {
-          console.warn('[MonthlyReportModal] Delayed share invocation error:', shareErr);
-        }
-      }, 300);
-    } catch (e: unknown) {
-      console.warn('[MonthlyReportModal] File sharing failed:', e);
-      const msg = e instanceof Error ? e.message : 'Could not export HTML statement file.';
-      showAlert('Export Error', msg, undefined, 'error');
-    }
-  };
-
-  const selectedMonthObj = ALL_MONTHS.find((m) => m.num === selectedMonth);
+  const {
+    c,
+    currSym,
+    startYear,
+    startMonth,
+    availableYears,
+    selectedYear,
+    selectedMonth,
+    selectedMonthObj,
+    loading,
+    transferProgress,
+    reportData,
+    showPreviewModal,
+    setShowPreviewModal,
+    isMonthValid,
+    selectYear,
+    selectMonth,
+    handleFetchReport,
+    handleSendEmail,
+    handleExportPdf,
+    handleExportExcel,
+    handleShareHtml,
+  } = useMonthlyReportController(visible, onClose);
 
   return (
     <>
-      {/* Main Period Selection Modal */}
       <AnimatedSheetModal
         visible={visible}
         onClose={onClose}
@@ -528,318 +80,210 @@ export const MonthlyReportModal: React.FC<MonthlyReportModalProps> = ({ visible,
           closeLabel="Close financial summary"
         />
 
-            {/* Transfer Progress Bar */}
-            {transferProgress && transferProgress.active && (
-              <View style={[styles.transferCard, { backgroundColor: c.inputBg, borderColor: transferProgress.done ? c.success : c.primary }]}>
-                <View style={styles.transferHeader}>
-                  <View style={styles.transferIconCol}>
-                    <View style={[styles.transferIconBox, { backgroundColor: (transferProgress.done ? c.success : c.primary) + '25' }]}>
-                      <Ionicons
-                        name={transferProgress.done ? 'checkmark-circle' : 'cloud-download-outline'}
-                        size={22}
-                        color={transferProgress.done ? c.success : c.primary}
-                      />
-                    </View>
-                    <View style={{ flex: 1, minWidth: 0 }}>
-                      <Text style={[styles.transferFilename, { color: c.text }]} numberOfLines={1}>
-                        {transferProgress.filename}
-                      </Text>
-                      <Text style={[styles.transferStage, { color: transferProgress.done ? c.success : c.textMuted }]} numberOfLines={1}>
-                        {transferProgress.stage}
-                      </Text>
-                    </View>
-                  </View>
-                  <Text style={[styles.transferPct, { color: transferProgress.done ? c.success : c.primary }]}>
-                    {Math.round(transferProgress.percent)}%
-                  </Text>
-                </View>
-                <View style={[styles.transferTrack, { backgroundColor: c.card }]}>
-                  <View
-                    style={[
-                      styles.transferFill,
-                      {
-                        width: `${Math.min(100, Math.max(5, transferProgress.percent))}%`,
-                        backgroundColor: transferProgress.done ? c.success : c.primary,
-                      },
-                    ]}
+        {transferProgress && transferProgress.active && (
+          <View
+            style={[
+              styles.transferCard,
+              {
+                backgroundColor: c.inputBg,
+                borderColor: transferProgress.done ? c.success : c.primary,
+              },
+            ]}
+          >
+            <View style={styles.transferHeader}>
+              <View style={styles.transferIconCol}>
+                <View
+                  style={[
+                    styles.transferIconBox,
+                    { backgroundColor: (transferProgress.done ? c.success : c.primary) + '25' },
+                  ]}
+                >
+                  <Ionicons
+                    name={transferProgress.done ? 'checkmark-circle' : 'cloud-download-outline'}
+                    size={22}
+                    color={transferProgress.done ? c.success : c.primary}
                   />
                 </View>
-                {transferProgress.detail && (
-                  <Text style={[styles.transferDetail, { color: c.textMuted }]}>
-                    {transferProgress.detail}
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text style={[styles.transferFilename, { color: c.text }]} numberOfLines={1}>
+                    {transferProgress.filename}
                   </Text>
-                )}
+                  <Text
+                    style={[
+                      styles.transferStage,
+                      { color: transferProgress.done ? c.success : c.textMuted },
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {transferProgress.stage}
+                  </Text>
+                </View>
               </View>
-            )}
-
-            {/* Year Selector */}
-            <Text style={[styles.sectionLabel, { color: c.textMuted }]}>ACTIVE YEARS</Text>
-            <View style={styles.yearRow}>
-              {availableYears.map((y) => {
-                const isSelected = selectedYear === y;
-                return (
-                  <TouchableOpacity
-                    key={y}
-                    activeOpacity={0.8}
-                    onPress={() => {
-                      Haptics.selectionAsync().catch(() => {});
-                      setSelectedYear(y);
-                      // Adjust selected month if invalid in new year
-                      if (y === currentYear && selectedMonth > currentMonth) {
-                        setSelectedMonth(currentMonth);
-                      } else if (y === startYear && selectedMonth < startMonth) {
-                        setSelectedMonth(startMonth);
-                      }
-                    }}
-                    style={[
-                      styles.yearChip,
-                      {
-                        backgroundColor: isSelected ? c.primary : c.inputBg,
-                        borderColor: isSelected ? c.primary : c.border,
-                      },
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.yearChipText,
-                        {
-                          color: isSelected ? (c.onPrimary) : c.text,
-                          fontWeight: isSelected ? '800' : '600',
-                        },
-                      ]}
-                    >
-                      {y}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-
-            {/* Month Selector Grid */}
-            <Text style={[styles.sectionLabel, { color: c.textMuted }]}>SELECT MONTH</Text>
-            <View style={styles.monthsGrid}>
-              {ALL_MONTHS.map((m) => {
-                const isSelected = selectedMonth === m.num;
-                const isValid = isMonthValid(m.num);
-
-                return (
-                  <TouchableOpacity
-                    key={m.num}
-                    activeOpacity={0.8}
-                    disabled={!isValid}
-                    onPress={() => {
-                      Haptics.selectionAsync().catch(() => {});
-                      setSelectedMonth(m.num);
-                    }}
-                    style={[
-                      styles.monthChip,
-                      {
-                        width: monthChipWidth,
-                        backgroundColor: isSelected ? c.primary : (isValid ? c.inputBg : 'transparent'),
-                        borderColor: isSelected ? c.primary : (isValid ? c.border : 'rgba(150,150,150,0.15)'),
-                        opacity: isValid ? 1 : 0.3,
-                      },
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.monthChipText,
-                        {
-                          color: isSelected
-                            ? (c.onPrimary)
-                            : (isValid ? c.text : c.textMuted),
-                          fontWeight: isSelected ? '800' : '600',
-                        },
-                      ]}
-                    >
-                      {m.name}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-
-            {/* Selected Period Banner */}
-            <View style={[styles.summaryBanner, { backgroundColor: c.primary + '14', borderColor: c.primary + '30' }]}>
-              <Ionicons name="calendar" size={16} color={c.primary} />
-              <Text style={[styles.summaryBannerText, { color: c.text }]}>
-                Report Period: <Text style={{ fontWeight: '800', color: c.primary }}>{selectedMonthObj?.full} {selectedYear}</Text>
+              <Text style={[styles.transferPct, { color: transferProgress.done ? c.success : c.primary }]}>
+                {Math.round(transferProgress.percent)}%
               </Text>
             </View>
-
-            {/* Action Buttons */}
-            <View style={styles.actionsCol}>
-              <AppButton
-                colors={c}
-                label="View financial statement"
-                icon="document-text-outline"
-                variant="primary"
-                size="lg"
-                loading={loading}
-                onPress={handleFetchReport}
+            <View style={[styles.transferTrack, { backgroundColor: c.card }]}>
+              <View
+                style={[
+                  styles.transferFill,
+                  {
+                    width: `${Math.min(100, Math.max(5, transferProgress.percent))}%`,
+                    backgroundColor: transferProgress.done ? c.success : c.primary,
+                  },
+                ]}
               />
-
-              <AppButton
-                colors={c}
-                label="Email statement"
-                icon="mail-outline"
-                variant="tonal"
-                size="md"
-                disabled={loading}
-                onPress={handleSendEmail}
-              />
-
-              <View style={{ flexDirection: 'row', gap: 10, marginTop: 2 }}>
-                <AppButton
-                  colors={c}
-                  label="Export PDF"
-                  icon="document-text-outline"
-                  variant="ghost"
-                  size="md"
-                  disabled={loading}
-                  onPress={handleExportPdf}
-                  style={{ flex: 1 }}
-                />
-
-                <AppButton
-                  colors={c}
-                  label="Export Excel"
-                  icon="grid-outline"
-                  variant="ghost"
-                  size="md"
-                  disabled={loading}
-                  onPress={handleExportExcel}
-                  style={{ flex: 1 }}
-                />
-              </View>
             </View>
-      </AnimatedSheetModal>
+            {transferProgress.detail && (
+              <Text style={[styles.transferDetail, { color: c.textMuted }]}>
+                {transferProgress.detail}
+              </Text>
+            )}
+          </View>
+        )}
 
-      {/* Visual Report & HTML Statement Viewer Modal */}
-      <AnimatedSheetModal
-        visible={showPreviewModal}
-        onClose={() => setShowPreviewModal(false)}
-        handleColor={c.textMuted + '40'}
-        sheetStyle={[
-          styles.previewCard,
-          {
-            backgroundColor: c.surface,
-            borderBottomLeftRadius: isLargeScreen ? 28 : 0,
-            borderBottomRightRadius: isLargeScreen ? 28 : 0,
-            maxWidth: 620,
-            width: '100%',
-            alignSelf: 'center',
-            borderWidth: 0,
-          },
-        ]}
-      >
-        <View style={{ paddingHorizontal: 20, paddingTop: 6 }}>
-          <ModalHeader
-            colors={c}
-            title={`${selectedMonthObj?.full} ${selectedYear}`}
-            subtitle="Consolidated monthly ledger & analysis"
-            icon="reader-outline"
-            onClose={() => setShowPreviewModal(false)}
-            closeLabel="Close statement preview"
-          />
+        <Text style={[styles.sectionLabel, { color: c.textMuted }]}>ACTIVE YEARS</Text>
+        <View style={styles.yearRow}>
+          {availableYears.map((y) => {
+            const isSelected = selectedYear === y;
+            return (
+              <TouchableOpacity
+                key={y}
+                activeOpacity={0.8}
+                onPress={() => selectYear(y)}
+                style={[
+                  styles.yearChip,
+                  {
+                    backgroundColor: isSelected ? c.primary : c.inputBg,
+                    borderColor: isSelected ? c.primary : c.border,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.yearChipText,
+                    {
+                      color: isSelected ? c.onPrimary : c.text,
+                      fontWeight: isSelected ? '800' : '600',
+                    },
+                  ]}
+                >
+                  {y}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
         </View>
 
-            {/* Scrollable Report Content */}
-            <ThemedScrollView
-              style={styles.previewScroll}
-              contentContainerStyle={styles.previewScrollContent}
-              showsVerticalScrollIndicator={true}
-            >
-              {reportData && (
-                <>
-                  {/* Top Matrix Highlights */}
-                  <View style={styles.reportHighlightGrid}>
-                    <View style={[styles.reportHighlightCard, { backgroundColor: c.inputBg, borderColor: c.border }]}>
-                      <Text style={[styles.rhLabel, { color: c.textMuted }]}>TOTAL OUTFLOW</Text>
-                      <Text style={[styles.rhVal, { color: c.text }]}>
-                        {currSym}{Number(reportData.totalOutflow || 0).toLocaleString('en-IN')}
-                      </Text>
-                    </View>
-                    <View style={[styles.reportHighlightCard, { backgroundColor: c.inputBg, borderColor: c.border }]}>
-                      <Text style={[styles.rhLabel, { color: c.textMuted }]}>DAILY AVERAGE</Text>
-                      <Text style={[styles.rhVal, { color: c.teal }]}>
-                        {currSym}{Number(reportData.dailyAverage || 0).toLocaleString('en-IN')}/d
-                      </Text>
-                    </View>
-                  </View>
+        <Text style={[styles.sectionLabel, { color: c.textMuted }]}>SELECT MONTH</Text>
+        <View style={styles.monthsGrid}>
+          {ALL_MONTHS.map((m) => {
+            const isSelected = selectedMonth === m.num;
+            const isValid = isMonthValid(m.num);
+            return (
+              <TouchableOpacity
+                key={m.num}
+                activeOpacity={0.8}
+                disabled={!isValid}
+                onPress={() => selectMonth(m.num)}
+                style={[
+                  styles.monthChip,
+                  {
+                    width: monthChipWidth,
+                    backgroundColor: isSelected ? c.primary : isValid ? c.inputBg : 'transparent',
+                    borderColor: isSelected ? c.primary : isValid ? c.border : 'rgba(150,150,150,0.15)',
+                    opacity: isValid ? 1 : 0.3,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.monthChipText,
+                    {
+                      color: isSelected ? c.onPrimary : isValid ? c.text : c.textMuted,
+                      fontWeight: isSelected ? '800' : '600',
+                    },
+                  ]}
+                >
+                  {m.name}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
 
-                  {/* Executive Insights */}
-                  {Array.isArray(reportData.insights) && reportData.insights.length > 0 && (
-                    <View style={[styles.reportSectionBox, { backgroundColor: c.inputBg, borderColor: c.border }]}>
-                      <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 8 }}><Ionicons name="bulb-outline" size={15} color={c.primary} /><Text style={[styles.reportSectionTitle, { color: c.primary, marginBottom: 0 }]}>Executive Insights</Text></View>
-                      {reportData.insights.map((ins: string, idx: number) => {
-                        const cleanIns = ins.replace(/<[^>]*>?/gm, ''); // strip html tags for clean display
-                        return (
-                          <Text key={idx} style={[styles.insightItemText, { color: c.text }]}>
-                            • {cleanIns}
-                          </Text>
-                        );
-                      })}
-                    </View>
-                  )}
+        <View
+          style={[
+            styles.summaryBanner,
+            { backgroundColor: c.primary + '14', borderColor: c.primary + '30' },
+          ]}
+        >
+          <Ionicons name="calendar" size={16} color={c.primary} />
+          <Text style={[styles.summaryBannerText, { color: c.text }]}>
+            Report Period:{' '}
+            <Text style={{ fontWeight: '800', color: c.primary }}>
+              {selectedMonthObj?.full} {selectedYear}
+            </Text>
+          </Text>
+        </View>
 
-                  {/* Category Breakdown */}
-                  {Array.isArray(reportData.categoryBreakdown) && reportData.categoryBreakdown.length > 0 && (
-                    <View style={[styles.reportSectionBox, { backgroundColor: c.inputBg, borderColor: c.border }]}>
-                      <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 8 }}><Ionicons name="pie-chart-outline" size={15} color={c.text} /><Text style={[styles.reportSectionTitle, { color: c.text, marginBottom: 0 }]}>Category Breakdown</Text></View>
-                      {reportData.categoryBreakdown.map((cat: CategoryBreakdownItem, idx: number) => (
-                        <View key={idx} style={[styles.catRow, { borderBottomColor: c.border }]}>
-                          <Text style={[styles.catRowName, { color: c.text }]}>{cat.categoryName}</Text>
-                          <View style={styles.catRowRight}>
-                            <Text style={[styles.catRowAmt, { color: c.text }]}>
-                              {currSym}{Number(cat.totalAmount || 0).toLocaleString('en-IN')}
-                            </Text>
-                            <Text style={[styles.catRowPct, { color: c.textMuted }]}>
-                              ({cat.percentage}%)
-                            </Text>
-                          </View>
-                        </View>
-                      ))}
-                    </View>
-                  )}
+        <View style={styles.actionsCol}>
+          <AppButton
+            colors={c}
+            label="View financial statement"
+            icon="document-text-outline"
+            variant="primary"
+            size="lg"
+            loading={loading}
+            onPress={handleFetchReport}
+          />
 
-                  {/* Top Expenses */}
-                  {Array.isArray(reportData.topExpenses) && reportData.topExpenses.length > 0 && (
-                    <View style={[styles.reportSectionBox, { backgroundColor: c.inputBg, borderColor: c.border }]}>
-                      <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 8 }}><Ionicons name="trending-down-outline" size={15} color={c.text} /><Text style={[styles.reportSectionTitle, { color: c.text, marginBottom: 0 }]}>Peak Outflow Transactions</Text></View>
-                      {reportData.topExpenses.map((exp: TopExpenseItem, idx: number) => (
-                        <View key={idx} style={[styles.topExpRow, { borderBottomColor: c.border }]}>
-                          <View style={{ flex: 1 }}>
-                            <Text style={[styles.topExpDesc, { color: c.text }]} numberOfLines={1}>
-                              {exp.description}
-                            </Text>
-                            <Text style={[styles.topExpDate, { color: c.textMuted }]}>
-                              {exp.expenseDate} · {exp.categoryName || 'General'}
-                            </Text>
-                          </View>
-                          <Text style={[styles.topExpAmt, { color: c.text }]}>
-                            -{currSym}{Number(exp.amount || 0).toLocaleString('en-IN')}
-                          </Text>
-                        </View>
-                      ))}
-                    </View>
-                  )}
-                </>
-              )}
-            </ThemedScrollView>
+          <AppButton
+            colors={c}
+            label="Email statement"
+            icon="mail-outline"
+            variant="tonal"
+            size="md"
+            disabled={loading}
+            onPress={handleSendEmail}
+          />
 
-            {/* Action Bar */}
-            <View style={styles.previewActions}>
-              <AppButton
-                colors={c}
-                label="Share / export HTML statement"
-                icon="share-social-outline"
-                variant="primary"
-                size="lg"
-                onPress={handleShareHtml}
-              />
-            </View>
+          <View style={{ flexDirection: 'row', gap: 10, marginTop: 2 }}>
+            <AppButton
+              colors={c}
+              label="Export PDF"
+              icon="document-text-outline"
+              variant="ghost"
+              size="md"
+              disabled={loading}
+              onPress={handleExportPdf}
+              style={{ flex: 1 }}
+            />
+
+            <AppButton
+              colors={c}
+              label="Export Excel"
+              icon="grid-outline"
+              variant="ghost"
+              size="md"
+              disabled={loading}
+              onPress={handleExportExcel}
+              style={{ flex: 1 }}
+            />
+          </View>
+        </View>
       </AnimatedSheetModal>
+
+      <MonthlyReportPreviewModal
+        visible={showPreviewModal}
+        onClose={() => setShowPreviewModal(false)}
+        colors={c}
+        isLargeScreen={isLargeScreen}
+        title={`${selectedMonthObj?.full} ${selectedYear}`}
+        currSym={currSym}
+        reportData={reportData}
+        onShareHtml={handleShareHtml}
+      />
     </>
   );
 };
