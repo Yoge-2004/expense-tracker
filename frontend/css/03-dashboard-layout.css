@@ -68,7 +68,7 @@
 .topbar {
   position: sticky; top: 0; z-index: 25;
   background: color-mix(in srgb, var(--bg) 84%, transparent);
-  backdrop-filter: blur(10px); border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
   padding: 12px 24px; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
 }
 .topbar-left, .topbar-right { display: flex; align-items: center; gap: 8px; min-width: 0; }
@@ -1977,8 +1977,6 @@ html[data-theme="light"] .tx-row:hover {
    NEXT-LEVEL DASHBOARD ARCHITECTURE — Luminous Rail, Bento KPIs & Rows
    ========================================================================== */
 .topbar {
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
   border-bottom: 1px solid var(--line-soft);
 }
 
