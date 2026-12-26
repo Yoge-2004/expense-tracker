@@ -8,12 +8,40 @@ export const unwrapList = (data) =>
   Array.isArray(data) ? data : (Array.isArray(data?.content) ? data.content : (Array.isArray(data?.users) ? data.users : []));
 
 export function classifyLogLevel(levelRaw = "", text = "") {
-  const s = `${levelRaw} ${text}`.toUpperCase();
-  if (/ERROR|FATAL|EXCEPTION|FAIL|DELETE|REVOKE|DENIED|5\d\d/.test(s)) return { cls: "lvl-error", label: levelRaw || "ERROR" };
-  if (/WARN|LOCK|DISABLE|TIMEOUT|4\d\d|RETRY/.test(s)) return { cls: "lvl-warn", label: levelRaw || "WARN" };
-  if (/SUCCESS|APPROVED|CREATE|READY|LOADED|STARTED|200|201|ONLINE/.test(s)) return { cls: "lvl-ok", label: levelRaw || "OK" };
-  if (/DEBUG|TRACE/.test(s)) return { cls: "lvl-debug", label: levelRaw || "DEBUG" };
-  return { cls: "lvl-info", label: levelRaw || "INFO" };
+  const lvl = String(levelRaw || "").trim().toUpperCase();
+
+  // 1. Honor explicit standard log levels first so message text (ports like :35648, words like "failed" in WARN) never corrupts badge colors
+  if (lvl === "ERROR" || lvl === "FATAL" || lvl === "CRITICAL" || lvl === "SEVERE") {
+    return { cls: "lvl-error", label: lvl };
+  }
+  if (lvl === "WARN" || lvl === "WARNING") {
+    return { cls: "lvl-warn", label: "WARN" };
+  }
+  if (lvl === "INFO") {
+    return { cls: "lvl-info", label: "INFO" };
+  }
+  if (lvl === "DEBUG" || lvl === "TRACE") {
+    return { cls: "lvl-debug", label: lvl };
+  }
+  if (lvl === "OK" || lvl === "SUCCESS") {
+    return { cls: "lvl-ok", label: lvl };
+  }
+
+  // 2. Fallback heuristic only for untyped lines (raw stdout, tqdm, or audit action names)
+  const s = `${lvl} ${text}`.toUpperCase();
+  if (/\b(ERROR|FATAL|CRITICAL|EXCEPTION|TRACEBACK|FAILED|FAIL|DENIED|REVOKED|DELETED)\b|(?:HTTP\/1\.[01]"\s+|STATUS\s+|->\s*)5\d\d\b/.test(s)) {
+    return { cls: "lvl-error", label: lvl || "ERROR" };
+  }
+  if (/\b(WARN|WARNING|LOCKED|DISABLED|TIMEOUT|TIMED_OUT|RETRY)\b|(?:HTTP\/1\.[01]"\s+|STATUS\s+|->\s*)4\d\d\b/.test(s)) {
+    return { cls: "lvl-warn", label: lvl || "WARN" };
+  }
+  if (/\b(SUCCESS|APPROVED|PROMOTED|COMPLETED|READY|ONLINE)\b/.test(s)) {
+    return { cls: "lvl-ok", label: lvl || "OK" };
+  }
+  if (/\b(DEBUG|TRACE)\b/.test(s)) {
+    return { cls: "lvl-debug", label: lvl || "DEBUG" };
+  }
+  return { cls: "lvl-info", label: lvl || "INFO" };
 }
 
 export function renderLogEntry({ level = "", ts = "", logger = "", msg = "" }) {
@@ -41,7 +69,7 @@ export function renderStructuredLogLine(line) {
     const afterTs = txt.slice(tsEnd).trimStart();
     const lvlEnd = afterTs.indexOf(" ");
     const lvl = lvlEnd > 0 ? afterTs.slice(0, lvlEnd).toUpperCase() : "";
-    if (["ERROR", "WARN", "INFO", "DEBUG", "TRACE"].includes(lvl)) {
+    if (["ERROR", "WARN", "WARNING", "INFO", "DEBUG", "TRACE"].includes(lvl)) {
       return renderLogEntry({ ts, level: lvl, msg: afterTs.slice(lvlEnd).trimStart() });
     }
   }

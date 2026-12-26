@@ -1,6 +1,8 @@
 package com.example.expensetracker.domain.admin.service.ops;
 
 import java.io.File;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.lang.management.ManagementFactory;
 import java.lang.management.OperatingSystemMXBean;
 import java.sql.Connection;
@@ -88,8 +90,15 @@ public class AdminSystemOpsServiceImpl implements AdminSystemOpsService {
             log.debug("Notice reading OS physical memory: {}", LoggingUtils.sanitize(ex.getMessage()));
         }
 
+        long[] cgroupMemMb = readCgroupMemoryMb();
+        if (cgroupMemMb != null) {
+            totalPhysRam = cgroupMemMb[1];
+            freePhysRam = Math.max(0L, cgroupMemMb[1] - cgroupMemMb[0]);
+        }
         if (totalPhysRam <= 0) totalPhysRam = maxMb * 2L;
-        long usedPhysRam = Math.max(usedMb, totalPhysRam - freePhysRam);
+        long usedPhysRam = cgroupMemMb != null
+                ? Math.max(usedMb, cgroupMemMb[0])
+                : Math.max(usedMb, totalPhysRam - freePhysRam);
 
         long diskTotalGb = 0;
         long diskFreeGb = 0;
@@ -280,5 +289,46 @@ public class AdminSystemOpsServiceImpl implements AdminSystemOpsService {
         int options = masked.indexOf(';');
         if (options >= 0) masked = masked.substring(0, options);
         return JDBC_USERINFO_PATTERN.matcher(masked).replaceFirst("$1");
+    }
+
+    /**
+     * Reads Linux container memory usage and limit (MB) from cgroup v2 or v1 when running inside
+     * Docker / Hugging Face Spaces so telemetry reflects the full container RAM (e.g., 16 GB) rather
+     * than only the JVM heap or host physical memory.
+     */
+    private long[] readCgroupMemoryMb() {
+        long[] v2 = readCgroupPairMb(
+                Path.of("/sys/fs/cgroup/memory.current"),
+                Path.of("/sys/fs/cgroup/memory.max"));
+        if (v2 != null) {
+            return v2;
+        }
+        return readCgroupPairMb(
+                Path.of("/sys/fs/cgroup/memory/memory.usage_in_bytes"),
+                Path.of("/sys/fs/cgroup/memory/memory.limit_in_bytes"));
+    }
+
+    private long[] readCgroupPairMb(Path currentPath, Path limitPath) {
+        try {
+            if (!Files.isReadable(currentPath) || !Files.isReadable(limitPath)) {
+                return null;
+            }
+            String limitRaw = Files.readString(limitPath).trim();
+            if (limitRaw.isEmpty() || "max".equalsIgnoreCase(limitRaw)) {
+                return null;
+            }
+            long limitBytes = Long.parseLong(limitRaw);
+            // Ignore sentinel unlimited values (~9e18 on cgroup v1)
+            if (limitBytes <= 0 || limitBytes > 1024L * BYTES_PER_GB) {
+                return null;
+            }
+            long currentBytes = Long.parseLong(Files.readString(currentPath).trim());
+            long totalMb = Math.max(1L, limitBytes / BYTES_PER_MB);
+            long usedMb = Math.clamp(currentBytes / BYTES_PER_MB, 1L, totalMb);
+            return new long[]{usedMb, totalMb};
+        } catch (Exception ex) {
+            log.debug("Notice probing cgroup memory: {}", LoggingUtils.sanitize(ex.getMessage()));
+            return null;
+        }
     }
 }
