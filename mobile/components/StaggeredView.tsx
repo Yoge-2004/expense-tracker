@@ -1,3 +1,15 @@
+/**
+ * @module components/StaggeredView
+ * @description Staggered entrance animation wrapper that sequences list/card children using
+ * index-based delays while respecting `useReducedMotion`.
+ *
+ * @example
+ * ```tsx
+ * <StaggeredView index={2}>
+ *   <TransactionRow item={expense} />
+ * </StaggeredView>
+ * ```
+ */
 import React, { useEffect, useState } from 'react';
 import { Animated, ViewStyle, StyleProp } from 'react-native';
 import { useReducedMotion } from '../hooks/useReducedMotion';

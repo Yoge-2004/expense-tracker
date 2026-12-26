@@ -1,3 +1,13 @@
+/**
+ * @module hooks/useExpenseForm
+ * @description Stateful form hook (`useExpenseForm`) handling expense creation/editing,
+ * `isValidDateString` validation, ML category suggestion, and receipt OCR hydration.
+ *
+ * @example
+ * ```ts
+ * const expenseForm = useExpenseForm({ onSuccess: () => router.back() });
+ * ```
+ */
 import { useState, useEffect, useRef, useCallback } from 'react';
 import * as Haptics from 'expo-haptics';
 import * as DocumentPicker from 'expo-document-picker';

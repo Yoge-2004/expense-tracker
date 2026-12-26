@@ -1,3 +1,17 @@
+/**
+ * @module components/ExportImportModal
+ * @description Modal sheet for exporting expense/income ledgers (CSV, Excel, PDF) and importing
+ * bank statements or tabular spreadsheets via background transfer jobs.
+ *
+ * @example
+ * ```tsx
+ * <ExportImportModal
+ *   visible={isExportOpen}
+ *   onClose={() => setExportOpen(false)}
+ *   expenses={expenses}
+ * />
+ * ```
+ */
 import React, { useEffect, useMemo, useState, useCallback } from 'react';
 import {
   AppState,

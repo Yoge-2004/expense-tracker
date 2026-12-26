@@ -1,3 +1,15 @@
+"""TF-IDF + calibrated linear classifier for fast, low-memory expense categorization.
+
+Implements :class:`TfidfCategoryModel` and :class:`PredictionBatch` for CPU-friendly
+training, deterministic serialization, and sub-millisecond batch inference.
+
+Examples:
+    Predict categories for a batch of descriptions::
+
+        from expense_ml.models.tfidf import TfidfCategoryModel
+        # batch = model.predict(["Starbucks Coffee", "Netflix Subscription"])
+"""
+
 from __future__ import annotations
 
 import json

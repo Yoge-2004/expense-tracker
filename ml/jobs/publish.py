@@ -1,3 +1,14 @@
+"""Artifact and dataset publishing job for Hugging Face Hub repositories.
+
+Uploads promoted model artifacts, integrity manifests, and curated training
+datasets with retry handling, revision validation, and redirect protection.
+
+Examples:
+    Publish promoted model artifacts via CLI::
+
+        python -m ml.jobs.publish --help
+"""
+
 from __future__ import annotations
 
 import ipaddress

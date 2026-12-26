@@ -1,6 +1,6 @@
 /**
  * @module ui/custom-select
- * @description Scrollable, Searchable Portal Custom Dropdown (v52) - Viewport-fixed portal (never clipped inside modals) - Allows smooth scrolling inside the menu (ignores self-scroll events!) - Auto-adds a live search box for long lists (> 8 options, e.g. 48 currencies)
+ * @description Scrollable, Searchable Portal Custom Dropdown - Viewport-fixed portal (never clipped inside modals) - Allows smooth scrolling inside the menu (ignores self-scroll events!) - Auto-adds a live search box for long lists (> 8 options, e.g. 48 currencies)
  * @exports initCustomSelects
  */
 import { esc } from "../core/formatters.js";

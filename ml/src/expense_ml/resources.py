@@ -1,3 +1,16 @@
+"""Hardware resource configuration and output directory bootstrap helpers.
+
+Configures CPU thread counts, BLAS/OpenMP environment defaults, and ensures
+artifact, cache, and report directories exist before training or inference.
+
+Examples:
+    Configure runtime resources for a pipeline config::
+
+        from expense_ml.resources import configure_resources, ensure_output_dirs
+        configure_resources(config)
+        ensure_output_dirs(config)
+"""
+
 from __future__ import annotations
 
 import contextlib

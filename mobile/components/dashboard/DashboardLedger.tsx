@@ -1,3 +1,18 @@
+/**
+ * @module components/dashboard/DashboardLedger
+ * @description Paginated, searchable transaction ledger section supporting expense and income
+ * segment switching, swipe-to-edit/delete actions, and empty-state guidance.
+ *
+ * @example
+ * ```tsx
+ * <DashboardLedger
+ *   items={filteredExpenses}
+ *   currency="USD"
+ *   onEdit={handleEditExpense}
+ *   onDelete={handleDeleteExpense}
+ * />
+ * ```
+ */
 import React, { memo, useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import {
   View,

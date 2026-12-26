@@ -1,3 +1,17 @@
+"""Canonical expense category taxonomy and display-name mapping utilities.
+
+Maps heterogeneous upstream dataset labels and user-provided aliases into the
+Expense Tracker's canonical category slugs (:func:`canonicalize_category`) and
+human-readable UI labels (:func:`display_category`).
+
+Examples:
+    Canonicalize and format a raw category label::
+
+        from expense_ml.data.taxonomy import canonicalize_category, display_category
+        slug = canonicalize_category("groceries & supermarket")
+        label = display_category(slug)
+"""
+
 from __future__ import annotations
 
 from collections.abc import Mapping

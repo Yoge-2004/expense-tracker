@@ -1,3 +1,12 @@
+/**
+ * @module app/expo-auth-session
+ * @description OAuth2 redirect callback screen for `expo-auth-session` Google Sign-In flows.
+ * Completes the browser auth session handshake and routes the user back to the active app stack.
+ *
+ * @example
+ * // Registered automatically by Expo Router at `/expo-auth-session`
+ * // Redirect URI: expensetracker://expo-auth-session
+ */
 import React, { useEffect } from 'react';
 import { View, ActivityIndicator } from 'react-native';
 import * as WebBrowser from 'expo-web-browser';

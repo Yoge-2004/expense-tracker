@@ -1,3 +1,13 @@
+/**
+ * @module components/AnimatedProgressBar
+ * @description Smoothly animated horizontal progress bar used across budget utilization cards
+ * and savings goal milestone trackers.
+ *
+ * @example
+ * ```tsx
+ * <AnimatedProgressBar progress={0.72} color="#10b981" height={8} />
+ * ```
+ */
 import React, { useEffect, useState } from 'react';
 import { View, Animated, StyleSheet, ViewStyle, StyleProp } from 'react-native';
 import { useReducedMotion } from '../hooks/useReducedMotion';

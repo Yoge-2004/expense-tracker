@@ -1,6 +1,6 @@
 /**
  * @module spatial/liquid-vault
- * @description Living Spring-Wave Liquid Reserve Tank (v68) Zero-click ambient physics inside flagship cards across all pages: - Dashboard (.metal-card): liquid fill reflects live Savings Rate - Auth (.auth-card) & Admin (.admin-hero): subtle living mineral tide - Ripples naturally as your pointer glides across the card (no clicking) - Gently sloshes on scroll inertia or live financial updates
+ * @description Living Spring-Wave Liquid Reserve Tank Zero-click ambient physics inside flagship cards across all pages: - Dashboard (.metal-card): liquid fill reflects live Savings Rate - Auth (.auth-card) & Admin (.admin-hero): subtle living mineral tide - Ripples naturally as your pointer glides across the card (no clicking) - Gently sloshes on scroll inertia or live financial updates
  * @exports LiquidVaultTank
  */
 import { earnedTotal, netSpent } from "../core/finance-math.js";

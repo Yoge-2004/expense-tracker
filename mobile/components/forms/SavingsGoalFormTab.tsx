@@ -1,3 +1,13 @@
+/**
+ * @module components/forms/SavingsGoalFormTab
+ * @description Form tab for defining or updating savings goals with target amounts, deadlines,
+ * and optional automated recurring deposit rules.
+ *
+ * @example
+ * ```tsx
+ * <SavingsGoalFormTab form={savingsGoalForm} />
+ * ```
+ */
 import React, { memo } from 'react';
 import {
   View,

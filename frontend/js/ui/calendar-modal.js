@@ -1,6 +1,6 @@
 /**
  * @module ui/calendar-modal
- * @description Zero-Friction Luxury Calendar Picker Modal (v39) 1-tap date presets, Day -> Month -> Year drill-down, keyboard Escape, and full support for both <input type="date"> and <input type="month">.
+ * @description Zero-Friction Luxury Calendar Picker Modal 1-tap date presets, Day -> Month -> Year drill-down, keyboard Escape, and full support for both <input type="date"> and <input type="month">.
  * @exports CalendarPickerModal
  */
 const MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];

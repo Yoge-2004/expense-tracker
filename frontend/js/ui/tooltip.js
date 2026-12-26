@@ -1,6 +1,6 @@
 /**
  * @module ui/tooltip
- * @description Global Viewport-Clamped Glass Tooltip & Custom HTML5 Constraint Validation Bubble Engine (v84) 1) Upgrades all [title] & [data-tooltip] elements across every page 2) Suppresses ugly native browser "Please fill out this field" popups on ALL required/pattern/email/minlength forms and displays a crisp glass validation bubble anchored directly to the invalid field.
+ * @description Global Viewport-Clamped Glass Tooltip & Custom HTML5 Constraint Validation Bubble Engine 1) Upgrades all [title] & [data-tooltip] elements across every page 2) Suppresses ugly native browser "Please fill out this field" popups on ALL required/pattern/email/minlength forms and displays a crisp glass validation bubble anchored directly to the invalid field.
  * @exports initTooltips
  */
 export function initTooltips() {

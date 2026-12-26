@@ -1,3 +1,18 @@
+"""Auxiliary ML models for merchant similarity, duplicate detection, and anomaly scoring.
+
+Provides :class:`MerchantSimilarityIndex`, :class:`DuplicateSimilarityModel`, and
+:class:`TransactionAnomalyModel` to enrich category predictions with near-duplicate
+and outlier signals.
+
+Examples:
+    Import the anomaly and merchant similarity models::
+
+        from expense_ml.models.auxiliary import (
+            MerchantSimilarityIndex,
+            TransactionAnomalyModel,
+        )
+"""
+
 from __future__ import annotations
 
 import math

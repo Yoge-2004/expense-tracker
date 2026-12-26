@@ -1,3 +1,13 @@
+/**
+ * @module hooks/useCategories
+ * @description Data-fetching and cache-synchronization hook (`useCategories`) for user and
+ * system expense categories across entry forms and filters.
+ *
+ * @example
+ * ```ts
+ * const { categories, loading, refresh } = useCategories();
+ * ```
+ */
 import { useState, useEffect, useRef, useCallback } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useFocusEffect } from 'expo-router';

@@ -1,3 +1,14 @@
+"""Command-line interface for running Expense ML data, training, and evaluation stages.
+
+Builds a :class:`~expense_ml.config.PipelineConfig` from CLI flags and
+environment variables and dispatches to the master pipeline or individual stages.
+
+Examples:
+    Inspect available subcommands and flags::
+
+        python -m expense_ml.cli --help
+"""
+
 from __future__ import annotations
 
 import argparse

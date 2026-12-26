@@ -1,3 +1,13 @@
+/**
+ * @module hooks/useIncomeForm
+ * @description Stateful form hook (`useIncomeForm`) handling income source validation,
+ * income kind classification, recurrence setup, and API persistence.
+ *
+ * @example
+ * ```ts
+ * const incomeForm = useIncomeForm({ onSuccess: () => router.back() });
+ * ```
+ */
 import { useState, useMemo, useCallback } from 'react';
 import * as Haptics from 'expo-haptics';
 import { ApiError } from '../services/api';

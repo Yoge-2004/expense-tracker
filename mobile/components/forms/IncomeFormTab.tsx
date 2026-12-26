@@ -1,3 +1,13 @@
+/**
+ * @module components/forms/IncomeFormTab
+ * @description Form tab for recording salary, freelance, dividend, or reimbursement income
+ * entries with optional recurring schedules.
+ *
+ * @example
+ * ```tsx
+ * <IncomeFormTab form={incomeForm} />
+ * ```
+ */
 import React, { memo } from 'react';
 import {
   View,

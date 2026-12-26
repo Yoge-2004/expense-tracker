@@ -1,3 +1,14 @@
+/**
+ * @module components/dashboard/dashboardStyles
+ * @description Shared StyleSheet definitions (`dashboardStyles`) for the Dashboard screen,
+ * KPI matrix, segment switcher, and ledger containers.
+ *
+ * @example
+ * ```tsx
+ * import { dashboardStyles } from './dashboardStyles';
+ * <View style={dashboardStyles.container} />
+ * ```
+ */
 import { StyleSheet } from "react-native";
 
 export const dashboardStyles = StyleSheet.create({

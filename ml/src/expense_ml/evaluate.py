@@ -1,3 +1,17 @@
+"""Model evaluation, per-country slicing, and promotion-gate validation utilities.
+
+Computes macro/weighted F1, accuracy, confusion matrices, and per-country
+breakdown metrics via :class:`EvaluationResult`, :func:`evaluate_model`, and
+:func:`validate_quality`.
+
+Examples:
+    Evaluate a trained classifier against a labeled holdout frame::
+
+        from expense_ml.evaluate import evaluate_model
+        result = evaluate_model(model, val_df)
+        print(result.macro_f1)
+"""
+
 from __future__ import annotations
 
 import json

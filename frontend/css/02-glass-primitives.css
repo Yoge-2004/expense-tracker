@@ -1,5 +1,13 @@
 /* ==========================================================================
    02-glass-primitives.css — Tactile 3D Natural-Material Cards, Buttons & Modals
+   --------------------------------------------------------------------------
+   Layer:      02 (shared UI primitives across dashboard, auth, and admin)
+   Provides:   .card, .btn, .btn-primary, .badge, .modal-backdrop, .toast,
+               form inputs, and elevation/hover transitions.
+   Example:
+     <article class="card">
+       <button class="btn btn-primary" type="button">Add Expense</button>
+     </article>
    ========================================================================== */
 .card {
   position: relative;
@@ -367,7 +375,7 @@ input[type="radio"]:checked { border-color: var(--c1); box-shadow: 0 0 0 3px rgb
 input[type="radio"]:checked::after { transform: scale(1); }
 
 
-/* v35: Tactile Specular Micro-Interactions & Spring Physics */
+/* Tactile Specular Micro-Interactions & Spring Physics */
 .card {
   background: color-mix(in srgb, var(--surface-solid) 86%, transparent);
   transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1),
@@ -442,7 +450,7 @@ input[type="radio"]:checked::after { transform: scale(1); }
 .slicer-pill:active, .tab-btn:active { transform: scale(0.96); }
 
 
-/* v39: Zero-Friction Luxury Modals & Calendar */
+/* Zero-Friction Luxury Modals & Calendar */
 .modal-backdrop {
   background: rgba(6, 10, 13, 0.72) !important;
   backdrop-filter: none !important;
@@ -603,7 +611,6 @@ input[type="radio"]:checked::after { transform: scale(1); }
 #expenseModal .ocr-box > div:first-child { margin-bottom: 0 !important; font-size: 0.72rem !important; color: var(--muted); }
 #expenseModal .field { margin-bottom: 10px !important; }
 
-/* v92-solid-modal-box */
 .modal-box {
   background: #11181c !important;
   box-shadow: 0 32px 72px -18px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
@@ -678,7 +685,7 @@ dialog.modal-backdrop[open] .modal-box {
   padding: 14px 16px;
 }
 
-/* v111: Keep modal scrollbars strictly inside rounded corners on both ends */
+/* Keep modal scrollbars strictly inside rounded corners on both ends */
 .modal-box {
   --modal-scrollbar-thumb: rgba(var(--c4-rgb), 0.62);
   overflow-x: hidden;

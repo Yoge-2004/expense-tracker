@@ -1,6 +1,6 @@
 /**
  * @module components/heatmap-view
- * @description 12-Week Daily Spend Intensity Heatmap Mosaic With Zero-Click Hover Readout & 3-Metric Cadence Footer (v70)
+ * @description 12-Week Daily Spend Intensity Heatmap Mosaic With Zero-Click Hover Readout & 3-Metric Cadence Footer
  * @exports HeatmapView
  */
 import { formatMoney, esc } from "../core/formatters.js";

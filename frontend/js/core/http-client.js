@@ -1,6 +1,6 @@
 /**
  * @module core/http-client
- * @description Single-Responsibility HTTP Transport with CSRF + 401 Session Recovery (v72)
+ * @description Single-Responsibility HTTP Transport with CSRF + 401 Session Recovery
  * @exports HttpClient
  */
 import { buildApiUrl } from "./api-config.js";

@@ -571,7 +571,6 @@ document.addEventListener("click", (e) => {
   });
 });
 
-/* v73-admin-command-center */
 let trendsChartInstance = null;
 
 const admDialogs = Array.from(document.querySelectorAll("#createUserModal, #inspectUserModal"));
@@ -859,7 +858,7 @@ document.getElementById("triggerSnapshotBtn")?.addEventListener("click", async (
 
 // Utilities loaded after admin role verification in initAdminConsole()
 
-// v78: Body-portaled fixed-position Actions dropdown (zero table-wrap clipping)
+// Body-portaled fixed-position Actions dropdown (zero table-wrap clipping)
 let _activePortalMenu = null;
 let _activePortalHost = null;
 function closeAdmActionMenu() {
@@ -929,7 +928,7 @@ document.addEventListener("keydown", (e) => {
 });
 
 
-/* v1.5.0: Live Auto-Refresh Engine (8s visible-tab polling, zero-flicker updates) */
+/* Live Auto-Refresh Engine (8s visible-tab polling, zero-flicker updates) */
 const ADMIN_LIVE_INTERVAL_MS = 8000;
 let _adminLiveEnabled = true;
 let _adminLiveTimer = null;

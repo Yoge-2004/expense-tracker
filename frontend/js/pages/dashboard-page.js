@@ -300,7 +300,7 @@ document.getElementById("workspaceTabs")?.addEventListener("keydown", (e) => {
   }
 });
 
-// v1.4.0 perf: removed per-move card specular sheen to eliminate Intel iGPU repaint thrashing
+// removed per-move card specular sheen to eliminate Intel iGPU repaint thrashing
 applyNavGroup("overview");
 
 // 3D Ring Click -> Cross-Filters Ledger Category Dropdown
@@ -679,7 +679,7 @@ initCustomNumberSteppers();
 initSmartModals();
 
 // Silky Theme & Palette Cross-Fade + Tab Panel Glide
-// v76: instant 1-frame theme switch (zero compositor lag)
+// instant 1-frame theme switch (zero compositor lag)
 document.addEventListener("click", (e) => {
   const tab = e.target.closest(".tab-btn, [data-ledger-tab], [data-plan-tab], [data-ml-mode]");
   if (!tab) return;
@@ -709,7 +709,7 @@ document.addEventListener("keydown", (e) => {
   if (e.altKey && e.key.toLowerCase() === "v") { e.preventDefault(); setSpatialInspect(!document.body.classList.contains("spatial-inspect")); }
 });
 
-// v49: Directional Money Flow Month Transitions + What-If Gain Pulse + Slicer Cascade
+// Directional Money Flow Month Transitions + What-If Gain Pulse + Slicer Cascade
 document.getElementById("mfPrev")?.addEventListener("click", () => {
   const b = document.getElementById("mfBody");
   if (!b) return;

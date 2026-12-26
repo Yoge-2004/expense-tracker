@@ -1,3 +1,15 @@
+"""External financial dataset fetcher with deterministic caching and schema extraction.
+
+Downloads public transaction corpora, extracts canonical text/label/country
+fields (including ChatML-formatted financial datasets), and caches normalized
+Parquet snapshots keyed by fetch signature.
+
+Examples:
+    Import the dataset container type::
+
+        from expense_ml.data.fetch import FetchedDataset
+"""
+
 from __future__ import annotations
 
 import contextlib

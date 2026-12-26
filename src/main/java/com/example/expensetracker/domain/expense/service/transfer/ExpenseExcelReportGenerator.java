@@ -61,7 +61,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /**
- * Executive 3-Sheet Apache POI Excel Workbook Generator for Expense Transactions (v103):
+ * Executive 3-Sheet Apache POI Excel Workbook Generator for Expense Transactions:
  *  1) Executive Summary — Balanced 10-column (A:J) Obsidian-Gold Hero Banner, 5 even 2-column
  *     Live-Formula KPI Cards, Category SUMIF/COUNTIF Breakdown, and 2 grid-aligned XDDF Charts.
  *  2) Expenses — Frozen-header, AutoFiltered, soft-zebra Ledger with pastel data bars,

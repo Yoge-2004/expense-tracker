@@ -1,3 +1,16 @@
+"""Transformer-based multilingual expense category classifier wrapper.
+
+Implements :class:`TransformerCategoryModel` and :class:`PredictionBatch` using
+Hugging Face Transformers for high-accuracy semantic categorization across
+diverse merchant strings and currencies.
+
+Examples:
+    Load a persisted transformer artifact for inference::
+
+        from expense_ml.models.transformer import TransformerCategoryModel
+        # model = TransformerCategoryModel.load(artifact_dir)
+"""
+
 from __future__ import annotations
 
 from dataclasses import dataclass

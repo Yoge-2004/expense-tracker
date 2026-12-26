@@ -46,7 +46,7 @@ import com.example.expensetracker.infrastructure.exception.ExportException;
 import com.example.expensetracker.infrastructure.logging.LoggingUtils;
 
 /**
- * Private-Banking Editorial OpenPDF Expense Statement Generator (v108):
+ * Private-Banking Editorial OpenPDF Expense Statement Generator:
  *  - Restrained Obsidian Navy (#0F172A) + Champagne Gold (#C79A3E) + Slate palette
  *  - Floating spaced 4-card KPI strip with hairline borders & top gold/slate accents
  *  - Crisp native vector horizontal bar chart for Top Category Allocation

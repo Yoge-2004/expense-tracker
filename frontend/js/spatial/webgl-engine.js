@@ -69,7 +69,7 @@ export class SpatialEngine {
 
   _setupLightsAndHDRI() {
     // Procedural studio environment for crisp metallic/crystal reflections
-    // v78: skipped heavy PMREM cubemap bake for instant page boot
+    // skipped heavy PMREM cubemap bake for instant page boot
 
     this.ambient = new THREE.AmbientLight(0xdffbf6, 0.65);
     this.keyLight = new THREE.DirectionalLight(0x5eead4, 2.2);

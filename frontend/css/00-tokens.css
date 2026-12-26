@@ -213,7 +213,6 @@ html[data-theme="light"] .cselect-btn {
   background-color: var(--bg-input, #ffffff);
 }
 
-/* v87-true-4k-proportional-scale */
 @media (min-width: 1920px) {
   html { font-size: 17.5px !important; }
 }
@@ -241,7 +240,6 @@ html[data-theme="light"] .cselect-btn {
   .auth-card { max-width: 660px !important; }
 }
 
-/* v88-legacy-and-compact-compat */
 html, body {
   min-height: 100vh;
   min-height: 100dvh;

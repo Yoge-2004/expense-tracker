@@ -1,3 +1,13 @@
+/**
+ * @module hooks/useSavingsGoalForm
+ * @description Stateful form hook (`useSavingsGoalForm`) managing savings goal target amounts,
+ * target dates, initial deposits, and repository submission.
+ *
+ * @example
+ * ```ts
+ * const goalForm = useSavingsGoalForm({ onSuccess: () => router.back() });
+ * ```
+ */
 import { useState, useCallback } from 'react';
 import * as Haptics from 'expo-haptics';
 import { ApiError } from '../services/api';

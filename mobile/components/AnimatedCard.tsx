@@ -1,3 +1,15 @@
+/**
+ * @module components/AnimatedCard
+ * @description Tactile surface card primitive with spring press feedback, entrance animation,
+ * and automatic reduced-motion compliance.
+ *
+ * @example
+ * ```tsx
+ * <AnimatedCard onPress={() => router.push('/notifications')}>
+ *   <ThemedText>Monthly Budget Overview</ThemedText>
+ * </AnimatedCard>
+ * ```
+ */
 import React, { useEffect, useState } from 'react';
 import { Animated, Pressable, ViewStyle, StyleProp } from 'react-native';
 import * as Haptics from 'expo-haptics';

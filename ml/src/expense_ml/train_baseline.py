@@ -1,3 +1,16 @@
+"""Training entrypoint for the TF-IDF linear baseline category classifier.
+
+Fits :class:`~expense_ml.models.tfidf.TfidfCategoryModel`, evaluates validation
+metrics, serializes the model artifact with integrity metadata, and writes
+structured run metadata JSON.
+
+Examples:
+    Train the TF-IDF baseline on prepared splits::
+
+        from expense_ml.train_baseline import train_tfidf
+        model, metrics = train_tfidf(train_df, val_df, config)
+"""
+
 from __future__ import annotations
 
 import json

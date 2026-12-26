@@ -1,6 +1,6 @@
 /**
  * @module spatial/tilt-3d
- * @description Lightweight GPU-Only Scroll Hairline, Touch Feedback & Choreographed Scroll Reveals (v1.4.0: zero pointermove layout thrashing)
+ * @description Lightweight GPU-Only Scroll Hairline, Touch Feedback & Choreographed Scroll Reveals
  * @exports initSpatialMotion
  * @exports initScrollReveals
  */

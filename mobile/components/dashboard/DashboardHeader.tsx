@@ -1,3 +1,17 @@
+/**
+ * @module components/dashboard/DashboardHeader
+ * @description Adaptive top header for the mobile/tablet/desktop Dashboard displaying the
+ * greeting, live sync indicator, quick actions (calculator, notifications, export), and avatar.
+ *
+ * @example
+ * ```tsx
+ * <DashboardHeader
+ *   userName="Alex"
+ *   unreadCount={3}
+ *   onOpenNotifications={() => router.push('/notifications')}
+ * />
+ * ```
+ */
 import React, { memo } from 'react';
 import { View, Pressable, Image, StyleSheet, useWindowDimensions } from 'react-native';
 import { ThemedText as Text } from '../ThemedText';

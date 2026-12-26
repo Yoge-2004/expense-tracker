@@ -1,3 +1,15 @@
+"""Canonical data schema definitions for labeled transaction training examples.
+
+Defines :class:`TransactionExample`, the typed record shared across dataset
+fetchers, normalizers, feedback ingestion, and model training loaders.
+
+Examples:
+    Construct a canonical transaction example::
+
+        from expense_ml.data.schema import TransactionExample
+        ex = TransactionExample(text="Whole Foods Market", category="Groceries")
+"""
+
 from __future__ import annotations
 
 from dataclasses import dataclass

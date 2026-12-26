@@ -1,4 +1,4 @@
-/* Network-First Service Worker — Flagship Spatial v113 */
+/* Network-First Service Worker */
 const CACHE_NAME = "expense-tracker-flagship-v113";
 
 self.addEventListener("install", () => {

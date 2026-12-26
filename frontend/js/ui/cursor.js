@@ -1,6 +1,6 @@
 /**
  * @module ui/cursor
- * @description Lightweight Precision Cursor (v1.4.0 GPU-Friendly): strictly on-demand RAF (0% idle CPU/GPU), zero mix-blend-mode aura, zero infinite SVG spin, cached target checks. Auto-disables on touch/coarse pointers and prefers-reduced-motion.
+ * @description Lightweight Precision Cursor: strictly on-demand RAF (0% idle CPU/GPU), zero mix-blend-mode aura, zero infinite SVG spin, cached target checks. Auto-disables on touch/coarse pointers and prefers-reduced-motion.
  * @exports initLuxuryCursor
  */
 export function initLuxuryCursor() {

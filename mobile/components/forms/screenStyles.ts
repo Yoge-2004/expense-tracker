@@ -1,3 +1,14 @@
+/**
+ * @module components/forms/screenStyles
+ * @description Screen-level layout styles (`screenStyles`) for the multi-tab Add/Edit Entry
+ * container across compact, medium, and expanded window size classes.
+ *
+ * @example
+ * ```tsx
+ * import { screenStyles } from './screenStyles';
+ * <ScrollView contentContainerStyle={screenStyles.scrollContent} />
+ * ```
+ */
 import { StyleSheet } from 'react-native';
 import { radius } from '../../constants/theme';
 

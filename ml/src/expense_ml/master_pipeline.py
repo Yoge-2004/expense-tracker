@@ -1,3 +1,15 @@
+"""End-to-end ML training orchestration pipeline for Expense Tracker categorization.
+
+Coordinates dataset fetching, normalization, deterministic splitting, TF-IDF
+baseline and transformer fine-tuning, auxiliary model fitting, evaluation gates,
+and visual report generation under a tracked run ID.
+
+Examples:
+    Run the full pipeline from the CLI wrapper::
+
+        python ml/run_master_pipeline.py
+"""
+
 from __future__ import annotations
 
 import argparse

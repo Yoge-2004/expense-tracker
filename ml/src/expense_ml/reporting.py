@@ -1,3 +1,16 @@
+"""Diagnostic figure and report generators for Expense ML training runs.
+
+Renders classification confusion matrices, dataset class distributions,
+model comparison charts, anomaly diagnostics, and spending forecast plots
+for offline audit and CI artifacts.
+
+Examples:
+    Save classification plots for a completed evaluation::
+
+        from expense_ml.reporting import save_classification_figures
+        save_classification_figures(eval_result, output_dir)
+"""
+
 from __future__ import annotations
 
 import json

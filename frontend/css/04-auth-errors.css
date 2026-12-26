@@ -1,5 +1,13 @@
 /* ==========================================================================
    04-auth-errors.css — Spatial 3D Auth Portal & Creative 3D Error Worlds
+   --------------------------------------------------------------------------
+   Layer:      04 (authentication portal and HTTP 4xx/5xx error pages)
+   Provides:   .auth-stage split layout, WebGL 3D portal framing, error card
+               centering, and responsive mobile stacking.
+   Example:
+     <main class="auth-stage">
+       <section class="auth-card card">...</section>
+     </main>
    ========================================================================== */
 .auth-stage {
   min-height: 100vh;
@@ -205,7 +213,7 @@
 }
 
 
-/* v50: Luxury Spatial Auth Portal Overhaul */
+/* Luxury Spatial Auth Portal Overhaul */
 @property --auth-beam {
   syntax: "<angle>";
   initial-value: 0deg;
@@ -395,7 +403,7 @@
 }
 
 
-/* v53: Strict Validation Gate & Disabled Button State */
+/* Strict Validation Gate & Disabled Button State */
 .auth-stage .btn:disabled,
 .auth-stage .btn-primary:disabled {
   opacity: 0.42 !important;
@@ -418,10 +426,8 @@
   border-color: rgba(var(--c2-rgb), 0.65) !important;
 }
 
-/* v70-auth-clarity */
 body:has(.auth-stage) #spatialCanvas { opacity: 0.48 !important; }
 
-/* v86-4k-auth-errors */
 @media (min-width: 1920px) {
   .auth-stage { max-width: 1480px !important; gap: 64px !important; margin-inline: auto; }
   .auth-card { max-width: 520px !important; padding: 34px 36px !important; }
@@ -435,7 +441,6 @@ body:has(.auth-stage) #spatialCanvas { opacity: 0.48 !important; }
   .error-stage .card { max-width: 580px !important; padding: 44px 40px !important; }
 }
 
-/* v93-auth-alt-buttons */
 .auth-divider {
   display: flex;
   align-items: center;

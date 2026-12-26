@@ -1,3 +1,17 @@
+"""Runtime ML inference service coordinating category prediction, anomaly scoring, and forecasts.
+
+Loads active artifacts from :class:`~expense_ml.inference.model_registry.ModelRegistry`
+and exposes thread-safe prediction methods consumed by the FastAPI inference
+routers (:class:`InferenceService`).
+
+Examples:
+    Instantiate and query the inference service::
+
+        from expense_ml.inference.service import InferenceService
+        # service = InferenceService(registry)
+        # prediction = service.predict_category("Uber Trip", amount=18.50)
+"""
+
 from __future__ import annotations
 
 import logging

@@ -1,5 +1,14 @@
 /* ==========================================================================
    03-dashboard-layout.css — Flagship Left-Rail Workspace, 3D Ring, Insights & Ledger
+   --------------------------------------------------------------------------
+   Layer:      03 (dashboard & admin responsive layout shell)
+   Breakpoints: Desktop (>= 1024px: 248px left rail), Tablet (768px-1023px:
+                collapsible drawer), Mobile (<= 767px: bottom dock + 1-col grid).
+   Example:
+     <div class="app-shell">
+       <aside class="rail">...</aside>
+       <main class="workspace">...</main>
+     </div>
    ========================================================================== */
 .app-shell { display: grid; grid-template-columns: 248px minmax(0, 1fr); min-height: 100vh; min-height: 100dvh; }
 
@@ -611,7 +620,7 @@ html[data-theme="light"] input#globalSearch { -webkit-appearance: none; appearan
 }
 
 
-/* v35: Spatial Layering & Kinetic Dashboard Polish */
+/* Spatial Layering & Kinetic Dashboard Polish */
 .app-shell { position: relative; z-index: 2; }
 .nav-glider {
   transition: transform 0.42s cubic-bezier(0.22, 1.28, 0.36, 1), background-color 0.3s ease !important;
@@ -667,7 +676,7 @@ html[data-theme="light"] input#globalSearch { -webkit-appearance: none; appearan
 }
 
 
-/* v36: Private-Wealth Luxury Atelier Overhaul */
+/* Private-Wealth Luxury Atelier Overhaul */
 
 /* 1. Architectural Layered Surface Hierarchy & Editorial Typography */
 .card {
@@ -893,7 +902,7 @@ html[data-theme="light"] input#globalSearch { -webkit-appearance: none; appearan
 .ring-center-hud strong { font-size: 1.32rem !important; }
 
 
-/* v37: Awwwards Spatial Glassmorphism Cockpit */
+/* Awwwards Spatial Glassmorphism Cockpit */
 @property --beam-angle {
   syntax: "<angle>";
   initial-value: 0deg;
@@ -1068,7 +1077,7 @@ body.spatial-inspect .spatial-exit-pill {
 }
 
 
-/* v38: True Fixed Desktop Sidebar, Sticky Command Capsule & Architectural Layout */
+/* True Fixed Desktop Sidebar, Sticky Command Capsule & Architectural Layout */
 @media (min-width: 961px) {
   .app-shell {
     display: block !important;
@@ -1158,7 +1167,7 @@ body.spatial-inspect .spatial-exit-pill {
 }
 
 
-/* v42: Spotless Tablet & Mobile Responsiveness */
+/* Spotless Tablet & Mobile Responsiveness */
 @media (max-width: 1120px) {
   .search-box { min-width: 0 !important; flex: 1 !important; max-width: 260px !important; }
   .topbar-left { min-width: 0 !important; flex: 1 !important; display: flex; align-items: center; gap: 10px; }
@@ -1210,7 +1219,7 @@ body.spatial-inspect .spatial-exit-pill {
 }
 
 
-/* v43: 2-Row Mobile Topbar with Search + Income + Expense */
+/* 2-Row Mobile Topbar with Search + Income + Expense */
 @media (max-width: 600px) {
   .topbar {
     display: flex !important;
@@ -1256,7 +1265,7 @@ body.spatial-inspect .spatial-exit-pill {
 }
 
 
-/* v46: Clean Mobile Real-Time Ledger Redesign */
+/* Clean Mobile Real-Time Ledger Redesign */
 @media (max-width: 640px) {
   /* Hide desktop up/down scroll arrows on mobile so they never cover row Delete buttons */
   .scroll-arrows { display: none !important; }
@@ -1412,7 +1421,7 @@ body.spatial-inspect .spatial-exit-pill {
 }
 
 
-/* v48: 3D-Plane Aligned Horological Dial (Matches 3D Outflow Ring Tilt) */
+/* 3D-Plane Aligned Horological Dial (Matches 3D Outflow Ring Tilt) */
 .ring-stage-glow {
   position: relative !important;
   overflow: hidden !important;
@@ -1437,7 +1446,7 @@ body.spatial-inspect .spatial-exit-pill {
 }
 
 
-/* v51: Admin Console Centered Spatial Alignment */
+/* Admin Console Centered Spatial Alignment */
 body.admin-page .topbar {
   max-width: 1280px !important;
   margin: 14px auto 4px !important;
@@ -1454,7 +1463,7 @@ body.admin-page .data-table tbody tr:hover {
 }
 
 
-/* v66: Color-Coded Structured Log Consoles */
+/* Color-Coded Structured Log Consoles */
 .log-console {
   max-height: 320px; overflow-y: auto;
   padding: 8px; border-radius: 14px;
@@ -1493,7 +1502,6 @@ body.admin-page .data-table tbody tr:hover {
 .log-msg { color: var(--ink); word-break: break-word; }
 .log-logger { color: var(--c1); margin-right: 6px; font-weight: 600; }
 
-/* v75-responsive-admin-and-icons */
 .modal-card .btn-icon, .modal-head .btn-icon, .mobile-drawer .btn-icon {
   min-width: 34px; min-height: 34px; display: inline-grid; place-items: center;
 }
@@ -1532,10 +1540,8 @@ body.admin-page .data-table tbody tr:hover {
   .field-row { grid-template-columns: 1fr !important; }
 }
 
-/* v76-moon-contrast */
 html[data-theme="light"] [data-toggle-theme].btn-icon { color: #1a2326 !important; border-color: rgba(26,35,38,0.18); }
 
-/* v79-light-contrast-fixes */
 html[data-theme="light"] .metal-card {
   color: #141d21 !important;
   border-color: rgba(110, 88, 48, 0.32) !important;
@@ -1587,7 +1593,6 @@ html[data-theme="light"] .nav-glider {
 
 .adm-act-menu[hidden] { display: none !important; }
 
-/* v81-light-animations-restored */
 html[data-theme="light"] .metal-card {
   position: relative;
   overflow: hidden;
@@ -1619,7 +1624,6 @@ html[data-theme="light"] .tx-row:hover {
   border-color: rgba(47, 106, 126, 0.24) !important;
 }
 
-/* v83-4k-ultrawide-layout */
 .shell, body.admin-page .shell {
   max-width: min(1920px, 100%) !important;
   margin-inline: auto !important;
@@ -1658,7 +1662,6 @@ html[data-theme="light"] .tx-row:hover {
   }
 }
 
-/* v85-4k-rail-scale */
 @media (min-width: 1920px) {
   .rail { width: 288px !important; padding: 22px 18px !important; }
   .main-area { margin-left: 316px !important; }
@@ -1668,7 +1671,6 @@ html[data-theme="light"] .tx-row:hover {
   .main-area { margin-left: 354px !important; }
 }
 
-/* v87-3200-4k-override */
 @media (min-width: 2560px) {
   .rail { width: 344px !important; }
   .main-area { margin-left: 376px !important; }

@@ -1,3 +1,16 @@
+"""Text, category, country, and DataFrame normalization utilities for Expense ML.
+
+Cleans noisy merchant descriptions, maps raw labels onto the canonical category
+taxonomy, standardizes ISO country codes, and prepares deduplicated training
+DataFrames via :func:`prepare_dataframe`.
+
+Examples:
+    Normalize a raw merchant description::
+
+        from expense_ml.data.normalize import normalize_text
+        clean = normalize_text("  STARBUCKS #1042  SEATTLE  ")
+"""
+
 from __future__ import annotations
 
 import re

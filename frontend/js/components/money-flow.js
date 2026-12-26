@@ -1,6 +1,6 @@
 /**
  * @module components/money-flow
- * @description Monthly Cash Balance Navigator (v70)
+ * @description Monthly Cash Balance Navigator
  * @exports MoneyFlow
  */
 import { formatMoney, esc } from "../core/formatters.js";

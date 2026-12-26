@@ -1,4 +1,19 @@
-/* Synchronous pre-paint theme & color-scheme bootstrap (prevents FOUC without inline JS). */
+/**
+ * @fileoverview Synchronous pre-paint theme and color-scheme bootstrapper.
+ *
+ * Loaded as a render-blocking classic script in `<head>` (without inline JS, preserving strict
+ * Content-Security-Policy compliance) to apply the persisted `data-palette`, `data-theme`, and
+ * `<meta name="theme-color">` attributes before first paint so users never see a flash of
+ * unstyled or mismatched theme colors (FOUC).
+ *
+ * Reads persisted appearance JSON from `localStorage.getItem("et_appearance_v34")`, falling back
+ * to the OS `prefers-color-scheme` media query when no explicit preference is stored.
+ *
+ * @module core/theme-boot
+ * @example
+ * // Include synchronously inside <head> before stylesheets paint:
+ * // <script src="./js/core/theme-boot.js"></script>
+ */
 (function () {
   var VALID_PALETTES = { siena: 1, byblos: 1, zanzibar: 1, oaxaca: 1, nordic: 1, kyoto: 1 };
   var TAB_COLORS = {

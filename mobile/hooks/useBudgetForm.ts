@@ -1,3 +1,13 @@
+/**
+ * @module hooks/useBudgetForm
+ * @description Stateful form hook (`useBudgetForm`) managing category budget validation,
+ * period selection, edit hydration, and repository submission.
+ *
+ * @example
+ * ```ts
+ * const budgetForm = useBudgetForm({ existingBudget, onSuccess: () => router.back() });
+ * ```
+ */
 import { useState, useEffect, useCallback } from 'react';
 import * as Haptics from 'expo-haptics';
 import { ApiError } from '../services/api';

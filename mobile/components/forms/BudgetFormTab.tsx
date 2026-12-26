@@ -1,3 +1,13 @@
+/**
+ * @module components/forms/BudgetFormTab
+ * @description Form tab for creating or editing category spending budgets and alert thresholds
+ * inside the Add/Edit Entry screen.
+ *
+ * @example
+ * ```tsx
+ * <BudgetFormTab form={budgetForm} categories={categories} />
+ * ```
+ */
 import React, { memo } from 'react';
 import {
   View,

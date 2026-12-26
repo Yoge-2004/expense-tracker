@@ -136,10 +136,7 @@ public class FinancialStatementExcelStyles {
         lblCell.setCellValue(label);
 
         Cell valCell = sheet.getRow(valRowIdx).getCell(startCol);
-        // FIXED FORMULA DETECTION: previously this used contains("/") / contains("-") / contains("+") / contains("*")
-        // as heuristics for "is this a formula?", which incorrectly treated values like "75 / 100" or "(test)"
-        // as formulas — resulting in Card 5 (FINANCIAL RESILIENCE SCORE) displaying "0.75" instead of "75 / 100".
-        // Now we use a strict, explicit decision tree:
+        // Classify cell values strictly (avoiding false positives on ratios like "75 / 100"):
         //   1) pure number        -> numeric cell value
         //   2) starts with "="    -> Excel formula (strip the leading "=")
         //   3) starts with a cell reference like A1, B12, $A$1, or a known function name like SUM(...), IF(...)

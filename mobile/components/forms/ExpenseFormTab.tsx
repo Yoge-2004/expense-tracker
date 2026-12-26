@@ -1,3 +1,13 @@
+/**
+ * @module components/forms/ExpenseFormTab
+ * @description Form tab for logging or editing expenses with ML auto-categorization, receipt
+ * OCR scan autofill, recurrence options, and category pill selection.
+ *
+ * @example
+ * ```tsx
+ * <ExpenseFormTab form={expenseForm} categories={categories} />
+ * ```
+ */
 import React, { memo } from 'react';
 import {
   View,

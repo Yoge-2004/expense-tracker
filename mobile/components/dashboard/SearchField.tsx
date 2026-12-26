@@ -1,3 +1,13 @@
+/**
+ * @module components/dashboard/SearchField
+ * @description Debounced ledger search input with clear button, keyboard shortcut affordance,
+ * and theme-aware surface styling.
+ *
+ * @example
+ * ```tsx
+ * <SearchField value={query} onChangeText={setQuery} placeholder="Search merchants..." />
+ * ```
+ */
 import React, { useState, useRef, useEffect, useCallback, memo } from 'react';
 import { useDesktopEvent } from '../../hooks/useDesktopInteractions';
 import { View, TouchableOpacity, StyleSheet } from 'react-native';

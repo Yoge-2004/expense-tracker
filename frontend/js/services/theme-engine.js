@@ -1,6 +1,6 @@
 /**
  * @module services/theme-engine
- * @description Full Persistence (Local + IndexedDB + Spring Boot), Image / GIF / Video Wallpapers (File + URL), 128x128 5-Color Extraction, Custom Fonts & 6 Natural-Pigment Palettes (v41)
+ * @description Full Persistence (Local + IndexedDB + Spring Boot), Image / GIF / Video Wallpapers (File + URL), 128x128 5-Color Extraction, Custom Fonts & 6 Natural-Pigment Palettes
  * @exports ThemeEngine
  */
 const PRESETS = [

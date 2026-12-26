@@ -1,3 +1,16 @@
+"""Fine-tuning entrypoint for the multilingual transformer category classifier.
+
+Configures mixed-precision (FP16/BF16/TF32) and DataLoader worker counts based
+on available CUDA hardware, then fine-tunes and persists
+:class:`~expense_ml.models.transformer.TransformerCategoryModel`.
+
+Examples:
+    Check GPU capability and launch transformer fine-tuning::
+
+        from expense_ml.train_transformer import torch_available_cuda, train_transformer
+        print("CUDA enabled:", torch_available_cuda())
+"""
+
 from __future__ import annotations
 
 import os

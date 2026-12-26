@@ -1,3 +1,14 @@
+"""Candidate model manifest builder for reproducible training and promotion audits.
+
+Captures git commit SHA, dependency lockfile hash, dataset fingerprints, and
+evaluation metrics in :class:`CandidateManifest` via :func:`build_candidate_manifest`.
+
+Examples:
+    Import the candidate manifest builder::
+
+        from expense_ml.training.candidate import CandidateManifest, build_candidate_manifest
+"""
+
 from __future__ import annotations
 
 import hashlib

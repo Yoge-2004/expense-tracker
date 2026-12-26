@@ -1,3 +1,14 @@
+/**
+ * @module components/forms/formStyles
+ * @description Shared StyleSheet tokens (`formStyles`) for transaction, budget, income, and
+ * savings goal entry form tabs.
+ *
+ * @example
+ * ```tsx
+ * import { formStyles } from './formStyles';
+ * <View style={formStyles.fieldGroup} />
+ * ```
+ */
 import { StyleSheet } from 'react-native';
 import { radius } from '../../constants/theme';
 
