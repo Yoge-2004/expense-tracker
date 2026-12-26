@@ -12,45 +12,26 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import * as Haptics from 'expo-haptics';
 import * as DocumentPicker from 'expo-document-picker';
 import * as Clipboard from 'expo-clipboard';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { apiRequest, ApiError } from '../services/api';
+import { ApiError } from '../services/api';
 import { expenseRepository } from '../services/repositories';
 import { ExpenseRequest } from '../types/domain';
 import { notifyTransactionRecorded, parseFinancialMessage, formatNotificationAmount } from '../services/notifications';
 import { parseReceiptText, scanReceiptWithOcr, SAMPLE_RECEIPTS, ParsedReceipt } from '../services/receiptOcr';
 import { AlertButton, AlertType } from '../context/AlertContext';
 import { isValidCalendarDate, toLocalDateString } from '../utils/date';
-import { buildSaveCelebrationMessage, computeLoggingMomentum } from '../utils/loggingMomentum';
+import {
+  submitCategoryMlFeedback,
+  useExpenseMlAssist,
+} from './expense/useExpenseMlAssist';
+import {
+  buildExpenseSaveMessage,
+  mapExpenseValidationErrors,
+  validateExpenseFormDraft,
+} from './expense/expenseFormValidation';
 
 export interface Category {
   id: number;
   name: string;
-}
-
-interface MerchantMatchCandidate {
-  merchant?: string;
-  similarity?: number;
-}
-
-interface CachedExpenseCandidate {
-  amount?: string | number;
-  description?: string;
-  [key: string]: unknown;
-}
-
-function toCanonicalCategory(raw: string): string {
-  const norm = (raw || "").toLowerCase().trim().replace(/[\s&-]+/g, "_");
-  if (norm.includes("food") || norm.includes("dining") || norm.includes("restaurant") || norm.includes("grocer")) return "food_dining";
-  if (norm.includes("transport") || norm.includes("travel") || norm.includes("fuel") || norm.includes("cab")) return "transportation";
-  if (norm.includes("shop") || norm.includes("retail") || norm.includes("cloth") || norm.includes("store")) return "shopping_retail";
-  if (norm.includes("entertain") || norm.includes("movie") || norm.includes("recreat") || norm.includes("game")) return "entertainment_recreation";
-  if (norm.includes("health") || norm.includes("medic") || norm.includes("doctor") || norm.includes("pharm")) return "healthcare_medical";
-  if (norm.includes("util") || norm.includes("bill") || norm.includes("electric") || norm.includes("water")) return "utilities_services";
-  if (norm.includes("financ") || norm.includes("bank") || norm.includes("invest") || norm.includes("fee")) return "financial_services";
-  if (norm.includes("gov") || norm.includes("legal") || norm.includes("tax") || norm.includes("fine")) return "government_legal";
-  if (norm.includes("charity") || norm.includes("donat")) return "charity_donations";
-  if (norm.includes("income") || norm.includes("salary")) return "income";
-  return "shopping_retail";
 }
 
 export const isValidDateString = isValidCalendarDate;
@@ -95,14 +76,6 @@ export function useExpenseForm({
   const [frequency, setFrequency] = useState('MONTHLY');
   const [intervalDays, setIntervalDays] = useState('30');
 
-  // Model 1: Classifier State
-  const [aiSuggestion, setAiSuggestion] = useState<{
-    category: string;
-    confidence: number;
-    matchedCatId?: number;
-    matchedCatName?: string;
-  } | null>(null);
-  const [isAiClassifying, setIsAiClassifying] = useState(false);
   const userOverrodeCategory = useRef(false);
   const hasEditedDescriptionRef = useRef(false);
 
@@ -111,20 +84,13 @@ export function useExpenseForm({
     setDescription(next);
   }, []);
 
-  // Model 2: Merchant Matcher State
-  const [merchantSuggestions, setMerchantSuggestions] = useState<{ merchant: string; similarity: number }[]>([]);
-  const [isMatchingMerchant, setIsMatchingMerchant] = useState(false);
-
-  // Model 3: Semantic Duplicate Detection State
-  const [duplicateMatch, setDuplicateMatch] = useState<{ text: string; similarity: number } | null>(null);
-  const [isCheckingDuplicates, setIsCheckingDuplicates] = useState(false);
-
   const [isScanningOcr, setIsScanningOcr] = useState(false);
   const [ocrSuccessData, setOcrSuccessData] = useState<ParsedReceipt | null>(null);
   const [showSampleReceipts, setShowSampleReceipts] = useState(false);
 
   const [focusedField, setFocusedField] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Sync default category if empty
@@ -157,225 +123,32 @@ export function useExpenseForm({
     hasEditedDescriptionRef.current = false;
   }, [initialParams]);
 
-  // Model 1: AI Classification Debounce
-  useEffect(() => {
-    const cleanDesc = description.trim();
-    let cancelled = false;
-    const controller = new AbortController();
-
-    const timer = setTimeout(async () => {
-      if (cleanDesc.length < 3) {
-        if (!cancelled) {
-          setAiSuggestion(null);
-          setIsAiClassifying(false);
-        }
-        return;
-      }
-      if (!cancelled) setIsAiClassifying(true);
-      try {
-        const res = await apiRequest<{ category?: string; confidence?: number }>('/ml/classify', {
-          method: 'POST',
-          body: JSON.stringify({ description: cleanDesc, top_n: 3 }),
-          signal: controller.signal,
-        });
-        if (cancelled) return;
-        if (res && res.category) {
-          const canonical = String(res.category);
-          const conf = Number(res.confidence) || 0;
-          const normalizeLabel = (val: string) =>
-            val.trim().toLowerCase().replace(/[_&-]+/g, ' ').replace(/\s+/g, ' ');
-          const aliasMap: Record<string, string[]> = {
-            'food dining': ['food & dining', 'food', 'groceries'],
-            transportation: ['transportation', 'transport', 'travel'],
-            'shopping retail': ['shopping & retail', 'shopping'],
-            'entertainment recreation': ['entertainment & recreation', 'entertainment'],
-            'healthcare medical': ['healthcare & medical', 'health', 'personal care'],
-            'utilities services': ['utilities & services', 'utilities', 'bills', 'housing'],
-            'financial services': ['financial services', 'finance', 'insurance', 'loan', 'savings', 'investments'],
-            'government legal': ['government & legal', 'general'],
-            'charity donations': ['charity & donations', 'general'],
-          };
-          const normCanonical = normalizeLabel(canonical);
-          const candidates = [normCanonical, ...(aliasMap[normCanonical] || [])];
-
-          let matched: Category | undefined;
-          for (const candidate of candidates) {
-            const normCandidate = normalizeLabel(candidate);
-            matched = categories.find((cat) => normalizeLabel(cat.name || '') === normCandidate)
-              || categories.find((cat) => {
-                const name = normalizeLabel(cat.name || '');
-                return Boolean(name) && (name.includes(normCandidate) || normCandidate.includes(name));
-              });
-            if (matched) break;
-          }
-
-          setAiSuggestion({
-            category: canonical,
-            confidence: conf,
-            matchedCatId: matched?.id,
-            matchedCatName: matched?.name,
-          });
-
-          if (!userOverrodeCategory.current && (!isEditMode || hasEditedDescriptionRef.current) && matched?.id && conf >= 0.65) {
-            setCategoryId(matched.id);
-            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-          }
-        } else {
-          setAiSuggestion(null);
-        }
-      } catch {
-        // Silently skip if network, cancelled, or ML unavailable
-      } finally {
-        if (!cancelled) setIsAiClassifying(false);
-      }
-    }, 320);
-
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-      controller.abort();
-    };
-  }, [description, categories, isEditMode]);
-
-  // Model 2: Merchant Vector Matcher Debounce
-  useEffect(() => {
-    if (isEditMode && !hasEditedDescriptionRef.current) return;
-    const cleanDesc = description.trim();
-    let cancelled = false;
-    const controller = new AbortController();
-
-    const timer = setTimeout(async () => {
-      if (cleanDesc.length < 2) {
-        if (!cancelled) {
-          setMerchantSuggestions([]);
-          setIsMatchingMerchant(false);
-        }
-        return;
-      }
-      if (!cancelled) setIsMatchingMerchant(true);
-      try {
-        const res = await apiRequest('/ml/merchants/match', {
-          method: 'POST',
-          body: JSON.stringify({ query: cleanDesc, top_k: 4 }),
-          signal: controller.signal,
-        });
-        if (cancelled) return;
-        if (res && Array.isArray((res as { matches?: unknown }).matches)) {
-          const matches = (res as { matches: MerchantMatchCandidate[] }).matches;
-          const valid = matches
-            .filter((m: MerchantMatchCandidate) => (m.similarity || 0) >= 0.30)
-            .map((m: MerchantMatchCandidate) => {
-              let name = String(m.merchant || '').trim();
-              name = name.replace(/^(?:parse this banking sms and extract entities|extract financial entities from this message|identify transaction details in this message)\s*/i, '');
-              name = name.replace(/\b(?:hdfc|sbi|icici|axis|xx|rs|inr|vpa|upi|ref|ac|a\/c|ybl|okaxis)\b/gi, ' ');
-              name = name.replace(/\s+/g, ' ').trim();
-              const words = name.split(' ').filter((w: string) => w.length > 1).slice(0, 3);
-              const clean = words.join(' ');
-              const finalName = clean ? clean.charAt(0).toUpperCase() + clean.slice(1) : String(m.merchant || '').slice(0, 20);
-              return { merchant: finalName, similarity: Number(m.similarity) || 0 };
-            });
-          setMerchantSuggestions(valid.slice(0, 4));
-        } else {
-          setMerchantSuggestions([]);
-        }
-      } catch {
-        // Silently skip if network, cancelled, or ML unavailable
-      } finally {
-        if (!cancelled) setIsMatchingMerchant(false);
-      }
-    }, 240);
-
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-      controller.abort();
-    };
-  }, [description, isEditMode]);
-
-  // Model 3: Duplicate Transaction Semantic Vector Matcher
-  useEffect(() => {
-    if (isEditMode) return;
-    const cleanDesc = description.trim();
-    const numAmt = Number.parseFloat(amount);
-    let cancelled = false;
-    const controller = new AbortController();
-
-    const timer = setTimeout(async () => {
-      if (cleanDesc.length < 3 || Number.isNaN(numAmt) || numAmt <= 0) {
-        if (!cancelled) {
-          setDuplicateMatch(null);
-          setIsCheckingDuplicates(false);
-        }
-        return;
-      }
-      if (!cancelled) setIsCheckingDuplicates(true);
-      try {
-        const primaryKey = userId ? `expense_cache_v4_${userId}` : 'cached_expenses';
-        let stored = await AsyncStorage.getItem(primaryKey);
-        if (!stored && userId) {
-          stored = await AsyncStorage.getItem('cached_expenses');
-        }
-        if (cancelled) return;
-
-        if (stored) {
-          const parsed: unknown = JSON.parse(stored);
-          const list: unknown = Array.isArray(parsed)
-            ? parsed
-            : typeof parsed === 'object' && parsed !== null && Array.isArray((parsed as { expenses?: unknown }).expenses)
-            ? (parsed as { expenses: unknown[] }).expenses
-            : [];
-          if (Array.isArray(list) && list.length > 0) {
-            const candidateList = (list as CachedExpenseCandidate[])
-              .filter((e: CachedExpenseCandidate) => {
-                const a = Number.parseFloat(String(e.amount ?? ''));
-                return !Number.isNaN(a) && (Math.abs(a - numAmt) <= 2.0 || Math.abs(a - numAmt) / numAmt <= 0.15);
-              })
-              .map((e: CachedExpenseCandidate) => e.description)
-              .filter((desc): desc is string => Boolean(desc));
-
-            if (candidateList.length > 0) {
-              const res = (await apiRequest('/ml/duplicates/check', {
-                method: 'POST',
-                body: JSON.stringify({
-                  query: cleanDesc,
-                  candidates: candidateList.slice(0, 15),
-                  threshold: 0.65,
-                }),
-                signal: controller.signal,
-              })) as { matches?: Array<{ text: string; similarity: number }> } | null;
-              if (cancelled) return;
-              if (res && Array.isArray(res.matches) && res.matches.length > 0) {
-                const best = res.matches[0];
-                setDuplicateMatch({
-                  text: best.text,
-                  similarity: Number(best.similarity) || 0,
-                });
-                return;
-              }
-            }
-          }
-        }
-        if (!cancelled) setDuplicateMatch(null);
-      } catch {
-        if (!cancelled) setDuplicateMatch(null);
-      } finally {
-        if (!cancelled) setIsCheckingDuplicates(false);
-      }
-    }, 350);
-
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-      controller.abort();
-    };
-  }, [description, amount, isEditMode, userId]);
+  const {
+    aiSuggestion,
+    isAiClassifying,
+    merchantSuggestions,
+    setMerchantSuggestions,
+    isMatchingMerchant,
+    duplicateMatch,
+    isCheckingDuplicates,
+    resetMlState,
+  } = useExpenseMlAssist({
+    userId,
+    description,
+    amount,
+    categories,
+    isEditMode,
+    userOverrodeCategory,
+    hasEditedDescriptionRef,
+    onAutoSelectCategory: setCategoryId,
+  });
 
   const applyMerchantSuggestion = useCallback((chosen: string) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     hasEditedDescriptionRef.current = true;
     setDescription(chosen);
     setMerchantSuggestions([]);
-  }, []);
+  }, [setMerchantSuggestions]);
 
   const toggleRecurring = useCallback((val: boolean) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
@@ -460,22 +233,19 @@ export function useExpenseForm({
         const text = await Clipboard.getStringAsync();
         if (text && text.trim().length > 0) {
           const parsed = parseFinancialMessage(text);
-          if (parsed.isFinancial && parsed.amount && parsed.amount > 0) {
-            if (parsed.direction === 'DEBIT') {
-              setAmount(String(parsed.amount));
-              const desc = parsed.merchant || 'Bank Debit';
-              hasEditedDescriptionRef.current = true;
-              setDescription(desc);
-              Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-              const formattedParsedAmt = formatNotificationAmount(parsed.amount, parsed.currency, 2);
-              showAlert(
-                'Bank SMS Parsed!',
-                `Pre-filled ${formattedParsedAmt} at ${parsed.merchant || 'Merchant'}.`,
-                undefined,
-                'success'
-              );
-              return;
-            }
+          if (parsed.isFinancial && parsed.amount && parsed.amount > 0 && parsed.direction === 'DEBIT') {
+            setAmount(String(parsed.amount));
+            hasEditedDescriptionRef.current = true;
+            setDescription(parsed.merchant || 'Bank Debit');
+            Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+            const formattedParsedAmt = formatNotificationAmount(parsed.amount, parsed.currency, 2);
+            showAlert(
+              'Bank SMS Parsed!',
+              `Pre-filled ${formattedParsedAmt} at ${parsed.merchant || 'Merchant'}.`,
+              undefined,
+              'success'
+            );
+            return;
           }
         }
       }
@@ -493,13 +263,14 @@ export function useExpenseForm({
 
   const handleSmsDetectionInDesc = useCallback(
     (v: string) => {
+      const lower = v.toLowerCase();
       if (
         v.length > 25 &&
-        (v.toLowerCase().includes('debited') ||
-          v.toLowerCase().includes('spent') ||
-          v.toLowerCase().includes('paid') ||
-          v.toLowerCase().includes('inr') ||
-          v.toLowerCase().includes('rs'))
+        (lower.includes('debited') ||
+          lower.includes('spent') ||
+          lower.includes('paid') ||
+          lower.includes('inr') ||
+          lower.includes('rs'))
       ) {
         const parsed = parseFinancialMessage(v);
         if (parsed && parsed.amount != null && parsed.amount > 0) {
@@ -526,59 +297,29 @@ export function useExpenseForm({
     [currSymbol, errors.description, showAlert]
   );
 
-  const [submitError, setSubmitError] = useState<string | null>(null);
-
   const resetForm = useCallback(() => {
     setDescription('');
     setAmount('');
     setExpenseDate(toLocalDateString());
     setIsRecurring(false);
-    setAiSuggestion(null);
-    setMerchantSuggestions([]);
-    setDuplicateMatch(null);
+    resetMlState();
     userOverrodeCategory.current = false;
     hasEditedDescriptionRef.current = false;
     setErrors({});
     setSubmitError(null);
-  }, []);
+  }, [resetMlState]);
 
   const handleSaveExpense = useCallback(async () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-    const fieldErrors: Record<string, string> = {};
-
-    const cleanDesc = description.trim();
-    if (!cleanDesc) {
-      fieldErrors.description = 'Description is required.';
-    } else if (cleanDesc.length > 255) {
-      fieldErrors.description = 'Description cannot exceed 255 characters.';
-    }
-
-    const cleanAmount = amount.trim();
-    if (!cleanAmount) {
-      fieldErrors.amount = 'Amount is required.';
-    } else {
-      const numAmount = Number.parseFloat(cleanAmount);
-      if (Number.isNaN(numAmount) || numAmount <= 0) {
-        fieldErrors.amount = 'Please enter a valid positive amount.';
-      } else if (numAmount > 100000000) {
-        fieldErrors.amount = 'Amount cannot exceed 100,000,000.';
-      }
-    }
-
-    if (!categoryId) {
-      fieldErrors.category = 'Please select a category.';
-    }
-
-    if (!expenseDate.trim() || !isValidDateString(expenseDate.trim())) {
-      fieldErrors.date = 'Please enter a valid calendar date in YYYY-MM-DD format.';
-    }
-
-    if (isRecurring && frequency === 'CUSTOM') {
-      const days = Number.parseInt(intervalDays.trim(), 10);
-      if (Number.isNaN(days) || days < 1 || days > 365) {
-        fieldErrors.intervalDays = 'Custom interval must be between 1 and 365 days.';
-      }
-    }
+    const fieldErrors = validateExpenseFormDraft({
+      description,
+      amount,
+      categoryId,
+      expenseDate,
+      isRecurring,
+      frequency,
+      intervalDays,
+    });
 
     if (Object.keys(fieldErrors).length > 0) {
       setErrors(fieldErrors);
@@ -598,7 +339,8 @@ export function useExpenseForm({
     setIsSubmitting(true);
 
     try {
-      const numAmount = Number.parseFloat(cleanAmount);
+      const cleanDesc = description.trim();
+      const numAmount = Number.parseFloat(amount.trim());
 
       if (isEditMode && editId) {
         await expenseRepository.update(editId, userId, {
@@ -609,21 +351,13 @@ export function useExpenseForm({
           isRecurring,
         });
 
-        if (aiSuggestion && aiSuggestion.category) {
-          const selectedCatName = categories.find((cat) => cat.id === categoryId)?.name || "";
-          const chosenCanonical = toCanonicalCategory(selectedCatName);
-          apiRequest("/ml/feedback", {
-            method: 'POST',
-            body: JSON.stringify({
-              transactionId: String(editId),
-              text: cleanDesc,
-              predictedCategory: aiSuggestion.category,
-              correctedCategory: chosenCanonical,
-              confidence: Math.min(1.0, Math.max(0.0, aiSuggestion.confidence || 0.95)),
-              modelVersion: "production",
-            }),
-          }).catch(() => {});
-        }
+        submitCategoryMlFeedback({
+          transactionId: String(editId),
+          description: cleanDesc,
+          aiSuggestion,
+          categories,
+          categoryId,
+        });
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
         showAlert('Updated', 'Expense updated successfully.', [
           {
@@ -662,20 +396,14 @@ export function useExpenseForm({
           ? ((await expenseRepository.createRecurring(userId, payload as ExpenseRequest)) as { id?: number | string } | null)
           : ((await expenseRepository.create(userId, payload as ExpenseRequest)) as { id?: number | string } | null);
 
-        if (aiSuggestion && aiSuggestion.category && savedExpense?.id) {
-          const selectedCatName = categories.find((cat) => cat.id === categoryId)?.name || "";
-          const chosenCanonical = toCanonicalCategory(selectedCatName);
-          apiRequest("/ml/feedback", {
-            method: 'POST',
-            body: JSON.stringify({
-              transactionId: String(savedExpense.id),
-              text: cleanDesc,
-              predictedCategory: aiSuggestion.category,
-              correctedCategory: chosenCanonical,
-              confidence: Math.min(1.0, Math.max(0.0, aiSuggestion.confidence || 0.95)),
-              modelVersion: "production",
-            }),
-          }).catch(() => {});
+        if (savedExpense?.id) {
+          submitCategoryMlFeedback({
+            transactionId: String(savedExpense.id),
+            description: cleanDesc,
+            aiSuggestion,
+            categories,
+            categoryId,
+          });
         }
 
         notifyTransactionRecorded({
@@ -687,38 +415,14 @@ export function useExpenseForm({
         }).catch(() => {});
 
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-        let saveMessage = 'Transaction recorded successfully.';
-        try {
-          const rawCached = await AsyncStorage.getItem(`expense_cache_v4_${userId}`);
-          const parsed = rawCached
-            ? (JSON.parse(rawCached) as { expenses?: { expenseDate?: string; date?: string }[] } | { expenseDate?: string; date?: string }[])
-            : [];
-          const cachedList = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.expenses) ? parsed.expenses : [];
-          const existingDates = cachedList.map((e) => e.expenseDate || e.date).filter(Boolean);
-          const before = computeLoggingMomentum(existingDates);
-          const after = computeLoggingMomentum([...existingDates, expenseDate.trim()]);
-          saveMessage = buildSaveCelebrationMessage(after, before.entriesToday === 0 && after.entriesToday > 0);
-        } catch {
-          // Keep clean fallback message if cache read fails.
-        }
-        showAlert('Logged!', saveMessage, [
-          { text: 'View Dashboard', onPress: onSuccess },
-        ]);
+        const saveMessage = await buildExpenseSaveMessage(userId, expenseDate);
+        showAlert('Logged!', saveMessage, [{ text: 'View Dashboard', onPress: onSuccess }]);
         resetForm();
       }
     } catch (e: unknown) {
       const isApiErr = e instanceof ApiError;
       if (isApiErr && e.validationErrors) {
-        const mapped: Record<string, string> = {};
-        if (e.validationErrors.description) mapped.description = e.validationErrors.description;
-        if (e.validationErrors.amount) mapped.amount = e.validationErrors.amount;
-        if (e.validationErrors.categoryId || e.validationErrors.category) {
-          mapped.category = e.validationErrors.categoryId || e.validationErrors.category;
-        }
-        if (e.validationErrors.expenseDate || e.validationErrors.date) {
-          mapped.date = e.validationErrors.expenseDate || e.validationErrors.date;
-        }
-        if (e.validationErrors.intervalDays) mapped.intervalDays = e.validationErrors.intervalDays;
+        const mapped = mapExpenseValidationErrors(e.validationErrors);
         if (Object.keys(mapped).length > 0) setErrors(mapped);
       }
       const msg = isApiErr ? e.message : (e instanceof Error ? e.message : 'Could not save expense transaction.');
