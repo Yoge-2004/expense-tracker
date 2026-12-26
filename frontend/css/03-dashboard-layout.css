@@ -8,7 +8,9 @@
                4. dashboard/02a-admin-console-and-theme.css         (admin console, logs, light theme, ultra-wide)
                5. dashboard/02b-architectural-workspace-refinement.css (plinths, analytics grid)
                6. dashboard/03a-editorial-polish-and-motion.css     (KPI strip, motion, craft)
-               7. dashboard/03b-admin-responsive-and-rail.css       (admin responsive, rail polish)
+               7. dashboard/03b-admin-responsive-and-rail.css       (admin mobile shell, KPIs, toolbars)
+               8. dashboard/03c-admin-mobile-cards-and-logs.css     (admin mobile tables, modals, logs)
+               9. dashboard/03d-editorial-rail-and-vault.css        (v2.0 rail, KPI tiles, reserve vault)
    ========================================================================== */
 @import url("./dashboard/01a-shell-rail-cockpit.css");
 @import url("./dashboard/01b-surface-refinements.css");
@@ -17,3 +19,5 @@
 @import url("./dashboard/02b-architectural-workspace-refinement.css");
 @import url("./dashboard/03a-editorial-polish-and-motion.css");
 @import url("./dashboard/03b-admin-responsive-and-rail.css");
+@import url("./dashboard/03c-admin-mobile-cards-and-logs.css");
+@import url("./dashboard/03d-editorial-rail-and-vault.css");
