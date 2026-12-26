@@ -1,0 +1,378 @@
+/* ==========================================================================
+   Calm Architectural Workspace Refinement — Unify Plinths & Eliminate Card-in-Card Clutter
+   ========================================================================== */
+.workspace-tabs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 2px 0;
+  -webkit-overflow-scrolling: touch;
+}
+.workspace-tabs::-webkit-scrollbar { display: none; }
+.workspace-tabs .slicer-pill { flex-shrink: 0; }
+
+/* Remove constant animated border beam so hero vault stays calm & legible */
+.luxe-vault {
+  animation: none !important;
+  border: 1px solid rgba(var(--c4-rgb), 0.24) !important;
+  background: var(--surface) !important;
+}
+[data-theme="light"] .luxe-vault {
+  background: rgba(252, 249, 243, 0.96) !important;
+  border-color: rgba(var(--c1-rgb), 0.2) !important;
+}
+
+/* Unified Architectural KPI Plinth across all viewports (no 4/6 separate boxed tiles) */
+.kpi-4 {
+  display: grid !important;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  gap: 0 !important;
+  padding: 0 !important;
+  border-radius: 20px !important;
+  overflow: hidden;
+}
+.kpi-4.admin-kpi-6 {
+  grid-template-columns: repeat(6, minmax(0, 1fr)) !important;
+}
+.kpi-4 > .kpi-tile {
+  background: transparent !important;
+  border: 0 !important;
+  border-right: 1px solid var(--line-soft) !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  padding: 18px 20px !important;
+  min-width: 0;
+}
+.kpi-4 > .kpi-tile:last-child { border-right: 0 !important; }
+.kpi-4 > .kpi-tile:hover {
+  transform: none !important;
+  background: rgba(var(--c4-rgb), 0.04) !important;
+}
+@media (max-width: 1080px) {
+  .kpi-4.admin-kpi-6 { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
+  .kpi-4.admin-kpi-6 > .kpi-tile:nth-child(3n) { border-right: 0 !important; }
+  .kpi-4.admin-kpi-6 > .kpi-tile:nth-child(-n+3) { border-bottom: 1px solid var(--line-soft) !important; }
+}
+@media (max-width: 960px) {
+  .kpi-4 { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 0 !important; }
+  .kpi-4 > .kpi-tile { padding: 14px 16px !important; border-right: 1px solid var(--line-soft) !important; }
+  .kpi-4 > .kpi-tile:nth-child(2n) { border-right: 0 !important; }
+  .kpi-4 > .kpi-tile:nth-child(-n+2) { border-bottom: 1px solid var(--line-soft) !important; }
+  .kpi-4.admin-kpi-6 { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+  .kpi-4.admin-kpi-6 > .kpi-tile { border-right: 1px solid var(--line-soft) !important; border-bottom: 1px solid var(--line-soft) !important; }
+  .kpi-4.admin-kpi-6 > .kpi-tile:nth-child(2n) { border-right: 0 !important; }
+  .kpi-4.admin-kpi-6 > .kpi-tile:nth-last-child(-n+2) { border-bottom: 0 !important; }
+}
+
+/* Calm hairline metric strip inside Vault even on narrow phones */
+@media (max-width: 600px) {
+  .tray-3 {
+    display: grid !important;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 0 !important;
+    padding-top: 12px !important;
+    border-top: 1px solid var(--line-soft) !important;
+  }
+  .tray-3 > .tray-box {
+    background: transparent !important;
+    border: 0 !important;
+    border-right: 1px solid var(--line-soft) !important;
+    border-bottom: 0 !important;
+    border-radius: 0 !important;
+    padding: 2px 8px !important;
+  }
+  .tray-3 > .tray-box:first-child { padding-left: 0 !important; }
+  .tray-3 > .tray-box:last-child { border-right: 0 !important; grid-column: auto !important; }
+}
+
+/* Unified Split Mosaic + Insights Panel (removes inner box borders) */
+.mosaic-insights-bento {
+  display: grid;
+  grid-template-columns: 1.35fr 1fr;
+  gap: 0;
+  padding: 0 !important;
+  overflow: hidden;
+  align-items: stretch;
+}
+.mosaic-insights-bento > .split-pane {
+  padding: 22px 24px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.mosaic-insights-bento > .split-pane:first-child .hm-legend {
+  margin-bottom: 14px;
+}
+.mosaic-insights-bento > .split-pane:first-child {
+  border-right: 1px solid var(--line-soft);
+}
+@media (max-width: 960px) {
+  .mosaic-insights-bento { grid-template-columns: 1fr; }
+  .mosaic-insights-bento > .split-pane { padding: 20px 18px 22px; }
+  .mosaic-insights-bento > .split-pane:first-child {
+    border-right: 0;
+    border-bottom: 1px solid var(--line-soft);
+  }
+}
+.insights-strip .insight-card {
+  background: transparent !important;
+  border: 0 !important;
+  border-left: 3px solid var(--c1) !important;
+  border-bottom: 1px solid var(--line-soft) !important;
+  border-radius: 0 !important;
+  padding: 8px 12px !important;
+}
+.insights-strip .insight-card:last-child { border-bottom: 0 !important; }
+
+/* Money Flow flat hairline metric columns */
+.mf-grid { gap: 0 !important; border-bottom: 1px solid var(--line-soft); padding-bottom: 10px; }
+.mf-box {
+  background: transparent !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  border-right: 1px solid var(--line-soft) !important;
+  padding: 4px 12px !important;
+}
+.mf-box:first-child { padding-left: 0 !important; }
+.mf-box:last-child { border-right: 0 !important; }
+
+/* Unified 5-Chart Analytics Suite (Hairline Grid instead of 5 Separate Cards) */
+.charts-suite { padding: 0 !important; overflow: hidden; }
+.charts-suite > .charts-grid { gap: 0 !important; }
+.charts-suite .chart-cell {
+  padding: 20px 22px;
+  border-bottom: 1px solid var(--line-soft);
+  border-right: 1px solid var(--line-soft);
+  min-width: 0;
+}
+.charts-suite .chart-cell:nth-child(2n),
+.charts-suite .chart-cell.grid-span-all { border-right: 0; }
+.charts-suite .chart-cell:last-child { border-bottom: 0; }
+@media (max-width: 1080px) {
+  .charts-suite .chart-cell { border-right: 0; padding: 16px; }
+}
+
+/* Flat Editorial Ledger Rows (No 3-deep Box-in-Box-in-Card) */
+#ledgerSection .ledger-col {
+  background: transparent !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  padding: 0 !important;
+  box-shadow: none !important;
+}
+@media (min-width: 1081px) {
+  #ledgerSection .ledger-dual:not(.single-col) #colExpenses {
+    padding-right: 18px !important;
+    border-right: 1px solid var(--line-soft) !important;
+  }
+  #ledgerSection .ledger-dual:not(.single-col) #colIncomes {
+    padding-left: 8px !important;
+  }
+}
+#ledgerSection #colExpenses > .ledger-col-head,
+#ledgerSection #colExpenses > .sec-head {
+  padding-bottom: 10px;
+  border-bottom: 2px solid rgba(var(--c3-rgb), 0.48);
+}
+#ledgerSection #colIncomes > .ledger-col-head,
+#ledgerSection #colIncomes > .sec-head {
+  padding-bottom: 10px;
+  border-bottom: 2px solid rgba(var(--c2-rgb), 0.52);
+}
+#ledgerSection .tx-row {
+  background: transparent !important;
+  border: 0 !important;
+  border-left: 3px solid transparent !important;
+  border-bottom: 1px solid var(--line-soft) !important;
+  border-radius: 8px !important;
+  padding: 11px 12px !important;
+  min-height: 64px;
+  box-shadow: none !important;
+}
+#ledgerSection .tx-row.tx-row-exp {
+  border-left-color: rgba(var(--c3-rgb), 0.72) !important;
+  background: linear-gradient(90deg, rgba(var(--c3-rgb), 0.055), transparent 46%) !important;
+}
+#ledgerSection .tx-row.tx-row-inc {
+  border-left-color: rgba(var(--c2-rgb), 0.78) !important;
+  background: linear-gradient(90deg, rgba(var(--c2-rgb), 0.065), transparent 46%) !important;
+}
+#ledgerSection .tx-row.tx-row-custody {
+  border-left: 3px dashed rgba(var(--c4-rgb), 0.65) !important;
+  background: linear-gradient(90deg, rgba(var(--c4-rgb), 0.045), transparent 42%) !important;
+}
+.tx-flow-pill {
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  padding: 2px 6px;
+  border-radius: 999px;
+}
+.tx-flow-out { color: var(--c3); background: rgba(var(--c3-rgb), 0.14); border: 1px solid rgba(var(--c3-rgb), 0.3); }
+.tx-flow-in { color: var(--c2); background: rgba(var(--c2-rgb), 0.14); border: 1px solid rgba(var(--c2-rgb), 0.32); }
+.tx-flow-hold { color: var(--c4); background: rgba(var(--c4-rgb), 0.12); border: 1px dashed rgba(var(--c4-rgb), 0.4); }
+#ledgerSection .tx-row:hover {
+  transform: none !important;
+  background: var(--surface-2) !important;
+  box-shadow: none !important;
+}
+
+/* Smooth Mobile Performance & Ergonomic Touch Targets across Dashboard & Admin */
+@media (max-width: 960px), (pointer: coarse) {
+  .topbar, .mobile-drawer, .drawer-scrim, .card, .rail {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+  .ring-dial-svg {
+    animation: none !important;
+  }
+  .btn-sm, .slicer-pill, .leg-btn, .ws-collapse-btn, .menu-panel button, #mfPrev, #mfNext {
+    min-height: 36px;
+    min-width: 36px;
+  }
+  .quick-chip {
+    min-height: 32px;
+    padding: 4px 10px;
+  }
+  .slicer-pills {
+    max-width: 100%;
+    flex-wrap: wrap;
+  }
+  [data-ltab], .slicer-pill, .nav-btn, input, select, .cselect-btn, .date-seg-group {
+    scroll-margin-top: 84px;
+  }
+  .eyebrow {
+    font-size: max(0.6875rem, 11px);
+  }
+  .menu-panel {
+    max-width: calc(100vw - 24px);
+    max-height: min(360px, 60dvh);
+    overflow-y: auto;
+  }
+  #reportModal .modal-box > div:nth-of-type(2) .btn,
+  #reportModal .modal-box > div:last-child > div:last-child .btn {
+    flex: 1 1 calc(50% - 4px);
+    justify-content: center;
+    min-height: 38px;
+  }
+  .month-grid-12 {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  }
+  .month-grid-12 .btn {
+    min-height: 36px;
+  }
+}
+
+/* Compositor & off-screen rendering optimization */
+.card, .kpi-card {
+  contain: layout style;
+}
+.tx-row,
+#admUsersBody tr,
+#admLedgerBody tr,
+#admAuditBody tr {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 64px;
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@media (max-width: 1024px) {
+  .scroll-fab-stack { display: none !important; }
+}
+
+
+/* ==========================================================================
+   NEXT-LEVEL DASHBOARD ARCHITECTURE — Luminous Rail, Bento KPIs & Rows
+   ========================================================================== */
+.topbar {
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.rail {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.nav-btn {
+  position: relative;
+  border-radius: 12px;
+}
+
+.nav-btn.active::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 20%;
+  bottom: 20%;
+  width: 3px;
+  border-radius: 0 999px 999px 0;
+  background: linear-gradient(180deg, var(--c4), var(--c1));
+  box-shadow: 0 0 12px rgba(var(--c4-rgb), 0.75);
+}
+
+.kpi-val {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.028em;
+}
+
+.kpi-4 > .kpi-tile {
+  position: relative;
+  transition: background-color 0.22s ease, transform 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.kpi-4 > .kpi-tile::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 16px;
+  right: 16px;
+  height: 2px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--c1), var(--c4));
+  opacity: 0;
+  transition: opacity 0.22s ease;
+}
+
+.kpi-4 > .kpi-tile:hover::after {
+  opacity: 0.9;
+}
+
+.tx-row {
+  border-radius: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.tx-row:hover {
+  background-color: rgba(var(--c1-rgb), 0.07);
+}
+
+
+/* Executive Analytics Chart Frames & Filter Pills */
+.chart-card,
+.chart-box {
+  position: relative;
+  border-radius: var(--radius-lg);
+}
+
+.chart-card::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 20px;
+  right: 20px;
+  height: 1.5px;
+  background: linear-gradient(90deg, transparent, rgba(var(--c1-rgb), 0.45), rgba(var(--c4-rgb), 0.45), transparent);
+  pointer-events: none;
+}
+
+

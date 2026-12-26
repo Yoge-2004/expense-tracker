@@ -2,11 +2,16 @@
    03-dashboard-layout.css — Dashboard & Admin Layout Manifest
    --------------------------------------------------------------------------
    Layer:      03 (modular dashboard & admin layout shell)
-   Partials:   1. dashboard/01-shell-and-cockpit.css   (core grid, rail, 3D HUD)
-               2. dashboard/02-responsive-and-admin.css (tablet/mobile, admin)
-               3. dashboard/03-polish-and-motion.css    (KPI strip, motion)
+   Partials:   1. dashboard/01a-shell-rail-cockpit.css              (core grid, rail, 3D HUD)
+               2. dashboard/01b-surface-refinements.css             (surface & card refinements)
+               3. dashboard/02a-responsive-and-admin-console.css    (tablet/mobile, admin console)
+               4. dashboard/02b-architectural-workspace-refinement.css (plinths, analytics grid)
+               5. dashboard/03a-editorial-polish-and-motion.css     (KPI strip, motion, craft)
+               6. dashboard/03b-admin-responsive-and-rail.css       (admin responsive, rail polish)
    ========================================================================== */
 @import url("./dashboard/01a-shell-rail-cockpit.css");
 @import url("./dashboard/01b-surface-refinements.css");
-@import url("./dashboard/02-responsive-and-admin.css");
-@import url("./dashboard/03-polish-and-motion.css");
+@import url("./dashboard/02a-responsive-and-admin-console.css");
+@import url("./dashboard/02b-architectural-workspace-refinement.css");
+@import url("./dashboard/03a-editorial-polish-and-motion.css");
+@import url("./dashboard/03b-admin-responsive-and-rail.css");
