@@ -3,17 +3,21 @@
    --------------------------------------------------------------------------
    Layer:      03 (modular dashboard & admin layout shell)
    Partials:   1. dashboard/01a-shell-rail-cockpit.css              (core grid, rail, 3D HUD)
-               2. dashboard/01b-surface-refinements.css             (surface & card refinements)
-               3. dashboard/02a-responsive-and-admin-console.css    (desktop sidebar, tablet/mobile)
-               4. dashboard/02a-admin-console-and-theme.css         (admin console, logs, light theme, ultra-wide)
-               5. dashboard/02b-architectural-workspace-refinement.css (plinths, analytics grid)
-               6. dashboard/03a-editorial-polish-and-motion.css     (KPI strip, motion, craft)
-               7. dashboard/03b-admin-responsive-and-rail.css       (admin mobile shell, KPIs, toolbars)
-               8. dashboard/03c-admin-mobile-cards-and-logs.css     (admin mobile tables, modals, logs)
-               9. dashboard/03d-editorial-rail-and-vault.css        (v2.0 rail, KPI tiles, reserve vault)
+               2. dashboard/01b-surface-refinements.css             (v33 surfaces, mobile spacing, motion)
+               3. dashboard/01c-atelier-surfaces-and-hud.css        (atelier cards, rail, metal card, ring HUD)
+               4. dashboard/01d-spatial-glassmorphism-cockpit.css   (spatial canvas, floating rail, KPI plinth)
+               5. dashboard/02a-responsive-and-admin-console.css    (desktop sidebar, tablet/mobile)
+               6. dashboard/02a-admin-console-and-theme.css         (admin console, logs, light theme, ultra-wide)
+               7. dashboard/02b-architectural-workspace-refinement.css (plinths, analytics grid)
+               8. dashboard/03a-editorial-polish-and-motion.css     (KPI strip, motion, craft)
+               9. dashboard/03b-admin-responsive-and-rail.css       (admin mobile shell, KPIs, toolbars)
+              10. dashboard/03c-admin-mobile-cards-and-logs.css     (admin mobile tables, modals, logs)
+              11. dashboard/03d-editorial-rail-and-vault.css        (v2.0 rail, KPI tiles, reserve vault)
    ========================================================================== */
 @import url("./dashboard/01a-shell-rail-cockpit.css");
 @import url("./dashboard/01b-surface-refinements.css");
+@import url("./dashboard/01c-atelier-surfaces-and-hud.css");
+@import url("./dashboard/01d-spatial-glassmorphism-cockpit.css");
 @import url("./dashboard/02a-responsive-and-admin-console.css");
 @import url("./dashboard/02a-admin-console-and-theme.css");
 @import url("./dashboard/02b-architectural-workspace-refinement.css");
