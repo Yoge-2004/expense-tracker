@@ -156,7 +156,7 @@ public class IncomeExcelReportGenerator implements CurrencyAwareDocumentExporter
             POIXMLProperties.CoreProperties coreProps = workbook.getProperties().getCoreProperties();
             coreProps.setCreator("ExpenseTracker PRO");
             coreProps.setTitle("Executive Income & Inflow Workbook");
-            coreProps.setSubject("Currency: " + resolvedCurr.code());
+            coreProps.setSubjectProperty("Income Ledger & Executive Overview (" + resolvedCurr.code() + ")");
 
             DefaultIndexedColorMap colorMap = new DefaultIndexedColorMap();
             StylePalette styles = new StylePalette(workbook, colorMap, resolvedCurr.excelFormat());
