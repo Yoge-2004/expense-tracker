@@ -24,7 +24,6 @@ import org.apache.poi.ss.usermodel.FillPatternType;
 import org.apache.poi.ss.usermodel.HorizontalAlignment;
 import org.apache.poi.ss.usermodel.IndexedColors;
 import org.apache.poi.ss.usermodel.PatternFormatting;
-import org.apache.poi.ss.usermodel.PrintSetup;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.SheetConditionalFormatting;
 import org.apache.poi.ss.usermodel.VerticalAlignment;
@@ -60,6 +59,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import com.example.expensetracker.common.CurrencyAwareDocumentExporter;
+import com.example.expensetracker.common.export.ExcelExportSupport;
 import com.example.expensetracker.common.format.CurrencyFormats;
 import com.example.expensetracker.domain.income.mapper.IncomeRules;
 import com.example.expensetracker.domain.income.model.Income;
@@ -86,7 +86,6 @@ import com.example.expensetracker.infrastructure.logging.LoggingUtils;
 @Component
 public class IncomeExcelReportGenerator implements CurrencyAwareDocumentExporter<User, List<Income>> {
 
-    private static final int MAX_CELL_TEXT_LENGTH = 32_000;
     private static final DateTimeFormatter HERO_DATE_FMT = DateTimeFormatter.ofPattern("dd MMM yyyy");
 
     private static final Color OBSIDIAN = new Color(15, 23, 42);
@@ -510,11 +509,7 @@ public class IncomeExcelReportGenerator implements CurrencyAwareDocumentExporter
     }
 
     private static void configureLandscapePrint(XSSFSheet sheet, boolean fitToOnePage) {
-        sheet.setFitToPage(true);
-        PrintSetup ps = sheet.getPrintSetup();
-        ps.setLandscape(true);
-        ps.setFitWidth((short) 1);
-        ps.setFitHeight(fitToOnePage ? (short) 1 : (short) 0);
+        ExcelExportSupport.configureLandscapePrint(sheet, fitToOnePage);
     }
 
     private static String classifyKindLabel(IncomeKind kind) {
@@ -544,15 +539,7 @@ public class IncomeExcelReportGenerator implements CurrencyAwareDocumentExporter
     }
 
     private static String safeExcelText(String raw) {
-        if (raw == null || raw.isBlank()) {
-            return "";
-        }
-        String trimmed = raw.length() > MAX_CELL_TEXT_LENGTH ? raw.substring(0, MAX_CELL_TEXT_LENGTH) : raw;
-        char first = trimmed.charAt(0);
-        if (first == '=' || first == '+' || first == '-' || first == '@') {
-            return "'" + trimmed;
-        }
-        return trimmed;
+        return ExcelExportSupport.safeExcelText(raw);
     }
 
     private static final class StylePalette {

@@ -1,6 +1,7 @@
 package com.example.expensetracker.domain.expense.service.transfer;
 
 import com.example.expensetracker.common.CurrencyAwareDocumentExporter;
+import com.example.expensetracker.common.export.ExcelExportSupport;
 import com.example.expensetracker.common.format.CurrencyFormats;
 import com.example.expensetracker.domain.expense.model.Expense;
 import com.example.expensetracker.domain.user.model.User;
@@ -25,7 +26,6 @@ import org.apache.poi.ss.usermodel.ConditionalFormattingRule;
 import org.apache.poi.ss.usermodel.DataFormat;
 import org.apache.poi.ss.usermodel.FillPatternType;
 import org.apache.poi.ss.usermodel.HorizontalAlignment;
-import org.apache.poi.ss.usermodel.PrintSetup;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.SheetConditionalFormatting;
 import org.apache.poi.ss.usermodel.VerticalAlignment;
@@ -71,8 +71,6 @@ import org.springframework.stereotype.Component;
 @Slf4j
 @Component
 public class ExpenseExcelReportGenerator implements CurrencyAwareDocumentExporter<User, List<Expense>> {
-
-    private static final int MAX_CELL_TEXT_LENGTH = 32_000;
 
     private static final Color INK_PRIMARY    = new Color(15, 23, 42);    // #0F172A
     private static final Color INK_MUTED      = new Color(100, 116, 139); // #64748B
@@ -487,11 +485,7 @@ public class ExpenseExcelReportGenerator implements CurrencyAwareDocumentExporte
     }
 
     private static void configureLandscapePrint(XSSFSheet sheet, boolean fitOnePageTall) {
-        sheet.setFitToPage(true);
-        PrintSetup ps = sheet.getPrintSetup();
-        ps.setLandscape(true);
-        ps.setFitWidth((short) 1);
-        ps.setFitHeight((short) (fitOnePageTall ? 1 : 0));
+        ExcelExportSupport.configureLandscapePrint(sheet, fitOnePageTall);
     }
 
     private static String safeCategoryName(Expense exp) {
@@ -502,40 +496,7 @@ public class ExpenseExcelReportGenerator implements CurrencyAwareDocumentExporte
     }
 
     static String safeExcelText(String raw) {
-        if (raw == null || raw.isEmpty()) {
-            return "";
-        }
-        StringBuilder cleaned = new StringBuilder(Math.min(raw.length(), MAX_CELL_TEXT_LENGTH + 4));
-        for (int i = 0; i < raw.length(); i++) {
-            char ch = raw.charAt(i);
-            if (ch == '\r' || ch == '\n' || ch == '\t') {
-                cleaned.append(' ');
-            } else if (ch < 0x20 || ch == 0x7F || isBidiControl(ch)) {
-                continue;
-            } else {
-                cleaned.append(ch);
-            }
-            if (cleaned.length() >= MAX_CELL_TEXT_LENGTH) {
-                cleaned.append("...");
-                break;
-            }
-        }
-        String text = cleaned.toString();
-        String trimmed = text.stripLeading();
-        if (!trimmed.isEmpty()) {
-            char first = trimmed.charAt(0);
-            if (first == '=' || first == '+' || first == '-' || first == '@') {
-                return "'" + text;
-            }
-        }
-        return text;
-    }
-
-    private static boolean isBidiControl(char ch) {
-        return (ch >= '\u202A' && ch <= '\u202E')
-                || (ch >= '\u2066' && ch <= '\u2069')
-                || ch == '\u200E'
-                || ch == '\u200F';
+        return ExcelExportSupport.safeExcelText(raw);
     }
 
     private static final class StylePalette {
