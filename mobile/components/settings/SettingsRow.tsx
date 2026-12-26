@@ -7,8 +7,8 @@
 
 import React from 'react';
 import {
+  Pressable,
   StyleSheet,
-  TouchableOpacity,
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -16,6 +16,12 @@ import * as Haptics from 'expo-haptics';
 import { ThemedText as Text } from '../ThemedText';
 import { ThemeColors, ensureColorContrast } from '../../constants/theme';
 import { LuxurySwitch } from './../ui/MotionPrimitives';
+import {
+  getFocusRingStyle,
+  getPointerCursorStyle,
+  readPressState,
+  usePointerAndFocusState,
+} from '../../hooks/useDesktopInteractions';
 
 export interface SettingsRowProps {
   colors: ThemeColors;
@@ -61,6 +67,8 @@ export const SettingsRow: React.FC<SettingsRowProps> = React.memo(({
   accessibilityLabel,
   accessibilityExpanded,
 }) => {
+  const pointerState = usePointerAndFocusState(!onPress);
+
   const resolveIconColor = () => {
     if (destructive || iconTone === 'danger') return ensureColorContrast(c.danger, c.card, 4.5);
     if (iconTone === 'primary') return ensureColorContrast(c.primary, c.card, 4.5);
@@ -122,8 +130,9 @@ export const SettingsRow: React.FC<SettingsRowProps> = React.memo(({
   }
 
   return (
-    <TouchableOpacity
-      activeOpacity={0.78}
+    <Pressable
+      focusable
+      {...pointerState.interactiveHandlers}
       onPress={() => {
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
         onPress();
@@ -131,9 +140,18 @@ export const SettingsRow: React.FC<SettingsRowProps> = React.memo(({
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? title}
       accessibilityState={accessibilityExpanded !== undefined ? { expanded: accessibilityExpanded } : undefined}
+      style={(pressState) => {
+        const { pressed, hovered, focused } = readPressState(pressState, pointerState);
+        return [
+          getPointerCursorStyle(false),
+          (pressed || hovered) && { backgroundColor: c.fillSubtle },
+          pressed && { opacity: 0.88 },
+          getFocusRingStyle(focused, c.primary, 10),
+        ];
+      }}
     >
       {content}
-    </TouchableOpacity>
+    </Pressable>
   );
 });
 
@@ -173,6 +191,8 @@ export const SettingsToggleRow: React.FC<SettingsToggleRowProps> = React.memo(({
     icon={icon}
     iconTone={iconTone}
     isLast={isLast}
+    onPress={() => onValueChange(!value)}
+    accessibilityLabel={accessibilityLabel ?? title}
     trailing={
       <LuxurySwitch
         value={value}
