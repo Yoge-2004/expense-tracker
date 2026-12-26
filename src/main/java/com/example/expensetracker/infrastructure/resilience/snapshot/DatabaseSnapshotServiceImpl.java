@@ -1,8 +1,9 @@
 package com.example.expensetracker.infrastructure.resilience.snapshot;
 
-import com.example.expensetracker.infrastructure.resilience.fallback.ResilientRoutingDataSource;
-
 import com.example.expensetracker.common.io.RestrictedTempFiles;
+import com.example.expensetracker.infrastructure.resilience.fallback.ResilientRoutingDataSource;
+import com.example.expensetracker.infrastructure.resilience.snapshot.SnapshotJdbcSchemaSupport.Column;
+import com.example.expensetracker.infrastructure.resilience.snapshot.SnapshotJdbcSchemaSupport.TargetColumn;
 
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
@@ -12,18 +13,25 @@ import org.springframework.stereotype.Service;
 
 import javax.sql.DataSource;
 import java.io.IOException;
-import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.security.GeneralSecurityException;
-import java.sql.*;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.sql.Types;
 import java.time.Clock;
-import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.LocalTime;
-import java.util.*;
-import java.util.regex.Pattern;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Properties;
+import java.util.Set;
 
 /**
  * Implementation of DatabaseSnapshotService that creates/imports a portable SQLite snapshot
@@ -34,8 +42,6 @@ import java.util.regex.Pattern;
 public class DatabaseSnapshotServiceImpl implements DatabaseSnapshotService {
 
     private static final int BATCH_SIZE = 100;
-    private static final String COLUMN_NAME = "COLUMN_NAME";
-    private static final Pattern SAFE_SQL_IDENTIFIER = Pattern.compile("^[a-zA-Z0-9_]+$");
 
     private final DataSource dataSource;
     private final String fallbackDbPath;
@@ -84,7 +90,7 @@ public class DatabaseSnapshotServiceImpl implements DatabaseSnapshotService {
             Files.createDirectories(parent);
         }
         log.info("Starting export of current database to SQLite snapshot: {}", sqliteFile);
-        loadSqliteDriver();
+        SnapshotJdbcSchemaSupport.loadSqliteDriver();
 
         Path tempSqlite = RestrictedTempFiles.createTempFile(parent != null ? parent : Path.of("."), ".snapshot-export-", ".sqlite.tmp");
         int rows = 0;
@@ -92,14 +98,14 @@ public class DatabaseSnapshotServiceImpl implements DatabaseSnapshotService {
             try (Connection source = dataSource.getConnection();
                  Connection target = DriverManager.getConnection("jdbc:sqlite:" + tempSqlite.toAbsolutePath())) {
                 target.setAutoCommit(false);
-                for (String table : tableNames(source)) {
-                    List<Column> columns = columns(source, table);
-                    createTable(target, table, columns);
+                for (String table : SnapshotJdbcSchemaSupport.tableNames(source)) {
+                    List<Column> columns = SnapshotJdbcSchemaSupport.columns(source, table);
+                    SnapshotJdbcSchemaSupport.createTable(target, table, columns);
                     rows += copyRows(source, target, table, columns);
                 }
                 target.commit();
             }
-            moveAtomically(tempSqlite, targetAbs);
+            SnapshotJdbcSchemaSupport.moveAtomically(tempSqlite, targetAbs);
         } finally {
             Files.deleteIfExists(tempSqlite);
         }
@@ -118,7 +124,7 @@ public class DatabaseSnapshotServiceImpl implements DatabaseSnapshotService {
             throw new IllegalArgumentException("SQLite file does not exist or is not a regular file: " + sqliteFile);
         }
         log.info("Importing SQLite snapshot into fallback database: {}", sqliteFile);
-        loadSqliteDriver();
+        SnapshotJdbcSchemaSupport.loadSqliteDriver();
         int rows = 0;
         Properties sqliteProps = new Properties();
         sqliteProps.setProperty("open_mode", "1"); // SQLITE_OPEN_READONLY
@@ -134,38 +140,40 @@ public class DatabaseSnapshotServiceImpl implements DatabaseSnapshotService {
                     s.execute(/* language=none */ "SET REFERENTIAL_INTEGRITY FALSE");
                 }
                 integrityDisabled = true;
-                Map<String, String> actualTables = actualTableNames(target);
-                for (String sourceTable : tableNames(source)) {
+                Map<String, String> actualTables = SnapshotJdbcSchemaSupport.actualTableNames(target);
+                for (String sourceTable : SnapshotJdbcSchemaSupport.tableNames(source)) {
                     if (isExcludedTable(sourceTable)) {
                         continue;
                     }
                     String lowerTable = sourceTable.toLowerCase(Locale.ROOT);
                     String targetTable = actualTables.get(lowerTable);
-                    List<Column> sourceColumns = columns(source, sourceTable);
+                    List<Column> sourceColumns = SnapshotJdbcSchemaSupport.columns(source, sourceTable);
                     if (targetTable == null && !sourceColumns.isEmpty()) {
-                        createH2Table(target, sourceTable, sourceColumns);
+                        SnapshotJdbcSchemaSupport.createH2Table(target, sourceTable, sourceColumns);
                         targetTable = sourceTable.toUpperCase(Locale.ROOT);
                         actualTables.put(lowerTable, targetTable);
                     }
                     if (targetTable != null) {
-                        Map<String, TargetColumn> initialCols = actualColumns(target, targetTable);
+                        Map<String, TargetColumn> initialCols = SnapshotJdbcSchemaSupport.actualColumns(target, targetTable);
                         for (Column sc : sourceColumns) {
-                            if (!initialCols.containsKey(sc.name.toLowerCase(Locale.ROOT))) {
+                            if (!initialCols.containsKey(sc.name().toLowerCase(Locale.ROOT))) {
                                 try (Statement s = target.createStatement()) {
-                                    s.execute(/* language=none */ "ALTER TABLE " + q(targetTable) + " ADD COLUMN IF NOT EXISTS "
-                                            + q(sc.name.toUpperCase(Locale.ROOT)) + " " + h2Type(sc));
+                                    s.execute(/* language=none */ "ALTER TABLE " + SnapshotJdbcSchemaSupport.q(targetTable)
+                                            + " ADD COLUMN IF NOT EXISTS "
+                                            + SnapshotJdbcSchemaSupport.q(sc.name().toUpperCase(Locale.ROOT))
+                                            + " " + SnapshotJdbcSchemaSupport.h2Type(sc));
                                 }
                             }
                         }
-                        Map<String, TargetColumn> targetCols = actualColumns(target, targetTable);
+                        Map<String, TargetColumn> targetCols = SnapshotJdbcSchemaSupport.actualColumns(target, targetTable);
                         List<ColumnPair> common = sourceColumns.stream()
-                                .filter(c -> targetCols.containsKey(c.name.toLowerCase(Locale.ROOT)))
-                                .map(c -> new ColumnPair(c.name, targetCols.get(c.name.toLowerCase(Locale.ROOT)).name))
+                                .filter(c -> targetCols.containsKey(c.name().toLowerCase(Locale.ROOT)))
+                                .map(c -> new ColumnPair(c.name(), targetCols.get(c.name().toLowerCase(Locale.ROOT)).name()))
                                 .toList();
                         if (!common.isEmpty()) {
                             List<MissingColumnDefault> missingDefaults = determineMissingDefaults(targetTable, targetCols, common);
                             try (Statement s = target.createStatement()) {
-                                s.executeUpdate(/* language=none */ "DELETE FROM " + q(targetTable));
+                                s.executeUpdate(/* language=none */ "DELETE FROM " + SnapshotJdbcSchemaSupport.q(targetTable));
                             }
                             rows += insertRows(source, target, sourceTable, targetTable, common, missingDefaults);
                         }
@@ -218,23 +226,23 @@ public class DatabaseSnapshotServiceImpl implements DatabaseSnapshotService {
     private int insertRows(Connection source, Connection target, String sourceTable,
                            String targetTable, List<ColumnPair> columns,
                            List<MissingColumnDefault> missingDefaults) throws SQLException {
-        List<String> targetNames = new ArrayList<>(columns.stream().map(c -> q(c.target)).toList());
+        List<String> targetNames = new ArrayList<>(columns.stream().map(c -> SnapshotJdbcSchemaSupport.q(c.target)).toList());
         for (MissingColumnDefault md : missingDefaults) {
-            targetNames.add(q(md.targetName));
+            targetNames.add(SnapshotJdbcSchemaSupport.q(md.targetName));
         }
         String names = String.join(",", targetNames);
         String placeholders = String.join(",", Collections.nCopies(targetNames.size(), "?"));
         int rows = 0;
-        String sql = /* language=none */ "INSERT INTO " + q(targetTable)
+        String sql = /* language=none */ "INSERT INTO " + SnapshotJdbcSchemaSupport.q(targetTable)
                 + " (" + names + ") VALUES (" + placeholders + ")";
         try (PreparedStatement p = target.prepareStatement(sql);
              Statement s = source.createStatement();
-             ResultSet rs = s.executeQuery(/* language=none */ "SELECT * FROM " + q(sourceTable))) {
+             ResultSet rs = s.executeQuery(/* language=none */ "SELECT * FROM " + SnapshotJdbcSchemaSupport.q(sourceTable))) {
             int batchCount = 0;
             while (rs.next()) {
                 int paramIdx = 1;
                 for (ColumnPair col : columns) {
-                    p.setObject(paramIdx++, normalize(rs.getObject(col.source)));
+                    p.setObject(paramIdx++, SnapshotJdbcSchemaSupport.normalize(rs.getObject(col.source)));
                 }
                 for (MissingColumnDefault md : missingDefaults) {
                     p.setObject(paramIdx++, md.valueProvider.apply(rs));
@@ -263,12 +271,12 @@ public class DatabaseSnapshotServiceImpl implements DatabaseSnapshotService {
                 .collect(java.util.stream.Collectors.toSet());
 
         for (TargetColumn tc : actualColumns.values()) {
-            String colLower = tc.name.toLowerCase(Locale.ROOT);
+            String colLower = tc.name().toLowerCase(Locale.ROOT);
             if (commonTargets.contains(colLower)) {
                 continue;
             }
             if (targetTable.equalsIgnoreCase("USERS") && colLower.equals("role")) {
-                missing.add(new MissingColumnDefault(tc.name, rs -> {
+                missing.add(new MissingColumnDefault(tc.name(), rs -> {
                     try {
                         String email = null;
                         try {
@@ -290,8 +298,8 @@ public class DatabaseSnapshotServiceImpl implements DatabaseSnapshotService {
                     }
                     return "ROLE_USER";
                 }));
-            } else if (!tc.nullable && (tc.columnDef == null || tc.columnDef.isBlank())) {
-                missing.add(new MissingColumnDefault(tc.name, rs -> defaultForType(colLower, tc.jdbcType)));
+            } else if (!tc.nullable() && (tc.columnDef() == null || tc.columnDef().isBlank())) {
+                missing.add(new MissingColumnDefault(tc.name(), rs -> defaultForType(colLower, tc.jdbcType())));
             }
         }
         return missing;
@@ -319,70 +327,20 @@ public class DatabaseSnapshotServiceImpl implements DatabaseSnapshotService {
         };
     }
 
-    /**
-     * SQLite has no date type, and its JDBC driver stores java.sql.Date/Timestamp as epoch milliseconds. H2 cannot
-     * read those back into a DATE or TIMESTAMP column, so every restore of a table with a date failed. Writing the
-     * JDBC text form ("2026-10-01", "2026-10-01 12:30:00.123456") round-trips through both databases.
-     *
-     * <p>Extracting {@link LocalDate}, {@link LocalTime}, and {@link LocalDateTime} via JDBC 4.2 typed reads avoids
-     * {@link java.sql.Date}/{@link Timestamp} timezone conversion drift if the driver cached a different JVM timezone.</p>
-     */
-    private Object exportColumnValue(ResultSet rs, Column col) throws SQLException {
-        try {
-            switch (col.jdbcType) {
-                case Types.DATE -> {
-                    LocalDate date = rs.getObject(col.name, LocalDate.class);
-                    return date != null ? date.toString() : null;
-                }
-                case Types.TIME, Types.TIME_WITH_TIMEZONE -> {
-                    LocalTime time = rs.getObject(col.name, LocalTime.class);
-                    return time != null ? time.toString() : null;
-                }
-                case Types.TIMESTAMP -> {
-                    LocalDateTime ts = rs.getObject(col.name, LocalDateTime.class);
-                    return ts != null ? Timestamp.valueOf(ts).toString() : null;
-                }
-                default -> { /* fall through to generic exportValue */ }
-            }
-        } catch (SQLException | AbstractMethodError _) {
-            // Fall back to untyped read if a driver/mock does not support JDBC 4.2 temporal mapping.
-        }
-        return exportValue(rs.getObject(col.name));
-    }
-
-    private Object exportValue(Object value) {
-        if (value instanceof java.sql.Timestamp
-                || value instanceof java.sql.Date
-                || value instanceof java.sql.Time
-                || value instanceof java.time.temporal.TemporalAccessor) {
-            return value.toString();
-        }
-        return value;
-    }
-
-    private Object normalize(Object value) {
-        if (value instanceof java.sql.Timestamp ts) {
-            return ts.toString();
-        }
-        if (value instanceof java.sql.Date d) {
-            return d.toString();
-        }
-        return value;
-    }
-
     @SuppressWarnings("java:S2077") // Dynamic DDL/DML safely uses validated identifiers from DatabaseMetaData
     private int copyRows(Connection source, Connection target, String table,
                          List<Column> columns) throws SQLException {
-        String names = String.join(",", columns.stream().map(c -> q(c.name)).toList());
+        String names = String.join(",", columns.stream().map(c -> SnapshotJdbcSchemaSupport.q(c.name())).toList());
         String placeholders = String.join(",", Collections.nCopies(columns.size(), "?"));
         int rows = 0;
-        String sql = /* language=none */ "INSERT INTO " + q(table) + " (" + names + ") VALUES (" + placeholders + ")";
+        String sql = /* language=none */ "INSERT INTO " + SnapshotJdbcSchemaSupport.q(table)
+                + " (" + names + ") VALUES (" + placeholders + ")";
         List<String> pks = columns.stream()
-                .filter(c -> c.pk)
-                .map(c -> q(c.name))
+                .filter(Column::pk)
+                .map(c -> SnapshotJdbcSchemaSupport.q(c.name()))
                 .toList();
         String orderClause = pks.isEmpty() ? "" : (" ORDER BY " + String.join(", ", pks));
-        String selectSql = /* language=none */ "SELECT " + names + " FROM " + q(table) + orderClause;
+        String selectSql = /* language=none */ "SELECT " + names + " FROM " + SnapshotJdbcSchemaSupport.q(table) + orderClause;
         try (PreparedStatement p = target.prepareStatement(sql);
              Statement s = source.createStatement();
              ResultSet rs = s.executeQuery(selectSql)) {
@@ -390,7 +348,7 @@ public class DatabaseSnapshotServiceImpl implements DatabaseSnapshotService {
             while (rs.next()) {
                 for (int i = 0; i < columns.size(); i++) {
                     Column col = columns.get(i);
-                    p.setObject(i + 1, exportColumnValue(rs, col));
+                    p.setObject(i + 1, SnapshotJdbcSchemaSupport.exportColumnValue(rs, col));
                 }
                 p.addBatch();
                 batchCount++;
@@ -406,220 +364,11 @@ public class DatabaseSnapshotServiceImpl implements DatabaseSnapshotService {
         return rows;
     }
 
-    @SuppressWarnings("java:S2077") // Dynamic DDL/DML safely uses validated identifiers from DatabaseMetaData
-    private void createTable(Connection target, String table, List<Column> columns) throws SQLException {
-        List<String> defs = new ArrayList<>();
-        List<String> pks = new ArrayList<>();
-        for (Column c : columns) {
-            defs.add(q(c.name) + " " + sqliteType(c.jdbcType));
-            if (c.pk) {
-                pks.add(q(c.name));
-            }
-        }
-        if (!pks.isEmpty()) {
-            defs.add("PRIMARY KEY (" + String.join(",", pks) + ")");
-        }
-        try (Statement s = target.createStatement()) {
-            s.execute(/* language=none */ "CREATE TABLE " + q(table) + " (" + String.join(",", defs) + ")");
-        }
-    }
-
-    private String sqliteType(int jdbcType) {
-        return switch (jdbcType) {
-            case Types.INTEGER, Types.SMALLINT, Types.TINYINT, Types.BIGINT -> "INTEGER";
-            case Types.FLOAT, Types.REAL, Types.DOUBLE, Types.NUMERIC, Types.DECIMAL -> "NUMERIC";
-            case Types.BLOB, Types.BINARY, Types.VARBINARY -> "BLOB";
-            default -> "TEXT";
-        };
-    }
-
     static boolean isExcludedTable(String tableName) {
-        if (tableName == null || tableName.isBlank()) {
-            return true;
-        }
-        String lower = tableName.toLowerCase(Locale.ROOT);
-        return lower.startsWith("flyway")
-                || lower.startsWith("pg_")
-                || lower.startsWith("sql_")
-                || lower.startsWith("fb_");
+        return SnapshotJdbcSchemaSupport.isExcludedTable(tableName);
     }
 
-    private List<String> tableNames(Connection conn) throws SQLException {
-        List<String> tables = new ArrayList<>();
-        DatabaseMetaData md = conn.getMetaData();
-        String currentSchema = conn.getSchema();
-        try (ResultSet rs = md.getTables(conn.getCatalog(), currentSchema, "%", new String[]{"TABLE"})) {
-            while (rs.next()) {
-                String schem = rs.getString("TABLE_SCHEM");
-                if (schem != null && !schem.equalsIgnoreCase("PUBLIC")
-                        && (currentSchema != null && !schem.equalsIgnoreCase(currentSchema))) {
-                    continue;
-                }
-                String name = rs.getString("TABLE_NAME");
-                if (!isExcludedTable(name)) {
-                    tables.add(name);
-                }
-            }
-        }
-        tables.sort(String.CASE_INSENSITIVE_ORDER);
-        return tables;
-    }
-
-    private List<Column> columns(Connection conn, String table) throws SQLException {
-        List<Column> list = new ArrayList<>();
-        Set<String> pks = primaryKeys(conn, table);
-        DatabaseMetaData md = conn.getMetaData();
-        String currentSchema = conn.getSchema();
-        try (ResultSet rs = md.getColumns(conn.getCatalog(), currentSchema, table, "%")) {
-            while (rs.next()) {
-                String name = rs.getString(COLUMN_NAME);
-                if (name != null) {
-                    list.add(new Column(name, rs.getInt("DATA_TYPE"), pks.contains(name)));
-                }
-            }
-        }
-        return list;
-    }
-
-    private Set<String> primaryKeys(Connection conn, String table) throws SQLException {
-        Set<String> set = new HashSet<>();
-        DatabaseMetaData md = conn.getMetaData();
-        String currentSchema = conn.getSchema();
-        try (ResultSet rs = md.getPrimaryKeys(conn.getCatalog(), currentSchema, table)) {
-            while (rs.next()) {
-                String col = rs.getString(COLUMN_NAME);
-                if (col != null) {
-                    set.add(col);
-                }
-            }
-        }
-        return set;
-    }
-
-    private Map<String, String> actualTableNames(Connection conn) throws SQLException {
-        Map<String, String> map = new HashMap<>();
-        DatabaseMetaData md = conn.getMetaData();
-        String currentSchema = conn.getSchema();
-        try (ResultSet rs = md.getTables(conn.getCatalog(), currentSchema, "%", new String[]{"TABLE"})) {
-            while (rs.next()) {
-                String name = rs.getString("TABLE_NAME");
-                if (name != null) {
-                    map.put(name.toLowerCase(Locale.ROOT), name);
-                }
-            }
-        }
-        return map;
-    }
-
-    private Map<String, TargetColumn> actualColumns(Connection conn, String table) throws SQLException {
-        Map<String, TargetColumn> result = new HashMap<>();
-        DatabaseMetaData md = conn.getMetaData();
-        String currentSchema = conn.getSchema();
-        try (ResultSet rs = md.getColumns(conn.getCatalog(), currentSchema, table, "%")) {
-            while (rs.next()) {
-                String name = rs.getString(COLUMN_NAME);
-                if (name != null) {
-                    int dataType = rs.getInt("DATA_TYPE");
-                    boolean nullable = rs.getInt("NULLABLE") != DatabaseMetaData.columnNoNulls;
-                    String colDef = rs.getString("COLUMN_DEF");
-                    result.put(name.toLowerCase(Locale.ROOT), new TargetColumn(name, dataType, nullable, colDef));
-                }
-            }
-        }
-        return result;
-    }
-
-    private String q(String identifier) {
-        if (identifier == null || !SAFE_SQL_IDENTIFIER.matcher(identifier).matches()) {
-            throw new IllegalArgumentException("Invalid SQL identifier: " + identifier);
-        }
-        return "\"" + identifier + "\"";
-    }
-
-    @SuppressWarnings("java:S2077")
-    private void createH2Table(Connection conn, String tableName, List<Column> columns) throws SQLException {
-        if (columns == null || columns.isEmpty()) {
-            return;
-        }
-        List<String> defs = new ArrayList<>();
-        List<String> pks = new ArrayList<>();
-        for (Column col : columns) {
-            String colName = col.name().toUpperCase(Locale.ROOT);
-            defs.add(q(colName) + " " + h2Type(col));
-            if (col.pk()) {
-                pks.add(q(colName));
-            }
-        }
-        if (!pks.isEmpty()) {
-            defs.add("PRIMARY KEY (" + String.join(", ", pks) + ")");
-        }
-        String sql = /* language=none */ "CREATE TABLE IF NOT EXISTS " + q(tableName.toUpperCase(Locale.ROOT))
-                + " (" + String.join(", ", defs) + ")";
-        try (Statement s = conn.createStatement()) {
-            s.execute(sql);
-        }
-    }
-
-    private String h2Type(Column c) {
-        return switch (c.jdbcType()) {
-            case java.sql.Types.INTEGER, java.sql.Types.BIGINT -> {
-                String lower = c.name().toLowerCase(Locale.ROOT);
-                if (c.pk() && (lower.equals("id") || lower.endsWith("_id"))) {
-                    yield "BIGINT GENERATED BY DEFAULT AS IDENTITY";
-                }
-                yield "BIGINT";
-            }
-            case java.sql.Types.SMALLINT, java.sql.Types.TINYINT -> "INTEGER";
-            case java.sql.Types.BIT, java.sql.Types.BOOLEAN -> "BOOLEAN";
-            case java.sql.Types.DOUBLE, java.sql.Types.FLOAT, java.sql.Types.REAL -> "DOUBLE PRECISION";
-            case java.sql.Types.NUMERIC, java.sql.Types.DECIMAL -> "NUMERIC(19, 4)";
-            case java.sql.Types.DATE -> "DATE";
-            case java.sql.Types.TIME, java.sql.Types.TIME_WITH_TIMEZONE -> "TIME";
-            case java.sql.Types.TIMESTAMP -> "TIMESTAMP";
-            case java.sql.Types.TIMESTAMP_WITH_TIMEZONE -> "TIMESTAMP WITH TIME ZONE";
-            case java.sql.Types.CLOB, java.sql.Types.NCLOB, java.sql.Types.LONGVARCHAR, java.sql.Types.LONGNVARCHAR -> "TEXT";
-            case java.sql.Types.BLOB, java.sql.Types.BINARY, java.sql.Types.VARBINARY, java.sql.Types.LONGVARBINARY -> "VARBINARY";
-            default -> {
-                String lower = c.name().toLowerCase(Locale.ROOT);
-                if (lower.contains("amount") || lower.contains("balance") || lower.contains("price") || lower.contains("rate")) {
-                    yield "NUMERIC(19, 4)";
-                }
-                if (lower.contains("date") || lower.contains("time") || lower.equals("created_at") || lower.equals("updated_at")) {
-                    yield "TIMESTAMP";
-                }
-                if (lower.equals("id") || lower.endsWith("_id")) {
-                    yield "BIGINT";
-                }
-                if (lower.equals("enabled") || lower.startsWith("is_")) {
-                    yield "BOOLEAN";
-                }
-                if (lower.equals("description") || lower.equals("notes") || lower.contains("json") || lower.contains("content")) {
-                    yield "TEXT";
-                }
-                yield "VARCHAR(1000)";
-            }
-        };
-    }
-
-    private static void loadSqliteDriver() {
-        try {
-            Class.forName("org.sqlite.JDBC");
-        } catch (ClassNotFoundException e) {
-            throw new IllegalStateException("SQLite JDBC driver not available", e);
-        }
-    }
-
-    private static void moveAtomically(Path source, Path target) throws IOException {
-        try {
-            Files.move(source, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-        } catch (AtomicMoveNotSupportedException _) {
-            Files.move(source, target, StandardCopyOption.REPLACE_EXISTING);
-        }
-    }
-
-    private record Column(String name, int jdbcType, boolean pk) {}
     private record ColumnPair(String source, String target) {}
-    private record TargetColumn(String name, int jdbcType, boolean nullable, String columnDef) {}
     private record MissingColumnDefault(String targetName, java.util.function.Function<ResultSet, Object> valueProvider) {}
 
     /** Executes {@code encrypt} (encrypt). */
