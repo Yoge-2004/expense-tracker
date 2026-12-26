@@ -1,11 +1,10 @@
 package com.example.expensetracker.infrastructure.resilience.sync;
 
+import com.example.expensetracker.infrastructure.logging.LoggingUtils;
 import com.example.expensetracker.infrastructure.resilience.fallback.FallbackRecoveryCoordinator;
 import com.example.expensetracker.infrastructure.resilience.fallback.PostRestoreHook;
 import com.example.expensetracker.infrastructure.resilience.snapshot.DatabaseSnapshotService;
 import com.example.expensetracker.infrastructure.resilience.snapshot.SnapshotShrinkGuard;
-
-import com.example.expensetracker.infrastructure.logging.LoggingUtils;
 import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
@@ -24,10 +23,7 @@ import java.sql.SQLException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -41,9 +37,7 @@ import java.util.concurrent.locks.ReentrantLock;
 public class HuggingFaceDatabaseFailoverServiceImpl implements HuggingFaceDatabaseFailoverService {
 
     private volatile String token;
-
     private volatile String space;
-
     private volatile String path;
 
     /** space (default, matches existing deployments), dataset or model. */
@@ -77,8 +71,6 @@ public class HuggingFaceDatabaseFailoverServiceImpl implements HuggingFaceDataba
     private volatile boolean writePermissionWarned = false;
     private volatile boolean notConfiguredWarned = false;
     private volatile boolean repoEnsured = false;
-    // Visible through getDiagnostics() / GET /api/sync/hf-status, so "why is there
-    // no snapshot?" no longer needs access to the Space's container logs.
     private volatile Instant lastAttemptAt = null;
     private volatile Instant lastSuccessAt = null;
     private volatile Instant lastUploadAt = null;
@@ -161,7 +153,6 @@ public class HuggingFaceDatabaseFailoverServiceImpl implements HuggingFaceDataba
         }
         String diagnosis = inspectToken();
         log.info("HF failover token scope check: {}", LoggingUtils.sanitize(diagnosis));
-        // Mirrors the primary's schema into the local fallback and merges or protects any writes an earlier run left behind.
         boolean keepLocalFallback = fallbackCoordinator != null && fallbackCoordinator.prepareFallback();
         boolean snapshotFound = false;
         boolean restoreSkipped = false;
@@ -170,7 +161,6 @@ public class HuggingFaceDatabaseFailoverServiceImpl implements HuggingFaceDataba
             Path sqlite = createSecureTempFile(".sqlite");
             try {
                 if (keepLocalFallback) {
-                    // The local fallback holds writes Neon has not accepted yet. Restoring would DELETE them.
                     restoreSkipped = true;
                     log.warn("Snapshot restore skipped: the local fallback holds unmerged writes that must not be overwritten.");
                 } else {
@@ -224,7 +214,6 @@ public class HuggingFaceDatabaseFailoverServiceImpl implements HuggingFaceDataba
             }
         }
         startupHydrated = true;
-        // If snapshot does not exist on HF repo yet, immediately replicate the current database first!
         if (restoreSkipped) {
             log.info("Initial backup skipped because the restore was skipped; scheduled backups continue.");
         } else if (!snapshotFound) {
@@ -379,7 +368,6 @@ public class HuggingFaceDatabaseFailoverServiceImpl implements HuggingFaceDataba
         }
         lastAttemptAt = Instant.now(clock);
         if (!force && fallbackCoordinator != null && !fallbackCoordinator.safeToOverwriteSnapshot()) {
-            // The fallback holds writes the primary has not accepted yet, and the stored snapshot is the only other copy.
             lastError = "Skipped: unmerged fallback writes exist, so the stored snapshot was kept.";
             log.warn("HF database backup skipped: unmerged fallback writes exist; keeping the existing snapshot.");
             return false;
@@ -390,9 +378,6 @@ public class HuggingFaceDatabaseFailoverServiceImpl implements HuggingFaceDataba
             try {
                 int rows = snapshotService.exportCurrentDatabase(sqlite);
                 if (rows <= 0) {
-                    // An empty export (fresh database, or the app started while Neon was
-                    // unreachable and fell back to an empty local store) must never replace
-                    // a good snapshot that is already in the repository.
                     lastError = "Skipped: the database export had 0 rows, so the stored snapshot was not replaced.";
                     log.warn("HF database backup skipped: the export contained 0 rows; keeping the existing snapshot.");
                     return false;
@@ -418,8 +403,6 @@ public class HuggingFaceDatabaseFailoverServiceImpl implements HuggingFaceDataba
                     lastError = null;
                     return true;
                 }
-                // Only Space repo commits restart the running container; Dataset repo commits never restart the Space,
-                // so outage writes can be pushed continuously without waiting for minCommitIntervalMinutes.
                 boolean commitsRestartSpace = repoType == null || "space".equalsIgnoreCase(repoType);
                 if (commitsRestartSpace && !force && !shuttingDown && lastUploadAt != null && minCommitIntervalMinutes > 0
                         && Duration.between(lastUploadAt, Instant.now(clock)).toMinutes() < minCommitIntervalMinutes) {
@@ -477,17 +460,7 @@ public class HuggingFaceDatabaseFailoverServiceImpl implements HuggingFaceDataba
 
     /** One-line, length-bounded, secret-redacted description of a failure for the status endpoint. */
     String summarize(Exception e) {
-        String message = e == null || e.getMessage() == null || e.getMessage().isBlank()
-                ? (e == null ? "Unknown error" : e.getClass().getSimpleName())
-                : e.getMessage();
-        message = LoggingUtils.sanitize(message);
-        if (token != null && !token.isBlank() && message.contains(token)) {
-            message = message.replace(token, "[REDACTED]");
-        }
-        if (encryptionKey != null && !encryptionKey.isBlank() && message.contains(encryptionKey)) {
-            message = message.replace(encryptionKey, "[REDACTED]");
-        }
-        return message.length() > 300 ? message.substring(0, 300) + "…" : message;
+        return FailoverDiagnosticsSupport.summarize(e, token, encryptionKey);
     }
 
     static String computeSha256(Path file) throws IOException, NoSuchAlgorithmException {
@@ -495,13 +468,7 @@ public class HuggingFaceDatabaseFailoverServiceImpl implements HuggingFaceDataba
     }
 
     private Set<String> volatileTables() {
-        Set<String> set = new HashSet<>();
-        for (String t : (volatileTablesCsv == null ? "" : volatileTablesCsv).split(",")) {
-            if (!t.isBlank()) {
-                set.add(t.trim().toLowerCase(Locale.ROOT));
-            }
-        }
-        return set;
+        return FailoverDiagnosticsSupport.parseVolatileTables(volatileTablesCsv);
     }
 
     static String contentHash(Path sqliteFile, Set<String> excludedTables)
@@ -513,58 +480,20 @@ public class HuggingFaceDatabaseFailoverServiceImpl implements HuggingFaceDataba
         return FailoverSnapshotSupport.createSecureTempFile(suffix);
     }
 
-    /** Names the settings that are blank, so a silent no-op becomes a readable log line. */
     private String missingSettings() {
-        StringBuilder missing = new StringBuilder();
-        if (token == null || token.isBlank()) missing.append("HF_TOKEN ");
-        if (encryptionKey == null || encryptionKey.isBlank()) missing.append("DB_BACKUP_KEY ");
-        if (space == null || space.isBlank()) missing.append("HF_SPACE_REPO ");
-        return missing.isEmpty() ? "" : "Missing: " + missing.toString().trim() + ".";
+        return FailoverDiagnosticsSupport.missingSettings(token, encryptionKey, space);
     }
 
     private boolean isNotConfigured() {
-        return token == null || token.isBlank()
-                || encryptionKey == null || encryptionKey.isBlank()
-                || space == null || space.isBlank();
+        return FailoverDiagnosticsSupport.isNotConfigured(token, encryptionKey, space);
     }
 
     @Override
     public Map<String, Object> getDiagnostics() {
-        Map<String, Object> diag = new LinkedHashMap<>();
-        boolean tokenPresent = token != null && !token.isBlank();
-        boolean keyPresent = encryptionKey != null && !encryptionKey.isBlank();
-        boolean spacePresent = space != null && !space.isBlank();
-
-        diag.put("space", space != null ? space : "unset");
-        diag.put("repoType", repoType != null ? repoType : "space");
-        diag.put("legacySpace", legacySpace != null && !legacySpace.isBlank() ? legacySpace : "unset");
-        diag.put("lastRestoredFrom", lastRestoredFrom != null ? lastRestoredFrom : "none");
-        diag.put("knownSnapshotRows", knownSnapshotRows);
-        diag.put("tokenConfigured", tokenPresent);
-        diag.put("encryptionKeyConfigured", keyPresent);
-        diag.put("isConfigured", !isNotConfigured());
-        diag.put("startupHydrated", startupHydrated);
-        diag.put("snapshotPath", path);
-        diag.put("lastAttemptAt", lastAttemptAt != null ? lastAttemptAt.toString() : "never");
-        diag.put("lastSuccessAt", lastSuccessAt != null ? lastSuccessAt.toString() : "never");
-        diag.put("lastUploadAt", lastUploadAt != null ? lastUploadAt.toString() : "never");
-        diag.put("lastError", lastError != null ? lastError : "none");
-
-        if (!tokenPresent) {
-            diag.put("statusMessage", "HF_TOKEN is missing or blank. Please set HF_TOKEN environment variable.");
-        } else if (!keyPresent) {
-            diag.put("statusMessage", "DB_BACKUP_KEY is missing. Database snapshots require an encryption key.");
-        } else if (!spacePresent) {
-            diag.put("statusMessage", "HF_SPACE_REPO is missing.");
-        } else {
-            String diagnosis = inspectToken();
-            diag.put("tokenDiagnosis", diagnosis);
-            diag.put("statusMessage", diagnosis);
-        }
-        if (fallbackCoordinator != null) {
-            diag.put("fallback", fallbackCoordinator.diagnostics());
-        }
-        return diag;
+        return FailoverDiagnosticsSupport.buildDiagnostics(
+                token, encryptionKey, space, repoType, legacySpace, path, lastRestoredFrom,
+                knownSnapshotRows, startupHydrated, lastAttemptAt, lastSuccessAt, lastUploadAt,
+                lastError, this::inspectToken, fallbackCoordinator);
     }
 
     private String inspectToken() {
