@@ -14,9 +14,9 @@
 
 ## 📦 Releases & Downloads
 
-Official Android APK builds (**v1.0.4**, Version Code **6**) are published through GitHub Releases.
+Official Android APK builds (**v1.3.0**, Version Code **19**) are published through GitHub Releases.
 
-**👉 [Download / View Releases (v1.0.4)](https://github.com/Yoge-2004/expense-tracker/releases)**
+**👉 [Download / View Releases (v1.3.0)](https://github.com/Yoge-2004/expense-tracker/releases)**
 
 Read detailed changes in [RELEASE_NOTES.md](../RELEASE_NOTES.md) or [mobile/release-notes.md](release-notes.md).
 
@@ -32,7 +32,8 @@ The mobile client lives in this directory and is built with **Expo 58, React Nat
 
 ### The mobile app is responsible for
 
-- Presenting finance workflows in a touch-first interface.
+- Presenting finance workflows in a touch-first interface, with responsive 2-column desktop/tablet layouts and an adaptive navigation rail on expanded screens.
+- Full keyboard and wired/wireless mouse support (including customizable & user-uploaded cursors, desktop context menus, and touch + hover tooltips).
 - Managing navigation between authenticated screens.
 - Collecting expense, income, budget, and savings inputs.
 - Communicating with the Expense Tracker REST API.
@@ -225,20 +226,20 @@ The exact directory tree may evolve as the application grows; this README descri
 
 | Technology | Role |
 |---|---|
-| Expo 57 | React Native application tooling and runtime ecosystem |
+| Expo 58 | React Native application tooling and runtime ecosystem |
 | React Native 0.88.0 (React 19.3) | Native UI framework |
-| Expo Router ~57 | File-based application navigation |
-| TypeScript ~6.0.3 | Static typing |
-| React 19.2.3 | UI/component model |
+| Expo Router ~58 | File-based application navigation |
+| TypeScript | Static typing |
+| React 19.3 | UI/component model |
 | React Navigation 7 | Navigation primitives used by the app ecosystem |
 | Async Storage | Client-side persistent storage where required |
 | Expo Secure Store | Secure device storage where used |
-| Google Sign-In 16.1.4 | Native Google authentication |
+| Google Sign-In | Native Google authentication |
 | Expo Notifications | Notification capabilities |
 | Expo Local Authentication | Device authentication capabilities |
 | Expo Document Picker / File System / Sharing | Document and file workflows |
 | Expo Haptics | Native tactile feedback |
-| React Native Reanimated | Animation/performance primitives |
+| React Native Reanimated 4 | UI-thread spring animation primitives |
 | React Native SVG | Vector/icon/visual rendering support |
 
 ---

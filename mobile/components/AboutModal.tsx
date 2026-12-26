@@ -49,11 +49,11 @@ export const AboutModal: React.FC<AboutModalProps> = ({ visible, onClose }) => {
   const [updateInfo, setUpdateInfo] = useState<AppReleaseInfo | null>(null);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [archSpec, setArchSpec] = useState<SystemArchitectureSpec>({
-    springBootVersion: '4.1.2',
+    springBootVersion: '4.2.1',
     javaVersion: '27',
     javaMajor: '27',
-    backendStack: 'Spring Boot 4.1.2 (Java 27)',
-    apachePoiVersion: '5.5.1',
+    backendStack: 'Spring Boot 4.2.1 (Java 27)',
+    apachePoiVersion: '6.0.0',
     virtualThreads: true,
   });
   const [downloading, setDownloading] = useState(false);
