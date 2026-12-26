@@ -37,15 +37,21 @@
   <canvas id="spatialCanvas" aria-hidden="true"></canvas>
   <main id="main-content" tabindex="-1" class="spatial-ui-layer auth-stage">
     <section class="auth-hero">
-      <h1>Launch your personal finance cockpit.</h1>
-      <p>Multi-currency ledgers with OTP verification, an optional 6-digit Security PIN, and live spending insights.</p>
+      <div class="auth-brand-row"><span class="auth-brand-dot" aria-hidden="true"></span> ExpenseTracker Pro</div>
+      <h1>Set up your private ledger in under a minute.</h1>
+      <p>Multi-currency tracking with email OTP verification, optional 6-digit Security PIN, and instant category intelligence.</p>
+      <ul class="auth-pillars">
+        <li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg><span><strong>48 Global Currencies</strong> — Switch display currency anytime with live conversion support.</span></li>
+        <li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v20"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg><span><strong>Budgets, Mandates &amp; Goals</strong> — Monitor recurring bills and savings targets side by side.</span></li>
+        <li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg><span><strong>Full Data Portability</strong> — Export clean CSV, Excel, JSON, or formatted reports anytime.</span></li>
+      </ul>
     </section>
 
     <section class="card tilt-3d auth-card">
       <div style="display:flex;justify-content:space-between;align-items:center;">
         <span class="eyebrow">ExpenseTracker PRO</span>
         <button type="button" class="btn btn-icon" data-toggle-theme aria-label="Switch Theme">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="M2 12h2"/><path d="M20 12h2"/></svg>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
         </button>
       </div>
       <h2>Create Account</h2>
@@ -68,7 +74,7 @@
           <div class="field"><label for="regPassword">Password</label><input id="regPassword" class="input" type="password" required minlength="8" autocomplete="new-password" enterkeyhint="next" placeholder="••••••••" /></div>
           <div class="field"><label for="regPin">Security PIN (Optional)</label><input id="regPin" class="input mono" type="password" inputmode="numeric" maxlength="6" pattern="^$|^[0-9]{6}$" autocomplete="off" enterkeyhint="done" placeholder="6 digits" /></div>
         </div>
-        <button type="submit" class="btn btn-primary btn-block" style="margin-top:6px;">Create Spatial Vault</button>
+        <button type="submit" class="btn btn-primary btn-block" style="margin-top:6px;">Create Account</button>
       </form>
       <div class="auth-links">
         <span>Already registered?</span>
