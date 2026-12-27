@@ -1,3 +1,4 @@
+/** Inline desktop/pointer edit and delete action buttons for SwipeableCard (SRP). */
 import React from 'react';
 import { Pressable, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';

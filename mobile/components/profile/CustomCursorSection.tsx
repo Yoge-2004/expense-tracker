@@ -1,3 +1,4 @@
+/** Custom uploaded pointer cursor picker, preview, and sizing controls for CursorStyleModal. */
 import React, { useState } from 'react';
 import { Image, Pressable, StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';

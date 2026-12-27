@@ -1,3 +1,4 @@
+"""Automated feedback-driven retraining job for expense classification models."""
 from __future__ import annotations
 
 import gc

@@ -1,3 +1,4 @@
+/** StyleSheet definitions for CursorStyleModal and CursorOptionCard. */
 import { StyleSheet } from 'react-native';
 import { radius } from '../../constants/theme';
 

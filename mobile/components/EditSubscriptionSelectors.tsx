@@ -1,3 +1,4 @@
+/** Category and billing-frequency selectors for EditSubscriptionModal (SRP). */
 import React from 'react';
 import { ScrollView, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';

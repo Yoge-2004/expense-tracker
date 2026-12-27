@@ -1,3 +1,4 @@
+/** StyleSheet definitions for SavingsGoalsSection cards and empty states. */
 import { StyleSheet } from 'react-native';
 import { radius, spacing } from '../../constants/theme';
 

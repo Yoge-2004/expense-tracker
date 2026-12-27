@@ -1,3 +1,4 @@
+"""End-to-end training job entrypoint orchestrating data loading, training, and reporting."""
 from __future__ import annotations
 
 from pathlib import Path

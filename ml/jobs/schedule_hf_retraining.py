@@ -1,3 +1,4 @@
+"""Helper script for scheduling periodic Hugging Face Jobs retraining runs."""
 from __future__ import annotations
 
 import os

@@ -1,3 +1,4 @@
+"""Dataset preparation pipeline combining Hugging Face fetches and local corpora."""
 from __future__ import annotations
 
 import hashlib

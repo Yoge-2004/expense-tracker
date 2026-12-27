@@ -1,3 +1,4 @@
+"""Thread-safe ring-buffer logging handler for live ML inference and training telemetry."""
 from __future__ import annotations
 
 import contextlib

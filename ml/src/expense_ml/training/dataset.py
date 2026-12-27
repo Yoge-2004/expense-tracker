@@ -1,3 +1,4 @@
+"""Training dataset assembly merging base corpora with validated user feedback."""
 from __future__ import annotations
 
 import hashlib

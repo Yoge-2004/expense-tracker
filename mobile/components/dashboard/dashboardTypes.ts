@@ -1,3 +1,4 @@
+/** Shared TypeScript interfaces for raw API candidates, unified ledger items, and row props. */
 import { ThemeColors } from '../../constants/theme';
 
 export interface RawExpenseCandidate {

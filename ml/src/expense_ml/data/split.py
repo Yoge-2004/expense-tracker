@@ -1,3 +1,4 @@
+"""Leakage-free group train/validation/test splitting and conflict removal."""
 from __future__ import annotations
 
 import hashlib

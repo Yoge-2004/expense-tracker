@@ -228,7 +228,7 @@ The exact directory tree may evolve as the application grows; this README descri
 |---|---|
 | Expo 59 | React Native application tooling and runtime ecosystem |
 | React Native 0.89.1 (React 19.3) | Native UI framework |
-| Expo Router ~58 | File-based application navigation |
+| Expo Router ~59 | File-based application navigation |
 | TypeScript | Static typing |
 | React 19.3 | UI/component model |
 | React Navigation 7 | Navigation primitives used by the app ecosystem |

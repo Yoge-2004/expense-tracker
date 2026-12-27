@@ -1,3 +1,4 @@
+/** Selectable desktop pointer cursor style option card for CursorStyleModal. */
 import React from 'react';
 import { Pressable, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';

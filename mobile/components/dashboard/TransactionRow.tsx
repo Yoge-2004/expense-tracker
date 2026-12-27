@@ -1,3 +1,4 @@
+/** Swipeable and desktop-interactive transaction row for the unified dashboard ledger. */
 import React, { useState, memo } from 'react';
 import { View, Pressable, Animated } from 'react-native';
 import { ThemedText as Text } from '../ThemedText';

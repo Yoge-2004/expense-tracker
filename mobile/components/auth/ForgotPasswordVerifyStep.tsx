@@ -1,3 +1,4 @@
+/** OTP verification and new-password entry step for the Forgot Password flow. */
 import React from 'react';
 import { Pressable, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';

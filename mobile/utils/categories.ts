@@ -1,3 +1,4 @@
+/** Canonical category alias normalization and label matching helpers shared across mobile flows. */
 const CANONICAL_CATEGORY_ALIASES: Record<string, string> = {
   'food & dining': 'food',
   'food and dining': 'food',

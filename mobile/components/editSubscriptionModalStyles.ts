@@ -1,3 +1,4 @@
+/** StyleSheet definitions for EditSubscriptionModal and its selector subcomponents. */
 import { StyleSheet } from 'react-native';
 import { radius } from '../constants/theme';
 

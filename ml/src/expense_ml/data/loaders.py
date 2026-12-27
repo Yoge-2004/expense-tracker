@@ -1,3 +1,4 @@
+"""Local CSV/Parquet dataset loaders and nested column accessors."""
 from __future__ import annotations
 
 from pathlib import Path

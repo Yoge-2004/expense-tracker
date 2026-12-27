@@ -1,3 +1,4 @@
+"""SSRF-guarded HTTP client for fetching user classification feedback from the backend."""
 from __future__ import annotations
 
 import ipaddress

@@ -1,3 +1,4 @@
+/** StyleSheet definitions for TransactionRow layout and swipe-action backdrops. */
 import { StyleSheet } from 'react-native';
 import { radius, spacing } from '../../constants/theme';
 

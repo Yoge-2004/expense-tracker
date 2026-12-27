@@ -1,3 +1,4 @@
+/** Secondary KPI bento cards (daily pace sparkline and budget health ring) for DashboardMetricsMatrix. */
 import React from 'react';
 import { View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';

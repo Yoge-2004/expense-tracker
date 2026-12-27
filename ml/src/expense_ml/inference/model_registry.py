@@ -1,3 +1,4 @@
+"""Thread-safe LRU model registry and lazy artifact loader for inference endpoints."""
 from __future__ import annotations
 
 import logging

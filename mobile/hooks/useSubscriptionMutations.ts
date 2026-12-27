@@ -1,3 +1,4 @@
+/** Mutation handlers (delete, pause, deposit, edit) for recurring expenses, incomes, and goals. */
 import * as Haptics from 'expo-haptics';
 import { apiRequest, ApiError } from '../services/api';
 import { toLocalDateString } from '../utils/date';

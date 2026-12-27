@@ -1,3 +1,4 @@
+/** Loads cached boot theme snapshots synchronously to prevent flash-of-unstyled-theme on launch. */
 import { useEffect, useState } from 'react';
 import { useColorScheme } from 'react-native';
 import { ThemeColors } from '../constants/theme';

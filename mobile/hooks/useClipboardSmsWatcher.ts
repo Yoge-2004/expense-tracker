@@ -1,3 +1,4 @@
+/** Optional clipboard financial-SMS watcher hook with explicit user consent guards. */
 import { useEffect, useRef } from 'react';
 import { AppState, AppStateStatus, Platform } from 'react-native';
 import * as Clipboard from 'expo-clipboard';

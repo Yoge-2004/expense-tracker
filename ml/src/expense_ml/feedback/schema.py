@@ -1,3 +1,4 @@
+"""Typed dataclass schema and alias normalization for user feedback records."""
 from __future__ import annotations
 
 from collections.abc import Mapping

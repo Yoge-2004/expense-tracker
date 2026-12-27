@@ -1,3 +1,4 @@
+"""Deterministic stratified sampling across country, source, and category groups."""
 from __future__ import annotations
 
 import math

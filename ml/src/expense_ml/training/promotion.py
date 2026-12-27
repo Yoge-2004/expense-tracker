@@ -1,3 +1,4 @@
+"""Quality-gate evaluation and atomic promotion of candidate ML artifacts."""
 from __future__ import annotations
 
 import json

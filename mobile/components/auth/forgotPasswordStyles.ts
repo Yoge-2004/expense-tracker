@@ -1,3 +1,4 @@
+/** StyleSheet definitions for the Forgot Password request and verification screens. */
 import { StyleSheet } from 'react-native';
 import { radius, spacing } from '../../constants/theme';
 

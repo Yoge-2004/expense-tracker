@@ -1,3 +1,4 @@
+/** Notification channel preference toggles and inbox empty-state view for Notifications screen. */
 import React from 'react';
 import { ScrollView, StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';

@@ -1,3 +1,4 @@
+/** StyleSheet definitions for SwipeableCard and its inline action controls. */
 import { StyleSheet } from 'react-native';
 
 export const swipeableCardStyles = StyleSheet.create({
