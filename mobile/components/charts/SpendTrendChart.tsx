@@ -5,28 +5,22 @@
 import React, { useMemo, useState } from 'react';
 import { View, useWindowDimensions, TouchableOpacity } from 'react-native';
 import { ThemedText as Text } from '../ThemedText';
-import { Ionicons } from '@expo/vector-icons';
 import Svg, { Path, Circle, Line, Defs, LinearGradient, Stop } from 'react-native-svg';
 import { useAuth } from '../../context/AuthContext';
 import { Colors } from '../../constants/theme';
 import { getCurrencySymbol } from '../../services/currency';
-import { toDateOnly, toLocalDateString } from '../../utils/date';
-import { EMPTY_EXPENSES, formatCompact, formatWhole } from './chartFormatters';
+import { formatCompact, formatWhole } from './chartFormatters';
+import {
+  TREND_RANGES,
+  buildSpendTrendSeries,
+  type SpendTrendExpense,
+  type TrendRange,
+} from './spendTrendModel';
 import { styles } from './chartStyles';
 
-// ─────────────────────────────────────────────────────────────────────────────
-// 2. SPEND TREND AREA CHART (Interactive 7D / 14D / 30D with KPI Strip)
-// ─────────────────────────────────────────────────────────────────────────────
-
 interface SpendTrendChartProps {
-  expenses: Array<{
-    amount: number;
-    expenseDate: string;
-  }>;
+  expenses: SpendTrendExpense[];
 }
-
-type TrendRange = 7 | 14 | 30;
-const TREND_RANGES: TrendRange[] = [7, 14, 30];
 
 export const SpendTrendChart: React.FC<SpendTrendChartProps> = React.memo(({ expenses }) => {
   const { theme, currency, isStealthMode, themeColors } = useAuth();
@@ -40,64 +34,10 @@ export const SpendTrendChart: React.FC<SpendTrendChartProps> = React.memo(({ exp
   const chartHeight = 132;
   const chartInnerWidth = Math.min(windowWidth - (windowWidth >= 1024 ? 64 : 32) - 44, 800);
 
-  const { points, linePath, areaPath, maxVal, totalRange, avgDaily, dayBuckets } = useMemo(() => {
-    const safeExpenses = expenses || EMPTY_EXPENSES;
-    const now = new Date();
-    const buckets: { label: string; shortDate: string; amount: number; dateStr: string }[] = [];
-    const bucketMap = new Map<string, number>();
-
-    for (let i = rangeDays - 1; i >= 0; i--) {
-      const d = new Date(now);
-      d.setDate(d.getDate() - i);
-      const dateStr = toLocalDateString(d);
-      const label = d.toLocaleDateString('en-US', { weekday: 'short' }).slice(0, 2);
-      const shortDate = i === 0
-        ? 'Today'
-        : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-      buckets.push({ label, shortDate, amount: 0, dateStr });
-      bucketMap.set(dateStr, buckets.length - 1);
-    }
-
-    for (let i = 0; i < safeExpenses.length; i++) {
-      const e = safeExpenses[i];
-      if (!e.expenseDate) continue;
-      const dateOnly = toDateOnly(e.expenseDate) || e.expenseDate;
-      const idx = bucketMap.get(dateOnly);
-      if (idx !== undefined) {
-        buckets[idx].amount += Math.max(0, Number(e.amount || 0));
-      }
-    }
-
-    const sum = buckets.reduce((acc, b) => acc + b.amount, 0);
-    const calculatedMax = Math.max(...buckets.map((d) => d.amount), 1);
-    const stepX = chartInnerWidth / Math.max(1, rangeDays - 1);
-
-    const pts = buckets.map((d, i) => {
-      const x = i * stepX;
-      const y = chartHeight - (d.amount / calculatedMax) * (chartHeight - 26) - 12;
-      return { x, y, amount: d.amount, label: d.label, shortDate: d.shortDate };
-    });
-
-    let lPath = `M ${pts[0].x} ${pts[0].y}`;
-    for (let i = 1; i < pts.length; i++) {
-      const prev = pts[i - 1];
-      const curr = pts[i];
-      const cpX = prev.x + (curr.x - prev.x) / 2;
-      lPath += ` C ${cpX} ${prev.y}, ${cpX} ${curr.y}, ${curr.x} ${curr.y}`;
-    }
-
-    const aPath = `${lPath} L ${pts[pts.length - 1].x} ${chartHeight} L ${pts[0].x} ${chartHeight} Z`;
-
-    return {
-      points: pts,
-      linePath: lPath,
-      areaPath: aPath,
-      maxVal: buckets.reduce((m, b) => Math.max(m, b.amount), 0),
-      totalRange: sum,
-      avgDaily: sum / rangeDays,
-      dayBuckets: buckets,
-    };
-  }, [expenses, chartInnerWidth, rangeDays]);
+  const { points, linePath, areaPath, maxVal, totalRange, avgDaily, dayBuckets } = useMemo(
+    () => buildSpendTrendSeries(expenses, rangeDays, chartInnerWidth, chartHeight),
+    [expenses, chartInnerWidth, rangeDays]
+  );
 
   const activePoint = selectedIdx !== null && points[selectedIdx] ? points[selectedIdx] : null;
   const midIdx = Math.floor(dayBuckets.length / 2);
