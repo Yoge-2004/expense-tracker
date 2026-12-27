@@ -353,6 +353,5 @@ jobs:
           node-version: '24'
       - name: Check generated stylesheets are up to date
         run: node scripts/build-css.mjs --check
-      - name: Lint CSS with Stylelint (advisory)
-        continue-on-error: true
+      - name: Lint CSS with Stylelint
         run: npx --yes stylelint "frontend/css/**/*.css"
