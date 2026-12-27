@@ -1,7 +1,6 @@
 package com.example.expensetracker.infrastructure.resilience.fallback;
 
 import com.example.expensetracker.infrastructure.resilience.sync.SyncResult;
-import lombok.extern.slf4j.Slf4j;
 
 import javax.sql.DataSource;
 import java.io.PrintWriter;
@@ -13,27 +12,16 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.concurrent.locks.Condition;
-import java.util.concurrent.locks.ReentrantLock;
 
 /**
  * Serves the primary database (Neon) and, while it is unreachable, a local emergency database.
  *
- * <p>When the primary comes back, requests keep being served from the fallback until everything written to the
- * fallback during the outage has been merged into the primary: a first merge runs while the app keeps working,
- * then new connections are held for a moment so a final merge sees every last write, and only then does traffic
- * move back to the primary. If the merge fails the app stays on the fallback and tries again later, so
- * nothing written during an outage is abandoned.</p>
+ * <p>Delegates fallback lease tracking/draining to {@link FallbackLeaseManager} and primary health
+ * probing/two-phase merge recovery to {@link PrimaryRecoveryCoordinator}.</p>
  */
-@Slf4j
 public class ResilientRoutingDataSource implements DataSource, AutoCloseable {
-
-    private static final long PRIMARY_VALIDATION_INTERVAL_NANOS = TimeUnit.SECONDS.toNanos(5);
 
     /** Where requests are currently served from. */
     public enum Mode {
@@ -56,26 +44,10 @@ public class ResilientRoutingDataSource implements DataSource, AutoCloseable {
 
     private final DataSource primaryDs;
     private final DataSource fallbackDs;
-    private final long retryIntervalMs;
-    private final long failedRecoveryBackoffMs;
-    private final long graceMs;
-    private final long gateWaitMs;
-    private final Clock clock;
-
     private final AtomicReference<Mode> mode = new AtomicReference<>(Mode.PRIMARY);
     private final AtomicBoolean closed = new AtomicBoolean(false);
-    private final AtomicBoolean hasValidatedPrimary = new AtomicBoolean(false);
-    private final AtomicLong lastPrimaryValidNanos = new AtomicLong(0L);
-    /** Tracks active fallback connections without blocking nested REQUIRES_NEW transactions on the same thread. */
-    private final ReentrantLock leaseMutex = new ReentrantLock();
-    private final Condition leasesDrained = leaseMutex.newCondition();
-    private final AtomicInteger activeFallbackLeases = new AtomicInteger(0);
-    private volatile boolean drainingFallbackLeases = false;
-    private volatile RecoveryHandler recoveryHandler;
-    private volatile CountDownLatch gate;
-    private final AtomicLong nextProbeNanos = new AtomicLong();
-    private volatile Instant lastModeChange;
-    private volatile String lastRecoveryError;
+    private final FallbackLeaseManager leaseManager;
+    private final PrimaryRecoveryCoordinator recoveryCoordinator;
 
     public ResilientRoutingDataSource(DataSource primaryDs, DataSource fallbackDs) {
         this(primaryDs, fallbackDs, 15_000, 60_000, 5_000, 15_000, Clock.systemUTC());
@@ -98,20 +70,19 @@ public class ResilientRoutingDataSource implements DataSource, AutoCloseable {
         if (retryIntervalMs < 0 || failedRecoveryBackoffMs < 0 || graceMs < 0 || gateWaitMs < 0) {
             throw new IllegalArgumentException("Routing intervals must be non-negative");
         }
-        this.retryIntervalMs = retryIntervalMs;
-        this.failedRecoveryBackoffMs = failedRecoveryBackoffMs;
-        this.graceMs = graceMs;
-        this.gateWaitMs = gateWaitMs;
-        this.clock = clock != null ? clock : Clock.systemUTC();
-        this.lastModeChange = Instant.now(this.clock);
+        Clock resolvedClock = clock != null ? clock : Clock.systemUTC();
         if (primaryDs == null) {
             mode.set(Mode.FALLBACK);
         }
+        this.leaseManager = new FallbackLeaseManager(this.fallbackDs, mode, closed, gateWaitMs);
+        this.recoveryCoordinator = new PrimaryRecoveryCoordinator(
+                this.primaryDs, this.fallbackDs, this.leaseManager, mode, closed,
+                retryIntervalMs, failedRecoveryBackoffMs, graceMs, resolvedClock);
     }
 
     /** Updates the recovery handler. */
     public void setRecoveryHandler(RecoveryHandler handler) {
-        this.recoveryHandler = handler;
+        recoveryCoordinator.setRecoveryHandler(handler);
     }
 
     /** Executes {@code mode} (mode). */
@@ -131,22 +102,20 @@ public class ResilientRoutingDataSource implements DataSource, AutoCloseable {
 
     /** Executes {@code lastModeChange} (last mode change). */
     public Instant lastModeChange() {
-        return lastModeChange;
+        return recoveryCoordinator.lastModeChange();
     }
 
     /** Why the last attempt to move back to the primary failed, or null. */
     public String lastRecoveryError() {
-        return lastRecoveryError;
+        return recoveryCoordinator.lastRecoveryError();
     }
 
     /** Actively probes the primary database on a background schedule when operating in fallback mode. */
     public void triggerPrimaryProbeIfFallback() {
         if (mode.get() == Mode.FALLBACK) {
-            probePrimaryIfDue();
+            recoveryCoordinator.probePrimaryIfDue();
         }
     }
-
-    // ------------------------------------------------------------------ routing
 
     @Override
     public Connection getConnection() throws SQLException {
@@ -165,274 +134,33 @@ public class ResilientRoutingDataSource implements DataSource, AutoCloseable {
             }
             Mode current = mode.get();
             if (current == Mode.PRIMARY) {
-                Connection connection = tryPrimary(username, password, explicit);
+                Connection connection = recoveryCoordinator.tryPrimary(username, password, explicit);
                 if (connection != null) {
                     return connection;
                 }
                 continue;
             }
-
             if (current == Mode.FALLBACK) {
-                probePrimaryIfDue();
-                Connection connection = leasedFallbackConnection(username, password, explicit);
+                recoveryCoordinator.probePrimaryIfDue();
+                Connection connection = leaseManager.acquireFallbackLease(username, password, explicit);
                 if (connection != null) {
                     return connection;
                 }
                 continue;
             }
-
-            CountDownLatch recoveryGate = gate;
+            CountDownLatch recoveryGate = leaseManager.currentGate();
             if (recoveryGate == null) {
-                Connection connection = leasedFallbackConnection(username, password, explicit);
+                Connection connection = leaseManager.acquireFallbackLease(username, password, explicit);
                 if (connection != null) {
                     return connection;
                 }
                 continue;
             }
-            if (!awaitGate(recoveryGate)) {
+            if (!leaseManager.awaitGate(recoveryGate)) {
                 throw new SQLTransientConnectionException(
                         "Fallback recovery is still merging writes; retry the database operation.", "08001");
             }
         }
-    }
-
-    private void probePrimaryIfDue() {
-        if (closed.get() || primaryDs == null) {
-            return;
-        }
-        long now = System.nanoTime();
-        long nextProbe = nextProbeNanos.get();
-        if ((now - nextProbe) >= 0
-                && nextProbeNanos.compareAndSet(nextProbe, now + TimeUnit.MILLISECONDS.toNanos(failedRecoveryBackoffMs))) {
-            Thread.ofVirtual().name("neon-primary-probe").start(this::probePrimary);
-        }
-    }
-
-    private Connection leasedFallbackConnection(String username, String password, boolean explicit) throws SQLException {
-        leaseMutex.lock();
-        try {
-            if (closed.get()) {
-                throw new SQLException("ResilientRoutingDataSource is closed", "08003");
-            }
-            Mode current = mode.get();
-            if (drainingFallbackLeases || current == Mode.PRIMARY || (current == Mode.RECOVERING && gate != null)) {
-                return null;
-            }
-            activeFallbackLeases.incrementAndGet();
-        } finally {
-            leaseMutex.unlock();
-        }
-        try {
-            log.debug("Serving the emergency local datastore. This is only a recovery store and may be stale.");
-            Connection connection = explicit
-                    ? fallbackDs.getConnection(username, password)
-                    : fallbackDs.getConnection();
-            if (connection == null) {
-                throw new SQLException("Fallback database returned a null connection");
-            }
-            return ResilientRoutingSupport.trackFallbackLease(connection, this::releaseFallbackLease);
-        } catch (Throwable t) {
-            releaseFallbackLease();
-            throw t;
-        }
-    }
-
-    private void releaseFallbackLease() {
-        if (activeFallbackLeases.decrementAndGet() <= 0) {
-            leaseMutex.lock();
-            try {
-                if (activeFallbackLeases.get() <= 0) {
-                    leasesDrained.signalAll();
-                }
-            } finally {
-                leaseMutex.unlock();
-            }
-        }
-    }
-
-    private boolean beginDrainAndAwait(CountDownLatch recoveryGate, long timeoutMs) throws InterruptedException, SQLException {
-        long remainingNanos = TimeUnit.MILLISECONDS.toNanos(Math.max(timeoutMs, 0));
-        leaseMutex.lock();
-        try {
-            if (closed.get()) {
-                throw new SQLException("ResilientRoutingDataSource is closed", "08003");
-            }
-            gate = recoveryGate;
-            drainingFallbackLeases = true;
-            while (activeFallbackLeases.get() > 0) {
-                if (closed.get()) {
-                    throw new SQLException("ResilientRoutingDataSource is closed", "08003");
-                }
-                if (remainingNanos <= 0L) {
-                    return false;
-                }
-                remainingNanos = leasesDrained.awaitNanos(remainingNanos);
-            }
-            return true;
-        } finally {
-            leaseMutex.unlock();
-        }
-    }
-
-    private Connection tryPrimary(String username, String password, boolean explicit) {
-        if (primaryDs == null || closed.get()) {
-            return null;
-        }
-        Connection connection = null;
-        try {
-            connection = explicit ? primaryDs.getConnection(username, password) : primaryDs.getConnection();
-            if (connection == null || connection.isClosed()) {
-                ResilientRoutingSupport.closeQuietly(connection);
-                throw new SQLException("Primary database returned an invalid connection");
-            }
-            long now = System.nanoTime();
-            if (!hasValidatedPrimary.get() || (now - lastPrimaryValidNanos.get()) >= PRIMARY_VALIDATION_INTERVAL_NANOS) {
-                if (!connection.isValid(5)) {
-                    ResilientRoutingSupport.closeQuietly(connection);
-                    throw new SQLException("Primary database returned an invalid connection");
-                }
-                lastPrimaryValidNanos.set(now);
-                hasValidatedPrimary.set(true);
-            }
-            return connection;
-        } catch (Exception e) {
-            ResilientRoutingSupport.closeQuietly(connection);
-            if (!closed.get()) {
-                String reason = e.getMessage() != null && !e.getMessage().isBlank()
-                        ? e.getMessage()
-                        : e.getClass().getSimpleName();
-                enterFallback(reason);
-            }
-            return null;
-        }
-    }
-
-    private void enterFallback(String reason) {
-        if (closed.get()) {
-            return;
-        }
-        if (mode.compareAndSet(Mode.PRIMARY, Mode.FALLBACK)) {
-            hasValidatedPrimary.set(false);
-            nextProbeNanos.set(System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(retryIntervalMs));
-            lastModeChange = Instant.now(clock);
-            log.warn("Primary database unavailable; entering emergency fallback mode: {}", sanitizeError(reason));
-        }
-    }
-
-    private void probePrimary() {
-        if (closed.get() || primaryDs == null) {
-            return;
-        }
-        try (Connection probe = primaryDs.getConnection()) {
-            if (probe == null || !probe.isValid(5)) {
-                nextProbeNanos.set(System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(failedRecoveryBackoffMs));
-                return;
-            }
-        } catch (Exception e) {
-            log.debug("Primary database recovery probe failed: {}", sanitizeError(e.getMessage()));
-            nextProbeNanos.set(System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(failedRecoveryBackoffMs));
-            return;
-        }
-        beginRecovery();
-    }
-
-    private void beginRecovery() {
-        if (closed.get()) {
-            return;
-        }
-        if (!mode.compareAndSet(Mode.FALLBACK, Mode.RECOVERING)) {
-            return;
-        }
-        lastModeChange = Instant.now(clock);
-        RecoveryHandler handler = recoveryHandler;
-        if (handler == null) {
-            log.info("Primary database restored; switching back from the emergency fallback.");
-            hasValidatedPrimary.set(false);
-            mode.set(Mode.PRIMARY);
-            return;
-        }
-        Thread.ofVirtual().name("fallback-recovery").start(() -> runRecovery(handler));
-    }
-
-    private void runRecovery(RecoveryHandler handler) {
-        SyncResult last = SyncResult.none();
-        boolean success = false;
-        try (Connection primary = primaryDs.getConnection(); Connection fallback = fallbackDs.getConnection()) {
-            if (closed.get()) {
-                return;
-            }
-            log.info("Primary database restored; merging changes made in the emergency fallback before switching back.");
-            SyncResult first = handler.sync(fallback, primary);
-
-            CountDownLatch recoveryGate = new CountDownLatch(1);
-            if (!beginDrainAndAwait(recoveryGate, graceMs)) {
-                throw new SQLException("Fallback connections remained open when the final merge started.");
-            }
-            last = handler.sync(fallback, primary);
-
-            lastRecoveryError = null;
-            hasValidatedPrimary.set(false);
-            mode.set(Mode.PRIMARY);
-            lastModeChange = Instant.now(clock);
-            success = true;
-            log.info("Switched back to the primary database. Merged during recovery: {} then {}.", first, last);
-        } catch (InterruptedException _) {
-            Thread.currentThread().interrupt();
-            lastRecoveryError = "interrupted";
-            fail("interrupted");
-        } catch (Throwable e) {
-            if (!closed.get()) {
-                String sanitized = sanitizeError(e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
-                lastRecoveryError = sanitized;
-                fail(sanitized);
-            }
-            if (e instanceof Error err) {
-                throw err;
-            }
-        } finally {
-            CountDownLatch g;
-            leaseMutex.lock();
-            try {
-                drainingFallbackLeases = false;
-                g = gate;
-                gate = null;
-            } finally {
-                leaseMutex.unlock();
-            }
-            if (g != null) {
-                g.countDown();
-            }
-        }
-        if (success && !closed.get()) {
-            try {
-                handler.afterRecovery(last);
-            } catch (RuntimeException e) {
-                log.warn("Post-recovery step failed: {}", sanitizeError(e.getMessage()));
-            }
-        }
-    }
-
-    private void fail(String sanitizedReason) {
-        log.error("Could not merge the fallback into the primary database ({}); staying on the fallback and retrying later.",
-                sanitizedReason);
-        mode.set(Mode.FALLBACK);
-        lastModeChange = Instant.now(clock);
-        nextProbeNanos.set(System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(failedRecoveryBackoffMs));
-    }
-
-    private boolean awaitGate(CountDownLatch g) {
-        try {
-            if (!g.await(gateWaitMs, TimeUnit.MILLISECONDS)) {
-                log.warn("Fallback merge did not finish before the connection wait limit; refusing a fallback "
-                        + "connection so writes cannot arrive after the final merge.");
-                return false;
-            }
-        } catch (InterruptedException _) {
-            Thread.currentThread().interrupt();
-            log.warn("Interrupted while waiting for the fallback merge; refusing a database connection.");
-            return false;
-        }
-        return true;
     }
 
     static String sanitizeError(String raw) {
@@ -445,24 +173,10 @@ public class ResilientRoutingDataSource implements DataSource, AutoCloseable {
         if (!closed.compareAndSet(false, true)) {
             return;
         }
-        CountDownLatch activeGate;
-        leaseMutex.lock();
-        try {
-            drainingFallbackLeases = false;
-            activeGate = gate;
-            gate = null;
-            leasesDrained.signalAll();
-        } finally {
-            leaseMutex.unlock();
-        }
-        if (activeGate != null) {
-            activeGate.countDown();
-        }
+        leaseManager.closeAndReleaseAll();
         ResilientRoutingSupport.closePool(primaryDs);
         ResilientRoutingSupport.closePool(fallbackDs);
     }
-
-    // ------------------------------------------------------------------ DataSource plumbing
 
     @Override
     public PrintWriter getLogWriter() throws SQLException {
