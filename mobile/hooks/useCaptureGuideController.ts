@@ -19,30 +19,16 @@ import {
   requestSmsPermissionWithStatus,
   setCapturePaused,
 } from '../services/notificationCapture';
+import {
+  type FeedbackBanner,
+  INITIAL_CAPTURE_STATUS,
+  type PendingCaptureAction,
+  type WizardStep,
+  resolveInitialCaptureStep,
+  resolveReturnCaptureTransition,
+} from './captureGuideTransitions';
 
-export type WizardStep = 1 | 2 | 3 | 4;
-
-export interface FeedbackBanner {
-  tone: 'info' | 'success' | 'warning';
-  text: string;
-}
-
-const INITIAL_STATUS: BackgroundSyncStatus = {
-  runtime: 'unsupported',
-  hasNativeBackgroundSync: false,
-  hasSession: null,
-  sessionExpired: false,
-  queueSize: 0,
-  accessGranted: false,
-  hasSmsPermission: false,
-  canPostNotifications: true,
-  ignoringBatteryOptimizations: null,
-  instantAlertsEnabled: true,
-  isPaused: false,
-  lastSyncAtMs: 0,
-  lastRecordedAtMs: 0,
-  lastSyncError: '',
-};
+export type { FeedbackBanner, WizardStep };
 
 /** Controller hook managing auto-capture setup wizard state and permission re-verification on return. */
 export function useCaptureGuideController(
@@ -50,14 +36,14 @@ export function useCaptureGuideController(
   initialReturnedRestricted: boolean,
   onStatusChange?: () => void
 ) {
-  const [status, setStatus] = useState<BackgroundSyncStatus>(INITIAL_STATUS);
+  const [status, setStatus] = useState<BackgroundSyncStatus>(INITIAL_CAPTURE_STATUS);
   const [smsBlocked, setSmsBlocked] = useState(false);
   const [postNotifBlocked, setPostNotifBlocked] = useState(false);
   const [step, setStep] = useState<WizardStep>(1);
   const [feedbackBanner, setFeedbackBanner] = useState<FeedbackBanner | null>(null);
   const [copiedWhich, setCopiedWhich] = useState<'pay' | 'sms' | null>(null);
 
-  const pendingAction = useRef<'none' | 'try-access' | 'app-info' | 'enable-access' | 'battery' | 'notif-post'>('none');
+  const pendingAction = useRef<PendingCaptureAction>('none');
   const onStatusChangeRef = useRef(onStatusChange);
   onStatusChangeRef.current = onStatusChange;
 
@@ -71,106 +57,19 @@ export function useCaptureGuideController(
       if (next.canPostNotifications) setPostNotifBlocked(false);
       onStatusChangeRef.current?.();
 
-      const requiredDone = next.accessGranted && next.hasSmsPermission;
-      if (requiredDone && (pendingAction.current === 'none' || !isReturnFromSettings)) {
-        if (!isReturnFromSettings) {
-          setStep(4);
-          setFeedbackBanner(null);
-        } else if (pendingAction.current === 'battery' || pendingAction.current === 'notif-post') {
-          pendingAction.current = 'none';
-          setFeedbackBanner({
-            tone: 'success',
-            text:
-              next.ignoringBatteryOptimizations === false
-                ? 'Settings refreshed. Battery optimization is still on, so Doze may delay closed-app sync.'
-                : 'Settings verified. Background capture status updated.',
-          });
-        }
-        return;
-      }
+      const transition = isReturnFromSettings
+        ? resolveReturnCaptureTransition(pendingAction.current, next)
+        : resolveInitialCaptureStep(next, diag.restrictedSettingsPossible, initialReturnedRestricted);
 
-      if (!isReturnFromSettings) {
-        if (next.runtime === 'expo-go') {
-          setStep(1);
-          setFeedbackBanner(null);
-        } else if (next.accessGranted) {
-          setStep(3);
-          setFeedbackBanner({
-            tone: 'success',
-            text: 'Notification access is active. Complete the checks below to finish setup.',
-          });
-        } else if (initialReturnedRestricted) {
-          setStep(2);
-          setFeedbackBanner({
-            tone: 'info',
-            text: 'Unlock "Allow restricted settings" in App info so Android enables the switch.',
-          });
-        } else if (!diag.restrictedSettingsPossible) {
-          setStep(3);
-          setFeedbackBanner(null);
-        } else {
-          setStep(1);
-          setFeedbackBanner(null);
-        }
-        return;
-      }
-
-      const action = pendingAction.current;
-      pendingAction.current = 'none';
-
-      if (action === 'try-access') {
-        if (next.accessGranted) {
-          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-          setFeedbackBanner({
-            tone: 'success',
-            text: 'Notification access verified. Finish the remaining checks below.',
-          });
-          setStep(next.hasSmsPermission ? 4 : 3);
-        } else {
-          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-          setFeedbackBanner({
-            tone: 'info',
-            text: 'Notification access is still off. If Android showed "Restricted setting", follow Step 2 to unlock it; otherwise jump to Step 3.',
-          });
-          setStep(2);
-        }
-      } else if (action === 'app-info') {
-        setFeedbackBanner({
-          tone: 'info',
-          text: 'Back from App info. Now tap Enable on UPI notification access below.',
-        });
-        setStep(3);
-      } else if (action === 'enable-access') {
-        if (next.accessGranted) {
-          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-          setStep(next.hasSmsPermission ? 4 : 3);
-          setFeedbackBanner({
-            tone: 'success',
-            text: next.hasSmsPermission
-              ? 'Required permissions are verified.'
-              : 'Notification access verified. Allow Bank SMS below to complete setup.',
-          });
-        } else {
-          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {});
-          setFeedbackBanner({
-            tone: 'warning',
-            text: 'Notification access is still off. If the switch was greyed out, go back to Step 2.',
-          });
-        }
-      } else if (action === 'battery') {
-        setFeedbackBanner({
-          tone: next.ignoringBatteryOptimizations ? 'success' : 'warning',
-          text: next.ignoringBatteryOptimizations
-            ? 'Unrestricted battery enabled. Android Doze will not pause background sync.'
-            : 'Battery optimization is still enabled. Android may delay closed-app sync until the phone wakes.',
-        });
-      } else if (action === 'notif-post') {
-        setFeedbackBanner({
-          tone: next.canPostNotifications ? 'success' : 'warning',
-          text: next.canPostNotifications
-            ? 'Confirmation alerts enabled.'
-            : 'Confirmation alerts are off. Transactions will still record silently.',
-        });
+      if (transition.clearPending) pendingAction.current = 'none';
+      if (transition.nextStep !== undefined) setStep(transition.nextStep);
+      if (transition.banner !== undefined) setFeedbackBanner(transition.banner);
+      if (transition.haptic === 'success') {
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      } else if (transition.haptic === 'warning') {
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {});
+      } else if (transition.haptic === 'light') {
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
       }
     },
     [initialReturnedRestricted]
@@ -205,12 +104,15 @@ export function useCaptureGuideController(
     return true;
   }, [status.runtime]);
 
-  const handleOpenAccess = useCallback((tag: 'try-access' | 'enable-access') => {
-    if (!requireNativeGuard()) return;
-    setCapturePaused(false);
-    pendingAction.current = tag;
-    openCaptureAccessSettings();
-  }, [requireNativeGuard]);
+  const handleOpenAccess = useCallback(
+    (tag: 'try-access' | 'enable-access') => {
+      if (!requireNativeGuard()) return;
+      setCapturePaused(false);
+      pendingAction.current = tag;
+      openCaptureAccessSettings();
+    },
+    [requireNativeGuard]
+  );
 
   const handleOpenAppInfo = useCallback(() => {
     if (!requireNativeGuard()) return;
