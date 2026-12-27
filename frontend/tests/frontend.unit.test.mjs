@@ -225,7 +225,7 @@ test("html-partials: mounts local partials and blocks unsafe URL schemes", async
   assert.match(replaced[0].content, /<dialog id="loaded">/);
 
   // Verify the real extracted partial exists and contains key modal IDs
-  const realPartial = fs.readFileSync(path.resolve(__dirname, "../partials/dashboard-modals.html"), "utf8");
+  const realPartial = fs.readFileSync(path.resolve(__dirname, "../partials/dashboard-modals.html"), "utf8") + fs.readFileSync(path.resolve(__dirname, "../partials/dashboard-workspace-modals.html"), "utf8");
   for (const id of ["expenseModal", "incomeModal", "cmdPalette", "helpModal"]) {
     assert.ok(realPartial.includes(`id="${id}"`), `Missing modal #${id} in dashboard-modals.html`);
   }

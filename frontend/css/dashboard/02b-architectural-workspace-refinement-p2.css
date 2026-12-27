@@ -1,0 +1,158 @@
+/**
+ * @file frontend/css/dashboard/02b-architectural-workspace-refinement-p2.css
+ * @description Modular CSS partial extracted to keep stylesheets <= 250 LOC.
+ */
+
+@media (max-width: 960px), (pointer: coarse) {
+  .topbar, .mobile-drawer, .drawer-scrim, .card, .rail {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+  .ring-dial-svg {
+    animation: none !important;
+  }
+  .btn-sm, .slicer-pill, .leg-btn, .ws-collapse-btn, .menu-panel button, #mfPrev, #mfNext {
+    min-height: 36px;
+    min-width: 36px;
+  }
+  .quick-chip {
+    min-height: 32px;
+    padding: 4px 10px;
+  }
+  .slicer-pills {
+    max-width: 100%;
+    flex-wrap: wrap;
+  }
+  [data-ltab], .slicer-pill, .nav-btn, input, select, .cselect-btn, .date-seg-group {
+    scroll-margin-top: 84px;
+  }
+  .eyebrow {
+    font-size: max(0.6875rem, 11px);
+  }
+  .menu-panel {
+    max-width: calc(100vw - 24px);
+    max-height: min(360px, 60dvh);
+    overflow-y: auto;
+  }
+  #reportModal .modal-box > div:nth-of-type(2) .btn,
+  #reportModal .modal-box > div:last-child > div:last-child .btn {
+    flex: 1 1 calc(50% - 4px);
+    justify-content: center;
+    min-height: 38px;
+  }
+  .month-grid-12 {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  }
+  .month-grid-12 .btn {
+    min-height: 36px;
+  }
+}
+
+/* Compositor & off-screen rendering optimization */
+.card, .kpi-card {
+  contain: layout style;
+}
+.tx-row,
+#admUsersBody tr,
+#admLedgerBody tr,
+#admAuditBody tr {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 64px;
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@media (max-width: 1024px) {
+  .scroll-fab-stack { display: none !important; }
+}
+
+
+/* ==========================================================================
+   NEXT-LEVEL DASHBOARD ARCHITECTURE — Luminous Rail, Bento KPIs & Rows
+   ========================================================================== */
+.topbar {
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.rail {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.nav-btn {
+  position: relative;
+  border-radius: 12px;
+}
+
+.nav-btn.active::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 20%;
+  bottom: 20%;
+  width: 3px;
+  border-radius: 0 999px 999px 0;
+  background: linear-gradient(180deg, var(--c4), var(--c1));
+  box-shadow: 0 0 12px rgba(var(--c4-rgb), 0.75);
+}
+
+.kpi-val {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.028em;
+}
+
+.kpi-4 > .kpi-tile {
+  position: relative;
+  transition: background-color 0.22s ease, transform 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.kpi-4 > .kpi-tile::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 16px;
+  right: 16px;
+  height: 2px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--c1), var(--c4));
+  opacity: 0;
+  transition: opacity 0.22s ease;
+}
+
+.kpi-4 > .kpi-tile:hover::after {
+  opacity: 0.9;
+}
+
+.tx-row {
+  border-radius: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.tx-row:hover {
+  background-color: rgba(var(--c1-rgb), 0.07);
+}
+
+
+/* Executive Analytics Chart Frames & Filter Pills */
+.chart-card,
+.chart-box {
+  position: relative;
+  border-radius: var(--radius-lg);
+}
+
+.chart-card::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 20px;
+  right: 20px;
+  height: 1.5px;
+  background: linear-gradient(90deg, transparent, rgba(var(--c1-rgb), 0.45), rgba(var(--c4-rgb), 0.45), transparent);
+  pointer-events: none;
+}

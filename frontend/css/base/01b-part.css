@@ -1,0 +1,228 @@
+/**
+ * @file frontend/css/base/01b-part.css
+ * @description Modular CSS partial extracted to keep stylesheets <= 250 LOC.
+ */
+
+.ambient-orb-1 {
+  width: 68vmax; height: 68vmax; top: -24vmax; right: -16vmax;
+  background: radial-gradient(circle at 42% 42%, rgba(var(--c1-rgb), 0.34) 0%, rgba(var(--c1-rgb), 0.14) 38%, transparent 70%);
+  animation: orbDrift1 26s ease-in-out infinite alternate;
+}
+.ambient-orb-2 {
+  width: 60vmax; height: 60vmax; bottom: -22vmax; left: -12vmax;
+  background: radial-gradient(circle at 54% 48%, rgba(var(--c4-rgb), 0.28) 0%, rgba(var(--c3-rgb), 0.12) 42%, transparent 72%);
+  animation: orbDrift2 32s ease-in-out infinite alternate;
+}
+.ambient-orb-3 {
+  width: 46vmax; height: 46vmax; top: 32vh; left: 36vw;
+  background: radial-gradient(circle at 50% 50%, rgba(var(--c2-rgb), 0.2) 0%, rgba(var(--c5-rgb), 0.08) 45%, transparent 72%);
+  animation: orbDrift3 22s ease-in-out infinite alternate;
+}
+[data-theme="light"] .ambient-orb-1 {
+  background: radial-gradient(circle at 42% 42%, rgba(var(--c1-rgb), 0.22) 0%, rgba(var(--c1-rgb), 0.08) 42%, transparent 70%);
+}
+[data-theme="light"] .ambient-orb-2 {
+  background: radial-gradient(circle at 54% 48%, rgba(var(--c4-rgb), 0.22) 0%, rgba(var(--c3-rgb), 0.08) 44%, transparent 72%);
+}
+[data-theme="light"] .ambient-orb-3 {
+  background: radial-gradient(circle at 50% 50%, rgba(var(--c2-rgb), 0.14) 0%, transparent 72%);
+}
+
+@keyframes orbDrift1 {
+  0%   { transform: translate3d(0, 0, 0) scale(1); }
+  50%  { transform: translate3d(-5vw, 6vh, 0) scale(1.08); }
+  100% { transform: translate3d(3vw, 11vh, 0) scale(0.95); }
+}
+@keyframes orbDrift2 {
+  0%   { transform: translate3d(0, 0, 0) scale(1); }
+  50%  { transform: translate3d(7vw, -5vh, 0) scale(1.09); }
+  100% { transform: translate3d(-3vw, -10vh, 0) scale(0.96); }
+}
+@keyframes orbDrift3 {
+  0%   { transform: translate3d(0, 0, 0) scale(0.96); }
+  50%  { transform: translate3d(-6vw, -4vh, 0) scale(1.1); }
+  100% { transform: translate3d(5vw, 5vh, 0) scale(0.94); }
+}
+
+.ambient-beam {
+  position: absolute; top: -35%; left: 10%; width: 120%; height: 60%;
+  background: linear-gradient(112deg, transparent 22%, rgba(var(--c4-rgb), 0.09) 48%, rgba(var(--c1-rgb), 0.08) 54%, transparent 76%);
+  transform-origin: center;
+  animation: beamSweep 18s ease-in-out infinite alternate;
+  will-change: transform, opacity;
+}
+@keyframes beamSweep {
+  0%   { transform: translate3d(-6%, -4%, 0) rotate(-6deg); opacity: 0.55; }
+  50%  { transform: translate3d(4%, 4%, 0) rotate(-2deg); opacity: 0.95; }
+  100% { transform: translate3d(8%, -2%, 0) rotate(-8deg); opacity: 0.6; }
+}
+
+.ambient-grid {
+  position: absolute; inset: -32px;
+  background-image:
+    linear-gradient(to right, rgba(var(--c1-rgb), 0.07) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(var(--c1-rgb), 0.07) 1px, transparent 1px);
+  background-size: 64px 64px;
+  mask-image: radial-gradient(ellipse 80% 72% at 55% 24%, rgba(0,0,0,0.85) 0%, rgba(0,0,0,0.28) 58%, transparent 100%);
+  -webkit-mask-image: radial-gradient(ellipse 80% 72% at 55% 24%, rgba(0,0,0,0.85) 0%, rgba(0,0,0,0.28) 58%, transparent 100%);
+  transform: translate3d(calc(var(--px, 0px) * -0.45), calc(var(--py, 0px) * -0.45), 0);
+  will-change: transform;
+}
+[data-theme="light"] .ambient-grid {
+  background-image:
+    linear-gradient(to right, rgba(var(--c1-rgb), 0.08) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(var(--c1-rgb), 0.08) 1px, transparent 1px);
+}
+
+.ambient-motes {
+  position: absolute; inset: 0; overflow: hidden;
+  transform: translate3d(calc(var(--px, 0px) * 0.35), calc(var(--py, 0px) * 0.35), 0);
+}
+.ambient-mote {
+  position: absolute; bottom: -12px; border-radius: 50%;
+  opacity: 0;
+  box-shadow: 0 0 8px currentColor;
+  animation: moteFloat 18s linear infinite;
+  will-change: transform, opacity;
+}
+@keyframes moteFloat {
+  0%   { transform: translate3d(0, 0, 0) scale(0.6); opacity: 0; }
+  12%  { opacity: 0.42; }
+  50%  { transform: translate3d(18px, -50vh, 0) scale(1); opacity: 0.32; }
+  88%  { opacity: 0.18; }
+  100% { transform: translate3d(-14px, -104vh, 0) scale(0.5); opacity: 0; }
+}
+
+.ambient-grain {
+  position: absolute; inset: 0; opacity: 0.036;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-size: 180px 180px;
+}
+[data-theme="light"] .ambient-grain { opacity: 0.025; }
+
+/* Scroll-Triggered Choreographed Reveals (120fps GPU-only) */
+.reveal-ready {
+  opacity: 0;
+  transform: translate3d(0, 24px, 0) scale(0.985);
+  transition: opacity 0.62s cubic-bezier(0.16, 1, 0.3, 1), transform 0.68s cubic-bezier(0.16, 1, 0.3, 1);
+  transition-delay: var(--reveal-delay, 0ms);
+}
+.reveal-ready.is-revealed {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1);
+}
+
+/* Section & Tab Glide Transitions */
+@keyframes sectionGlideIn {
+  from { opacity: 0; transform: translate3d(0, 16px, 0) scale(0.99); }
+  to   { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+.section-glide-in {
+  animation: sectionGlideIn 0.44s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.tab-panel-enter {
+  animation: sectionGlideIn 0.36s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@media (max-width: 960px), (pointer: coarse) {
+  .section-glide-in, .tab-panel-enter {
+    animation: none !important;
+  }
+}
+
+/* Silky Theme & Palette Switch Transition */
+/* instant zero-jank theme switch (no compositor blur transition) */
+
+@media (prefers-reduced-motion: reduce) {
+  .ambient-orb, .ambient-beam, .ambient-mote { animation: none !important; }
+  .reveal-ready { opacity: 1 !important; transform: none !important; transition: none !important; }
+}
+
+@media (max-width: 900px), (pointer: coarse) {
+  .ambient-orb { animation: none !important; will-change: auto !important; }
+  .ambient-beam, .ambient-motes, .ambient-grain { display: none !important; }
+}
+
+
+/* Full-Bleed Looping Video Wallpaper Layer */
+body.has-video-wallpaper::before { display: none !important; }
+.wallpaper-video {
+  position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh;
+  object-fit: cover; z-index: 0; pointer-events: none;
+  opacity: var(--wallpaper-opacity, 0.34);
+  filter: saturate(1.1) blur(var(--wallpaper-blur, 2px));
+  transition: opacity 0.35s ease, filter 0.35s ease;
+}
+
+
+/* Living Motion Choreography & Micro-Transitions */
+@keyframes railBootIn {
+  from { opacity: 0; transform: translate3d(-20px, 0, 0); }
+  to   { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes topbarBootIn {
+  from { opacity: 0; transform: translate3d(0, -16px, 0); }
+  to   { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes mfSlideNext {
+  from { opacity: 0; transform: translate3d(22px, 0, 0); }
+  to   { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes mfSlidePrev {
+  from { opacity: 0; transform: translate3d(-22px, 0, 0); }
+  to   { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes badgePulsePop {
+  0%   { transform: scale(1); }
+  40%  { transform: scale(1.1); box-shadow: 0 0 18px rgba(var(--c4-rgb), 0.55); }
+  100% { transform: scale(1); }
+}
+@keyframes cellWaveIn {
+  from { opacity: 0; transform: scale(0.45); }
+  to   { opacity: 1; transform: scale(1); }
+}
+
+.rail {
+  animation: railBootIn 0.65s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.topbar {
+  animation: topbarBootIn 0.6s cubic-bezier(0.16, 1, 0.3, 1) 80ms both;
+}
+
+/* Health Score Ring Smooth Animated Draw */
+#healthRingFg {
+  transition: stroke-dashoffset 1.15s cubic-bezier(0.16, 1, 0.3, 1), stroke 0.4s ease !important;
+}
+
+/* Directional Money Flow Month Transition */
+.mf-slide-next { animation: mfSlideNext 0.36s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.mf-slide-prev { animation: mfSlidePrev 0.36s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.badge-pulse-pop { animation: badgePulsePop 0.34s cubic-bezier(0.22, 1.3, 0.36, 1); }
+
+/* 12-Week Activity Mosaic Tactile Hover & Wave */
+.hm-cell {
+  transition: transform 0.2s cubic-bezier(0.22, 1.4, 0.36, 1),
+              box-shadow 0.2s ease,
+              border-color 0.2s ease,
+              background-color 0.25s ease !important;
+}
+.hm-cell:hover {
+  transform: scale(1.36) !important;
+  z-index: 4;
+  border-color: var(--c4) !important;
+  box-shadow: 0 0 14px rgba(var(--c4-rgb), 0.55);
+}
+
+/* KPI Plinth Column Spotlight & Sparkline Lift */
+.kpi-tile {
+  transition: background-color 0.28s ease !important;
+}
+.kpi-tile .spark {
+  transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1), filter 0.35s ease;
+}
+.kpi-tile:hover .spark {
+  transform: translateY(-3px) scale(1.03);
+  filter: drop-shadow(0 4px 10px rgba(var(--c4-rgb), 0.35));
+}
+.kpi-tile:hover .kpi-val {
+  transform: translateX(2px);
+}

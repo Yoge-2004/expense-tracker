@@ -6,4 +6,7 @@
                2. primitives/02b-modals-calendar-and-transfers.css (modals, calendar, transfers)
    ========================================================================== */
 @import url("./primitives/02a-cards-inputs-and-motion.css");
+@import url("./primitives/02a-cards-inputs-and-motion-p2.css");
 @import url("./primitives/02b-modals-calendar-and-transfers.css");
+@import url("./primitives/02b-modals-calendar-and-transfers-p2.css");
+@import url("./primitives/02b-modals-calendar-and-transfers-p3.css");

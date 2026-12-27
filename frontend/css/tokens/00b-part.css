@@ -1,0 +1,52 @@
+/**
+ * @file frontend/css/tokens/00b-part.css
+ * @description Modular CSS partial extracted to keep stylesheets <= 250 LOC.
+ */
+
+@media (min-width: 2560px) {
+  html { font-size: 20px !important; }
+  .btn-icon { width: 42px !important; height: 42px !important; }
+  .btn-icon svg, .nav-btn svg { width: 19px !important; height: 19px !important; }
+  .input, .select, .textarea { padding: 12px 15px !important; font-size: 0.95rem !important; }
+  .btn { padding: 10px 16px !important; font-size: 0.9rem !important; }
+  .btn-sm { padding: 8px 14px !important; font-size: 0.85rem !important; }
+  .rail { width: 344px !important; padding: 24px 20px !important; }
+  .main-area { margin-left: 376px !important; }
+  .shell, body.admin-page .shell, .main-area .topbar, body.admin-page .topbar { max-width: 2520px !important; }
+  .auth-stage { max-width: 1780px !important; }
+  .auth-card { max-width: 580px !important; }
+}
+@media (min-width: 3200px) {
+  html { font-size: 23px !important; }
+  .btn-icon { width: 48px !important; height: 48px !important; }
+  .btn-icon svg, .nav-btn svg { width: 22px !important; height: 22px !important; }
+  .rail { width: 390px !important; padding: 28px 24px !important; }
+  .main-area { margin-left: 426px !important; }
+  .shell, body.admin-page .shell, .main-area .topbar, body.admin-page .topbar { max-width: 3120px !important; }
+  .auth-stage { max-width: 2100px !important; }
+  .auth-card { max-width: 660px !important; }
+}
+
+html, body {
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+/* Solid fallbacks for Legacy Android WebView / Chrome < 111 / Safari < 16.2 lacking color-mix() */
+@supports not (color: color-mix(in srgb, white 50%, black)) {
+  .card, .modal-box, .topbar, .rail, .kpi-4 { background: #131c21 !important; }
+  html[data-theme="light"] .card,
+  html[data-theme="light"] .modal-box,
+  html[data-theme="light"] .topbar,
+  html[data-theme="light"] .rail,
+  html[data-theme="light"] .kpi-4 { background: #fbf9f4 !important; }
+}
+@media (max-width: 360px) {
+  html { font-size: 14px; }
+  .shell { padding: 10px 8px 80px !important; gap: 12px !important; }
+  .card { padding: 14px 12px !important; border-radius: 16px !important; }
+  .topbar { padding: 8px 10px !important; gap: 6px !important; }
+  .kpi-4 { grid-template-columns: 1fr !important; }
+  .btn, .btn-sm { min-height: 36px; }
+}

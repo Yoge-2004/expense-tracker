@@ -1,0 +1,230 @@
+/**
+ * @file frontend/css/dashboard/01a-shell-rail-cockpit-p2.css
+ * @description Modular CSS partial extracted to keep stylesheets <= 250 LOC.
+ */
+
+/* Mobile Slide-Over Drawer */
+.drawer-scrim { position: fixed; inset: 0; z-index: 140; background: rgba(0,0,0,0.6); backdrop-filter: blur(8px); display: none; }
+.drawer-scrim.open { display: block; }
+.mobile-drawer {
+  position: fixed; top: 0; left: 0; bottom: 0; width: min(290px, 84vw); z-index: 150;
+  background: var(--surface-solid); border-right: 1px solid var(--line); padding: 20px 16px;
+  display: flex; flex-direction: column; gap: 10px; transform: translateX(-105%); visibility: hidden; pointer-events: none;
+  transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1), visibility 0s linear 0.28s;
+}
+.mobile-drawer.open { transform: translateX(0); visibility: visible; pointer-events: auto; transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1), visibility 0s; }
+
+/* Responsive (1920px -> 320px, 0px overflow) */
+@media (max-width: 1080px) {
+  .app-shell { grid-template-columns: 1fr; }
+  .rail { display: none; }
+  .mobile-menu-btn { display: inline-flex; }
+  .hero-bento, .charts-grid, .ledger-dual { grid-template-columns: 1fr; }
+  .kpi-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .insights-strip, .cards-grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 640px) {
+  .topbar { padding: 10px 12px; }
+  .shell { padding: 14px 12px 86px; }
+  .dock-desktop-only { display: none !important; }
+  .kpi-4, .insights-strip, .cards-grid-3, .mf-grid, .tray-3, .field-row, .preset-grid { grid-template-columns: 1fr; }
+  .search-box { width: 100%; flex: 1; min-width: 0; }
+  .ml-bar { flex-direction: column; }
+  .tx-row { flex-direction: column; align-items: stretch; }
+  .tx-right { flex-direction: row; align-items: center; justify-content: space-between; }
+}
+
+/* Multi-Color Semantic Active Tabs & Animated Dropdown Menus */
+.slicer-pill {
+  transition: transform 0.18s cubic-bezier(0.16,1,0.3,1), background 0.22s ease, color 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease;
+}
+.slicer-pill:hover:not(.active) { transform: translateY(-1px); border-color: var(--c4); color: var(--ink); }
+.slicer-pill.active {
+  background: linear-gradient(135deg, var(--c1), color-mix(in srgb, var(--c1) 70%, var(--c4)));
+  color: var(--btn-ink);
+  border-color: transparent;
+  box-shadow: 0 6px 18px -6px rgba(var(--c1-rgb), 0.65);
+}
+#ledgerTabs .slicer-pill[data-ltab="expenses"].active,
+#loanFilterTabs .slicer-pill[data-loan-filter="BORROWED"].active {
+  background: linear-gradient(135deg, var(--c3), color-mix(in srgb, var(--c3) 72%, var(--c4)));
+  box-shadow: 0 6px 18px -6px rgba(var(--c3-rgb), 0.65);
+}
+#ledgerTabs .slicer-pill[data-ltab="incomes"].active,
+#loanFilterTabs .slicer-pill[data-loan-filter="LENT"].active {
+  background: linear-gradient(135deg, var(--c2), color-mix(in srgb, var(--c2) 72%, var(--c1)));
+  box-shadow: 0 6px 18px -6px rgba(var(--c2-rgb), 0.65);
+}
+#loanFilterTabs .slicer-pill[data-loan-filter="PENDING"].active {
+  background: linear-gradient(135deg, var(--c4), color-mix(in srgb, var(--c4) 75%, var(--c3)));
+  box-shadow: 0 6px 18px -6px rgba(var(--c4-rgb), 0.65);
+}
+.menu-panel.open {
+  animation: menuDrop 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  transform-origin: top right;
+}
+.tx-row {
+  position: relative;
+  border-left: 3px solid transparent;
+}
+.tx-row:hover {
+  transform: translateX(5px) translateY(-1px);
+  border-left-color: var(--c4);
+  box-shadow: 0 10px 24px -14px rgba(0, 0, 0, 0.42);
+}
+
+/* Floating Scroll-to-Top / Scroll-to-Bottom Quick-Jump Arrows */
+.scroll-fab-stack {
+  position: fixed;
+  bottom: 80px;
+  right: 26px;
+  z-index: 88;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.scroll-fab {
+  width: 40px; height: 40px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--surface-solid);
+  color: var(--ink);
+  display: grid; place-items: center;
+  cursor: pointer;
+  box-shadow: var(--shadow);
+  transition: transform 0.2s cubic-bezier(0.16,1,0.3,1), border-color 0.2s ease, color 0.2s ease;
+}
+.scroll-fab:hover { transform: translateY(-2px); border-color: var(--c4); color: var(--c4); }
+.month-grid-12 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 10px 0 12px; }
+
+/* 120fps Hardware-Composited Ledger Virtualization */
+.tx-scroll {
+  contain: layout style;
+  -webkit-overflow-scrolling: touch;
+}
+.tx-row {
+  contain: layout style;
+}
+.card {
+  contain: layout style;
+}
+
+/* Architectural Micro-Grid Canvas (Static, Zero Scroll Repaint) */
+body {
+  background-image:
+    radial-gradient(rgba(var(--c4-rgb), 0.09) 1px, transparent 1px),
+    var(--bg-glow);
+  background-size: 26px 26px, 100% 100%;
+}
+
+/* Sculpted Private-Bank Physical Metal Card inside Hero */
+.metal-card {
+  position: relative;
+  border-radius: 16px;
+  padding: 18px 20px;
+  margin: 14px 0 14px;
+  background: linear-gradient(135deg,
+    color-mix(in srgb, var(--surface-solid) 68%, var(--c1)) 0%,
+    var(--surface-solid) 48%,
+    color-mix(in srgb, var(--surface-solid) 72%, var(--c4)) 100%);
+  border: 1px solid rgba(var(--c4-rgb), 0.45);
+  box-shadow: inset 0 1px 0 rgba(255, 245, 220, 0.34), 0 18px 36px -18px rgba(0, 0, 0, 0.65);
+  overflow: hidden;
+  transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.metal-card::after {
+  content: "";
+  position: absolute;
+  inset: -40% -80%;
+  background: linear-gradient(115deg, transparent 42%, rgba(255, 248, 226, 0.14) 50%, transparent 58%);
+  transform: translateX(-35%);
+  transition: transform 0.7s cubic-bezier(0.16, 1, 0.3, 1);
+  pointer-events: none;
+}
+.metal-card:hover { transform: translateY(-2px); }
+.metal-card:hover::after { transform: translateX(35%); }
+.metal-card-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+.metal-card-bot { display: flex; justify-content: space-between; align-items: flex-end; gap: 10px; margin-top: 10px; font-size: 0.72rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
+
+/* 4-Color Segmented Cashflow Allocation Ribbon */
+.cashflow-ribbon {
+  display: flex;
+  height: 9px;
+  border-radius: 999px;
+  overflow: hidden;
+  gap: 2px;
+  background: var(--surface-2);
+  margin: 12px 0 6px;
+}
+.cashflow-ribbon > span { height: 100%; border-radius: 999px; transition: width 0.6s cubic-bezier(0.16, 1, 0.3, 1); }
+
+/* Glowing Radial Pedestal Behind 3D Ring */
+.ring-stage-glow {
+  position: relative;
+  border-radius: 14px;
+  background: radial-gradient(circle at 50% 52%, rgba(var(--c1-rgb), 0.18), rgba(var(--c4-rgb), 0.08) 45%, transparent 72%);
+}
+
+/* 12-Week Daily Spend Activity Heatmap Mosaic (12x7 calendar matrix on desktop, balanced across all viewports) */
+.hm-grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 8px;
+  width: 100%;
+  max-width: 100%;
+}
+.hm-cell {
+  aspect-ratio: 1;
+  width: 100%;
+  border-radius: 6px;
+  background: var(--surface-2);
+  border: 1px solid var(--line-soft);
+  transition: transform 0.15s ease;
+}
+.hm-legend {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 12px;
+  font-size: 0.68rem;
+  color: var(--muted);
+  width: 100%;
+}
+.hm-legend .hm-cell {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  flex-shrink: 0;
+}
+.hm-foot-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(128px, 1fr));
+  gap: 14px 20px;
+  margin-top: auto;
+  padding: 16px 2px 2px;
+  border-top: 1px solid var(--line-soft);
+  align-items: start;
+}
+.hm-foot-stats > div, .hm-foot-item {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.hm-foot-val {
+  font-size: clamp(0.84rem, 1.05vw, 0.96rem);
+  font-weight: 600;
+  line-height: 1.3;
+  overflow-wrap: break-word;
+  word-break: normal;
+  white-space: normal;
+}
+.hm-foot-sub {
+  font-size: 0.68rem;
+  color: var(--muted);
+}
+.hm-cell:hover { transform: scale(1.28); z-index: 2; }
+.hm-l1 { background: rgba(var(--c2-rgb), 0.45); border-color: rgba(var(--c2-rgb), 0.5); }
+.hm-l2 { background: rgba(var(--c1-rgb), 0.65); border-color: rgba(var(--c1-rgb), 0.7); }
+.hm-l3 { background: rgba(var(--c4-rgb), 0.82); border-color: rgba(var(--c4-rgb), 0.9); }

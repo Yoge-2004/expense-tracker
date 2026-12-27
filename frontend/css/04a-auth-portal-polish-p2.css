@@ -1,0 +1,39 @@
+/**
+ * @file frontend/css/04a-auth-portal-polish-p2.css
+ * @description Modular CSS partial extracted to keep stylesheets <= 250 LOC.
+ */
+
+html[data-theme="light"] .auth-stage .auth-card {
+  background: rgba(252, 250, 245, 0.96) !important;
+  border-color: rgba(26, 35, 38, 0.14) !important;
+  box-shadow:
+    inset 0 1px 0 #ffffff,
+    0 24px 48px -20px rgba(26, 35, 38, 0.16) !important;
+}
+
+.auth-stage .btn-primary {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--c1) 92%, #ffffff 8%), var(--c1)) !important;
+  color: var(--btn-ink) !important;
+  border: 1px solid color-mix(in srgb, var(--c1) 78%, #ffffff 22%) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    0 4px 14px -4px rgba(var(--c1-rgb), 0.42) !important;
+}
+.auth-stage .btn-primary:hover {
+  filter: brightness(1.06);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.3),
+    0 8px 20px -6px rgba(var(--c1-rgb), 0.5) !important;
+}
+html[data-theme="light"] .auth-stage .btn-primary {
+  color: #ffffff !important;
+}
+
+@media (max-width: 900px) {
+  .auth-brand-row {
+    justify-content: center;
+  }
+  .auth-pillars {
+    display: none;
+  }
+}

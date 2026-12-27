@@ -107,7 +107,6 @@ self.addEventListener("fetch", (event) => {
         }
         return;
     }
-
     if (!url.protocol.startsWith("http")) return;
 
     // Handle same-origin API GET requests: Stale-While-Revalidate data caching
@@ -121,7 +120,6 @@ self.addEventListener("fetch", (event) => {
         ) {
             return;
         }
-
         event.respondWith(
             caches.open(DATA_CACHE_NAME).then((cache) => {
                 return cache.match(request).then((cachedResponse) => {
@@ -181,7 +179,6 @@ self.addEventListener("fetch", (event) => {
 self.addEventListener("push", (event) => {
     const defaultIcon = toAbsoluteUrl("/assets/icon-192.png");
     const defaultBadge = toAbsoluteUrl("/assets/badge-72.png");
-
     let data = {
         title: "Immediate Debit Alert",
         body: "A new debit transaction has occurred.",
@@ -190,7 +187,6 @@ self.addEventListener("push", (event) => {
         url: "/dashboard.html",
         data: {}
     };
-
     if (event.data) {
         try {
             const json = event.data.json();
@@ -201,7 +197,6 @@ self.addEventListener("push", (event) => {
             data.body = event.data.text();
         }
     }
-
     const safeUrl = toSafeSameOriginUrl(data.url, "/dashboard.html");
     const options = {
         body: String(data.body || ""),
@@ -217,7 +212,6 @@ self.addEventListener("push", (event) => {
             { action: "dismiss", title: "Dismiss" }
         ]
     };
-
     event.waitUntil(
         self.registration.showNotification(String(data.title || "Immediate Debit Alert"), options)
     );
@@ -226,16 +220,13 @@ self.addEventListener("push", (event) => {
 // Notification Click event
 self.addEventListener("notificationclick", (event) => {
     event.notification.close();
-
     if (event.action === "dismiss") {
         return;
     }
-
     const targetUrl = toSafeSameOriginUrl(
         event.notification.data && event.notification.data.url,
         "/dashboard.html"
     );
-
     event.waitUntil(
         clients.matchAll({ type: "window", includeUncontrolled: true }).then((clientList) => {
             for (const client of clientList) {

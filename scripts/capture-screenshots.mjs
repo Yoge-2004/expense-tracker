@@ -26,11 +26,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import puppeteer from 'puppeteer-core';
-
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '..');
 const frontendDir = path.join(root, 'frontend');
-
 const args = process.argv.slice(2);
 const opt = (name, dflt) => { const i = args.indexOf(`--${name}`); return i >= 0 ? (args[i + 1]?.startsWith('--') || args[i + 1] === undefined ? true : args[i + 1]) : dflt; };
 const OUT = path.resolve(opt('out', path.join(root, 'docs/images/website')));
@@ -44,7 +42,6 @@ const CHROME = process.env.CHROME_PATH;
 const FONT_DIR = process.env.FONT_DIR;          // dir containing the *.woff2 files (optional)
 const CHARTJS = process.env.CHARTJS_PATH;       // path to chart.umd.js (optional)
 if (!CHROME) { console.error('Set CHROME_PATH to a Chromium/Chrome executable.'); process.exit(1); }
-
 // ---------------------------------------------------------------- mock data
 const TODAY = new Date('2026-09-18T10:30:00+05:30');
 const iso = (d) => d.toISOString().slice(0, 10);
@@ -52,11 +49,9 @@ const addDays = (d, n) => new Date(d.getTime() + n * 86400000);
 function rng(seed) { let a = seed >>> 0; return () => { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 const rand = rng(20260918);
 const pick = (arr) => arr[Math.floor(rand() * arr.length)];
-
 const CATEGORIES = ['Food', 'Transport', 'Shopping', 'Entertainment', 'Utilities', 'Health', 'Rent', 'Education', 'Travel', 'Subscriptions']
   .map((name, i) => ({ id: i + 1, name }));
 const catId = (n) => CATEGORIES.find((c) => c.name === n).id;
-
 const SPEND = {
   Food: [['Swiggy order', 240, 620], ['BigBasket groceries', 900, 2600], ['Cafe Coffee Day', 180, 420], ['Zomato dinner', 380, 980]],
   Transport: [['Uber ride', 120, 480], ['Metro recharge', 300, 600], ['Petrol', 800, 1900]],
@@ -73,7 +68,6 @@ const RECURRING = [
   { d: 'Spotify Premium', a: 119, c: 'Subscriptions', day: 9 },
   { d: 'Gym membership', a: 1500, c: 'Health', day: 3 },
 ];
-
 const expenses = [];
 let eid = 1;
 const monthStarts = [];
@@ -100,7 +94,6 @@ for (const ms of monthStarts) {
   }
 }
 expenses.sort((a, b) => (a.expenseDate < b.expenseDate ? 1 : -1));
-
 const incomes = [];
 let iid = 1;
 for (const ms of monthStarts) {
@@ -110,7 +103,6 @@ for (const ms of monthStarts) {
   if (ms.getMonth() % 2 === 0) incomes.push({ id: iid++, amount: 12000, source: 'Freelance design work', description: 'Landing page project', incomeDate: iso(new Date(ms.getFullYear(), ms.getMonth(), 14)), isRecurring: false, recurring: false, createdAt: `${iso(d)}T09:00:00` });
 }
 incomes.sort((a, b) => (a.incomeDate < b.incomeDate ? 1 : -1));
-
 const monthSpent = (cat) => expenses.filter((e) => e.categoryName === cat && e.expenseDate.startsWith('2026-09')).reduce((s, e) => s + e.amount, 0);
 const BUDGETS = [['Food', 8000], ['Transport', 4000], ['Shopping', 6000], ['Entertainment', 2500]];
 const budgets = BUDGETS.map(([c, l], i) => ({ id: i + 1, categoryId: catId(c), limitAmount: l, limit: l, period: 'MONTHLY', intervalDays: null, startDate: null, endDate: null }));
@@ -121,7 +113,6 @@ const goals = [
   { id: 3, name: 'New Laptop', targetAmount: 90000, currentAmount: 90000, targetDate: '2026-08-30', status: 'COMPLETED', isRecurring: false, recurringAmount: null, frequency: null, intervalDays: null, nextDueDate: null, endDate: null },
 ].map((g) => ({ ...g, progressPercentage: Math.min(100, Math.round((g.currentAmount / g.targetAmount) * 1000) / 10) }));
 const profile = { id: 1, name: 'Priya Raman', username: 'priya.raman', email: 'priya.raman@example.com', currency: 'INR', hasSecurityPin: true, enabled: true };
-
 function route(method, p) {
   p = p.replace(/\?.*$/, '');
   if (/\/health$/.test(p)) return { status: 'UP', database: 'UP' };
@@ -135,7 +126,6 @@ function route(method, p) {
   if (/\/savings\/goals\/user\/1/.test(p)) return goals;
   return null;
 }
-
 // ---------------------------------------------------------------- static server
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2', '.ico': 'image/x-icon' };
 const server = http.createServer((req, res) => {
@@ -151,7 +141,6 @@ const server = http.createServer((req, res) => {
 });
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const BASE = `http://localhost:${server.address().port}`;
-
 // ---------------------------------------------------------------- browser
 const FONT_CSS = FONT_DIR ? `
 @font-face{font-family:'Hanken Grotesk';font-weight:400;src:url(${BASE}/__fonts/hanken-grotesk-latin-400-normal.woff2)}
@@ -234,7 +223,6 @@ const shots = [
   { name: 'savings-goals', url: '/dashboard.html', act: (p) => click(p, '#addGoalBtn') },
   { name: 'report-period', url: '/dashboard.html', act: async (p) => { await p.evaluate(() => openMonthlyReportPeriodModal('view')); await new Promise((r) => setTimeout(r, 800)); } },
 ];
-
 fs.mkdirSync(OUT, { recursive: true });
 let failures = 0;
 for (const s of shots) {

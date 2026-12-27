@@ -15,13 +15,18 @@
               11. dashboard/03d-editorial-rail-and-vault.css        (v2.0 rail, KPI tiles, reserve vault)
    ========================================================================== */
 @import url("./dashboard/01a-shell-rail-cockpit.css");
+@import url("./dashboard/01a-shell-rail-cockpit-p2.css");
+@import url("./dashboard/01a-shell-rail-cockpit-p3.css");
 @import url("./dashboard/01b-surface-refinements.css");
 @import url("./dashboard/01c-atelier-surfaces-and-hud.css");
 @import url("./dashboard/01d-spatial-glassmorphism-cockpit.css");
 @import url("./dashboard/02a-responsive-and-admin-console.css");
+@import url("./dashboard/02a-responsive-and-admin-console-p2.css");
 @import url("./dashboard/02a-admin-console-and-theme.css");
 @import url("./dashboard/02b-architectural-workspace-refinement.css");
+@import url("./dashboard/02b-architectural-workspace-refinement-p2.css");
 @import url("./dashboard/03a-editorial-polish-and-motion.css");
+@import url("./dashboard/03a-editorial-polish-and-motion-p2.css");
 @import url("./dashboard/03b-admin-responsive-and-rail.css");
 @import url("./dashboard/03c-admin-mobile-cards-and-logs.css");
 @import url("./dashboard/03d-editorial-rail-and-vault.css");

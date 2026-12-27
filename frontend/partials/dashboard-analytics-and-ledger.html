@@ -1,0 +1,158 @@
+<!--
+  @file frontend/partials/dashboard-analytics-and-ledger.html
+  @description Analytics charts, slicers bar, and transaction ledger partial.
+-->
+        <section class="card" data-group="analytics">
+          <div class="sec-head">
+            <div><span class="eyebrow">Scenario Modeling</span><h2>What-If Cashflow Simulator</h2></div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <span id="whatIfMonthlyGain" class="badge badge-inflow mono">+₹0 / mo</span>
+              <span id="whatIfAnnualGain" class="badge badge-warn mono">+₹0 / yr</span>
+            </div>
+          </div>
+          <div class="field-row">
+            <div class="field">
+              <label for="whatIfCutSlider">Trim Discretionary Spend: <strong id="whatIfCutVal" class="mono">15%</strong></label>
+              <input id="whatIfCutSlider" type="range" min="0" max="50" value="15" style="accent-color:var(--c3);" />
+            </div>
+            <div class="field">
+              <label for="whatIfBoostSlider">Boost Monthly Inflow: <strong id="whatIfBoostVal" class="mono">+10%</strong></label>
+              <input id="whatIfBoostSlider" type="range" min="0" max="50" value="10" style="accent-color:var(--c2);" />
+            </div>
+          </div>
+        </section>
+        <section id="slicersBar" class="card anim-in" style="--i:8;" data-group="overview">
+          <div class="sec-head">
+            <div><span class="eyebrow">Executive Cross-Filtering</span><h2>Dimensional Slicers</h2></div>
+            <button type="button" class="btn btn-sm" data-reset-slicers>Reset Slicers</button>
+          </div>
+          <div class="slicer-rows">
+            <div class="slicer-row"><span class="slicer-label">Horizon</span><div class="slicer-pills">
+              <button type="button" class="slicer-pill active" data-dim="horizon" data-val="all">All Time</button>
+              <button type="button" class="slicer-pill" data-dim="horizon" data-val="month">This Month</button>
+              <button type="button" class="slicer-pill" data-dim="horizon" data-val="30d">Last 30d</button>
+              <button type="button" class="slicer-pill" data-dim="horizon" data-val="7d">Last 7d</button>
+              <button type="button" class="slicer-pill" data-dim="horizon" data-val="ytd">Year to Date</button>
+            </div></div>
+            <div class="slicer-row"><span class="slicer-label">Commitment</span><div class="slicer-pills">
+              <button type="button" class="slicer-pill active" data-dim="commitment" data-val="all">All Types</button>
+              <button type="button" class="slicer-pill" data-dim="commitment" data-val="onetime">One-Time</button>
+              <button type="button" class="slicer-pill" data-dim="commitment" data-val="recurring">Recurring</button>
+            </div></div>
+            <div class="slicer-row"><span class="slicer-label">Cash Flow</span><div class="slicer-pills">
+              <button type="button" class="slicer-pill active" data-dim="flow" data-val="all">All Cash</button>
+              <button type="button" class="slicer-pill" data-dim="flow" data-val="outflows">Outflows Only</button>
+              <button type="button" class="slicer-pill" data-dim="flow" data-val="inflows">Inflows Only</button>
+            </div></div>
+          </div>
+        </section>
+
+
+        <!-- MONTHLY MONEY FLOW -->
+        
+
+        <!-- 5-MODE PYTHON ML INTELLIGENCE SUITE -->
+        <section class="card" data-group="analytics">
+          <div class="sec-head">
+            <div><span class="eyebrow">Python ML Service</span><h2>5-Mode Intelligence Suite</h2></div>
+            <span id="mlHealthBadge" class="badge">Checking ML…</span>
+          </div>
+          <div id="mlTabs" class="slicer-pills">
+            <button type="button" class="slicer-pill active" data-ml-mode="classify">Expense Categorizer</button>
+            <button type="button" class="slicer-pill" data-ml-mode="merchant">Merchant Matcher</button>
+            <button type="button" class="slicer-pill" data-ml-mode="duplicates">Duplicate Check</button>
+            <button type="button" class="slicer-pill" data-ml-mode="anomalies">Anomaly Detector</button>
+            <button type="button" class="slicer-pill" data-ml-mode="forecast">30-Day Forecast</button>
+          </div>
+          <div class="ml-bar">
+            <input id="mlQueryInput" aria-label="Transaction description for AI classification" class="input" type="text" enterkeyhint="search" placeholder="Describe an expense (e.g. Uber airport ride, Netflix 4K)…"  spellcheck="false" autocomplete="off"/>
+            <button type="button" id="mlRunBtn" class="btn btn-primary">Analyze</button>
+          </div>
+          <div id="mlQuickTests" class="ml-quick">
+            <button type="button" class="btn btn-xs" data-ml-sample="Swiggy Chicken Biryani 350">Swiggy</button>
+            <button type="button" class="btn btn-xs" data-ml-sample="Uber Airport Cab 780">Uber</button>
+            <button type="button" class="btn btn-xs" data-ml-sample="Netflix 4K Ultra Plan 649">Netflix</button>
+            <button type="button" class="btn btn-xs" data-ml-sample="TNEB Monthly Electricity Bill">Power Bill</button>
+          </div>
+          <div id="mlOutput" class="ml-output" aria-live="polite"></div>
+        </section>
+
+        <!-- ALL 5 THEME-REACTIVE CHARTS (UNIFIED SURFACE PANEL) -->
+        <section class="card charts-suite" data-group="analytics">
+          <div class="charts-grid">
+            <article class="chart-cell"><div class="sec-head"><div><span class="eyebrow">Category Breakdown</span><h2>Outflow Distribution</h2></div></div><div class="chart-box"><canvas id="categoryChart" role="img" aria-label="Outflow distribution by category chart"></canvas></div></article>
+            <article class="chart-cell"><div class="sec-head"><div><span class="eyebrow">Cashflow Velocity</span><h2>Spending Trend</h2></div></div><div class="chart-box"><canvas id="trendChart" role="img" aria-label="Daily spending trend chart"></canvas></div></article>
+            <article class="chart-cell"><div class="sec-head"><div><span class="eyebrow">Spend Composition</span><h2>Recurring vs. One-Time</h2></div></div><div class="chart-box"><canvas id="recurringChart" role="img" aria-label="Recurring versus one-time spending chart"></canvas></div></article>
+            <article class="chart-cell"><div class="sec-head"><div><span class="eyebrow">Weekly Rhythm</span><h2>By Day of Week</h2></div></div><div class="chart-box"><canvas id="dayOfWeekChart" role="img" aria-label="Spending by day of week chart"></canvas></div></article>
+            <article class="chart-cell grid-span-all"><div class="sec-head"><div><span class="eyebrow">Governance</span><h2>Budget vs. Actual</h2></div></div><div class="chart-box" style="height:235px;"><canvas id="budgetVsActualChart" role="img" aria-label="Budget limit versus actual spending chart"></canvas></div></article>
+          </div>
+        </section>
+
+        <!-- DUAL NON-CLIPPING LEDGER -->
+        <section class="card" data-group="overview" id="ledgerSection">
+          <div class="sec-head">
+            <div><span class="eyebrow">Real-Time Ledger</span><h2>Transactions &amp; Inflows</h2></div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+              <div class="menu-wrap">
+                <button type="button" class="btn btn-sm" data-toggle-menu="importMenu" aria-haspopup="menu" aria-expanded="false">Import / Reconcile &#9662;</button>
+                <div id="importMenu" class="menu-panel" role="menu">
+                  <button type="button" role="menuitem" id="actImportExp">Import Expenses (CSV / XLSX / JSON)</button>
+                  <button type="button" role="menuitem" id="actImportInc">Import Incomes (CSV / XLSX / JSON)</button>
+                  <button type="button" role="menuitem" id="actReconcile">Reconcile Bank Statement</button>
+                </div>
+              </div>
+              <div class="menu-wrap">
+                <button type="button" class="btn btn-sm" data-toggle-menu="exportMenu" aria-haspopup="menu" aria-expanded="false">Export &#9662;</button>
+                <div id="exportMenu" class="menu-panel" role="menu">
+                  <button type="button" role="menuitem" data-export="expenses:excel">Expenses → Excel (.xlsx)</button>
+                  <button type="button" role="menuitem" data-export="expenses:csv">Expenses → CSV</button>
+                  <button type="button" role="menuitem" data-export="expenses:json">Expenses → JSON</button>
+                  <button type="button" role="menuitem" data-export="expenses:pdf">Expenses → PDF</button>
+                  <button type="button" role="menuitem" data-export="incomes:excel">Incomes → Excel (.xlsx)</button>
+                  <button type="button" role="menuitem" data-export="incomes:csv">Incomes → CSV</button>
+                  <button type="button" role="menuitem" data-export="incomes:json">Incomes → JSON</button>
+                  <button type="button" role="menuitem" data-export="incomes:pdf">Incomes → PDF</button>
+                  <button type="button" role="menuitem" data-export="report:excel">Executive Report → Excel</button>
+                  <button type="button" role="menuitem" data-export="report:pdf">Executive Report → PDF</button>
+                  <button type="button" role="menuitem" data-export="report:html">Monthly Statement → HTML</button>
+                </div>
+              </div>
+              <button type="button" class="btn btn-sm" data-open-modal="incomeModal">+ Inflow</button>
+              <button type="button" class="btn btn-primary btn-sm" data-new-expense>+ Record Expense</button>
+            </div>
+          </div>
+
+          <input id="importExpensesFile" aria-label="Import expenses file" type="file" accept=".csv,.json,.xlsx,.xls" hidden />
+          <input id="importIncomesFile" aria-label="Import incomes file" type="file" accept=".csv,.json,.xlsx,.xls" hidden />
+          <input id="reconcileStmtFile" aria-label="Upload bank statement for reconciliation" type="file" accept=".csv,.pdf,.xlsx" hidden />
+
+          <div class="ledger-controls">
+            <div id="ledgerTabs" class="slicer-pills">
+              <button type="button" class="slicer-pill active" data-ltab="all">All <span id="cntAll">0</span></button>
+              <button type="button" class="slicer-pill" data-ltab="expenses">Outflows <span id="cntExp">0</span></button>
+              <button type="button" class="slicer-pill" data-ltab="incomes">Inflows <span id="cntInc">0</span></button>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+              <select id="categoryFilter" class="select" style="width:auto;min-width:145px;" aria-label="Filter by category"><option value="ALL">All Categories</option></select>
+              <select id="ledgerSortSelect" class="select" style="width:auto;min-width:140px;" aria-label="Sort transactions">
+                <option value="newest">Newest First</option>
+                <option value="oldest">Oldest First</option>
+                <option value="highest">Highest Amount</option>
+                <option value="lowest">Lowest Amount</option>
+              </select>
+              <input id="minAmtFilter" class="input mono" type="number" placeholder="Min" style="width:92px;padding:8px 10px;" aria-label="Minimum amount"  spellcheck="false" autocomplete="off"/>
+              <input id="maxAmtFilter" class="input mono" type="number" placeholder="Max" style="width:92px;padding:8px 10px;" aria-label="Maximum amount"  spellcheck="false" autocomplete="off"/>
+            </div>
+          </div>
+
+          <div id="ledgerDual" class="ledger-dual">
+            <div id="colExpenses" class="ledger-col">
+              <div class="ledger-col-head"><span style="color:var(--c3)">Outflows (Expenses)</span><span id="colExpCount" class="plan-sub">0 items</span></div>
+              <div id="expenseList" class="tx-scroll"></div>
+            </div>
+            <div id="colIncomes" class="ledger-col">
+              <div class="ledger-col-head"><span style="color:var(--c2)">Inflows (Earnings)</span><span id="colIncCount" class="plan-sub">0 items</span></div>
+              <div id="incomeList" class="tx-scroll"></div>
+            </div>
+          </div>
+        </section>
