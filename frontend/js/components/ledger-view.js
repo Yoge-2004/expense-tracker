@@ -3,9 +3,9 @@
  * @description Dual Non-Clipping Ledger with Windowed Pagination (50 rows/page), Debounced Filtering, and Full Edit/Delete/Split & Payment Method Badges
  * @exports LedgerView
  */
-import { formatMoney, formatDate, esc } from "../core/formatters.js";
-import { kindOfIncome, parseIsoDay } from "../core/finance-math.js";
-import { getCategoryMeta, UI_ICONS } from "../core/icons.js";
+import { esc } from "../core/formatters.js";
+import { parseIsoDay } from "../core/finance-math.js";
+import { renderExpenseRowsHtml, renderIncomeRowsHtml } from "./ledger-row-templates.js";
 
 const PAGE_SIZE = 50;
 
@@ -41,7 +41,7 @@ export class LedgerView {
       this._tab = btn.dataset.ltab;
       this._expLimit = PAGE_SIZE;
       this._incLimit = PAGE_SIZE;
-      document.querySelectorAll("#ledgerTabs [data-ltab]").forEach(b => b.classList.toggle("active", b === btn));
+      document.querySelectorAll("#ledgerTabs [data-ltab]").forEach((b) => b.classList.toggle("active", b === btn));
       this._renderLists();
     });
 
@@ -109,9 +109,9 @@ export class LedgerView {
     const catSel = document.getElementById("categoryFilter");
     if (catSel) {
       const cats = new Set(["ALL"]);
-      (snapshot.expenses || []).forEach(x => cats.add((x.categoryName || x.category || "GENERAL").toUpperCase()));
+      (snapshot.expenses || []).forEach((x) => cats.add((x.categoryName || x.category || "GENERAL").toUpperCase()));
       const curVal = this._category || catSel.value || "ALL";
-      catSel.innerHTML = [...cats].map(c => `<option value="${esc(c)}">${c === "ALL" ? "All Categories" : esc(c)}</option>`).join("");
+      catSel.innerHTML = [...cats].map((c) => `<option value="${esc(c)}">${c === "ALL" ? "All Categories" : esc(c)}</option>`).join("");
       const nextVal = cats.has(curVal) ? curVal : "ALL";
       catSel.value = nextVal;
       this._category = nextVal;
@@ -122,7 +122,7 @@ export class LedgerView {
   _renderLists() {
     const q = this._search;
     const cat = this._category;
-    const exps = (this._snap.expenses || []).filter(x => {
+    const exps = (this._snap.expenses || []).filter((x) => {
       const c = (x.categoryName || x.category || "GENERAL").toUpperCase();
       const matchCat = cat === "ALL" || c === cat;
       const matchQ = !q || `${x.description || ""} ${c} ${x.paymentMethod || ""}`.toLowerCase().includes(q);
@@ -137,7 +137,9 @@ export class LedgerView {
       return this._sort === "oldest" ? da.localeCompare(db) : db.localeCompare(da);
     };
     exps.sort(sortFn);
-    const incs = (this._snap.incomes || []).filter(x => !q || `${x.source || ""} ${x.category || ""}`.toLowerCase().includes(q)).sort(sortFn);
+    const incs = (this._snap.incomes || [])
+      .filter((x) => !q || `${x.source || ""} ${x.category || ""}`.toLowerCase().includes(q))
+      .sort(sortFn);
 
     this._filteredExps = exps;
     this._filteredIncs = incs;
@@ -169,43 +171,7 @@ export class LedgerView {
       return;
     }
     const visible = exps.slice(0, this._expLimit);
-    const remaining = exps.length - visible.length;
-    const rowsHtml = visible.map((x) => {
-      const c = (x.categoryName || x.category || "GENERAL").toUpperCase();
-      const meta = getCategoryMeta(c, x.description, false);
-      const isRec = x.recurring || x.isRecurring;
-      return `
-        <div class="tx-row tx-row-exp">
-          <div class="tx-left">
-            <div class="tx-avatar" style="background:${meta.bg};color:${meta.color};border-color:${meta.color}44;">${meta.icon}</div>
-            <div class="tx-info">
-              <div class="tx-title">${esc(x.description || "Expense")}</div>
-              <div class="tx-meta">
-                <span class="tx-flow-pill tx-flow-out">↗ EXPENSE</span>
-                <span>${esc(formatDate(x.expenseDate || x.date))}</span>
-                <span class="badge" style="background:${meta.bg};color:${meta.color};border-color:${meta.color}44;">${esc(c)}</span>
-                ${x.paymentMethod ? `<span class="badge">${esc(x.paymentMethod)}</span>` : ""}
-                ${isRec ? `<span class="badge badge-warn">${UI_ICONS.repeat} RECURRING</span>` : ""}
-              </div>
-            </div>
-          </div>
-          <div class="tx-right">
-            <div class="tx-amt stealth-val" style="color:var(--c3)">-${esc(formatMoney(x.amount, this._cur))}</div>
-            <div class="tx-actions">
-              <button type="button" class="btn btn-xs" data-split-exp="${esc(x.id)}" title="Split to Loan" aria-label="Split ${esc(x.description || "expense")} to loan">${UI_ICONS.split} Split</button>
-              <button type="button" class="btn btn-xs" data-edit-exp="${esc(x.id)}" title="Edit Expense" aria-label="Edit ${esc(x.description || "expense")}">${UI_ICONS.edit}</button>
-              <button type="button" class="btn btn-xs btn-danger" data-del-exp="${esc(x.id)}" title="Delete Expense" aria-label="Delete ${esc(x.description || "expense")}">${UI_ICONS.trash}</button>
-            </div>
-          </div>
-        </div>`;
-    }).join("");
-
-    const moreHtml = remaining > 0
-      ? `<div style="display:flex;justify-content:center;padding:10px 0 4px;">
-           <button type="button" class="btn btn-sm" data-load-more-exp="1">Show ${Math.min(PAGE_SIZE, remaining)} more (${remaining} remaining)</button>
-         </div>`
-      : "";
-    expEl.innerHTML = rowsHtml + moreHtml;
+    expEl.innerHTML = renderExpenseRowsHtml(visible, exps.length - visible.length, this._cur, PAGE_SIZE);
   }
 
   _renderIncomeSlice() {
@@ -217,48 +183,6 @@ export class LedgerView {
       return;
     }
     const visible = incs.slice(0, this._incLimit);
-    const remaining = incs.length - visible.length;
-    const rowsHtml = visible.map((x) => {
-      const resolvedKind = kindOfIncome(x);
-      const isCustody = resolvedKind === "CUSTODY";
-      const isReimb = resolvedKind === "REIMBURSEMENT";
-      const meta = getCategoryMeta(resolvedKind || x.category, x.source, true);
-      const isRec = Boolean(x.recurring || x.isRecurring);
-      const kindLabel = isCustody
-        ? "SAFEKEEPING · EXCLUDED"
-        : isReimb
-          ? "REIMBURSEMENT"
-          : String(x.kind || x.category || resolvedKind || "").toUpperCase();
-      return `
-        <div class="tx-row ${isCustody ? "tx-row-custody" : "tx-row-inc"}">
-          <div class="tx-left">
-            <div class="tx-avatar" style="background:${meta.bg};color:${meta.color};border-color:${meta.color}44;">${meta.icon}</div>
-            <div class="tx-info">
-              <div class="tx-title">${esc(x.source || x.category || "Income")}</div>
-              <div class="tx-meta">
-                <span class="tx-flow-pill ${isCustody ? "tx-flow-hold" : "tx-flow-in"}">${isCustody ? "◎ SAFEKEEPING · EXCLUDED" : "↙ INCOME"}</span>
-                <span>${esc(formatDate(x.incomeDate || x.date))}</span>
-                ${kindLabel && !isCustody ? `<span class="badge" style="background:${meta.bg};color:${meta.color};border-color:${meta.color}44;">${esc(kindLabel)}</span>` : ""}
-                ${!isCustody && x.countsTowardMonth ? `<span class="badge">Counts ${esc(x.countsTowardMonth)}</span>` : ""}
-                ${isRec && !isCustody && !isReimb ? `<span class="badge badge-warn">${UI_ICONS.repeat} ${esc(x.frequency || "RECURRING")}</span>` : ""}
-              </div>
-            </div>
-          </div>
-          <div class="tx-right">
-            <div class="tx-amt stealth-val" style="color:${isCustody ? "var(--muted)" : "var(--c2)"}">${isCustody ? "" : "+"}${esc(formatMoney(x.amount, this._cur))}</div>
-            <div class="tx-actions">
-              <button type="button" class="btn btn-xs" data-edit-inc="${esc(x.id)}" title="Edit Income" aria-label="Edit ${esc(x.source || x.category || "income")}">${UI_ICONS.edit}</button>
-              <button type="button" class="btn btn-xs btn-danger" data-del-inc="${esc(x.id)}" title="Delete Income" aria-label="Delete ${esc(x.source || x.category || "income")}">${UI_ICONS.trash}</button>
-            </div>
-          </div>
-        </div>`;
-    }).join("");
-
-    const moreHtml = remaining > 0
-      ? `<div style="display:flex;justify-content:center;padding:10px 0 4px;">
-           <button type="button" class="btn btn-sm" data-load-more-inc="1">Show ${Math.min(PAGE_SIZE, remaining)} more (${remaining} remaining)</button>
-         </div>`
-      : "";
-    incEl.innerHTML = rowsHtml + moreHtml;
+    incEl.innerHTML = renderIncomeRowsHtml(visible, incs.length - visible.length, this._cur, PAGE_SIZE);
   }
 }
