@@ -1,6 +1,25 @@
 package com.example.expensetracker.domain.budget.service;
 
 import com.example.expensetracker.common.config.NotificationProperties;
+import com.example.expensetracker.domain.budget.dto.BudgetDto;
+import com.example.expensetracker.domain.budget.dto.BudgetStatusDto;
+import com.example.expensetracker.domain.budget.model.Budget;
+import com.example.expensetracker.domain.budget.repository.BudgetRepository;
+import com.example.expensetracker.domain.expense.model.Category;
+import com.example.expensetracker.domain.expense.repository.CategoryRepository;
+import com.example.expensetracker.domain.expense.repository.ExpenseRepository;
+import com.example.expensetracker.domain.income.repository.IncomeRepository;
+import com.example.expensetracker.domain.user.model.User;
+import com.example.expensetracker.domain.user.security.UserSecurity;
+import com.example.expensetracker.domain.user.service.profile.UserProfileService;
+import com.example.expensetracker.infrastructure.logging.LoggingUtils;
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Locale;
+import java.util.NoSuchElementException;
+import java.util.Objects;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -8,39 +27,10 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import java.math.BigDecimal;
-import java.math.RoundingMode;
-import java.time.Clock;
-import java.time.LocalDate;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
-import java.util.NoSuchElementException;
-import java.util.Objects;
-import java.util.stream.Collectors;
-
-import com.example.expensetracker.domain.budget.dto.BudgetDto;
-import com.example.expensetracker.domain.budget.dto.BudgetStatusDto;
-import com.example.expensetracker.domain.budget.model.Budget;
-import com.example.expensetracker.domain.budget.model.BudgetPeriod;
-import com.example.expensetracker.domain.budget.repository.BudgetRepository;
-import com.example.expensetracker.domain.expense.dto.CategorySpendSummary;
-import com.example.expensetracker.domain.expense.model.Category;
-import com.example.expensetracker.domain.expense.repository.CategoryRepository;
-import com.example.expensetracker.domain.expense.repository.ExpenseRepository;
-import com.example.expensetracker.domain.income.mapper.IncomeRules;
-import com.example.expensetracker.domain.income.model.Income;
-import com.example.expensetracker.domain.income.repository.IncomeRepository;
-import com.example.expensetracker.domain.user.model.User;
-import com.example.expensetracker.domain.user.service.profile.UserProfileService;
-import com.example.expensetracker.domain.user.security.UserSecurity;
-import com.example.expensetracker.infrastructure.logging.LoggingUtils;
-
-
 
 /**
- * Implementation of {@link BudgetService} containing budget calculation and lifecycle logic.
+ * Implementation of {@link BudgetService} containing budget lifecycle management
+ * (delegates utilization calculations to {@link BudgetStatusCalculator}).
  *
  * @author Yogeshwaran
  */
@@ -132,7 +122,6 @@ public class BudgetServiceImpl implements BudgetService {
         List<Budget> existingBudgets = budgetRepository.findAllByUserAndCategoryId(user, dto.categoryId());
         Budget budget = existingBudgets.isEmpty() ? new Budget() : existingBudgets.get(0);
         if (existingBudgets.size() > 1) {
-            // Concurrent saves can leave several rows for the same category; keep the oldest and drop the rest.
             log.warn("Found {} duplicate budgets for userId={}, categoryId={}; keeping id={}",
                     existingBudgets.size(), userId, dto.categoryId(), budget.getId());
             budgetRepository.deleteAll(existingBudgets.subList(1, existingBudgets.size()));
@@ -219,69 +208,8 @@ public class BudgetServiceImpl implements BudgetService {
                 .orElseThrow(() -> new IllegalArgumentException("User not found"));
         List<Budget> rawBudgets = budgetRepository.findByUser(user);
         List<Budget> budgets = rawBudgets != null ? rawBudgets : List.of();
-        LocalDate now = LocalDate.now(clock);
-
-        record DateRange(LocalDate start, LocalDate end) {}
-        Map<DateRange, Map<Long, BigDecimal>> spendByRange = new HashMap<>();
-        Map<DateRange, List<Income>> reimbursementCache = new HashMap<>();
-
-        List<BudgetStatusDto> statusList = budgets.stream().map(b -> {
-            LocalDate[] window = BudgetPeriod.fromString(b.getPeriod()).calculateWindow(b, now);
-            final LocalDate periodStart = window[0];
-            final LocalDate periodEnd = window[1];
-
-            Map<Long, BigDecimal> categoryTotals = spendByRange.computeIfAbsent(
-                    new DateRange(periodStart, periodEnd),
-                    r -> expenseRepository.sumAmountByCategoryForUserBetween(user, r.start(), r.end()).stream()
-                            .collect(Collectors.toMap(
-                                    CategorySpendSummary::categoryId,
-                                    s -> s.totalAmount() != null ? s.totalAmount() : BigDecimal.ZERO,
-                                    BigDecimal::add))
-            );
-
-            BigDecimal grossSpent = categoryTotals.getOrDefault(b.getCategory().getId(), BigDecimal.ZERO);
-
-            DateRange reimbursementRange = new DateRange(
-                    periodStart.minusMonths(IncomeRules.MAX_MONTH_SHIFT),
-                    periodEnd.plusMonths(IncomeRules.MAX_MONTH_SHIFT)
-            );
-            List<Income> reimbursements = reimbursementCache.computeIfAbsent(
-                    reimbursementRange,
-                    r -> incomeRepository.findReimbursementsByUserAndIncomeDateBetween(user, r.start(), r.end())
-            );
-
-            BigDecimal reimbursed = reimbursements.stream()
-                    .filter(i -> b.getCategory().getId().equals(i.getReimbursedCategoryId()))
-                    .filter(i -> {
-                        LocalDate counted = IncomeRules.effectiveDate(i);
-                        return counted != null && !counted.isBefore(periodStart) && !counted.isAfter(periodEnd);
-                    })
-                    .map(Income::getAmount)
-                    .filter(Objects::nonNull)
-                    .reduce(BigDecimal.ZERO, BigDecimal::add);
-
-            BigDecimal spent = grossSpent.subtract(reimbursed).max(BigDecimal.ZERO);
-            BigDecimal limit = b.getLimitAmount() != null ? b.getLimitAmount() : BigDecimal.ZERO;
-            double pct = limit.compareTo(BigDecimal.ZERO) > 0
-                    ? spent.multiply(BigDecimal.valueOf(100))
-                            .divide(limit, 4, RoundingMode.HALF_UP)
-                            .doubleValue()
-                    : 0.0;
-
-            return new BudgetStatusDto(
-                    b.getId(),
-                    b.getCategory().getId(),
-                    b.getCategory().getName(),
-                    b.getLimitAmount(),
-                    spent,
-                    pct,
-                    b.getPeriod() != null ? b.getPeriod() : "MONTHLY",
-                    b.getIntervalDays(),
-                    periodStart,
-                    periodEnd
-            );
-        }).toList();
-
+        List<BudgetStatusDto> statusList = BudgetStatusCalculator.calculate(
+                user, budgets, LocalDate.now(clock), expenseRepository, incomeRepository);
         log.info("Generated budget status for {} budgets for userId={}", statusList.size(), userId);
         return statusList;
     }
