@@ -5,7 +5,7 @@
  */
 
 import React from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { ThemeColors } from '../../constants/theme';
@@ -14,14 +14,8 @@ import {
   NAVIGATION_DRAWER_WIDTH,
   NAVIGATION_RAIL_WIDTH,
 } from '../../hooks/useWindowSizeClass';
-import {
-  getFocusRingStyle,
-  getPointerCursorStyle,
-  readPressState,
-} from '../../hooks/useDesktopInteractions';
-import { AppTooltip } from '../ui/AppTooltip';
-import { M3Icon } from './M3TabIcon';
 import { TAB_META, tabLayoutStyles as styles } from './tabLayoutStyles';
+import { NavigationRailItem, NavigationShortcutsButton } from './AdaptiveNavigationRailItem';
 
 /** Standard custom tabBar props passed by Expo Router's `Tabs`. */
 export type CustomTabBarProps = Parameters<
@@ -133,139 +127,31 @@ export function AdaptiveNavigationRail({
             });
           };
 
-          if (isDrawer) {
-            return (
-              <Pressable
-                key={route.key}
-                focusable
-                accessibilityRole="tab"
-                accessibilityState={{ selected: focused }}
-                accessibilityLabel={a11yLabel}
-                onPress={onPress}
-                onLongPress={onLongPress}
-                style={(pressState) => {
-                  const { pressed, hovered, focused: isKeyFocused } = readPressState(pressState);
-                  return [
-                    styles.drawerItem,
-                    getPointerCursorStyle(false),
-                    focused && { backgroundColor: colors.fillStrong },
-                    !focused && (hovered || pressed) && { backgroundColor: colors.fillSubtle },
-                    pressed && styles.pressedItem,
-                    getFocusRingStyle(isKeyFocused, activeColor, 12),
-                  ];
-                }}
-              >
-                {focused ? (
-                  <View style={[styles.drawerAccentBar, { backgroundColor: activeColor }]} />
-                ) : null}
-                <Ionicons
-                  name={focused ? meta?.iconFocused ?? 'ellipse' : meta?.iconOutline ?? 'ellipse-outline'}
-                  size={meta?.iconSize ?? 21}
-                  color={tint}
-                />
-                <Text
-                  style={[
-                    styles.drawerLabel,
-                    { color: tint, fontWeight: focused ? '700' : '500' },
-                  ]}
-                  numberOfLines={1}
-                >
-                  {label}
-                </Text>
-              </Pressable>
-            );
-          }
-
           return (
-            <AppTooltip
+            <NavigationRailItem
               key={route.key}
-              label={meta?.drawerLabel ?? label}
-              shortcut={meta?.shortcut}
+              isDrawer={isDrawer}
+              focused={focused}
+              label={label}
+              a11yLabel={a11yLabel}
+              meta={meta}
               colors={colors}
-              placement="right"
-            >
-              <Pressable
-                focusable
-                accessibilityRole="tab"
-                accessibilityState={{ selected: focused }}
-                accessibilityLabel={a11yLabel}
-                onPress={onPress}
-                onLongPress={onLongPress}
-                style={(pressState) => {
-                  const { pressed, hovered, focused: isKeyFocused } = readPressState(pressState);
-                  return [
-                    styles.railItem,
-                    getPointerCursorStyle(false),
-                    !focused && (hovered || pressed) && { backgroundColor: colors.fillSubtle },
-                    pressed && styles.pressedItem,
-                    getFocusRingStyle(isKeyFocused, activeColor, 14),
-                  ];
-                }}
-              >
-                {focused ? (
-                  <View style={[styles.railAccentBar, { backgroundColor: activeColor }]} />
-                ) : null}
-                <M3Icon
-                  focused={focused}
-                  iconFocused={meta?.iconFocused ?? 'ellipse'}
-                  iconOutline={meta?.iconOutline ?? 'ellipse-outline'}
-                  size={meta?.iconSize ?? 21}
-                  color={tint}
-                  pillBg={colors.fillStrong}
-                />
-                <Text
-                  style={[
-                    styles.railLabel,
-                    { color: tint, fontWeight: focused ? '700' : '600' },
-                  ]}
-                  numberOfLines={1}
-                >
-                  {label}
-                </Text>
-              </Pressable>
-            </AppTooltip>
+              activeColor={activeColor}
+              tint={tint}
+              onPress={onPress}
+              onLongPress={onLongPress}
+            />
           );
         })}
       </View>
 
-      <AppTooltip
-        label="Keyboard shortcuts"
-        shortcut="?"
+      <NavigationShortcutsButton
+        isDrawer={isDrawer}
         colors={colors}
-        placement="right"
-        disabled={isDrawer}
-      >
-        <Pressable
-          focusable
-          accessibilityRole="button"
-          accessibilityLabel="Keyboard shortcuts"
-          onPress={onOpenShortcuts}
-          style={(pressState) => {
-            const { pressed, hovered, focused: isKeyFocused } = readPressState(pressState);
-            return [
-              isDrawer ? styles.shortcutDrawerBtn : styles.shortcutRailBtn,
-              getPointerCursorStyle(false),
-              {
-                backgroundColor: hovered || pressed ? colors.fillSubtle : 'transparent',
-                borderColor: colors.border,
-              },
-              getFocusRingStyle(isKeyFocused, activeColor, 10),
-            ];
-          }}
-        >
-          <Ionicons name="keypad-outline" size={16} color={inactiveColor} />
-          {isDrawer ? (
-            <>
-              <Text style={[styles.shortcutLabel, { color: inactiveColor }]} numberOfLines={1}>
-                Shortcuts
-              </Text>
-              <View style={[styles.shortcutKbd, { backgroundColor: colors.keyBg, borderColor: colors.border }]}>
-                <Text style={[styles.shortcutKbdText, { color: inactiveColor }]}>?</Text>
-              </View>
-            </>
-          ) : null}
-        </Pressable>
-      </AppTooltip>
+        activeColor={activeColor}
+        inactiveColor={inactiveColor}
+        onOpenShortcuts={onOpenShortcuts}
+      />
     </View>
   );
 }
