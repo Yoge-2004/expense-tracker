@@ -6,7 +6,7 @@
 
 let mockAuthContextValue: unknown = undefined;
 const mockStates: unknown[] = [];
-let stateIdx = 0;
+let mockStateIdx = 0;
 
 const mockUpdateCurrency = jest.fn(() => Promise.resolve());
 const mockSetCurrencyState = jest.fn();
@@ -19,7 +19,7 @@ jest.mock('react', () => {
     createContext: (defaultVal: unknown) => ({ _currentValue: defaultVal }),
     useContext: () => mockAuthContextValue,
     useState: (initial: unknown) => {
-      const idx = stateIdx++;
+      const idx = mockStateIdx++;
       if (!(idx in mockStates)) {
         mockStates[idx] = typeof initial === 'function' ? (initial as () => unknown)() : initial;
       }
@@ -84,7 +84,7 @@ describe('AuthContext', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockStates.length = 0;
-    stateIdx = 0;
+    mockStateIdx = 0;
     mockAuthContextValue = undefined;
   });
 

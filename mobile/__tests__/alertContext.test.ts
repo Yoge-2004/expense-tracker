@@ -6,7 +6,7 @@
 
 let mockContextValue: unknown = undefined;
 const mockStates: unknown[] = [];
-let stateIdx = 0;
+let mockStateIdx = 0;
 
 jest.mock('react', () => {
   const actual = jest.requireActual('react');
@@ -15,7 +15,7 @@ jest.mock('react', () => {
     createContext: (defaultVal: unknown) => ({ _currentValue: defaultVal }),
     useContext: () => mockContextValue,
     useState: (initial: unknown) => {
-      const idx = stateIdx++;
+      const idx = mockStateIdx++;
       if (!(idx in mockStates)) {
         mockStates[idx] = typeof initial === 'function' ? (initial as () => unknown)() : initial;
       }
@@ -58,7 +58,7 @@ describe('AlertContext & AlertModalView', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockStates.length = 0;
-    stateIdx = 0;
+    mockStateIdx = 0;
     mockContextValue = undefined;
     jest.useFakeTimers();
     jest.spyOn(Animated, 'parallel').mockReturnValue({
