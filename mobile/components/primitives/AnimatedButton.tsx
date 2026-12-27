@@ -16,7 +16,7 @@ import {
 import { ThemedText as Text } from './ThemedText';
 import { SignaturePulseMark } from '../ui/motion/SignatureLoader';
 import { useReducedMotion } from '../../hooks/desktop/useReducedMotion';
-import { usePreferences } from '../../context/PreferencesContext';
+import { usePreferences } from '../../context/theme/PreferencesContext';
 import { ensureColorContrast, radius } from '../../constants/theme';
 
 interface AnimatedButtonProps {

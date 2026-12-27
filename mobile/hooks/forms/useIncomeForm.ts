@@ -12,9 +12,9 @@ import { useState, useMemo, useCallback } from 'react';
 import * as Haptics from 'expo-haptics';
 import { ApiError } from '../../services/api';
 import { incomeRepository } from '../../services/repositories';
-import { notifyTransactionRecorded } from '../../services/notifications/notifications';
+import { notifyTransactionRecorded } from '../../services/notifications/alerts/notifications';
 import { IncomeKind, monthKey, monthLabel, shiftMonth } from '../../utils/insights/moneyFlow';
-import { AlertButton, AlertType } from '../../context/AlertContext';
+import { AlertButton, AlertType } from '../../context/alert/AlertContext';
 import { toLocalDateString } from '../../utils/date';
 
 export interface UseIncomeFormOptions {

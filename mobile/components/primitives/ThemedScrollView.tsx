@@ -16,7 +16,7 @@ import {
   LayoutChangeEvent,
 } from 'react-native';
 import { Colors, ThemeColors } from '../../constants/theme';
-import { useAuth } from '../../context/AuthContext';
+import { useAuth } from '../../context/auth/AuthContext';
 import { ThemedScrollbar } from './ThemedScrollbar';
 
 function useSafeThemeColors(): ThemeColors {

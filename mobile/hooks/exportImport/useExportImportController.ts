@@ -7,8 +7,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AppState, useWindowDimensions } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useAuth } from '../../context/AuthContext';
-import { useAlert } from '../../context/AlertContext';
+import { useAuth } from '../../context/auth/AuthContext';
+import { useAlert } from '../../context/alert/AlertContext';
 import { Colors } from '../../constants/theme';
 import {
   TransferJob,

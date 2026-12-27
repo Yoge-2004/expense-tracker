@@ -12,7 +12,7 @@ import {
   CursorStyleId,
   getPointerCursorStyle,
 } from '../../hooks/desktop/useDesktopInteractions';
-import { styles } from './cursorStyleModalStyles';
+import { styles } from './modals/cursorStyleModalStyles';
 
 const CURSOR_SIZES = [20, 28, 36, 44] as const;
 

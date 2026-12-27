@@ -17,7 +17,7 @@ import {
   scheduleDailyExpenseReminders,
   cancelDailyExpenseReminders,
   getDailyRemindersEnabled,
-} from '../../services/notifications/notifications';
+} from '../../services/notifications/alerts/notifications';
 import {
   type ProfileAlertFn,
   openOsNotificationAccess,

@@ -8,8 +8,8 @@ import * as Haptics from 'expo-haptics';
 import { ApiError } from '../../services/api';
 import { expenseRepository } from '../../services/repositories';
 import { ExpenseRequest } from '../../types/domain';
-import { notifyTransactionRecorded } from '../../services/notifications/notifications';
-import { AlertButton, AlertType } from '../../context/AlertContext';
+import { notifyTransactionRecorded } from '../../services/notifications/alerts/notifications';
+import { AlertButton, AlertType } from '../../context/alert/AlertContext';
 import { isValidCalendarDate, toLocalDateString } from '../../utils/date';
 import { submitCategoryMlFeedback, useExpenseMlAssist } from '../expense/useExpenseMlAssist';
 import {

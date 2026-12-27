@@ -1,7 +1,7 @@
 import React from 'react';
 import { StyleSheet, View, ViewStyle, StyleProp, StatusBar } from 'react-native';
 import { Colors, ThemeColors } from '../constants/theme';
-import { useOptionalPreferences, BackgroundAssetConfig } from '../context/PreferencesContext';
+import { useOptionalPreferences, BackgroundAssetConfig } from '../context/theme/PreferencesContext';
 import { AmbientAura } from './primitives/AmbientAura';
 import { ThemedText as Text } from './primitives/ThemedText';
 import { SignaturePulseMark } from './ui/motion/SignatureLoader';

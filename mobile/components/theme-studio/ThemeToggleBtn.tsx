@@ -8,7 +8,7 @@ import React, { useCallback } from 'react';
 import { Pressable, StyleSheet, StyleProp, ViewStyle } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-import { usePreferences } from '../../context/PreferencesContext';
+import { usePreferences } from '../../context/theme/PreferencesContext';
 import { Colors, hitSlop, radius } from '../../constants/theme';
 
 interface ThemeToggleBtnProps {

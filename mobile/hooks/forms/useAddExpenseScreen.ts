@@ -9,18 +9,18 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useIsFocused } from '@react-navigation/native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import * as Haptics from 'expo-haptics';
-import { useAuth } from '../../context/AuthContext';
-import { useAlert } from '../../context/AlertContext';
+import { useAuth } from '../../context/auth/AuthContext';
+import { useAlert } from '../../context/alert/AlertContext';
 import { getCurrencySymbol } from '../../services/currency';
 import { Colors } from '../../constants/theme';
-import { useCategories } from '../useCategories';
+import { useCategories } from '../categories/useCategories';
 import { useExpenseForm } from './useExpenseForm';
 import { useIncomeForm } from './useIncomeForm';
 import { useSavingsGoalForm } from './useSavingsGoalForm';
 import { useBudgetForm } from './useBudgetForm';
 import { useKeyboardShortcuts } from '../desktop/useDesktopInteractions';
 import { LoggingMomentum, computeLoggingMomentum } from '../../utils/insights/loggingMomentum';
-import { AddRecordTab } from '../../components/forms/AddExpenseSidePanel';
+import { AddRecordTab } from '../../components/forms/expense/AddExpenseSidePanel';
 
 export type CalendarTarget = 'expense' | 'income' | 'savings';
 

@@ -17,7 +17,7 @@ import {
   getSession,
   clearSession,
 } from '../services/api';
-import { createThemeColors } from '../context/PreferencesContext';
+import { createThemeColors } from '../context/theme/PreferencesContext';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SecureStore from 'expo-secure-store';
 

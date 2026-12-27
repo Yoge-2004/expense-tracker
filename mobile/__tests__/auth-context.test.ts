@@ -28,13 +28,13 @@ jest.mock('../services/api', () => ({
 describe('AuthContext Interface', () => {
 
   test('AuthProvider exports a valid React component', () => {
-    const { AuthProvider } = require('../context/AuthContext');
+    const { AuthProvider } = require('../context/auth/AuthContext');
     expect(AuthProvider).toBeDefined();
     expect(typeof AuthProvider).toBe('function');
   });
 
   test('useAuth throws when used outside AuthProvider', () => {
-    const { useAuth } = require('../context/AuthContext');
+    const { useAuth } = require('../context/auth/AuthContext');
 
     // Suppress console.error for this test (React will log the error)
     const originalError = console.error;

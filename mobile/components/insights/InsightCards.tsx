@@ -7,7 +7,7 @@ import React, { useState, useMemo, useCallback } from 'react';
 import { View, TouchableOpacity } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { ThemedText as Text } from '../primitives/ThemedText';
-import { useAuth } from '../../context/AuthContext';
+import { useAuth } from '../../context/auth/AuthContext';
 import { Colors } from '../../constants/theme';
 import { getCurrencySymbol } from '../../services/currency';
 import { monthKey } from '../../utils/insights/moneyFlow';

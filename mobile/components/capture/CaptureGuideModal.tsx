@@ -9,7 +9,7 @@ import { Platform, ScrollView, View, useWindowDimensions } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { ThemeColors, ensureColorContrast } from '../../constants/theme';
 import { AnimatedSheetModal, ModalHeader } from '../ui';
-import { useCaptureGuideController } from '../../hooks/useCaptureGuideController';
+import { useCaptureGuideController } from '../../hooks/capture/useCaptureGuideController';
 import { styles } from './captureGuideStyles';
 import { CaptureGuideIosView } from './CaptureGuideIosView';
 import { CaptureGuideSteps } from './CaptureGuideSteps';

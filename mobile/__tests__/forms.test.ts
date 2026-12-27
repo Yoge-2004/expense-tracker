@@ -1,7 +1,7 @@
-import { ExpenseFormTab } from '../components/forms/ExpenseFormTab';
-import { IncomeFormTab } from '../components/forms/IncomeFormTab';
-import { SavingsGoalFormTab } from '../components/forms/SavingsGoalFormTab';
-import { BudgetFormTab } from '../components/forms/BudgetFormTab';
+import { ExpenseFormTab } from '../components/forms/expense/ExpenseFormTab';
+import { IncomeFormTab } from '../components/forms/income/IncomeFormTab';
+import { SavingsGoalFormTab } from '../components/forms/planning/SavingsGoalFormTab';
+import { BudgetFormTab } from '../components/forms/planning/BudgetFormTab';
 
 describe('Modular Form Components', () => {
   it('ExpenseFormTab exports a valid component', () => {

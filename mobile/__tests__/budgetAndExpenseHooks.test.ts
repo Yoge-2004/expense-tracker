@@ -85,7 +85,7 @@ jest.mock('expo-clipboard', () => ({
   getStringAsync: jest.fn().mockResolvedValue(''),
 }));
 
-jest.mock('../services/notifications/notifications', () => ({
+jest.mock('../services/notifications/alerts/notifications', () => ({
   notifyTransactionRecorded: jest.fn().mockResolvedValue(true),
   parseFinancialMessage: jest.fn(),
   formatNotificationAmount: jest.fn((a: number) => `₹${a}`),

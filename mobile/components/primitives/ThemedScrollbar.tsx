@@ -18,7 +18,7 @@ import {
   LayoutChangeEvent,
 } from 'react-native';
 import { Colors, ThemeColors } from '../../constants/theme';
-import { useAuth } from '../../context/AuthContext';
+import { useAuth } from '../../context/auth/AuthContext';
 
 export { ThemedScrollView } from './ThemedScrollView';
 export type { ThemedScrollViewProps } from './ThemedScrollView';

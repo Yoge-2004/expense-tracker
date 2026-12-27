@@ -6,7 +6,7 @@ import React, { useMemo, useState } from 'react';
 import { View, useWindowDimensions, TouchableOpacity } from 'react-native';
 import { ThemedText as Text } from '../primitives/ThemedText';
 import Svg, { Path, Circle, Line, Defs, LinearGradient, Stop } from 'react-native-svg';
-import { useAuth } from '../../context/AuthContext';
+import { useAuth } from '../../context/auth/AuthContext';
 import { Colors } from '../../constants/theme';
 import { getCurrencySymbol } from '../../services/currency';
 import { formatCompact, formatWhole } from './chartFormatters';

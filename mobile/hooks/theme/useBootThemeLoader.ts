@@ -5,7 +5,7 @@ import { ThemeColors } from '../../constants/theme';
 import { ExtractedPalette } from '../../services/palette/paletteExtractor';
 import { readSavedTheme, safeStorageGet } from '../../services/api';
 import { BootTheme, buildBootTheme, readBootTheme, writeBootTheme } from '../../utils/bootTheme';
-import { createThemeColors, BackgroundAssetConfig } from '../../context/PreferencesContext';
+import { createThemeColors, BackgroundAssetConfig } from '../../context/theme/PreferencesContext';
 
 const bootColors = (snapshot: BootTheme): ThemeColors =>
   createThemeColors(

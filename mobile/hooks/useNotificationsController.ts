@@ -6,12 +6,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import * as Haptics from 'expo-haptics';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { useAuth } from '../context/AuthContext';
-import { useAlert } from '../context/AlertContext';
-import { useUpdate } from '../context/UpdateContext';
+import { useAuth } from '../context/auth/AuthContext';
+import { useAlert } from '../context/alert/AlertContext';
+import { useUpdate } from '../context/update/UpdateContext';
 import { apiRequest, ApiError } from '../services/api';
 import { APP_UPDATE_ROUTE } from '../services/appUpdate';
-import { getNotificationSoundEnabled, setNotificationSoundEnabled } from '../services/notifications/notifications';
+import { getNotificationSoundEnabled, setNotificationSoundEnabled } from '../services/notifications/alerts/notifications';
 import {
   getBucketLabel,
   MONEY_TYPES,

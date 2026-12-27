@@ -10,7 +10,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Font from 'expo-font';
-import type { BackgroundAssetConfig } from '../../context/PreferencesContext';
+import type { BackgroundAssetConfig } from '../../context/theme/PreferencesContext';
 import {
   ExtractedPalette,
   extractPaletteFromImageUri,

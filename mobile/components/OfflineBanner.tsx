@@ -9,7 +9,7 @@ import { StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { ThemedText as Text } from './primitives/ThemedText';
 import { PressScale, SignaturePulseMark } from './ui';
-import { usePreferences } from '../context/PreferencesContext';
+import { usePreferences } from '../context/theme/PreferencesContext';
 import { Colors, ensureColorContrast, radius, readableTextColor } from '../constants/theme';
 
 interface OfflineBannerProps {

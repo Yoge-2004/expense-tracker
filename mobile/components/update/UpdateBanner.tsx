@@ -11,8 +11,8 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ThemedText as Text } from '../primitives/ThemedText';
 import { PressScale, SignaturePulseMark } from '../ui';
-import { useUpdate } from '../../context/UpdateContext';
-import { usePreferences } from '../../context/PreferencesContext';
+import { useUpdate } from '../../context/update/UpdateContext';
+import { usePreferences } from '../../context/theme/PreferencesContext';
 import { Colors, readableTextColor, radius } from '../../constants/theme';
 import { formatDownloadEta, formatDownloadSpeed } from '../../services/appUpdate';
 

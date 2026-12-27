@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { resolveActiveFonts, createThemeColors } from '../context/PreferencesContext';
+import { resolveActiveFonts, createThemeColors } from '../context/theme/PreferencesContext';
 import { fontForWeight, ThemedText, ThemedTextInput } from '../components/primitives/ThemedText';
 import { OfflineBanner } from '../components/OfflineBanner';
 import { ThemeToggleBtn } from '../components/theme-studio/ThemeToggleBtn';

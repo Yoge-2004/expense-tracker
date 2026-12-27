@@ -10,16 +10,16 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useFocusEffect } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 
-import { useAuth } from '../../context/AuthContext';
+import { useAuth } from '../../context/auth/AuthContext';
 import { apiRequest, ApiError } from '../../services/api';
 import { getCurrencySymbol } from '../../services/currency';
 import {
   getDailyRemindersEnabled,
   scheduleDailyExpenseReminders,
   scheduleSmartReminders,
-} from '../../services/notifications/notifications';
+} from '../../services/notifications/alerts/notifications';
 import { computeLoggingMomentum } from '../../utils/insights/loggingMomentum';
-import { CAPTURED_TRANSACTIONS_EVENT } from '../../services/notifications/notificationCapture';
+import { CAPTURED_TRANSACTIONS_EVENT } from '../../services/notifications/capture/notificationCapture';
 import { BACKGROUND_LEDGER_SYNC_EVENT } from '../../services/backgroundDaemons';
 import { SavingsGoalItem } from '../../components/dashboard/metrics/SavingsGoalsSection';
 import { LoanAdjustment, LoanMetrics } from '../../services/loans';

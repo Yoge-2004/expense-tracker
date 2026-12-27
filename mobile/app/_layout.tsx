@@ -5,9 +5,9 @@
 
 import React, { useCallback, useEffect, useRef } from 'react';
 import { Stack, useRouter, useSegments } from 'expo-router';
-import { AuthProvider, useAuth } from '../context/AuthContext';
-import { AlertProvider, useAlert } from '../context/AlertContext';
-import { UpdateProvider, useUpdate } from '../context/UpdateContext';
+import { AuthProvider, useAuth } from '../context/auth/AuthContext';
+import { AlertProvider, useAlert } from '../context/alert/AlertContext';
+import { UpdateProvider, useUpdate } from '../context/update/UpdateContext';
 import { UpdateBanner } from '../components/update/UpdateBanner';
 import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { View, StatusBar } from 'react-native';
@@ -33,10 +33,10 @@ import {
   getDailyRemindersEnabled,
   scheduleSmartReminders,
   registerIncomingNotificationListener,
-} from '../services/notifications/notifications';
+} from '../services/notifications/alerts/notifications';
 import { startAppBackgroundDaemons } from '../services/backgroundDaemons';
-import { usePreferences } from '../context/PreferencesContext';
-import { useClipboardSmsWatcher } from '../hooks/useClipboardSmsWatcher';
+import { usePreferences } from '../context/theme/PreferencesContext';
+import { useClipboardSmsWatcher } from '../hooks/capture/useClipboardSmsWatcher';
 import { useBootThemeLoader } from '../hooks/theme/useBootThemeLoader';
 
 WebBrowser.maybeCompleteAuthSession();

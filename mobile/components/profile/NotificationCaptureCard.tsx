@@ -16,7 +16,7 @@ import {
   BackgroundSyncStatus,
   getBackgroundSyncStatus,
   setCapturePaused,
-} from '../../services/notifications/notificationCapture';
+} from '../../services/notifications/capture/notificationCapture';
 
 export const NotificationCaptureCard = memo(function NotificationCaptureCard({
   colors: c,

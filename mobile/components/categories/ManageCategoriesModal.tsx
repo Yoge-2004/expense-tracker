@@ -9,11 +9,11 @@ import React from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { ThemedTextInput as TextInput, ThemedText as Text } from '../primitives/ThemedText';
-import { useAuth } from '../../context/AuthContext';
-import { useAlert } from '../../context/AlertContext';
+import { useAuth } from '../../context/auth/AuthContext';
+import { useAlert } from '../../context/alert/AlertContext';
 import { Colors } from '../../constants/theme';
 import { AnimatedSheetModal, AppButton, ModalHeader } from '../ui';
-import { useManageCategories } from '../../hooks/useManageCategories';
+import { useManageCategories } from '../../hooks/categories/useManageCategories';
 import { CategoryListSection } from './CategoryListSection';
 
 interface ManageCategoriesModalProps {

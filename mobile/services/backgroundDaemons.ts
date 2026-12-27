@@ -13,7 +13,7 @@
 
 import { AppState, AppStateStatus, DeviceEventEmitter, Platform } from 'react-native';
 import native from '../modules/notification-capture';
-import { startCapturePolling } from './notifications/notificationCapture';
+import { startCapturePolling } from './notifications/capture/notificationCapture';
 import { getExchangeRate } from './currency';
 
 export const BACKGROUND_LEDGER_SYNC_EVENT = 'expenseTracker:backgroundLedgerSync';

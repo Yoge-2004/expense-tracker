@@ -10,7 +10,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { ThemedText as Text } from '../primitives/ThemedText';
 import { CaptureGuideModal } from '../capture/CaptureGuideModal';
 import { ThemeColors, ensureColorContrast } from '../../constants/theme';
-import { useAlert } from '../../context/AlertContext';
+import { useAlert } from '../../context/alert/AlertContext';
 import {
   CAPTURE_STATUS_EVENT,
   getCaptureDiagnostics,
@@ -21,7 +21,7 @@ import {
   openCaptureAppInfo,
   requestSmsPermissionWithStatus,
   setCapturePaused,
-} from '../../services/notifications/notificationCapture';
+} from '../../services/notifications/capture/notificationCapture';
 import {
   capturePermissionBannerStyles as styles,
   isCaptureBannerSnoozed,

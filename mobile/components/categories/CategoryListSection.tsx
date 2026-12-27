@@ -10,7 +10,7 @@ import { ThemedText as Text } from '../primitives/ThemedText';
 import { ThemedScrollView } from '../primitives/ThemedScrollbar';
 import { CategoryIcon } from '../ui';
 import { ThemeColors } from '../../constants/theme';
-import { Category } from '../../hooks/useManageCategories';
+import { Category } from '../../hooks/categories/useManageCategories';
 
 export interface CategoryListSectionProps {
   colors: ThemeColors;

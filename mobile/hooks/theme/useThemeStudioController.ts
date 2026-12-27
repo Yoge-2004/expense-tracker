@@ -9,7 +9,7 @@ import * as Haptics from 'expo-haptics';
 import {
   BackgroundAssetConfig,
   usePreferences,
-} from '../../context/PreferencesContext';
+} from '../../context/theme/PreferencesContext';
 import { FontChoice } from '../../constants/theme';
 import {
   PresetBackground,

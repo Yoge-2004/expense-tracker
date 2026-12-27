@@ -13,9 +13,9 @@ import { SignaturePulseMark } from '../components/ui';
 import { Colors, ensureColorContrast } from '../constants/theme';
 import { AmbientAura } from '../components/primitives/AmbientAura';
 import { ThemeToggleBtn } from '../components/theme-studio/ThemeToggleBtn';
-import { LoginFormSection } from '../components/auth/LoginFormSection';
-import { useLoginHandlers } from '../components/auth/useLoginHandlers';
-import { loginStyles as styles } from '../components/auth/loginStyles';
+import { LoginFormSection } from '../components/auth/login/LoginFormSection';
+import { useLoginHandlers } from '../components/auth/login/useLoginHandlers';
+import { loginStyles as styles } from '../components/auth/login/loginStyles';
 
 /** Authentication screen supporting username/email login, Google OAuth2 sign-in, and biometric unlock. */
 export default function LoginScreen() {

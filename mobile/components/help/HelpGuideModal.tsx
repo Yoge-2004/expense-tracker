@@ -9,7 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { ThemedText as Text } from '../primitives/ThemedText';
-import { useAuth } from '../../context/AuthContext';
+import { useAuth } from '../../context/auth/AuthContext';
 import { Colors, ensureColorContrast } from '../../constants/theme';
 import { AnimatedSheetModal, AppButton, ModalHeader } from '../ui';
 import { HELP_GUIDE_SECTIONS } from './helpGuideSections';

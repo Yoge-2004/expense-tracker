@@ -7,8 +7,8 @@
 
 import { useEffect, useRef, useState } from 'react';
 import * as Haptics from 'expo-haptics';
-import { useAuth } from '../../context/AuthContext';
-import { useAlert } from '../../context/AlertContext';
+import { useAuth } from '../../context/auth/AuthContext';
+import { useAlert } from '../../context/alert/AlertContext';
 import { Colors } from '../../constants/theme';
 import { apiRequest, ApiError, getEffectiveApiBaseUrl, getSession } from '../../services/api';
 import { getCurrencySymbol } from '../../services/currency';

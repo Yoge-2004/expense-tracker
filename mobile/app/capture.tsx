@@ -7,11 +7,11 @@
 import React, { useEffect, useRef } from 'react';
 import { ActivityIndicator, DeviceEventEmitter, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useAuth } from '../context/AuthContext';
-import { useAlert } from '../context/AlertContext';
+import { useAuth } from '../context/auth/AuthContext';
+import { useAlert } from '../context/alert/AlertContext';
 import { Colors } from '../constants/theme';
-import { processIncomingFinancialMessage } from '../services/notifications/notifications';
-import { CAPTURED_TRANSACTIONS_EVENT } from '../services/notifications/notificationCapture';
+import { processIncomingFinancialMessage } from '../services/notifications/alerts/notifications';
+import { CAPTURED_TRANSACTIONS_EVENT } from '../services/notifications/capture/notificationCapture';
 import { buildCaptureMessageFromParams, DeepLinkCaptureParams } from '../utils/ledger/captureQueue';
 
 /** Deep-link handler screen that opens captured bank/SMS transactions for review and confirmation. */

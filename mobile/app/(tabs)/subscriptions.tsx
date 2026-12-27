@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { ThemedText as Text } from '../../components/primitives/ThemedText';
 import { useWindowSizeClass } from '../../hooks/desktop/useWindowSizeClass';
-import { useSubscriptionsController } from '../../hooks/useSubscriptionsController';
+import { useSubscriptionsController } from '../../hooks/subscriptions/useSubscriptionsController';
 import { AmbientAura } from '../../components/primitives/AmbientAura';
 import { EditSubscriptionModal } from '../../components/subscriptions/EditSubscriptionModal';
 import { ThemeToggleBtn } from '../../components/theme-studio/ThemeToggleBtn';

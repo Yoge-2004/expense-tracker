@@ -4,7 +4,7 @@
  * settings section extracted from {@link ./ProfileSettingsSections} for SRP.
  */
 import React from 'react';
-import type { useProfileController } from '../../hooks/useProfileController';
+import type { useProfileController } from '../../hooks/profile/useProfileController';
 import { clearSavedPin } from '../../utils/pinVault';
 import { StaggeredView } from '../primitives/StaggeredView';
 import { SettingsRow, SettingsToggleRow } from '../settings/SettingsRow';

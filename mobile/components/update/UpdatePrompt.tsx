@@ -12,8 +12,8 @@ import { ThemedText as Text } from '../primitives/ThemedText';
 import { FormattedReleaseNotes } from '../release-notes/FormattedReleaseNotes';
 import { AnimatedSheetModal, LuxurySwitch, ModalHeader, PressScale } from '../ui';
 import { Colors, ensureColorContrast } from '../../constants/theme';
-import { useAuth } from '../../context/AuthContext';
-import { useUpdate } from '../../context/UpdateContext';
+import { useAuth } from '../../context/auth/AuthContext';
+import { useUpdate } from '../../context/update/UpdateContext';
 import {
   AppReleaseInfo,
   formatDownloadEta,

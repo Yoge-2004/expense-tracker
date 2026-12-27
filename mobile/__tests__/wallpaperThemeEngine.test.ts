@@ -1,4 +1,4 @@
-import { clearThemeColorsCache, createThemeColors } from '../context/PreferencesContext';
+import { clearThemeColorsCache, createThemeColors } from '../context/theme/PreferencesContext';
 import {
   PRESET_BACKGROUNDS,
   isVideoWallpaperUrl,

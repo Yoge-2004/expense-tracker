@@ -11,7 +11,7 @@ import React, { useCallback } from 'react';
 import { Platform, View } from 'react-native';
 import { Tabs } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useAuth } from '../../context/AuthContext';
+import { useAuth } from '../../context/auth/AuthContext';
 import { Colors, ensureColorContrast } from '../../constants/theme';
 import { StatusBarScrim } from '../../components/StatusBarScrim';
 import { useWindowSizeClass } from '../../hooks/desktop/useWindowSizeClass';

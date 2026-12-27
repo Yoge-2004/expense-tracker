@@ -6,7 +6,7 @@ import type { Dispatch, SetStateAction } from 'react';
 import { useRouter } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 
-import { useAlert } from '../../context/AlertContext';
+import { useAlert } from '../../context/alert/AlertContext';
 import { apiRequest, ApiError } from '../../services/api';
 import type { SavingsGoalItem } from '../../components/dashboard/metrics/SavingsGoalsSection';
 import type { BudgetStatus } from './useDashboardData';

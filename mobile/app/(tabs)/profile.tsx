@@ -10,7 +10,7 @@ import { View, TouchableOpacity, Image } from 'react-native';
 import { ThemedTextInput as TextInput, ThemedText as Text } from '../../components/primitives/ThemedText';
 import { Ionicons } from '@expo/vector-icons';
 
-import { useProfileController } from '../../hooks/useProfileController';
+import { useProfileController } from '../../hooks/profile/useProfileController';
 import { resolveAvatarUrl } from '../../services/api';
 import { DISPLAY_VERSION } from '../../services/appUpdate';
 import { ensureColorContrast } from '../../constants/theme';
@@ -19,7 +19,7 @@ import { AmbientAura } from '../../components/primitives/AmbientAura';
 import { StaggeredView } from '../../components/primitives/StaggeredView';
 import { ThemedScrollView } from '../../components/primitives/ThemedScrollbar';
 import { ProfileSettingsSections } from '../../components/profile/ProfileSettingsSections';
-import { ProfileModalsHost } from '../../components/profile/ProfileModalsHost';
+import { ProfileModalsHost } from '../../components/profile/modals/ProfileModalsHost';
 import { profileStyles as styles } from '../../components/profile/profileStyles';
 import { AnimatedUnderlineTabs, AnimatedTabPanel } from '../../components/primitives/AnimatedUnderlineTabs';
 

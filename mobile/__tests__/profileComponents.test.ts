@@ -1,7 +1,7 @@
-import { CurrencySelectorModal } from '../components/profile/CurrencySelectorModal';
-import { SecurityPinModal } from '../components/profile/SecurityPinModal';
-import { AvatarEditModal } from '../components/profile/AvatarEditModal';
-import { DeleteAccountModal } from '../components/profile/DeleteAccountModal';
+import { CurrencySelectorModal } from '../components/profile/modals/CurrencySelectorModal';
+import { SecurityPinModal } from '../components/profile/modals/SecurityPinModal';
+import { AvatarEditModal } from '../components/profile/modals/AvatarEditModal';
+import { DeleteAccountModal } from '../components/profile/modals/DeleteAccountModal';
 
 describe('Profile Modular Components', () => {
   it('CurrencySelectorModal exports a valid memo component', () => {

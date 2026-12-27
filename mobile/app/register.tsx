@@ -12,11 +12,11 @@ import { ThemedText as Text } from '../components/primitives/ThemedText';
 import { PressScale } from '../components/ui';
 import { AmbientAura } from '../components/primitives/AmbientAura';
 import { ThemeToggleBtn } from '../components/theme-studio/ThemeToggleBtn';
-import { RegisterCurrencyModal } from '../components/auth/RegisterCurrencyModal';
-import { RegisterFormFields } from '../components/auth/RegisterFormFields';
-import { RegisterOtpStep } from '../components/auth/RegisterOtpStep';
-import { registerStyles as styles } from '../components/auth/registerStyles';
-import { useRegisterController } from '../hooks/useRegisterController';
+import { RegisterCurrencyModal } from '../components/auth/register/RegisterCurrencyModal';
+import { RegisterFormFields } from '../components/auth/register/RegisterFormFields';
+import { RegisterOtpStep } from '../components/auth/register/RegisterOtpStep';
+import { registerStyles as styles } from '../components/auth/register/registerStyles';
+import { useRegisterController } from '../hooks/auth/useRegisterController';
 import { Colors, ensureColorContrast, hitSlop } from '../constants/theme';
 
 /** Account registration screen with live username availability checks and email OTP verification. */

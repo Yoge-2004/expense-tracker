@@ -4,7 +4,7 @@
  */
 
 import { ApiError } from '../../services/api';
-import { AlertButton, AlertType } from '../../context/AlertContext';
+import { AlertButton, AlertType } from '../../context/alert/AlertContext';
 
 export interface ExistingBudgetItem {
   budgetId?: number | string;

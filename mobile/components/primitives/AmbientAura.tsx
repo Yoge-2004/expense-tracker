@@ -18,7 +18,7 @@ import {
   type ImageStyle,
 } from 'react-native';
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
-import { useOptionalPreferences, BackgroundAssetConfig } from '../../context/PreferencesContext';
+import { useOptionalPreferences, BackgroundAssetConfig } from '../../context/theme/PreferencesContext';
 import { Colors, ThemeColors } from '../../constants/theme';
 import { AmbientAuraMesh } from './AmbientAuraMesh';
 

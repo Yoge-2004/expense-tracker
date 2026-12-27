@@ -8,7 +8,7 @@ import { useEffect, useState } from 'react';
 import * as Haptics from 'expo-haptics';
 import { apiRequest, ApiError } from '../../services/api';
 import { savedPinEmail, savePinForFingerprint } from '../../utils/pinVault';
-import { PinChangeCredential } from '../../components/profile/SecurityPinModal';
+import { PinChangeCredential } from '../../components/profile/modals/SecurityPinModal';
 
 type ShowAlertFn = (
   title: string,

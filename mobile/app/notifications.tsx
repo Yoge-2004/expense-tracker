@@ -27,8 +27,8 @@ import {
 } from '../components/notifications/NotificationPreferencesPane';
 import { type InboxFilter } from '../components/notifications/notificationMeta';
 import { notificationsStyles as styles } from '../components/notifications/notificationsStyles';
-import { useAuth } from '../context/AuthContext';
-import { useAlert } from '../context/AlertContext';
+import { useAuth } from '../context/auth/AuthContext';
+import { useAlert } from '../context/alert/AlertContext';
 import { Colors, ensureColorContrast } from '../constants/theme';
 
 /** In-app notification inbox displaying budget alerts, bill reminders, goal milestones, and update notices. */

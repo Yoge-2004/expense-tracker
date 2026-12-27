@@ -11,7 +11,7 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import Constants from 'expo-constants';
 import { ThemedText as Text } from '../primitives/ThemedText';
-import { useAuth } from '../../context/AuthContext';
+import { useAuth } from '../../context/auth/AuthContext';
 import { Colors, ensureColorContrast } from '../../constants/theme';
 import { fetchSystemArchitecture, SystemArchitectureSpec } from '../../services/api';
 import {

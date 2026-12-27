@@ -5,7 +5,7 @@
 
 import { AppState } from 'react-native';
 
-jest.mock('../services/notifications/notificationCapture', () => ({
+jest.mock('../services/notifications/capture/notificationCapture', () => ({
   startCapturePolling: jest.fn(() => jest.fn()),
 }));
 
@@ -26,7 +26,7 @@ import {
   startAppBackgroundDaemons,
   triggerDaemon,
 } from '../services/backgroundDaemons';
-import { startCapturePolling } from '../services/notifications/notificationCapture';
+import { startCapturePolling } from '../services/notifications/capture/notificationCapture';
 import { getExchangeRate } from '../services/currency';
 
 describe('backgroundDaemons coordinator', () => {

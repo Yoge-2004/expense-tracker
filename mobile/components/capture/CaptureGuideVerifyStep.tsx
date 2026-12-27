@@ -8,8 +8,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { ThemedText as Text } from '../primitives/ThemedText';
 import { PressScale } from '../ui';
 import { ensureColorContrast, type ThemeColors } from '../../constants/theme';
-import type { BackgroundSyncStatus } from '../../services/notifications/notificationCapture';
-import type { WizardStep } from '../../hooks/useCaptureGuideController';
+import type { BackgroundSyncStatus } from '../../services/notifications/capture/notificationCapture';
+import type { WizardStep } from '../../hooks/capture/useCaptureGuideController';
 import { styles } from './captureGuideStyles';
 
 interface PermRowProps {

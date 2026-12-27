@@ -12,8 +12,8 @@ import { useIsFocused } from '@react-navigation/native';
 import { useRouter, type Href } from 'expo-router';
 
 import { ThemedScrollView } from '../../components/primitives/ThemedScrollbar';
-import { useAuth } from '../../context/AuthContext';
-import { useAlert } from '../../context/AlertContext';
+import { useAuth } from '../../context/auth/AuthContext';
+import { useAlert } from '../../context/alert/AlertContext';
 import { useWindowSizeClass } from '../../hooks/desktop/useWindowSizeClass';
 import { emitDesktopEvent, useKeyboardShortcuts } from '../../hooks/desktop/useDesktopInteractions';
 import { useDashboardData } from '../../hooks/dashboard/useDashboardData';

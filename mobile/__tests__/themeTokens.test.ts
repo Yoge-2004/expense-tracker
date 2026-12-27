@@ -1,6 +1,6 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import { createThemeColors } from '../context/PreferencesContext';
+import { createThemeColors } from '../context/theme/PreferencesContext';
 
 const hexToRgb = (color: string) => {
   const rgba = color.match(/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);

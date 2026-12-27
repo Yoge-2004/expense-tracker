@@ -14,8 +14,8 @@ import { loansStyles as styles } from './loans/loansStyles';
 import { LoanMetricsHeader } from './loans/LoanMetricsHeader';
 import { LoanFilterTabs } from './loans/LoanFilterTabs';
 import { LoanItemCard } from './loans/LoanItemCard';
-import { LoanFormModal } from './loans/LoanFormModal';
-import { LoanExpensePickerModal } from './loans/LoanExpensePickerModal';
+import { LoanFormModal } from './loans/modals/LoanFormModal';
+import { LoanExpensePickerModal } from './loans/modals/LoanExpensePickerModal';
 import { useLoansSectionState } from './loans/useLoansSectionState';
 
 export type { LoanExpenseCandidate } from './loans/loansTypes';

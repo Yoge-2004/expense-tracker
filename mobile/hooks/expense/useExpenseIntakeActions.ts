@@ -7,9 +7,9 @@ import { useState, useCallback, MutableRefObject } from 'react';
 import * as Haptics from 'expo-haptics';
 import * as DocumentPicker from 'expo-document-picker';
 import * as Clipboard from 'expo-clipboard';
-import { parseFinancialMessage, formatNotificationAmount } from '../../services/notifications/notifications';
+import { parseFinancialMessage, formatNotificationAmount } from '../../services/notifications/alerts/notifications';
 import { parseReceiptText, scanReceiptWithOcr, SAMPLE_RECEIPTS, ParsedReceipt } from '../../services/receipts/receiptOcr';
-import { AlertButton, AlertType } from '../../context/AlertContext';
+import { AlertButton, AlertType } from '../../context/alert/AlertContext';
 import { toLocalDateString } from '../../utils/date';
 import type { Category } from '../forms/useExpenseForm';
 

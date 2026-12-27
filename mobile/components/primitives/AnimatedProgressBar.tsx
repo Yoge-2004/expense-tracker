@@ -11,7 +11,7 @@
 import React, { useEffect, useState } from 'react';
 import { View, Animated, StyleSheet, ViewStyle, StyleProp } from 'react-native';
 import { useReducedMotion } from '../../hooks/desktop/useReducedMotion';
-import { useAuth } from '../../context/AuthContext';
+import { useAuth } from '../../context/auth/AuthContext';
 import { Colors } from '../../constants/theme';
 
 interface AnimatedProgressBarProps {

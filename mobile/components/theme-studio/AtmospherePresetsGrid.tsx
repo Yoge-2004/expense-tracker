@@ -7,7 +7,7 @@ import { StyleSheet, View } from 'react-native';
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { Ionicons } from '@expo/vector-icons';
 import { ThemedText as Text } from '../primitives/ThemedText';
-import type { BackgroundAssetConfig } from '../../context/PreferencesContext';
+import type { BackgroundAssetConfig } from '../../context/theme/PreferencesContext';
 import type { ThemeColors } from '../../constants/theme';
 import { PRESET_BACKGROUNDS, type PresetBackground } from '../../services/palette/paletteExtractor';
 import { PressScale } from '../ui/motion/MotionPrimitives';

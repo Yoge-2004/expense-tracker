@@ -7,7 +7,7 @@ import React from 'react';
 import { ActivityIndicator, Image, StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { ThemedText as Text, ThemedTextInput as TextInput } from '../primitives/ThemedText';
-import type { BackgroundAssetConfig } from '../../context/PreferencesContext';
+import type { BackgroundAssetConfig } from '../../context/theme/PreferencesContext';
 import type { ThemeColors } from '../../constants/theme';
 import type { PresetBackground } from '../../services/palette/paletteExtractor';
 import { PressScale } from '../ui/motion/MotionPrimitives';

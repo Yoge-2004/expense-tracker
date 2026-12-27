@@ -17,13 +17,13 @@ import { OfflineBanner } from '../../components/OfflineBanner';
 import { ImmersiveLoader } from '../../components/ImmersiveLoader';
 import { ThemedScrollView } from '../../components/primitives/ThemedScrollbar';
 
-import { ExpenseFormTab } from '../../components/forms/ExpenseFormTab';
-import { IncomeFormTab } from '../../components/forms/IncomeFormTab';
-import { SavingsGoalFormTab } from '../../components/forms/SavingsGoalFormTab';
-import { BudgetFormTab } from '../../components/forms/BudgetFormTab';
-import { AddExpenseSidePanel } from '../../components/forms/AddExpenseSidePanel';
-import { AddExpenseTabBar } from '../../components/forms/AddExpenseTabBar';
-import { AddExpenseHeader } from '../../components/forms/AddExpenseHeader';
+import { ExpenseFormTab } from '../../components/forms/expense/ExpenseFormTab';
+import { IncomeFormTab } from '../../components/forms/income/IncomeFormTab';
+import { SavingsGoalFormTab } from '../../components/forms/planning/SavingsGoalFormTab';
+import { BudgetFormTab } from '../../components/forms/planning/BudgetFormTab';
+import { AddExpenseSidePanel } from '../../components/forms/expense/AddExpenseSidePanel';
+import { AddExpenseTabBar } from '../../components/forms/expense/AddExpenseTabBar';
+import { AddExpenseHeader } from '../../components/forms/expense/AddExpenseHeader';
 import { screenStyles as styles } from '../../components/forms/screenStyles';
 
 /** Multi-tab entry screen for creating or editing expenses, incomes, budgets, and savings goals. */

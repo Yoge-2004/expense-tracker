@@ -7,8 +7,8 @@ import { TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { ThemedText as Text } from '../primitives/ThemedText';
 import type { ThemeColors } from '../../constants/theme';
-import type { BackgroundSyncStatus } from '../../services/notifications/notificationCapture';
-import type { FeedbackBanner, WizardStep } from '../../hooks/useCaptureGuideController';
+import type { BackgroundSyncStatus } from '../../services/notifications/capture/notificationCapture';
+import type { FeedbackBanner, WizardStep } from '../../hooks/capture/useCaptureGuideController';
 import { styles } from './captureGuideStyles';
 
 const WIZARD_STEPS = [

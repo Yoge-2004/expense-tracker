@@ -16,7 +16,7 @@ import {
   TextProps,
   TextStyle,
 } from 'react-native';
-import { useOptionalActiveFonts } from '../../context/PreferencesContext';
+import { useOptionalActiveFonts } from '../../context/theme/PreferencesContext';
 import { hasSpecialSymbol, splitSymbolRuns } from '../../utils/textSymbols';
 
 /** Resolves the active custom or system font family name corresponding to a numeric or named font weight. */

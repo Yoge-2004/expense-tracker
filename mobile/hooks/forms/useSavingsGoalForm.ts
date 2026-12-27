@@ -12,7 +12,7 @@ import { useState, useCallback } from 'react';
 import * as Haptics from 'expo-haptics';
 import { ApiError } from '../../services/api';
 import { savingsGoalRepository } from '../../services/repositories';
-import { AlertButton, AlertType } from '../../context/AlertContext';
+import { AlertButton, AlertType } from '../../context/alert/AlertContext';
 import { toLocalDateString } from '../../utils/date';
 
 export interface UseSavingsGoalFormOptions {

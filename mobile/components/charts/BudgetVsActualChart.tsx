@@ -6,7 +6,7 @@ import React from 'react';
 import { StyleSheet, View, TouchableOpacity } from 'react-native';
 import { ThemedText as Text } from '../primitives/ThemedText';
 import { Ionicons } from '@expo/vector-icons';
-import { useAuth } from '../../context/AuthContext';
+import { useAuth } from '../../context/auth/AuthContext';
 import { Colors, getCategoryColor, getCategoryIconName } from '../../constants/theme';
 import { getCurrencySymbol } from '../../services/currency';
 import { EMPTY_BUDGETS, formatWhole } from './chartFormatters';

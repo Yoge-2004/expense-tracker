@@ -7,7 +7,7 @@ import { Platform } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import * as IntentLauncher from 'expo-intent-launcher';
 import * as Clipboard from 'expo-clipboard';
-import { detectAndAddExpenseFromMessage } from '../../services/notifications/notifications';
+import { detectAndAddExpenseFromMessage } from '../../services/notifications/alerts/notifications';
 
 export type ProfileAlertFn = (
   title: string,

@@ -6,7 +6,7 @@
 
 import { useEffect, useState } from 'react';
 import * as Haptics from 'expo-haptics';
-import type { BackgroundAssetConfig } from '../../context/PreferencesContext';
+import type { BackgroundAssetConfig } from '../../context/theme/PreferencesContext';
 import type { FontChoice } from '../../constants/theme';
 import type { ExtractedPalette } from '../../services/palette/paletteExtractor';
 import { safeStorageGet, safeStorageSet } from '../../services/api';

@@ -6,8 +6,8 @@
 
 import { StyleSheet } from 'react-native';
 import { loansCardStyles } from './loansCardStyles';
-import { loansModalStyles } from './loansModalStyles';
-import { loansPickerStyles } from './loansPickerStyles';
+import { loansModalStyles } from './modals/loansModalStyles';
+import { loansPickerStyles } from './modals/loansPickerStyles';
 
 export const loansStyles = StyleSheet.create({
   ...loansCardStyles,

@@ -10,7 +10,7 @@ import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AnimatedSheetModal, AppButton, ModalHeader } from '../ui';
 import { Colors, ensureColorContrast, radius } from '../../constants/theme';
-import { useAuth } from '../../context/AuthContext';
+import { useAuth } from '../../context/auth/AuthContext';
 import { parseLocalDate, toLocalDateString } from '../../utils/date';
 import {
   MONTH_NAMES,

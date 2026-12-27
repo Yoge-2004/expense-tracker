@@ -5,7 +5,7 @@
 
 import { ThemeColors } from '../../constants/theme';
 import { LoanAdjustment, LoanMetrics } from '../../types/domain';
-import { AlertButton, AlertType } from '../../context/AlertContext';
+import { AlertButton, AlertType } from '../../context/alert/AlertContext';
 
 export interface LoanExpenseCandidate {
   id: number;

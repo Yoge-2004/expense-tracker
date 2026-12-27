@@ -9,7 +9,7 @@ import {
 import { ThemedText as Text } from './primitives/ThemedText';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../context/auth/AuthContext';
 import { Colors } from '../constants/theme';
 import { useWindowSizeClass } from '../hooks/desktop/useWindowSizeClass';
 import { DesktopContextMenu } from './ui/DesktopContextMenu';
