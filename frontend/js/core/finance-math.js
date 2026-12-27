@@ -172,10 +172,10 @@ export function recurringMonthlyTotal(recurring = [], expenses = []) {
 }
 
 /**
- * Parses an ISO-8601 date string (`YYYY-MM-DD`) into a local-midnight `Date` object without UTC day-shift bugs.
+ * Normalizes an ISO-8601 date string or `[year, month, day]` tuple into a `YYYY-MM-DD` string.
  *
- * @param {string|Date|null|undefined} raw - Date string or `Date` instance.
- * @returns {Date|null} Parsed local `Date`, or `null` if invalid.
+ * @param {string|number[]|null|undefined} raw - Date string or `[year, month, day]` array.
+ * @returns {string} Normalized `YYYY-MM-DD` string, or `""` if invalid.
  */
 export function parseIsoDay(raw) {
   if (Array.isArray(raw) && raw.length >= 3) {

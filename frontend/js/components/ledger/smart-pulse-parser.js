@@ -24,32 +24,41 @@ const NL_PAY_RULES = [
 
 function findFirstAmountSpan(text) {
   const len = text.length;
-  let i = 0;
-  while (i < len && !(text[i] >= "0" && text[i] <= "9")) i++;
-  if (i >= len) return null;
-  let end = i;
-  while (end < len && ((text[end] >= "0" && text[end] <= "9") || text[end] === ",")) end++;
-  if (end < len && text[end] === ".") {
-    let decEnd = end + 1;
-    let decDigits = 0;
-    while (decEnd < len && decDigits < 2 && text[decEnd] >= "0" && text[decEnd] <= "9") {
-      decEnd++;
-      decDigits++;
+  let cursor = 0;
+  while (cursor < len) {
+    let i = cursor;
+    while (i < len && !(text[i] >= "0" && text[i] <= "9")) i++;
+    if (i >= len) return null;
+    let end = i;
+    while (end < len && ((text[end] >= "0" && text[end] <= "9") || text[end] === ",")) end++;
+    if (end < len && text[end] === ".") {
+      let decEnd = end + 1;
+      let decDigits = 0;
+      while (decEnd < len && decDigits < 2 && text[decEnd] >= "0" && text[decEnd] <= "9") {
+        decEnd++;
+        decDigits++;
+      }
+      if (decDigits > 0) end = decEnd;
     }
-    if (decDigits > 0) end = decEnd;
-  }
-  const numStr = text.slice(i, end);
-  let start = i;
-  while (start > 0 && /\s/.test(text[start - 1])) start--;
-  const before = text.slice(0, start).toLowerCase();
-  const prefixes = ["rs.", "rs", "inr", "usd", "₹", "$", "€", "£"];
-  for (const p of prefixes) {
-    if (before.endsWith(p)) {
-      start -= p.length;
-      break;
+    const trailing = text.slice(end);
+    if (/^\s+days?\s+ago\b/i.test(trailing)) {
+      cursor = end;
+      continue;
     }
+    const numStr = text.slice(i, end);
+    let start = i;
+    while (start > 0 && /\s/.test(text[start - 1])) start--;
+    const before = text.slice(0, start).toLowerCase();
+    const prefixes = ["rs.", "rs", "inr", "usd", "₹", "$", "€", "£"];
+    for (const p of prefixes) {
+      if (before.endsWith(p)) {
+        start -= p.length;
+        break;
+      }
+    }
+    return { start, end, numStr };
   }
-  return { start, end, numStr };
+  return null;
 }
 
 function findDaysAgo(text) {
