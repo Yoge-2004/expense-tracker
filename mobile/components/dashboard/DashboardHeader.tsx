@@ -1,7 +1,7 @@
 /**
  * @module components/dashboard/DashboardHeader
  * @description Adaptive top header for the mobile/tablet/desktop Dashboard displaying the
- * greeting, live sync indicator, quick actions (calculator, notifications, export), and avatar.
+ * tappable profile avatar/name and quick actions (calculator, privacy, help, notifications).
  *
  * @example
  * ```tsx
@@ -28,7 +28,8 @@ export interface DashboardHeaderProps {
   unreadNotifications: number;
   isStealthMode: boolean;
   toggleStealthMode: () => Promise<void> | void;
-  onOpenExportModal: () => void;
+  /** @deprecated Export lives in Profile/shortcuts; kept optional for backwards compatibility. */
+  onOpenExportModal?: () => void;
   onPressHelp?: () => void;
   onPressProfile?: () => void;
   colors: ThemeColors;
@@ -41,7 +42,6 @@ export const DashboardHeader = memo(function DashboardHeader({
   unreadNotifications,
   isStealthMode,
   toggleStealthMode,
-  onOpenExportModal,
   onPressHelp,
   onPressProfile,
   onPressNotifications,
@@ -125,16 +125,6 @@ export const DashboardHeader = memo(function DashboardHeader({
           </Pressable>
         ) : null}
 
-        <Pressable
-          onPress={onOpenExportModal}
-          hitSlop={hitSlop.sm}
-          style={({ pressed }) => [styles.iconBtn, isCompact && styles.iconBtnCompact, pressed && { opacity: 0.55 }]}
-          accessibilityRole="button"
-          accessibilityLabel="Export Data"
-        >
-          <Ionicons name="share-outline" size={20} color={c.textMuted} />
-        </Pressable>
-
         <View style={styles.bellWrap}>
           <Pressable
             onPress={onPressNotifications}
@@ -212,8 +202,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   iconBtnCompact: {
-    width: 32,
-    height: 32,
+    width: 36,
+    height: 36,
   },
   bellWrap: {
     position: 'relative',

@@ -108,7 +108,7 @@ export function useDashboardActions({
                 setExpenses((prev) => prev.filter((e) => e.id !== tx.id));
               }
               Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-              showAlert('Deleted', `${isIncome ? 'Inflow' : 'Expense'} record removed successfully.`, undefined, 'success');
+              showAlert('Deleted', `${isIncome ? 'Income' : 'Expense'} record removed successfully.`, undefined, 'success');
               void fetchData(true);
             } catch (e: unknown) {
               const msg = e instanceof ApiError ? e.message : `Could not delete ${isIncome ? 'income' : 'expense'} record.`;
@@ -125,7 +125,7 @@ export function useDashboardActions({
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     const isIncome = tx.type === 'income';
     showAlert(
-      `${isIncome ? 'Inflow' : 'Expense'} Actions`,
+      `${isIncome ? 'Income' : 'Expense'} Actions`,
       `"${tx.title}" · ${isIncome ? '+' : '-'}${currSymbol}${Number(tx.amount || 0).toLocaleString()}`,
       [
         { text: 'Cancel', style: 'cancel' },
