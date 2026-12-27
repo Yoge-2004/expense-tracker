@@ -3,21 +3,21 @@
  * @description Plug-and-play dashboard feature plugin registration and Command Palette
  * wiring extracted from {@link ./dashboard-page} (SRP + OCP).
  */
-import { initAiInsightsEnricher } from "../features/ai-insights-plugin.js";
-import { initLiveNotifications } from "../features/notifications-plugin.js";
-import { initExpenseAutoCategory } from "../features/expense-ai-plugin.js";
-import { initExpenseCrud } from "../features/expense-crud-plugin.js";
-import { initDashboardChrome } from "../features/dashboard-chrome-plugin.js";
-import { mountImportTemplateButton } from "../features/import-template-plugin.js";
-import { initReportsAndTransfers } from "../features/reports-plugin.js";
-import { initProfileSecurity } from "../features/profile-security-plugin.js";
-import { initSubscriptionsAndCategories } from "../features/subscriptions-categories-plugin.js";
-import { initPlanningCrud } from "../features/planning-crud-plugin.js";
-import { CommandPalette } from "../components/tools/command-palette.js";
-import { openReportPreview } from "../ui/reports/report-viewer.js";
-import { uiPrompt, uiConfirm } from "../ui/dialog.js";
-import { formatMoney, todayISO, esc } from "../core/formatters.js";
-import { kindOfIncome } from "../core/finance-math.js";
+import { initAiInsightsEnricher } from "../../features/ledger/ai-insights-plugin.js";
+import { initLiveNotifications } from "../../features/workspace/notifications-plugin.js";
+import { initExpenseAutoCategory } from "../../features/ledger/expense-ai-plugin.js";
+import { initExpenseCrud } from "../../features/ledger/expense-crud-plugin.js";
+import { initDashboardChrome } from "../../features/workspace/dashboard-chrome-plugin.js";
+import { mountImportTemplateButton } from "../../features/transfer/import-template-plugin.js";
+import { initReportsAndTransfers } from "../../features/transfer/reports-plugin.js";
+import { initProfileSecurity } from "../../features/workspace/profile-security-plugin.js";
+import { initSubscriptionsAndCategories } from "../../features/ledger/subscriptions-categories-plugin.js";
+import { initPlanningCrud } from "../../features/ledger/planning-crud-plugin.js";
+import { CommandPalette } from "../../components/tools/command-palette.js";
+import { openReportPreview } from "../../ui/reports/report-viewer.js";
+import { uiPrompt, uiConfirm } from "../../ui/dialog.js";
+import { formatMoney, todayISO, esc } from "../../core/formatters.js";
+import { kindOfIncome } from "../../core/finance-math.js";
 
 /**
  * Registers all dashboard feature plugins and the Command Palette using DI.

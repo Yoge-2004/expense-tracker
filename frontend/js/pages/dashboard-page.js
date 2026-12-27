@@ -5,7 +5,7 @@
  */
 import { mountHtmlPartials } from "../core/html-partials.js";
 import { initSmartModals } from "../ui/smart-modals.js";
-import { DashboardSpatialScene } from "../spatial/dashboard-scene.js";
+import { DashboardSpatialScene } from "../spatial/scenes/dashboard-scene.js";
 import { initAmbientBackdrop } from "../spatial/ambient-backdrop.js";
 import { initCustomNumberSteppers } from "../ui/inputs/custom-number.js";
 import { initCustomSelects } from "../ui/inputs/custom-select.js";
@@ -26,7 +26,7 @@ import { ToastService } from "../ui/toast.js";
 import { initTooltips } from "../ui/chrome/tooltip.js";
 import { ModalManager } from "../ui/modal.js";
 import { AllocationRing3D } from "../spatial/ring-3d.js";
-import { CashflowBars3D } from "../spatial/cashflow-bars-3d.js";
+import { CashflowBars3D } from "../spatial/viz/cashflow-bars-3d.js";
 import { initWorkspaceCustomizer } from "../ui/chrome/workspace-customizer.js";
 import { initSpatialMotion } from "../spatial/tilt-3d.js";
 import { KpiBento } from "../components/analytics/kpi-bento.js";
@@ -46,9 +46,9 @@ import {
   resetIncomeModal,
   setFieldValue,
   syncAmountFilterPlaceholders,
-} from "./dashboard-dom-helpers.js";
-import { initDashboardNotificationsAndSync } from "./dashboard-notifications.js";
-import { initDashboardPlugins } from "./dashboard-plugins-init.js";
+} from "./dashboard/dashboard-dom-helpers.js";
+import { initDashboardNotificationsAndSync } from "./dashboard/dashboard-notifications.js";
+import { initDashboardPlugins } from "./dashboard/dashboard-plugins-init.js";
 
 const bus = new EventBus();
 const session = new SessionStore();

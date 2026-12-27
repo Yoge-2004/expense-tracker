@@ -16,17 +16,17 @@ import { ThemeEngine } from "../services/theme/theme-engine.js";
 import { ToastService } from "../ui/toast.js";
 import { initTooltips } from "../ui/chrome/tooltip.js";
 import { initLuxuryCursor } from "../ui/chrome/cursor.js";
-import { mountAuthSpatialScene } from "../spatial/auth-scene.js";
+import { mountAuthSpatialScene } from "../spatial/scenes/auth-scene.js";
 import { initSpatialMotion } from "../spatial/tilt-3d.js";
-import { initGoogleAuth } from "./auth-google.js";
-import { initStrictAuthValidation } from "./auth-validation.js";
+import { initGoogleAuth } from "./auth/auth-google.js";
+import { initStrictAuthValidation } from "./auth/auth-validation.js";
 import {
   ensureSpinnerKeyframes,
   initAuthEmailConfig,
   initAuthPolish,
   initUsernameAssist,
   setBtnBusy,
-} from "./auth-ui-polish.js";
+} from "./auth/auth-ui-polish.js";
 
 const session = new SessionStore();
 const http = new HttpClient(session);

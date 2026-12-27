@@ -4,8 +4,8 @@
  * pillars over the last 6 months with orbit drag, raycaster HUD, and on-demand rendering.
  * @exports CashflowBars3D
  */
-import * as THREE from "../vendor/three.module.min.js";
-import { formatMoney } from "../core/formatters.js";
+import * as THREE from "../../vendor/three.module.min.js";
+import { formatMoney } from "../../core/formatters.js";
 import {
   aggregateLastSixMonths,
   buildCashflowCardMarkup,

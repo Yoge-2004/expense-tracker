@@ -5,7 +5,7 @@
  * @exports initExpenseAutoCategory
  */
 
-import { AUTO_CAT_RULES, matchCategoryOption } from "../core/category-utils.js";
+import { AUTO_CAT_RULES, matchCategoryOption } from "../../core/category-utils.js";
 
 /**
  * Attaches instant local + ML auto-categorization and duplicate hints to `#expenseForm`.

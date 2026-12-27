@@ -3,8 +3,8 @@
  * @description Small DOM helpers (confetti, filter placeholders, form field setters,
  * identity & quick-palette hydration) extracted from {@link ./dashboard-page} (SRP).
  */
-import { CURRENCIES, populateCurrencySelect } from "../core/currencies.js";
-import { todayISO } from "../core/formatters.js";
+import { CURRENCIES, populateCurrencySelect } from "../../core/currencies.js";
+import { todayISO } from "../../core/formatters.js";
 
 export function burstConfetti(x = window.innerWidth / 2, y = window.innerHeight / 2) {
   const cs = getComputedStyle(document.documentElement);

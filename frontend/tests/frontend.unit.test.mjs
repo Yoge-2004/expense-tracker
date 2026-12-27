@@ -184,8 +184,8 @@ test("FinanceService: async resumable transfer jobs endpoints & polling contract
 });
 
 test("reports-plugin.js and transfer-jobs-panel.js parse cleanly as valid ESM", () => {
-  const src = fs.readFileSync(path.join(FE_JS, "features/reports-plugin.js"), "utf8");
-  const panelSrc = fs.readFileSync(path.join(FE_JS, "features/transfer-jobs-panel.js"), "utf8");
+  const src = fs.readFileSync(path.join(FE_JS, "features/transfer/reports-plugin.js"), "utf8");
+  const panelSrc = fs.readFileSync(path.join(FE_JS, "features/transfer/transfer-jobs-panel.js"), "utf8");
   assert.match(src, /export function initReportsAndTransfers/);
   assert.match(src, /startImportJob/);
   assert.match(panelSrc, /export function createTransferJobsController/);

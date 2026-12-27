@@ -4,8 +4,8 @@
  * @exports initSubscriptionsAndCategories
  */
 
-import { dedupeCategories } from "../core/category-utils.js";
-import { canonicalCategoryKey } from "../services/finance-service.js";
+import { dedupeCategories } from "../../core/category-utils.js";
+import { canonicalCategoryKey } from "../../services/finance-service.js";
 
 /**
  * Registers subscription and category modal renderers and mutation handlers.

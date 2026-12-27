@@ -4,7 +4,7 @@
  * @exports mountImportTemplateButton
  */
 
-import { todayISO } from "../core/formatters.js";
+import { todayISO } from "../../core/formatters.js";
 
 /**
  * Inserts and wires the CSV/Excel import template download button if absent.

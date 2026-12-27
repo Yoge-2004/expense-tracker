@@ -5,7 +5,7 @@
  * Auth/Register/Forgot, and Admin. Automatically pauses & hides when a custom wallpaper is active.
  * @exports LivingWorld
  */
-import { earnedTotal, netSpent } from "../core/finance-math.js";
+import { earnedTotal, netSpent } from "../../core/finance-math.js";
 import {
   renderCaustics,
   renderWaterBody,

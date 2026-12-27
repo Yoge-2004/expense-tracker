@@ -2,7 +2,7 @@
  * @module spatial/error-scene-worlds
  * @description 3D world builders for HTTP 500, 502, 503, and 400 error backdrops.
  */
-import * as THREE from "../vendor/three.module.min.js";
+import * as THREE from "../../vendor/three.module.min.js";
 
 function createGearGeometry(teeth = 12, innerR = 0.35, outerR = 1.0, depth = 0.24) {
   const shape = new THREE.Shape();

@@ -18,7 +18,7 @@ import { ThemeEngine } from "../services/theme/theme-engine.js";
 import { ToastService } from "../ui/toast.js";
 import { uiPrompt } from "../ui/dialog.js";
 import { initTooltips } from "../ui/chrome/tooltip.js";
-import { DashboardSpatialScene } from "../spatial/dashboard-scene.js";
+import { DashboardSpatialScene } from "../spatial/scenes/dashboard-scene.js";
 import { initAmbientBackdrop } from "../spatial/ambient-backdrop.js";
 import { initSpatialMotion } from "../spatial/tilt-3d.js";
 import { initLuxuryCursor } from "../ui/chrome/cursor.js";

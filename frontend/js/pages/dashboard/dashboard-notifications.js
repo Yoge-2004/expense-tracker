@@ -3,7 +3,7 @@
  * @description Notifications inbox modal DOM renderer, inbox action handlers, and
  * debounced cloud appearance sync extracted from {@link ./dashboard-page} (SRP).
  */
-import { esc } from "../core/formatters.js";
+import { esc } from "../../core/formatters.js";
 
 /**
  * Wires the Notifications Inbox modal list, mark-read/clear/test buttons, and

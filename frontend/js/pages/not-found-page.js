@@ -3,8 +3,8 @@
  * @description Interactive 404 aquarium controller: pointer grab/toss, window-shake stir,
  * reduced-motion lifecycle, and RAF render loop delegating physics to `./not-found-physics.js` (SRP).
  */
-import { createNotFoundAudio } from "./not-found-audio.js";
-import { drawTankScene } from "./not-found-renderer.js";
+import { createNotFoundAudio } from "./not-found/not-found-audio.js";
+import { drawTankScene } from "./not-found/not-found-renderer.js";
 import {
   COLS,
   createTankState,
@@ -13,7 +13,7 @@ import {
   stepTankSimulation,
   stirTank,
   waterHeightAt,
-} from "./not-found-physics.js";
+} from "./not-found/not-found-physics.js";
 
 (() => {
   const canvas = document.getElementById("tank");

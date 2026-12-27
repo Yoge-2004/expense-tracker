@@ -2,8 +2,8 @@
  * @module spatial/cashflow-bars-data
  * @description Card markup, 6-month cashflow aggregation, and Three.js pillar mesh builders for CashflowBars3D.
  */
-import * as THREE from "../vendor/three.module.min.js";
-import { amountOf, effectiveMonth, isEarnedIncome, kindOfIncome, parseIsoDay } from "../core/finance-math.js";
+import * as THREE from "../../vendor/three.module.min.js";
+import { amountOf, effectiveMonth, isEarnedIncome, kindOfIncome, parseIsoDay } from "../../core/finance-math.js";
 
 export function buildCashflowCardMarkup() {
   return `
