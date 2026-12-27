@@ -59,33 +59,11 @@ export default function LoginScreen() {
           </View>
 
           <View style={styles.ssoStack}>
-            <Pressable
-              disabled={state.isGoogleLoading}
-              onPress={state.handleGoogleSignIn}
-              accessibilityRole="button"
-              accessibilityLabel="Continue with Google"
-              style={({ pressed }) => [
-                styles.secondaryBtn,
-                { backgroundColor: c.surface, borderColor: c.border },
-                pressed && { opacity: 0.78 },
-              ]}
-            >
-              {state.isGoogleLoading ? (
-                <SignaturePulseMark size="sm" color={primaryInk} />
-              ) : (
-                <>
-                  <Ionicons name="logo-google" size={18} color={c.text} />
-                  <Text style={[styles.secondaryBtnText, { color: c.text }]}>
-                    Continue with Google
-                  </Text>
-                </>
-              )}
-            </Pressable>
-
             {state.isBiometricsAvailable && state.isBiometricEnabled && (
               <Pressable
                 disabled={state.isBioLoading}
                 onPress={state.handleBiometricSignIn}
+                android_ripple={{ color: c.fillStrong }}
                 accessibilityRole="button"
                 accessibilityLabel="Unlock with biometrics"
                 style={({ pressed }) => [
@@ -106,6 +84,30 @@ export default function LoginScreen() {
                 )}
               </Pressable>
             )}
+
+            <Pressable
+              disabled={state.isGoogleLoading}
+              onPress={state.handleGoogleSignIn}
+              android_ripple={{ color: c.fillStrong }}
+              accessibilityRole="button"
+              accessibilityLabel="Continue with Google"
+              style={({ pressed }) => [
+                styles.secondaryBtn,
+                { backgroundColor: c.surface, borderColor: c.border },
+                pressed && { opacity: 0.78 },
+              ]}
+            >
+              {state.isGoogleLoading ? (
+                <SignaturePulseMark size="sm" color={primaryInk} />
+              ) : (
+                <>
+                  <Ionicons name="logo-google" size={18} color={c.text} />
+                  <Text style={[styles.secondaryBtnText, { color: c.text }]}>
+                    Continue with Google
+                  </Text>
+                </>
+              )}
+            </Pressable>
           </View>
 
           <View style={styles.dividerRow}>
@@ -140,17 +142,6 @@ export default function LoginScreen() {
             onCreateAccount={() => router.push('/register')}
           />
 
-          {state.deviceCopies > 0 && (
-            <Pressable
-              accessibilityRole="button"
-              onPress={state.handleExportDeviceCopies}
-              style={styles.backupLink}
-            >
-              <Text style={[styles.linkMuted, { color: c.textMuted }]}>
-                Save local data copy
-              </Text>
-            </Pressable>
-          )}
         </View>
       </ScrollView>
     </KeyboardAvoidingView>

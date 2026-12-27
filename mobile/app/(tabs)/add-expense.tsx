@@ -14,7 +14,6 @@ import { AmbientAura } from '../../components/primitives/AmbientAura';
 import { ManageCategoriesModal } from '../../components/categories/ManageCategoriesModal';
 import { CalendarPickerModal } from '../../components/calendar/CalendarPickerModal';
 import { OfflineBanner } from '../../components/OfflineBanner';
-import { ImmersiveLoader } from '../../components/ImmersiveLoader';
 import { ThemedScrollView } from '../../components/primitives/ThemedScrollbar';
 
 import { ExpenseFormTab } from '../../components/forms/expense/ExpenseFormTab';
@@ -32,17 +31,6 @@ export default function AddExpenseScreen() {
   const { contentPadding, isAtLeastExpanded } = useWindowSizeClass();
   const s = useAddExpenseScreen();
   const c = s.colors;
-
-  if (s.isLoading) {
-    return (
-      <ImmersiveLoader
-        message="Preparing Transaction Matrix..."
-        subMessage="Synchronizing categories & financial tags"
-        customColors={c}
-        theme={s.theme}
-      />
-    );
-  }
 
   const handleRefreshCategories = () => {
     s.setRefreshing(true);
@@ -188,7 +176,7 @@ export default function AddExpenseScreen() {
         allowClear={s.calendarTarget === 'savings'}
         title={
           s.calendarTarget === 'income'
-            ? 'Select Inflow Date'
+            ? 'Select Income Date'
             : s.calendarTarget === 'savings'
             ? 'Select Target Due Date'
             : 'Select Expense Date'

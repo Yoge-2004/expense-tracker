@@ -162,11 +162,11 @@ export default function NotificationsScreen() {
           contentContainerStyle={[styles.listContent, horizontalPad, centeredColumn, { paddingBottom: insets.bottom + 36 }]}
           refreshControl={
             <RefreshControl
-              refreshing={false}
+              refreshing={refreshing}
               onRefresh={refresh}
-              tintColor="transparent"
-              colors={['transparent']}
-              progressBackgroundColor="transparent"
+              tintColor={c.primary}
+              colors={[c.primary]}
+              progressBackgroundColor={c.cardTotalBg}
             />
           }
           ListHeaderComponent={

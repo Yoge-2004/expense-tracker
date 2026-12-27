@@ -26,7 +26,7 @@ import { AnimatedUnderlineTabs, AnimatedTabPanel } from '../../components/primit
 const SETTINGS_TABS = [
   { key: 'all', label: 'All' },
   { key: 'appearance', label: 'Style' },
-  { key: 'capture', label: 'Alerts' },
+  { key: 'capture', label: 'Auto-capture' },
   { key: 'security', label: 'Security' },
   { key: 'app', label: 'App' },
 ] as const;
@@ -133,6 +133,9 @@ export default function ProfileScreen() {
                       onChangeText={setNickname}
                       maxLength={50}
                       autoFocus
+                      returnKeyType="done"
+                      onSubmitEditing={handleSaveNickname}
+                      accessibilityLabel="Display name"
                     />
                     <TouchableOpacity
                       onPress={handleSaveNickname}
@@ -168,15 +171,14 @@ export default function ProfileScreen() {
                   </View>
                 )}
                 <View style={styles.profileSummaryRow}>
-                  <Text
-                    style={[
-                      styles.memberBadgeText,
-                      { color: ensureColorContrast(c.primary, c.cardTotalBg, 4.5) },
-                    ]}
-                    numberOfLines={1}
-                  >
-                    {isLight ? 'Light' : 'Dark'} · {currItem?.code || currency} · {hasSecurityPin ? 'PIN active' : 'No PIN'}
+                  <Text style={[styles.memberBadgeText, { color: ensureColorContrast(c.primary, c.cardTotalBg, 4.5) }]} numberOfLines={1}>
+                    {isLight ? 'Light' : 'Dark'} · {currItem?.code || currency} · {hasSecurityPin ? 'PIN active' : ''}
                   </Text>
+                  {!hasSecurityPin && (
+                    <TouchableOpacity onPress={() => setSettingsTab('security')} accessibilityRole="button" accessibilityLabel="Set a security PIN" hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}>
+                      <Text style={[styles.memberBadgeText, { color: ensureColorContrast(c.primary, c.cardTotalBg, 4.5), textDecorationLine: 'underline' }]}>Set a PIN</Text>
+                    </TouchableOpacity>
+                  )}
                 </View>
               </View>
             </View>
@@ -205,20 +207,6 @@ export default function ProfileScreen() {
         <View style={{ height: 28 }} />
       </ThemedScrollView>
 
-      {insets.top > 0 && (
-        <View
-          pointerEvents="none"
-          style={{
-            position: 'absolute',
-            top: 0,
-            left: 0,
-            right: 0,
-            height: insets.top,
-            backgroundColor: c.bg,
-            opacity: 0.92,
-          }}
-        />
-      )}
 
       <ProfileModalsHost controller={controller} />
     </View>
