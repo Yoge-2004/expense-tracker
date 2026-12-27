@@ -4,14 +4,15 @@
  */
 
 import React, { useMemo, useState } from 'react';
-import { StyleSheet, useWindowDimensions, View } from 'react-native';
+import { useWindowDimensions, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ThemedText as Text } from '../ThemedText';
 import { ThemedScrollView } from '../ThemedScrollbar';
 import { AnimatedSheetModal, AppInput, ModalHeader, PressScale } from '../ui';
-import { ThemeColors, ensureColorContrast, radius } from '../../constants/theme';
+import { ThemeColors, ensureColorContrast } from '../../constants/theme';
 import { LoanExpenseCandidate } from './loansTypes';
+import { loanExpensePickerStyles as styles } from './loanExpensePickerStyles';
 
 interface LoanExpensePickerModalProps {
   visible: boolean;
@@ -100,7 +101,6 @@ export const LoanExpensePickerModal: React.FC<LoanExpensePickerModalProps> = Rea
         }
       />
 
-      {/* Filter Pills */}
       <View style={styles.filterRow}>
         <PressScale
           haptic="selection"
@@ -220,91 +220,3 @@ export const LoanExpensePickerModal: React.FC<LoanExpensePickerModalProps> = Rea
 });
 
 LoanExpensePickerModal.displayName = 'LoanExpensePickerModal';
-
-const styles = StyleSheet.create({
-  sheet: {
-    borderTopLeftRadius: radius.sheet,
-    borderTopRightRadius: radius.sheet,
-    paddingHorizontal: 20,
-    paddingTop: 6,
-    gap: 12,
-  },
-  filterRow: {
-    flexDirection: 'row',
-    gap: 8,
-    flexWrap: 'wrap',
-  },
-  tabPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: radius.pill,
-  },
-  tabText: {
-    fontSize: 12.5,
-    fontWeight: '700',
-  },
-  scroll: {
-    maxHeight: 400,
-  },
-  listContent: {
-    gap: 8,
-    paddingBottom: 10,
-  },
-  emptyState: {
-    padding: 28,
-    borderRadius: radius.lg,
-    alignItems: 'center',
-    gap: 8,
-  },
-  emptyText: {
-    fontSize: 13,
-  },
-  itemRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    padding: 12,
-    borderRadius: radius.lg,
-  },
-  avatarBadge: {
-    width: 38,
-    height: 38,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  itemMeta: {
-    flex: 1,
-    minWidth: 0,
-    gap: 2,
-  },
-  titleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  itemDesc: {
-    fontSize: 14,
-    fontWeight: '700',
-    flexShrink: 1,
-  },
-  loanPill: {
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    borderRadius: radius.pill,
-  },
-  loanPillText: {
-    fontSize: 10.5,
-    fontWeight: '700',
-  },
-  itemSub: {
-    fontSize: 12,
-  },
-  itemAmount: {
-    fontSize: 13.5,
-    fontWeight: '700',
-  },
-});
