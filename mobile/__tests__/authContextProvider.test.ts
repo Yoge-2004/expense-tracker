@@ -1,12 +1,15 @@
 /**
  * @file authContextProvider.test.ts
- * @description Pure Node Jest tests for `AuthProvider` and `useAuth` covering
- * context composition, outside-provider error guard, and currency delegation.
+ * @description Pure Node Jest tests for `AuthProvider`, `AuthInnerProvider`, and `useAuth`
+ * covering context composition, biometric restoration, clearAuthState, and currency delegation.
  */
 
 let mockAuthContextValue: unknown = undefined;
 const mockStates: unknown[] = [];
 let mockStateIdx = 0;
+
+let capturedBiometricOpts: { onSessionRestored?: (t: string, u: string, n: string) => void } = {};
+let capturedActionOpts: { clearAuthState?: () => void } = {};
 
 const mockUpdateCurrency = jest.fn(() => Promise.resolve());
 const mockSetCurrencyState = jest.fn();
@@ -24,7 +27,10 @@ jest.mock('react', () => {
         mockStates[idx] = typeof initial === 'function' ? (initial as () => unknown)() : initial;
       }
       const setter = (next: unknown) => {
-        mockStates[idx] = typeof next === 'function' ? (next as (...mockArgs: unknown[]) => unknown)(mockStates[idx]) : next;
+        mockStates[idx] =
+          typeof next === 'function'
+            ? (next as (...mockArgs: unknown[]) => unknown)(mockStates[idx])
+            : next;
       };
       return [mockStates[idx], setter];
     },
@@ -51,27 +57,33 @@ jest.mock('../context/theme/PreferencesContext', () => ({
 }));
 
 jest.mock('../hooks/auth/useBiometricAuth', () => ({
-  useBiometricAuth: () => ({
-    isBiometricsAvailable: true,
-    isBiometricEnabled: false,
-    checkBiometricsSupport: jest.fn(),
-    saveBiometricCredentials: jest.fn(),
-    loginWithBiometrics: jest.fn(),
-    toggleBiometrics: jest.fn(),
-  }),
+  useBiometricAuth: (opts: { onSessionRestored?: (t: string, u: string, n: string) => void }) => {
+    capturedBiometricOpts = opts;
+    return {
+      isBiometricsAvailable: true,
+      isBiometricEnabled: false,
+      checkBiometricsSupport: jest.fn(),
+      saveBiometricCredentials: jest.fn(),
+      loginWithBiometrics: jest.fn(),
+      toggleBiometrics: jest.fn(),
+    };
+  },
 }));
 
 jest.mock('../context/auth/useAuthActions', () => ({
-  useAuthActions: () => ({
-    refreshUserProfile: jest.fn(),
-    loginWithGoogle: jest.fn(),
-    login: jest.fn(),
-    sendSignupOtp: jest.fn(),
-    register: jest.fn(),
-    logout: jest.fn(),
-    updateUserProfile: jest.fn(),
-    updateUserName: jest.fn(),
-  }),
+  useAuthActions: (opts: { clearAuthState?: () => void }) => {
+    capturedActionOpts = opts;
+    return {
+      refreshUserProfile: jest.fn(),
+      loginWithGoogle: jest.fn(),
+      login: jest.fn(),
+      sendSignupOtp: jest.fn(),
+      register: jest.fn(),
+      logout: jest.fn(),
+      updateUserProfile: jest.fn(),
+      updateUserName: jest.fn(),
+    };
+  },
 }));
 
 jest.mock('../context/auth/useAuthSessionLifecycle', () => ({
@@ -86,15 +98,21 @@ describe('AuthContext', () => {
     mockStates.length = 0;
     mockStateIdx = 0;
     mockAuthContextValue = undefined;
+    capturedBiometricOpts = {};
+    capturedActionOpts = {};
   });
 
   it('throws when useAuth is called outside AuthProvider', () => {
     expect(() => useAuth()).toThrow('useAuth must be used within an AuthProvider');
   });
 
-  it('wraps children in PreferencesProvider and forwards initial theme props', () => {
+  it('wraps children in PreferencesProvider and runs AuthInnerProvider callbacks', () => {
     const el = (AuthProvider as unknown as (p: Record<string, unknown>) => {
-      props: Record<string, unknown>;
+      props: {
+        initialTheme?: string;
+        initialCustomApplied?: boolean;
+        children: { type: (p: { children: unknown }) => { props: { value: Record<string, unknown> } }; props: { children: unknown } };
+      };
     })({
       children: null,
       initialTheme: 'light',
@@ -102,6 +120,16 @@ describe('AuthContext', () => {
     });
     expect(el.props.initialTheme).toBe('light');
     expect(el.props.initialCustomApplied).toBe(true);
+
+    const inner = el.props.children.type(el.props.children.props);
+    expect(inner.props.value.isLoading).toBe(true);
+    expect(inner.props.value.isBiometricsAvailable).toBe(true);
+
+    capturedBiometricOpts.onSessionRestored?.('tok-bio', 'u-99', 'Yoge');
+    expect(mockSyncAppearanceFromCloud).toHaveBeenCalledWith('u-99');
+
+    capturedActionOpts.clearAuthState?.();
+    expect(mockStates.slice(1, 5)).toEqual([null, null, null, null]);
   });
 
   it('merges auth and preferences state and delegates updateCurrency with active userId', async () => {
