@@ -10,10 +10,10 @@ import tools.jackson.databind.json.JsonMapper;
 
 import com.example.expensetracker.domain.budget.repository.BudgetRepository;
 import com.example.expensetracker.domain.expense.repository.ExpenseRepository;
-import com.example.expensetracker.domain.expense.service.transfer.ExpenseExcelReportGenerator;
+import com.example.expensetracker.domain.expense.service.transfer.excel.ExpenseExcelReportGenerator;
 import com.example.expensetracker.domain.expense.service.transfer.ExpenseExportService;
 import com.example.expensetracker.domain.expense.service.transfer.ExpenseExportServiceImpl;
-import com.example.expensetracker.domain.expense.service.transfer.ExpensePdfReportGenerator;
+import com.example.expensetracker.domain.expense.service.transfer.pdf.ExpensePdfReportGenerator;
 import com.example.expensetracker.domain.goal.repository.SavingsGoalRepository;
 import com.example.expensetracker.domain.income.repository.IncomeRepository;
 import com.example.expensetracker.domain.income.service.excel.IncomeExcelReportGenerator;

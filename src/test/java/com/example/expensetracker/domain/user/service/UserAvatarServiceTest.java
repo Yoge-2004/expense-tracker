@@ -1,8 +1,8 @@
 package com.example.expensetracker.domain.user.service;
 
 import com.example.expensetracker.domain.user.model.User;
-import com.example.expensetracker.domain.user.service.profile.UserAvatarService;
-import com.example.expensetracker.domain.user.service.profile.UserAvatarServiceImpl;
+import com.example.expensetracker.domain.user.service.profile.media.UserAvatarService;
+import com.example.expensetracker.domain.user.service.profile.media.UserAvatarServiceImpl;
 import com.example.expensetracker.domain.user.service.profile.UserService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

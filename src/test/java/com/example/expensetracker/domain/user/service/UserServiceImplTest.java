@@ -1,7 +1,7 @@
 package com.example.expensetracker.domain.user.service;
 
 
-import com.example.expensetracker.domain.user.service.profile.UserCascadeDeletionService;
+import com.example.expensetracker.domain.user.service.profile.account.UserCascadeDeletionService;
 import com.example.expensetracker.domain.user.service.profile.UserServiceImpl;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;

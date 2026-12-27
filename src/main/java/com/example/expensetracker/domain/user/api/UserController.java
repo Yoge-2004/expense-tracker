@@ -13,7 +13,7 @@ import com.example.expensetracker.domain.user.security.UserSecurity;
 import com.example.expensetracker.domain.user.service.auth.AccountDeletionReauthVerifier;
 import com.example.expensetracker.domain.user.service.auth.UserRegistrationService;
 import com.example.expensetracker.domain.user.service.auth.UserSecurityPinService;
-import com.example.expensetracker.domain.user.service.profile.UserAccountManagementService;
+import com.example.expensetracker.domain.user.service.profile.account.UserAccountManagementService;
 import com.example.expensetracker.domain.user.service.profile.UserProfileService;
 import com.example.expensetracker.infrastructure.security.oauth.GoogleIdTokenVerifier;
 import com.example.expensetracker.infrastructure.security.ratelimit.RateLimited;

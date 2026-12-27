@@ -1,5 +1,8 @@
 package com.example.expensetracker.domain.user.api;
 
+
+import com.example.expensetracker.domain.user.api.auth.AuthController;
+import com.example.expensetracker.domain.user.api.auth.AuthRegistrationAndRecoveryController;
 import jakarta.servlet.http.HttpServletRequest;
 import com.example.expensetracker.infrastructure.security.web.BrowserSessionCookieService;
 import org.junit.jupiter.api.BeforeEach;

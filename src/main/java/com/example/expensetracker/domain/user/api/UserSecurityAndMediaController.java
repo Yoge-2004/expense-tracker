@@ -8,8 +8,8 @@ import com.example.expensetracker.domain.user.dto.recovery.PinVerificationRespon
 import com.example.expensetracker.domain.user.dto.recovery.SecurityPinRequest;
 import com.example.expensetracker.domain.user.security.UserSecurity;
 import com.example.expensetracker.domain.user.service.auth.UserSecurityPinService;
-import com.example.expensetracker.domain.user.service.profile.UserAppearanceService;
-import com.example.expensetracker.domain.user.service.profile.UserAvatarService;
+import com.example.expensetracker.domain.user.service.profile.media.UserAppearanceService;
+import com.example.expensetracker.domain.user.service.profile.media.UserAvatarService;
 import com.example.expensetracker.infrastructure.security.ratelimit.RateLimited;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;

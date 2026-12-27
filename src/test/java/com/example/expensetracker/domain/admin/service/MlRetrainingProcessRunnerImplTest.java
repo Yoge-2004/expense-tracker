@@ -1,8 +1,8 @@
 package com.example.expensetracker.domain.admin.service;
 
 import com.example.expensetracker.domain.admin.config.MlRetrainingProperties;
-import com.example.expensetracker.domain.admin.service.ml.MlRetrainingProcessRunner;
-import com.example.expensetracker.domain.admin.service.ml.MlRetrainingProcessRunnerImpl;
+import com.example.expensetracker.domain.admin.service.ml.retrain.MlRetrainingProcessRunner;
+import com.example.expensetracker.domain.admin.service.ml.retrain.MlRetrainingProcessRunnerImpl;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 import org.junit.jupiter.api.Test;

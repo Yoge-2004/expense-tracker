@@ -12,7 +12,7 @@ import com.example.expensetracker.domain.user.model.User;
 import com.example.expensetracker.domain.user.model.UserAppearance;
 import com.example.expensetracker.domain.user.repository.UserAppearanceRepository;
 import com.example.expensetracker.domain.user.repository.UserRepository;
-import com.example.expensetracker.domain.user.service.profile.UserAppearanceServiceImpl;
+import com.example.expensetracker.domain.user.service.profile.media.UserAppearanceServiceImpl;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataIntegrityViolationException;

@@ -16,7 +16,7 @@ import org.springframework.beans.factory.ObjectProvider;
 
 import com.example.expensetracker.domain.expense.model.Category;
 import com.example.expensetracker.domain.expense.model.Expense;
-import com.example.expensetracker.domain.expense.service.transfer.ExpensePdfReportGenerator;
+import com.example.expensetracker.domain.expense.service.transfer.pdf.ExpensePdfReportGenerator;
 import com.example.expensetracker.domain.goal.model.SavingsGoal;
 import com.example.expensetracker.domain.income.model.Income;
 import com.example.expensetracker.domain.income.service.pdf.IncomePdfReportGenerator;

@@ -1,5 +1,7 @@
 package com.example.expensetracker.domain.report.service.monthly;
 
+
+import com.example.expensetracker.domain.report.service.monthly.html.MonthlyHtmlReportGenerator;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;

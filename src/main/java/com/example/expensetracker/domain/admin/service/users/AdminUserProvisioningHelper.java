@@ -10,7 +10,7 @@ import com.example.expensetracker.domain.notification.repository.DeviceTokenRepo
 import com.example.expensetracker.domain.user.model.Role;
 import com.example.expensetracker.domain.user.model.User;
 import com.example.expensetracker.domain.user.repository.UserRepository;
-import com.example.expensetracker.domain.user.service.profile.UserAccountManagementService;
+import com.example.expensetracker.domain.user.service.profile.account.UserAccountManagementService;
 import com.example.expensetracker.infrastructure.exception.BadRequestException;
 import com.example.expensetracker.infrastructure.exception.ForbiddenException;
 import com.example.expensetracker.infrastructure.exception.ResourceNotFoundException;

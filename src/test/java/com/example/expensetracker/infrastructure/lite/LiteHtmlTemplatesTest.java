@@ -1,5 +1,7 @@
 package com.example.expensetracker.infrastructure.lite;
 
+
+import com.example.expensetracker.infrastructure.lite.template.LiteHtmlTemplates;
 import com.example.expensetracker.domain.budget.dto.BudgetStatusDto;
 import com.example.expensetracker.domain.expense.model.Category;
 import com.example.expensetracker.domain.expense.model.Expense;

@@ -1,5 +1,7 @@
 package com.example.expensetracker.infrastructure.lite;
 
+
+import com.example.expensetracker.infrastructure.lite.web.LiteWebController;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;

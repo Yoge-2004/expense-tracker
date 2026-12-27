@@ -1,7 +1,7 @@
 package com.example.expensetracker.domain.ai.api;
 
 import com.example.expensetracker.domain.ai.dto.ReceiptTextRequest;
-import com.example.expensetracker.domain.ai.service.ReceiptOcrService;
+import com.example.expensetracker.domain.ai.service.receipt.ReceiptOcrService;
 import com.example.expensetracker.domain.user.security.CustomUserDetailsService;
 import com.example.expensetracker.infrastructure.security.web.BrowserSessionCookieService;
 import com.example.expensetracker.infrastructure.security.jwt.JwtAuthenticationFilter;
