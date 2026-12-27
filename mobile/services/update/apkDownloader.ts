@@ -1,31 +1,23 @@
 /**
  * @file apkDownloader.ts
  * @description Resilient APK download manager (native Android daemon + Expo FileSystem fallback),
- * download warm-up, progress fan-out, integrity verification, and Android package installer bridge.
+ * download warm-up, progress fan-out, and Android package installer bridge.
+ * JS FileSystem fallback, integrity checks, and installer intents live in `./apkJsFallback`.
  */
 
-import Constants from 'expo-constants';
 import * as FileSystem from 'expo-file-system/legacy';
-import * as IntentLauncher from 'expo-intent-launcher';
 import { Linking, Platform } from 'react-native';
 import native from '../../modules/notification-capture';
 import { DownloadProgress, isTrustedGitHubUpdateUrl } from './releaseMetadata';
+import {
+  MIN_APK_BYTES,
+  assertDownloadedApk,
+  downloadApkViaFileSystem,
+  launchApkInstaller,
+  openInstallPermissionSettings,
+} from './apkJsFallback';
 
-/** Smallest plausible size for the app package; anything below is an error page, not an APK. */
-const MIN_APK_BYTES = 1_000_000;
-
-async function assertDownloadedApk(localFileUri: string, expectedBytes?: number | null): Promise<void> {
-  const info = await FileSystem.getInfoAsync(localFileUri);
-  const size = info.exists && typeof (info as { size?: number }).size === 'number'
-    ? (info as { size: number }).size
-    : 0;
-  if (!info.exists || size < MIN_APK_BYTES) {
-    throw new Error('The downloaded update file is incomplete. Please try again.');
-  }
-  if (expectedBytes && expectedBytes > 0 && size !== expectedBytes) {
-    throw new Error('The download did not finish. Please check your connection and try again.');
-  }
-}
+export { launchApkInstaller, openInstallPermissionSettings };
 
 /**
  * Primes DNS, TLS and the CDN for the APK while the popup is still open, so the real download
@@ -48,36 +40,15 @@ export function warmUpDownload(url: string): void {
     .finally(() => clearTimeout(timer));
 }
 
-/** Opens Android's package installer for a file that is already downloaded. */
-export async function launchApkInstaller(localFileUri: string): Promise<void> {
-  const contentUri = await FileSystem.getContentUriAsync(localFileUri);
-  await IntentLauncher.startActivityAsync('android.intent.action.VIEW', {
-    data: contentUri,
-    flags: 1, // FLAG_GRANT_READ_URI_PERMISSION
-    type: 'application/vnd.android.package-archive',
-  });
-}
-
-/** Opens the system screen where the user allows this app to install updates ("Install unknown apps"). */
-export async function openInstallPermissionSettings(): Promise<void> {
-  if (Platform.OS !== 'android') return;
-  if (typeof native?.openInstallPermissionSettings === 'function') {
-    try {
-      if (native.openInstallPermissionSettings()) return;
-    } catch {
-      // Fall back to IntentLauncher below.
-    }
-  }
-  const packageName = Constants.expoConfig?.android?.package;
-  if (!packageName) return;
-  await IntentLauncher.startActivityAsync('android.settings.MANAGE_UNKNOWN_APP_SOURCES', {
-    data: `package:${packageName}`,
-  });
-}
-
 const progressListeners = new Set<(progress: DownloadProgress) => void>();
 let activeDownloadPromise: Promise<string> | null = null;
 let activeDownloadUrl: string | null = null;
+
+function broadcastProgress(progress: DownloadProgress): void {
+  for (const listener of progressListeners) {
+    listener(progress);
+  }
+}
 
 /** Registers a listener for live APK download progress updates. */
 export function addDownloadProgressListener(listener: (progress: DownloadProgress) => void): () => void {
@@ -142,42 +113,31 @@ export async function downloadUpdateApk(
   if (!isTrustedGitHubUpdateUrl(downloadUrl)) {
     throw new Error('Blocked untrusted APK download URL. Updates must come from HTTPS GitHub releases.');
   }
-  if (onProgress) {
-    progressListeners.add(onProgress);
-  }
+  if (onProgress) progressListeners.add(onProgress);
 
-  // Check if complete APK already exists in local storage
   const existing = await checkExistingCompleteApk(expectedBytes);
   if (existing) {
     const total = expectedBytes || 1;
-    const p: DownloadProgress = {
+    broadcastProgress({
       totalBytes: total,
       downloadedBytes: total,
       percent: 100,
       bytesPerSecond: null,
       etaSeconds: 0,
       stage: 'ready',
-    };
-    for (const listener of progressListeners) {
-      listener(p);
-    }
+    });
     if (onProgress) progressListeners.delete(onProgress);
     return existing;
   }
 
-  // If download is already actively in progress for this URL, reuse the existing promise!
   if (activeDownloadPromise && activeDownloadUrl === downloadUrl) {
     try {
-      const result = await activeDownloadPromise;
+      return await activeDownloadPromise;
+    } finally {
       if (onProgress) progressListeners.delete(onProgress);
-      return result;
-    } catch (e) {
-      if (onProgress) progressListeners.delete(onProgress);
-      throw e;
     }
   }
 
-  // Native Android daemon downloader with Range resume, fast redirect caching & notification progress
   if (
     Platform.OS === 'android' &&
     typeof native?.startApkDownload === 'function' &&
@@ -189,17 +149,14 @@ export async function downloadUpdateApk(
       const cleanup = () => subs.forEach((s) => s.remove());
       subs.push(
         native!.addListener!('onUpdateDownloadProgress', (ev) => {
-          const p: DownloadProgress = {
+          broadcastProgress({
             downloadedBytes: Number(ev.downloadedBytes || 0),
             totalBytes: Number(ev.totalBytes || expectedBytes || 0),
             percent: Number(ev.percent || 0),
             bytesPerSecond: typeof ev.bytesPerSecond === 'number' ? ev.bytesPerSecond : null,
             etaSeconds: typeof ev.etaSeconds === 'number' && ev.etaSeconds >= 0 ? ev.etaSeconds : null,
             stage: typeof ev.stage === 'string' ? ev.stage : 'downloading',
-          };
-          for (const listener of progressListeners) {
-            listener(p);
-          }
+          });
         })
       );
       subs.push(
@@ -226,158 +183,30 @@ export async function downloadUpdateApk(
     });
 
     try {
-      const result = await activeDownloadPromise;
+      return await activeDownloadPromise;
+    } finally {
       if (onProgress) progressListeners.delete(onProgress);
-      return result;
-    } catch (e) {
-      if (onProgress) progressListeners.delete(onProgress);
-      throw e;
     }
   }
 
   const targetDir = FileSystem.cacheDirectory || FileSystem.documentDirectory || '';
   const localFileUri = `${targetDir}expense-tracker-update.apk`;
-
   activeDownloadUrl = downloadUrl;
-  activeDownloadPromise = (async () => {
-    try {
-      const maxAttempts = 4;
-      for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-        try {
-          const startedAt = Date.now();
-          let lastSampleAt = startedAt;
-          let lastSampleBytes = 0;
-          let lastNotifAt = 0;
-          let lastNotifPct = -1;
-          let emaBps = 0;
-
-          const pushNotif = (
-            written: number,
-            total: number,
-            percent: number,
-            bps: number,
-            eta: number | null,
-            stage: string,
-            force = false
-          ) => {
-            if (Platform.OS !== 'android' || typeof native?.showUpdateProgressNotification !== 'function') {
-              return;
-            }
-            const now = Date.now();
-            if (!force && lastNotifAt > 0 && now - lastNotifAt < 700 && percent - lastNotifPct < 2) {
-              return;
-            }
-            lastNotifAt = now;
-            lastNotifPct = percent;
-            try {
-              native.showUpdateProgressNotification(
-                written,
-                total,
-                percent,
-                bps,
-                eta ?? -1,
-                stage,
-                versionLabel
-              );
-            } catch {
-              // Non-fatal if notification helper unavailable.
-            }
-          };
-
-          pushNotif(0, expectedBytes || 0, 0, 0, null, attempt > 1 ? `retrying_${attempt}` : 'connecting', true);
-
-          const downloadResumable = FileSystem.createDownloadResumable(
-            downloadUrl,
-            localFileUri,
-            { headers: { 'User-Agent': 'ExpenseTrackerMobileApp', Accept: 'application/octet-stream, */*' } },
-            (downloadProgress) => {
-              const rawTotal = downloadProgress.totalBytesExpectedToWrite;
-              const total = rawTotal > 0 ? rawTotal : (expectedBytes || 0);
-              const written = downloadProgress.totalBytesWritten;
-              const now = Date.now();
-              const dt = now - lastSampleAt;
-              if (dt >= 250) {
-                const delta = written - lastSampleBytes;
-                const instantBps = delta > 0 ? (delta * 1000) / dt : 0;
-                emaBps =
-                  emaBps <= 0
-                    ? instantBps
-                    : delta <= 0 && dt >= 750
-                    ? emaBps * 0.5
-                    : 0.30 * instantBps + 0.70 * emaBps;
-                lastSampleAt = now;
-                lastSampleBytes = written;
-              }
-              const elapsedMs = Math.max(1, now - startedAt);
-              const overallBps = written > 0 ? (written * 1000) / elapsedMs : 0;
-              const displayBps = emaBps > 0 ? emaBps : overallBps;
-              const percent = total > 0 ? Math.min(100, Math.round((written / total) * 100)) : 0;
-              const etaSeconds =
-                total > written && displayBps > 256 ? Math.max(1, Math.round((total - written) / displayBps)) : null;
-              const stage = attempt > 1 ? `retrying_${attempt}` : 'downloading';
-              const p: DownloadProgress = {
-                totalBytes: total,
-                downloadedBytes: written,
-                percent,
-                bytesPerSecond: displayBps > 0 ? displayBps : null,
-                etaSeconds,
-                stage,
-              };
-              pushNotif(written, total, percent, displayBps, etaSeconds, stage, percent >= 100);
-              for (const listener of progressListeners) {
-                listener(p);
-              }
-            }
-          );
-
-          const result = await downloadResumable.downloadAsync();
-          if (!result || result.status !== 200) {
-            const statusCode = result?.status || 500;
-            const err = new Error(`Failed to download APK. Server returned HTTP ${statusCode}`);
-            if (statusCode >= 400 && statusCode < 500) {
-              throw Object.assign(err, { fatal: true });
-            }
-            throw err;
-          }
-          break;
-        } catch (err) {
-          if ((err as { fatal?: boolean })?.fatal || attempt >= maxAttempts) {
-            throw err;
-          }
-          await new Promise((r) => setTimeout(r, attempt * 600));
-        }
-      }
-      if (Platform.OS === 'android') {
-        try {
-          native?.cancelUpdateProgressNotification?.();
-        } catch {
-          // non-fatal
-        }
-        await assertDownloadedApk(localFileUri, expectedBytes);
-      }
-      return localFileUri;
-    } catch (err) {
-      if (Platform.OS === 'android') {
-        try {
-          native?.cancelUpdateProgressNotification?.();
-        } catch {
-          // non-fatal
-        }
-      }
-      throw err;
-    } finally {
-      activeDownloadPromise = null;
-      activeDownloadUrl = null;
-    }
-  })();
+  activeDownloadPromise = downloadApkViaFileSystem({
+    downloadUrl,
+    localFileUri,
+    expectedBytes,
+    versionLabel,
+    onEmitProgress: broadcastProgress,
+  }).finally(() => {
+    activeDownloadPromise = null;
+    activeDownloadUrl = null;
+  });
 
   try {
-    const result = await activeDownloadPromise;
+    return await activeDownloadPromise;
+  } finally {
     if (onProgress) progressListeners.delete(onProgress);
-    return result;
-  } catch (e) {
-    if (onProgress) progressListeners.delete(onProgress);
-    throw e;
   }
 }
 
@@ -402,10 +231,7 @@ export async function installDownloadedApk(
   return 'launched';
 }
 
-/**
- * Downloads the release APK and opens the installer. Resolves with the local file so the caller
- * can reopen the installer without downloading again.
- */
+/** Downloads the release APK and opens the installer. */
 export async function downloadAndInstallApk(
   downloadUrl: string,
   onProgress?: (progress: DownloadProgress) => void,
