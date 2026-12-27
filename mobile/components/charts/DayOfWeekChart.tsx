@@ -130,3 +130,4 @@ export const DayOfWeekChart: React.FC<DayOfWeekProps> = React.memo(({ expenses }
     </View>
   );
 });
+DayOfWeekChart.displayName = 'DayOfWeekChart';

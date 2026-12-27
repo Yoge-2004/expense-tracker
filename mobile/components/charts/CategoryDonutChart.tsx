@@ -202,3 +202,4 @@ export const CategoryDonutChart: React.FC<DonutChartProps> = React.memo(({ expen
     </View>
   );
 });
+CategoryDonutChart.displayName = 'CategoryDonutChart';

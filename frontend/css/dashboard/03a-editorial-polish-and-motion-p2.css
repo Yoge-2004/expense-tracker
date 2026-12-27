@@ -3,6 +3,9 @@
  * @description Modular CSS partial extracted to keep stylesheets <= 250 LOC.
  */
 
+.btn:active,
+.slicer-pill:active,
+.leg-btn:active,
 .nav-btn:active {
   transform: scale(0.96);
 }

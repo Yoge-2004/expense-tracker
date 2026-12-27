@@ -37,7 +37,8 @@ stop_existing_backend() {
 
 stop_existing_backend
 
-export JWT_SECRET="$(openssl rand -hex 32)"
+JWT_SECRET="$(openssl rand -hex 32)"
+export JWT_SECRET
 export CORS_ALLOWED_ORIGINS="${CORS_ALLOWED_ORIGINS:-http://localhost:63342,http://127.0.0.1:63342}"
 export SERVER_PORT="$BACKEND_PORT"
 

@@ -159,3 +159,4 @@ export const BudgetVsActualChart: React.FC<BudgetVsActualProps> = React.memo(({ 
     </View>
   );
 });
+BudgetVsActualChart.displayName = 'BudgetVsActualChart';

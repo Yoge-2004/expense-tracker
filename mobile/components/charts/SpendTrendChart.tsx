@@ -191,3 +191,4 @@ export const SpendTrendChart: React.FC<SpendTrendChartProps> = React.memo(({ exp
     </View>
   );
 });
+SpendTrendChart.displayName = 'SpendTrendChart';

@@ -111,3 +111,4 @@ export const RecurringSplitChart: React.FC<RecurringSplitProps> = React.memo(({ 
     </View>
   );
 });
+RecurringSplitChart.displayName = 'RecurringSplitChart';
