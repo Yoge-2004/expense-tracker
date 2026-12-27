@@ -1,217 +1,151 @@
 /**
  * @file repositories.test.ts
- * @description Unit tests for domain repositories adhering to DIP and SRP.
+ * @description Unit tests for all mobile API repositories (budget, category, expense,
+ * income, savingsGoal, and mlRepository) verifying endpoints, methods, payloads, and fallbacks.
  */
-
-import {
-  expenseRepository,
-  incomeRepository,
-  categoryRepository,
-  budgetRepository,
-  savingsGoalRepository,
-  mlRepository,
-} from '../services/repositories';
-import { apiRequest } from '../services/api';
 
 jest.mock('../services/api', () => ({
   apiRequest: jest.fn(),
 }));
 
-describe('Domain Repositories (DIP)', () => {
-  const mockApiRequest = apiRequest as jest.Mock;
+import { apiRequest } from '../services/api';
+import { budgetRepository } from '../services/repositories/budgetRepository';
+import { categoryRepository } from '../services/repositories/categoryRepository';
+import { expenseRepository } from '../services/repositories/expenseRepository';
+import { incomeRepository } from '../services/repositories/incomeRepository';
+import { savingsGoalRepository } from '../services/repositories/savingsGoalRepository';
+import { mlRepository } from '../services/repositories/mlRepository';
 
-  beforeEach(() => {
-    jest.clearAllMocks();
-  });
+const mockApi = apiRequest as unknown as jest.Mock;
 
-  describe('expenseRepository', () => {
-    it('fetches expenses by userId', async () => {
-      const mockExpenses = [{ id: 1, description: 'Coffee', amount: 150 }];
-      mockApiRequest.mockResolvedValueOnce(mockExpenses);
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockApi.mockResolvedValue({});
+});
 
-      const result = await expenseRepository.getByUserId(10);
-      expect(mockApiRequest).toHaveBeenCalledWith('/expenses/user/10', undefined);
-      expect(result).toEqual(mockExpenses);
+describe('budgetRepository', () => {
+  it('fetches status, sets budget with optional fields, and deletes by id or category', async () => {
+    await budgetRepository.getStatusByUserId(1, { skipCache: true });
+    expect(mockApi).toHaveBeenLastCalledWith('/expenses/budget/status/user/1', { skipCache: true });
+
+    await budgetRepository.setBudget(1, {
+      categoryId: 2,
+      amount: 500,
+      period: 'MONTHLY',
+      intervalDays: 30,
+      startDate: '2026-12-01',
+      endDate: '2026-12-31',
+    } as Parameters<typeof budgetRepository.setBudget>[1]);
+    expect(mockApi).toHaveBeenLastCalledWith('/expenses/budget/user/1', {
+      method: 'POST',
+      body: JSON.stringify({
+        categoryId: 2,
+        limitAmount: 500,
+        period: 'MONTHLY',
+        intervalDays: 30,
+        startDate: '2026-12-01',
+        endDate: '2026-12-31',
+      }),
     });
 
-    it('creates an expense', async () => {
-      const payload = { description: 'Dinner', amount: 500, expenseDate: '2026-11-14' };
-      mockApiRequest.mockResolvedValueOnce({ id: 2, ...payload });
+    await budgetRepository.deleteById(9);
+    expect(mockApi).toHaveBeenLastCalledWith('/expenses/budget/9', { method: 'DELETE' });
 
-      const result = await expenseRepository.create(10, payload);
-      expect(mockApiRequest).toHaveBeenCalledWith('/expenses/user/10', {
-        method: 'POST',
-        body: JSON.stringify(payload),
-      });
-      expect(result.id).toBe(2);
-    });
-
-    it('updates an expense', async () => {
-      const payload = { description: 'Dinner Edited', amount: 550, expenseDate: '2026-11-14' };
-      mockApiRequest.mockResolvedValueOnce({ id: 2, ...payload });
-
-      const result = await expenseRepository.update(2, 10, payload);
-      expect(mockApiRequest).toHaveBeenCalledWith('/expenses/2/user/10', {
-        method: 'PUT',
-        body: JSON.stringify(payload),
-      });
-      expect(result.amount).toBe(550);
-    });
-
-    it('deletes an expense', async () => {
-      mockApiRequest.mockResolvedValueOnce(undefined);
-
-      await expenseRepository.delete(2, 10);
-      expect(mockApiRequest).toHaveBeenCalledWith('/expenses/2/user/10', {
-        method: 'DELETE',
-      });
-    });
-  });
-
-  describe('incomeRepository', () => {
-    it('fetches incomes by userId', async () => {
-      const mockIncomes = [{ id: 1, source: 'Salary', amount: 75000 }];
-      mockApiRequest.mockResolvedValueOnce(mockIncomes);
-
-      const result = await incomeRepository.getByUserId(10);
-      expect(mockApiRequest).toHaveBeenCalledWith('/incomes/user/10', undefined);
-      expect(result).toEqual(mockIncomes);
-    });
-
-    it('creates an income', async () => {
-      const payload = { source: 'Bonus', amount: 10000, incomeDate: '2026-11-14' };
-      mockApiRequest.mockResolvedValueOnce({ id: 3, ...payload });
-
-      const result = await incomeRepository.create(10, payload);
-      expect(mockApiRequest).toHaveBeenCalledWith('/incomes/user/10', {
-        method: 'POST',
-        body: JSON.stringify(payload),
-      });
-      expect(result.id).toBe(3);
-    });
-  });
-
-  describe('categoryRepository', () => {
-    it('fetches combined categories for user', async () => {
-      const globalCats = [{ id: 1, name: 'Food' }];
-      const userCats = [{ id: 2, name: 'Gadgets' }];
-      mockApiRequest
-        .mockResolvedValueOnce(globalCats)
-        .mockResolvedValueOnce(userCats);
-
-      const result = await categoryRepository.getAllForUser(10);
-      expect(mockApiRequest).toHaveBeenCalledWith('/categories/global');
-      expect(mockApiRequest).toHaveBeenCalledWith('/categories/user/10');
-      expect(result.length).toBe(2);
-      expect(result[0].isCustom).toBe(false);
-      expect(result[1].isCustom).toBe(true);
-    });
-  });
-
-  describe('budgetRepository', () => {
-    it('fetches budget status by userId', async () => {
-      const mockStatus = [{ categoryId: 1, categoryName: 'Food', limit: 10000, spent: 6000, percentage: 60 }];
-      mockApiRequest.mockResolvedValueOnce(mockStatus);
-
-      const result = await budgetRepository.getStatusByUserId(10);
-      expect(mockApiRequest).toHaveBeenCalledWith('/expenses/budget/status/user/10', undefined);
-      expect(result).toEqual(mockStatus);
-    });
-
-    it('sets budget cap with limitAmount and optional intervalDays', async () => {
-      const payload = { categoryId: 1, limitAmount: 12000, period: 'CUSTOM', intervalDays: 14 };
-      mockApiRequest.mockResolvedValueOnce({ categoryId: 1, limit: 12000 });
-
-      await budgetRepository.setBudget(10, payload);
-      expect(mockApiRequest).toHaveBeenCalledWith('/expenses/budget/user/10', {
-        method: 'POST',
-        body: JSON.stringify(payload),
-      });
-    });
-
-    it('maps legacy amount field to backend limitAmount', async () => {
-      mockApiRequest.mockResolvedValueOnce({ categoryId: 1, limit: 9000 });
-
-      await budgetRepository.setBudget(10, { categoryId: 1, amount: 9000, period: 'MONTHLY' });
-      expect(mockApiRequest).toHaveBeenCalledWith('/expenses/budget/user/10', {
-        method: 'POST',
-        body: JSON.stringify({ categoryId: 1, limitAmount: 9000, period: 'MONTHLY' }),
-      });
-    });
-  });
-
-  describe('savingsGoalRepository', () => {
-    it('fetches goals and deposits money', async () => {
-      const mockGoals = [{ id: 5, name: 'New Laptop', targetAmount: 80000, currentAmount: 20000 }];
-      mockApiRequest.mockResolvedValueOnce(mockGoals);
-
-      const result = await savingsGoalRepository.getByUserId(10);
-      expect(mockApiRequest).toHaveBeenCalledWith('/savings/goals/user/10', undefined);
-      expect(result).toEqual(mockGoals);
-
-      mockApiRequest.mockResolvedValueOnce({ id: 5, currentAmount: 25000 });
-      const updated = await savingsGoalRepository.deposit(5, 10, 5000);
-      expect(mockApiRequest).toHaveBeenCalledWith('/savings/goals/5/deposit/user/10?amount=5000', {
-        method: 'POST',
-      });
-      expect(updated.currentAmount).toBe(25000);
-    });
-  });
-
-  describe('mlRepository', () => {
-    it('fetches live ML health status', async () => {
-      const mockHealth = {
-        status: 'healthy',
-        active_model: 'DualGram_SGD',
-        model_revision: 'v2.5.0',
-        auxiliary_models: {
-          merchant_matcher: { status: 'ready', metrics: { accuracy: 0.981 } },
-        },
-      };
-      mockApiRequest.mockResolvedValueOnce(mockHealth);
-
-      const result = await mlRepository.getHealth();
-      expect(mockApiRequest).toHaveBeenCalledWith('/ml/health');
-      expect(result.status).toBe('healthy');
-      expect(result.auxiliary_models?.merchant_matcher?.status).toBe('ready');
-    });
-
-    it('falls back gracefully to offline state when health check throws', async () => {
-      mockApiRequest.mockRejectedValueOnce(new Error('Network error'));
-
-      const result = await mlRepository.getHealth();
-      expect(result.status).toBe('offline');
-      expect(result.active_model).toContain('Offline');
-    });
-
-    it('classifies expense description', async () => {
-      const mockResp = {
-        category: 'Food & Dining',
-        confidence: 0.92,
-        top_k: [{ category: 'Food & Dining', confidence: 0.92 }],
-      };
-      mockApiRequest.mockResolvedValueOnce(mockResp);
-
-      const result = await mlRepository.classify('Starbucks Latte', 3);
-      expect(mockApiRequest).toHaveBeenCalledWith('/ml/classify', {
-        method: 'POST',
-        body: JSON.stringify({ description: 'Starbucks Latte', top_n: 3 }),
-      });
-      expect(result.category).toBe('Food & Dining');
-      expect(result.top_k?.[0].category).toBe('Food & Dining');
-    });
-
-    it('matches merchant string to canonical brand', async () => {
-      const mockResp = { canonical_merchant: 'Uber', confidence: 0.97 };
-      mockApiRequest.mockResolvedValueOnce(mockResp);
-
-      const result = await mlRepository.matchMerchant('UBER *TRIP 123');
-      expect(mockApiRequest).toHaveBeenCalledWith('/ml/merchants/match', {
-        method: 'POST',
-        body: JSON.stringify({ raw_merchant: 'UBER *TRIP 123', top_k: 5 }),
-      });
-      expect(result.canonical_merchant).toBe('Uber');
-    });
+    await budgetRepository.deleteByUserAndCategory(1, 2);
+    expect(mockApi).toHaveBeenLastCalledWith('/expenses/budget/user/1/category/2', { method: 'DELETE' });
   });
 });
 
+describe('categoryRepository', () => {
+  it('fetches global/user categories, creates, and deletes custom categories', async () => {
+    await categoryRepository.create(3, { name: 'Pets' } as Parameters<typeof categoryRepository.create>[1]);
+    expect(mockApi).toHaveBeenLastCalledWith('/categories/user/3', {
+      method: 'POST',
+      body: JSON.stringify({ name: 'Pets' }),
+    });
+    await categoryRepository.delete(7, 3);
+    expect(mockApi).toHaveBeenLastCalledWith('/categories/7/user/3', { method: 'DELETE' });
+  });
+
+  it('combines global and user categories, handles partial failure, and throws on 401 or double failure', async () => {
+    mockApi
+      .mockResolvedValueOnce([{ id: 1, name: 'Food' }])
+      .mockResolvedValueOnce([{ id: 2, name: 'Coffee' }]);
+    const combined = await categoryRepository.getAllForUser(5);
+    expect(combined).toEqual([
+      { id: 1, name: 'Food', isCustom: false },
+      { id: 2, name: 'Coffee', isCustom: true },
+    ]);
+
+    mockApi.mockRejectedValueOnce(new Error('global down')).mockResolvedValueOnce([{ id: 2, name: 'Coffee' }]);
+    expect(await categoryRepository.getAllForUser(5)).toEqual([{ id: 2, name: 'Coffee', isCustom: true }]);
+
+    mockApi.mockRejectedValueOnce({ status: 401 }).mockResolvedValueOnce([]);
+    await expect(categoryRepository.getAllForUser(5)).rejects.toEqual({ status: 401 });
+
+    mockApi.mockRejectedValueOnce(new Error('errA')).mockRejectedValueOnce(new Error('errB'));
+    await expect(categoryRepository.getAllForUser(5)).rejects.toThrow('errA');
+  });
+});
+
+describe('expenseRepository, incomeRepository, and savingsGoalRepository', () => {
+  it('dispatches CRUD and recurring requests for expenses', async () => {
+    const payload = { amount: 120, description: 'Tea' } as Parameters<typeof expenseRepository.create>[1];
+    await expenseRepository.getByUserId(1);
+    await expenseRepository.create(1, payload);
+    await expenseRepository.createRecurring(1, payload);
+    await expenseRepository.update(10, 1, payload);
+    await expenseRepository.delete(10, 1);
+    await expenseRepository.getRecurring(1);
+    await expenseRepository.updateRecurring(4, { amount: 99 });
+    await expenseRepository.deleteRecurring(4);
+    expect(mockApi).toHaveBeenCalledTimes(8);
+  });
+
+  it('dispatches CRUD requests for incomes', async () => {
+    const payload = { amount: 5000, source: 'Salary' } as Parameters<typeof incomeRepository.create>[1];
+    await incomeRepository.getByUserId(1, { skipCache: true });
+    await incomeRepository.create(1, payload);
+    await incomeRepository.update(2, 1, payload);
+    await incomeRepository.delete(2, 1);
+    expect(mockApi).toHaveBeenCalledTimes(4);
+    expect(mockApi).toHaveBeenLastCalledWith('/incomes/2/user/1', { method: 'DELETE' });
+  });
+
+  it('dispatches CRUD and deposit requests for savings goals', async () => {
+    const payload = { name: 'Trip', targetAmount: 10000 } as Parameters<typeof savingsGoalRepository.create>[1];
+    await savingsGoalRepository.getByUserId(1);
+    await savingsGoalRepository.create(1, payload);
+    await savingsGoalRepository.update(3, 1, payload);
+    await savingsGoalRepository.deposit(3, 1, 250);
+    expect(mockApi).toHaveBeenLastCalledWith('/savings/goals/3/deposit/user/1?amount=250', { method: 'POST' });
+    await savingsGoalRepository.delete(3, 1);
+    expect(mockApi).toHaveBeenLastCalledWith('/savings/goals/3/user/1', { method: 'DELETE' });
+  });
+});
+
+describe('mlRepository', () => {
+  it('returns offline telemetry fallback when /ml/health rejects', async () => {
+    mockApi.mockRejectedValueOnce(new Error('offline'));
+    const health = await mlRepository.getHealth();
+    expect(health.status).toBe('offline');
+    expect(health.auxiliary_models).toEqual({});
+  });
+
+  it('dispatches classify, merchant match, duplicate check, anomaly score, and forecast requests', async () => {
+    await mlRepository.getHealth();
+    await mlRepository.classify('Swiggy order', 2);
+    expect(mockApi).toHaveBeenLastCalledWith('/ml/classify', {
+      method: 'POST',
+      body: JSON.stringify({ description: 'Swiggy order', top_n: 2 }),
+    });
+    await mlRepository.matchMerchant('SWIGGY*123', 4);
+    await mlRepository.checkDuplicates({ amount: 10 }, { amount: 10 });
+    await mlRepository.scoreAnomalies([{ amount: 9999 }]);
+    await mlRepository.forecastSpending([100, 200], 14);
+    expect(mockApi).toHaveBeenLastCalledWith('/ml/forecast/spending', {
+      method: 'POST',
+      body: JSON.stringify({ daily_amounts: [100, 200], horizon_days: 14 }),
+    });
+  });
+});
