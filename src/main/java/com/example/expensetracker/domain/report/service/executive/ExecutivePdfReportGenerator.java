@@ -11,7 +11,6 @@ import com.example.expensetracker.domain.report.service.transfer.ReportExportStr
 import com.example.expensetracker.infrastructure.logging.LoggingUtils;
 import java.io.ByteArrayOutputStream;
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.List;
@@ -39,8 +38,6 @@ import org.springframework.web.server.ResponseStatusException;
 @Slf4j
 @Component
 public class ExecutivePdfReportGenerator implements ReportExportStrategy {
-
-    private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
 
     private final Clock clock;
 
@@ -104,15 +101,15 @@ public class ExecutivePdfReportGenerator implements ReportExportStrategy {
             addCoverageTable(doc, expenses.size(), incomes.size(), savingsGoals.size(), subscriptions.size(), budgets.size());
             addInsightBox(doc, safeList(d.insights(spend, income, sym)));
 
-            addIncomePdf(doc, incomes, sym);
+            ExecutivePdfLedgerSectionRenderer.addIncomePdf(doc, incomes, sym);
             doc.add(new Paragraph(" "));
-            addExpensePdf(doc, expenses, sym);
+            ExecutivePdfLedgerSectionRenderer.addExpensePdf(doc, expenses, sym);
             doc.add(new Paragraph(" "));
-            addSavingsPdf(doc, savingsGoals, sym);
+            ExecutivePdfLedgerSectionRenderer.addSavingsPdf(doc, savingsGoals, sym);
             doc.add(new Paragraph(" "));
-            addSubscriptionPdf(doc, subscriptions, sym);
+            ExecutivePdfLedgerSectionRenderer.addSubscriptionPdf(doc, subscriptions, sym);
             doc.add(new Paragraph(" "));
-            addBudgetPdf(doc, budgets, sym);
+            ExecutivePdfLedgerSectionRenderer.addBudgetPdf(doc, budgets, sym);
 
             doc.close();
             return out.toByteArray();
@@ -121,18 +118,10 @@ public class ExecutivePdfReportGenerator implements ReportExportStrategy {
             throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Unable to create executive PDF report", ex);
         } finally {
             if (doc != null && doc.isOpen()) {
-                try {
-                    doc.close();
-                } catch (Exception _) {
-                    // Best-effort cleanup
-                }
+                try { doc.close(); } catch (Exception _) { /* Best-effort cleanup */ }
             }
             if (writer != null) {
-                try {
-                    writer.close();
-                } catch (Exception _) {
-                    // Best-effort cleanup
-                }
+                try { writer.close(); } catch (Exception _) { /* Best-effort cleanup */ }
             }
         }
     }
@@ -235,149 +224,7 @@ public class ExecutivePdfReportGenerator implements ReportExportStrategy {
         doc.add(new Paragraph(" "));
     }
 
-    private static void addIncomePdf(Document doc, List<Income> incomes, String s) throws DocumentException {
-        addSectionTitle(doc, "INCOME LEDGER \u00B7 " + incomes.size() + " REVENUE STREAMS");
-        PdfPTable t = createLedgerTable(new float[]{16, 26, 38, 20});
-        head(t, "Date", Element.ALIGN_CENTER);
-        head(t, "Source", Element.ALIGN_LEFT);
-        head(t, "Description", Element.ALIGN_LEFT);
-        head(t, "Amount (" + s + ")", Element.ALIGN_RIGHT);
-
-        BigDecimal totalIncome = BigDecimal.ZERO;
-        for (int i = 0; i < incomes.size(); i++) {
-            Income x = incomes.get(i);
-            boolean z = (i % 2 == 1);
-            BigDecimal amt = nz(x.getAmount());
-            totalIncome = totalIncome.add(amt);
-
-            cell(t, safeDate(x.getIncomeDate()), FONT_DATE, z, Element.ALIGN_CENTER);
-            cell(t, safe(x.getSource()), FONT_CELL_BOLD, z, Element.ALIGN_LEFT);
-            cell(t, safe(x.getDescription()), FONT_MUTED, z, Element.ALIGN_LEFT);
-            cell(t, s + " " + fmt(amt), FONT_AMOUNT_INCOME, z, Element.ALIGN_RIGHT);
-        }
-
-        if (incomes.isEmpty()) {
-            addEmptyLedgerRow(t, 4, "No income streams recorded in this audit period.");
-        } else {
-            addLedgerTotalRow(t, 3, "TOTAL VERIFIED INFLOW (" + s + "):", s + " " + fmt(totalIncome), FONT_TOTAL_INCOME);
-        }
-        doc.add(t);
-    }
-
-    private static void addExpensePdf(Document doc, List<Expense> expenses, String s) throws DocumentException {
-        addSectionTitle(doc, "EXPENSE LEDGER \u00B7 " + expenses.size() + " DISBURSEMENTS");
-        PdfPTable t = createLedgerTable(new float[]{16, 22, 42, 20});
-        head(t, "Date", Element.ALIGN_CENTER);
-        head(t, "Category", Element.ALIGN_LEFT);
-        head(t, "Description", Element.ALIGN_LEFT);
-        head(t, "Amount (" + s + ")", Element.ALIGN_RIGHT);
-
-        BigDecimal totalSpend = BigDecimal.ZERO;
-        for (int i = 0; i < expenses.size(); i++) {
-            Expense x = expenses.get(i);
-            boolean z = (i % 2 == 1);
-            BigDecimal amt = nz(x.getAmount());
-            totalSpend = totalSpend.add(amt);
-
-            cell(t, safeDate(x.getExpenseDate()), FONT_DATE, z, Element.ALIGN_CENTER);
-            cell(t, categoryName(x.getCategory()), FONT_CELL_BOLD, z, Element.ALIGN_LEFT);
-            cell(t, safe(x.getDescription()), FONT_MUTED, z, Element.ALIGN_LEFT);
-            cell(t, s + " " + fmt(amt), FONT_AMOUNT_EXPENSE, z, Element.ALIGN_RIGHT);
-        }
-
-        if (expenses.isEmpty()) {
-            addEmptyLedgerRow(t, 4, "No expense disbursements recorded in this audit period.");
-        } else {
-            addLedgerTotalRow(t, 3, "TOTAL VERIFIED OUTFLOW (" + s + "):", s + " " + fmt(totalSpend), FONT_TOTAL_EXPENSE);
-        }
-        doc.add(t);
-    }
-
-    private static void addSavingsPdf(Document doc, List<SavingsGoal> goals, String s) throws DocumentException {
-        if (goals.isEmpty()) {
-            return;
-        }
-        addSectionTitle(doc, "SAVINGS GOALS & MILESTONES \u00B7 " + goals.size() + " TARGETS");
-        PdfPTable t = createLedgerTable(new float[]{28, 18, 18, 18, 18});
-        head(t, "Goal", Element.ALIGN_LEFT);
-        head(t, "Target (" + s + ")", Element.ALIGN_RIGHT);
-        head(t, "Saved (" + s + ")", Element.ALIGN_RIGHT);
-        head(t, "Progress", Element.ALIGN_CENTER);
-        head(t, "Status", Element.ALIGN_CENTER);
-
-        for (int i = 0; i < goals.size(); i++) {
-            SavingsGoal x = goals.get(i);
-            BigDecimal target = nz(x.getTargetAmount());
-            BigDecimal saved = nz(x.getCurrentAmount());
-            BigDecimal pct = target.signum() > 0
-                    ? saved.multiply(HUNDRED).divide(target, 1, RoundingMode.HALF_UP)
-                    : BigDecimal.ZERO.setScale(1, RoundingMode.HALF_UP);
-            boolean z = (i % 2 == 1);
-
-            cell(t, safe(x.getName()), FONT_CELL_BOLD, z, Element.ALIGN_LEFT);
-            cell(t, s + " " + fmt(target), FONT_MUTED, z, Element.ALIGN_RIGHT);
-            cell(t, s + " " + fmt(saved), FONT_AMOUNT_SAVINGS, z, Element.ALIGN_RIGHT);
-            cell(t, pct.toPlainString() + "%", FONT_AMOUNT_SAVINGS, z, Element.ALIGN_CENTER);
-            cell(t, safe(x.getStatus()), FONT_MUTED, z, Element.ALIGN_CENTER);
-        }
-        doc.add(t);
-    }
-
-    private static void addSubscriptionPdf(Document doc, List<RecurringExpense> subscriptions, String s) throws DocumentException {
-        if (subscriptions.isEmpty()) {
-            return;
-        }
-        addSectionTitle(doc, "RECURRING SUBSCRIPTIONS \u00B7 " + subscriptions.size() + " COMMITMENTS");
-        PdfPTable t = createLedgerTable(new float[]{32, 20, 16, 16, 16});
-        head(t, "Subscription", Element.ALIGN_LEFT);
-        head(t, "Amount (" + s + ")", Element.ALIGN_RIGHT);
-        head(t, "Frequency", Element.ALIGN_CENTER);
-        head(t, "Next Due", Element.ALIGN_CENTER);
-        head(t, "Category", Element.ALIGN_LEFT);
-
-        for (int i = 0; i < subscriptions.size(); i++) {
-            RecurringExpense x = subscriptions.get(i);
-            boolean z = (i % 2 == 1);
-            cell(t, safe(x.getDescription()), FONT_CELL_BOLD, z, Element.ALIGN_LEFT);
-            cell(t, s + " " + fmt(nz(x.getAmount())), FONT_AMOUNT_SUB, z, Element.ALIGN_RIGHT);
-            cell(t, safe(x.getFrequency()), FONT_MUTED, z, Element.ALIGN_CENTER);
-            cell(t, safeDate(x.getNextDueDate()), FONT_MUTED, z, Element.ALIGN_CENTER);
-            cell(t, categoryName(x.getCategory()), FONT_MUTED, z, Element.ALIGN_LEFT);
-        }
-        doc.add(t);
-    }
-
-    private static void addBudgetPdf(Document doc, List<Budget> budgets, String s) throws DocumentException {
-        if (budgets.isEmpty()) {
-            return;
-        }
-        addSectionTitle(doc, "CATEGORY BUDGET ALLOCATIONS \u00B7 " + budgets.size() + " ENVELOPES");
-        PdfPTable t = createLedgerTable(new float[]{28, 22, 20, 30});
-        head(t, "Category", Element.ALIGN_LEFT);
-        head(t, "Limit (" + s + ")", Element.ALIGN_RIGHT);
-        head(t, "Period", Element.ALIGN_CENTER);
-        head(t, "Date Window", Element.ALIGN_CENTER);
-
-        for (int i = 0; i < budgets.size(); i++) {
-            Budget x = budgets.get(i);
-            boolean z = (i % 2 == 1);
-            cell(t, categoryName(x.getCategory()), FONT_CELL_BOLD, z, Element.ALIGN_LEFT);
-            cell(t, s + " " + fmt(nz(x.getLimitAmount())), FONT_AMOUNT_BUDGET, z, Element.ALIGN_RIGHT);
-            cell(t, safe(x.getPeriod()), FONT_MUTED, z, Element.ALIGN_CENTER);
-            cell(t, safeDate(x.getStartDate()) + " to " + safeDate(x.getEndDate()), FONT_MUTED, z, Element.ALIGN_CENTER);
-        }
-        doc.add(t);
-    }
-
-    static String cleanCurrency(String c) {
-        return ExecutivePdfLayoutSupport.cleanCurrency(c);
-    }
-
-    static String safe(String value) {
-        return ExecutivePdfLayoutSupport.safe(value);
-    }
-
-    static String symbol(String c) {
-        return ExecutivePdfLayoutSupport.symbol(c);
-    }
+    static String cleanCurrency(String c) { return ExecutivePdfLayoutSupport.cleanCurrency(c); }
+    static String safe(String value) { return ExecutivePdfLayoutSupport.safe(value); }
+    static String symbol(String c) { return ExecutivePdfLayoutSupport.symbol(c); }
 }
