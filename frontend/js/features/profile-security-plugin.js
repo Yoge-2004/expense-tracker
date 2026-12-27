@@ -3,22 +3,10 @@
  * @description Owns the 3-tab Profile & Security modal: identity, avatar, PIN, WebAuthn passkeys, notification prefs, deletion, and logout.
  * @exports initProfileSecurity
  */
+import { initPasskeysPanel } from "./profile-passkeys-panel.js";
 
 /**
  * Registers Profile & Security modal controls and passkey management.
- *
- * @param {object} deps
- * @param {object} deps.auth AuthService instance
- * @param {object} deps.finance FinanceService instance
- * @param {object} deps.session SessionStore instance
- * @param {object} deps.toast ToastService instance
- * @param {object} deps.soundFx SoundFx instance
- * @param {object} deps.notificationsPlugin Notification plugin handle
- * @param {Function} deps.uiConfirm Glass confirm dialog
- * @param {Function} deps.uiPrompt Glass prompt dialog
- * @param {Function} deps.esc HTML escaper
- * @param {Function} deps.renderAll Dashboard re-renderer
- * @param {Function} deps.refreshData Data reloader
  */
 export function initProfileSecurity({
   auth,
@@ -34,40 +22,7 @@ export function initProfileSecurity({
   refreshData,
 }) {
   const welcome = document.getElementById("welcomeLine");
-  const passkeyDateFmt = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
-
-  async function loadPasskeysList() {
-    const listEl = document.getElementById("passkeyList");
-    const summaryEl = document.getElementById("passkeySummaryText");
-    const clearBtn = document.getElementById("delPasskeyBtn");
-    if (!listEl) return;
-    try {
-      const status = await finance.webauthnStatus();
-      const creds = Array.isArray(status?.credentials) ? status.credentials : [];
-      const count = Number.isFinite(status?.count) ? status.count : creds.length;
-      if (clearBtn) clearBtn.hidden = !status?.enabled && count === 0;
-      if (summaryEl) {
-        summaryEl.textContent = count > 0
-          ? `${count} passkey${count === 1 ? "" : "s"} active — add another device anytime`
-          : "Sign in with fingerprint, face, phone, or security key";
-      }
-      if (!creds.length) {
-        listEl.innerHTML = `<div style="font-size:0.75rem;color:var(--muted);">No passkeys registered on this account yet.</div>`;
-        return;
-      }
-      listEl.innerHTML = creds.map((c, idx) => {
-        const label = esc(c.label || `Passkey #${idx + 1}`);
-        const added = c.createdAt ? `Added ${passkeyDateFmt.format(new Date(c.createdAt))}` : "";
-        const used = c.lastUsedAt ? ` · Last used ${passkeyDateFmt.format(new Date(c.lastUsedAt))}` : "";
-        return `<div class="passkey-item">`
-          + `<div class="passkey-item-meta"><strong>${label}</strong><small>${esc(added + used)}</small></div>`
-          + `<button type="button" class="btn btn-sm" data-del-passkey="${esc(String(c.id))}">Remove</button>`
-          + `</div>`;
-      }).join("");
-    } catch {
-      if (summaryEl) summaryEl.textContent = "Unable to load registered passkeys";
-    }
-  }
+  const { loadPasskeysList } = initPasskeysPanel({ finance, toast, esc });
 
   document.getElementById("saveProfBtn")?.addEventListener("click", async () => {
     const name = document.getElementById("profName").value.trim();
@@ -124,6 +79,7 @@ export function initProfileSecurity({
       toast.error(err.message);
     }
   });
+
   document.getElementById("removeAvatarBtn")?.addEventListener("click", async () => {
     try {
       await finance.deleteAvatar();
@@ -179,38 +135,6 @@ export function initProfileSecurity({
     window.location.replace("index.html");
   }));
 
-  document.getElementById("regPasskeyBtn")?.addEventListener("click", async () => {
-    const labelInput = document.getElementById("passkeyLabelInput");
-    try {
-      await finance.registerPasskey(labelInput?.value || "");
-      if (labelInput) labelInput.value = "";
-      toast.show("Biometric Passkey registered");
-      await loadPasskeysList();
-    } catch (err) {
-      toast.error(err.message);
-    }
-  });
-  document.getElementById("passkeyList")?.addEventListener("click", async (e) => {
-    const btn = e.target.closest("[data-del-passkey]");
-    if (!btn) return;
-    try {
-      await finance.webauthnDeleteOne(btn.dataset.delPasskey);
-      toast.show("Passkey removed");
-      await loadPasskeysList();
-    } catch (err) {
-      toast.error(err.message);
-    }
-  });
-  document.getElementById("delPasskeyBtn")?.addEventListener("click", async () => {
-    try {
-      await finance.webauthnDelete();
-      toast.show("All passkeys removed");
-      await loadPasskeysList();
-    } catch (err) {
-      toast.error(err.message);
-    }
-  });
-
   document.getElementById("saveNotifPrefsBtn")?.addEventListener("click", async () => {
     try {
       await finance.saveNotifPrefs({
@@ -234,10 +158,12 @@ export function initProfileSecurity({
     document.querySelectorAll("#profileModal [data-prof-panel]").forEach((p) => { p.hidden = p.dataset.profPanel !== tab; });
     if (tab === "security") void loadPasskeysList();
   };
+
   document.getElementById("profileTabs")?.addEventListener("click", (e) => {
     const b = e.target.closest("[data-prof-tab]");
     if (b) activateProfileTab(b);
   });
+
   document.getElementById("profileTabs")?.addEventListener("keydown", (e) => {
     const tabs = Array.from(e.currentTarget.querySelectorAll('[role="tab"]'));
     const idx = tabs.indexOf(document.activeElement);
