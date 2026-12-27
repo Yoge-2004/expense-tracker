@@ -1,43 +1,22 @@
 /**
  * @file LoansSection.tsx
  * @description Dedicated Mobile Component for managing Peer Loans & Casual Friend Adjustments.
- * Refactored to adhere to SOLID principles (SRP, DIP, Open/Closed):
- * - Delegates KPI calculations & rendering to `LoanMetricsHeader`.
- * - Delegates filter pills and scrolling to `LoanFilterTabs`.
- * - Delegates individual transaction cards, settlement toggles, and swipe actions to `LoanItemCard`.
- * - Delegates Add/Edit forms and customized push notification settings to `LoanFormModal`.
- * - Delegates previous expense linkage search to `LoanExpensePickerModal`.
- * - Maintains 100% backward-compatible component props interface.
+ * State and mutations live in `useLoansSectionState`; sub-views delegate to `loans/*`.
  */
 
-import React, { useState, useMemo } from 'react';
+import React from 'react';
 import { View } from 'react-native';
 import { ThemedText as Text } from './ThemedText';
 import { Ionicons } from '@expo/vector-icons';
-import * as Haptics from 'expo-haptics';
 import { AppButton, PressScale } from './ui';
-import {
-  LoanAdjustment,
-  createLoan,
-  updateLoan,
-  toggleSettleLoan,
-  deleteLoan,
-  getLoanMetrics,
-} from '../services/loans';
-import { scheduleLoanReminders } from '../services/notifications';
-import { toLocalDateString } from '../utils/date';
-import {
-  LoanExpenseCandidate,
-  LoanFilterTab,
-  LoansSectionProps,
-  ReminderFrequency,
-} from './loans/loansTypes';
+import { LoansSectionProps } from './loans/loansTypes';
 import { loansStyles as styles } from './loans/loansStyles';
 import { LoanMetricsHeader } from './loans/LoanMetricsHeader';
 import { LoanFilterTabs } from './loans/LoanFilterTabs';
 import { LoanItemCard } from './loans/LoanItemCard';
 import { LoanFormModal } from './loans/LoanFormModal';
 import { LoanExpensePickerModal } from './loans/LoanExpensePickerModal';
+import { useLoansSectionState } from './loans/useLoansSectionState';
 
 export type { LoanExpenseCandidate } from './loans/loansTypes';
 
@@ -56,236 +35,23 @@ export const LoansSection: React.FC<LoansSectionProps> = React.memo(({
   showAlert,
 }) => {
   const isLight = theme === 'light';
-
-  // Filter state
-  const [activeFilter, setActiveFilter] = useState<LoanFilterTab>('ALL');
-
-  // Modal form state
-  const [modalVisible, setModalVisible] = useState(false);
-  const [editingLoan, setEditingLoan] = useState<LoanAdjustment | null>(null);
-  const [formType, setFormType] = useState<'LENT' | 'BORROWED'>('LENT');
-  const [formCounterparty, setFormCounterparty] = useState('');
-  const [formAmount, setFormAmount] = useState('');
-  const [formDueDate, setFormDueDate] = useState('');
-  const [formNotes, setFormNotes] = useState('');
-  const [formExpenseId, setFormExpenseId] = useState<number | null>(null);
-  const [formReminderEnabled, setFormReminderEnabled] = useState(false);
-  const [formReminderDate, setFormReminderDate] = useState('');
-  const [formReminderTime, setFormReminderTime] = useState('10:00');
-  const [formReminderFrequency, setFormReminderFrequency] = useState<ReminderFrequency>('DAILY');
-  const [showExpensePicker, setShowExpensePicker] = useState(false);
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [formError, setFormError] = useState<string | null>(null);
-
-  // Compute Loan Category expenses
-  const loanCategoryExpenses = useMemo(() => {
-    return expenses.filter((e) => {
-      const cat = (e.categoryName || '').toLowerCase();
-      const desc = (e.description || '').toLowerCase();
-      return cat.includes('loan') || cat.includes('borrow') || desc.includes('loan to') || desc.includes('loan from');
-    });
-  }, [expenses]);
-
-  // Filtered loans list
-  const filteredLoans = useMemo(() => {
-    return loans.filter((item) => {
-      if (activeFilter === 'LENT') return item.type === 'LENT';
-      if (activeFilter === 'BORROWED') return item.type === 'BORROWED';
-      if (activeFilter === 'PENDING') return !item.isSettled;
-      return true;
-    });
-  }, [loans, activeFilter]);
-
-  // Refresh metrics helper
-  const refreshMetrics = async () => {
-    if (!userId) return;
-    try {
-      const refreshed = await getLoanMetrics(userId);
-      setLoanMetrics(refreshed);
-    } catch {
-      // Non-critical background refresh failure
-    }
-  };
-
-  const handleOpenAddModal = (initialExpense?: LoanExpenseCandidate) => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-    setEditingLoan(null);
-    setFormType('LENT');
-    setFormError(null);
-    if (initialExpense) {
-      setFormExpenseId(initialExpense.id);
-      setFormAmount(String(initialExpense.amount || ''));
-      setFormCounterparty('');
-      setFormNotes(`Split for: ${initialExpense.description || 'Expense'}`);
-      setFormDueDate('');
-    } else {
-      setFormExpenseId(null);
-      setFormCounterparty('');
-      setFormAmount('');
-      setFormDueDate('');
-      setFormNotes('');
-    }
-    setFormReminderEnabled(false);
-    setFormReminderDate('');
-    setFormReminderTime('10:00');
-    setFormReminderFrequency('DAILY');
-    setShowExpensePicker(false);
-    setModalVisible(true);
-  };
-
-  const handleOpenEditModal = (loan: LoanAdjustment) => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-    setEditingLoan(loan);
-    setFormType(loan.type);
-    setFormError(null);
-    setFormCounterparty(loan.counterparty);
-    setFormAmount(String(loan.amount));
-    setFormDueDate(loan.dueDate || '');
-    setFormNotes(loan.notes || '');
-    setFormExpenseId(loan.expenseId || null);
-    setFormReminderEnabled(Boolean(loan.reminderEnabled));
-    setFormReminderDate(loan.reminderDate || '');
-    setFormReminderTime(loan.reminderTime || '10:00');
-    setFormReminderFrequency((loan.reminderFrequency as ReminderFrequency) || 'DAILY');
-    setShowExpensePicker(false);
-    setModalVisible(true);
-  };
-
-  const handleSelectExpense = (exp: LoanExpenseCandidate) => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-    setFormError(null);
-    setFormExpenseId(exp.id);
-    if (!formAmount) {
-      setFormAmount(String(exp.amount));
-    }
-    if (!formNotes) {
-      setFormNotes(`Split from: ${exp.description || 'Expense'}`);
-    }
-    setShowExpensePicker(false);
-  };
-
-  const handleToggleSettle = async (loan: LoanAdjustment) => {
-    if (!userId) return;
-    try {
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
-      const updated = await toggleSettleLoan(loan.id, userId);
-      const nextList = loans.map((l) => (l.id === loan.id ? updated : l));
-      setLoans(nextList);
-      scheduleLoanReminders(nextList, currSymbol).catch(() => {});
-      await refreshMetrics();
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-      showAlert(
-        updated.isSettled ? 'Marked Settled' : 'Reopened Adjustment',
-        `Adjustment with ${loan.counterparty} marked as ${updated.isSettled ? 'settled' : 'pending'}.`,
-        undefined,
-        'success'
-      );
-    } catch (e: unknown) {
-      const msg = e instanceof Error ? e.message : 'Could not update settlement status.';
-      showAlert('Error', msg, undefined, 'error');
-    }
-  };
-
-  const handleDelete = (loan: LoanAdjustment) => {
-    if (!userId) return;
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
-    showAlert(
-      'Delete Adjustment?',
-      `Are you sure you want to delete ${loan.type === 'LENT' ? 'lent record for' : 'borrowed record from'} ${loan.counterparty} (${currSymbol}${Number(loan.amount).toLocaleString()})?`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Delete',
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              await deleteLoan(loan.id, userId);
-              const nextList = loans.filter((l) => l.id !== loan.id);
-              setLoans(nextList);
-              scheduleLoanReminders(nextList, currSymbol).catch(() => {});
-              await refreshMetrics();
-              Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-              showAlert('Deleted', 'Record removed successfully.', undefined, 'success');
-            } catch (e: unknown) {
-              const msg = e instanceof Error ? e.message : 'Could not delete record.';
-              showAlert('Delete Failed', msg, undefined, 'error');
-            }
-          },
-        },
-      ],
-      'destructive'
-    );
-  };
-
-  const handleSave = async () => {
-    if (!userId) return;
-    const name = formCounterparty.trim();
-    const amt = Number.parseFloat(formAmount);
-
-    if (!name) {
-      setFormError('Please enter a friend or contact name.');
-      return;
-    }
-    if (Number.isNaN(amt) || amt <= 0) {
-      setFormError('Please enter a valid amount greater than 0.');
-      return;
-    }
-
-    setFormError(null);
-    setIsSubmitting(true);
-    try {
-      const payload = {
-        counterparty: name,
-        type: formType,
-        amount: amt,
-        adjustmentDate: editingLoan?.adjustmentDate || toLocalDateString(),
-        dueDate: formDueDate.trim() || undefined,
-        notes: formNotes.trim() || undefined,
-        expenseId: formExpenseId || undefined,
-        reminderEnabled: formReminderEnabled,
-        reminderDate: formReminderDate.trim() || formDueDate.trim() || undefined,
-        reminderTime: formReminderTime.trim() || '10:00',
-        reminderFrequency: formReminderFrequency,
-      };
-
-      let nextList = loans;
-      if (editingLoan) {
-        const updated = await updateLoan(editingLoan.id, userId, payload);
-        nextList = loans.map((l) => (l.id === editingLoan.id ? updated : l));
-        setLoans(nextList);
-        showAlert('Updated', 'Peer adjustment updated successfully.', undefined, 'success');
-      } else {
-        const created = await createLoan(userId, payload);
-        nextList = [created, ...loans];
-        setLoans(nextList);
-        showAlert('Created', 'New peer adjustment recorded.', undefined, 'success');
-      }
-
-      scheduleLoanReminders(nextList, currSymbol).catch(() => {});
-      await refreshMetrics();
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-      setFormError(null);
-      setModalVisible(false);
-    } catch (e: unknown) {
-      const msg = e instanceof Error ? e.message : 'Could not save peer adjustment.';
-      setFormError(msg);
-      showAlert('Error', msg, undefined, 'error');
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  const selectedExpenseObj = useMemo(() => {
-    if (!formExpenseId) return null;
-    return expenses.find((e) => e.id === formExpenseId) || null;
-  }, [formExpenseId, expenses]);
+  const state = useLoansSectionState({
+    userId,
+    currSymbol,
+    loans,
+    expenses,
+    setLoans,
+    setLoanMetrics,
+    showAlert,
+  });
 
   return (
     <View style={styles.container}>
-      {/* Header */}
       <View style={styles.headerRow}>
         <View style={{ flex: 1, minWidth: 0, marginRight: 10 }}>
-          <Text display style={[styles.sectionTitle, { color: c.text, fontSize: 22 }]} numberOfLines={1}>Loans &amp; splits</Text>
+          <Text display style={[styles.sectionTitle, { color: c.text, fontSize: 22 }]} numberOfLines={1}>
+            Loans &amp; splits
+          </Text>
           <Text style={[styles.sectionSubtitle, { color: c.textMuted }]}>
             Friend IOUs, splits, and personal loans
           </Text>
@@ -297,11 +63,10 @@ export const LoansSection: React.FC<LoansSectionProps> = React.memo(({
           variant="primary"
           size="sm"
           accessibilityLabel="Add loan adjustment"
-          onPress={() => handleOpenAddModal()}
+          onPress={() => state.handleOpenAddModal()}
         />
       </View>
 
-      {/* KPI Metric Cards */}
       <LoanMetricsHeader
         loanMetrics={loanMetrics}
         loansCount={loans.length}
@@ -310,23 +75,19 @@ export const LoansSection: React.FC<LoansSectionProps> = React.memo(({
         colors={c}
       />
 
-      {/* Loan Category Migration Banner */}
-      {loanCategoryExpenses.length > 0 && (
+      {state.loanCategoryExpenses.length > 0 && (
         <PressScale
           haptic="light"
           scaleTo={0.98}
-          accessibilityLabel={`Convert ${loanCategoryExpenses.length} ${loanCategoryExpenses.length === 1 ? 'transaction' : 'transactions'} tagged as loan`}
-          onPress={() => handleOpenAddModal(loanCategoryExpenses[0])}
-          style={[
-            styles.loanNoticeCard,
-            { backgroundColor: c.cardTotalBg },
-          ]}
+          accessibilityLabel={`Convert ${state.loanCategoryExpenses.length} ${state.loanCategoryExpenses.length === 1 ? 'transaction' : 'transactions'} tagged as loan`}
+          onPress={() => state.handleOpenAddModal(state.loanCategoryExpenses[0])}
+          style={[styles.loanNoticeCard, { backgroundColor: c.cardTotalBg }]}
         >
           <View style={styles.loanNoticeLeft}>
             <Ionicons name="sparkles-outline" size={18} color={c.primary} />
             <View style={{ flex: 1, marginLeft: 10 }}>
               <Text style={[styles.loanNoticeTitle, { color: c.text }]}>
-                {loanCategoryExpenses.length} {loanCategoryExpenses.length === 1 ? 'transaction' : 'transactions'} tagged as &quot;Loan&quot;
+                {state.loanCategoryExpenses.length} {state.loanCategoryExpenses.length === 1 ? 'transaction' : 'transactions'} tagged as &quot;Loan&quot;
               </Text>
               <Text style={[styles.loanNoticeSub, { color: c.textMuted }]}>
                 Convert to peer loans to keep living expenses separated.
@@ -334,24 +95,20 @@ export const LoansSection: React.FC<LoansSectionProps> = React.memo(({
             </View>
           </View>
           <View style={[styles.loanNoticeActionBtn, { backgroundColor: c.primary }]}>
-            <Text style={[styles.loanNoticeActionText, { color: c.onPrimary }]}>
-              Convert
-            </Text>
+            <Text style={[styles.loanNoticeActionText, { color: c.onPrimary }]}>Convert</Text>
           </View>
         </PressScale>
       )}
 
-      {/* Filter Tabs */}
       <LoanFilterTabs
-        activeFilter={activeFilter}
-        onSelectFilter={setActiveFilter}
+        activeFilter={state.activeFilter}
+        onSelectFilter={state.setActiveFilter}
         colors={c}
         theme={theme}
       />
 
-      {/* List / Items Container */}
       <View style={styles.listWrapper}>
-        {filteredLoans.length === 0 ? (
+        {state.filteredLoans.length === 0 ? (
           <View style={styles.emptyState}>
             <Ionicons name="people-outline" size={36} color={c.textMuted} />
             <Text style={[styles.emptyTitle, { color: c.text }]}>No records match</Text>
@@ -362,7 +119,7 @@ export const LoansSection: React.FC<LoansSectionProps> = React.memo(({
             </Text>
           </View>
         ) : (
-          filteredLoans.map((loan) => (
+          state.filteredLoans.map((loan) => (
             <LoanItemCard
               key={loan.id}
               loan={loan}
@@ -370,78 +127,58 @@ export const LoansSection: React.FC<LoansSectionProps> = React.memo(({
               currSymbol={currSymbol}
               isLight={isLight}
               isStealthMode={isStealthMode}
-              onToggleSettle={handleToggleSettle}
-              onEdit={handleOpenEditModal}
-              onDelete={handleDelete}
+              onToggleSettle={state.handleToggleSettle}
+              onEdit={state.handleOpenEditModal}
+              onDelete={state.handleDelete}
             />
           ))
         )}
       </View>
 
-      {/* Add / Edit Modal */}
       <LoanFormModal
-        visible={modalVisible}
-        editingLoan={editingLoan}
-        formType={formType}
-        formCounterparty={formCounterparty}
-        formAmount={formAmount}
-        formDueDate={formDueDate}
-        formNotes={formNotes}
-        formExpenseId={formExpenseId}
-        formReminderEnabled={formReminderEnabled}
-        formReminderDate={formReminderDate}
-        formReminderTime={formReminderTime}
-        formReminderFrequency={formReminderFrequency}
-        selectedExpenseObj={selectedExpenseObj}
+        visible={state.modalVisible}
+        editingLoan={state.editingLoan}
+        formType={state.formType}
+        formCounterparty={state.formCounterparty}
+        formAmount={state.formAmount}
+        formDueDate={state.formDueDate}
+        formNotes={state.formNotes}
+        formExpenseId={state.formExpenseId}
+        formReminderEnabled={state.formReminderEnabled}
+        formReminderDate={state.formReminderDate}
+        formReminderTime={state.formReminderTime}
+        formReminderFrequency={state.formReminderFrequency}
+        selectedExpenseObj={state.selectedExpenseObj}
         hasExpenses={expenses.length > 0}
-        isSubmitting={isSubmitting}
-        formError={formError}
+        isSubmitting={state.isSubmitting}
+        formError={state.formError}
         currSymbol={currSymbol}
         colors={c}
         onClose={() => {
-          setFormError(null);
-          setModalVisible(false);
+          state.setFormError(null);
+          state.setModalVisible(false);
         }}
-        onSave={handleSave}
-        onSetFormType={(next) => {
-          setFormError(null);
-          setFormType(next);
-        }}
-        onSetFormCounterparty={(next) => {
-          setFormError(null);
-          setFormCounterparty(next);
-        }}
-        onSetFormAmount={(next) => {
-          setFormError(null);
-          setFormAmount(next);
-        }}
-        onSetFormDueDate={(next) => {
-          setFormError(null);
-          setFormDueDate(next);
-        }}
-        onSetFormNotes={(next) => {
-          setFormError(null);
-          setFormNotes(next);
-        }}
-        onClearLinkedExpense={() => {
-          setFormError(null);
-          setFormExpenseId(null);
-        }}
-        onOpenExpensePicker={() => setShowExpensePicker(true)}
-        onToggleReminderEnabled={() => setFormReminderEnabled((v) => !v)}
-        onSetReminderFrequency={setFormReminderFrequency}
-        onSetReminderTime={setFormReminderTime}
-        onSetReminderDate={setFormReminderDate}
+        onSave={state.handleSave}
+        onSetFormType={(next) => { state.setFormError(null); state.setFormType(next); }}
+        onSetFormCounterparty={(next) => { state.setFormError(null); state.setFormCounterparty(next); }}
+        onSetFormAmount={(next) => { state.setFormError(null); state.setFormAmount(next); }}
+        onSetFormDueDate={(next) => { state.setFormError(null); state.setFormDueDate(next); }}
+        onSetFormNotes={(next) => { state.setFormError(null); state.setFormNotes(next); }}
+        onClearLinkedExpense={() => { state.setFormError(null); state.setFormExpenseId(null); }}
+        onOpenExpensePicker={() => state.setShowExpensePicker(true)}
+        onToggleReminderEnabled={() => state.setFormReminderEnabled((v) => !v)}
+        onSetReminderFrequency={state.setFormReminderFrequency}
+        onSetReminderTime={state.setFormReminderTime}
+        onSetReminderDate={state.setFormReminderDate}
       />
 
-      {/* Expense Picker Bottom Sheet */}
       <LoanExpensePickerModal
-        visible={showExpensePicker}
+        visible={state.showExpensePicker}
         expenses={expenses}
         colors={c}
         currSymbol={currSymbol}
-        onClose={() => setShowExpensePicker(false)}
-        onSelectExpense={handleSelectExpense}
+        onClose={() => state.setShowExpensePicker(false)}
+        onSelectExpense={state.handleSelectExpense}
       />
     </View>
   );
