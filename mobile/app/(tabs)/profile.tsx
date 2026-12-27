@@ -1,8 +1,8 @@
 /**
  * @file profile.tsx
  * @description Settings, preferences, and account management screen.
- * Delegates state, persistence, and side-effect orchestration to `useProfileController`
- * and settings section rendering to `ProfileSettingsSections`.
+ * Delegates state, persistence, and side-effect orchestration to `useProfileController`,
+ * settings section rendering to `ProfileSettingsSections`, and modal sheets to `ProfileModalsHost`.
  */
 
 import React from 'react';
@@ -11,83 +11,55 @@ import { ThemedTextInput as TextInput, ThemedText as Text } from '../../componen
 import { Ionicons } from '@expo/vector-icons';
 
 import { useProfileController } from '../../hooks/useProfileController';
-import { ApiError, resolveAvatarUrl } from '../../services/api';
+import { resolveAvatarUrl } from '../../services/api';
 import { DISPLAY_VERSION } from '../../services/appUpdate';
 import { ensureColorContrast } from '../../constants/theme';
 import { OfflineBanner } from '../../components/OfflineBanner';
 import { AmbientAura } from '../../components/AmbientAura';
 import { StaggeredView } from '../../components/StaggeredView';
-import { ManageCategoriesModal } from '../../components/ManageCategoriesModal';
 import { ThemedScrollView } from '../../components/ThemedScrollbar';
-import { MonthlyReportModal } from '../../components/MonthlyReportModal';
-import { HelpGuideModal } from '../../components/HelpGuideModal';
-import { AboutModal } from '../../components/AboutModal';
-import { ThemeStudioModal } from '../../components/ThemeStudioModal';
-import { CurrencySelectorModal } from '../../components/profile/CurrencySelectorModal';
-import { CursorStyleModal } from '../../components/profile/CursorStyleModal';
-import { SecurityPinModal } from '../../components/profile/SecurityPinModal';
-import { AvatarEditModal } from '../../components/profile/AvatarEditModal';
-import { DeleteAccountModal } from '../../components/profile/DeleteAccountModal';
 import { ProfileSettingsSections } from '../../components/profile/ProfileSettingsSections';
+import { ProfileModalsHost } from '../../components/profile/ProfileModalsHost';
 import { profileStyles as styles } from '../../components/profile/profileStyles';
 import { AnimatedUnderlineTabs, AnimatedTabPanel } from '../../components/AnimatedUnderlineTabs';
+
+const SETTINGS_TABS = [
+  { key: 'all', label: 'All' },
+  { key: 'appearance', label: 'Style' },
+  { key: 'capture', label: 'Alerts' },
+  { key: 'security', label: 'Security' },
+  { key: 'app', label: 'App' },
+] as const;
+
+const SETTINGS_TAB_KEYS = ['all', 'appearance', 'capture', 'security', 'app'];
 
 /** User profile, appearance studio, security PIN, notification capture, and account settings screen. */
 export default function ProfileScreen() {
   const controller = useProfileController();
   const {
     c,
-    closePinModal,
     contentPadding,
     currItem,
     currency,
     handleCancelEditNickname,
-    handleClearAvatar,
-    handleExecuteDeleteAccount,
     handleOpenAvatarModal,
-    handlePickLocalAvatar,
     handleRetryProfile,
-    handleSaveAvatar,
     handleSaveNickname,
-    handleSavePin,
     hasSecurityPin,
     insets,
     isAtLeastExpanded,
     isAtLeastLarge,
-    isDeletingAccount,
     isEditing,
     isLargeScreen,
     isLight,
     isOffline,
-    isSavingAvatar,
     nickname,
     profilePicture,
     retryingProfile,
     setIsEditing,
     setNickname,
     setSettingsTab,
-    setShowAboutModal,
-    setShowAvatarModal,
-    setShowCategoryModal,
-    setShowCurrencyModal,
-    setShowCursorModal,
-    setShowDeleteModal,
-    setShowHelpModal,
-    setShowReportModal,
-    setShowThemeStudioModal,
     settingsTab,
-    showAboutModal,
-    showAlert,
-    showAvatarModal,
-    showCategoryModal,
-    showCurrencyModal,
-    showCursorModal,
-    showDeleteModal,
-    showHelpModal,
-    showPinModal,
-    showReportModal,
-    showThemeStudioModal,
-    updateCurrency,
     userName,
   } = controller;
 
@@ -111,7 +83,6 @@ export default function ProfileScreen() {
         ]}
         showsVerticalScrollIndicator={false}
       >
-        {/* Offline Banner */}
         {isOffline && (
           <View style={{ marginBottom: 16 }}>
             <OfflineBanner
@@ -122,7 +93,6 @@ export default function ProfileScreen() {
           </View>
         )}
 
-        {/* Header */}
         <View style={styles.header}>
           <Text display style={[styles.pageTitle, { color: c.text }]}>Profile</Text>
           <Text style={[styles.pageSubtitle, { color: c.textMuted }]}>
@@ -130,7 +100,6 @@ export default function ProfileScreen() {
           </Text>
         </View>
 
-        {/* User Card (tonal M3 surface) */}
         <StaggeredView delay={80} direction="up">
           <View style={[styles.userCard, { backgroundColor: c.cardTotalBg }]}>
             <View style={styles.userCardTop}>
@@ -214,15 +183,8 @@ export default function ProfileScreen() {
           </View>
         </StaggeredView>
 
-        {/* Quick Settings Filter (animated hairline underline tabs) */}
         <AnimatedUnderlineTabs
-          tabs={[
-            { key: 'all', label: 'All' },
-            { key: 'appearance', label: 'Style' },
-            { key: 'capture', label: 'Alerts' },
-            { key: 'security', label: 'Security' },
-            { key: 'app', label: 'App' },
-          ]}
+          tabs={[...SETTINGS_TABS]}
           activeKey={settingsTab}
           onChange={setSettingsTab}
           colors={c}
@@ -231,7 +193,7 @@ export default function ProfileScreen() {
 
         <AnimatedTabPanel
           tabKey={settingsTab}
-          tabIndex={['all', 'appearance', 'capture', 'security', 'app'].indexOf(settingsTab)}
+          tabIndex={SETTINGS_TAB_KEYS.indexOf(settingsTab)}
         >
           <ProfileSettingsSections controller={controller} />
         </AnimatedTabPanel>
@@ -258,70 +220,7 @@ export default function ProfileScreen() {
         />
       )}
 
-      {/* Profile Avatar Modal */}
-      <AvatarEditModal
-        visible={showAvatarModal}
-        colors={c}
-        userName={userName}
-        profilePicture={profilePicture}
-        isSaving={isSavingAvatar}
-        onClose={() => setShowAvatarModal(false)}
-        onPickLocalAvatar={handlePickLocalAvatar}
-        onSaveAvatarUrl={handleSaveAvatar}
-        onClearAvatar={handleClearAvatar}
-      />
-
-      {/* Currency Picker Modal */}
-      <CurrencySelectorModal
-        visible={showCurrencyModal}
-        currency={currency}
-        colors={c}
-        onClose={() => setShowCurrencyModal(false)}
-        onSelectCurrency={async (code) => {
-          try {
-            await updateCurrency(code);
-            setShowCurrencyModal(false);
-          } catch (e: unknown) {
-            const msg = e instanceof ApiError ? e.message : 'Could not update your currency.';
-            showAlert('Currency Update Failed', msg, undefined, 'error');
-          }
-        }}
-      />
-
-      {/* Security PIN Setup Modal */}
-      <SecurityPinModal
-        visible={showPinModal}
-        colors={c}
-        hasExistingPin={hasSecurityPin}
-        onClose={closePinModal}
-        onSavePin={handleSavePin}
-        showAlert={showAlert}
-      />
-
-      {/* Delete Account Modal */}
-      <DeleteAccountModal
-        visible={showDeleteModal}
-        colors={c}
-        isDeleting={isDeletingAccount}
-        onClose={() => setShowDeleteModal(false)}
-        onDeleteAccount={handleExecuteDeleteAccount}
-      />
-
-      <MonthlyReportModal visible={showReportModal} onClose={() => setShowReportModal(false)} />
-      <ManageCategoriesModal
-        visible={showCategoryModal}
-        onClose={() => setShowCategoryModal(false)}
-        onCategoriesUpdated={() => { }}
-      />
-      <HelpGuideModal visible={showHelpModal} onClose={() => setShowHelpModal(false)} />
-      <AboutModal visible={showAboutModal} onClose={() => setShowAboutModal(false)} />
-      <ThemeStudioModal visible={showThemeStudioModal} onClose={() => setShowThemeStudioModal(false)} />
-      <CursorStyleModal
-        visible={showCursorModal}
-        onClose={() => setShowCursorModal(false)}
-        colors={c}
-        isLight={isLight}
-      />
+      <ProfileModalsHost controller={controller} />
     </View>
   );
 }
