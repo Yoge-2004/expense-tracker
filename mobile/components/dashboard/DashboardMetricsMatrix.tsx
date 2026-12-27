@@ -1,12 +1,12 @@
 import React, { memo, useMemo, useState } from 'react';
 import { View, useWindowDimensions } from 'react-native';
-import Svg, { Circle } from 'react-native-svg';
 import { Ionicons } from '@expo/vector-icons';
 import { ThemedText as Text } from '../ThemedText';
 import { ThemeColors, ensureColorContrast, radius } from '../../constants/theme';
 import { StaggeredView } from '../StaggeredView';
 import { CategoryIcon, PressScale } from '../ui';
 import { MetricsHeroCard } from './MetricsHeroCard';
+import { DashboardBentoRow } from './DashboardBentoRow';
 import {
   buildSmoothSparkPaths,
   metricsMatrixStyles as styles,
@@ -172,137 +172,23 @@ export const DashboardMetricsMatrix = memo(function DashboardMetricsMatrix({
           formatMoney={money}
         />
 
-        {/* Interactive Data-Rich 2-up Bento Row */}
-        <View style={styles.bentoRow}>
-          <PressScale
-            onPress={onPressAnalytics}
-            disabled={!onPressAnalytics}
-            haptic="light"
-            scaleTo={0.97}
-            style={[
-              styles.bentoCard,
-              {
-                backgroundColor: c.card,
-                borderWidth: 1,
-                borderColor: c.border,
-                borderTopColor: safeInk + '40',
-              },
-            ]}
-            accessibilityLabel={`Safe daily spend ${money(safeDailySpend)}. Open analytics`}
-          >
-            <View style={[styles.bentoContent, isCompact && styles.bentoContentCompact]}>
-              <View style={styles.bentoMeta}>
-                <Text style={[styles.metricLabel, { color: c.textMuted }]} numberOfLines={1}>
-                  Safe / day
-                </Text>
-                <Text
-                  numeric
-                  adjustsFontSizeToFit
-                  minimumFontScale={0.72}
-                  style={[styles.metricVal, { color: safeInk }]}
-                  numberOfLines={1}
-                >
-                  {isStealthMode ? `${currSymbol}•••` : `${currSymbol}${money(safeDailySpend)}`}
-                </Text>
-                <Text style={[styles.metricHint, { color: c.textMuted }]} numberOfLines={1}>
-                  {safeDailySpend <= 0 ? 'Over pace' : 'Daily cushion'}
-                </Text>
-              </View>
+        <DashboardBentoRow
+          colors={c}
+          currSymbol={currSymbol}
+          isStealthMode={isStealthMode}
+          isCompact={isCompact}
+          safeDailySpend={safeDailySpend}
+          dailyBurn={dailyBurn}
+          safeInk={safeInk}
+          metricOutInk={metricOutInk}
+          ringR={ringR}
+          ringCirc={ringCirc}
+          ringDashOffset={ringDashOffset}
+          bars={bars}
+          formatMoney={money}
+          onPressAnalytics={onPressAnalytics}
+        />
 
-              <View style={styles.ringWrap}>
-                <Svg width={42} height={42} viewBox="0 0 42 42">
-                  <Circle
-                    cx={21}
-                    cy={21}
-                    r={ringR}
-                    stroke={c.trackBg}
-                    strokeWidth={4}
-                    fill="none"
-                  />
-                  <Circle
-                    cx={21}
-                    cy={21}
-                    r={ringR}
-                    stroke={safeInk}
-                    strokeWidth={4}
-                    strokeDasharray={ringCirc}
-                    strokeDashoffset={ringDashOffset}
-                    strokeLinecap="round"
-                    rotation={-90}
-                    origin="21, 21"
-                    fill="none"
-                  />
-                </Svg>
-                <Ionicons
-                  name="shield-checkmark-outline"
-                  size={13}
-                  color={safeInk}
-                  style={styles.ringIcon}
-                />
-              </View>
-            </View>
-          </PressScale>
-
-          <PressScale
-            onPress={onPressAnalytics}
-            disabled={!onPressAnalytics}
-            haptic="light"
-            scaleTo={0.97}
-            style={[
-              styles.bentoCard,
-              {
-                backgroundColor: c.card,
-                borderWidth: 1,
-                borderColor: c.border,
-                borderTopColor: c.primary + '44',
-              },
-            ]}
-            accessibilityLabel={`Daily burn ${money(dailyBurn)}. Open analytics`}
-          >
-            <View style={[styles.bentoContent, isCompact && styles.bentoContentCompact]}>
-              <View style={styles.bentoMeta}>
-                <Text style={[styles.metricLabel, { color: c.textMuted }]} numberOfLines={1}>
-                  Daily burn
-                </Text>
-                <Text
-                  numeric
-                  adjustsFontSizeToFit
-                  minimumFontScale={0.72}
-                  style={[styles.metricVal, { color: c.text }]}
-                  numberOfLines={1}
-                >
-                  {isStealthMode ? `${currSymbol}•••` : `${currSymbol}${money(dailyBurn)}`}
-                </Text>
-                <Text style={[styles.metricHint, { color: c.textMuted }]} numberOfLines={1}>
-                  7-day rhythm
-                </Text>
-              </View>
-
-              {bars.length > 0 ? (
-                <View style={styles.sparkBars}>
-                  {bars.map((b, i) => (
-                    <View
-                      key={i}
-                      style={[
-                        styles.sparkBar,
-                        {
-                          height: Math.round(6 + b.pct * 24),
-                          backgroundColor: b.isToday ? metricOutInk : c.primary + '55',
-                        },
-                      ]}
-                    />
-                  ))}
-                </View>
-              ) : (
-                <View style={[styles.fallbackIcon, { backgroundColor: c.danger + '1A' }]}>
-                  <Ionicons name="flame-outline" size={16} color={metricOutInk} />
-                </View>
-              )}
-            </View>
-          </PressScale>
-        </View>
-
-        {/* Interactive Top Category Share Card */}
         <PressScale
           onPress={() => {
             if (hasRealTopCat && onPressTopCategory) onPressTopCategory(resolvedTopName);
