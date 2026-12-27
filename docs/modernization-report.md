@@ -36,7 +36,7 @@ against the code for a real problem the feature would solve. Items where the pro
 - **CSS:** 19 `100vh` against 11 `dvh` (mobile address bar), 0 `light-dark()`, 0 `text-wrap: balance`. `dvh` can be added as a progressive fallback per site.
 - **Web APIs:** 20 hand-built query strings with 0 `URLSearchParams`; 1 `AbortController` (stale responses can overwrite newer ones); 0 `ResizeObserver` for charts.
 - **PWA:** manifest has no `shortcuts` or `share_target` (sharing a receipt photo to the app); service worker has no `navigationPreload`.
-- **Mobile:** 10 `FlatList` and no `FlashList` (measure first); 66 uses of `any` and no `satisfies`; 106 `useMemo`/`useCallback` and 46 `memo` that React Compiler can replace (check Expo SDK 58 support).
+- **Mobile:** 10 `FlatList` and no `FlashList` (measure first); 66 uses of `any` and no `satisfies`; 106 `useMemo`/`useCallback` and 46 `memo` that React Compiler can replace (check Expo SDK 59 support).
 - **Tests:** 671 `assertEquals` against 19 AssertJ; 0 `MockMvcTester`. Testcontainers is not needed while CI provides PostgreSQL.
 - **Repository hygiene:** no formatter or quality gate in the Maven build (Spotless, Error Prone, NullAway, dependency-check), 31 GitHub Actions pinned by tag and 1 by commit SHA. Added in this change: Dependabot for all ecosystems, cancellation of superseded pull-request CI runs, and `.editorconfig`.
 
