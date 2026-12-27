@@ -8,8 +8,6 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.time.format.ResolverStyle;
-import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -22,14 +20,14 @@ import org.apache.poi.ss.usermodel.Row;
 
 /**
  * Shared parsing and data normalization utilities for batch imports (CSV, Excel, JSON).
- * Centralizes low-level tokenization, bounded RFC-4180 multiline CSV record reading, cell extraction,
- * locale-deterministic strict date parsing, locale-aware monetary parsing, and bank narration cleanup.
+ * Centralizes locale-deterministic strict date parsing, locale-aware monetary parsing,
+ * bank narration cleanup, and delegates CSV/POI cell extraction to {@link ImportCsvAndCellSupport}.
  *
  * @author Yogeshwaran
  */
 public final class ImportParsingSupport {
 
-    static final int MAX_MULTILINE_RECORD_CHARS = 65_536;
+    static final int MAX_MULTILINE_RECORD_CHARS = ImportCsvAndCellSupport.MAX_MULTILINE_RECORD_CHARS;
     private static final BigDecimal MAX_IMPORT_AMOUNT = new BigDecimal("1000000000000");
 
     private ImportParsingSupport() {}
@@ -41,7 +39,6 @@ public final class ImportParsingSupport {
     private static final Pattern NARRATION_PREFIX = Pattern.compile("(?i)^(?:UPI/|POS|NEFT|RTGS|IMPS|ACH|BIL/|INF/|INB/|CMS/|TXN:?)\\s*");
     private static final Pattern NARRATION_NOISE_TOKENS = Pattern.compile("(?i)\\b(?:DR|CR|REF|UTR|RRN|TXN|NO|MB|BRN)[0-9A-Z]{6,}\\b");
     private static final Pattern MULTI_SPACE = Pattern.compile("\\s{2,}");
-    private static final Pattern NON_ALNUM = Pattern.compile("[^a-z0-9]");
     private static final Pattern AMOUNT_CLEANUP = Pattern.compile("[^0-9.,\\-+]");
 
     private static DateTimeFormatter strictFormatter(String pattern) {
@@ -95,7 +92,6 @@ public final class ImportParsingSupport {
         clean = NARRATION_PREFIX.matcher(clean).replaceFirst("");
         clean = NARRATION_NOISE_TOKENS.matcher(clean).replaceAll("");
         clean = MULTI_SPACE.matcher(clean).replaceAll(" ").trim();
-
         return clean.isEmpty() ? "Bank Transaction" : clean;
     }
 
@@ -154,19 +150,12 @@ public final class ImportParsingSupport {
             return ldt == null ? null : ldt.toLocalDate();
         }
         String fallbackStr = getCellValueAsString(cell).trim();
-        if (fallbackStr.isEmpty()) {
-            return null;
-        }
-        return parseDateString(fallbackStr);
+        return fallbackStr.isEmpty() ? null : parseDateString(fallbackStr);
     }
 
     /**
      * Parses a monetary amount string supporting currency symbols, US thousands commas ({@code 1,234.56}),
      * European decimal commas ({@code 12,50} or {@code 1.234,50}), and accounting parentheses ({@code (45.00)}).
-     *
-     * @param raw raw cell or CSV token
-     * @return parsed {@link BigDecimal}, or {@code null} if {@code raw} is null or blank
-     * @throws IllegalArgumentException if the token is malformed or out of supported range
      */
     public static BigDecimal parseAmountString(String raw) {
         if (raw == null || raw.isBlank()) {
@@ -197,8 +186,7 @@ public final class ImportParsingSupport {
             int digitsAfterComma = cleaned.length() - lastComma - 1;
             if (digitsAfterComma == 1 || digitsAfterComma == 2) {
                 String intPart = cleaned.substring(0, lastComma).replace(".", "").replace(",", "");
-                String fracPart = cleaned.substring(lastComma + 1);
-                normalized = intPart + "." + fracPart;
+                normalized = intPart + "." + cleaned.substring(lastComma + 1);
             } else {
                 normalized = cleaned.replace(",", "");
             }
@@ -220,196 +208,38 @@ public final class ImportParsingSupport {
         }
     }
 
-    /**
-     * Reads one logical CSV record from {@code reader}, spanning multiple physical lines when
-     * an RFC-4180 quoted field contains embedded line breaks. Strips a leading UTF-8 BOM if present.
-     */
+    /** Reads one logical CSV record from {@code reader}, handling RFC-4180 multiline quotes and BOM. */
     public static String readCsvRecord(BufferedReader reader) throws IOException {
-        String line = reader.readLine();
-        if (line == null) {
-            return null;
-        }
-        if (!line.isEmpty() && line.charAt(0) == '\uFEFF') {
-            line = line.substring(1);
-        }
-        if (!hasUnclosedQuotes(line)) {
-            return line;
-        }
-        StringBuilder record = new StringBuilder(line);
-        String continuation;
-        while (hasUnclosedQuotes(record) && (continuation = reader.readLine()) != null) {
-            if (record.length() + continuation.length() + 1 > MAX_MULTILINE_RECORD_CHARS) {
-                throw new IllegalArgumentException(
-                        "CSV record has an unclosed quote or exceeds the maximum supported length");
-            }
-            record.append('\n').append(continuation);
-        }
-        return record.toString();
-    }
-
-    private static boolean hasUnclosedQuotes(CharSequence text) {
-        boolean inQuotes = false;
-        int len = text.length();
-        for (int i = 0; i < len; i++) {
-            if (text.charAt(i) == '"') {
-                if (inQuotes && i + 1 < len && text.charAt(i + 1) == '"') {
-                    i++;
-                } else {
-                    inQuotes = !inQuotes;
-                }
-            }
-        }
-        return inQuotes;
+        return ImportCsvAndCellSupport.readCsvRecord(reader);
     }
 
     /** Executes {@code parseCsvLine} (parse csv line). */
     public static List<String> parseCsvLine(String line) {
-        List<String> tokens = new ArrayList<>();
-        if (line == null) {
-            return tokens;
-        }
-        StringBuilder sb = new StringBuilder();
-        boolean inQuotes = false;
-        for (int i = 0; i < line.length(); i++) {
-            char c = line.charAt(i);
-            if (c == '"') {
-                if (inQuotes && i + 1 < line.length() && line.charAt(i + 1) == '"') {
-                    sb.append('"');
-                    i++;
-                } else {
-                    inQuotes = !inQuotes;
-                }
-            } else if (c == ',' && !inQuotes) {
-                tokens.add(sb.toString().trim());
-                sb.setLength(0);
-            } else {
-                sb.append(c);
-            }
-        }
-        tokens.add(sb.toString().trim());
-        return tokens;
+        return ImportCsvAndCellSupport.parseCsvLine(line);
     }
 
     /** Executes {@code parseHeader} (parse header). */
     public static Map<String, Integer> parseHeader(String headerLine) {
-        Map<String, Integer> col = new HashMap<>();
-        List<String> headers = parseCsvLine(headerLine);
-        for (int i = 0; i < headers.size(); i++) {
-            String name = headers.get(i).replace("\"", "").trim().toLowerCase(Locale.ROOT);
-            col.put(name, i);
-        }
-        return col;
+        return ImportCsvAndCellSupport.parseHeader(headerLine);
     }
 
     /** Retrieves column. */
     public static Integer findColumn(Map<String, Integer> colMap, String... candidates) {
-        if (colMap == null || colMap.isEmpty() || candidates == null) {
-            return null;
-        }
-        for (String c : candidates) {
-            if (c != null && colMap.containsKey(c)) {
-                return colMap.get(c);
-            }
-        }
-        for (String c : candidates) {
-            if (c == null) {
-                continue;
-            }
-            String candClean = NON_ALNUM.matcher(c.toLowerCase(Locale.ROOT)).replaceAll("");
-            for (Map.Entry<String, Integer> entry : colMap.entrySet()) {
-                String keyClean = NON_ALNUM.matcher(entry.getKey().toLowerCase(Locale.ROOT)).replaceAll("");
-                if (keyClean.equals(candClean) || keyClean.startsWith(candClean) || keyClean.contains(candClean)) {
-                    return entry.getValue();
-                }
-            }
-        }
-        return null;
+        return ImportCsvAndCellSupport.findColumn(colMap, candidates);
     }
 
     /** Returns the cell value as string. */
     public static String getCellValueAsString(Cell cell) {
-        if (cell == null) {
-            return "";
-        }
-        return switch (cell.getCellType()) {
-            case STRING -> cell.getStringCellValue().trim();
-            case NUMERIC -> formatNumericCell(cell);
-            case BOOLEAN -> String.valueOf(cell.getBooleanCellValue());
-            case FORMULA -> formatFormulaCell(cell);
-            default -> "";
-        };
-    }
-
-    private static String formatNumericCell(Cell cell) {
-        if (DateUtil.isCellDateFormatted(cell)) {
-            LocalDateTime ldt = cell.getLocalDateTimeCellValue();
-            return ldt == null ? "" : ldt.toLocalDate().toString();
-        }
-        double num = cell.getNumericCellValue();
-        if (!Double.isFinite(num)) {
-            return "";
-        }
-        if (num == Math.rint(num) && num >= Long.MIN_VALUE && num <= Long.MAX_VALUE) {
-            return String.valueOf((long) num);
-        }
-        return BigDecimal.valueOf(num).stripTrailingZeros().toPlainString();
-    }
-
-    private static String formatFormulaCell(Cell cell) {
-        CellType cached = cell.getCachedFormulaResultType();
-        if (cached == CellType.STRING) {
-            return cell.getStringCellValue().trim();
-        }
-        if (cached == CellType.NUMERIC) {
-            return formatNumericCell(cell);
-        }
-        if (cached == CellType.BOOLEAN) {
-            return String.valueOf(cell.getBooleanCellValue());
-        }
-        return "";
+        return ImportCsvAndCellSupport.getCellValueAsString(cell);
     }
 
     /** Executes {@code parseCellAmount} (parse cell amount). */
     public static BigDecimal parseCellAmount(Cell cell) {
-        if (cell == null) {
-            return null;
-        }
-        return switch (cell.getCellType()) {
-            case NUMERIC -> finiteBigDecimal(cell.getNumericCellValue());
-            case STRING -> parseAmountString(cell.getStringCellValue());
-            case FORMULA -> parseFormulaAmount(cell);
-            default -> null;
-        };
-    }
-
-    private static BigDecimal parseFormulaAmount(Cell cell) {
-        CellType cached = cell.getCachedFormulaResultType();
-        if (cached == CellType.NUMERIC) {
-            return finiteBigDecimal(cell.getNumericCellValue());
-        }
-        if (cached == CellType.STRING) {
-            return parseAmountString(cell.getStringCellValue());
-        }
-        return null;
-    }
-
-    private static BigDecimal finiteBigDecimal(double value) {
-        if (!Double.isFinite(value)) {
-            return null;
-        }
-        return BigDecimal.valueOf(value);
+        return ImportCsvAndCellSupport.parseCellAmount(cell);
     }
 
     /** Checks whether row empty. */
     public static boolean isRowEmpty(Row row) {
-        if (row == null) {
-            return true;
-        }
-        for (Cell c : row) {
-            if (!getCellValueAsString(c).isBlank()) {
-                return false;
-            }
-        }
-        return true;
+        return ImportCsvAndCellSupport.isRowEmpty(row);
     }
 }
