@@ -19,7 +19,7 @@ export {
 } from './themeColorUtils';
 export type { CategoryIconName } from './themeColorUtils';
 
-export { FontPresets, Fonts, spacing, radius, hitSlop } from './themeTypography';
+export { FontPresets, Fonts, typeScale, spacing, radius, hitSlop } from './themeTypography';
 export type { FontChoice, FontTokens } from './themeTypography';
 
 export type ThemeName = 'dark' | 'light';
@@ -77,10 +77,10 @@ type OnColorKey = 'onSuccess' | 'onWarning' | 'onDanger' | 'onAccent' | 'onHighl
 const BaseColors: Record<ThemeName, Omit<ThemeColors, OnColorKey>> = {
   dark: {
     bg: '#110A14',
-    card: '#231729',
-    cardHover: '#312138',
-    surface: '#2A1C31',
-    surfaceHover: '#36243E',
+    card: '#2C1F33',
+    cardHover: '#3A2A43',
+    surface: '#362640',
+    surfaceHover: '#43304F',
     border: 'rgba(218, 165, 203, 0.20)',
     borderAccent: 'rgba(218, 165, 203, 0.42)',
     ink: '#F6EFF4',

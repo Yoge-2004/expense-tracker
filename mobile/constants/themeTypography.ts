@@ -76,6 +76,16 @@ export const FontPresets: Record<FontChoice, FontTokens> = {
 
 export const Fonts: FontTokens = FontPresets.grotesk;
 
+/** Canonical type-scale tokens (dp/pt) so screens avoid arbitrary font sizes. */
+export const typeScale = {
+  micro: 11,
+  caption: 12,
+  label: 13,
+  body: 15,
+  title: 20,
+  display: 32,
+} as const;
+
 /** Canonical spacing, corner-radius, and minimum touch-target tokens. */
 export const spacing = {
   xs: 4,
