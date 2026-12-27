@@ -3,8 +3,6 @@ package com.example.expensetracker.domain.report.service.transfer;
 import com.example.expensetracker.domain.expense.service.transfer.ExpenseExportService;
 import com.example.expensetracker.domain.income.service.IncomeExportService;
 import com.example.expensetracker.domain.report.dto.TransferJobDto;
-import com.example.expensetracker.domain.report.service.executive.ExecutiveReportData;
-import com.example.expensetracker.domain.report.service.executive.ExecutiveReportDateRange;
 import com.example.expensetracker.domain.report.service.executive.ExecutiveReportService;
 import com.example.expensetracker.domain.report.service.statement.FinancialStatementExportService;
 import com.example.expensetracker.domain.report.service.transfer.TransferJobSupport.JobRecord;
@@ -22,7 +20,6 @@ import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.UUID;
@@ -32,11 +29,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicLong;
 
-import static com.example.expensetracker.domain.report.service.transfer.TransferJobSupport.CSV_MEDIA_TYPE;
-import static com.example.expensetracker.domain.report.service.transfer.TransferJobSupport.JSON_MEDIA_TYPE;
 import static com.example.expensetracker.domain.report.service.transfer.TransferJobSupport.NEWEST_FIRST;
-import static com.example.expensetracker.domain.report.service.transfer.TransferJobSupport.PDF_MEDIA_TYPE;
-import static com.example.expensetracker.domain.report.service.transfer.TransferJobSupport.XLSX_MEDIA_TYPE;
 import static com.example.expensetracker.domain.report.service.transfer.TransferJobSupport.normalizeExportFormat;
 import static com.example.expensetracker.domain.report.service.transfer.TransferJobSupport.normalizeImportFormat;
 import static com.example.expensetracker.domain.report.service.transfer.TransferJobSupport.normalizeImportKind;
@@ -44,11 +37,6 @@ import static com.example.expensetracker.domain.report.service.transfer.Transfer
 
 /**
  * Manages asynchronous, resumable background export and import jobs.
- *
- * <p>Decouples heavy Excel/PDF/CSV generation and file ingestion from HTTP request lifecycles
- * so closing the browser tab or mobile app never wastes CPU work or drops the result.
- * Completed export artifacts are retained in bounded memory for {@link #ARTIFACT_TTL} and
- * automatically evicted to prevent unbounded memory growth.</p>
  */
 @Slf4j
 @Service
@@ -56,7 +44,6 @@ public class TransferJobService {
 
     public static final String TYPE_EXPORT = "EXPORT";
     public static final String TYPE_IMPORT = "IMPORT";
-
     public static final String STATUS_QUEUED = "QUEUED";
     public static final String STATUS_RUNNING = "RUNNING";
     public static final String STATUS_COMPLETED = "COMPLETED";
@@ -67,23 +54,16 @@ public class TransferJobService {
     static final int MAX_JOBS_PER_USER = 20;
     static final Duration ARTIFACT_TTL = Duration.ofHours(2);
 
-    private final ExportService exportService;
-    private final ImportService importService;
-    private final ExecutiveReportService executiveReportService;
-    private final ReportExportRegistry exportRegistry;
+    private final TransferJobRunner runner;
     private final ExecutorService executor;
     private final Clock clock;
-
     private final ConcurrentHashMap<String, JobRecord> jobs = new ConcurrentHashMap<>();
     private final AtomicLong jobSequence = new AtomicLong(0);
 
     @Autowired
-    public TransferJobService(ExpenseExportService expenseExports,
-                              IncomeExportService incomeExports,
-                              FinancialStatementExportService statementExports,
-                              ImportService importService,
-                              ExecutiveReportService executiveReportService,
-                              ReportExportRegistry exportRegistry) {
+    public TransferJobService(ExpenseExportService expenseExports, IncomeExportService incomeExports,
+                              FinancialStatementExportService statementExports, ImportService importService,
+                              ExecutiveReportService executiveReportService, ReportExportRegistry exportRegistry) {
         this(new ExportServiceImpl(expenseExports, incomeExports, statementExports),
                 importService, executiveReportService, exportRegistry,
                 Executors.newFixedThreadPool(4, runnable -> {
@@ -94,16 +74,10 @@ public class TransferJobService {
                 Clock.systemUTC());
     }
 
-    TransferJobService(ExportService exportService,
-                       ImportService importService,
-                       ExecutiveReportService executiveReportService,
-                       ReportExportRegistry exportRegistry,
-                       ExecutorService executor,
-                       Clock clock) {
-        this.exportService = exportService;
-        this.importService = importService;
-        this.executiveReportService = executiveReportService;
-        this.exportRegistry = exportRegistry;
+    TransferJobService(ExportService exportService, ImportService importService,
+                       ExecutiveReportService executiveReportService, ReportExportRegistry exportRegistry,
+                       ExecutorService executor, Clock clock) {
+        this.runner = new TransferJobRunner(exportService, importService, executiveReportService, exportRegistry, clock);
         this.executor = executor;
         this.clock = clock;
     }
@@ -126,32 +100,25 @@ public class TransferJobService {
 
         @Override
         public int hashCode() {
-            int result = Objects.hash(filename, contentType);
-            return 31 * result + Arrays.hashCode(bytes);
+            return 31 * Objects.hash(filename, contentType) + Arrays.hashCode(bytes);
         }
 
         @Override
         public String toString() {
-            return "DownloadArtifact[filename=" + filename
-                    + ", contentType=" + contentType
+            return "DownloadArtifact[filename=" + filename + ", contentType=" + contentType
                     + ", bytesLength=" + (bytes != null ? bytes.length : 0) + "]";
         }
     }
 
-    public TransferJobDto submitExportJob(User user,
-                                          String rawScope,
-                                          String rawFormat,
-                                          String from,
-                                          String to,
-                                          String currency) {
-        evictExpiredAndTrim(user.getId());
+    public TransferJobDto submitExportJob(User user, String rawScope, String rawFormat,
+                                          String from, String to, String currency) {
+        runner.evictExpiredAndTrim(jobs, user.getId());
         String scope = normalizeScope(rawScope);
         String format = normalizeExportFormat(rawFormat);
         String normalizedCurrency = (currency != null && !currency.isBlank())
                 ? currency.trim().toUpperCase(Locale.ROOT)
                 : (user.getCurrency() != null && !user.getCurrency().isBlank()
-                        ? user.getCurrency().trim().toUpperCase(Locale.ROOT)
-                        : "INR");
+                        ? user.getCurrency().trim().toUpperCase(Locale.ROOT) : "INR");
 
         Instant now = clock.instant();
         String jobId = UUID.randomUUID().toString();
@@ -160,16 +127,13 @@ public class TransferJobService {
                 "Queued on server", now, now.plus(ARTIFACT_TTL), jobSequence.incrementAndGet());
         jobs.put(jobId, record);
 
-        Future<?> future = executor.submit(() -> runExportJob(record, user, scope, format, from, to, normalizedCurrency));
-        record.future = future;
-        evictExpiredAndTrim(user.getId());
+        record.future = executor.submit(
+                () -> runner.runExportJob(record, user, scope, format, from, to, normalizedCurrency));
+        runner.evictExpiredAndTrim(jobs, user.getId());
         return record.toDto();
     }
 
-    public TransferJobDto submitImportJob(User user,
-                                          String rawKind,
-                                          String rawFormat,
-                                          MultipartFile file) {
+    public TransferJobDto submitImportJob(User user, String rawKind, String rawFormat, MultipartFile file) {
         if (file == null || file.isEmpty()) {
             throw new IllegalArgumentException("Import file must not be empty");
         }
@@ -178,21 +142,9 @@ public class TransferJobService {
         }
         String kind = normalizeImportKind(rawKind);
         String format = normalizeImportFormat(rawFormat, file.getOriginalFilename(), kind);
+        byte[] copiedBytes = readValidatedBytes(file);
 
-        byte[] copiedBytes;
-        try {
-            copiedBytes = file.getBytes();
-        } catch (IOException ex) {
-            throw new IllegalArgumentException("Failed to read uploaded import file", ex);
-        }
-        if (copiedBytes.length == 0) {
-            throw new IllegalArgumentException("Import file must not be empty");
-        }
-        if (copiedBytes.length > MAX_IMPORT_BYTES) {
-            throw new IllegalArgumentException("Import file exceeds the 15 MB limit");
-        }
-
-        evictExpiredAndTrim(user.getId());
+        runner.evictExpiredAndTrim(jobs, user.getId());
         InMemoryMultipartFile stagedFile = new InMemoryMultipartFile(
                 file.getName(), file.getOriginalFilename(), file.getContentType(), copiedBytes);
 
@@ -205,15 +157,14 @@ public class TransferJobService {
         record.sizeBytes = copiedBytes.length;
         jobs.put(jobId, record);
 
-        Future<?> future = executor.submit(() -> runImportJob(record, user, kind, format, stagedFile));
-        record.future = future;
-        evictExpiredAndTrim(user.getId());
+        record.future = executor.submit(() -> runner.runImportJob(record, user, kind, format, stagedFile));
+        runner.evictExpiredAndTrim(jobs, user.getId());
         return record.toDto();
     }
 
     /** Executes {@code listJobs} (list jobs). */
     public List<TransferJobDto> listJobs(Long userId) {
-        evictExpiredAndTrim(userId);
+        runner.evictExpiredAndTrim(jobs, userId);
         return jobs.values().stream()
                 .filter(j -> j.userId.equals(userId))
                 .sorted(NEWEST_FIRST)
@@ -223,13 +174,13 @@ public class TransferJobService {
 
     /** Returns the job. */
     public TransferJobDto getJob(Long userId, String jobId) {
-        evictExpiredAndTrim(userId);
+        runner.evictExpiredAndTrim(jobs, userId);
         return requireOwnedJob(userId, jobId).toDto();
     }
 
     /** Returns the download artifact. */
     public DownloadArtifact getDownloadArtifact(Long userId, String jobId) {
-        evictExpiredAndTrim(userId);
+        runner.evictExpiredAndTrim(jobs, userId);
         JobRecord record = requireOwnedJob(userId, jobId);
         if (!TYPE_EXPORT.equals(record.type)) {
             throw new IllegalArgumentException("Only export jobs produce downloadable files");
@@ -248,7 +199,7 @@ public class TransferJobService {
         if (f != null && !f.isDone()) {
             f.cancel(true);
         }
-        synchronized (record) {
+        synchronized (record.lock) {
             if (STATUS_QUEUED.equals(record.status) || STATUS_RUNNING.equals(record.status)) {
                 record.status = STATUS_CANCELLED;
                 record.stage = "Cancelled by user";
@@ -263,172 +214,20 @@ public class TransferJobService {
         return snapshot;
     }
 
-    private void runExportJob(JobRecord record,
-                              User user,
-                              String scope,
-                              String format,
-                              String from,
-                              String to,
-                              String currency) {
-        if (record.cancelled.get() || Thread.currentThread().isInterrupted()) {
-            markCancelled(record);
-            return;
-        }
-        updateProgress(record, STATUS_RUNNING, 15, "Collecting ledger records");
+    private byte[] readValidatedBytes(MultipartFile file) {
+        byte[] copiedBytes;
         try {
-            byte[] bytes;
-            String filename;
-            String contentType;
-
-            if ("range".equals(scope)) {
-                updateProgress(record, STATUS_RUNNING, 45, "Building date-range executive report");
-                ReportExportStrategy strategy = exportRegistry.findStrategy(format)
-                        .orElseThrow(() -> new IllegalArgumentException("Unsupported range export format: " + format));
-                ExecutiveReportDateRange range = ExecutiveReportDateRange.of(from, to);
-                ExecutiveReportData data = executiveReportService.loadReportData(user, range);
-                bytes = strategy.generate(data, range, currency, user.getName());
-                String candidateName = strategy.filename(range);
-                filename = (candidateName != null && !candidateName.isBlank())
-                        ? candidateName
-                        : "executive-report." + format;
-                contentType = strategy.mediaType() != null
-                        ? strategy.mediaType().toString()
-                        : "application/octet-stream";
-            } else if ("statement".equals(scope)) {
-                updateProgress(record, STATUS_RUNNING, 45, "Generating financial statement");
-                if ("pdf".equals(format)) {
-                    bytes = exportService.exportFinancialStatementPdf(user, currency);
-                    filename = "financial-statement.pdf";
-                    contentType = PDF_MEDIA_TYPE;
-                } else {
-                    bytes = exportService.exportFinancialStatementExcel(user, currency);
-                    filename = "financial-summary.xlsx";
-                    contentType = XLSX_MEDIA_TYPE;
-                }
-            } else if ("incomes".equals(scope)) {
-                updateProgress(record, STATUS_RUNNING, 45, "Generating income export");
-                switch (format) {
-                    case "csv" -> {
-                        bytes = exportService.exportIncomesToCsv(user);
-                        filename = "incomes.csv";
-                        contentType = CSV_MEDIA_TYPE;
-                    }
-                    case "json" -> {
-                        bytes = exportService.exportIncomesToJson(user);
-                        filename = "incomes.json";
-                        contentType = JSON_MEDIA_TYPE;
-                    }
-                    case "pdf" -> {
-                        bytes = exportService.exportIncomesToPdf(user, currency);
-                        filename = "incomes.pdf";
-                        contentType = PDF_MEDIA_TYPE;
-                    }
-                    default -> {
-                        bytes = exportService.exportIncomesToExcel(user, currency);
-                        filename = "incomes.xlsx";
-                        contentType = XLSX_MEDIA_TYPE;
-                    }
-                }
-            } else {
-                updateProgress(record, STATUS_RUNNING, 45, "Generating expense export");
-                switch (format) {
-                    case "csv" -> {
-                        bytes = exportService.exportExpensesToCsv(user);
-                        filename = "expenses.csv";
-                        contentType = CSV_MEDIA_TYPE;
-                    }
-                    case "json" -> {
-                        bytes = exportService.exportExpensesToJson(user);
-                        filename = "expenses.json";
-                        contentType = JSON_MEDIA_TYPE;
-                    }
-                    case "pdf" -> {
-                        bytes = exportService.exportExpensesToPdf(user, currency);
-                        filename = "expenses.pdf";
-                        contentType = PDF_MEDIA_TYPE;
-                    }
-                    default -> {
-                        bytes = exportService.exportExpensesToExcel(user, currency);
-                        filename = "expenses.xlsx";
-                        contentType = XLSX_MEDIA_TYPE;
-                    }
-                }
-            }
-
-            if (record.cancelled.get() || Thread.currentThread().isInterrupted()) {
-                markCancelled(record);
-                return;
-            }
-            byte[] safeBytes = bytes != null ? bytes : new byte[0];
-            synchronized (record.lock) {
-                record.artifactBytes = safeBytes;
-                record.filename = filename;
-                record.contentType = contentType;
-                record.sizeBytes = safeBytes.length;
-                record.progress = 100;
-                record.status = STATUS_COMPLETED;
-                record.stage = "Ready to download";
-                record.updatedAt = clock.instant();
-                record.expiresAt = record.updatedAt.plus(ARTIFACT_TTL);
-            }
-        } catch (Exception ex) {
-            if (record.cancelled.get() || Thread.currentThread().isInterrupted()) {
-                markCancelled(record);
-                return;
-            }
-            log.warn("Background export job {} failed for userId={}: {}", record.jobId, record.userId, ex.getMessage());
-            markFailed(record, ex.getMessage() != null ? ex.getMessage() : "Export failed");
+            copiedBytes = file.getBytes();
+        } catch (IOException ex) {
+            throw new IllegalArgumentException("Failed to read uploaded import file", ex);
         }
-    }
-
-    private void runImportJob(JobRecord record,
-                              User user,
-                              String kind,
-                              String format,
-                              MultipartFile stagedFile) {
-        if (record.cancelled.get() || Thread.currentThread().isInterrupted()) {
-            markCancelled(record);
-            return;
+        if (copiedBytes.length == 0) {
+            throw new IllegalArgumentException("Import file must not be empty");
         }
-        updateProgress(record, STATUS_RUNNING, 25, "Validating and importing records");
-        try {
-            Map<String, Object> summary;
-            if ("statement".equals(kind)) {
-                summary = importService.reconcileBankStatement(stagedFile, user);
-            } else if ("incomes".equals(kind)) {
-                summary = switch (format) {
-                    case "json" -> importService.importIncomesFromJson(stagedFile, user);
-                    case "excel" -> importService.importIncomesFromExcel(stagedFile, user);
-                    default -> importService.importIncomesFromCsv(stagedFile, user);
-                };
-            } else {
-                summary = switch (format) {
-                    case "json" -> importService.importExpensesFromJson(stagedFile, user);
-                    case "excel" -> importService.importExpensesFromExcel(stagedFile, user);
-                    default -> importService.importExpensesFromCsv(stagedFile, user);
-                };
-            }
-
-            if (record.cancelled.get()) {
-                markCancelled(record);
-                return;
-            }
-            synchronized (record.lock) {
-                record.summary = summary != null ? Map.copyOf(summary) : Map.of();
-                record.progress = 100;
-                record.status = STATUS_COMPLETED;
-                record.stage = "Import completed";
-                record.updatedAt = clock.instant();
-                record.expiresAt = record.updatedAt.plus(ARTIFACT_TTL);
-            }
-        } catch (Exception ex) {
-            if (record.cancelled.get() || Thread.currentThread().isInterrupted()) {
-                markCancelled(record);
-                return;
-            }
-            log.warn("Background import job {} failed for userId={}: {}", record.jobId, record.userId, ex.getMessage());
-            markFailed(record, ex.getMessage() != null ? ex.getMessage() : "Import failed");
+        if (copiedBytes.length > MAX_IMPORT_BYTES) {
+            throw new IllegalArgumentException("Import file exceeds the 15 MB limit");
         }
+        return copiedBytes;
     }
 
     private JobRecord requireOwnedJob(Long userId, String jobId) {
@@ -440,58 +239,5 @@ public class TransferJobService {
             throw new NoSuchElementException("Transfer job not found");
         }
         return record;
-    }
-
-    private void updateProgress(JobRecord record, String status, int progress, String stage) {
-        synchronized (record.lock) {
-            if (record.cancelled.get()) return;
-            record.status = status;
-            record.progress = progress;
-            record.stage = stage;
-            record.updatedAt = clock.instant();
-        }
-    }
-
-    private void markCancelled(JobRecord record) {
-        synchronized (record.lock) {
-            record.status = STATUS_CANCELLED;
-            record.stage = "Cancelled by user";
-            record.artifactBytes = null;
-            record.updatedAt = clock.instant();
-        }
-    }
-
-    private void markFailed(JobRecord record, String message) {
-        synchronized (record.lock) {
-            record.status = STATUS_FAILED;
-            record.stage = "Failed";
-            record.error = message;
-            record.artifactBytes = null;
-            record.updatedAt = clock.instant();
-        }
-    }
-
-    private void evictExpiredAndTrim(Long userId) {
-        Instant now = clock.instant();
-        jobs.entrySet().removeIf(entry -> {
-            JobRecord r = entry.getValue();
-            boolean terminal = STATUS_COMPLETED.equals(r.status)
-                    || STATUS_FAILED.equals(r.status)
-                    || STATUS_CANCELLED.equals(r.status);
-            return terminal && now.isAfter(r.expiresAt);
-        });
-
-        List<JobRecord> userJobs = jobs.values().stream()
-                .filter(r -> r.userId.equals(userId))
-                .sorted(NEWEST_FIRST)
-                .toList();
-        if (userJobs.size() > MAX_JOBS_PER_USER) {
-            for (int i = MAX_JOBS_PER_USER; i < userJobs.size(); i++) {
-                JobRecord old = userJobs.get(i);
-                if (!STATUS_RUNNING.equals(old.status) && !STATUS_QUEUED.equals(old.status)) {
-                    jobs.remove(old.jobId);
-                }
-            }
-        }
     }
 }
