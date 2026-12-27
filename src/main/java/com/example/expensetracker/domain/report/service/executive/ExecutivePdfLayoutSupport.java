@@ -4,9 +4,7 @@ import com.example.expensetracker.domain.expense.model.Category;
 import java.awt.Color;
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.util.Currency;
 import java.util.List;
-import java.util.Locale;
 import org.openpdf.text.Document;
 import org.openpdf.text.DocumentException;
 import org.openpdf.text.Element;
@@ -21,12 +19,10 @@ import org.openpdf.text.pdf.PdfPageEventHelper;
 import org.openpdf.text.pdf.PdfWriter;
 
 /**
- * Shared palette, typography, table primitives, page chrome, and text formatting helpers
- * for {@link ExecutivePdfReportGenerator}.
+ * Shared palette, typography, table primitives, and page chrome for {@link ExecutivePdfReportGenerator}
+ * (delegates text and currency formatting to {@link ExecutivePdfTextSupport}).
  */
 final class ExecutivePdfLayoutSupport {
-
-    private static final int MAX_CELL_TEXT_LENGTH = 500;
 
     static final Color SLATE_900 = new Color(15, 23, 42);
     static final Color SLATE_700 = new Color(51, 65, 85);
@@ -66,8 +62,7 @@ final class ExecutivePdfLayoutSupport {
     static final Font FONT_PAGE_HEADER = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 7.5f, SLATE_500);
     static final Font FONT_PAGE_FOOTER = FontFactory.getFont(FontFactory.HELVETICA, 7.5f, SLATE_400);
 
-    private ExecutivePdfLayoutSupport() {
-    }
+    private ExecutivePdfLayoutSupport() {}
 
     static final class ExecutiveReportPageEvent extends PdfPageEventHelper {
         private final LocalDate generatedDate;
@@ -159,84 +154,35 @@ final class ExecutivePdfLayoutSupport {
     }
 
     static String cleanCurrency(String c) {
-        if (c == null || c.isBlank()) {
-            return "INR";
-        }
-        String candidate = c.contains(",") ? c.split(",")[0] : c;
-        String trimmed = candidate.trim();
-        return trimmed.isEmpty() ? "INR" : trimmed;
+        return ExecutivePdfTextSupport.cleanCurrency(c);
     }
 
     static String safe(String value) {
-        if (value == null || value.isEmpty()) {
-            return "";
-        }
-        StringBuilder sb = new StringBuilder(Math.min(value.length(), MAX_CELL_TEXT_LENGTH));
-        for (int i = 0; i < value.length(); i++) {
-            char ch = value.charAt(i);
-            if (ch == '\r' || ch == '\n' || ch == '\t') {
-                sb.append(' ');
-            } else if (ch < 0x20 || ch == 0x7F || (ch >= 0x202A && ch <= 0x202E) || (ch >= 0x2066 && ch <= 0x2069)) {
-                continue;
-            } else {
-                sb.append(ch);
-            }
-            if (sb.length() >= MAX_CELL_TEXT_LENGTH) {
-                return sb.append("...").toString();
-            }
-        }
-        return sb.toString();
+        return ExecutivePdfTextSupport.safe(value);
     }
 
     static String symbol(String c) {
-        String upper = cleanCurrency(c).toUpperCase(Locale.ROOT);
-        return switch (upper) {
-            case "INR" -> "Rs.";
-            case "USD" -> "$";
-            case "EUR" -> "\u20AC";
-            case "GBP" -> "\u00A3";
-            case "JPY" -> "\u00A5";
-            case "AED" -> "AED";
-            default -> {
-                try {
-                    String sym = Currency.getInstance(upper).getSymbol(Locale.ROOT);
-                    if ("$".equals(sym) || "\u20AC".equals(sym) || "\u00A3".equals(sym) || "\u00A5".equals(sym)) {
-                        yield sym;
-                    }
-                    yield upper;
-                } catch (Exception _) {
-                    yield upper;
-                }
-            }
-        };
+        return ExecutivePdfTextSupport.symbol(c);
     }
 
     static <T> List<T> safeList(List<T> items) {
-        return items == null ? List.of() : items;
+        return ExecutivePdfTextSupport.safeList(items);
     }
 
     static String fmt(BigDecimal value) {
-        return value == null ? "0.00" : String.format(Locale.US, "%,.2f", value);
+        return ExecutivePdfTextSupport.fmt(value);
     }
 
     static String categoryName(Category cat) {
-        if (cat == null) {
-            return "Uncategorized";
-        }
-        try {
-            String name = cat.getName();
-            return (name != null && !name.isBlank()) ? safe(name) : "Uncategorized";
-        } catch (Exception _) {
-            return "Uncategorized";
-        }
+        return ExecutivePdfTextSupport.categoryName(cat);
     }
 
     static String safeDate(LocalDate value) {
-        return value == null ? "" : value.toString();
+        return ExecutivePdfTextSupport.safeDate(value);
     }
 
     static BigDecimal nz(BigDecimal value) {
-        return value == null ? BigDecimal.ZERO : value;
+        return ExecutivePdfTextSupport.nz(value);
     }
 
     static void kpi(PdfPTable table, String label, String value, String subtitle, Color accent) {
