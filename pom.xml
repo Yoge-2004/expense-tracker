@@ -39,6 +39,8 @@
         <poi.version>6.0.0</poi.version>
         <springdoc.version>3.2.1</springdoc.version>
         <jacoco.version>0.8.16</jacoco.version>
+        <pitest.version>1.31.1</pitest.version>
+        <pitest-junit5.version>1.2.3</pitest-junit5.version>
         <!-- JaCoCo prepends its agent here; surefire reads it back through @{argLine}. -->
         <argLine></argLine>
         <webauthn.version>2.10.1</webauthn.version>
@@ -354,7 +356,7 @@
         <!-- Coverage gate, used by the main CI backend job: mvn -B test -Pcoverage-gate
              Opt-in on purpose: a run of a few tests (for example the PostgreSQL IT job) covers far
              less than the full suite and must not trip the minimums.
-             Baseline when added: lines 70.5%, branches 50.4%. Raise the minimums as coverage grows. -->
+             Actual at CI #1735: lines 80.6%, branches 60.7%, methods 83.6%, instructions 80.8%. -->
         <profile>
             <id>coverage-gate</id>
             <build>
@@ -377,12 +379,12 @@
                                                 <limit>
                                                     <counter>LINE</counter>
                                                     <value>COVEREDRATIO</value>
-                                                    <minimum>0.68</minimum>
+                                                    <minimum>0.80</minimum>
                                                 </limit>
                                                 <limit>
                                                     <counter>BRANCH</counter>
                                                     <value>COVEREDRATIO</value>
-                                                    <minimum>0.48</minimum>
+                                                    <minimum>0.60</minimum>
                                                 </limit>
                                             </limits>
                                         </rule>
@@ -390,6 +392,44 @@
                                 </configuration>
                             </execution>
                         </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+
+        <!-- Opt-in PITest mutation testing for core financial & security packages:
+             mvn -B test-compile org.pitest:pitest-maven:mutationCoverage -Pmutation-test -->
+        <profile>
+            <id>mutation-test</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.pitest</groupId>
+                        <artifactId>pitest-maven</artifactId>
+                        <version>${pitest.version}</version>
+                        <dependencies>
+                            <dependency>
+                                <groupId>org.pitest</groupId>
+                                <artifactId>pitest-junit5-plugin</artifactId>
+                                <version>${pitest-junit5.version}</version>
+                            </dependency>
+                        </dependencies>
+                        <configuration>
+                            <targetClasses>
+                                <param>com.example.expensetracker.domain.*.service.*</param>
+                                <param>com.example.expensetracker.infrastructure.security.*</param>
+                            </targetClasses>
+                            <targetTests>
+                                <param>com.example.expensetracker.domain.*Test</param>
+                                <param>com.example.expensetracker.infrastructure.security.*Test</param>
+                            </targetTests>
+                            <threads>4</threads>
+                            <outputFormats>
+                                <param>XML</param>
+                                <param>HTML</param>
+                            </outputFormats>
+                            <timestampedReports>false</timestampedReports>
+                        </configuration>
                     </plugin>
                 </plugins>
             </build>
