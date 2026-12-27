@@ -1,8 +1,9 @@
 /**
  * @file SettingsRow.tsx
  * @description Reusable settings row adhering to SRP and Open/Closed principles.
- * Supports navigation rows (with chevron), value rows, toggle rows (`LuxurySwitch`),
- * custom leading/trailing slots, and destructive actions without duplicating layout styles.
+ * Supports navigation rows (with chevron), value rows, custom leading/trailing slots,
+ * and destructive actions without duplicating layout styles.
+ * Re-exports `SettingsToggleRow` from `SettingsToggleRow.tsx`.
  */
 
 import React from 'react';
@@ -15,13 +16,14 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { ThemedText as Text } from '../ThemedText';
 import { ThemeColors, ensureColorContrast } from '../../constants/theme';
-import { LuxurySwitch } from './../ui/MotionPrimitives';
 import {
   getFocusRingStyle,
   getPointerCursorStyle,
   readPressState,
   usePointerAndFocusState,
 } from '../../hooks/useDesktopInteractions';
+
+export { SettingsToggleRow, type SettingsToggleRowProps } from './SettingsToggleRow';
 
 export interface SettingsRowProps {
   colors: ThemeColors;
@@ -99,7 +101,7 @@ export const SettingsRow: React.FC<SettingsRowProps> = React.memo(({
           </View>
         )}
         <View style={styles.texts}>
-          <Text style={[styles.title, { color: titleColor, fontWeight: destructive ? '600' : '600' }]}>
+          <Text style={[styles.title, { color: titleColor, fontWeight: '600' }]}>
             {title}
           </Text>
           {!!subtitle && (
@@ -156,57 +158,6 @@ export const SettingsRow: React.FC<SettingsRowProps> = React.memo(({
 });
 
 SettingsRow.displayName = 'SettingsRow';
-
-export interface SettingsToggleRowProps {
-  colors: ThemeColors;
-  isLight?: boolean;
-  title: string;
-  subtitle?: string;
-  icon?: keyof typeof Ionicons.glyphMap;
-  iconTone?: 'muted' | 'primary' | 'success' | 'warning' | 'danger';
-  value: boolean;
-  onValueChange: (next: boolean) => void;
-  isLast?: boolean;
-  accessibilityLabel?: string;
-  activeColor?: string;
-}
-
-export const SettingsToggleRow: React.FC<SettingsToggleRowProps> = React.memo(({
-  colors: c,
-  isLight,
-  title,
-  subtitle,
-  icon,
-  iconTone = 'primary',
-  value,
-  onValueChange,
-  isLast = false,
-  accessibilityLabel,
-  activeColor,
-}) => (
-  <SettingsRow
-    colors={c}
-    title={title}
-    subtitle={subtitle}
-    icon={icon}
-    iconTone={iconTone}
-    isLast={isLast}
-    onPress={() => onValueChange(!value)}
-    accessibilityLabel={accessibilityLabel ?? title}
-    trailing={
-      <LuxurySwitch
-        value={value}
-        onValueChange={onValueChange}
-        colors={c}
-        isLight={isLight}
-        activeColor={activeColor}
-        accessibilityLabel={accessibilityLabel ?? title}
-      />
-    }
-  />
-));
-
-SettingsToggleRow.displayName = 'SettingsToggleRow';
 
 const styles = StyleSheet.create({
   row: {
