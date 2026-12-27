@@ -1,22 +1,23 @@
 /**
  * Keeps a safety copy ("vault") of the ledger cached on this device and lets the owner push whatever the
  * server is missing back to it, using only the server's existing authenticated endpoints.
- *
- * Why: the dashboard cache is replaced by every successful server fetch, so if the server ever returns less
- * than the device already holds, the device's only surviving copy would be overwritten. The vault keeps the
- * larger copy aside (and survives logout), and the restore functions compare it with the server record by
- * record before adding anything.
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as FileSystem from 'expo-file-system/legacy';
-import { apiRequest, ApiError, invalidateApiCache } from './api';
-import { getLoans } from './loans';
 import { saveFileToDevice } from '../utils/fileDownloader';
 import { toLocalDateString } from '../utils/date';
+import { LedgerData, isSuspiciousDrop, ledgerRichness, mergeLedgers } from '../utils/ledgerReconcile';
 import {
-  LedgerData, RestorePlan, bodies, buildRestorePlan, conflictTotal, isSuspiciousDrop, ledgerRichness, mergeLedgers, norm,
-  planTotal, withConflictsIncluded,
-} from '../utils/ledgerReconcile';
+  applyRestoreWith,
+  computeRestorePlanWith,
+  fetchServerLedger,
+  PlanResult,
+  RestoreFailure,
+  RestoreResult,
+} from './ledgerVaultRestore';
+
+export type { PlanResult, RestoreFailure, RestoreResult };
+export { fetchServerLedger };
 
 export const cacheKeyFor = (userId: string | number) => `expense_cache_v4_${userId}`;
 export const vaultKeyFor = (userId: string | number) => `expense_vault_v1_${userId}`;
@@ -154,188 +155,16 @@ export async function importDeviceCopyFile(
   };
 }
 
-/** Reads the whole server ledger. Throws if ANY list fails, because "failed" must never look like "empty". */
-export async function fetchServerLedger(userId: string | number): Promise<LedgerData> {
-  invalidateApiCache();
-  const [expenses, budgets, globalCats, userCats, subscriptions, incomes, savingsGoals, loans] = await Promise.all([
-    apiRequest<LedgerData['expenses']>(`/expenses/user/${userId}`),
-    apiRequest<LedgerData['budgets']>(`/expenses/budget/status/user/${userId}`),
-    apiRequest<LedgerData['categories']>(`/categories/global`),
-    apiRequest<LedgerData['categories']>(`/categories/user/${userId}`),
-    apiRequest<LedgerData['subscriptions']>(`/expenses/recurring/user/${userId}`),
-    apiRequest<LedgerData['incomes']>(`/incomes/user/${userId}`),
-    apiRequest<LedgerData['savingsGoals']>(`/savings/goals/user/${userId}`),
-    getLoans(userId),
-  ]);
-  const lists = { expenses, budgets, globalCats, userCats, subscriptions, incomes, savingsGoals, loans };
-  for (const [name, value] of Object.entries(lists)) {
-    if (!Array.isArray(value)) throw new Error(`The server did not return a valid ${name} list; nothing was changed.`);
-  }
-  return {
-    expenses, budgets, subscriptions, incomes, savingsGoals, loans,
-    categories: [...(globalCats ?? []), ...(userCats ?? [])],
-  };
-}
-
-export interface PlanResult {
-  plan: RestorePlan;
-  device: LedgerData;
-  total: number;
-  /** Device records left alone because the server holds an edited version of them. */
-  conflicts: number;
-  deviceRecords: number;
-  source: 'vault' | 'cache';
-}
-
 /** Read-only: what would be uploaded. */
-export async function computeRestorePlan(userId: string | number): Promise<PlanResult | null> {
-  const device = await getDeviceLedger(userId);
-  if (!device) return null;
-  const server = await fetchServerLedger(userId);
-  const plan = buildRestorePlan(device.data, server);
-  return { plan, device: device.data, total: planTotal(plan), conflicts: conflictTotal(plan), deviceRecords: ledgerRichness(device.data), source: device.source };
-}
-
-export interface RestoreFailure {
-  kind: string;
-  label: string;
-  error: string;
-}
-
-export interface RestoreResult {
-  attempted: number;
-  created: number;
-  failures: RestoreFailure[];
-  /** Records the device has that the server still lacks after a fresh re-read. 0 together with no failures = in sync. */
-  remainingAfterVerify: number;
-  /** Records left alone because the server's (edited) version was kept. */
-  conflicts: number;
-  verified: boolean;
-}
-
-let restoreInFlight: Promise<RestoreResult> | null = null;
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
-async function post(endpoint: string, body: unknown): Promise<void> {
-  for (let attempt = 0; ; attempt++) {
-    try {
-      await apiRequest(endpoint, { method: 'POST', body: JSON.stringify(body) });
-      return;
-    } catch (e) {
-      const status = e instanceof ApiError ? e.status : 0;
-      if ((status === 429 || status === 503) && attempt < 4) {
-        await sleep(1500 * (attempt + 1));
-        continue;
-      }
-      throw e;
-    }
-  }
-}
+export const computeRestorePlan = (userId: string | number): Promise<PlanResult | null> =>
+  computeRestorePlanWith(getDeviceLedger, userId);
 
 /**
  * Uploads only what the server lacks. Safe to run again after any interruption: every run starts from a fresh
  * comparison, so already-uploaded records are never sent twice. Never edits or deletes server data.
  */
-export function applyRestore(
+export const applyRestore = (
   userId: string | number,
   onProgress?: (done: number, total: number, stage: string) => void,
   options: { includeConflicts?: boolean } = {}
-): Promise<RestoreResult> {
-  if (restoreInFlight) return restoreInFlight;
-  restoreInFlight = (async () => {
-    try {
-      const first = await computeRestorePlan(userId);
-      if (first && options.includeConflicts) {
-        first.plan = withConflictsIncluded(first.plan);
-        first.total = planTotal(first.plan);
-        first.conflicts = 0;
-      }
-      if (!first || first.total === 0) {
-        return { attempted: 0, created: 0, failures: [], remainingAfterVerify: 0, conflicts: first?.conflicts ?? 0, verified: !!first };
-      }
-      const { plan: initial, total, device } = first;
-      let plan = initial;
-      const failures: RestoreFailure[] = [];
-      let done = 0;
-      let created = 0;
-      const step = async (kind: string, label: string, run: () => Promise<void>) => {
-        try {
-          await run();
-          created++;
-        } catch (e: unknown) {
-          const errMsg = e instanceof Error ? e.message : String(e);
-          failures.push({ kind, label, error: errMsg.slice(0, 160) });
-        }
-        done++;
-        onProgress?.(done, total, kind);
-      };
-
-      for (const name of plan.categories) {
-        await step('category', name, () => post(`/categories/user/${userId}`, { name }));
-      }
-      // Category ids are looked up by NAME on the server as it is now; old ids are meaningless after a restore.
-      let catIds = new Map<string, number>();
-      if (initial.expenses.length || initial.budgets.length || initial.subscriptions.length) {
-        invalidateApiCache();
-        const [g, u] = await Promise.all([apiRequest(`/categories/global`), apiRequest(`/categories/user/${userId}`)]);
-        for (const c of [...(Array.isArray(g) ? g : []), ...(Array.isArray(u) ? u : [])]) {
-          if (c?.name && c?.id != null) catIds.set(norm(c.name), Number(c.id));
-        }
-      }
-      const unmapped = (kind: string, label: string) => {
-        failures.push({ kind, label, error: 'category not found on server' });
-        done++;
-        onProgress?.(done, total, kind);
-      };
-
-      // Creating a recurring item makes the server record its first occurrence as an ordinary expense, and the
-      // device cache holds that expense too. So recurring items go first, then the server is re-read and the
-      // remaining work is planned against what it now holds, which prevents a duplicate of that expense.
-      for (const s of initial.subscriptions) {
-        const body = bodies.subscription(s, catIds);
-        if (!body) { unmapped('subscription', String(s?.description ?? '')); continue; }
-        await step('subscription', String(s?.description ?? ''), () => post(`/expenses/recurring/user/${userId}`, body));
-      }
-      plan = buildRestorePlan(device, await fetchServerLedger(userId));
-      if (options.includeConflicts) plan = withConflictsIncluded(plan);
-
-      for (const e of plan.expenses) {
-        const body = bodies.expense(e, catIds);
-        if (!body) { unmapped('expense', String(e?.description ?? '')); continue; }
-        await step('expense', String(e?.description ?? ''), () => post(`/expenses/user/${userId}`, body));
-      }
-      for (const i of plan.incomes) {
-        await step('income', String(i?.source ?? ''), () => post(`/incomes/user/${userId}`, bodies.income(i)));
-      }
-      for (const g of plan.goals) {
-        await step('goal', String(g?.name ?? ''), () => post(`/savings/goals/user/${userId}`, bodies.goal(g)));
-      }
-      for (const b of plan.budgets) {
-        const body = bodies.budget(b, catIds);
-        if (!body) { unmapped('budget', String(b?.categoryName ?? '')); continue; }
-        await step('budget', String(b?.categoryName ?? ''), () => post(`/expenses/budget/user/${userId}`, body));
-      }
-      for (const l of plan.loans) {
-        await step('loan', String(l?.counterparty ?? ''), () => post(`/loans/user/${userId}`, bodies.loan(l)));
-      }
-
-      // Verification: re-read the server and compare again. Only an empty diff counts as "in sync".
-      let remaining = -1;
-      let conflicts = first.conflicts;
-      try {
-        const after = await computeRestorePlan(userId);
-        remaining = after ? after.total : 0;
-        conflicts = after ? after.conflicts : conflicts;
-      } catch {
-        remaining = -1;
-      }
-      return {
-        attempted: total, created, failures, remainingAfterVerify: Math.max(remaining, 0), conflicts,
-        verified: remaining === 0 && failures.length === 0,
-      };
-    } finally {
-      restoreInFlight = null;
-    }
-  })();
-  return restoreInFlight;
-}
+): Promise<RestoreResult> => applyRestoreWith(getDeviceLedger, userId, onProgress, options);
