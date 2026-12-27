@@ -10,7 +10,6 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   LayoutChangeEvent,
   StyleProp,
-  StyleSheet,
   View,
   ViewStyle,
   useWindowDimensions,
@@ -19,29 +18,26 @@ import * as Haptics from 'expo-haptics';
 import { ThemedText as Text } from '../ThemedText';
 import { ThemeColors } from '../../constants/theme';
 import { useCursorPreference } from '../../hooks/useDesktopInteractions';
+import {
+  AnchorRect,
+  HOVER_DELAY_MS,
+  TOUCH_AUTO_HIDE_MS,
+  TooltipPlacement,
+  VIEWPORT_MARGIN,
+  appTooltipStyles as styles,
+  computeTooltipHorizontalShift,
+  resolveTooltipPlacement,
+} from './appTooltipLayout';
 
 export interface AppTooltipProps {
   label: string;
   shortcut?: string;
   colors: ThemeColors;
-  placement?: 'top' | 'bottom' | 'right';
+  placement?: TooltipPlacement;
   disabled?: boolean;
   style?: StyleProp<ViewStyle>;
   children: React.ReactElement;
 }
-
-interface AnchorRect {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
-
-const HOVER_DELAY_MS = 220;
-const TOUCH_AUTO_HIDE_MS = 2400;
-const VIEWPORT_MARGIN = 12;
-const TOP_FLIP_THRESHOLD = 56;
-const RIGHT_OFFSET = 10;
 
 export const AppTooltip: React.FC<AppTooltipProps> = ({
   label,
@@ -131,36 +127,15 @@ export const AppTooltip: React.FC<AppTooltipProps> = ({
     }
   }, []);
 
-  const effectivePlacement = useMemo(() => {
-    if (placement === 'top' && anchorRect && anchorRect.y < TOP_FLIP_THRESHOLD) {
-      return 'bottom';
-    }
-    return placement;
-  }, [anchorRect, placement]);
+  const effectivePlacement = useMemo(
+    () => resolveTooltipPlacement(placement, anchorRect),
+    [anchorRect, placement]
+  );
 
-  const horizontalShift = useMemo(() => {
-    if (!anchorRect || bubbleWidth <= 0 || viewportWidth <= 0) return 0;
-    const minLeft = VIEWPORT_MARGIN;
-    const maxRight = viewportWidth - VIEWPORT_MARGIN;
-    if (effectivePlacement === 'right') {
-      const naturalLeft = anchorRect.x + anchorRect.width + RIGHT_OFFSET;
-      const naturalRight = naturalLeft + bubbleWidth;
-      if (naturalRight > maxRight) {
-        return Math.max(minLeft - naturalLeft, maxRight - naturalRight);
-      }
-      return 0;
-    }
-    const anchorCenterX = anchorRect.x + anchorRect.width / 2;
-    const naturalLeft = anchorCenterX - bubbleWidth / 2;
-    const naturalRight = anchorCenterX + bubbleWidth / 2;
-    if (naturalLeft < minLeft) {
-      return minLeft - naturalLeft;
-    }
-    if (naturalRight > maxRight) {
-      return maxRight - naturalRight;
-    }
-    return 0;
-  }, [anchorRect, bubbleWidth, effectivePlacement, viewportWidth]);
+  const horizontalShift = useMemo(
+    () => computeTooltipHorizontalShift(anchorRect, bubbleWidth, effectivePlacement, viewportWidth),
+    [anchorRect, bubbleWidth, effectivePlacement, viewportWidth]
+  );
 
   const maxBubbleWidth = viewportWidth > 0 ? Math.max(120, viewportWidth - VIEWPORT_MARGIN * 2) : undefined;
 
@@ -236,55 +211,3 @@ export const AppTooltip: React.FC<AppTooltipProps> = ({
     </View>
   );
 };
-
-const styles = StyleSheet.create({
-  anchor: {
-    position: 'relative',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  bubble: {
-    position: 'absolute',
-    zIndex: 999,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 9,
-    borderWidth: StyleSheet.hairlineWidth,
-    shadowColor: '#000000',
-    shadowOpacity: 0.24,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 8,
-  },
-  placementTop: {
-    bottom: '100%',
-    marginBottom: 8,
-  },
-  placementBottom: {
-    top: '100%',
-    marginTop: 8,
-  },
-  placementRight: {
-    left: '100%',
-    marginLeft: RIGHT_OFFSET,
-  },
-  label: {
-    fontSize: 11.5,
-    fontWeight: '600',
-    letterSpacing: 0.1,
-    flexShrink: 1,
-  },
-  shortcutPill: {
-    paddingHorizontal: 5,
-    paddingVertical: 1.5,
-    borderRadius: 5,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
-  shortcutText: {
-    fontSize: 10,
-    fontWeight: '700',
-  },
-});
