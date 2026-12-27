@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from ..master_pipeline import _run_id, load_input, train_all
+from ..pipeline.master_pipeline import _run_id, load_input, train_all
 from ..reporting import write_json
 
 

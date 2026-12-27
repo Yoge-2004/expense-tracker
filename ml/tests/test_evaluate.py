@@ -1,6 +1,6 @@
 import pandas as pd
 
-from expense_ml.evaluate import evaluate_model
+from expense_ml.training.evaluate import evaluate_model
 
 
 class StubModel:

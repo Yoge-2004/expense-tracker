@@ -20,11 +20,11 @@ from pathlib import Path
 import pandas as pd
 from tqdm.auto import tqdm
 
-from .config import TrainingConfig
-from .data.prepare import load_configured_datasets, save_prepared
-from .data.split import split_dataset
-from .data.taxonomy import CANONICAL_CATEGORIES
-from .evaluate import (
+from ..config import TrainingConfig
+from ..data.prepare import load_configured_datasets, save_prepared
+from ..data.split import split_dataset
+from ..data.taxonomy import CANONICAL_CATEGORIES
+from ..training.evaluate import (
     compare_models,
     evaluate_by_country,
     evaluate_model,
@@ -47,7 +47,7 @@ from .pipeline_validation import (
     text_frame as _text_frame,
     validate_training_frame as _validate_training_frame,
 )
-from .reporting import (  # noqa: F401
+from ..reporting import (  # noqa: F401
     save_classification_figures,
     save_data_quality,
     save_dataset_figures,
@@ -55,8 +55,8 @@ from .reporting import (  # noqa: F401
     write_json,
     write_master_report,
 )
-from .resources import configure_resources
-from .train_baseline import train_tfidf
+from ..resources import configure_resources
+from ..training.train_baseline import train_tfidf
 
 PIPELINE_VERSION = "2.0.0"
 logger = logging.getLogger(__name__)

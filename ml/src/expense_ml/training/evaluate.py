@@ -7,7 +7,7 @@ breakdown metrics via :class:`EvaluationResult`, :func:`evaluate_model`, and
 Examples:
     Evaluate a trained classifier against a labeled holdout frame::
 
-        from expense_ml.evaluate import evaluate_model
+        from expense_ml.training.evaluate import evaluate_model
         result = evaluate_model(model, val_df)
         print(result.macro_f1)
 """

@@ -7,7 +7,7 @@ on available CUDA hardware, then fine-tunes and persists
 Examples:
     Check GPU capability and launch transformer fine-tuning::
 
-        from expense_ml.train_transformer import torch_available_cuda, train_transformer
+        from expense_ml.training.train_transformer import torch_available_cuda, train_transformer
         print("CUDA enabled:", torch_available_cuda())
 """
 
@@ -18,8 +18,8 @@ import os
 import numpy as np
 import pandas as pd
 
-from .config import TrainingConfig, seed_everything
-from .models.transformer import TransformerCategoryModel
+from ..config import TrainingConfig, seed_everything
+from ..models.transformer import TransformerCategoryModel
 
 
 def _workers(config: TrainingConfig) -> int:

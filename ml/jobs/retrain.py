@@ -75,7 +75,7 @@ def _prepare_augmented_training_data(
     import yaml
 
     from expense_ml.config import TrainingConfig
-    from expense_ml.master_pipeline import load_input
+    from expense_ml.pipeline.master_pipeline import load_input
 
     rebuild_base = os.getenv("EXPENSE_ML_REBUILD_BASE_DATASET", "0") == "1"
     prev_frame, prev_meta = (None, None)

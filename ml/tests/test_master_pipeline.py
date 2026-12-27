@@ -1,8 +1,8 @@
 import pandas as pd
 
 from expense_ml.config import TrainingConfig
-from expense_ml.evaluate import EvaluationResult
-from expense_ml.master_pipeline import train_all
+from expense_ml.training.evaluate import EvaluationResult
+from expense_ml.pipeline.master_pipeline import train_all
 
 
 def test_master_manifest_has_pipeline_version(tmp_path, monkeypatch):
@@ -17,9 +17,9 @@ def test_master_manifest_has_pipeline_version(tmp_path, monkeypatch):
                 {"labels": ["food_dining"] * len(texts), "confidence": [0.99] * len(texts)},
             )()
 
-    monkeypatch.setattr("expense_ml.master_pipeline.train_tfidf", lambda train, cfg: DummyModel())
+    monkeypatch.setattr("expense_ml.pipeline.master_pipeline.train_tfidf", lambda train, cfg: DummyModel())
     monkeypatch.setattr(
-        "expense_ml.master_pipeline.evaluate_model",
+        "expense_ml.pipeline.master_pipeline.evaluate_model",
         lambda model, frame, name, **kwargs: EvaluationResult(
             model_name=name,
             accuracy=1.0,
@@ -33,11 +33,11 @@ def test_master_manifest_has_pipeline_version(tmp_path, monkeypatch):
             high_confidence_accuracy=1.0,
         ),
     )
-    monkeypatch.setattr("expense_ml.master_pipeline.save_result", lambda *args, **kwargs: None)
-    monkeypatch.setattr("expense_ml.master_pipeline.save_classification_figures", lambda *args, **kwargs: None)
-    monkeypatch.setattr("expense_ml.master_pipeline.save_dataset_figures", lambda *args, **kwargs: None)
-    monkeypatch.setattr("expense_ml.master_pipeline.save_model_comparison", lambda *args, **kwargs: None)
-    monkeypatch.setattr("expense_ml.master_pipeline.write_master_report", lambda *args, **kwargs: None)
+    monkeypatch.setattr("expense_ml.pipeline.master_pipeline.save_result", lambda *args, **kwargs: None)
+    monkeypatch.setattr("expense_ml.pipeline.master_pipeline.save_classification_figures", lambda *args, **kwargs: None)
+    monkeypatch.setattr("expense_ml.pipeline.master_pipeline.save_dataset_figures", lambda *args, **kwargs: None)
+    monkeypatch.setattr("expense_ml.pipeline.master_pipeline.save_model_comparison", lambda *args, **kwargs: None)
+    monkeypatch.setattr("expense_ml.pipeline.master_pipeline.write_master_report", lambda *args, **kwargs: None)
 
     frame = pd.DataFrame(
         [

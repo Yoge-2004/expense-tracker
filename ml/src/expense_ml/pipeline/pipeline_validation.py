@@ -14,8 +14,8 @@ from pathlib import Path
 
 import pandas as pd
 
-from .data.sampling import balanced_training_sample
-from .data.taxonomy import CANONICAL_CATEGORIES
+from ..data.sampling import balanced_training_sample
+from ..data.taxonomy import CANONICAL_CATEGORIES
 
 logger = logging.getLogger(__name__)
 

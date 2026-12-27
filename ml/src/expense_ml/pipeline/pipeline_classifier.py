@@ -11,10 +11,10 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Callable
 
-from .config import TrainingConfig
-from .data.sampling import balanced_training_sample
+from ..config import TrainingConfig
+from ..data.sampling import balanced_training_sample
 from .pipeline_validation import country_gate, final_training_frame, model_key, stage
-from .reporting import write_json
+from ..reporting import write_json
 
 logger = logging.getLogger(__name__)
 
@@ -117,7 +117,7 @@ def train_and_select_classifier(
     if include_transformer:
         if splits.validation.empty:
             raise ValueError("Transformer training requires a non-empty validation split.")
-        from .train_transformer import train_transformer
+        from ..training.train_transformer import train_transformer
 
         transformer = train_transformer(transformer_sample, splits.validation, run_cfg)
         validation_results.append(
@@ -171,7 +171,7 @@ def refit_and_evaluate_selected(
 ):
     """Refits the selected model on train+validation and enforces untouched test & holdout gates."""
     if selected == "transformer":
-        from .train_transformer import train_transformer
+        from ..training.train_transformer import train_transformer
 
         final_train = final_training_frame(splits, cfg.transformer_max_rows, cfg.seed + 10)
         selected_model = train_transformer(final_train, None, run_cfg)

@@ -9,16 +9,16 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 
-from .config import TrainingConfig
-from .data.sampling import balanced_training_sample
-from .models.auxiliary import (
+from ..config import TrainingConfig
+from ..data.sampling import balanced_training_sample
+from ..models.auxiliary import (
     DuplicateSimilarityModel,
     MerchantSimilarityIndex,
     SpendingForecastModel,
     TransactionAnomalyModel,
 )
 from .pipeline_validation import stage
-from .reporting import save_anomaly_figure, save_spending_forecast, write_json
+from ..reporting import save_anomaly_figure, save_spending_forecast, write_json
 
 logger = logging.getLogger(__name__)
 

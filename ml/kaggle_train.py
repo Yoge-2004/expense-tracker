@@ -163,7 +163,7 @@ def main() -> None:
     if force_fetch:
         prepared = fetch_standard_datasets(config, cache_dir, progress=True, force=True)
 
-    from expense_ml.master_pipeline import main as pipeline_main
+    from expense_ml.pipeline.master_pipeline import main as pipeline_main
 
     argv = ["--config", str(config), "--prepared", str(prepared), "--output", str(output)]
     if os.getenv("EXPENSE_ML_NO_TRANSFORMER") != "1":

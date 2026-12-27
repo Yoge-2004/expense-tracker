@@ -7,7 +7,7 @@ structured run metadata JSON.
 Examples:
     Train the TF-IDF baseline on prepared splits::
 
-        from expense_ml.train_baseline import train_tfidf
+        from expense_ml.training.train_baseline import train_tfidf
         model, metrics = train_tfidf(train_df, val_df, config)
 """
 
@@ -18,8 +18,8 @@ from pathlib import Path
 
 import pandas as pd
 
-from .config import TrainingConfig, seed_everything
-from .models.tfidf import TfidfCategoryModel
+from ..config import TrainingConfig, seed_everything
+from ..models.tfidf import TfidfCategoryModel
 
 
 def train_tfidf(train_frame: pd.DataFrame, config: TrainingConfig) -> TfidfCategoryModel:

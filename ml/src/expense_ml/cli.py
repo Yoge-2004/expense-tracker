@@ -21,8 +21,8 @@ import yaml
 from .config import TrainingConfig
 from .data.prepare import load_configured_datasets, save_prepared
 from .data.split import split_dataset
-from .evaluate import compare_models, evaluate_model, save_result
-from .train_baseline import train_tfidf
+from .training.evaluate import compare_models, evaluate_model, save_result
+from .training.train_baseline import train_tfidf
 
 
 def _config(path: Path) -> TrainingConfig:
@@ -61,7 +61,7 @@ def main() -> None:
         if len(splits.india_holdout):
             save_result(evaluate_model(model, splits.india_holdout, "tfidf-india"), cfg.artifacts_dir / "tfidf-india.json")
     if args.model in {"transformer", "both"}:
-        from .train_transformer import train_transformer
+        from .training.train_transformer import train_transformer
         model = train_transformer(splits.train, splits.validation, cfg)
         results.append(evaluate_model(model, splits.test, "transformer"))
         if len(splits.india_holdout):
