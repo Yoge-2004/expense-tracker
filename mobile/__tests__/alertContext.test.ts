@@ -20,7 +20,7 @@ jest.mock('react', () => {
         mockStates[idx] = typeof initial === 'function' ? (initial as () => unknown)() : initial;
       }
       const setter = (next: unknown) => {
-        mockStates[idx] = typeof next === 'function' ? (next as (prev: unknown) => unknown)(mockStates[idx]) : next;
+        mockStates[idx] = typeof next === 'function' ? (next as (...mockArgs: unknown[]) => unknown)(mockStates[idx]) : next;
       };
       return [mockStates[idx], setter];
     },
