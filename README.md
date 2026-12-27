@@ -16,7 +16,7 @@
   <img src="https://img.shields.io/badge/Java-27_(ZGC_%2B_Virtual_Threads)-ED8B00?style=flat-square&logo=openjdk&logoColor=white" alt="Java 27" />
   <img src="https://img.shields.io/badge/Spring_Boot-4.2.1-6DB33F?style=flat-square&logo=springboot&logoColor=white" alt="Spring Boot 4.2.1" />
   <img src="https://img.shields.io/badge/Python-3.14_(FastAPI)-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python 3.14" />
-  <img src="https://img.shields.io/badge/Expo_SDK-58_(RN_0.88)-000020?style=flat-square&logo=expo&logoColor=white" alt="Expo SDK 58" />
+  <img src="https://img.shields.io/badge/Expo_SDK-59_(RN_0.89)-000020?style=flat-square&logo=expo&logoColor=white" alt="Expo SDK 59" />
   <img src="https://img.shields.io/badge/Apache_POI-6.0.0-D22128?style=flat-square&logo=apache&logoColor=white" alt="Apache POI 6.0.0" />
   <img src="https://img.shields.io/badge/OpenPDF-4.0.0-E11D48?style=flat-square&logo=adobeacrobatreader&logoColor=white" alt="OpenPDF 4.0.0" />
   <img src="https://img.shields.io/badge/Automated_Tests-1%2C488%2B_Passing-10B981?style=flat-square" alt="1,488+ Automated Tests Passing" />
@@ -81,7 +81,7 @@ One backend powers four purpose-built client surfaces, so the app works equally 
 | Surface | Path | Runtime & Stack | Best For |
 |---|---|---|---|
 | **Web Command Studio** | `frontend/` | Zero-build HTML/CSS/JS, Three.js WebGL, Tesseract.js WASM, 8 feature plugins | Desktop & modern mobile browsers; 3D vault, OOXML workbook previews, private client-side OCR. |
-| **Mobile & Adaptive Desktop** | `mobile/` | Expo SDK 58 • React Native 0.88 • React 19.3 • TypeScript 6 (strict) • Reanimated 4 | Android (closed-app capture & daemon updater), iOS (Face ID & Shortcuts), and responsive desktop/tablet web. |
+| **Mobile & Adaptive Desktop** | `mobile/` | Expo SDK 59 • React Native 0.89 • React 19.3 • TypeScript 6 (strict) • Reanimated 4 | Android (closed-app capture & daemon updater), iOS (Face ID & Shortcuts), and responsive desktop/tablet web. |
 | **Zero-JS `/lite` Web App** | `LiteWebController` (`/lite`) | Spring MVC server-rendered HTML | Feature phones, retro or JS-disabled browsers, ultra-low-bandwidth links. |
 | **Legacy Web Archive** | `frontend-legacy/` | Preserved static HTML/JS | Historical reference (`legacy-mobile.html`); maintenance-only. |
 
@@ -103,7 +103,7 @@ flowchart TB
     subgraph Clients["Client Surfaces"]
         Web["Web Command Studio (frontend/)<br/>Three.js • 8 Plugins • Tesseract.js"]
         Lite["Zero-JS /lite (Spring MVC)<br/>Feature Phones • Safe CSV"]
-        Mob["Mobile & Desktop (mobile/)<br/>Expo 58 • RN 0.88 • Android / iOS / Web"]
+        Mob["Mobile & Desktop (mobile/)<br/>Expo 59 • RN 0.89 • Android / iOS / Web"]
     end
 
     subgraph Space["Unified Docker Space (Gateway :7860)"]
@@ -293,7 +293,7 @@ Built with **Apache POI 6.0.0** and **OpenPDF 4.0.0**, every export is structure
 
 ## Mobile & Adaptive Desktop Suite
 
-Built on **Expo SDK 58**, **Expo Router ~58.0**, **React Native 0.88**, **React 19.3**, **Reanimated 4**, and **TypeScript 6 (strict)** with a Material 3 Expressive tonal design system (`MOBILE-DESIGN.md` — Velvet Plum & Pistachio / Organic Charcoal, `Fraunces` display numerals, `Hanken Grotesk` UI, and `IBM Plex Mono` financial figures).
+Built on **Expo SDK 59**, **Expo Router ~59.0**, **React Native 0.89**, **React 19.3**, **Reanimated 4**, and **TypeScript 6 (strict)** with a Material 3 Expressive tonal design system (`MOBILE-DESIGN.md` — Velvet Plum & Pistachio / Organic Charcoal, `Fraunces` display numerals, `Hanken Grotesk` UI, and `IBM Plex Mono` financial figures).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/mobile/app-collage.png">
@@ -459,7 +459,7 @@ Full production engineering guides and API contracts live under [`docs/`](docs/R
 |---|---|---|
 | `src/main/java/` | Core REST API, security, reporting, resilience | **Java 27** (ZGC, Virtual Threads, `record`, `Clock` injection), **Spring Boot 4.2.1**, **Apache POI 6.0.0**, **OpenPDF 4.0.0**, **JJWT 0.13.0**, **WebAuthn 2.10.1**. Zero module cycles enforced in CI. |
 | `frontend/` | Web Command Studio | Zero-build HTML/CSS/JS, **8** feature plugins, **14** components, **14** UI primitives, **11** spatial WebGL modules, `esbuild` & `minify-frontend.mjs --strict`. |
-| `mobile/` | Native Android, iOS & Desktop Web | **Expo SDK 58**, **RN 0.88**, **React 19.3**, **TS 6 strict**, local Kotlin/Java `notification-capture` module, custom cursor & keyboard/mouse layer, Jest suite. |
+| `mobile/` | Native Android, iOS & Desktop Web | **Expo SDK 59**, **RN 0.89**, **React 19.3**, **TS 6 strict**, local Kotlin/Java `notification-capture` module, custom cursor & keyboard/mouse layer, Jest suite. |
 | `ml/` | Dual-engine ML & retraining pipeline | **Python 3.14**, **FastAPI**, **scikit-learn**, **pandas**, **PyTorch/Transformers**, **Astral uv**. |
 | `docker/` | Unified container orchestration | Multi-stage OCI image (Temurin 27 JRE + Python 3.14 + Nginx + Supervisord). |
 | `e2e/` | Browser regression automation | Playwright `1.65.1` + TypeScript (`npm run typecheck`, desktop + Pixel 7 mobile regression suites). |
@@ -496,7 +496,7 @@ python3 -m http.server 5500 --directory frontend
 </details>
 
 <details>
-<summary><b>3. Mobile &amp; Desktop Companion (Expo SDK 58)</b></summary>
+<summary><b>3. Mobile &amp; Desktop Companion (Expo SDK 59)</b></summary>
 <br/>
 
 ```bash

@@ -121,8 +121,8 @@ export const AboutModal: React.FC<AboutModalProps> = ({ visible, onClose }) => {
   const rnConst = Platform.constants as { reactNativeVersion?: { major?: number; minor?: number } } | undefined;
   const rnVersion = rnConst?.reactNativeVersion?.major !== undefined
     ? `${rnConst.reactNativeVersion.major}.${rnConst.reactNativeVersion.minor}`
-    : (archSpec.mobileStack?.match(/React Native ([\d.]+)/)?.[1] || '0.88');
-  const expoSdk = Constants.expoConfig?.sdkVersion?.split('.')[0] || '58';
+    : (archSpec.mobileStack?.match(/React Native ([\d.]+)/)?.[1] || '0.89');
+  const expoSdk = Constants.expoConfig?.sdkVersion?.split('.')[0] || '59';
   const reactVer = React.version ? React.version.split('.').slice(0, 2).join('.') : '19.3';
   const dynamicMobileStack = `React Native ${rnVersion} (Expo SDK ${expoSdk} · React ${reactVer})`;
   const primaryInk = ensureColorContrast(c.primary, c.inputBg, 4.5);

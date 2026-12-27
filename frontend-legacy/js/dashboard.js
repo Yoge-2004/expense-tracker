@@ -5084,7 +5084,7 @@ function openAboutModal() {
             const targetEl = document.querySelector("#aboutSystemModal .about-version-text");
             if (targetEl) {
                 const backend = data.backendStack || (`Spring Boot ${data.springBootVersion || '4.1.2'} (Java ${data.javaMajor || '27'})`);
-                const mobile = String(data.mobileStack || 'React Native 0.88 (Expo SDK 58 • React 19.3)').replace(/&bull;/g, '•');
+                const mobile = String(data.mobileStack || 'React Native 0.89 (Expo SDK 59 • React 19.3)').replace(/&bull;/g, '•');
                 const web = String(data.frontendStack || 'Modern Web ES6+ • Tesseract WebAssembly').replace(/&bull;/g, '•');
                 targetEl.textContent = `${backend} • ${mobile} • ${web}`;
             }

@@ -106,6 +106,6 @@ export async function fetchSystemArchitecture(): Promise<SystemArchitectureSpec>
     apachePoiVersion: '6.0.0',
     virtualThreads: true,
     frontendStack: 'Modern Web ES6+ • Tesseract WebAssembly • PWA',
-    mobileStack: 'React Native 0.88 (Expo SDK 58 • React 19.3)',
+    mobileStack: 'React Native 0.89 (Expo SDK 59 • React 19.3)',
   };
 }

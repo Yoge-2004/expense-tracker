@@ -20,14 +20,14 @@ updates:
       mobile-minor-patch:
         update-types: [minor, patch]
     ignore:
-      # Expo SDK 58 fixes the version of these packages (expo/bundledNativeModules.json). Moving one off
+      # Expo SDK 59 fixes the version of these packages (expo/bundledNativeModules.json). Moving one off
       # that table can break the native build, so they change only with an SDK upgrade:
       #   npx expo install expo@latest --fix
       - dependency-name: "@expo/vector-icons"
       - dependency-name: "@react-native-async-storage/async-storage"
       # `expo` carries the version table every package above is checked against (CI: "Check mobile dependencies
       # match the Expo SDK"), so a lone patch bump of it fails that check. The Jest preset must stay on the same
-      # minor as react-native: 0.89 imports modules that react-native 0.88 does not have.
+      # minor as react-native: 0.90 imports modules that react-native 0.89 does not have.
       - dependency-name: "expo"
       - dependency-name: "@react-native/jest-preset"
       - dependency-name: "eslint-config-expo"

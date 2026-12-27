@@ -179,7 +179,7 @@ public class HealthController {
         arch.put("apachePoiVersion", "6.0.0");
         arch.put("virtualThreads", true);
         arch.put("frontendStack", "Modern Web ES6+ • Tesseract WebAssembly • PWA");
-        arch.put("mobileStack", "React Native 0.88 (Expo SDK 58 • React 19.3)");
+        arch.put("mobileStack", "React Native 0.89 (Expo SDK 59 • React 19.3)");
 
         return noStoreResponse(HttpStatus.OK, arch);
     }
