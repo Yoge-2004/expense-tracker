@@ -1,19 +1,20 @@
 /**
  * @file SavingsGoalsSection.tsx
- * @description Redesigned single-accent Savings Goals tab with a LinearGradient summary hero card,
+ * @description Single-accent Savings Goals tab with LinearGradient summary hero card,
  * live SVG circular progress rings per goal, rolling currency totals, and PressScale controls.
  */
 
 import React, { memo, useMemo } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import Svg, { Circle } from 'react-native-svg';
 import { ThemedText as Text } from '../ThemedText';
 import { AnimatedProgressBar } from '../AnimatedProgressBar';
 import { StaggeredView } from '../StaggeredView';
 import { AnimatedCurrencyText, PressScale } from '../ui';
-import { ThemeColors, ensureColorContrast, radius, spacing } from '../../constants/theme';
+import { ThemeColors, ensureColorContrast, radius } from '../../constants/theme';
+import { GoalRing } from './GoalRing';
+import { savingsGoalsStyles as styles } from './savingsGoalsStyles';
 
 export interface SavingsGoalItem {
   id: number;
@@ -36,54 +37,6 @@ export interface SavingsGoalsSectionProps {
   isLargeScreen: boolean;
   onEditGoal: (goal: SavingsGoalItem) => void;
   onDeleteGoal: (goal: SavingsGoalItem) => void;
-}
-
-function GoalRing({
-  ratio,
-  size,
-  strokeWidth,
-  color,
-  trackColor,
-  textColor,
-}: {
-  ratio: number;
-  size: number;
-  strokeWidth: number;
-  color: string;
-  trackColor: string;
-  textColor: string;
-}) {
-  const r = (size - strokeWidth) / 2;
-  const circ = 2 * Math.PI * r;
-  const clamped = Math.max(0, Math.min(100, ratio));
-  const offset = circ * (1 - clamped / 100);
-
-  return (
-    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
-      <Svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
-        <Circle cx={size / 2} cy={size / 2} r={r} stroke={trackColor} strokeWidth={strokeWidth} fill="none" />
-        <Circle
-          cx={size / 2}
-          cy={size / 2}
-          r={r}
-          stroke={color}
-          strokeWidth={strokeWidth}
-          strokeDasharray={`${circ} ${circ}`}
-          strokeDashoffset={offset}
-          strokeLinecap="round"
-          transform={`rotate(-90 ${size / 2} ${size / 2})`}
-          fill="none"
-        />
-      </Svg>
-      <View style={StyleSheet.absoluteFill} pointerEvents="none">
-        <View style={styles.ringCenter}>
-          <Text numeric style={{ fontSize: size >= 60 ? 13 : 10.5, fontWeight: '800', color: textColor }}>
-            {clamped}%
-          </Text>
-        </View>
-      </View>
-    </View>
-  );
 }
 
 export const SavingsGoalsSection = memo(function SavingsGoalsSection({
@@ -120,7 +73,6 @@ export const SavingsGoalsSection = memo(function SavingsGoalsSection({
   return (
     <StaggeredView delay={40} direction="up">
       <View style={styles.wrap}>
-        {/* Section Heading */}
         <View style={styles.header}>
           <Text display style={[styles.title, { color: c.text }]}>Savings goals</Text>
           <Text style={[styles.subtitle, { color: c.textMuted }]}>
@@ -149,7 +101,6 @@ export const SavingsGoalsSection = memo(function SavingsGoalsSection({
           </LinearGradient>
         ) : (
           <View style={styles.list}>
-            {/* Summary Hero Card */}
             <LinearGradient
               colors={[c.cardTotalBg, c.card]}
               start={{ x: 0, y: 0 }}
@@ -164,7 +115,7 @@ export const SavingsGoalsSection = memo(function SavingsGoalsSection({
                   <AnimatedCurrencyText
                     display
                     value={summary.totalSaved}
-                    format={(val) => isStealthMode ? `${currSymbol}••••••` : `${currSymbol}${money(val)}`}
+                    format={(val) => (isStealthMode ? `${currSymbol}••••••` : `${currSymbol}${money(val)}`)}
                     style={[styles.heroAmount, { color: c.text }]}
                     numberOfLines={1}
                     adjustsFontSizeToFit
@@ -188,7 +139,6 @@ export const SavingsGoalsSection = memo(function SavingsGoalsSection({
               </View>
             </LinearGradient>
 
-            {/* Individual Goal Cards */}
             {savingsGoals.map((goal) => {
               const target = Number(goal.targetAmount || 0);
               const saved = Number(goal.currentAmount || 0);
@@ -200,10 +150,7 @@ export const SavingsGoalsSection = memo(function SavingsGoalsSection({
               const dangerInk = ensureColorContrast(c.danger, c.inputBg, 4.5);
 
               return (
-                <View
-                  key={goal.id}
-                  style={[styles.goalCard, { backgroundColor: c.card }]}
-                >
+                <View key={goal.id} style={[styles.goalCard, { backgroundColor: c.card }]}>
                   <View style={styles.topRow}>
                     <GoalRing
                       ratio={ratio}
@@ -281,130 +228,4 @@ export const SavingsGoalsSection = memo(function SavingsGoalsSection({
       </View>
     </StaggeredView>
   );
-});
-
-const styles = StyleSheet.create({
-  wrap: {
-    marginBottom: spacing.xxl,
-  },
-  flexOne: {
-    flex: 1,
-    minWidth: 0,
-  },
-  header: {
-    marginBottom: spacing.md,
-  },
-  title: {
-    fontSize: 22,
-    letterSpacing: -0.4,
-    lineHeight: 28,
-  },
-  subtitle: {
-    fontSize: 13,
-    marginTop: 2,
-  },
-  emptyCard: {
-    borderRadius: radius.xl,
-    padding: 24,
-    alignItems: 'center',
-    gap: 8,
-  },
-  emptyIconWrap: {
-    width: 48,
-    height: 48,
-    borderRadius: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 2,
-  },
-  emptyTitle: {
-    fontSize: 18,
-  },
-  emptyText: {
-    fontSize: 13,
-    textAlign: 'center',
-    lineHeight: 19,
-  },
-  list: {
-    gap: 12,
-  },
-  heroCard: {
-    borderRadius: radius.xl,
-    padding: 18,
-  },
-  heroRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 14,
-  },
-  heroLabel: {
-    fontSize: 12.5,
-    fontWeight: '600',
-  },
-  heroAmount: {
-    fontSize: 32,
-    lineHeight: 38,
-    letterSpacing: -0.9,
-    marginTop: 2,
-  },
-  heroSub: {
-    fontSize: 12.5,
-    marginTop: 2,
-  },
-  ringCenter: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  goalCard: {
-    borderRadius: radius.xl,
-    padding: 16,
-  },
-  topRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    marginBottom: 12,
-  },
-  titleBlock: {
-    flex: 1,
-    minWidth: 0,
-  },
-  goalName: {
-    fontSize: 15.5,
-    fontWeight: '700',
-  },
-  goalMeta: {
-    fontSize: 12,
-    marginTop: 1,
-  },
-  actions: {
-    flexDirection: 'row',
-    gap: 6,
-  },
-  actionBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  amountRow: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    gap: 6,
-  },
-  savedVal: {
-    fontSize: 24,
-    lineHeight: 30,
-    letterSpacing: -0.5,
-  },
-  targetVal: {
-    fontSize: 13,
-    fontWeight: '500',
-  },
-  metaText: {
-    fontSize: 12,
-    fontWeight: '500',
-  },
 });
