@@ -17,6 +17,8 @@ input[type="checkbox"]:checked::after {
   position: relative;
   border: 1px solid rgba(var(--c4-rgb), 0.38);
   box-shadow: inset 0 1px 0 rgba(255, 246, 224, 0.26), 0 34px 80px -18px rgba(0, 0, 0, 0.78);
+  transform: translateY(24px) scale(0.93);
+  transition: transform 0.38s cubic-bezier(0.22, 1.16, 0.36, 1), opacity 0.24s ease;
 }
 .modal-box::before {
   content: "";
@@ -27,6 +29,7 @@ input[type="checkbox"]:checked::after {
 }
 .modal-backdrop.open .modal-box {
   animation: modalSpring 0.36s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  transform: translateY(0) scale(1);
 }
 .modal-head button[data-close-modal] {
   width: 30px; height: 30px; border-radius: 9px;
@@ -209,13 +212,6 @@ input[type="radio"]:checked::after { transform: scale(1); }
 /* Modal Spring-Overshoot Physics */
 .modal-backdrop {
   transition: opacity 0.26s cubic-bezier(0.16, 1, 0.3, 1);
-}
-.modal-box {
-  transform: translateY(24px) scale(0.93);
-  transition: transform 0.38s cubic-bezier(0.22, 1.16, 0.36, 1), opacity 0.24s ease;
-}
-.modal-backdrop.open .modal-box {
-  transform: translateY(0) scale(1);
 }
 
 /* Badge & Slicer Pill Spring Pop */

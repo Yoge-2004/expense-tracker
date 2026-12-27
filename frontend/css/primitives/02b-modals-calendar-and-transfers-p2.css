@@ -29,6 +29,12 @@
   clip-path: inset(0 round var(--radius-xl));
   scrollbar-width: thin;
   scrollbar-color: var(--modal-scrollbar-thumb) transparent;
+  background:
+    linear-gradient(160deg, rgba(255, 255, 255, 0.05) 0%, transparent 45%),
+    var(--surface-solid);
+  box-shadow:
+    inset 0 1px 0 var(--rim),
+    0 36px 80px -24px rgba(0, 0, 0, 0.68);
 }
 @supports not (scrollbar-color: auto) {
   .modal-box {
@@ -86,7 +92,7 @@
 
 .card:hover {
   transform: translateY(-2px);
-  border-color: rgba(var(--c1-rgb), 0.48);
+  border-color: rgba(var(--c4-rgb), 0.52);
   box-shadow:
     inset 0 1px 0 var(--rim),
     0 24px 52px -22px rgba(0, 0, 0, 0.42),
@@ -117,11 +123,14 @@
 }
 
 .btn-primary {
-  background: linear-gradient(135deg, var(--c1) 0%, color-mix(in srgb, var(--c1) 78%, var(--c4)) 100%);
-  border-color: rgba(var(--c1-rgb), 0.65);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--c1) 92%, #ffffff 8%), var(--c1)) !important;
+  color: var(--btn-ink) !important;
+  border: 1px solid color-mix(in srgb, var(--c1) 78%, #ffffff 22%) !important;
+  font-weight: 600 !important;
+  letter-spacing: -0.01em;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.28),
-    0 12px 26px -10px rgba(var(--c1-rgb), 0.72);
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    0 2px 6px -1px rgba(0, 0, 0, 0.28) !important;
 }
 
 .btn-primary:hover {
@@ -147,15 +156,6 @@
 
 .data-table td {
   font-variant-numeric: tabular-nums;
-}
-
-.modal-box {
-  background:
-    linear-gradient(160deg, rgba(255, 255, 255, 0.05) 0%, transparent 45%),
-    var(--surface-solid);
-  box-shadow:
-    inset 0 1px 0 var(--rim),
-    0 36px 80px -24px rgba(0, 0, 0, 0.68);
 }
 
 /* Resumable Background Transfer Queue Panel */
@@ -202,9 +202,6 @@ body.has-wallpaper .topbar {
   -webkit-backdrop-filter: var(--glass-blur);
 }
 /* Multi-accent distribution across UI chrome using extracted --c4 (secondary) & --c5 (tertiary) */
-.card:hover {
-  border-color: rgba(var(--c4-rgb), 0.52);
-}
 .eyebrow {
   color: var(--c4);
 }
@@ -218,13 +215,3 @@ body.has-wallpaper .topbar {
 /* ==========================================================================
    v2.0 Architectural Editorial Fintech Primitives
    ========================================================================== */
-.btn-primary {
-  background: linear-gradient(180deg, color-mix(in srgb, var(--c1) 92%, #ffffff 8%), var(--c1)) !important;
-  color: var(--btn-ink) !important;
-  border: 1px solid color-mix(in srgb, var(--c1) 78%, #ffffff 22%) !important;
-  font-weight: 600 !important;
-  letter-spacing: -0.01em;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.24),
-    0 2px 6px -1px rgba(0, 0, 0, 0.28) !important;
-}

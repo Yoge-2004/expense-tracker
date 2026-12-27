@@ -66,6 +66,7 @@
 .tx-row {
   position: relative;
   border-left: 3px solid transparent;
+  contain: layout style;
 }
 .tx-row:hover {
   transform: translateX(5px) translateY(-1px);
@@ -101,9 +102,6 @@
 .tx-scroll {
   contain: layout style;
   -webkit-overflow-scrolling: touch;
-}
-.tx-row {
-  contain: layout style;
 }
 .card {
   contain: layout style;
