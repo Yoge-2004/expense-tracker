@@ -7,17 +7,13 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.core.task.TaskExecutor;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionTemplate;
+
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.YearMonth;
@@ -25,7 +21,6 @@ import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicInteger;
 
 import com.example.expensetracker.domain.budget.repository.BudgetRepository;
 import com.example.expensetracker.domain.expense.model.Expense;
@@ -39,9 +34,7 @@ import com.example.expensetracker.domain.report.dto.MonthlyReportDto;
 import com.example.expensetracker.domain.report.repository.MonthlyReportLogRepository;
 import com.example.expensetracker.domain.user.model.User;
 import com.example.expensetracker.domain.user.repository.UserRepository;
-import com.example.expensetracker.infrastructure.concurrent.BoundedFanOut;
 import com.example.expensetracker.infrastructure.exception.EmailDeliveryException;
-import com.example.expensetracker.infrastructure.logging.LoggingUtils;
 
 /**
  * Production implementation of {@link MonthlyReportService}.
@@ -57,9 +50,6 @@ import com.example.expensetracker.infrastructure.logging.LoggingUtils;
 @Transactional(readOnly = true)
 @SuppressWarnings("java:S6809")
 public class MonthlyReportServiceImpl implements MonthlyReportService {
-
-    /** Users read per query by the automated catch-up job. */
-    private static final int USER_PAGE_SIZE = 200;
 
     private final UserRepository userRepository;
     private final ExpenseRepository expenseRepository;
@@ -85,22 +75,7 @@ public class MonthlyReportServiceImpl implements MonthlyReportService {
     @Value("${app.async.batch-concurrency:4}")
     private int batchConcurrency = 4;
 
-    /**
-     * Primary Spring constructor using full constructor injection.
-     *
-     * @param userRepository             user repository
-     * @param expenseRepository          expense repository
-     * @param incomeRepository           income repository
-     * @param savingsGoalRepository      savings goal repository
-     * @param budgetRepository           budget repository
-     * @param reportLogRepository        report dispatch log repository
-     * @param monthlyHtmlReportGenerator standalone HTML renderer
-     * @param transactionManager         platform transaction manager for per-user TX isolation
-     * @param insightBuilder             domain calculation & insight builder
-     * @param deliveryService            email delivery & audit collaborator
-     * @param taskExecutor               optional executor for bounded catch-up dispatch
-     * @param clock                      time source for determining previous reporting month
-     */
+    /** Primary Spring constructor using full constructor injection. */
     @Autowired
     public MonthlyReportServiceImpl(
             UserRepository userRepository,
@@ -129,19 +104,7 @@ public class MonthlyReportServiceImpl implements MonthlyReportService {
         this.clock = clock != null ? clock : Clock.systemUTC();
     }
 
-    /**
-     * Compatibility constructor for direct unit-test instantiation.
-     *
-     * @param userRepository             user repository
-     * @param expenseRepository          expense repository
-     * @param incomeRepository           income repository
-     * @param savingsGoalRepository      savings goal repository
-     * @param budgetRepository           budget repository
-     * @param reportLogRepository        report dispatch log repository
-     * @param mailSenderProvider         optional mail sender provider
-     * @param monthlyHtmlReportGenerator standalone HTML renderer
-     * @param transactionManager         platform transaction manager
-     */
+    /** Compatibility constructor for direct unit-test instantiation. */
     public MonthlyReportServiceImpl(
             UserRepository userRepository,
             ExpenseRepository expenseRepository,
@@ -167,25 +130,10 @@ public class MonthlyReportServiceImpl implements MonthlyReportService {
                 Clock.systemUTC());
     }
 
-    private void validatePeriod(Long userId, int year, int month) {
-        if (userId == null) {
-            throw new IllegalArgumentException("User ID cannot be null");
-        }
-        if (month < 1 || month > 12) {
-            throw new IllegalArgumentException("Month must be between 1 and 12 (got " + month + ")");
-        }
-        if (year < 1900 || year > 2100) {
-            throw new IllegalArgumentException("Year must be between 1900 and 2100 (got " + year + ")");
-        }
-    }
-
-    /**
-     * {@inheritDoc}
-     */
     @Override
     @Transactional(readOnly = true)
     public MonthlyReportDto generateMonthlyReport(Long userId, int year, int month) {
-        validatePeriod(userId, year, month);
+        MonthlyReportBatchDispatcher.validatePeriod(userId, year, month);
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new IllegalArgumentException("User not found: " + userId));
         return buildReportForUser(user, year, month);
@@ -212,14 +160,10 @@ public class MonthlyReportServiceImpl implements MonthlyReportService {
                 budgetRepository.findByUser(user));
     }
 
-    /**
-     * {@inheritDoc}
-     */
     @Override
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public void sendMonthlyReportEmail(Long userId, int year, int month) {
-        validatePeriod(userId, year, month);
-
+        MonthlyReportBatchDispatcher.validatePeriod(userId, year, month);
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new IllegalArgumentException("User not found: " + userId));
 
@@ -234,13 +178,10 @@ public class MonthlyReportServiceImpl implements MonthlyReportService {
         deliveryService.sendAndLog(user, year, month, report.period(), htmlContent);
     }
 
-    /**
-     * {@inheritDoc}
-     */
     @Override
     @Transactional(readOnly = true)
     public String generateMonthlyReportHtml(Long userId, int year, int month) {
-        validatePeriod(userId, year, month);
+        MonthlyReportBatchDispatcher.validatePeriod(userId, year, month);
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new IllegalArgumentException("User not found: " + userId));
         MonthlyReportDto report = buildReportForUser(user, year, month);
@@ -250,9 +191,8 @@ public class MonthlyReportServiceImpl implements MonthlyReportService {
     /**
      * {@inheritDoc}
      *
-     * <p>This job deliberately does <em>not</em> run inside one transaction. Each user's email and its
-     * log row get their own transaction (see {@link #sendInOwnTransaction}), so a report that has been
-     * sent is recorded straight away.</p>
+     * <p>Deliberately runs outside one transaction; each user's email and log row execute in
+     * their own transaction via {@link MonthlyReportBatchDispatcher}.</p>
      */
     @EventListener(ApplicationReadyEvent.class)
     @Scheduled(cron = "0 0 6 1-3 * ?")
@@ -273,47 +213,15 @@ public class MonthlyReportServiceImpl implements MonthlyReportService {
             int year = lastMonth.getYear();
             int month = lastMonth.getMonthValue();
             int concurrency = Math.max(1, batchConcurrency);
-
-            AtomicInteger sentCount = new AtomicInteger(0);
             Executor executor = taskExecutor != null ? taskExecutor : Runnable::run;
-            try {
-                Pageable pageable = PageRequest.of(0, USER_PAGE_SIZE, Sort.by("id"));
-                Page<User> page;
-                do {
-                    page = userRepository.findAll(pageable);
-                    BoundedFanOut.forEach(page.getContent(), concurrency, executor, u -> {
-                        try {
-                            boolean alreadySent = reportLogRepository
-                                    .existsByUserAndReportYearAndReportMonthAndSentSuccessfullyTrue(u, year, month);
-                            if (!alreadySent && sendInOwnTransaction(u.getId(), year, month)) {
-                                sentCount.incrementAndGet();
-                            }
-                        } catch (Exception e) {
-                            log.error("Error processing automated monthly report catch-up for user {}", u.getId(), e);
-                        }
-                    });
-                    pageable = page.nextPageable();
-                } while (page.hasNext());
-            } catch (Exception e) {
-                log.warn("Could not query users for automated monthly reports: {}", LoggingUtils.sanitize(e.getMessage()));
-            }
+
+            int sentCount = MonthlyReportBatchDispatcher.dispatchPendingReports(
+                    userRepository, reportLogRepository, transactionManager, executor,
+                    concurrency, year, month, this::sendMonthlyReportEmail);
             log.info("Automated monthly report check complete. Dispatched {} pending reports for {}/{}.",
-                    sentCount.get(), month, year);
+                    sentCount, month, year);
         } finally {
             automatedJobRunning.set(false);
         }
-    }
-
-    private boolean sendInOwnTransaction(Long userId, int year, int month) {
-        TransactionTemplate template = new TransactionTemplate(transactionManager);
-        return Boolean.TRUE.equals(template.execute(_ -> {
-            try {
-                sendMonthlyReportEmail(userId, year, month);
-                return true;
-            } catch (EmailDeliveryException e) {
-                log.warn("Monthly report not delivered to userId={}: {}", userId, e.getMessage());
-                return false;
-            }
-        }));
     }
 }
