@@ -1,15 +1,13 @@
 /**
  * @file notificationSmartAlerts.ts
- * @description Milestone alerts, smart due/month-end reminder scheduler, and recorded-transaction
+ * @description Milestone alerts, smart due/month-end reminder delegation, and recorded-transaction
  * confirmation notifications extracted from {@link ./notifications} for SRP and DIP.
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 import type * as NotificationsType from 'expo-notifications';
-import { planDueReminders, planMonthEndReminders, ReminderSources, REMINDER_ID_PREFIX } from '../utils/reminderPlan';
-import { pickMorningCopy, pickWeeklyReviewCopy } from '../utils/naturalReminders';
+import { createSmartReminderScheduler } from './notificationSmartScheduler';
 
-const SMART_REMINDERS_KEY = 'expense_tracker_smart_reminders_enabled';
 const TRANSACTION_ALERTS_KEY = 'expense_tracker_transaction_alerts_enabled';
 
 export interface RecordedTransaction {
@@ -41,7 +39,7 @@ export function createSmartAlertsController(deps: NotificationAlertsDeps) {
   const {
     isExpoGo,
     Notifications,
-    remindersChannelId: REMINDERS_CHANNEL_ID,
+    remindersChannelId,
     debitChannelId: DEBIT_CHANNEL_ID,
     customNotificationSound: CUSTOM_NOTIFICATION_SOUND,
     serverPushActive,
@@ -50,15 +48,18 @@ export function createSmartAlertsController(deps: NotificationAlertsDeps) {
     formatNotificationAmount,
   } = deps;
 
-  /**
-   * Triggers a push notification when Salary or a major income stream is received.
-   */
+  const smartScheduler = createSmartReminderScheduler({
+    isExpoGo,
+    Notifications,
+    remindersChannelId,
+    requestNotificationPermissions,
+    resolveNotificationSound,
+  });
+
   async function notifySalaryCredit(amount: number, currency: string = '₹', source: string = 'Salary'): Promise<boolean> {
     if (isExpoGo || !Notifications) return false;
     try {
-      const hasPermission = await requestNotificationPermissions();
-      if (!hasPermission) return false;
-
+      if (!(await requestNotificationPermissions())) return false;
       await Notifications.scheduleNotificationAsync({
         content: {
           title: `${source} Credited: ${formatNotificationAmount(amount, currency)}`,
@@ -77,16 +78,16 @@ export function createSmartAlertsController(deps: NotificationAlertsDeps) {
     }
   }
 
-  /**
-   * Triggers a push notification when a category budget crosses 80% or 100%.
-   */
-  async function notifyBudgetThresholdAlert(categoryName: string, percentSpent: number, remainingAmt: number, currency: string = '₹'): Promise<boolean> {
+  async function notifyBudgetThresholdAlert(
+    categoryName: string,
+    percentSpent: number,
+    remainingAmt: number,
+    currency: string = '₹'
+  ): Promise<boolean> {
     if (isExpoGo || !Notifications) return false;
     if (await serverPushActive()) return false;
     try {
-      const hasPermission = await requestNotificationPermissions();
-      if (!hasPermission) return false;
-
+      if (!(await requestNotificationPermissions())) return false;
       const isExceeded = percentSpent >= 100;
       const title = isExceeded
         ? `Budget Exceeded: ${categoryName}`
@@ -113,16 +114,16 @@ export function createSmartAlertsController(deps: NotificationAlertsDeps) {
     }
   }
 
-  /**
-   * Triggers a reminder 2 days before a recurring subscription renews.
-   */
-  async function notifySubscriptionDue(subscriptionName: string, amount: number, dueDate: string, currency: string = '₹'): Promise<boolean> {
+  async function notifySubscriptionDue(
+    subscriptionName: string,
+    amount: number,
+    dueDate: string,
+    currency: string = '₹'
+  ): Promise<boolean> {
     if (isExpoGo || !Notifications) return false;
     if (await serverPushActive()) return false;
     try {
-      const hasPermission = await requestNotificationPermissions();
-      if (!hasPermission) return false;
-
+      if (!(await requestNotificationPermissions())) return false;
       await Notifications.scheduleNotificationAsync({
         content: {
           title: `Upcoming Renewal: ${subscriptionName}`,
@@ -141,16 +142,17 @@ export function createSmartAlertsController(deps: NotificationAlertsDeps) {
     }
   }
 
-  /**
-   * Triggers a milestone celebration notification when a savings goal milestone is hit.
-   */
-  async function notifySavingsGoalMilestone(goalName: string, progressPercent: number, savedAmount: number, targetAmount: number, currency: string = '₹'): Promise<boolean> {
+  async function notifySavingsGoalMilestone(
+    goalName: string,
+    progressPercent: number,
+    savedAmount: number,
+    targetAmount: number,
+    currency: string = '₹'
+  ): Promise<boolean> {
     if (isExpoGo || !Notifications) return false;
     if (await serverPushActive()) return false;
     try {
-      const hasPermission = await requestNotificationPermissions();
-      if (!hasPermission) return false;
-
+      if (!(await requestNotificationPermissions())) return false;
       const isComplete = progressPercent >= 100;
       const title = isComplete
         ? `Goal Accomplished: ${goalName}!`
@@ -177,144 +179,6 @@ export function createSmartAlertsController(deps: NotificationAlertsDeps) {
     }
   }
 
-  // ---------------------------------------------------------------------------------------------------
-  // More on-device reminders, scheduled the same way as the 1:30 PM and 8:30 PM ones (no server needed)
-  // ---------------------------------------------------------------------------------------------------
-
-
-  /** Serialises scheduling runs so a launch-time run and a data-refresh run never cancel each other's work. */
-  let smartQueue: Promise<unknown> = Promise.resolve();
-
-  /** Repeating reminders at natural, non-clockwork times with varied copy. */
-  function fixedSmartReminders() {
-    if (!Notifications) return [];
-    const types = Notifications.SchedulableTriggerInputTypes;
-    const now = new Date();
-    const morning = pickMorningCopy(now);
-    const weekly = pickWeeklyReviewCopy(now);
-    return [
-      {
-        id: `${REMINDER_ID_PREFIX}morning`,
-        title: morning.title,
-        body: morning.body,
-        trigger: { type: types.DAILY, hour: 9, minute: 17 },
-      },
-      {
-        id: `${REMINDER_ID_PREFIX}weekly_review`,
-        title: weekly.title,
-        body: weekly.body,
-        trigger: { type: types.WEEKLY, weekday: 1, hour: 19, minute: 22 }, // Sunday evening
-      },
-      {
-        id: `${REMINDER_ID_PREFIX}month_start`,
-        title: 'New month, clean slate',
-        body: 'Tune your budgets for the month ahead and log income as it lands.',
-        trigger: { type: types.MONTHLY, day: 1, hour: 9, minute: 41 },
-      },
-    ];
-  }
-
-  async function scheduleSmart(id: string, title: string, body: string, screen: string, trigger: Record<string, unknown>) {
-    if (!Notifications) return;
-    await Notifications.scheduleNotificationAsync({
-      identifier: id, // a stable id: scheduling again replaces the reminder instead of duplicating it
-      content: { title, body, sound: await resolveNotificationSound(), color: '#D4AF37', data: { appInternal: true, screen } },
-      trigger: (Platform.OS === 'android' ? { ...trigger, channelId: REMINDERS_CHANNEL_ID } : trigger) as NotificationsType.NotificationTriggerInput,
-    });
-  }
-
-  async function cancelSmartMatching(keep: Set<string>, preserveLoans = false): Promise<void> {
-    if (!Notifications) return;
-    const loanPrefix = `${REMINDER_ID_PREFIX}loan_`;
-    const scheduled = await Notifications.getAllScheduledNotificationsAsync();
-    await Promise.all(
-      scheduled
-        .filter((n: NotificationsType.NotificationRequest) => {
-          if (typeof n.identifier !== 'string' || !n.identifier.startsWith(REMINDER_ID_PREFIX)) return false;
-          if (preserveLoans && n.identifier.startsWith(loanPrefix)) return false;
-          return !keep.has(n.identifier);
-        })
-        .map((n: NotificationsType.NotificationRequest) => Notifications!.cancelScheduledNotificationAsync(n.identifier).catch(() => { }))
-    );
-  }
-
-  async function runSmartSchedule(sources?: ReminderSources): Promise<boolean> {
-    if (isExpoGo || !Notifications) return false;
-    if (!(await getSmartRemindersEnabled())) return false;
-    if (!(await requestNotificationPermissions())) return false;
-
-    const fixed = fixedSmartReminders();
-    const dated = sources ? planDueReminders(sources) : null;
-    const monthEnds = planMonthEndReminders();
-
-    await Notifications.cancelScheduledNotificationAsync(`${REMINDER_ID_PREFIX}month_end`).catch(() => { });
-
-    if (dated) {
-      await cancelSmartMatching(new Set([
-        ...fixed.map((f) => f.id),
-        ...monthEnds.map((r) => r.id),
-        ...dated.map((r) => r.id),
-      ]), true);
-    }
-    for (const f of fixed) {
-      await scheduleSmart(f.id, f.title, f.body, '/(tabs)', f.trigger);
-    }
-    for (const r of [...monthEnds, ...(dated ?? [])]) {
-      await scheduleSmart(r.id, r.title, r.body, r.screen, {
-        type: Notifications.SchedulableTriggerInputTypes.DATE,
-        date: r.date,
-      });
-    }
-    return true;
-  }
-
-  /**
-   * Schedules the extra reminders: a morning plan, a Sunday-evening review, month start and month end at
-   * fixed times, plus (when `sources` is given) bills, salary and savings top-ups on their due dates.
-   * Safe to call as often as the data changes. Returns true when they are scheduled.
-   */
-  function scheduleSmartReminders(sources?: ReminderSources): Promise<boolean> {
-    const run = smartQueue.then(() => runSmartSchedule(sources));
-    smartQueue = run.catch(() => false);
-    return run.catch((error) => {
-      console.warn('[Notifications] Failed to schedule reminders:', error);
-      return false;
-    });
-  }
-
-  /** Whether the extra reminders are switched on (they are by default, like the daily ones). */
-  async function getSmartRemindersEnabled(): Promise<boolean> {
-    try {
-      const value = await AsyncStorage.getItem(SMART_REMINDERS_KEY);
-      return value === null ? true : value === 'true';
-    } catch {
-      return true;
-    }
-  }
-
-  /** Switches the extra reminders on; returns false (and stays off) when permission is refused. */
-  async function enableSmartReminders(sources?: ReminderSources): Promise<boolean> {
-    await AsyncStorage.setItem(SMART_REMINDERS_KEY, 'true');
-    const scheduled = await scheduleSmartReminders(sources);
-    if (!scheduled) await AsyncStorage.setItem(SMART_REMINDERS_KEY, 'false').catch(() => { });
-    return scheduled;
-  }
-
-  /** Switches the extra reminders off and removes every one that is scheduled. */
-  async function disableSmartReminders(): Promise<void> {
-    await AsyncStorage.setItem(SMART_REMINDERS_KEY, 'false');
-    if (isExpoGo || !Notifications) return;
-    const run = smartQueue.then(() => cancelSmartMatching(new Set()));
-    smartQueue = run.catch(() => undefined);
-    await run.catch((error) => console.warn('[Notifications] Failed to cancel reminders:', error));
-  }
-
-  // ---------------------------------------------------------------------------------------------------
-  // Confirmation when you record a debit (expense) or a credit (income)
-  // ---------------------------------------------------------------------------------------------------
-
-
-  /** Whether a notification is shown each time you record an expense or income (on by default). */
   async function getTransactionAlertsEnabled(): Promise<boolean> {
     try {
       const value = await AsyncStorage.getItem(TRANSACTION_ALERTS_KEY);
@@ -324,16 +188,10 @@ export function createSmartAlertsController(deps: NotificationAlertsDeps) {
     }
   }
 
-  /** Enables or disables instant local alerts for captured debit/credit transactions. */
   async function setTransactionAlertsEnabled(enabled: boolean): Promise<void> {
     await AsyncStorage.setItem(TRANSACTION_ALERTS_KEY, String(enabled));
   }
 
-
-  /**
-   * Shows a notification right after you record a debit (expense) or a credit (income), so every entry is
-   * confirmed with its amount. Only for new entries; edits do not notify. Returns true when it was shown.
-   */
   async function notifyTransactionRecorded(transaction: RecordedTransaction): Promise<boolean> {
     if (isExpoGo || !Notifications) return false;
     try {
@@ -349,7 +207,7 @@ export function createSmartAlertsController(deps: NotificationAlertsDeps) {
           vibrationPattern: [0, 200, 100, 200],
           enableVibrate: true,
           showBadge: true,
-        }).catch(() => { });
+        }).catch(() => {});
       }
 
       const currency = transaction.currency ?? '₹';
@@ -375,16 +233,12 @@ export function createSmartAlertsController(deps: NotificationAlertsDeps) {
     }
   }
 
-
   return {
     notifySalaryCredit,
     notifyBudgetThresholdAlert,
     notifySubscriptionDue,
     notifySavingsGoalMilestone,
-    scheduleSmartReminders,
-    getSmartRemindersEnabled,
-    enableSmartReminders,
-    disableSmartReminders,
+    ...smartScheduler,
     getTransactionAlertsEnabled,
     setTransactionAlertsEnabled,
     notifyTransactionRecorded,
