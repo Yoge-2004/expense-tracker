@@ -3,10 +3,8 @@
  * @description Financial intelligence and algorithmic spend analytics component presenting
  * the 5-Model ML suite, cash flow metrics, and behavioral governance cards.
  */
-
 import React, { useState, useMemo, useCallback } from 'react';
 import { View, TouchableOpacity } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { ThemedText as Text } from './ThemedText';
 import { useAuth } from '../context/AuthContext';
@@ -27,26 +25,15 @@ import { InsightDetailModal } from './insights/InsightDetailModal';
 import { AnimatedTabPanel } from './AnimatedUnderlineTabs';
 import { InsightAlertBanner } from './insights/InsightAlertBanner';
 import { AiForecastCard } from './insights/AiForecastCard';
-import { CashFlowPulseCard } from './insights/CashFlowPulseCard';
 import { InsightCard } from './insights/InsightCard';
+import { InsightWealthSection } from './insights/InsightWealthSection';
+import { InsightHabitsSection } from './insights/InsightHabitsSection';
 import { useInsightMlTelemetry } from './insights/useInsightMlTelemetry';
 import { computeInsightMetrics } from './insights/computeInsightMetrics';
 import {
   buildAnomalyDetail,
   buildBurnoutDetail,
-  buildBurnVelocityDetail,
-  buildCashFlowDetail,
-  buildCommitmentDragDetail,
-  buildDiscretionaryDetail,
-  buildEmergencyRunwayDetail,
   buildForecastDetail,
-  buildGoalVelocityDetail,
-  buildGovernanceDetail,
-  buildPeakOutflowDetail,
-  buildSalaryCoverageDetail,
-  buildTicketCadenceDetail,
-  buildTriDomainDetail,
-  buildWeekendDetail,
   type InsightDetailContext,
 } from './insights/insightDetailBuilders';
 import { styles } from './insights/insightCardsStyles';
@@ -114,34 +101,6 @@ export const InsightCards: React.FC<InsightCardsProps> = React.memo(({
     [safeExpenses, safeBudgets, safeIncomes, safeGoals, currentDay, daysInMonth, thisMonthKey, now],
   );
 
-  const {
-    currentMonthSpent,
-    dailyBurn,
-    projectedSpent,
-    discretionaryPct,
-    potentialSavings,
-    avgWeekendTx,
-    weekendMultiplier,
-    governanceScore,
-    breachedBudgetsCount,
-    warningBudgetsCount,
-    burnout,
-    avgTicketSize,
-    txPerDay,
-    peak,
-    activeInflow,
-    netCashFlow,
-    savingsRate,
-    totalGoalsCurrent,
-    goalsFundingPct,
-    monthsToFundGoals,
-    totalCommittedOverhead,
-    commitmentAutonomyRatio,
-    salaryInflow,
-    salaryCoverageRatio,
-    emergencyRunwayMonths,
-  } = metrics;
-
   const openDetail = (data: DetailedInsightModalData | null) => {
     if (!data) return;
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
@@ -177,10 +136,7 @@ export const InsightCards: React.FC<InsightCardsProps> = React.memo(({
               key={tab.key}
               activeOpacity={0.78}
               onPress={() => handleTabChange(tab.key)}
-              style={[
-                styles.pillTab,
-                isActive && { backgroundColor: c.cardTotalBg },
-              ]}
+              style={[styles.pillTab, isActive && { backgroundColor: c.cardTotalBg }]}
               accessibilityRole="tab"
               accessibilityState={{ selected: isActive }}
             >
@@ -253,234 +209,28 @@ export const InsightCards: React.FC<InsightCardsProps> = React.memo(({
         )}
 
         {(activeTab === 'wealth' || activeTab === 'all') && (
-          <View style={styles.sectionWrap}>
-            {activeTab === 'all' && (
-              <View style={styles.sectionHeaderRow}>
-                <Text display style={[styles.sectionHeading, { color: c.text }]}>Cash Flow &amp; Wealth</Text>
-              </View>
-            )}
-
-            <CashFlowPulseCard
-              activeInflow={activeInflow}
-              currentMonthSpent={currentMonthSpent}
-              netCashFlow={netCashFlow}
-              savingsRate={savingsRate}
-              formatAmt={formatAmt}
-              onPress={() => openDetail(buildCashFlowDetail(detailCtx))}
-              colors={c}
-            />
-
-            <View style={styles.grid}>
-              <InsightCard
-                title="Tri-Domain Flow"
-                tag="Wealth Loop"
-                icon="pie-chart-outline"
-                iconColor={c.highlight}
-                primaryVal={
-                  activeInflow > 0
-                    ? (savingsRate >= 0 ? `${savingsRate}% saved` : `${Math.abs(savingsRate)}% deficit`)
-                    : (currentMonthSpent > 0 ? `-${formatAmt(currentMonthSpent)}` : 'Balanced')
-                }
-                primaryValColor={c.highlight}
-                subText={`Chits/Goals: ${formatAmt(totalGoalsCurrent)}`}
-                onPress={() => openDetail(buildTriDomainDetail(detailCtx))}
-                colors={c}
-              />
-
-              <InsightCard
-                title="Emergency Runway"
-                tag="Resilience"
-                icon="shield-checkmark-outline"
-                iconColor={Number(emergencyRunwayMonths) >= 3 ? c.success : c.warning}
-                primaryVal={`${emergencyRunwayMonths} Mo`}
-                primaryValColor={Number(emergencyRunwayMonths) >= 3 ? c.success : c.warning}
-                subText={`Reserves: ${formatAmt(totalGoalsCurrent)}`}
-                onPress={() => openDetail(buildEmergencyRunwayDetail(detailCtx))}
-                colors={c}
-              />
-
-              <InsightCard
-                title="Goal Velocity"
-                tag="Milestones"
-                icon="flag-outline"
-                iconColor={c.warning}
-                primaryVal={
-                  safeGoals.length > 0
-                    ? (monthsToFundGoals ? `~${monthsToFundGoals} mo` : `${goalsFundingPct}%`)
-                    : '0 Goals'
-                }
-                primaryValColor={c.warning}
-                subText={
-                  safeGoals.length > 0
-                    ? `Saved: ${goalsFundingPct}% of target`
-                    : 'Set target to track velocity'
-                }
-                onPress={() => openDetail(buildGoalVelocityDetail(detailCtx))}
-                colors={c}
-              />
-
-              <InsightCard
-                title="Salary Coverage"
-                tag="Income Intel"
-                icon="cash-outline"
-                iconColor={salaryCoverageRatio >= 100 ? c.success : c.warning}
-                primaryVal={activeInflow > 0 ? `${salaryCoverageRatio}%` : 'N/A'}
-                primaryValColor={salaryCoverageRatio >= 100 ? c.success : c.warning}
-                subText={`Salary: ${formatAmt(salaryInflow)}`}
-                onPress={() => openDetail(buildSalaryCoverageDetail(detailCtx))}
-                colors={c}
-              />
-            </View>
-          </View>
+          <InsightWealthSection
+            showHeading={activeTab === 'all'}
+            colors={c}
+            detailCtx={detailCtx}
+            safeGoals={safeGoals}
+            formatAmt={formatAmt}
+            onOpenDetail={openDetail}
+          />
         )}
 
         {(activeTab === 'habits' || activeTab === 'all') && (
-          <View style={styles.sectionWrap}>
-            {activeTab === 'all' && (
-              <View style={styles.sectionHeaderRow}>
-                <Text display style={[styles.sectionHeading, { color: c.text }]}>Habits &amp; Governance</Text>
-              </View>
-            )}
-
-            <InsightAlertBanner
-              anomaly={null}
-              burnout={burnout}
-              formatAmt={formatAmt}
-              onPressAnomaly={() => openDetail(buildAnomalyDetail(detailCtx))}
-              onPressBurnout={() => openDetail(buildBurnoutDetail(detailCtx))}
-              colors={c}
-              alertType="burnout"
-            />
-
-            <View style={styles.grid}>
-              <InsightCard
-                title="Burn Velocity"
-                tag="Pacing"
-                icon="speedometer-outline"
-                iconColor={c.primary}
-                primaryVal={`${formatAmt(dailyBurn)}/d`}
-                subText={`Est. Month: ${formatAmt(projectedSpent)}`}
-                onPress={() => openDetail(buildBurnVelocityDetail(detailCtx))}
-                colors={c}
-              />
-
-              <InsightCard
-                title="Cap Depletion"
-                tag={burnout ? 'Early Warning' : 'Depletion'}
-                icon={burnout ? 'flame-outline' : 'shield-checkmark-outline'}
-                iconColor={burnout ? c.danger : c.success}
-                primaryVal={burnout ? `${burnout.daysRemainingUntilDepletion}d left` : 'Nominal'}
-                primaryValColor={burnout ? c.danger : c.success}
-                subText={burnout ? `${burnout.categoryName} at risk` : 'All caps within target'}
-                onPress={() => openDetail(buildBurnoutDetail(detailCtx))}
-                colors={c}
-              />
-
-              <InsightCard
-                title="Budget Health"
-                tag="Governance"
-                icon="shield-checkmark-outline"
-                iconColor={governanceScore >= 80 ? c.success : governanceScore >= 60 ? c.warning : c.danger}
-                primaryVal={safeExpenses.length === 0 && safeBudgets.length === 0 ? '--%' : `${governanceScore}%`}
-                primaryValColor={
-                  safeExpenses.length === 0 && safeBudgets.length === 0
-                    ? c.textMuted
-                    : governanceScore >= 80
-                      ? c.success
-                      : governanceScore >= 60
-                        ? c.warning
-                        : c.danger
-                }
-                subText={
-                  breachedBudgetsCount > 0
-                    ? `${breachedBudgetsCount} caps breached`
-                    : warningBudgetsCount > 0
-                      ? `${warningBudgetsCount} near limit`
-                      : '100% on track'
-                }
-                onPress={() => openDetail(buildGovernanceDetail(detailCtx))}
-                colors={c}
-              />
-
-              <InsightCard
-                title="Discretionary Load"
-                tag="Savings"
-                icon="wallet-outline"
-                iconColor={c.teal}
-                primaryVal={`${discretionaryPct}%`}
-                primaryValColor={c.text}
-                subText={`Trim 15% save: +${formatAmt(potentialSavings)}`}
-                onPress={() => openDetail(buildDiscretionaryDetail(detailCtx))}
-                colors={c}
-              />
-
-              {showAllHabits && (
-                <>
-                  <InsightCard
-                    title="Weekend Multiplier"
-                    tag="Habits"
-                    icon="calendar-outline"
-                    iconColor={c.warning}
-                    primaryVal={`${weekendMultiplier}x`}
-                    primaryValColor={c.text}
-                    subText={`Avg Wknd: ${formatAmt(avgWeekendTx)}/d`}
-                    onPress={() => openDetail(buildWeekendDetail(detailCtx))}
-                    colors={c}
-                  />
-
-                  <InsightCard
-                    title="Commitment Drag"
-                    tag="Autonomy"
-                    icon="lock-closed-outline"
-                    iconColor={commitmentAutonomyRatio > 50 ? c.danger : c.highlight}
-                    primaryVal={`${commitmentAutonomyRatio}%`}
-                    primaryValColor={commitmentAutonomyRatio > 50 ? c.danger : c.highlight}
-                    subText={`Locked: ${formatAmt(totalCommittedOverhead)}/mo`}
-                    onPress={() => openDetail(buildCommitmentDragDetail(detailCtx))}
-                    colors={c}
-                  />
-
-                  <InsightCard
-                    title="Avg Ticket Size"
-                    tag="Velocity"
-                    icon="pricetag-outline"
-                    iconColor={c.primary}
-                    primaryVal={formatAmt(avgTicketSize)}
-                    subText={`${txPerDay} txs/day`}
-                    onPress={() => openDetail(buildTicketCadenceDetail(detailCtx))}
-                    colors={c}
-                  />
-
-                  <InsightCard
-                    title="Peak Outflow"
-                    tag="Outlier"
-                    icon="trending-up-outline"
-                    iconColor={c.warning}
-                    primaryVal={peak ? formatAmt(peak.amount) : formatAmt(0)}
-                    primaryValColor={c.warning}
-                    subText={peak ? (peak.description || 'Transaction') : 'No expenses logged'}
-                    onPress={() => openDetail(buildPeakOutflowDetail(detailCtx))}
-                    colors={c}
-                  />
-                </>
-              )}
-            </View>
-            <TouchableOpacity
-              onPress={() => setShowAllHabits((prev) => !prev)}
-              activeOpacity={0.75}
-              style={[styles.moreToggleBtn, { backgroundColor: c.card }]}
-              accessibilityRole="button"
-            >
-              <Text style={[styles.moreToggleText, { color: c.textMuted }]}>
-                {showAllHabits ? 'Show fewer habit metrics' : 'Show 4 more habit metrics'}
-              </Text>
-              <Ionicons
-                name={showAllHabits ? 'chevron-up' : 'chevron-down'}
-                size={14}
-                color={c.textMuted}
-              />
-            </TouchableOpacity>
-          </View>
+          <InsightHabitsSection
+            showHeading={activeTab === 'all'}
+            showAllHabits={showAllHabits}
+            onToggleShowAll={() => setShowAllHabits((prev) => !prev)}
+            colors={c}
+            detailCtx={detailCtx}
+            safeExpenses={safeExpenses}
+            safeBudgets={safeBudgets}
+            formatAmt={formatAmt}
+            onOpenDetail={openDetail}
+          />
         )}
       </AnimatedTabPanel>
 
