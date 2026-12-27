@@ -30,6 +30,7 @@ export interface DashboardHeaderProps {
   toggleStealthMode: () => Promise<void> | void;
   onOpenExportModal: () => void;
   onPressHelp?: () => void;
+  onPressProfile?: () => void;
   colors: ThemeColors;
   theme: 'light' | 'dark';
 }
@@ -41,6 +42,8 @@ export const DashboardHeader = memo(function DashboardHeader({
   isStealthMode,
   toggleStealthMode,
   onOpenExportModal,
+  onPressHelp,
+  onPressProfile,
   onPressNotifications,
   colors: c,
 }: DashboardHeaderProps) {
@@ -51,7 +54,13 @@ export const DashboardHeader = memo(function DashboardHeader({
 
   return (
     <View style={styles.bar}>
-      <View style={styles.identity}>
+      <Pressable
+        onPress={onPressProfile}
+        disabled={!onPressProfile}
+        accessibilityRole={onPressProfile ? 'button' : undefined}
+        accessibilityLabel={onPressProfile ? 'Open Profile' : undefined}
+        style={({ pressed }) => [styles.identity, pressed && { opacity: 0.72 }]}
+      >
         <View
           style={[
             styles.avatarWrap,
@@ -73,7 +82,7 @@ export const DashboardHeader = memo(function DashboardHeader({
         <Text display style={[styles.name, { color: c.text }]} numberOfLines={1}>
           {displayName}
         </Text>
-      </View>
+      </Pressable>
 
       <View style={styles.actions}>
         <Pressable
@@ -103,6 +112,18 @@ export const DashboardHeader = memo(function DashboardHeader({
             color={isStealthMode ? primaryInk : c.textMuted}
           />
         </Pressable>
+
+        {onPressHelp ? (
+          <Pressable
+            onPress={onPressHelp}
+            hitSlop={hitSlop.sm}
+            style={({ pressed }) => [styles.iconBtn, isCompact && styles.iconBtnCompact, pressed && { opacity: 0.55 }]}
+            accessibilityRole="button"
+            accessibilityLabel="Open Help Guide"
+          >
+            <Ionicons name="help-circle-outline" size={20} color={c.textMuted} />
+          </Pressable>
+        ) : null}
 
         <Pressable
           onPress={onOpenExportModal}

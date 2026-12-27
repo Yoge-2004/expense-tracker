@@ -77,6 +77,7 @@ export const DashboardMetricsMatrix = memo(function DashboardMetricsMatrix({
   onPressAnalytics,
 }: DashboardMetricsMatrixProps) {
   const [period, setPeriod] = useState<'month' | 'all'>('month');
+  const [showInsights, setShowInsights] = useState(false);
   const { width: screenWidth } = useWindowDimensions();
   const isCompact = screenWidth < 380;
 
@@ -148,45 +149,34 @@ export const DashboardMetricsMatrix = memo(function DashboardMetricsMatrix({
     <StaggeredView delay={20} direction="up">
       <View style={styles.wrap}>
         <MetricsHeroCard
-          colors={c}
-          isLight={isLight}
-          currSymbol={currSymbol}
-          isStealthMode={isStealthMode}
-          period={period}
-          onChangePeriod={setPeriod}
-          activeNet={activeNet}
-          activeInflow={activeInflow}
-          activeOutflow={activeOutflow}
-          isSurplus={isSurplus}
-          rawTotalFlow={rawTotalFlow}
-          inflowPct={inflowPct}
-          outflowPct={outflowPct}
-          savingsRate={savingsRate}
-          statusBase={statusBase}
-          statusBg={statusBg}
-          statusInk={statusInk}
-          inflowInk={inflowInk}
-          outflowInk={outflowInk}
-          primaryHeroInk={primaryHeroInk}
-          sparkData={sparkData}
-          formatMoney={money}
+          colors={c} isLight={isLight} currSymbol={currSymbol} isStealthMode={isStealthMode}
+          period={period} onChangePeriod={setPeriod} activeNet={activeNet}
+          activeInflow={activeInflow} activeOutflow={activeOutflow} isSurplus={isSurplus}
+          rawTotalFlow={rawTotalFlow} inflowPct={inflowPct} outflowPct={outflowPct}
+          savingsRate={savingsRate} statusBase={statusBase} statusBg={statusBg} statusInk={statusInk}
+          inflowInk={inflowInk} outflowInk={outflowInk} primaryHeroInk={primaryHeroInk}
+          sparkData={sparkData} formatMoney={money}
         />
 
+        <PressScale
+          onPress={() => setShowInsights((prev) => !prev)}
+          haptic="light" scaleTo={0.985}
+          accessibilityRole="button"
+          accessibilityLabel={showInsights ? 'Hide insights' : 'See insights'}
+          style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 8 }}
+        >
+          <Text style={{ fontSize: 13, fontWeight: '600', color: primaryHeroInk }}>
+            {showInsights ? 'Hide insights' : 'See insights'}
+          </Text>
+          <Ionicons name={showInsights ? 'chevron-up' : 'chevron-down'} size={15} color={primaryHeroInk} />
+        </PressScale>
+
+        {showInsights && (<>
         <DashboardBentoRow
-          colors={c}
-          currSymbol={currSymbol}
-          isStealthMode={isStealthMode}
-          isCompact={isCompact}
-          safeDailySpend={safeDailySpend}
-          dailyBurn={dailyBurn}
-          safeInk={safeInk}
-          metricOutInk={metricOutInk}
-          ringR={ringR}
-          ringCirc={ringCirc}
-          ringDashOffset={ringDashOffset}
-          bars={bars}
-          formatMoney={money}
-          onPressAnalytics={onPressAnalytics}
+          colors={c} currSymbol={currSymbol} isStealthMode={isStealthMode} isCompact={isCompact}
+          safeDailySpend={safeDailySpend} dailyBurn={dailyBurn} safeInk={safeInk} metricOutInk={metricOutInk}
+          ringR={ringR} ringCirc={ringCirc} ringDashOffset={ringDashOffset} bars={bars}
+          formatMoney={money} onPressAnalytics={onPressAnalytics}
         />
 
         <PressScale
@@ -242,6 +232,7 @@ export const DashboardMetricsMatrix = memo(function DashboardMetricsMatrix({
             </View>
           )}
         </PressScale>
+        </>)}
       </View>
     </StaggeredView>
   );
