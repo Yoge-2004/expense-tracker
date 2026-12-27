@@ -436,7 +436,7 @@
                                 <param>*IT</param>
                                 <param>*MlRetrainingProcessRunnerImplTest</param>
                             </excludedTestClasses>
-                            <timeoutFactor>1.5</timeoutFactor>
+                            <timeoutFactor>2.0</timeoutFactor>
                             <timeoutConstant>2000</timeoutConstant>
                             <threads>4</threads>
                             <outputFormats>
