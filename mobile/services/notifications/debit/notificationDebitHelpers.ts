@@ -63,8 +63,8 @@ export function classifyApiFailure(err: unknown): CaptureFailureKind {
     ? (err as { code: string }).code
     : '';
   if (status === 401 || status === 403 || code === 'UNAUTHORIZED' || code === 'FORBIDDEN') return 'auth';
-  if (status === 0 || code === 'TIMEOUT' || code === 'NETWORK_OFFLINE') return 'network';
   if (status === 429 || status >= 500 || code === 'DATABASE_WARMUP' || code === 'SERVER_ERROR') return 'server';
+  if (status === 0 || code === 'TIMEOUT' || code === 'NETWORK_OFFLINE') return 'network';
   return 'client';
 }
 
@@ -156,10 +156,10 @@ export async function resolveExpenseCategory(
           signal: mlController?.signal,
         });
         if (mlRes?.category && (typeof mlRes.confidence !== 'number' || mlRes.confidence >= 0.40)) {
-          const mlCatNormalized = String(mlRes.category).toLowerCase().replace(/[_-]/g, ' ').trim();
+          const mlCatNormalized = String(mlRes.category).toLowerCase().replace(/[_&-]+/g, ' ').replace(/\s+/g, ' ').trim();
           const matched = mlCatNormalized.length > 0
             ? allCats.find((c: NotificationCategory) => {
-                const name = (c.name || '').toLowerCase().replace(/[_-]/g, ' ').trim();
+                const name = (c.name || '').toLowerCase().replace(/[_&-]+/g, ' ').replace(/\s+/g, ' ').trim();
                 if (!name) return false;
                 if (name === mlCatNormalized) return true;
                 return name.length >= 3 && mlCatNormalized.length >= 3 &&
