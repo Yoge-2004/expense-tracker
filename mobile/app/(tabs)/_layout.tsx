@@ -7,10 +7,9 @@
  *   for tablets, ChromeOS, and Googlebook OS desktop windows.
  */
 
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback } from 'react';
 import { Platform, View } from 'react-native';
-import * as Haptics from 'expo-haptics';
-import { Tabs, usePathname, useRouter } from 'expo-router';
+import { Tabs } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../../context/AuthContext';
 import { Colors, ensureColorContrast } from '../../constants/theme';
@@ -19,8 +18,6 @@ import { useWindowSizeClass } from '../../hooks/useWindowSizeClass';
 import {
   useCursorPreference,
   useDesktopCursorAndFocusStyles,
-  useKeyboardShortcuts,
-  useMouseSideButtons,
 } from '../../hooks/useDesktopInteractions';
 import { KeyboardShortcutsModal } from '../../components/KeyboardShortcutsModal';
 import {
@@ -29,12 +26,11 @@ import {
 } from '../../components/navigation/AdaptiveNavigationRail';
 import { M3Icon } from '../../components/navigation/M3TabIcon';
 import { tabLayoutStyles as styles } from '../../components/navigation/tabLayoutStyles';
+import { useTabNavigationShortcuts } from '../../components/navigation/useTabNavigationShortcuts';
 
 /** Adaptive Expo Router navigation shell switching between bottom tabs (compact), navigation rail (medium), and persistent drawer (expanded). */
 export default function TabLayout() {
   const { theme, themeColors, toggleTheme, toggleStealthMode } = useAuth();
-  const pathname = usePathname();
-  const router = useRouter();
   const insets = useSafeAreaInsets();
   const { isCompact, navigationMode } = useWindowSizeClass();
   const c = themeColors || Colors[theme];
@@ -45,78 +41,15 @@ export default function TabLayout() {
   const bottomPad = insets.bottom > 0 ? insets.bottom : Platform.OS === 'ios' ? 12 : 10;
   const tabHeight = 62 + bottomPad;
 
-  const [shortcutsVisible, setShortcutsVisible] = useState(false);
-
   const { cursorStyle, customCursor } = useCursorPreference();
   useDesktopCursorAndFocusStyles(c, cursorStyle, customCursor);
 
-  const fireTabHaptic = useCallback(() => {
-    Haptics.selectionAsync().catch(() => {});
-  }, []);
-
-  const navigateAddNew = useCallback(() => {
-    fireTabHaptic();
-    router.replace({
-      pathname: '/(tabs)/add-expense',
-      params: {
-        editId: '',
-        editType: '',
-        editDescription: '',
-        editAmount: '',
-        editCategoryId: '',
-        editDate: '',
-        editSource: '',
-        editIsRecurring: '',
-        editFrequency: '',
-        editIntervalDays: '',
-        editName: '',
-        editTargetAmount: '',
-        editCurrentAmount: '',
-        editTargetDate: '',
-        editRecurringAmount: '',
-      },
-    });
-  }, [fireTabHaptic, router]);
-
-  const cycleTab = useCallback(
-    (delta: 1 | -1) => {
-      const order = ['/', '/add-expense', '/subscriptions', '/profile'] as const;
-      const currentIdx = Math.max(
-        0,
-        order.findIndex((p) => (p === '/' ? pathname === '/' || pathname === '/(tabs)' : pathname.endsWith(p)))
-      );
-      const next = order[(currentIdx + delta + order.length) % order.length];
-      if (next === '/add-expense') navigateAddNew();
-      else if (next === '/') router.replace('/(tabs)');
-      else if (next === '/subscriptions') router.replace('/(tabs)/subscriptions');
-      else router.replace('/(tabs)/profile');
-    },
-    [navigateAddNew, pathname, router]
-  );
-
-  const shortcuts = useMemo(
-    () => [
-      { key: '1', alt: true, handler: () => router.replace('/(tabs)') },
-      { key: '2', alt: true, handler: navigateAddNew },
-      { key: 'n', alt: true, handler: navigateAddNew },
-      { key: '3', alt: true, handler: () => router.replace('/(tabs)/subscriptions') },
-      { key: '4', alt: true, handler: () => router.replace('/(tabs)/profile') },
-      { key: 'ArrowLeft', alt: true, handler: () => cycleTab(-1) },
-      { key: 'ArrowRight', alt: true, handler: () => cycleTab(1) },
-      { key: 't', alt: true, handler: () => { void toggleTheme(); } },
-      { key: 's', alt: true, handler: () => { void toggleStealthMode(); } },
-      { key: '/', alt: true, handler: () => setShortcutsVisible((prev) => !prev) },
-      { key: '?', handler: () => setShortcutsVisible((prev) => !prev) },
-    ],
-    [cycleTab, navigateAddNew, router, toggleStealthMode, toggleTheme]
-  );
-
-  useKeyboardShortcuts(shortcuts);
-  useMouseSideButtons({
-    onBack: useCallback(() => {
-      if (router.canGoBack()) router.back();
-    }, [router]),
-  });
+  const {
+    fireTabHaptic,
+    navigateAddNew,
+    shortcutsVisible,
+    setShortcutsVisible,
+  } = useTabNavigationShortcuts({ toggleTheme, toggleStealthMode });
 
   const renderAdaptiveTabBar = useCallback(
     (props: CustomTabBarProps) => (
@@ -130,7 +63,7 @@ export default function TabLayout() {
         onOpenShortcuts={() => setShortcutsVisible(true)}
       />
     ),
-    [navigationMode, c, activeColor, inactiveColor, insets]
+    [navigationMode, c, activeColor, inactiveColor, insets, setShortcutsVisible]
   );
 
   return (
