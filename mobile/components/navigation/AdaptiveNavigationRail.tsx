@@ -13,7 +13,7 @@ import {
   AdaptiveNavigationMode,
   NAVIGATION_DRAWER_WIDTH,
   NAVIGATION_RAIL_WIDTH,
-} from '../../hooks/useWindowSizeClass';
+} from '../../hooks/desktop/useWindowSizeClass';
 import { TAB_META, tabLayoutStyles as styles } from './tabLayoutStyles';
 import { NavigationRailItem, NavigationShortcutsButton } from './AdaptiveNavigationRailItem';
 

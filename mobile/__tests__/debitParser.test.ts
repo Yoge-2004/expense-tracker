@@ -1,4 +1,4 @@
-import { parseFinancialMessage } from "../services/debitParser";
+import { parseFinancialMessage } from "../services/receipts/debitParser";
 
 describe("DebitParser", () => {
   test("parses standard UPI debit message", () => {

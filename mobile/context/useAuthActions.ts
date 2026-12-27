@@ -13,7 +13,7 @@ import {
   safeStorageSet,
   safeStorageDelete,
 } from '../services/api';
-import { unregisterPushToken } from '../services/notifications';
+import { unregisterPushToken } from '../services/notifications/notifications';
 import { AuthResponse } from './authTypes';
 
 export interface UseAuthActionsParams {

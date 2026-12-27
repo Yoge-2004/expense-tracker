@@ -7,10 +7,10 @@
 import React from 'react';
 import { StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { ThemedText as Text } from '../ThemedText';
+import { ThemedText as Text } from '../primitives/ThemedText';
 import { ThemeColors, ensureColorContrast, radius } from '../../constants/theme';
-import { PressScale } from './MotionPrimitives';
-import { SignaturePulseMark } from './SignatureLoader';
+import { PressScale } from './motion/MotionPrimitives';
+import { SignaturePulseMark } from './motion/SignatureLoader';
 
 export interface AppButtonProps {
   colors: ThemeColors;

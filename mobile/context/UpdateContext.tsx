@@ -5,7 +5,7 @@
  * and user-controlled "Install Now" or "Install Later (on app exit)" options.
  */
 import React, { createContext, useCallback, useContext, useMemo, useState } from 'react';
-import UpdatePrompt from '../components/UpdatePrompt';
+import UpdatePrompt from '../components/update/UpdatePrompt';
 import {
   AppReleaseInfo,
   AutoUpdateConfig,

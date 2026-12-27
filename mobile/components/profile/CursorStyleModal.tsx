@@ -8,13 +8,13 @@
 import React from 'react';
 import { ScrollView, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
-import { ThemedText as Text } from '../ThemedText';
+import { ThemedText as Text } from '../primitives/ThemedText';
 import { ThemeColors, ensureColorContrast } from '../../constants/theme';
 import { AnimatedSheetModal, LuxurySwitch, ModalHeader } from '../ui';
 import {
   CURSOR_STYLE_OPTIONS,
   useCursorPreference,
-} from '../../hooks/useDesktopInteractions';
+} from '../../hooks/desktop/useDesktopInteractions';
 import { CursorOptionCard } from './CursorOptionCard';
 import { CustomCursorSection } from './CustomCursorSection';
 import { styles } from './cursorStyleModalStyles';

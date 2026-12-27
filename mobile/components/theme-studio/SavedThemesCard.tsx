@@ -5,11 +5,11 @@
 import React from 'react';
 import { TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { ThemedText as Text, ThemedTextInput as TextInput } from '../ThemedText';
+import { ThemedText as Text, ThemedTextInput as TextInput } from '../primitives/ThemedText';
 import type { BackgroundAssetConfig } from '../../context/PreferencesContext';
 import type { FontChoice, ThemeColors } from '../../constants/theme';
-import type { ExtractedPalette } from '../../services/paletteExtractor';
-import { PressScale } from '../ui/MotionPrimitives';
+import type { ExtractedPalette } from '../../services/palette/paletteExtractor';
+import { PressScale } from '../ui/motion/MotionPrimitives';
 import { themeStudioStyles as styles } from './styles';
 
 const FONT_LABELS: Record<FontChoice, string> = {

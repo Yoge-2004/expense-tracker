@@ -4,7 +4,7 @@
  */
 import React from 'react';
 import { Linking } from 'react-native';
-import { ThemedText as Text } from '../ThemedText';
+import { ThemedText as Text } from '../primitives/ThemedText';
 import { ThemeColors } from '../../constants/theme';
 import { softWrapLongWords } from '../../services/appUpdate';
 import { InlineToken, isSafeUrl } from '../../utils/markdownParser';

@@ -6,10 +6,10 @@
 import React from 'react';
 import { TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { ThemedText as Text } from '../ThemedText';
+import { ThemedText as Text } from '../primitives/ThemedText';
 import { PressScale } from '../ui';
 import type { ThemeColors } from '../../constants/theme';
-import type { BackgroundSyncStatus } from '../../services/notificationCapture';
+import type { BackgroundSyncStatus } from '../../services/notifications/notificationCapture';
 import type { WizardStep } from '../../hooks/useCaptureGuideController';
 import { styles } from './captureGuideStyles';
 import { CaptureGuideVerifyStep } from './CaptureGuideVerifyStep';

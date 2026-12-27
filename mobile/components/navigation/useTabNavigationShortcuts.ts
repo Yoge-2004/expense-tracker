@@ -9,7 +9,7 @@ import { usePathname, useRouter } from 'expo-router';
 import {
   useKeyboardShortcuts,
   useMouseSideButtons,
-} from '../../hooks/useDesktopInteractions';
+} from '../../hooks/desktop/useDesktopInteractions';
 
 const TAB_ORDER = ['/', '/add-expense', '/subscriptions', '/profile'] as const;
 

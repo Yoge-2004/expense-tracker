@@ -4,7 +4,7 @@
  */
 import React from 'react';
 import { View } from 'react-native';
-import { ThemedText as Text } from '../ThemedText';
+import { ThemedText as Text } from '../primitives/ThemedText';
 import { AnimatedSheetModal, AppButton, ModalHeader } from '../ui';
 import type { ThemeColors } from '../../constants/theme';
 import { PLAY_PROTECT_GUIDANCE } from '../../services/appUpdate';

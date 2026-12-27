@@ -10,7 +10,7 @@ import {
   getFocusRingStyle,
   getPointerCursorStyle,
   readPressState,
-} from '../../hooks/useDesktopInteractions';
+} from '../../hooks/desktop/useDesktopInteractions';
 import { AppTooltip } from '../ui/AppTooltip';
 import { M3Icon } from './M3TabIcon';
 import { TAB_META, tabLayoutStyles as styles } from './tabLayoutStyles';

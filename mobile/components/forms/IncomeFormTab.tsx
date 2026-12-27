@@ -7,13 +7,13 @@ import React, { memo } from 'react';
 import { TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { AppButton } from '../ui';
-import { ThemedText as Text, ThemedTextInput as TextInput } from '../ThemedText';
-import { StaggeredView } from '../StaggeredView';
-import { ChoiceChips } from '../ChoiceChips';
+import { ThemedText as Text, ThemedTextInput as TextInput } from '../primitives/ThemedText';
+import { StaggeredView } from '../primitives/StaggeredView';
+import { ChoiceChips } from '../primitives/ChoiceChips';
 import { ThemeColors, ensureColorContrast } from '../../constants/theme';
-import { IncomeKind } from '../../utils/moneyFlow';
+import { IncomeKind } from '../../utils/insights/moneyFlow';
 import { formStyles as styles } from './formStyles';
-import { useIncomeForm } from '../../hooks/useIncomeForm';
+import { useIncomeForm } from '../../hooks/forms/useIncomeForm';
 import { IncomeFrequency, IncomeRecurringSection } from './IncomeRecurringSection';
 
 export interface IncomeFormTabProps {

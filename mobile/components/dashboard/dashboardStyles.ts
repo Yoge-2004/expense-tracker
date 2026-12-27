@@ -5,7 +5,7 @@
  */
 import { StyleSheet } from 'react-native';
 import { dashboardCardStyles } from './dashboardCardStyles';
-import { dashboardLedgerStyles } from './dashboardLedgerStyles';
+import { dashboardLedgerStyles } from './ledger/dashboardLedgerStyles';
 
 const baseDashboardStyles = StyleSheet.create({
   screenWrapper: {

@@ -6,10 +6,10 @@ import React from 'react';
 import { TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-import { ThemedText as Text, ThemedTextInput as TextInput } from '../ThemedText';
+import { ThemedText as Text, ThemedTextInput as TextInput } from '../primitives/ThemedText';
 import { CategoryPalette, type ThemeColors } from '../../constants/theme';
-import type { ExtractedPalette } from '../../services/paletteExtractor';
-import { LuxurySwitch } from '../ui/MotionPrimitives';
+import type { ExtractedPalette } from '../../services/palette/paletteExtractor';
+import { LuxurySwitch } from '../ui/motion/MotionPrimitives';
 import { SavedThemesCard, type ThemeProfile } from './SavedThemesCard';
 import { themeStudioStyles as styles } from './styles';
 

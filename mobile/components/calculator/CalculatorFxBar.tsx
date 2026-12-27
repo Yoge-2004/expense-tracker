@@ -7,7 +7,7 @@
 import React from 'react';
 import { ScrollView, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { ThemedText as Text } from '../ThemedText';
+import { ThemedText as Text } from '../primitives/ThemedText';
 import { PressScale } from '../ui';
 import { ensureColorContrast, ThemeColors } from '../../constants/theme';
 import { MAJOR_CURRENCIES } from './calculatorEngine';

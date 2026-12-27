@@ -24,7 +24,7 @@ import {
   syncNativeAutoUpdateDaemon,
   withCurrentVersion,
 } from '../services/appUpdate';
-import { registerAppUpdateTapListener } from '../services/notifications';
+import { registerAppUpdateTapListener } from '../services/notifications/notifications';
 
 const RECHECK_AFTER_MS = 30 * 60 * 1000;
 

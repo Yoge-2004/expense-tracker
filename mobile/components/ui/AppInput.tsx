@@ -7,7 +7,7 @@
 import React, { useState } from 'react';
 import { StyleProp, StyleSheet, TextInputProps, View, ViewStyle } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { ThemedText as Text, ThemedTextInput as TextInput } from '../ThemedText';
+import { ThemedText as Text, ThemedTextInput as TextInput } from '../primitives/ThemedText';
 import { ThemeColors, ensureColorContrast, radius } from '../../constants/theme';
 
 export interface AppInputProps extends Omit<TextInputProps, 'style'> {

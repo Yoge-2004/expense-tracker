@@ -5,7 +5,7 @@
 import React from 'react';
 import { TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { ThemedText as Text } from '../ThemedText';
+import { ThemedText as Text } from '../primitives/ThemedText';
 import { ThemeColors, ensureColorContrast } from '../../constants/theme';
 import { RecurringItemCard } from './RecurringItemCard';
 import { styles } from './subscriptionsScreenStyles';

@@ -20,8 +20,8 @@ import {
   getPointerCursorStyle,
   readPressState,
   usePointerAndFocusState,
-} from '../../hooks/useDesktopInteractions';
-import { PRESS_SPRING, TOGGLE_SPRING, UI_EASE_OUT } from './motionConstants';
+} from '../../hooks/desktop/useDesktopInteractions';
+import { PRESS_SPRING, TOGGLE_SPRING, UI_EASE_OUT } from './motion/motionConstants';
 
 export interface LuxurySwitchProps {
   value: boolean;

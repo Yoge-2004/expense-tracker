@@ -7,7 +7,7 @@
 import React from 'react';
 import { StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { ThemedText as Text } from './ThemedText';
+import { ThemedText as Text } from './primitives/ThemedText';
 import { PressScale, SignaturePulseMark } from './ui';
 import { usePreferences } from '../context/PreferencesContext';
 import { Colors, ensureColorContrast, radius, readableTextColor } from '../constants/theme';

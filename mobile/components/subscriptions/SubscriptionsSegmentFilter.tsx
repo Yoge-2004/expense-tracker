@@ -6,7 +6,7 @@
 import React, { memo } from 'react';
 import { View, TouchableOpacity, StyleSheet } from 'react-native';
 import * as Haptics from 'expo-haptics';
-import { ThemedText as Text } from '../ThemedText';
+import { ThemedText as Text } from '../primitives/ThemedText';
 import { ThemeColors, ensureColorContrast, radius } from '../../constants/theme';
 import { SubscriptionFilterTab } from './subscriptionsTypes';
 

@@ -8,7 +8,7 @@ import {
   detectAndAddExpenseFromMessage,
   detectAndAddCreditFromMessage,
   formatNotificationAmount,
-} from '../services/notifications';
+} from '../services/notifications/notifications';
 import { shouldAutoScanClipboardOnActive } from '../utils/clipboardGuard';
 
 interface ClipboardWatcherParams {

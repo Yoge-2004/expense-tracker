@@ -6,7 +6,7 @@
 import React from 'react';
 import { Pressable, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { ThemedText as Text, ThemedTextInput as TextInput } from '../ThemedText';
+import { ThemedText as Text, ThemedTextInput as TextInput } from '../primitives/ThemedText';
 import { PressScale, SignaturePulseMark } from '../ui';
 import { registerStyles as styles } from './registerStyles';
 import { hitSlop, ThemeColors } from '../../constants/theme';

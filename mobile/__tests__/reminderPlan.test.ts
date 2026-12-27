@@ -3,7 +3,7 @@ import {
   planMonthEndReminders,
   planDueReminders,
   ReminderSources,
-} from '../utils/reminderPlan';
+} from '../utils/reminders/reminderPlan';
 
 describe('reminderPlan', () => {
   describe('formatReminderMoney', () => {

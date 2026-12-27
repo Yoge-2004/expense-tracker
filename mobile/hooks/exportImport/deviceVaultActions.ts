@@ -9,7 +9,7 @@ import {
   exportDeviceCopy,
   importDeviceCopyFile,
 } from '../../services/ledgerVault';
-import { planSamples } from '../../utils/ledgerReconcile';
+import { planSamples } from '../../utils/ledger/ledgerReconcile';
 import { ExportImportActionContext } from './types';
 
 function describePlan(p: {

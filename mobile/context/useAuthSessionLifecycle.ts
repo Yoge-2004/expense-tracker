@@ -16,7 +16,7 @@ import {
   notifySessionExpired,
 } from '../services/api';
 import nativeCapture from '../modules/notification-capture';
-import { ensurePushPermissionsAndRegister } from '../services/notifications';
+import { ensurePushPermissionsAndRegister } from '../services/notifications/notifications';
 
 export interface UseAuthSessionLifecycleParams {
   token: string | null;

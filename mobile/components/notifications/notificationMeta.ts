@@ -5,7 +5,7 @@
 
 import { Ionicons } from '@expo/vector-icons';
 import { type Href } from 'expo-router';
-import { parseNotificationDate } from '../../utils/notificationDate';
+import { parseNotificationDate } from '../../utils/reminders/notificationDate';
 
 export interface NotificationItem {
   id: number;

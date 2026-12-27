@@ -7,7 +7,7 @@
 import React from 'react';
 import { StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
 import { ThemeColors, radius } from '../../constants/theme';
-import { PressScale } from './MotionPrimitives';
+import { PressScale } from './motion/MotionPrimitives';
 
 export interface AppCardProps {
   colors: ThemeColors;

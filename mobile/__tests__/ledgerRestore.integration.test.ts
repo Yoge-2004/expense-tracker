@@ -51,7 +51,7 @@ jest.mock('../services/api', () => {
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { applyRestore, captureVaultIfMissing, computeRestorePlan, fetchServerLedger } from '../services/ledgerVault';
-import { LedgerData, signatures } from '../utils/ledgerReconcile';
+import { LedgerData, signatures } from '../utils/ledger/ledgerReconcile';
 
 const BASE = process.env.RESTORE_TEST_BACKEND_URL;
 const suite = BASE ? describe : describe.skip;

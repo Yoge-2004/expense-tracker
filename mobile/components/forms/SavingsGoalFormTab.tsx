@@ -11,13 +11,13 @@
 import React, { memo } from 'react';
 import { View, TouchableOpacity } from 'react-native';
 import { AppButton, LuxurySwitch } from '../ui';
-import { ThemedTextInput as TextInput, ThemedText as Text } from '../ThemedText';
+import { ThemedTextInput as TextInput, ThemedText as Text } from '../primitives/ThemedText';
 import { Ionicons } from '@expo/vector-icons';
-import { StaggeredView } from '../StaggeredView';
+import { StaggeredView } from '../primitives/StaggeredView';
 import { ThemeColors, ensureColorContrast } from '../../constants/theme';
 import { formStyles as styles } from './formStyles';
 import { SavingsGoalRecurringSection } from './SavingsGoalRecurringSection';
-import { useSavingsGoalForm } from '../../hooks/useSavingsGoalForm';
+import { useSavingsGoalForm } from '../../hooks/forms/useSavingsGoalForm';
 
 export interface SavingsGoalFormTabProps {
   colors: ThemeColors;

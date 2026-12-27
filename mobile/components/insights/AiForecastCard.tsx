@@ -10,10 +10,10 @@ import { StyleSheet, View } from 'react-native';
 import Svg, { Circle, Defs, Line, LinearGradient as SvgLinearGradient, Path, Stop } from 'react-native-svg';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
-import { ThemedText as Text } from '../ThemedText';
+import { ThemedText as Text } from '../primitives/ThemedText';
 import { AnimatedCurrencyText, PressScale } from '../ui';
 import { ThemeColors, ensureColorContrast } from '../../constants/theme';
-import { MlForecastData, MlForecastStatus } from './types';
+import { MlForecastData, MlForecastStatus } from './metrics/types';
 import {
   aiForecastCardStyles as styles,
   CAL_C,

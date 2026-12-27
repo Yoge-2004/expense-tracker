@@ -7,10 +7,10 @@ import React, { useMemo, useState } from 'react';
 import { Animated, PanResponder, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-import { ThemedText as Text } from '../ThemedText';
+import { ThemedText as Text } from '../primitives/ThemedText';
 import { PressScale } from '../ui';
 import { ensureColorContrast, type ThemeColors } from '../../constants/theme';
-import { formatNotificationTime } from '../../utils/notificationDate';
+import { formatNotificationTime } from '../../utils/reminders/notificationDate';
 import { getNotificationMeta, type NotificationItem } from './notificationMeta';
 import { notificationsStyles as styles } from './notificationsStyles';
 

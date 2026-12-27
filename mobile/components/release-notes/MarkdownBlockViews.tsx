@@ -5,7 +5,7 @@
 import React from 'react';
 import { ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { ThemedText as Text } from '../ThemedText';
+import { ThemedText as Text } from '../primitives/ThemedText';
 import { ThemeColors } from '../../constants/theme';
 import { AlertType, MarkdownBlock } from '../../utils/markdownParser';
 import { InlineFormattedText, openExternalUrl } from './MarkdownInlineText';

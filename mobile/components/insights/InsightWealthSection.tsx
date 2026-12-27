@@ -4,7 +4,7 @@
  */
 import React from 'react';
 import { View } from 'react-native';
-import { ThemedText as Text } from '../ThemedText';
+import { ThemedText as Text } from '../primitives/ThemedText';
 import type { ThemeColors } from '../../constants/theme';
 import { CashFlowPulseCard } from './CashFlowPulseCard';
 import { InsightCard } from './InsightCard';
@@ -15,8 +15,8 @@ import {
   buildSalaryCoverageDetail,
   buildTriDomainDetail,
   type InsightDetailContext,
-} from './insightDetailBuilders';
-import type { DetailedInsightModalData, SavingsGoalItem } from './types';
+} from './metrics/insightDetailBuilders';
+import type { DetailedInsightModalData, SavingsGoalItem } from './metrics/types';
 import { styles } from './insightCardsStyles';
 
 interface InsightWealthSectionProps {

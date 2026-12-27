@@ -7,11 +7,11 @@ import { useState, useCallback, MutableRefObject } from 'react';
 import * as Haptics from 'expo-haptics';
 import * as DocumentPicker from 'expo-document-picker';
 import * as Clipboard from 'expo-clipboard';
-import { parseFinancialMessage, formatNotificationAmount } from '../../services/notifications';
-import { parseReceiptText, scanReceiptWithOcr, SAMPLE_RECEIPTS, ParsedReceipt } from '../../services/receiptOcr';
+import { parseFinancialMessage, formatNotificationAmount } from '../../services/notifications/notifications';
+import { parseReceiptText, scanReceiptWithOcr, SAMPLE_RECEIPTS, ParsedReceipt } from '../../services/receipts/receiptOcr';
 import { AlertButton, AlertType } from '../../context/AlertContext';
 import { toLocalDateString } from '../../utils/date';
-import type { Category } from '../useExpenseForm';
+import type { Category } from '../forms/useExpenseForm';
 
 export interface UseExpenseIntakeActionsOptions {
   description: string;

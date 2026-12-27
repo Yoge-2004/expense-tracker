@@ -6,7 +6,7 @@
 import React from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import { ThemeColors } from '../../constants/theme';
-import { LuxurySwitch } from '../ui/MotionPrimitives';
+import { LuxurySwitch } from '../ui/motion/MotionPrimitives';
 import { SettingsRow } from './SettingsRow';
 
 export interface SettingsToggleRowProps {

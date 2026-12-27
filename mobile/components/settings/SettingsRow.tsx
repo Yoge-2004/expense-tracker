@@ -14,14 +14,14 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-import { ThemedText as Text } from '../ThemedText';
+import { ThemedText as Text } from '../primitives/ThemedText';
 import { ThemeColors, ensureColorContrast } from '../../constants/theme';
 import {
   getFocusRingStyle,
   getPointerCursorStyle,
   readPressState,
   usePointerAndFocusState,
-} from '../../hooks/useDesktopInteractions';
+} from '../../hooks/desktop/useDesktopInteractions';
 
 export { SettingsToggleRow, type SettingsToggleRowProps } from './SettingsToggleRow';
 

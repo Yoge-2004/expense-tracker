@@ -22,7 +22,7 @@ import {
 } from '../components/ui';
 import { SettingsRow, SettingsToggleRow } from '../components/settings/SettingsRow';
 import { SettingsSection } from '../components/settings/SettingsSection';
-import { quantizePixels } from '../services/paletteExtractor';
+import { quantizePixels } from '../services/palette/paletteExtractor';
 import { Colors, getCategoryColor } from '../constants/theme';
 
 describe('Standardized UI kit (SRP / OCP)', () => {

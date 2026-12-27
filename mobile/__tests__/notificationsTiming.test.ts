@@ -1,4 +1,4 @@
-import { parseNotificationDate, formatNotificationTime } from '../utils/notificationDate';
+import { parseNotificationDate, formatNotificationTime } from '../utils/reminders/notificationDate';
 
 describe('Notification timing & timezone handling', () => {
   it('normalizes ISO string lacking trailing Z to UTC', () => {

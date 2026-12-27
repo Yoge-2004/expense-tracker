@@ -9,7 +9,7 @@ import { ScrollView, Share, StatusBar, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-import { ThemedText as Text } from './ThemedText';
+import { ThemedText as Text } from './primitives/ThemedText';
 import { AppButton, PressScale } from './ui';
 import { Colors, ensureColorContrast, type ThemeColors } from '../constants/theme';
 import { getErrorMessage } from '../utils/errorMessage';

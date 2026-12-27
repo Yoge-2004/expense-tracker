@@ -9,7 +9,7 @@ import {
   parseQueue,
   pruneRetry,
   pruneSeen,
-} from '../utils/captureQueue';
+} from '../utils/ledger/captureQueue';
 
 const NOW = 1_800_000_000_000;
 const item = (over: Partial<{ key: string; text: string; pkg: string; at: number }> = {}) => ({

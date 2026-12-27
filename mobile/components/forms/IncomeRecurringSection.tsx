@@ -6,9 +6,9 @@ import React, { memo } from 'react';
 import { TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LuxurySwitch } from '../ui';
-import { ThemedText as Text, ThemedTextInput as TextInput } from '../ThemedText';
+import { ThemedText as Text, ThemedTextInput as TextInput } from '../primitives/ThemedText';
 import { ThemeColors } from '../../constants/theme';
-import { IncomeKind } from '../../utils/moneyFlow';
+import { IncomeKind } from '../../utils/insights/moneyFlow';
 import { formStyles as styles } from './formStyles';
 
 export type IncomeFrequency = 'DAILY' | 'WEEKLY' | 'MONTHLY' | 'YEARLY' | 'CUSTOM';

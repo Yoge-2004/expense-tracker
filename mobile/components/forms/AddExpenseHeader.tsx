@@ -7,8 +7,8 @@
 import React from 'react';
 import { View, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { ThemedText as Text } from '../ThemedText';
-import { ThemeToggleBtn } from '../ThemeToggleBtn';
+import { ThemedText as Text } from '../primitives/ThemedText';
+import { ThemeToggleBtn } from '../theme-studio/ThemeToggleBtn';
 import { ThemeColors, ensureColorContrast } from '../../constants/theme';
 import { AddRecordTab } from './AddExpenseSidePanel';
 import { screenStyles as styles } from './screenStyles';

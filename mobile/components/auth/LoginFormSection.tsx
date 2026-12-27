@@ -7,8 +7,8 @@
 import React from 'react';
 import { View, Pressable } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { ThemedTextInput as TextInput, ThemedText as Text } from '../ThemedText';
-import { AnimatedButton } from '../AnimatedButton';
+import { ThemedTextInput as TextInput, ThemedText as Text } from '../primitives/ThemedText';
+import { AnimatedButton } from '../primitives/AnimatedButton';
 import { hitSlop, ThemeColors } from '../../constants/theme';
 import { loginStyles as styles } from './loginStyles';
 

@@ -8,15 +8,15 @@
 import React, { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Platform, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { ThemedText as Text } from '../ThemedText';
-import { CaptureGuideModal } from '../CaptureGuideModal';
+import { ThemedText as Text } from '../primitives/ThemedText';
+import { CaptureGuideModal } from '../capture/CaptureGuideModal';
 import { ThemeColors, ensureColorContrast, radius } from '../../constants/theme';
-import { PressScale } from '../ui/MotionPrimitives';
+import { PressScale } from '../ui/motion/MotionPrimitives';
 import {
   BackgroundSyncStatus,
   getBackgroundSyncStatus,
   setCapturePaused,
-} from '../../services/notificationCapture';
+} from '../../services/notifications/notificationCapture';
 
 export const NotificationCaptureCard = memo(function NotificationCaptureCard({
   colors: c,

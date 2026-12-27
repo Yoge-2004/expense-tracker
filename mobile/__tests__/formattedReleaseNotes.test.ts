@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import { parseReleaseNotes, FormattedReleaseNotes } from '../components/FormattedReleaseNotes';
+import { parseReleaseNotes, FormattedReleaseNotes } from '../components/release-notes/FormattedReleaseNotes';
 import {
   isSafeUrl,
   parseInlineTokens,

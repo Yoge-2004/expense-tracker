@@ -7,7 +7,7 @@ import React, { memo } from 'react';
 import { View, TouchableOpacity, ScrollView, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-import { ThemedTextInput as TextInput, ThemedText as Text } from '../ThemedText';
+import { ThemedTextInput as TextInput, ThemedText as Text } from '../primitives/ThemedText';
 import { ThemeColors, ensureColorContrast, getCategoryIconName, radius } from '../../constants/theme';
 import { formStyles as styles } from './formStyles';
 

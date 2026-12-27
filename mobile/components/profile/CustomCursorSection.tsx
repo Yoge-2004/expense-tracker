@@ -4,14 +4,14 @@ import { Image, Pressable, StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import * as ImagePicker from 'expo-image-picker';
-import { ThemedText as Text } from '../ThemedText';
+import { ThemedText as Text } from '../primitives/ThemedText';
 import { ThemeColors } from '../../constants/theme';
 import { AppButton, AppInput } from '../ui';
 import {
   CustomCursorConfig,
   CursorStyleId,
   getPointerCursorStyle,
-} from '../../hooks/useDesktopInteractions';
+} from '../../hooks/desktop/useDesktopInteractions';
 import { styles } from './cursorStyleModalStyles';
 
 const CURSOR_SIZES = [20, 28, 36, 44] as const;

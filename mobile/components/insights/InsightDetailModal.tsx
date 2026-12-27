@@ -9,10 +9,10 @@ import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native'
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ThemedText as Text } from '../ThemedText';
+import { ThemedText as Text } from '../primitives/ThemedText';
 import { AnimatedSheetModal, AppButton, ModalHeader } from '../ui';
 import { ThemeColors, ensureColorContrast, radius } from '../../constants/theme';
-import { DetailedInsightModalData } from './types';
+import { DetailedInsightModalData } from './metrics/types';
 
 interface InsightDetailModalProps {
   insight: DetailedInsightModalData | null;

@@ -74,7 +74,7 @@ describe('components do not bypass the theme with light/dark literals', () => {
 });
 
 import { buildCategoryPalette, readableTextColor } from '../constants/theme';
-import { hasCustomGradient, derivedGradientEnd } from '../services/paletteExtractor';
+import { hasCustomGradient, derivedGradientEnd } from '../services/palette/paletteExtractor';
 
 describe('category colours', () => {
   it('never depend on the wallpaper: extracted swatches in the palette do not change them', () => {

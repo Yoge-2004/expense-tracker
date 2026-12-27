@@ -5,7 +5,7 @@
 import React, { memo } from 'react';
 import { View, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { ThemedText as Text } from '../ThemedText';
+import { ThemedText as Text } from '../primitives/ThemedText';
 import { SwipeableCard } from '../SwipeableCard';
 import { ThemeColors, ensureColorContrast } from '../../constants/theme';
 import { RecurringSavingsGoal, getDaysUntil } from './subscriptionsTypes';

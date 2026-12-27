@@ -7,7 +7,7 @@
 import React, { memo, useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ThemedText as Text } from '../ThemedText';
+import { ThemedText as Text } from '../primitives/ThemedText';
 import { AnimatedSheetModal, AppButton, AppInput, ModalHeader } from '../ui';
 import { ThemeColors, ensureColorContrast, radius } from '../../constants/theme';
 import { RecurringSavingsGoal } from './subscriptionsTypes';

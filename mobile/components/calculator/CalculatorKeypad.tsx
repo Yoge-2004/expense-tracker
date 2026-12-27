@@ -6,7 +6,7 @@
 import React from 'react';
 import { View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { ThemedText as Text } from '../ThemedText';
+import { ThemedText as Text } from '../primitives/ThemedText';
 import { PressScale } from '../ui';
 import type { ThemeColors } from '../../constants/theme';
 import { floatingCalculatorStyles as styles } from './floatingCalculatorStyles';

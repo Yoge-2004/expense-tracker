@@ -12,7 +12,7 @@ import { useIsFocused } from '@react-navigation/native';
 import * as Haptics from 'expo-haptics';
 import { useAuth } from '../context/AuthContext';
 import { useAlert } from '../context/AlertContext';
-import { useKeyboardShortcuts } from './useDesktopInteractions';
+import { useKeyboardShortcuts } from './desktop/useDesktopInteractions';
 import { apiRequest, ApiError } from '../services/api';
 import { getCurrencySymbol } from '../services/currency';
 import { Colors } from '../constants/theme';

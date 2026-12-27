@@ -6,11 +6,11 @@
 import React from 'react';
 import { TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { ThemedText as Text } from '../ThemedText';
-import { styles } from '../exportImportStyles';
+import { ThemedText as Text } from '../primitives/ThemedText';
+import { styles } from './exportImportStyles';
 import type { ThemeColors } from '../../constants/theme';
 import type { TransferJob } from '../../services/transferJobs';
-import type { TransferProgressInfo } from '../../hooks/useExportImportController';
+import type { TransferProgressInfo } from '../../hooks/exportImport/useExportImportController';
 
 export interface ExportServerJobsCardProps {
   colors: ThemeColors;

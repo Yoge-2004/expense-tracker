@@ -9,7 +9,7 @@
  */
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
-import type { ExtractedPalette } from '../services/paletteExtractor';
+import type { ExtractedPalette } from '../services/palette/paletteExtractor';
 import type { BackgroundAssetConfig } from '../context/PreferencesContext'; // type only: no runtime import cycle
 
 export interface BootTheme {

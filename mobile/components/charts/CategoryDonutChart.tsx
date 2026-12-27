@@ -4,7 +4,7 @@
  */
 import React, { useMemo, useState } from 'react';
 import { View, TouchableOpacity } from 'react-native';
-import { ThemedText as Text } from '../ThemedText';
+import { ThemedText as Text } from '../primitives/ThemedText';
 import { Ionicons } from '@expo/vector-icons';
 import Svg, { Path, Circle, G } from 'react-native-svg';
 import { useAuth } from '../../context/AuthContext';

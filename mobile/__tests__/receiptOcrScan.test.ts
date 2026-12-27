@@ -10,7 +10,7 @@ jest.mock('../services/api', () => ({
   getSession: jest.fn().mockResolvedValue({ token: 'tok-123' }),
 }));
 
-import { OCR_MAX_IMAGE_WIDTH, scanReceiptWithOcr } from '../services/receiptOcr';
+import { OCR_MAX_IMAGE_WIDTH, scanReceiptWithOcr } from '../services/receipts/receiptOcr';
 
 const okBody = {
   success: true,

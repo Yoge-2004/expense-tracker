@@ -6,14 +6,14 @@ import {
   ViewStyle,
   StyleProp,
 } from 'react-native';
-import { ThemedText as Text } from './ThemedText';
+import { ThemedText as Text } from './primitives/ThemedText';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { useAuth } from '../context/AuthContext';
 import { Colors } from '../constants/theme';
-import { useWindowSizeClass } from '../hooks/useWindowSizeClass';
+import { useWindowSizeClass } from '../hooks/desktop/useWindowSizeClass';
 import { DesktopContextMenu } from './ui/DesktopContextMenu';
-import { usePointerAndFocusState } from '../hooks/useDesktopInteractions';
+import { usePointerAndFocusState } from '../hooks/desktop/useDesktopInteractions';
 import { SwipeableCardInlineActions } from './SwipeableCardInlineActions';
 import { swipeableCardStyles as styles } from './swipeableCardStyles';
 

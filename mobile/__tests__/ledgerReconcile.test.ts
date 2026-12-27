@@ -2,7 +2,7 @@ import {
   conflictTotal, mergeLedgers, planSamples,
   recurringStartDate, shiftPeriod,
   bodies, buildRestorePlan, isSuspiciousDrop, isoDate, ledgerRichness, multisetMissing, planTotal, signatures,
-} from '../utils/ledgerReconcile';
+} from '../utils/ledger/ledgerReconcile';
 
 const exp = (over: any = {}) => ({
   id: 1, amount: 10, description: 'Tea', expenseDate: '2026-05-01', categoryName: 'Food', categoryId: 3, ...over,

@@ -8,7 +8,7 @@ import { Stack, useRouter, useSegments } from 'expo-router';
 import { AuthProvider, useAuth } from '../context/AuthContext';
 import { AlertProvider, useAlert } from '../context/AlertContext';
 import { UpdateProvider, useUpdate } from '../context/UpdateContext';
-import { UpdateBanner } from '../components/UpdateBanner';
+import { UpdateBanner } from '../components/update/UpdateBanner';
 import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { View, StatusBar } from 'react-native';
 import * as WebBrowser from 'expo-web-browser';
@@ -26,18 +26,18 @@ import {
   IBMPlexMono_600SemiBold,
 } from '@expo-google-fonts/ibm-plex-mono';
 import { ErrorBoundary } from '../components/ErrorBoundary';
-import { FloatingCalculator } from '../components/FloatingCalculator';
+import { FloatingCalculator } from '../components/calculator/FloatingCalculator';
 import { ImmersiveLoader } from '../components/ImmersiveLoader';
 import {
   scheduleDailyExpenseReminders,
   getDailyRemindersEnabled,
   scheduleSmartReminders,
   registerIncomingNotificationListener,
-} from '../services/notifications';
+} from '../services/notifications/notifications';
 import { startAppBackgroundDaemons } from '../services/backgroundDaemons';
 import { usePreferences } from '../context/PreferencesContext';
 import { useClipboardSmsWatcher } from '../hooks/useClipboardSmsWatcher';
-import { useBootThemeLoader } from '../hooks/useBootThemeLoader';
+import { useBootThemeLoader } from '../hooks/theme/useBootThemeLoader';
 
 WebBrowser.maybeCompleteAuthSession();
 

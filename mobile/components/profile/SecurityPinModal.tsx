@@ -6,7 +6,7 @@ import { AlertButton, AlertType } from '../../context/AlertContext';
 
 import React, { memo, useState, useEffect } from 'react';
 import { View, StyleSheet, KeyboardAvoidingView, Platform, ScrollView } from 'react-native';
-import { ThemedText as Text } from '../ThemedText';
+import { ThemedText as Text } from '../primitives/ThemedText';
 import { ThemeColors } from '../../constants/theme';
 import { AnimatedSheetModal, AppButton, AppInput, ModalHeader } from '../ui';
 

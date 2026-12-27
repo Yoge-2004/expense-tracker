@@ -6,7 +6,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as FileSystem from 'expo-file-system/legacy';
 import { saveFileToDevice } from '../utils/fileDownloader';
 import { toLocalDateString } from '../utils/date';
-import { LedgerData, isSuspiciousDrop, ledgerRichness, mergeLedgers } from '../utils/ledgerReconcile';
+import { LedgerData, isSuspiciousDrop, ledgerRichness, mergeLedgers } from '../utils/ledger/ledgerReconcile';
 import {
   applyRestoreWith,
   computeRestorePlanWith,

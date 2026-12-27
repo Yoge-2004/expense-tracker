@@ -5,7 +5,7 @@
 import React, { useMemo } from 'react';
 import { ScrollView, StyleSheet, View, ViewStyle } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { ThemedText as Text } from '../ThemedText';
+import { ThemedText as Text } from '../primitives/ThemedText';
 import { ThemeColors } from '../../constants/theme';
 import { TableAlignment, plainTextFromMarkdown } from '../../utils/markdownParser';
 import { InlineFormattedText } from './MarkdownInlineText';

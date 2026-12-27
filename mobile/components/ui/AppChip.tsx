@@ -7,9 +7,9 @@
 import React from 'react';
 import { StyleProp, StyleSheet, ViewStyle } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { ThemedText as Text } from '../ThemedText';
+import { ThemedText as Text } from '../primitives/ThemedText';
 import { ThemeColors, ensureColorContrast, radius } from '../../constants/theme';
-import { PressScale } from './MotionPrimitives';
+import { PressScale } from './motion/MotionPrimitives';
 
 export interface AppChipProps {
   colors: ThemeColors;

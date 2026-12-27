@@ -15,9 +15,9 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import * as Haptics from 'expo-haptics';
-import { ThemedText as Text } from '../ThemedText';
+import { ThemedText as Text } from '../primitives/ThemedText';
 import { ThemeColors } from '../../constants/theme';
-import { useCursorPreference } from '../../hooks/useDesktopInteractions';
+import { useCursorPreference } from '../../hooks/desktop/useDesktopInteractions';
 import {
   AnchorRect,
   HOVER_DELAY_MS,

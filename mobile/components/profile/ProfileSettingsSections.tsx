@@ -7,10 +7,10 @@
 
 import React from 'react';
 import { View, ActivityIndicator, Platform } from 'react-native';
-import { ThemedText as Text } from '../ThemedText';
+import { ThemedText as Text } from '../primitives/ThemedText';
 import type { useProfileController } from '../../hooks/useProfileController';
 import { DISPLAY_VERSION } from '../../services/appUpdate';
-import { StaggeredView } from '../StaggeredView';
+import { StaggeredView } from '../primitives/StaggeredView';
 import { SettingsRow, SettingsToggleRow } from '../settings/SettingsRow';
 import { SettingsSection } from '../settings/SettingsSection';
 import { ProfileCaptureSettingsSection } from './ProfileCaptureSettingsSection';

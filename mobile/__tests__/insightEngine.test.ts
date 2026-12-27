@@ -7,7 +7,7 @@ import {
   ExpenseLike,
   IncomeLike,
   GoalLike,
-} from '../utils/insightEngine';
+} from '../utils/insights/insightEngine';
 
 describe('insightEngine', () => {
   describe('parseLocalDate', () => {

@@ -16,21 +16,21 @@ jest.mock('../modules/notification-capture', () => ({
   },
 }));
 
-jest.mock('../services/notifications', () => ({
+jest.mock('../services/notifications/notifications', () => ({
   getInstantDebitAlertsEnabled: jest.fn(async () => true),
   processIncomingFinancialMessage: jest.fn(),
 }));
 
 import native from '../modules/notification-capture';
-import * as notificationsSvc from '../services/notifications';
+import * as notificationsSvc from '../services/notifications/notifications';
 import {
   CAPTURED_TRANSACTIONS_EVENT,
   getCaptureDiagnostics,
   processCapturedNotifications,
   requestSmsPermissionWithStatus,
   startCapturePolling,
-} from '../services/notificationCapture';
-import { buildCaptureMessageFromUrl } from '../utils/captureQueue';
+} from '../services/notifications/notificationCapture';
+import { buildCaptureMessageFromUrl } from '../utils/ledger/captureQueue';
 
 const mockNative = native as unknown as {
   isAccessGranted: jest.Mock;

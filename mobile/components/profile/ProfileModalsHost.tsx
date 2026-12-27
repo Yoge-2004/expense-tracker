@@ -6,11 +6,11 @@
 import React from 'react';
 import { ApiError } from '../../services/api';
 import type { useProfileController } from '../../hooks/useProfileController';
-import { ManageCategoriesModal } from '../ManageCategoriesModal';
-import { MonthlyReportModal } from '../MonthlyReportModal';
-import { HelpGuideModal } from '../HelpGuideModal';
-import { AboutModal } from '../AboutModal';
-import { ThemeStudioModal } from '../ThemeStudioModal';
+import { ManageCategoriesModal } from '../categories/ManageCategoriesModal';
+import { MonthlyReportModal } from '../reports/MonthlyReportModal';
+import { HelpGuideModal } from '../help/HelpGuideModal';
+import { AboutModal } from '../about/AboutModal';
+import { ThemeStudioModal } from '../theme-studio/ThemeStudioModal';
 import { CurrencySelectorModal } from './CurrencySelectorModal';
 import { CursorStyleModal } from './CursorStyleModal';
 import { SecurityPinModal } from './SecurityPinModal';

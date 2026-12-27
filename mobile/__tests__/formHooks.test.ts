@@ -1,4 +1,4 @@
-import { isValidDateString } from '../hooks/useExpenseForm';
+import { isValidDateString } from '../hooks/forms/useExpenseForm';
 
 describe('useExpenseForm and date validation', () => {
   it('validates correct calendar date strings', () => {

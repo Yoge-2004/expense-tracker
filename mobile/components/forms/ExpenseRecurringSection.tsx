@@ -6,8 +6,8 @@
 import React, { memo } from 'react';
 import { View, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { LuxurySwitch } from '../ui/MotionPrimitives';
-import { ThemedTextInput as TextInput, ThemedText as Text } from '../ThemedText';
+import { LuxurySwitch } from '../ui/motion/MotionPrimitives';
+import { ThemedTextInput as TextInput, ThemedText as Text } from '../primitives/ThemedText';
 import { ThemeColors, ensureColorContrast } from '../../constants/theme';
 import { formStyles as styles } from './formStyles';
 

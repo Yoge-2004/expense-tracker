@@ -15,7 +15,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import { SPRING } from '../../constants/motion';
-import { UI_EASE_OUT } from '../ui/MotionPrimitives';
+import { UI_EASE_OUT } from '../ui/motion/MotionPrimitives';
 import { tabLayoutStyles as styles } from './tabLayoutStyles';
 
 /** Props for {@link M3Icon}. */

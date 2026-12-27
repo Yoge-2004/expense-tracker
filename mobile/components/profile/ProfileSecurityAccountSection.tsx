@@ -6,7 +6,7 @@
 import React from 'react';
 import type { useProfileController } from '../../hooks/useProfileController';
 import { clearSavedPin } from '../../utils/pinVault';
-import { StaggeredView } from '../StaggeredView';
+import { StaggeredView } from '../primitives/StaggeredView';
 import { SettingsRow, SettingsToggleRow } from '../settings/SettingsRow';
 import { SettingsSection } from '../settings/SettingsSection';
 

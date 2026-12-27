@@ -9,7 +9,7 @@ import {
   netSpent,
   FlowIncome,
   FlowExpense,
-} from '../utils/moneyFlow';
+} from '../utils/insights/moneyFlow';
 
 describe('moneyFlow', () => {
   describe('monthKey', () => {

@@ -7,7 +7,7 @@
 
 import React from 'react';
 import { View, TouchableOpacity, Image } from 'react-native';
-import { ThemedTextInput as TextInput, ThemedText as Text } from '../../components/ThemedText';
+import { ThemedTextInput as TextInput, ThemedText as Text } from '../../components/primitives/ThemedText';
 import { Ionicons } from '@expo/vector-icons';
 
 import { useProfileController } from '../../hooks/useProfileController';
@@ -15,13 +15,13 @@ import { resolveAvatarUrl } from '../../services/api';
 import { DISPLAY_VERSION } from '../../services/appUpdate';
 import { ensureColorContrast } from '../../constants/theme';
 import { OfflineBanner } from '../../components/OfflineBanner';
-import { AmbientAura } from '../../components/AmbientAura';
-import { StaggeredView } from '../../components/StaggeredView';
-import { ThemedScrollView } from '../../components/ThemedScrollbar';
+import { AmbientAura } from '../../components/primitives/AmbientAura';
+import { StaggeredView } from '../../components/primitives/StaggeredView';
+import { ThemedScrollView } from '../../components/primitives/ThemedScrollbar';
 import { ProfileSettingsSections } from '../../components/profile/ProfileSettingsSections';
 import { ProfileModalsHost } from '../../components/profile/ProfileModalsHost';
 import { profileStyles as styles } from '../../components/profile/profileStyles';
-import { AnimatedUnderlineTabs, AnimatedTabPanel } from '../../components/AnimatedUnderlineTabs';
+import { AnimatedUnderlineTabs, AnimatedTabPanel } from '../../components/primitives/AnimatedUnderlineTabs';
 
 const SETTINGS_TABS = [
   { key: 'all', label: 'All' },

@@ -9,7 +9,7 @@ import { View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Circle } from 'react-native-svg';
-import { ThemedText as Text } from '../ThemedText';
+import { ThemedText as Text } from '../primitives/ThemedText';
 import { AnimatedCurrencyText, PressScale } from '../ui';
 import { ThemeColors, ensureColorContrast } from '../../constants/theme';
 import {

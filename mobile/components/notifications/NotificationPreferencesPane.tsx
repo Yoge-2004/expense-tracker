@@ -4,7 +4,7 @@ import { ScrollView, StyleProp, StyleSheet, View, ViewStyle } from 'react-native
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as Haptics from 'expo-haptics';
-import { ThemedText as Text } from '../ThemedText';
+import { ThemedText as Text } from '../primitives/ThemedText';
 import { AppButton, LuxurySwitch } from '../ui';
 import { getNotificationMeta, type InboxFilter } from './notificationMeta';
 import { notificationsStyles as styles } from './notificationsStyles';

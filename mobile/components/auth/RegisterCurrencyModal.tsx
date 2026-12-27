@@ -4,7 +4,7 @@
  */
 import React from 'react';
 import { FlatList, View } from 'react-native';
-import { ThemedText as Text } from '../ThemedText';
+import { ThemedText as Text } from '../primitives/ThemedText';
 import { AnimatedSheetModal, ModalHeader, PressScale } from '../ui';
 import { WORLD_CURRENCIES } from '../../services/currency';
 import { ThemeColors } from '../../constants/theme';

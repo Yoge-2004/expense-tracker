@@ -7,7 +7,7 @@ import React, { memo, useState } from 'react';
 import { View, StyleSheet, TouchableOpacity, FlatList } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-import { ThemedText as Text } from '../ThemedText';
+import { ThemedText as Text } from '../primitives/ThemedText';
 import { ThemeColors, ensureColorContrast } from '../../constants/theme';
 import { WORLD_CURRENCIES, CurrencyItem } from '../../services/currency';
 import { AnimatedSheetModal, AppInput, ModalHeader } from '../ui';

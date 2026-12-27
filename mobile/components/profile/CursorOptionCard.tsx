@@ -2,7 +2,7 @@
 import React from 'react';
 import { Pressable, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { ThemedText as Text } from '../ThemedText';
+import { ThemedText as Text } from '../primitives/ThemedText';
 import { ThemeColors } from '../../constants/theme';
 import {
   CursorStyleId,
@@ -10,7 +10,7 @@ import {
   getPointerCursorStyle,
   readPressState,
   usePointerAndFocusState,
-} from '../../hooks/useDesktopInteractions';
+} from '../../hooks/desktop/useDesktopInteractions';
 import { styles } from './cursorStyleModalStyles';
 
 export interface CursorOptionCardProps {

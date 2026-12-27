@@ -5,7 +5,7 @@
 import React, { memo } from 'react';
 import { View, TouchableOpacity } from 'react-native';
 import * as Haptics from 'expo-haptics';
-import { ThemedTextInput as TextInput, ThemedText as Text } from '../ThemedText';
+import { ThemedTextInput as TextInput, ThemedText as Text } from '../primitives/ThemedText';
 import { ThemeColors } from '../../constants/theme';
 import { formStyles as styles } from './formStyles';
 

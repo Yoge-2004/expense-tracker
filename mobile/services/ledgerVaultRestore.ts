@@ -7,7 +7,7 @@ import { getLoans } from './loans';
 import {
   LedgerData, RestorePlan, bodies, buildRestorePlan, conflictTotal, ledgerRichness, norm,
   planTotal, withConflictsIncluded,
-} from '../utils/ledgerReconcile';
+} from '../utils/ledger/ledgerReconcile';
 
 export type DeviceLedgerReader = (
   userId: string | number

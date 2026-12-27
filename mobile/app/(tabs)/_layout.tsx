@@ -14,12 +14,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../../context/AuthContext';
 import { Colors, ensureColorContrast } from '../../constants/theme';
 import { StatusBarScrim } from '../../components/StatusBarScrim';
-import { useWindowSizeClass } from '../../hooks/useWindowSizeClass';
+import { useWindowSizeClass } from '../../hooks/desktop/useWindowSizeClass';
 import {
   useCursorPreference,
   useDesktopCursorAndFocusStyles,
-} from '../../hooks/useDesktopInteractions';
-import { KeyboardShortcutsModal } from '../../components/KeyboardShortcutsModal';
+} from '../../hooks/desktop/useDesktopInteractions';
+import { KeyboardShortcutsModal } from '../../components/help/KeyboardShortcutsModal';
 import {
   AdaptiveNavigationRail,
   CustomTabBarProps,

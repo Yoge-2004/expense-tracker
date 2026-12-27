@@ -2,7 +2,7 @@ import {
   NAVIGATION_DRAWER_WIDTH,
   NAVIGATION_RAIL_WIDTH,
   getWindowSizeClass,
-} from '../hooks/useWindowSizeClass';
+} from '../hooks/desktop/useWindowSizeClass';
 
 describe('getWindowSizeClass (Android Material 3 Window Size Classes)', () => {
   it('classifies compact phone portrait (< 600dp) with bottom navigation', () => {

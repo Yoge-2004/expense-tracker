@@ -6,7 +6,7 @@
 
 import React from 'react';
 import { View } from 'react-native';
-import { ThemedText as Text } from './ThemedText';
+import { ThemedText as Text } from './primitives/ThemedText';
 import { Ionicons } from '@expo/vector-icons';
 import { AppButton, PressScale } from './ui';
 import { LoansSectionProps } from './loans/loansTypes';

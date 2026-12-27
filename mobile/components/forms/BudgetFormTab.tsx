@@ -5,14 +5,14 @@
  */
 import React, { memo } from 'react';
 import { ScrollView, View } from 'react-native';
-import { ThemedTextInput as TextInput, ThemedText as Text } from '../ThemedText';
+import { ThemedTextInput as TextInput, ThemedText as Text } from '../primitives/ThemedText';
 import { Ionicons } from '@expo/vector-icons';
-import { StaggeredView } from '../StaggeredView';
+import { StaggeredView } from '../primitives/StaggeredView';
 import { ThemeColors, ensureColorContrast, getCategoryColor, getCategoryIconName } from '../../constants/theme';
 import { AppButton, AppChip } from '../ui';
 import { formStyles as styles } from './formStyles';
 import { ActiveBudgetsList } from './ActiveBudgetsList';
-import { useBudgetForm, ExistingBudgetItem } from '../../hooks/useBudgetForm';
+import { useBudgetForm, ExistingBudgetItem } from '../../hooks/forms/useBudgetForm';
 
 export interface BudgetFormTabProps {
   colors: ThemeColors;

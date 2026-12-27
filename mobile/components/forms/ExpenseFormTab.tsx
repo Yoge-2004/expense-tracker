@@ -6,17 +6,17 @@
 import React, { memo } from 'react';
 import { View, TouchableOpacity, ScrollView } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { ThemedTextInput as TextInput, ThemedText as Text } from '../ThemedText';
-import { StaggeredView } from '../StaggeredView';
+import { ThemedTextInput as TextInput, ThemedText as Text } from '../primitives/ThemedText';
+import { StaggeredView } from '../primitives/StaggeredView';
 import { ThemeColors, ensureColorContrast, getCategoryColor, getCategoryIconName, radius } from '../../constants/theme';
 import { AppChip, AppButton } from '../ui';
-import { ParsedReceipt } from '../../services/receiptOcr';
-import { LoggingMomentum } from '../../utils/loggingMomentum';
+import { ParsedReceipt } from '../../services/receipts/receiptOcr';
+import { LoggingMomentum } from '../../utils/insights/loggingMomentum';
 import { ExpenseQuickFillCard } from './ExpenseQuickFillCard';
 import { ExpenseDescriptionIntelligence, AiCategorySuggestion } from './ExpenseDescriptionIntelligence';
 import { ExpenseRecurringSection } from './ExpenseRecurringSection';
 import { formStyles as styles } from './formStyles';
-import { useExpenseForm } from '../../hooks/useExpenseForm';
+import { useExpenseForm } from '../../hooks/forms/useExpenseForm';
 
 export interface ExpenseFormTabProps {
   colors: ThemeColors;

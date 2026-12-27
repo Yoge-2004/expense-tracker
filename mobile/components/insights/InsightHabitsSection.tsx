@@ -5,7 +5,7 @@
 import React from 'react';
 import { View, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { ThemedText as Text } from '../ThemedText';
+import { ThemedText as Text } from '../primitives/ThemedText';
 import type { ThemeColors } from '../../constants/theme';
 import { InsightAlertBanner } from './InsightAlertBanner';
 import { InsightCard } from './InsightCard';
@@ -20,8 +20,8 @@ import {
   buildTicketCadenceDetail,
   buildWeekendDetail,
   type InsightDetailContext,
-} from './insightDetailBuilders';
-import type { BudgetStatus, DetailedInsightModalData, ExpenseItem } from './types';
+} from './metrics/insightDetailBuilders';
+import type { BudgetStatus, DetailedInsightModalData, ExpenseItem } from './metrics/types';
 import { styles } from './insightCardsStyles';
 
 interface InsightHabitsSectionProps {

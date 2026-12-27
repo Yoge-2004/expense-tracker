@@ -10,9 +10,9 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useAuth } from '../context/AuthContext';
 import { useAlert } from '../context/AlertContext';
 import { Colors } from '../constants/theme';
-import { processIncomingFinancialMessage } from '../services/notifications';
-import { CAPTURED_TRANSACTIONS_EVENT } from '../services/notificationCapture';
-import { buildCaptureMessageFromParams, DeepLinkCaptureParams } from '../utils/captureQueue';
+import { processIncomingFinancialMessage } from '../services/notifications/notifications';
+import { CAPTURED_TRANSACTIONS_EVENT } from '../services/notifications/notificationCapture';
+import { buildCaptureMessageFromParams, DeepLinkCaptureParams } from '../utils/ledger/captureQueue';
 
 /** Deep-link handler screen that opens captured bank/SMS transactions for review and confirmation. */
 export default function CaptureDeepLinkScreen() {

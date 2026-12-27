@@ -8,11 +8,11 @@ import { View, Pressable, KeyboardAvoidingView, Platform, ScrollView } from 'rea
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ThemedText as Text } from '../components/ThemedText';
+import { ThemedText as Text } from '../components/primitives/ThemedText';
 import { SignaturePulseMark } from '../components/ui';
 import { Colors, ensureColorContrast } from '../constants/theme';
-import { AmbientAura } from '../components/AmbientAura';
-import { ThemeToggleBtn } from '../components/ThemeToggleBtn';
+import { AmbientAura } from '../components/primitives/AmbientAura';
+import { ThemeToggleBtn } from '../components/theme-studio/ThemeToggleBtn';
 import { LoginFormSection } from '../components/auth/LoginFormSection';
 import { useLoginHandlers } from '../components/auth/useLoginHandlers';
 import { loginStyles as styles } from '../components/auth/loginStyles';

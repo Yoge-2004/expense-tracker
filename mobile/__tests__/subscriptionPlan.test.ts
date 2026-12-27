@@ -2,7 +2,7 @@ import {
   forecastMonth,
   isSubscriptionExpense,
   upcomingSubscriptionCharges,
-} from '../utils/subscriptionPlan';
+} from '../utils/reminders/subscriptionPlan';
 
 // 10 Nov 2026 (30-day month, 20 days left after today)
 const TODAY = new Date(2026, 10, 10);

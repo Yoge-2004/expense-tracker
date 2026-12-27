@@ -4,8 +4,8 @@
  */
 import React from 'react';
 import { Platform, TouchableOpacity, View } from 'react-native';
-import { ThemedText as Text } from '../ThemedText';
-import { SignaturePulseMark } from '../ui/SignatureLoader';
+import { ThemedText as Text } from '../primitives/ThemedText';
+import { SignaturePulseMark } from '../ui/motion/SignatureLoader';
 import { Ionicons } from '@expo/vector-icons';
 import type { FontChoice, ThemeColors } from '../../constants/theme';
 import { themeStudioStyles as styles } from './styles';

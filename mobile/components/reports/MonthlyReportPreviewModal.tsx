@@ -7,15 +7,15 @@
 import React from 'react';
 import { View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { ThemedText as Text } from '../ThemedText';
-import { ThemedScrollView } from '../ThemedScrollbar';
+import { ThemedText as Text } from '../primitives/ThemedText';
+import { ThemedScrollView } from '../primitives/ThemedScrollbar';
 import { AnimatedSheetModal, AppButton, ModalHeader } from '../ui';
 import { Colors } from '../../constants/theme';
 import {
   CategoryBreakdownItem,
   MonthlyReportData,
   TopExpenseItem,
-} from '../../hooks/useMonthlyReportController';
+} from '../../hooks/exportImport/useMonthlyReportController';
 import { styles } from './monthlyReportStyles';
 
 type ThemeColors = typeof Colors.dark;

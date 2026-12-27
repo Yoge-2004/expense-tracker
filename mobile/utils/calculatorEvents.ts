@@ -6,7 +6,7 @@
  *
  * @example
  * ```ts
- * import { openQuickCalculator } from '../utils/calculatorEvents';
+ * import { openQuickCalculator } from './calculatorEvents';
  * openQuickCalculator();
  * ```
  */

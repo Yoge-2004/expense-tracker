@@ -7,14 +7,14 @@
 
 import React from 'react';
 import { resolveActiveFonts, createThemeColors } from '../context/PreferencesContext';
-import { fontForWeight, ThemedText, ThemedTextInput } from '../components/ThemedText';
+import { fontForWeight, ThemedText, ThemedTextInput } from '../components/primitives/ThemedText';
 import { OfflineBanner } from '../components/OfflineBanner';
-import { ThemeToggleBtn } from '../components/ThemeToggleBtn';
-import { UpdateBanner } from '../components/UpdateBanner';
-import { ThemeStudioModal } from '../components/ThemeStudioModal';
-import { AmbientAura } from '../components/AmbientAura';
+import { ThemeToggleBtn } from '../components/theme-studio/ThemeToggleBtn';
+import { UpdateBanner } from '../components/update/UpdateBanner';
+import { ThemeStudioModal } from '../components/theme-studio/ThemeStudioModal';
+import { AmbientAura } from '../components/primitives/AmbientAura';
 import { Colors, FontPresets } from '../constants/theme';
-import { PRESET_BACKGROUNDS } from '../services/paletteExtractor';
+import { PRESET_BACKGROUNDS } from '../services/palette/paletteExtractor';
 
 describe('Custom Font (.ttf / .otf) Application Suite', () => {
   const customFamily = 'UserCustom_CabinetGrotesk';

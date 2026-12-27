@@ -7,7 +7,7 @@
 import React from 'react';
 import { Image, View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
-import { ThemedText as Text, ThemedTextInput as TextInput } from '../ThemedText';
+import { ThemedText as Text, ThemedTextInput as TextInput } from '../primitives/ThemedText';
 import { createThemeColors } from '../../context/PreferencesContext';
 import { ThemeColors } from '../../constants/theme';
 import { PressScale } from '../ui';

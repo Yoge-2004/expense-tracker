@@ -3,7 +3,7 @@
  * @description Inline GFM text component for FormattedReleaseNotes (delegates token rendering to inlineTokenRenderer).
  */
 import React, { useMemo } from 'react';
-import { ThemedText as Text } from '../ThemedText';
+import { ThemedText as Text } from '../primitives/ThemedText';
 import { ThemeColors, ensureColorContrast } from '../../constants/theme';
 import { TableAlignment, parseInlineTokens } from '../../utils/markdownParser';
 import { styles } from './releaseNotesStyles';

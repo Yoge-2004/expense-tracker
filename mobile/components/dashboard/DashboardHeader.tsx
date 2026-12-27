@@ -14,7 +14,7 @@
  */
 import React, { memo } from 'react';
 import { View, Pressable, Image, StyleSheet, useWindowDimensions } from 'react-native';
-import { ThemedText as Text } from '../ThemedText';
+import { ThemedText as Text } from '../primitives/ThemedText';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { ThemeColors, ensureColorContrast, hitSlop, radius, spacing } from '../../constants/theme';

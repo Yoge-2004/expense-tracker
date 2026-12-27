@@ -10,10 +10,10 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
-import { ThemedText as Text } from '../components/ThemedText';
+import { ThemedText as Text } from '../components/primitives/ThemedText';
 import { PressScale } from '../components/ui';
-import { AmbientAura } from '../components/AmbientAura';
-import { ThemeToggleBtn } from '../components/ThemeToggleBtn';
+import { AmbientAura } from '../components/primitives/AmbientAura';
+import { ThemeToggleBtn } from '../components/theme-studio/ThemeToggleBtn';
 import { ForgotPasswordRequestStep } from '../components/auth/ForgotPasswordRequestStep';
 import { ForgotPasswordVerifyStep } from '../components/auth/ForgotPasswordVerifyStep';
 import { forgotPasswordStyles as styles } from '../components/auth/forgotPasswordStyles';
@@ -22,7 +22,7 @@ import { useAlert } from '../context/AlertContext';
 import { apiRequest } from '../services/api';
 import { readPinWithFingerprint, savedPinEmail } from '../utils/pinVault';
 import { getErrorMessage } from '../utils/errorMessage';
-import { evaluatePasswordStrength, isValidEmailFormat } from '../utils/smartEntry';
+import { evaluatePasswordStrength, isValidEmailFormat } from '../utils/ledger/smartEntry';
 import { Colors, ensureColorContrast, hitSlop } from '../constants/theme';
 
 /** Two-step password recovery screen handling OTP dispatch and verified password reset. */

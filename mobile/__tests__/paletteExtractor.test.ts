@@ -12,7 +12,7 @@ import {
   decodeBase64ToUint8,
   quantizePixels,
   PRESET_BACKGROUNDS,
-} from '../services/paletteExtractor';
+} from '../services/palette/paletteExtractor';
 import { getCategoryIconName, FontPresets } from '../constants/theme';
 
 describe('paletteExtractor service', () => {

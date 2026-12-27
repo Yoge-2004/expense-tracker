@@ -7,9 +7,9 @@
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { ThemedText as Text } from '../ThemedText';
+import { ThemedText as Text } from '../primitives/ThemedText';
 import { ThemeColors, ensureColorContrast } from '../../constants/theme';
-import { PressScale } from './MotionPrimitives';
+import { PressScale } from './motion/MotionPrimitives';
 
 export interface ModalHeaderProps {
   colors: ThemeColors;

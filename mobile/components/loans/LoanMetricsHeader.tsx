@@ -8,7 +8,7 @@ import React from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { ThemedText as Text } from '../ThemedText';
+import { ThemedText as Text } from '../primitives/ThemedText';
 import { AnimatedCurrencyText } from '../ui';
 import { ThemeColors, ensureColorContrast, radius } from '../../constants/theme';
 import { LoanMetrics } from '../../types/domain';

@@ -7,9 +7,9 @@
 import React from 'react';
 import { View, TouchableOpacity, Platform } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { ThemedText as Text } from '../ThemedText';
+import { ThemedText as Text } from '../primitives/ThemedText';
 import { ThemeColors } from '../../constants/theme';
-import { FormattedReleaseNotes } from '../FormattedReleaseNotes';
+import { FormattedReleaseNotes } from '../release-notes/FormattedReleaseNotes';
 import {
   AppReleaseInfo,
   DISPLAY_VERSION,

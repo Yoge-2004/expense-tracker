@@ -17,7 +17,7 @@ import {
   isValidEmailFormat,
   isValidUsernameFormat,
   parseSmartSearch,
-} from '../utils/smartEntry';
+} from '../utils/ledger/smartEntry';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { Colors } from '../constants/theme';
 

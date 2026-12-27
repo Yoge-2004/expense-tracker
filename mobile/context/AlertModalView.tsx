@@ -13,7 +13,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { ThemeColors } from '../constants/theme';
-import { ThemedText as Text } from '../components/ThemedText';
+import { ThemedText as Text } from '../components/primitives/ThemedText';
 import type { AlertButton, AlertConfig, AlertType } from './AlertContext';
 
 interface AlertModalViewProps {

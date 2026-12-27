@@ -7,8 +7,8 @@
 import React, { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, DeviceEventEmitter, Platform, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { ThemedText as Text } from '../ThemedText';
-import { CaptureGuideModal } from '../CaptureGuideModal';
+import { ThemedText as Text } from '../primitives/ThemedText';
+import { CaptureGuideModal } from '../capture/CaptureGuideModal';
 import { ThemeColors, ensureColorContrast } from '../../constants/theme';
 import { useAlert } from '../../context/AlertContext';
 import {
@@ -21,7 +21,7 @@ import {
   openCaptureAppInfo,
   requestSmsPermissionWithStatus,
   setCapturePaused,
-} from '../../services/notificationCapture';
+} from '../../services/notifications/notificationCapture';
 import {
   capturePermissionBannerStyles as styles,
   isCaptureBannerSnoozed,

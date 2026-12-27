@@ -6,11 +6,11 @@
 import React from 'react';
 import { TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { ThemedText as Text } from '../ThemedText';
+import { ThemedText as Text } from '../primitives/ThemedText';
 import { AppInput } from '../ui';
-import { styles } from '../exportImportStyles';
+import { styles } from './exportImportStyles';
 import type { ThemeColors } from '../../constants/theme';
-import { MONTHS, RangeMode } from '../../hooks/useExportImportController';
+import { MONTHS, RangeMode } from '../../hooks/exportImport/useExportImportController';
 
 export interface ExportPeriodSelectorProps {
   colors: ThemeColors;

@@ -2,7 +2,7 @@
  * @file captureGuideTransitions.ts
  * @description Pure step-transition and feedback resolvers for useCaptureGuideController (SRP).
  */
-import type { BackgroundSyncStatus } from '../services/notificationCapture';
+import type { BackgroundSyncStatus } from '../services/notifications/notificationCapture';
 
 export type WizardStep = 1 | 2 | 3 | 4;
 

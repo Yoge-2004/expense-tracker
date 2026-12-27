@@ -9,18 +9,18 @@ import React, { createContext, useContext, useState, useEffect, useCallback, use
 import { useColorScheme } from 'react-native';
 import { safeStorageSet, persistSavedTheme, apiRequest, getSession } from '../services/api';
 import { FontChoice, FontTokens, FontPresets } from '../constants/theme';
-import { ExtractedPalette } from '../services/paletteExtractor';
+import { ExtractedPalette } from '../services/palette/paletteExtractor';
 import { buildBootTheme, writeBootTheme } from '../utils/bootTheme';
-import { createThemeColors, resolveActiveFonts } from './themeColorResolver';
-import type { BackgroundAssetConfig } from './appearanceCloudSync';
-import { hydrateStoredPreferences } from './preferencesHydration';
-import { useAppearanceCloudBridge } from './useAppearanceCloudBridge';
-import { DEFAULT_BG_ASSET, type PreferencesContextType, type PreferencesProviderProps } from './preferencesTypes';
+import { createThemeColors, resolveActiveFonts } from './theme/themeColorResolver';
+import type { BackgroundAssetConfig } from './theme/appearanceCloudSync';
+import { hydrateStoredPreferences } from './theme/preferencesHydration';
+import { useAppearanceCloudBridge } from './theme/useAppearanceCloudBridge';
+import { DEFAULT_BG_ASSET, type PreferencesContextType, type PreferencesProviderProps } from './theme/preferencesTypes';
 
-export type { BackgroundAssetConfig } from './appearanceCloudSync';
-export type { PreferencesContextType } from './preferencesTypes';
-export { DEFAULT_BG_ASSET } from './preferencesTypes';
-export { clearThemeColorsCache, createThemeColors, resolveActiveFonts } from './themeColorResolver';
+export type { BackgroundAssetConfig } from './theme/appearanceCloudSync';
+export type { PreferencesContextType } from './theme/preferencesTypes';
+export { DEFAULT_BG_ASSET } from './theme/preferencesTypes';
+export { clearThemeColorsCache, createThemeColors, resolveActiveFonts } from './theme/themeColorResolver';
 
 const PreferencesContext = createContext<PreferencesContextType | undefined>(undefined);
 

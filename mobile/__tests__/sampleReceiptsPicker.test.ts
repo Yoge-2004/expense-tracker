@@ -5,8 +5,8 @@
  */
 
 import React from 'react';
-import { SampleReceiptsPicker } from '../components/SampleReceiptsPicker';
-import { SAMPLE_RECEIPTS } from '../services/receiptOcr';
+import { SampleReceiptsPicker } from '../components/capture/SampleReceiptsPicker';
+import { SAMPLE_RECEIPTS } from '../services/receipts/receiptOcr';
 
 describe('SampleReceiptsPicker', () => {
   const dummyColors = {

@@ -1,0 +1,45 @@
+/** StyleSheet definitions for SavingsGoalsSection cards and empty states. */
+import { StyleSheet } from 'react-native';
+import { radius, spacing } from '../../../constants/theme';
+
+export const savingsGoalsStyles = StyleSheet.create({
+  wrap: { marginBottom: spacing.xxl },
+  flexOne: { flex: 1, minWidth: 0 },
+  header: { marginBottom: spacing.md },
+  title: { fontSize: 22, letterSpacing: -0.4, lineHeight: 28 },
+  subtitle: { fontSize: 13, marginTop: 2 },
+  emptyCard: { borderRadius: radius.xl, padding: 24, alignItems: 'center', gap: 8 },
+  emptyIconWrap: {
+    width: 48,
+    height: 48,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 2,
+  },
+  emptyTitle: { fontSize: 18 },
+  emptyText: { fontSize: 13, textAlign: 'center', lineHeight: 19 },
+  list: { gap: 12 },
+  heroCard: { borderRadius: radius.xl, padding: 18 },
+  heroRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  heroLabel: { fontSize: 12.5, fontWeight: '600' },
+  heroAmount: { fontSize: 32, lineHeight: 38, letterSpacing: -0.9, marginTop: 2 },
+  heroSub: { fontSize: 12.5, marginTop: 2 },
+  goalCard: { borderRadius: radius.xl, padding: 16 },
+  topRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 12 },
+  titleBlock: { flex: 1, minWidth: 0 },
+  goalName: { fontSize: 15.5, fontWeight: '700' },
+  goalMeta: { fontSize: 12, marginTop: 1 },
+  actions: { flexDirection: 'row', gap: 6 },
+  actionBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  amountRow: { flexDirection: 'row', alignItems: 'baseline', gap: 6 },
+  savedVal: { fontSize: 24, lineHeight: 30, letterSpacing: -0.5 },
+  targetVal: { fontSize: 13, fontWeight: '500' },
+  metaText: { fontSize: 12, fontWeight: '500' },
+});

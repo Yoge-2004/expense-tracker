@@ -7,15 +7,15 @@
 import React from 'react';
 import { KeyboardAvoidingView, Platform, View, RefreshControl } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useWindowSizeClass } from '../../hooks/useWindowSizeClass';
-import { useAddExpenseScreen } from '../../hooks/useAddExpenseScreen';
+import { useWindowSizeClass } from '../../hooks/desktop/useWindowSizeClass';
+import { useAddExpenseScreen } from '../../hooks/forms/useAddExpenseScreen';
 
-import { AmbientAura } from '../../components/AmbientAura';
-import { ManageCategoriesModal } from '../../components/ManageCategoriesModal';
-import { CalendarPickerModal } from '../../components/CalendarPickerModal';
+import { AmbientAura } from '../../components/primitives/AmbientAura';
+import { ManageCategoriesModal } from '../../components/categories/ManageCategoriesModal';
+import { CalendarPickerModal } from '../../components/calendar/CalendarPickerModal';
 import { OfflineBanner } from '../../components/OfflineBanner';
 import { ImmersiveLoader } from '../../components/ImmersiveLoader';
-import { ThemedScrollView } from '../../components/ThemedScrollbar';
+import { ThemedScrollView } from '../../components/primitives/ThemedScrollbar';
 
 import { ExpenseFormTab } from '../../components/forms/ExpenseFormTab';
 import { IncomeFormTab } from '../../components/forms/IncomeFormTab';

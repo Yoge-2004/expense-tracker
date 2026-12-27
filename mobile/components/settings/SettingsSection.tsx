@@ -5,7 +5,7 @@
 
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
-import { ThemedText as Text } from '../ThemedText';
+import { ThemedText as Text } from '../primitives/ThemedText';
 import { ThemeColors, radius } from '../../constants/theme';
 
 export interface SettingsSectionProps {

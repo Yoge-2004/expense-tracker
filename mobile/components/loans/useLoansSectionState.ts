@@ -3,7 +3,7 @@ import * as Haptics from 'expo-haptics';
 import {
   LoanAdjustment, createLoan, updateLoan, toggleSettleLoan, deleteLoan, getLoanMetrics,
 } from '../../services/loans';
-import { scheduleLoanReminders } from '../../services/notifications';
+import { scheduleLoanReminders } from '../../services/notifications/notifications';
 import { toLocalDateString } from '../../utils/date';
 import {
   LoanExpenseCandidate, LoanFilterTab, LoansSectionProps, ReminderFrequency,

@@ -11,7 +11,7 @@ import { useAlert } from '../context/AlertContext';
 import { useUpdate } from '../context/UpdateContext';
 import { apiRequest, ApiError } from '../services/api';
 import { APP_UPDATE_ROUTE } from '../services/appUpdate';
-import { getNotificationSoundEnabled, setNotificationSoundEnabled } from '../services/notifications';
+import { getNotificationSoundEnabled, setNotificationSoundEnabled } from '../services/notifications/notifications';
 import {
   getBucketLabel,
   MONEY_TYPES,

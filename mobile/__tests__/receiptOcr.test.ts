@@ -1,4 +1,4 @@
-import { parseReceiptText, SAMPLE_RECEIPTS } from '../services/receiptOcr';
+import { parseReceiptText, SAMPLE_RECEIPTS } from '../services/receipts/receiptOcr';
 
 describe('Receipt OCR Service', () => {
   it('correctly parses supermarket grocery receipt text', () => {

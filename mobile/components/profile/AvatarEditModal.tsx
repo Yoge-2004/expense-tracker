@@ -6,7 +6,7 @@
 
 import React, { memo, useState, useEffect } from 'react';
 import { View, StyleSheet, KeyboardAvoidingView, Platform, Image } from 'react-native';
-import { ThemedText as Text } from '../ThemedText';
+import { ThemedText as Text } from '../primitives/ThemedText';
 import { ThemeColors } from '../../constants/theme';
 import { resolveAvatarUrl } from '../../services/api';
 import { AnimatedSheetModal, AppButton, AppInput, ModalHeader } from '../ui';

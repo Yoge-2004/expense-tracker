@@ -7,12 +7,12 @@
 import React from 'react';
 import { View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { ThemedText as Text, ThemedTextInput as TextInput } from '../ThemedText';
+import { ThemedText as Text, ThemedTextInput as TextInput } from '../primitives/ThemedText';
 import { PressScale, SignaturePulseMark } from '../ui';
 import { registerStyles as styles } from './registerStyles';
 import { RegisterSecurityFields } from './RegisterSecurityFields';
 import type { ThemeColors } from '../../constants/theme';
-import type { PasswordStrength } from '../../utils/smartEntry';
+import type { PasswordStrength } from '../../utils/ledger/smartEntry';
 
 interface CurrencyOption {
   code: string;

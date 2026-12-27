@@ -18,7 +18,7 @@ import {
   requestPostNotificationsPermission,
   requestSmsPermissionWithStatus,
   setCapturePaused,
-} from '../services/notificationCapture';
+} from '../services/notifications/notificationCapture';
 import {
   type FeedbackBanner,
   INITIAL_CAPTURE_STATUS,

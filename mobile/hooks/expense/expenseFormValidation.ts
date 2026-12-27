@@ -6,7 +6,7 @@
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { isValidCalendarDate } from '../../utils/date';
-import { buildSaveCelebrationMessage, computeLoggingMomentum } from '../../utils/loggingMomentum';
+import { buildSaveCelebrationMessage, computeLoggingMomentum } from '../../utils/insights/loggingMomentum';
 
 export interface ExpenseFormDraftValues {
   description: string;

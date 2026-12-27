@@ -8,7 +8,7 @@ import React from 'react';
 import { hasSpecialSymbol, splitSymbolRuns } from '../utils/textSymbols';
 import { decodeHtmlEntities } from '../utils/markdownParser';
 import { resolveActiveFonts } from '../context/PreferencesContext';
-import { ThemedText, fontForWeight } from '../components/ThemedText';
+import { ThemedText, fontForWeight } from '../components/primitives/ThemedText';
 import { TypographyTab } from '../components/theme-studio/TypographyTab';
 import { Colors, FontPresets } from '../constants/theme';
 

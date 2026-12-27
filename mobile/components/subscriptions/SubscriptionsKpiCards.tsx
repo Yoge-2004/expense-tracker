@@ -6,10 +6,10 @@
 
 import React, { memo } from 'react';
 import { View, StyleSheet } from 'react-native';
-import { ThemedText as Text } from '../ThemedText';
-import { NumberTicker } from '../NumberTicker';
+import { ThemedText as Text } from '../primitives/ThemedText';
+import { NumberTicker } from '../primitives/NumberTicker';
 import { ThemeColors, ensureColorContrast, radius, spacing } from '../../constants/theme';
-import { StaggeredView } from '../StaggeredView';
+import { StaggeredView } from '../primitives/StaggeredView';
 
 export interface SubscriptionsKpiCardsProps {
   monthlyIncomeTotal: number;

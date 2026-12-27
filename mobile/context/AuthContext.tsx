@@ -5,7 +5,7 @@
  */
 
 import React, { createContext, useContext, useState, useCallback, useMemo } from 'react';
-import { ExtractedPalette } from '../services/paletteExtractor';
+import { ExtractedPalette } from '../services/palette/paletteExtractor';
 import { PreferencesProvider, usePreferences, BackgroundAssetConfig } from './PreferencesContext';
 import { useBiometricAuth } from '../hooks/useBiometricAuth';
 import { ThemeColors } from '../constants/theme';

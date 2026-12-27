@@ -4,7 +4,7 @@ import {
   isVideoWallpaperUrl,
   quantizePixels,
   validateRemoteImageContentType,
-} from '../services/paletteExtractor';
+} from '../services/palette/paletteExtractor';
 import { shouldAutoScanClipboardOnActive } from '../utils/clipboardGuard';
 
 function toRgb(color: string): [number, number, number] {

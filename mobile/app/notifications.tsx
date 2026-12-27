@@ -9,17 +9,17 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useWindowSizeClass } from '../hooks/useWindowSizeClass';
+import { useWindowSizeClass } from '../hooks/desktop/useWindowSizeClass';
 import { useNotificationsController } from '../hooks/useNotificationsController';
-import { ThemedText as Text } from '../components/ThemedText';
+import { ThemedText as Text } from '../components/primitives/ThemedText';
 import {
   AppChip,
   PressScale,
   SignaturePulseMark,
   SyncStatusRibbon,
 } from '../components/ui';
-import { AnimatedUnderlineTabs } from '../components/AnimatedUnderlineTabs';
-import { AmbientAura } from '../components/AmbientAura';
+import { AnimatedUnderlineTabs } from '../components/primitives/AnimatedUnderlineTabs';
+import { AmbientAura } from '../components/primitives/AmbientAura';
 import { SwipeableNotificationItem } from '../components/notifications/SwipeableNotificationItem';
 import {
   NotificationEmptyState,

@@ -25,7 +25,7 @@ jest.mock('../services/api', () => ({
   invalidateApiCache: jest.fn(),
 }));
 
-jest.mock('../services/notifications', () => ({
+jest.mock('../services/notifications/notifications', () => ({
   getInstantDebitAlertsEnabled: jest.fn(async () => true),
   fetchNotificationCategories: jest.fn(async () => [{ id: 10, name: 'Food' }]),
   notifyCapturedBatchSummary: jest.fn(async () => true),
@@ -33,14 +33,14 @@ jest.mock('../services/notifications', () => ({
 }));
 
 import native from '../modules/notification-capture';
-import * as notificationsSvc from '../services/notifications';
+import * as notificationsSvc from '../services/notifications/notifications';
 import {
     CAPTURED_TRANSACTIONS_EVENT,
     getBackgroundSyncStatus,
     isBackgroundSyncSupported,
     processCapturedNotifications,
     syncCategoriesToNative,
-} from '../services/notificationCapture';
+} from '../services/notifications/notificationCapture';
 
 const mockNative = native as unknown as {
     isAccessGranted: jest.Mock;

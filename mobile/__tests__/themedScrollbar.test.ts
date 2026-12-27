@@ -1,4 +1,4 @@
-import { computeScrollbarGeometry } from '../components/ThemedScrollbar';
+import { computeScrollbarGeometry } from '../components/primitives/ThemedScrollbar';
 import { Colors } from '../constants/theme';
 
 describe('computeScrollbarGeometry', () => {

@@ -7,9 +7,9 @@
 import React, { memo } from 'react';
 import { View, TouchableOpacity, ScrollView, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { ThemedText as Text } from '../ThemedText';
-import { SampleReceiptsPicker } from '../SampleReceiptsPicker';
-import { ParsedReceipt } from '../../services/receiptOcr';
+import { ThemedText as Text } from '../primitives/ThemedText';
+import { SampleReceiptsPicker } from '../capture/SampleReceiptsPicker';
+import { ParsedReceipt } from '../../services/receipts/receiptOcr';
 import { ThemeColors, ensureColorContrast, radius } from '../../constants/theme';
 
 export interface ExpenseQuickFillCardProps {

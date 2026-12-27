@@ -11,9 +11,9 @@ import { useAlert } from '../context/AlertContext';
 import { apiRequest } from '../services/api';
 import { WORLD_CURRENCIES } from '../services/currency';
 import { performGoogleSignIn } from '../services/googleAuth';
-import { requestNotificationPermissions, scheduleDailyExpenseReminders } from '../services/notifications';
+import { requestNotificationPermissions, scheduleDailyExpenseReminders } from '../services/notifications/notifications';
 import { getErrorMessage } from '../utils/errorMessage';
-import { evaluatePasswordStrength, isValidEmailFormat, isValidUsernameFormat } from '../utils/smartEntry';
+import { evaluatePasswordStrength, isValidEmailFormat, isValidUsernameFormat } from '../utils/ledger/smartEntry';
 
 /** Encapsulates registration form state, input validation, Google OAuth, and OTP flows. */
 export function useRegisterController() {

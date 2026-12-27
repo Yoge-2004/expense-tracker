@@ -7,7 +7,7 @@ import React from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { ThemedText as Text } from '../ThemedText';
+import { ThemedText as Text } from '../primitives/ThemedText';
 import { AppButton, SignaturePulseMark } from '../ui';
 import type { ThemeColors } from '../../constants/theme';
 import { PLAY_PROTECT_GUIDANCE } from '../../services/appUpdate';

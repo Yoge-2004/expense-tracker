@@ -1,9 +1,9 @@
-import { TransactionRow } from '../components/dashboard/TransactionRow';
-import { SearchField } from '../components/dashboard/SearchField';
+import { TransactionRow } from '../components/dashboard/ledger/TransactionRow';
+import { SearchField } from '../components/dashboard/ledger/SearchField';
 import { DashboardHeader } from '../components/dashboard/DashboardHeader';
-import { DashboardMetricsMatrix } from '../components/dashboard/DashboardMetricsMatrix';
-import { DashboardLedger } from '../components/dashboard/DashboardLedger';
-import { SavingsGoalsSection } from '../components/dashboard/SavingsGoalsSection';
+import { DashboardMetricsMatrix } from '../components/dashboard/metrics/DashboardMetricsMatrix';
+import { DashboardLedger } from '../components/dashboard/ledger/DashboardLedger';
+import { SavingsGoalsSection } from '../components/dashboard/metrics/SavingsGoalsSection';
 import { DashboardSegmentSwitcher } from '../components/dashboard/DashboardSegmentSwitcher';
 
 describe('Dashboard Extracted Components', () => {

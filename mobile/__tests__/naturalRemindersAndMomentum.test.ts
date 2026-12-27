@@ -4,11 +4,11 @@ import {
   humanizeMinutes,
   pickMorningCopy,
   pickWeeklyReviewCopy,
-} from '../utils/naturalReminders';
+} from '../utils/reminders/naturalReminders';
 import {
   buildSaveCelebrationMessage,
   computeLoggingMomentum,
-} from '../utils/loggingMomentum';
+} from '../utils/insights/loggingMomentum';
 
 describe('naturalReminders', () => {
   it('avoids exact :00 and :30 clockwork minutes across days and varies times naturally', () => {

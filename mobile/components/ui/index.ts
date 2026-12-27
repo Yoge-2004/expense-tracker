@@ -21,7 +21,7 @@ export {
   type SyncStatusRibbonProps,
   type DashboardSkeletonProps,
   type AnimatedCurrencyTextProps,
-} from './SignatureLoader';
+} from './motion/SignatureLoader';
 export {
   LuxurySwitch,
   PressScale,
@@ -33,4 +33,4 @@ export {
   type LuxurySwitchProps,
   type PressScaleProps,
   type AnimatedSheetModalProps,
-} from './MotionPrimitives';
+} from './motion/MotionPrimitives';

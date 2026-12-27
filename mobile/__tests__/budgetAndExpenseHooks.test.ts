@@ -85,13 +85,13 @@ jest.mock('expo-clipboard', () => ({
   getStringAsync: jest.fn().mockResolvedValue(''),
 }));
 
-jest.mock('../services/notifications', () => ({
+jest.mock('../services/notifications/notifications', () => ({
   notifyTransactionRecorded: jest.fn().mockResolvedValue(true),
   parseFinancialMessage: jest.fn(),
   formatNotificationAmount: jest.fn((a: number) => `₹${a}`),
 }));
 
-jest.mock('../services/receiptOcr', () => ({
+jest.mock('../services/receipts/receiptOcr', () => ({
   parseReceiptText: jest.fn(),
   scanReceiptWithOcr: jest.fn(),
   SAMPLE_RECEIPTS: [],
@@ -122,8 +122,8 @@ jest.mock('../services/api', () => {
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { apiRequest } from '../services/api';
 import { budgetRepository, expenseRepository } from '../services/repositories';
-import { useBudgetForm } from '../hooks/useBudgetForm';
-import { useExpenseForm } from '../hooks/useExpenseForm';
+import { useBudgetForm } from '../hooks/forms/useBudgetForm';
+import { useExpenseForm } from '../hooks/forms/useExpenseForm';
 
 const mockSetBudget = budgetRepository.setBudget as jest.Mock;
 const mockCreateExpense = expenseRepository.create as jest.Mock;

@@ -6,8 +6,8 @@
 import React from 'react';
 import { ActivityIndicator, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { ThemedText as Text } from '../ThemedText';
-import { ThemedScrollView } from '../ThemedScrollbar';
+import { ThemedText as Text } from '../primitives/ThemedText';
+import { ThemedScrollView } from '../primitives/ThemedScrollbar';
 import { CategoryIcon } from '../ui';
 import { ThemeColors } from '../../constants/theme';
 import { Category } from '../../hooks/useManageCategories';

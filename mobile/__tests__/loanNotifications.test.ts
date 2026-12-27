@@ -61,7 +61,7 @@ jest.mock('expo-notifications', () => ({
 }));
 
 import * as Notifications from 'expo-notifications';
-import { REMINDERS_CHANNEL_ID, scheduleLoanReminders } from '../services/notifications';
+import { REMINDERS_CHANNEL_ID, scheduleLoanReminders } from '../services/notifications/notifications';
 import type { LoanAdjustment } from '../services/loans';
 
 const mockScheduleNotificationAsync = Notifications.scheduleNotificationAsync as jest.Mock;

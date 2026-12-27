@@ -2,7 +2,7 @@ import React, { memo, useEffect, useState } from 'react';
 import { View, Pressable, StyleSheet, StyleProp, ViewStyle } from 'react-native';
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSpring } from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
-import { ThemedText as Text } from '../ThemedText';
+import { ThemedText as Text } from '../primitives/ThemedText';
 import { ThemeColors, ensureColorContrast, hitSlop, radius, spacing } from '../../constants/theme';
 
 export type DashboardSegment = 'overview' | 'analytics' | 'goals';
