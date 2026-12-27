@@ -2,15 +2,9 @@ package com.example.expensetracker.infrastructure.config;
 
 import com.example.expensetracker.common.config.MlInferenceProperties;
 import com.example.expensetracker.infrastructure.logging.LoggingUtils;
-import java.io.BufferedReader;
 import java.io.File;
-import java.io.InputStreamReader;
 import java.net.URI;
 import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
-import java.nio.charset.StandardCharsets;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -36,8 +30,6 @@ public class MlBackendProcessManager implements SmartLifecycle {
 
     private static final int DEFAULT_ML_PORT = 8000;
     private static final long STARTUP_HEALTH_TIMEOUT_MS = 10_000L;
-    private static final long HEALTH_POLL_INTERVAL_MS = 400L;
-    private static final Duration HEALTH_REQUEST_TIMEOUT = Duration.ofMillis(800);
     private static final Set<String> SENSITIVE_PARENT_ENV_KEYS = Set.of(
             "JWT_SECRET",
             "DB_BACKUP_KEY",
@@ -76,15 +68,15 @@ public class MlBackendProcessManager implements SmartLifecycle {
 
             String safeUrl = LoggingUtils.sanitize(mlInferenceUrl);
             log.info("[MlBackendProcessManager] Checking health of ML inference service at {}...", safeUrl);
-            try (HttpClient healthClient = createHealthClient()) {
-                if (isMlServiceHealthy(healthClient)) {
+            try (HttpClient healthClient = MlBackendHealthProbe.createHealthClient()) {
+                if (MlBackendHealthProbe.isMlServiceHealthy(healthClient, mlInferenceUrl)) {
                     log.info("[MlBackendProcessManager] Python ML backend is already active and responsive at {}. Reusing existing service.", safeUrl);
                     isRunning = true;
                     return;
                 }
             }
 
-            File mlDir = resolveMlDirectory();
+            File mlDir = MlBackendHealthProbe.resolveMlDirectory();
             if (mlDir == null || !mlDir.exists()) {
                 log.warn("[MlBackendProcessManager] ML directory could not be located. Auto-startup bypassed.");
                 return;
@@ -104,10 +96,9 @@ public class MlBackendProcessManager implements SmartLifecycle {
                 Process started = pb.start();
                 mlProcess = started;
 
-                // Pipe output in a background virtual thread bound to the local Process reference
-                Thread.ofVirtual().name("ml-log-drainer").start(() -> drainProcessLogs(started));
+                Thread.ofVirtual().name("ml-log-drainer").start(() -> MlBackendHealthProbe.drainProcessLogs(started));
 
-                boolean healthy = waitForHealthCheck(started, STARTUP_HEALTH_TIMEOUT_MS);
+                boolean healthy = MlBackendHealthProbe.waitForHealthCheck(started, mlInferenceUrl, STARTUP_HEALTH_TIMEOUT_MS);
                 if (healthy) {
                     log.info("[MlBackendProcessManager] Python ML backend successfully started and verified healthy at {}", safeUrl);
                     isRunning = true;
@@ -170,76 +161,7 @@ public class MlBackendProcessManager implements SmartLifecycle {
 
     @Override
     public int getPhase() {
-        return Integer.MIN_VALUE + 100; // Start early during context refresh
-    }
-
-    private static void drainProcessLogs(Process process) {
-        try (BufferedReader reader = new BufferedReader(
-                new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8))) {
-            String line;
-            while ((line = reader.readLine()) != null) {
-                log.debug("[python-ml] {}", LoggingUtils.sanitize(line));
-            }
-        } catch (Exception e) {
-            log.debug("[MlBackendProcessManager] ML log drainer stopped: {}", LoggingUtils.sanitize(e.getMessage()));
-        }
-    }
-
-    private static HttpClient createHealthClient() {
-        return HttpClient.newBuilder()
-                .version(HttpClient.Version.HTTP_1_1)
-                .followRedirects(HttpClient.Redirect.NEVER)
-                .connectTimeout(HEALTH_REQUEST_TIMEOUT)
-                .build();
-    }
-
-    private boolean isMlServiceHealthy(HttpClient client) {
-        if (mlInferenceUrl == null || mlInferenceUrl.isBlank()) {
-            return false;
-        }
-        try {
-            int end = mlInferenceUrl.length();
-            while (end > 0 && mlInferenceUrl.charAt(end - 1) == '/') {
-                end--;
-            }
-            String baseUrl = mlInferenceUrl.substring(0, end);
-            HttpRequest request = HttpRequest.newBuilder()
-                    .uri(URI.create(baseUrl + "/health"))
-                    .timeout(HEALTH_REQUEST_TIMEOUT)
-                    .GET()
-                    .build();
-            HttpResponse<Void> response = client.send(request, HttpResponse.BodyHandlers.discarding());
-            return response.statusCode() >= 200 && response.statusCode() < 400;
-        } catch (InterruptedException _) {
-            Thread.currentThread().interrupt();
-            return false;
-        } catch (Exception _) {
-            return false;
-        }
-    }
-
-    @SuppressWarnings("BusyWait")
-    private boolean waitForHealthCheck(Process started, long timeoutMillis) {
-        long timeoutNanos = TimeUnit.MILLISECONDS.toNanos(timeoutMillis);
-        long startNanos = System.nanoTime();
-        try (HttpClient client = createHealthClient()) {
-            while (System.nanoTime() - startNanos < timeoutNanos) {
-                if (isMlServiceHealthy(client)) {
-                    return true;
-                }
-                if (started != null && !started.isAlive()) {
-                    log.error("[MlBackendProcessManager] Python ML backend process exited prematurely with code {}", started.exitValue());
-                    return false;
-                }
-                try {
-                    TimeUnit.MILLISECONDS.sleep(HEALTH_POLL_INTERVAL_MS);
-                } catch (InterruptedException _) {
-                    Thread.currentThread().interrupt();
-                    return false;
-                }
-            }
-            return isMlServiceHealthy(client);
-        }
+        return Integer.MIN_VALUE + 100;
     }
 
     void configureProcessEnvironment(Map<String, String> environment) {
@@ -267,30 +189,13 @@ public class MlBackendProcessManager implements SmartLifecycle {
         return DEFAULT_ML_PORT;
     }
 
-    private File resolveMlDirectory() {
-        File current = new File("ml");
-        if (current.exists() && current.isDirectory()) {
-            return current;
-        }
-        File parent = new File("../ml");
-        if (parent.exists() && parent.isDirectory()) {
-            return parent;
-        }
-        String userDir = System.getProperty("user.dir", ".");
-        File sub = new File(userDir, "ml");
-        if (sub.exists() && sub.isDirectory()) {
-            return sub;
-        }
-        return null;
-    }
-
     List<String> buildCommand(File mlDir) {
         List<String> cmd = new ArrayList<>();
         File venvUvicorn = new File(mlDir, ".venv/bin/uvicorn");
         if (venvUvicorn.exists() && venvUvicorn.canExecute()) {
             cmd.add(venvUvicorn.getAbsolutePath());
         } else {
-            String uvPath = findExecutableOnPath("uv");
+            String uvPath = MlBackendHealthProbe.findExecutableOnPath("uv");
             if (uvPath != null) {
                 cmd.add(uvPath);
                 cmd.add("run");
@@ -307,28 +212,5 @@ public class MlBackendProcessManager implements SmartLifecycle {
         cmd.add("--port");
         cmd.add(String.valueOf(resolveTargetPort()));
         return cmd;
-    }
-
-    private String findExecutableOnPath(String name) {
-        String pathEnv = System.getenv("PATH");
-        if (pathEnv != null) {
-            for (String dir : pathEnv.split(File.pathSeparator)) {
-                if (dir.isBlank()) {
-                    continue;
-                }
-                File file = new File(dir, name);
-                if (file.exists() && file.canExecute()) {
-                    return file.getAbsolutePath();
-                }
-            }
-        }
-        String[] commonPaths = {"/opt/uv/bin/uv", "/usr/local/bin/uv", "/usr/bin/uv"};
-        for (String p : commonPaths) {
-            File f = new File(p);
-            if (f.exists() && f.canExecute()) {
-                return f.getAbsolutePath();
-            }
-        }
-        return null;
     }
 }
