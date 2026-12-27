@@ -1,22 +1,17 @@
 /**
  * @module ui/smart-modals
- * @description Zero-Friction Effort-Reducing Modal Enhancer Adds: - 1-Line Natural-Language Quick-Parse ("Coffee 240 yesterday") on Expense - 1-Tap Quick Amount Chips (+100/+250/+500/+1K/+5K) across Amount modals - 1-Tap Date Shortcut Chips (Today / Yesterday / -2d) - 1-Tap Visual Category, Payment, Income Source & Segmented Toggles - Smart Progressive Disclosure (auto-hides optional Recurring/Reimb/Reminder fields until actually needed — zero visual clutter, 100% Spring DTO parity)
+ * @description Zero-Friction Modal Enhancer: quick amount chips, date shortcuts,
+ * category/income source pills, segmented toggles, plus delegated natural-language
+ * quick-parse and progressive disclosure (`smart-modal-parser.js`).
  * @exports initSmartModals
  */
 import { esc } from "../core/formatters.js";
-
-function isoOffset(days = 0) {
-  const d = new Date();
-  d.setDate(d.getDate() + days);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
-
-function setInputVal(el, val) {
-  if (!el) return;
-  el.value = String(val);
-  el.dispatchEvent(new Event("input", { bubbles: true }));
-  el.dispatchEvent(new Event("change", { bubbles: true }));
-}
+import {
+  isoOffset,
+  mountProgressiveDisclosure,
+  mountSmartExpenseParser,
+  setInputVal,
+} from "./smart-modal-parser.js";
 
 function addAmountChips(inputId, amounts, mode = "add") {
   const inp = document.getElementById(inputId);
@@ -70,7 +65,6 @@ function mountSegmentedToggle(selectId, labelsMap = null) {
   const field = sel.closest(".field");
   if (!field) return;
 
-  // Hide the underlying select (and any custom-select wrapper) while keeping form sync 100% live
   const hideTarget = sel.closest(".cselect-wrap") || sel;
   hideTarget.style.display = "none";
 
@@ -93,106 +87,6 @@ function mountSegmentedToggle(selectId, labelsMap = null) {
   });
   sel.addEventListener("change", syncUi);
   field.appendChild(seg);
-}
-
-function mountSmartExpenseParser() {
-  const form = document.getElementById("expenseForm");
-  if (!form || document.getElementById("expSmartLine")) return;
-
-  const box = document.createElement("div");
-  box.className = "smart-entry-bar";
-  box.innerHTML = `
-    <span class="smart-entry-icon" aria-hidden="true">✦</span>
-    <input id="expSmartLine" type="text" class="smart-entry-input" placeholder="Quick fill: e.g. Coffee 240 yesterday, Uber 450, Rent 24500 recurring…" autocomplete="off" />
-    <button type="button" id="expSmartApply" class="btn btn-xs">Fill</button>
-  `;
-  form.prepend(box);
-
-  const keywordMap = {
-    FOOD: /coffee|tea|dosa|lunch|dinner|breakfast|swiggy|zomato|grocer|pizza|burger|cafe|food|restaurant|snack|chai/i,
-    TRANSPORT: /uber|ola|metro|cab|auto|petrol|fuel|diesel|flight|train|bus|parking|toll|rapido/i,
-    UTILITIES: /bill|electric|water|fiber|wifi|internet|broadband|mobile|recharge|gas|power|jio|airtel/i,
-    HOUSING: /rent|maintenance|emi|mortgage|society|deposit/i,
-    HEALTH: /pharmacy|med|doctor|lab|hospital|clinic|gym|fitness|dental/i,
-    TECH: /cloud|domain|server|github|openai|apple|laptop|software|hosting|aws|gcp/i,
-    ENTERTAINMENT: /netflix|spotify|movie|imax|concert|game|steam|prime|hotstar|youtube/i,
-    TRAVEL: /hotel|airbnb|resort|trip|vacation|stay|booking/i,
-    SHOPPING: /amazon|flipkart|myntra|clothes|shoes|mall|shop|nike/i,
-  };
-
-  const applyParse = () => {
-    const raw = document.getElementById("expSmartLine")?.value.trim();
-    if (!raw) return;
-
-    let text = raw;
-    // 1. Extract amount (linear scan, no regex backtracking)
-    const numStart = text.search(/\d/);
-    if (numStart >= 0) {
-      let numEnd = numStart;
-      while (numEnd < text.length && ((text[numEnd] >= "0" && text[numEnd] <= "9") || text[numEnd] === ",")) numEnd++;
-      if (numEnd < text.length && text[numEnd] === ".") {
-        let decEnd = numEnd + 1;
-        let decCount = 0;
-        while (decEnd < text.length && decCount < 2 && text[decEnd] >= "0" && text[decEnd] <= "9") {
-          decEnd++;
-          decCount++;
-        }
-        if (decCount > 0) numEnd = decEnd;
-      }
-      const amt = Number(text.slice(numStart, numEnd).replace(/,/g, ""));
-      if (!Number.isNaN(amt) && amt > 0) setInputVal(document.getElementById("expAmount"), amt);
-      let cutStart = numStart;
-      while (cutStart > 0 && /\s/.test(text[cutStart - 1])) cutStart--;
-      const beforeLower = text.slice(0, cutStart).toLowerCase();
-      for (const prefix of ["rs.", "rs", "inr", "₹", "$"]) {
-        if (beforeLower.endsWith(prefix)) { cutStart -= prefix.length; break; }
-      }
-      text = `${text.slice(0, cutStart)} ${text.slice(numEnd)}`;
-    }
-
-    // 2. Extract relative date
-    if (/\byesterday\b/i.test(text)) {
-      setInputVal(document.getElementById("expDate"), isoOffset(-1));
-      text = text.replace(/\byesterday\b/i, " ");
-    } else if (/\btoday\b/i.test(text)) {
-      setInputVal(document.getElementById("expDate"), isoOffset(0));
-      text = text.replace(/\btoday\b/i, " ");
-    } else if (/\b(\d+)\s*d(?:ays?)?\s*ago\b/i.test(text)) {
-      const m = text.match(/\b(\d+)\s*d(?:ays?)?\s*ago\b/i);
-      setInputVal(document.getElementById("expDate"), isoOffset(-Number(m[1])));
-      text = text.replace(m[0], " ");
-    }
-
-    // 3. Extract recurring flag
-    if (/\b(recurring|monthly|sub(?:scription)?)\b/i.test(text)) {
-      setInputVal(document.getElementById("expRecurring"), "true");
-      text = text.replace(/\b(recurring|monthly|sub(?:scription)?)\b/i, " ");
-    }
-
-    // 4. Match category
-    const catSel = document.getElementById("expCategory");
-    if (catSel) {
-      for (const [catName, rx] of Object.entries(keywordMap)) {
-        if (rx.test(raw)) {
-          const opt = Array.from(catSel.options).find(o => o.textContent.toUpperCase().includes(catName) || (o.dataset.name || "").includes(catName));
-          if (opt) { setInputVal(catSel, opt.value); break; }
-        }
-      }
-    }
-
-    // 5. Remaining cleaned text -> description
-    const desc = text.replace(/\s+/g, " ").trim();
-    if (desc) setInputVal(document.getElementById("expDesc"), desc.charAt(0).toUpperCase() + desc.slice(1));
-  };
-
-  box.querySelector("#expSmartApply").addEventListener("click", applyParse);
-  box.querySelector("#expSmartLine").addEventListener("keydown", (e) => {
-    if (e.key === "Enter") {
-      e.preventDefault();
-      if (e.isComposing || e.keyCode === 229) return;
-      applyParse();
-    }
-  });
 }
 
 function mountExpenseCategoryPills() {
@@ -243,79 +137,9 @@ function mountIncomeSourceChips() {
   field.appendChild(bar);
 }
 
-function mountProgressiveDisclosure() {
-  const toggleField = (elId, show) => {
-    const el = document.getElementById(elId);
-    const f = el?.closest(".field");
-    if (f) f.style.display = show ? "" : "none";
-  };
-
-  // Expense: show Frequency + Interval Days immediately when Recurring is toggled ON
-  const syncExpenseRec = () => {
-    const rec = document.getElementById("expRecurring")?.value === "true";
-    const row = document.getElementById("expRecFreqRow");
-    if (row) row.style.display = rec ? "" : "none";
-    const custom = rec && document.getElementById("expFrequency")?.value === "CUSTOM";
-    toggleField("expInterval", custom);
-  };
-  document.getElementById("expRecurring")?.addEventListener("change", syncExpenseRec);
-  document.getElementById("expFrequency")?.addEventListener("change", syncExpenseRec);
-  syncExpenseRec();
-
-  // Income: hide Frequency unless Recurring, default to MONTHLY when enabled, show Interval Days when CUSTOM
-  const syncIncome = () => {
-    const kind = document.getElementById("incKind")?.value || "";
-    const reimb = kind === "REIMBURSEMENT";
-    const nonRec = reimb || kind === "CUSTODY";
-    const recEl = document.getElementById("incRecurring");
-    if (nonRec && recEl?.value === "true") setInputVal(recEl, "false");
-    toggleField("incRecurring", !nonRec);
-    const rec = !nonRec && recEl?.value === "true";
-    toggleField("incFrequency", rec);
-    const freqEl = document.getElementById("incFrequency");
-    if (rec && freqEl && !freqEl.value) setInputVal(freqEl, "MONTHLY");
-    const incCustom = rec && freqEl?.value === "CUSTOM";
-    const intBox = document.getElementById("incIntervalField");
-    if (intBox) intBox.style.display = incCustom ? "" : "none";
-    toggleField("incReimbCat", reimb);
-    toggleField("incCountsMonth", !nonRec);
-  };
-  document.getElementById("incRecurring")?.addEventListener("change", syncIncome);
-  document.getElementById("incKind")?.addEventListener("change", syncIncome);
-  document.getElementById("incFrequency")?.addEventListener("change", syncIncome);
-  syncIncome();
-
-  // Budget: hide Interval Days unless Period === CUSTOM
-  const syncBudget = () => {
-    const custom = document.getElementById("budPeriod")?.value === "CUSTOM";
-    toggleField("budInterval", custom);
-  };
-  document.getElementById("budPeriod")?.addEventListener("change", syncBudget);
-  syncBudget();
-
-  // Goal: hide Recurring Contribution / Frequency / End Date unless Recurring === true
-  const syncGoal = () => {
-    const rec = document.getElementById("goalRecurring")?.value === "true";
-    toggleField("goalRecAmt", rec);
-    toggleField("goalFreq", rec);
-    toggleField("goalEndDate", rec);
-  };
-  document.getElementById("goalRecurring")?.addEventListener("change", syncGoal);
-  syncGoal();
-
-  // Loan: hide Reminder Date & Time unless Reminder Frequency !== NONE
-  const syncLoan = () => {
-    const freq = document.getElementById("loanRemFreq")?.value || "NONE";
-    toggleField("loanRemDate", freq !== "NONE");
-    toggleField("loanRemTime", freq !== "NONE");
-  };
-  document.getElementById("loanRemFreq")?.addEventListener("change", syncLoan);
-  syncLoan();
-}
-
 /**
- * Enhances transaction modals with natural-language quick-parse, keyboard submission shortcuts,
- * and focus management.
+ * Enhances transaction modals with quick chips, segmented toggles, natural-language
+ * quick-parse, and progressive disclosure.
  *
  * @returns {void}
  */
@@ -324,19 +148,16 @@ export function initSmartModals() {
   mountExpenseCategoryPills();
   mountIncomeSourceChips();
 
-  // 1-Tap Quick Amount Chips across all financial modals
   addAmountChips("expAmount", [100, 250, 500, 1000, 5000], "add");
   addAmountChips("incAmount", [5000, 10000, 25000, 50000], "add");
   addAmountChips("budLimit", [5000, 10000, 15000, 25000], "set");
   addAmountChips("depAmount", [500, 1000, 2500, 5000, 10000], "add");
   addAmountChips("loanAmount", [500, 1000, 2000, 5000], "add");
 
-  // 1-Tap Date Shortcuts
   addDateChips("expDate", [{ label: "Today", days: 0 }, { label: "Yesterday", days: -1 }, { label: "-2d", days: -2 }]);
   addDateChips("incDate", [{ label: "Today", days: 0 }, { label: "Yesterday", days: -1 }]);
   addDateChips("loanDueDate", [{ label: "+7d", days: 7 }, { label: "+14d", days: 14 }, { label: "+30d", days: 30 }]);
 
-  // Tactile Segmented Pill Toggles replacing tedious 2-4 option dropdowns
   mountSegmentedToggle("expRecurring", { false: "One-Time", true: "Recurring" });
   mountSegmentedToggle("expPayment", { UPI: "UPI", CARD: "Card", CASH: "Cash", NETBANKING: "Bank" });
   mountSegmentedToggle("incKind", { SALARY: "Salary", OTHER: "Other", REIMBURSEMENT: "Reimburse", CUSTODY: "Safekeeping" });
