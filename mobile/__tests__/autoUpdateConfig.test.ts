@@ -5,7 +5,10 @@
  */
 
 const mockAsyncStorage = { getItem: jest.fn(), setItem: jest.fn() };
-const mockPlatform = { OS: 'android' as string };
+const mockPlatform = {
+  OS: 'android' as string,
+  select: (obj: Record<string, unknown>) => obj[mockPlatform.OS] ?? obj.default,
+};
 const mockListeners: Record<string, (ev: Record<string, unknown>) => void> = {};
 const mockRemoveFns: jest.Mock[] = [];
 const mockNative = {

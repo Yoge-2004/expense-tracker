@@ -4,7 +4,10 @@
  * downloads, progress fan-out, and Android installer bridge.
  */
 
-const mockPlatform = { OS: 'android' as string };
+const mockPlatform = {
+  OS: 'android' as string,
+  select: (obj: Record<string, unknown>) => obj[mockPlatform.OS] ?? obj.default,
+};
 const mockLinking = { openURL: jest.fn() };
 const mockFileSystem = {
   cacheDirectory: 'file:///cache/',
