@@ -19,7 +19,7 @@ import java.util.Objects;
  * Shared session-redirect and ledger-query helper for Zero-JS {@code /lite} MVC controllers.
  */
 @Component
-final class LiteControllerSupport {
+public final class LiteControllerSupport {
 
     private final LiteSessionHelper sessionHelper;
     private final ExpenseService expenseService;
