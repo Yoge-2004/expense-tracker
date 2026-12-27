@@ -5,12 +5,11 @@
  */
 
 import React, { memo, useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, DeviceEventEmitter, Platform, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { AppState, DeviceEventEmitter, Platform, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ThemedText as Text } from '../ThemedText';
 import { CaptureGuideModal } from '../CaptureGuideModal';
-import { ThemeColors, ensureColorContrast, radius } from '../../constants/theme';
+import { ThemeColors, ensureColorContrast } from '../../constants/theme';
 import { useAlert } from '../../context/AlertContext';
 import {
   CAPTURE_STATUS_EVENT,
@@ -23,10 +22,11 @@ import {
   requestSmsPermissionWithStatus,
   setCapturePaused,
 } from '../../services/notificationCapture';
-
-const SNOOZED_UNTIL_KEY = 'notifCapture.bannerSnoozedUntil.v1';
-const LEGACY_DISMISSED_KEY = 'notifCapture.dismissedBanner.v1';
-const SNOOZE_MS = 3 * 24 * 60 * 60 * 1000;
+import {
+  capturePermissionBannerStyles as styles,
+  isCaptureBannerSnoozed,
+  snoozeCaptureBanner,
+} from './capturePermissionBannerSupport';
 
 export const CapturePermissionBanner = memo(function CapturePermissionBanner({
   colors: c,
@@ -47,16 +47,9 @@ export const CapturePermissionBanner = memo(function CapturePermissionBanner({
       return;
     }
     try {
-      const snoozedRaw = await AsyncStorage.getItem(SNOOZED_UNTIL_KEY);
-      const snoozedUntil = snoozedRaw ? Number(snoozedRaw) : 0;
-      if (Number.isFinite(snoozedUntil) && Date.now() < snoozedUntil) {
+      if (await isCaptureBannerSnoozed()) {
         setVisible(false);
         return;
-      }
-      // Migrate legacy permanent dismissal once into a clean 3-day snooze
-      const legacyDismissed = await AsyncStorage.getItem(LEGACY_DISMISSED_KEY);
-      if (legacyDismissed === 'true') {
-        await AsyncStorage.removeItem(LEGACY_DISMISSED_KEY);
       }
 
       const sms = await hasSmsPermission();
@@ -94,11 +87,7 @@ export const CapturePermissionBanner = memo(function CapturePermissionBanner({
 
   const handleDismiss = useCallback(async () => {
     setVisible(false);
-    try {
-      await AsyncStorage.setItem(SNOOZED_UNTIL_KEY, String(Date.now() + SNOOZE_MS));
-    } catch {
-      /* best effort */
-    }
+    await snoozeCaptureBanner();
   }, []);
 
   const promptNotificationAccess = useCallback(() => {
@@ -245,48 +234,4 @@ export const CapturePermissionBanner = memo(function CapturePermissionBanner({
       />
     </View>
   );
-});
-
-const styles = StyleSheet.create({
-  container: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    marginBottom: 16,
-    borderRadius: radius.pill,
-    paddingVertical: 8,
-    paddingLeft: 14,
-    paddingRight: 8,
-    minHeight: 46,
-  },
-  leadTap: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    minWidth: 0,
-  },
-  title: {
-    fontSize: 12.5,
-    fontWeight: '600',
-    flexShrink: 1,
-  },
-  enableBtn: {
-    paddingVertical: 7,
-    paddingHorizontal: 14,
-    borderRadius: radius.pill,
-    minHeight: 32,
-    justifyContent: 'center',
-  },
-  enableText: {
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  closeBtn: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
 });
