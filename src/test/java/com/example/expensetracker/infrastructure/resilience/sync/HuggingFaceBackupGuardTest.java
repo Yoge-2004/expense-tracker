@@ -26,24 +26,29 @@ class HuggingFaceBackupGuardTest {
     private static final Instant FIXED_INSTANT = Instant.parse("2026-12-20T18:00:00Z");
     private static final Clock FIXED_CLOCK = Clock.fixed(FIXED_INSTANT, ZoneOffset.UTC);
 
+    private static FailoverSyncState stateOf(HuggingFaceDatabaseFailoverServiceImpl service) {
+        return (FailoverSyncState) ReflectionTestUtils.getField(service, "state");
+    }
+
     @Test
     void aMuchSmallerExportDoesNotReplaceTheStoredSnapshot() throws Exception {
         DatabaseSnapshotService snapshots = mock(DatabaseSnapshotService.class);
         when(snapshots.exportCurrentDatabase(any(Path.class))).thenReturn(840);
 
         HuggingFaceDatabaseFailoverServiceImpl service = new HuggingFaceDatabaseFailoverServiceImpl(snapshots);
-        ReflectionTestUtils.setField(service, "token", "hf_test_token");
-        ReflectionTestUtils.setField(service, "space", "owner/space");
-        ReflectionTestUtils.setField(service, "encryptionKey", "test-key");
-        ReflectionTestUtils.setField(service, "path", "database/expense_tracker.sqlite.enc");
-        ReflectionTestUtils.setField(service, "knownSnapshotRows", 1_800);
+        FailoverSyncState state = stateOf(service);
+        state.token = "hf_test_token";
+        state.space = "owner/space";
+        state.encryptionKey = "test-key";
+        state.path = "database/expense_tracker.sqlite.enc";
+        state.knownSnapshotRows = 1_800;
 
         boolean pushed = service.backupCurrentDatabase();
 
         assertFalse(pushed);
         verify(snapshots).exportCurrentDatabase(any(Path.class));
         verifyNoMoreInteractions(snapshots);
-        String lastError = (String) ReflectionTestUtils.getField(service, "lastError");
+        String lastError = state.lastError;
         assertTrue(lastError != null && lastError.contains("840") && lastError.contains("1800"), lastError);
     }
 
@@ -83,7 +88,7 @@ class HuggingFaceBackupGuardTest {
         when(coordinator.safeToOverwriteSnapshot()).thenReturn(true);
         when(snapshots.exportCurrentDatabase(any(Path.class))).thenReturn(0);
         assertFalse(blocked.backupCurrentDatabase());
-        String lastError = (String) ReflectionTestUtils.getField(blocked, "lastError");
+        String lastError = stateOf(blocked).lastError;
         assertTrue(lastError != null && lastError.contains("0 rows"));
     }
 
@@ -99,7 +104,7 @@ class HuggingFaceBackupGuardTest {
                 new HuggingFaceDatabaseFailoverServiceImpl(snapshots, null, null, props, FIXED_CLOCK);
 
         assertFalse(service.backupCurrentDatabase());
-        String lastError = (String) ReflectionTestUtils.getField(service, "lastError");
+        String lastError = stateOf(service).lastError;
         assertNotNull(lastError);
         assertFalse(lastError.contains("hf_secret_tok"));
         assertFalse(lastError.contains("key_secret_999"));
@@ -125,11 +130,12 @@ class HuggingFaceBackupGuardTest {
                 "hf_tok", "owner/space", "db.enc", "space", "enc_key", 30, 30, null);
         HuggingFaceDatabaseFailoverServiceImpl service =
                 new HuggingFaceDatabaseFailoverServiceImpl(snapshots, null, null, props, FIXED_CLOCK);
-        ReflectionTestUtils.setField(service, "lastUploadAt", FIXED_INSTANT.minusSeconds(600));
-        ReflectionTestUtils.setField(service, "lastError", "stale transient error");
+        FailoverSyncState state = stateOf(service);
+        state.lastUploadAt = FIXED_INSTANT.minusSeconds(600);
+        state.lastError = "stale transient error";
 
         assertFalse(service.backupCurrentDatabase());
-        assertNull(ReflectionTestUtils.getField(service, "lastError"));
+        assertNull(state.lastError);
     }
 
     @Test
