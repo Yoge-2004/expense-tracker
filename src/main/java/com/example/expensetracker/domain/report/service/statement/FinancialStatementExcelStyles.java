@@ -1,13 +1,18 @@
 package com.example.expensetracker.domain.report.service.statement;
 
-import org.apache.poi.ss.usermodel.*;
-import org.apache.poi.ss.util.CellRangeAddress;
-import org.apache.poi.xssf.usermodel.*;
-import org.apache.poi.xssf.usermodel.DefaultIndexedColorMap;
-import org.springframework.stereotype.Component;
-
 import com.example.expensetracker.common.format.CurrencyFormats;
 import java.awt.Color;
+import org.apache.poi.ss.usermodel.BorderStyle;
+import org.apache.poi.ss.usermodel.FillPatternType;
+import org.apache.poi.ss.usermodel.HorizontalAlignment;
+import org.apache.poi.ss.usermodel.VerticalAlignment;
+import org.apache.poi.xssf.usermodel.DefaultIndexedColorMap;
+import org.apache.poi.xssf.usermodel.XSSFCellStyle;
+import org.apache.poi.xssf.usermodel.XSSFColor;
+import org.apache.poi.xssf.usermodel.XSSFFont;
+import org.apache.poi.xssf.usermodel.XSSFSheet;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
+import org.springframework.stereotype.Component;
 
 /** Creates reusable workbook styles and dashboard cards. */
 @Component
@@ -54,138 +59,9 @@ public class FinancialStatementExcelStyles {
                                       int labelRowIdx, int valRowIdx, int subRowIdx, int startCol, int endCol,
                                       String label, String formulaOrVal, Color accentColor,
                                       short dataFormat, String subtext) {
-        XSSFColor accentXssf = new XSSFColor(accentColor, colorMap);
-        XSSFColor cardBgXssf = new XSSFColor(PBI_CARD_BG, colorMap);
-        XSSFColor borderXssf = new XSSFColor(PBI_BORDER_SLATE, colorMap);
-
-        // Pre-create rows if absent
-        for (int r = labelRowIdx; r <= subRowIdx; r++) {
-            if (sheet.getRow(r) == null) {
-                sheet.createRow(r);
-            }
-        }
-
-        // Fonts
-        XSSFFont lblFont = workbook.createFont();
-        lblFont.setFontName("Segoe UI");
-        lblFont.setFontHeightInPoints((short) 9);
-        lblFont.setBold(true);
-        lblFont.setColor(accentXssf);
-
-        XSSFFont valFont = workbook.createFont();
-        valFont.setFontName("Segoe UI");
-        valFont.setFontHeightInPoints((short) 16);
-        valFont.setBold(true);
-        valFont.setColor(new XSSFColor(PBI_TEXT_DARK, colorMap));
-
-        XSSFFont subFont = workbook.createFont();
-        subFont.setFontName("Segoe UI");
-        subFont.setFontHeightInPoints((short) 8);
-        subFont.setItalic(true);
-        subFont.setColor(new XSSFColor(PBI_TEXT_MUTED, colorMap));
-
-        // Format and style EVERY cell in the card perimeter rectangle
-        for (int r = labelRowIdx; r <= subRowIdx; r++) {
-            Row row = sheet.getRow(r);
-            for (int c = startCol; c <= endCol; c++) {
-                Cell cell = row.getCell(c);
-                if (cell == null) {
-                    cell = row.createCell(c);
-                }
-
-                XSSFCellStyle cellStyle = workbook.createCellStyle();
-                cellStyle.setFillForegroundColor(cardBgXssf);
-                cellStyle.setFillPattern(FillPatternType.SOLID_FOREGROUND);
-                cellStyle.setAlignment(HorizontalAlignment.CENTER);
-                cellStyle.setVerticalAlignment(VerticalAlignment.CENTER);
-
-                if (r == labelRowIdx) {
-                    cellStyle.setFont(lblFont);
-                } else if (r == valRowIdx) {
-                    cellStyle.setFont(valFont);
-                    if (dataFormat > 0) {
-                        cellStyle.setDataFormat(dataFormat);
-                    }
-                } else {
-                    cellStyle.setFont(subFont);
-                }
-
-                // Apply perimeter borders
-                if (c == startCol) {
-                    cellStyle.setBorderLeft(BorderStyle.THIN);
-                    cellStyle.setLeftBorderColor(borderXssf);
-                }
-                if (c == endCol) {
-                    cellStyle.setBorderRight(BorderStyle.THIN);
-                    cellStyle.setRightBorderColor(borderXssf);
-                }
-                if (r == labelRowIdx) {
-                    cellStyle.setBorderTop(BorderStyle.MEDIUM);
-                    cellStyle.setTopBorderColor(accentXssf);
-                }
-                if (r == subRowIdx) {
-                    cellStyle.setBorderBottom(BorderStyle.THIN);
-                    cellStyle.setBottomBorderColor(borderXssf);
-                }
-
-                cell.setCellStyle(cellStyle);
-            }
-        }
-
-        // Populate card contents
-        Cell lblCell = sheet.getRow(labelRowIdx).getCell(startCol);
-        lblCell.setCellValue(label);
-
-        Cell valCell = sheet.getRow(valRowIdx).getCell(startCol);
-        // Classify cell values strictly (avoiding false positives on ratios like "75 / 100"):
-        //   1) pure number        -> numeric cell value
-        //   2) starts with "="    -> Excel formula (strip the leading "=")
-        //   3) starts with a cell reference like A1, B12, $A$1, or a known function name like SUM(...), IF(...)
-        //      -> Excel formula
-        //   4) everything else    -> literal string
-        if (formulaOrVal == null || formulaOrVal.isBlank()) {
-            valCell.setCellValue("");
-        } else if (formulaOrVal.matches("^[+-]?[0-9]+(\\.[0-9]+)?$")) {
-            valCell.setCellValue(Double.parseDouble(formulaOrVal));
-        } else if (formulaOrVal.startsWith("=")) {
-            valCell.setCellFormula(formulaOrVal.substring(1));
-        } else if (startsWithCellRefOrFunction(formulaOrVal)) {
-            // Starts with a cell reference like A1 / $A$1 / SUM(...) / IF(...) — treat as formula
-            valCell.setCellFormula(formulaOrVal);
-        } else {
-            valCell.setCellValue(formulaOrVal);
-        }
-
-        Cell subCell = sheet.getRow(subRowIdx).getCell(startCol);
-        subCell.setCellValue(subtext);
-
-        // Merge horizontal segments
-        sheet.addMergedRegion(new CellRangeAddress(labelRowIdx, labelRowIdx, startCol, endCol));
-        sheet.addMergedRegion(new CellRangeAddress(valRowIdx, valRowIdx, startCol, endCol));
-        sheet.addMergedRegion(new CellRangeAddress(subRowIdx, subRowIdx, startCol, endCol));
-    }
-
-    private static boolean startsWithCellRefOrFunction(String value) {
-        int i = 0;
-        int len = value.length();
-        if (i < len && value.charAt(i) == '$') {
-            i++;
-        }
-        int alphaStart = i;
-        while (i < len && value.charAt(i) >= 'A' && value.charAt(i) <= 'Z') {
-            i++;
-        }
-        if (i == alphaStart) {
-            return false;
-        }
-        // Function call prefix like SUM(...), IF(...): non-empty argument list ending with ')'.
-        if (alphaStart == 0 && i < len && value.charAt(i) == '(') {
-            return value.lastIndexOf(')') > i + 1;
-        }
-        if (i < len && value.charAt(i) == '$') {
-            i++;
-        }
-        return i < len && value.charAt(i) >= '0' && value.charAt(i) <= '9';
+        FinancialStatementKpiCardRenderer.createPowerBiKpiCard(
+                workbook, colorMap, sheet, labelRowIdx, valRowIdx, subRowIdx, startCol, endCol,
+                label, formulaOrVal, accentColor, dataFormat, subtext);
     }
 
     /** Constructs or generates modern header style. */
@@ -221,15 +97,7 @@ public class FinancialStatementExcelStyles {
         style.setVerticalAlignment(VerticalAlignment.CENTER);
 
         XSSFColor borderClr = new XSSFColor(PBI_BORDER_LIGHT, colorMap);
-        style.setBorderBottom(BorderStyle.THIN);
-        style.setBottomBorderColor(borderClr);
-        style.setBorderTop(BorderStyle.THIN);
-        style.setTopBorderColor(borderClr);
-        style.setBorderLeft(BorderStyle.THIN);
-        style.setLeftBorderColor(borderClr);
-        style.setBorderRight(BorderStyle.THIN);
-        style.setRightBorderColor(borderClr);
-
+        applyThinBorders(style, borderClr);
         if (format != null) {
             style.setDataFormat(workbook.createDataFormat().getFormat(format));
         }
@@ -239,54 +107,35 @@ public class FinancialStatementExcelStyles {
 
     /** Constructs or generates total label style. */
     public XSSFCellStyle createTotalLabelStyle(XSSFWorkbook workbook, DefaultIndexedColorMap colorMap) {
-        XSSFCellStyle style = workbook.createCellStyle();
-        XSSFFont font = workbook.createFont();
-        font.setFontName("Segoe UI");
-        font.setFontHeightInPoints((short) 9);
-        font.setBold(true);
-        font.setColor(new XSSFColor(PBI_TEXT_DARK, colorMap));
-        style.setFont(font);
-        style.setFillForegroundColor(new XSSFColor(new Color(226, 232, 240), colorMap));
-        style.setFillPattern(FillPatternType.SOLID_FOREGROUND);
-        style.setAlignment(HorizontalAlignment.RIGHT);
-        style.setVerticalAlignment(VerticalAlignment.CENTER);
-
-        XSSFColor borderClr = new XSSFColor(PBI_BORDER_LIGHT, colorMap);
-        style.setBorderTop(BorderStyle.THIN);
-        style.setTopBorderColor(borderClr);
-        style.setBorderBottom(BorderStyle.DOUBLE);
-        style.setBottomBorderColor(new XSSFColor(PBI_NAVY_HERO, colorMap));
-        style.setBorderLeft(BorderStyle.THIN);
-        style.setLeftBorderColor(borderClr);
-        style.setBorderRight(BorderStyle.THIN);
-        style.setRightBorderColor(borderClr);
-        return style;
+        return createTotalStyle(workbook, colorMap, (short) 9, (short) -1);
     }
 
     /** Constructs or generates total value style. */
     public XSSFCellStyle createTotalValueStyle(XSSFWorkbook workbook, DefaultIndexedColorMap colorMap, short format) {
+        return createTotalStyle(workbook, colorMap, (short) 10, format);
+    }
+
+    private static XSSFCellStyle createTotalStyle(
+            XSSFWorkbook workbook, DefaultIndexedColorMap colorMap, short fontSize, short format) {
         XSSFCellStyle style = workbook.createCellStyle();
         XSSFFont font = workbook.createFont();
         font.setFontName("Segoe UI");
-        font.setFontHeightInPoints((short) 10);
+        font.setFontHeightInPoints(fontSize);
         font.setBold(true);
         font.setColor(new XSSFColor(PBI_TEXT_DARK, colorMap));
         style.setFont(font);
-        style.setDataFormat(format);
+        if (format >= 0) {
+            style.setDataFormat(format);
+        }
         style.setFillForegroundColor(new XSSFColor(new Color(226, 232, 240), colorMap));
         style.setFillPattern(FillPatternType.SOLID_FOREGROUND);
         style.setAlignment(HorizontalAlignment.RIGHT);
         style.setVerticalAlignment(VerticalAlignment.CENTER);
 
         XSSFColor borderClr = new XSSFColor(PBI_BORDER_LIGHT, colorMap);
-        style.setBorderTop(BorderStyle.THIN);
-        style.setTopBorderColor(borderClr);
+        applyThinBorders(style, borderClr);
         style.setBorderBottom(BorderStyle.DOUBLE);
         style.setBottomBorderColor(new XSSFColor(PBI_NAVY_HERO, colorMap));
-        style.setBorderLeft(BorderStyle.THIN);
-        style.setLeftBorderColor(borderClr);
-        style.setBorderRight(BorderStyle.THIN);
-        style.setRightBorderColor(borderClr);
         return style;
     }
 
@@ -303,14 +152,10 @@ public class FinancialStatementExcelStyles {
         style.setFillPattern(FillPatternType.SOLID_FOREGROUND);
         style.setAlignment(HorizontalAlignment.CENTER);
         style.setVerticalAlignment(VerticalAlignment.CENTER);
+        XSSFColor slateBorder = new XSSFColor(PBI_BORDER_SLATE, colorMap);
+        applyThinBorders(style, slateBorder);
         style.setBorderLeft(BorderStyle.MEDIUM);
         style.setLeftBorderColor(new XSSFColor(accent, colorMap));
-        style.setBorderTop(BorderStyle.THIN);
-        style.setTopBorderColor(new XSSFColor(PBI_BORDER_SLATE, colorMap));
-        style.setBorderBottom(BorderStyle.THIN);
-        style.setBottomBorderColor(new XSSFColor(PBI_BORDER_SLATE, colorMap));
-        style.setBorderRight(BorderStyle.THIN);
-        style.setRightBorderColor(new XSSFColor(PBI_BORDER_SLATE, colorMap));
         return style;
     }
 
@@ -322,28 +167,31 @@ public class FinancialStatementExcelStyles {
         font.setFontHeightInPoints((short) 9);
         font.setColor(new XSSFColor(PBI_TEXT_DARK, colorMap));
         style.setFont(font);
-        style.setFillForegroundColor(new XSSFColor(new Color(248, 250, 252), colorMap));
+        style.setFillForegroundColor(new XSSFColor(PBI_CARD_BG, colorMap));
         style.setFillPattern(FillPatternType.SOLID_FOREGROUND);
         style.setAlignment(HorizontalAlignment.LEFT);
         style.setVerticalAlignment(VerticalAlignment.CENTER);
         style.setWrapText(true);
-        style.setBorderTop(BorderStyle.THIN);
-        style.setTopBorderColor(new XSSFColor(PBI_BORDER_LIGHT, colorMap));
-        style.setBorderBottom(BorderStyle.THIN);
-        style.setBottomBorderColor(new XSSFColor(PBI_BORDER_LIGHT, colorMap));
-        style.setBorderLeft(BorderStyle.THIN);
-        style.setLeftBorderColor(new XSSFColor(PBI_BORDER_LIGHT, colorMap));
-        style.setBorderRight(BorderStyle.THIN);
+        applyThinBorders(style, new XSSFColor(PBI_BORDER_LIGHT, colorMap));
         style.setRightBorderColor(new XSSFColor(PBI_BORDER_SLATE, colorMap));
         return style;
     }
 
+    private static void applyThinBorders(XSSFCellStyle style, XSSFColor borderColor) {
+        style.setBorderTop(BorderStyle.THIN);
+        style.setTopBorderColor(borderColor);
+        style.setBorderBottom(BorderStyle.THIN);
+        style.setBottomBorderColor(borderColor);
+        style.setBorderLeft(BorderStyle.THIN);
+        style.setLeftBorderColor(borderColor);
+        style.setBorderRight(BorderStyle.THIN);
+        style.setRightBorderColor(borderColor);
+    }
 
     /** Executes {@code currencyAwareHighExpenseThreshold} (currency aware high expense threshold). */
     public String currencyAwareHighExpenseThreshold(CurrencyFormats.Metadata curr) {
         if (curr == null) return "1000";
         if (!curr.decimals()) {
-            // JPY, KRW, VND, IDR, HUF, CLP — amounts are typically 100x larger
             return "100000";
         }
         String code = curr.code();
@@ -356,6 +204,4 @@ public class FinancialStatementExcelStyles {
         }
         return "1000";
     }
-
-
 }
