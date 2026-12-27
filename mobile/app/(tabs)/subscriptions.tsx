@@ -7,7 +7,6 @@ import { useWindowSizeClass } from '../../hooks/desktop/useWindowSizeClass';
 import { useSubscriptionsController } from '../../hooks/subscriptions/useSubscriptionsController';
 import { AmbientAura } from '../../components/primitives/AmbientAura';
 import { EditSubscriptionModal } from '../../components/subscriptions/EditSubscriptionModal';
-import { ThemeToggleBtn } from '../../components/theme-studio/ThemeToggleBtn';
 import { OfflineBanner } from '../../components/OfflineBanner';
 import { ImmersiveLoader } from '../../components/ImmersiveLoader';
 import { SyncStatusRibbon } from '../../components/ui';
@@ -65,8 +64,8 @@ export default function SubscriptionsScreen() {
   if (isLoading && !refreshing && totalCommitmentCount === 0) {
     return (
       <ImmersiveLoader
-        message="Loading Commitments & Subscriptions..."
-        subMessage="Projecting recurring cash flow obligations"
+        message="Loading recurring items..."
+        subMessage="Checking your upcoming payments and inflows"
         customColors={c}
         theme={theme}
       />
@@ -85,6 +84,8 @@ export default function SubscriptionsScreen() {
           <Text style={[styles.errorDesc, { color: c.textMuted }]}>{fetchError}</Text>
           <TouchableOpacity
             activeOpacity={0.85}
+            accessibilityRole="button"
+            accessibilityLabel="Retry loading recurring items"
             onPress={() => {
               setIsLoading(true);
               void fetchAllRecurringData();
@@ -100,7 +101,7 @@ export default function SubscriptionsScreen() {
   }
 
   const navigateToAdd = () =>
-    router.push({ pathname: '/(tabs)/add-expense', params: { editId: '', editType: '' } });
+    router.push({ pathname: '/(tabs)/add-expense', params: { editId: '', editType: '', editIsRecurring: 'true' } });
 
   return (
     <View style={[styles.screenWrapper, { backgroundColor: c.bg }]}>
@@ -123,9 +124,9 @@ export default function SubscriptionsScreen() {
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
-            refreshing={false}
+            refreshing={refreshing}
             onRefresh={onRefresh}
-            tintColor="transparent"
+            tintColor={c.primary}
             colors={[c.primary]}
             progressBackgroundColor={c.cardTotalBg}
             progressViewOffset={Math.max(insets.top + 64, 104)}
@@ -146,7 +147,7 @@ export default function SubscriptionsScreen() {
 
         <View style={styles.header}>
           <View style={styles.headerTitleWrap}>
-            <Text display style={[styles.pageTitle, { color: c.text }]}>Subscriptions</Text>
+            <Text display style={[styles.pageTitle, { color: c.text }]}>Recurring</Text>
             <Text style={[styles.pageSubtitle, { color: c.textMuted }]}>
               {totalCommitmentCount} active recurring item{totalCommitmentCount === 1 ? '' : 's'}
             </Text>
@@ -156,12 +157,12 @@ export default function SubscriptionsScreen() {
               activeOpacity={0.8}
               onPress={navigateToAdd}
               style={[styles.addBtn, { backgroundColor: c.primary }]}
+              accessibilityRole="button"
               accessibilityLabel="Add Commitment"
             >
               <Ionicons name="add" size={19} color={c.onPrimary} />
               <Text style={[styles.addBtnText, { color: c.onPrimary }]}>New</Text>
             </TouchableOpacity>
-            <ThemeToggleBtn />
           </View>
         </View>
 

@@ -100,10 +100,15 @@ export default function DashboardScreen() {
 
   useKeyboardShortcuts(dashboardShortcuts, isScreenFocused);
 
-  if (!data.isLoading && data.fetchError && data.expenses.length === 0) {
+  const hasAnyData =
+    data.expenses.length > 0 ||
+    data.incomes.length > 0 ||
+    data.budgets.length > 0 ||
+    data.savingsGoals.length > 0;
+  if (!data.isLoading && data.fetchError && !hasAnyData) {
     return <DashboardErrorState colors={c} errorMessage={data.fetchError} onRetry={() => data.fetchData(false)} />;
   }
-  if (data.isLoading && !data.refreshing && data.expenses.length === 0) {
+  if (data.isLoading && !data.refreshing && !hasAnyData) {
     return <DashboardSkeleton colors={c} paddingTop={Math.max(insets.top + 10, 48)} paddingHorizontal={containerPad} />;
   }
 
@@ -125,7 +130,7 @@ export default function DashboardScreen() {
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
-            refreshing={false} onRefresh={data.onRefresh} tintColor="transparent" colors={[c.primary]}
+            refreshing={data.refreshing} onRefresh={data.onRefresh} tintColor={c.primary} colors={[c.primary]}
             progressBackgroundColor={c.cardTotalBg} progressViewOffset={Math.max(insets.top + 68, 108)}
           />
         }
@@ -134,12 +139,13 @@ export default function DashboardScreen() {
           userName={userName} profilePicture={profilePicture} unreadNotifications={data.unreadNotifications}
           isStealthMode={isStealthMode} toggleStealthMode={toggleStealthMode}
           onOpenExportModal={() => setExportModalVisible(true)} onPressHelp={() => setHelpGuideVisible(true)}
+          onPressProfile={() => router.push('/(tabs)/profile' as Href)}
           onPressNotifications={() => router.push('/notifications' as Href)} colors={c} theme={theme}
         />
 
         <SyncStatusRibbon refreshing={data.refreshing} colors={c} label="Syncing ledger..." doneLabel="Ledger updated" />
 
-        {(data.fetchError || data.partialError) && data.expenses.length > 0 && (
+        {(data.fetchError || data.partialError) && hasAnyData && (
           <OfflineBanner
             message={data.fetchError ? `Offline mode${data.cachedTime ? ` · Cached at ${data.cachedTime}` : ''}` : "Some data couldn't be refreshed"}
             onRetry={() => data.fetchData(true)} retrying={data.refreshing} style={{ marginHorizontal: 16 }}
@@ -208,9 +214,6 @@ export default function DashboardScreen() {
         <View style={{ height: 40 }} />
       </ThemedScrollView>
 
-      {insets.top > 0 && (
-        <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, height: insets.top, backgroundColor: c.bg, opacity: 0.92 }} />
-      )}
 
       <ExportImportModal visible={exportModalVisible} expenses={data.expenses} onClose={() => setExportModalVisible(false)} onDataImported={() => data.fetchData(true)} />
       <HelpGuideModal visible={helpGuideVisible} onClose={() => setHelpGuideVisible(false)} />

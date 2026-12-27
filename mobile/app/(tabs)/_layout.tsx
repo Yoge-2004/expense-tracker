@@ -148,9 +148,9 @@ export default function TabLayout() {
           name="subscriptions"
           listeners={() => ({ tabPress: fireTabHaptic })}
           options={{
-            title: 'Subscriptions',
-            tabBarLabel: 'Subscriptions',
-            tabBarAccessibilityLabel: 'Subscriptions',
+            title: 'Recurring',
+            tabBarLabel: 'Recurring',
+            tabBarAccessibilityLabel: 'Recurring',
             tabBarIcon: ({ focused }) => (
               <M3Icon
                 focused={focused}
