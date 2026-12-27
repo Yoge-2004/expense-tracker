@@ -1,0 +1,99 @@
+name: Mutation Testing (PIT)
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_classes:
+        description: Optional PIT targetClasses filter override
+        required: false
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pitest:
+    name: PIT mutation coverage
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '27'
+          cache: maven
+
+      - name: Run PIT mutation testing
+        shell: bash
+        run: |
+          set -o pipefail
+          EXTRA_ARGS=()
+          if [[ -n "${{ inputs.target_classes }}" ]]; then
+            EXTRA_ARGS+=("-DtargetClasses=${{ inputs.target_classes }}")
+          fi
+          mvn -B test-compile org.pitest:pitest-maven:mutationCoverage -Pmutation-test "${EXTRA_ARGS[@]}" 2>&1 | tee pitest.log
+
+      - name: Summarize mutation results
+        if: always()
+        shell: bash
+        run: |
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import collections, os, sys, xml.etree.ElementTree as ET
+
+          path = 'target/pit-reports/mutations.xml'
+          if not os.path.exists(path):
+              print('PIT mutation report was not produced (`target/pit-reports/mutations.xml` missing).')
+              sys.exit(0)
+
+          root = ET.parse(path).getroot()
+          mutants = root.findall('mutation')
+          total = len(mutants)
+          by_status = collections.Counter(m.get('status', 'UNKNOWN') for m in mutants)
+          killed = by_status['KILLED']
+          survived = by_status['SURVIVED']
+          no_cov = by_status['NO_COVERAGE']
+          score = (100.0 * killed / total) if total else 0.0
+
+          print('### PIT Mutation Testing Summary')
+          print('')
+          print('| Metric | Value |')
+          print('|---|---|')
+          print(f'| Total mutants | {total} |')
+          print(f'| Killed | {killed} |')
+          print(f'| Survived | {survived} |')
+          print(f'| No coverage | {no_cov} |')
+          print(f'| Mutation score | {score:.1f}% |')
+          print('')
+
+          weak_classes = collections.Counter(
+              m.findtext('mutatedClass', 'unknown')
+              for m in mutants
+              if m.get('status') in ('SURVIVED', 'NO_COVERAGE')
+          )
+          if weak_classes:
+              print('### Top Classes With Surviving / Uncovered Mutants')
+              print('')
+              print('| Class | Surviving + Uncovered |')
+              print('|---|---|')
+              for cls, count in weak_classes.most_common(20):
+                  print(f'| `{cls.split(".")[-1]}` | {count} |')
+
+          print(f'::notice title=PIT mutation score::{score:.1f}% ({killed}/{total} killed, {survived} survived, {no_cov} uncovered)', file=sys.stderr)
+          PY
+
+      - name: Upload PIT reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: pit-mutation-reports
+          path: |
+            pitest.log
+            target/pit-reports/**
+          if-no-files-found: warn
+          retention-days: 14
