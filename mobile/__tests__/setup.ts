@@ -71,6 +71,29 @@ jest.mock('react-native-reanimated', () => {
   };
 });
 
+// Mock react-native-gesture-handler for Node Jest runs (avoids native/worklet worker crash)
+jest.mock('react-native-gesture-handler', () => {
+  const React = require('react');
+  const { View } = require('react-native');
+  const panBuilder = () => {
+    const chain: Record<string, (...args: unknown[]) => unknown> = {};
+    for (const method of ['enabled', 'activeOffsetX', 'activeOffsetY', 'failOffsetX', 'failOffsetY', 'onBegin', 'onStart', 'onUpdate', 'onEnd', 'onFinalize', 'runOnJS']) {
+      chain[method] = () => chain;
+    }
+    return chain;
+  };
+  return {
+    Gesture: {
+      Pan: panBuilder,
+      Tap: panBuilder,
+      LongPress: panBuilder,
+    },
+    GestureDetector: ({ children }: { children?: unknown }) => children ?? null,
+    GestureHandlerRootView: ({ children, ...props }: Record<string, unknown>) =>
+      React.createElement(View, props, children),
+  };
+});
+
 // Suppress console.warn from mocked modules during tests
 const originalWarn = console.warn;
 console.warn = (...args) => {
