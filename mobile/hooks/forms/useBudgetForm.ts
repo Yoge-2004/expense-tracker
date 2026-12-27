@@ -8,7 +8,7 @@
  * const budgetForm = useBudgetForm({ existingBudget, onSuccess: () => router.back() });
  * ```
  */
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import * as Haptics from 'expo-haptics';
 import { ApiError } from '../../services/api';
 import { budgetRepository } from '../../services/repositories';
@@ -43,6 +43,7 @@ export function useBudgetForm({
   const [isLoadingBudgets, setIsLoadingBudgets] = useState<boolean>(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const submittingRef = useRef(false);
 
   // Default to first category if unselected
   const [prevCategories, setPrevCategories] = useState(categories);
@@ -149,6 +150,7 @@ export function useBudgetForm({
   );
 
   const handleSaveBudget = useCallback(async () => {
+    if (submittingRef.current) return;
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     const { fieldErrors, parsedLimit, parsedIntervalDays } = validateBudgetForm({
       budgetCategoryId,
@@ -168,6 +170,7 @@ export function useBudgetForm({
     setErrors({});
     setSubmitError(null);
     if (!userId || budgetCategoryId == null) return;
+    submittingRef.current = true;
     setIsSubmitting(true);
 
     try {
@@ -205,6 +208,7 @@ export function useBudgetForm({
       setSubmitError(msg);
       showAlert('Budget Error', msg);
     } finally {
+      submittingRef.current = false;
       setIsSubmitting(false);
     }
   }, [

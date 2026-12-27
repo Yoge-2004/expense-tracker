@@ -8,7 +8,7 @@
  * const goalForm = useSavingsGoalForm({ onSuccess: () => router.back() });
  * ```
  */
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useRef } from 'react';
 import * as Haptics from 'expo-haptics';
 import { ApiError } from '../../services/api';
 import { savingsGoalRepository } from '../../services/repositories';
@@ -59,6 +59,7 @@ export function useSavingsGoalForm({
 
   const [focusedField, setFocusedField] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const submittingRef = useRef(false);
 
   const [prevParams, setPrevParams] = useState(initialParams);
   if (prevParams !== initialParams) {
@@ -102,6 +103,7 @@ export function useSavingsGoalForm({
   ]);
 
   const handleSaveSavingsGoal = useCallback(async () => {
+    if (submittingRef.current) return;
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     if (!goalName.trim()) {
       const msg = 'Please provide a name for this savings milestone.';
@@ -132,6 +134,7 @@ export function useSavingsGoalForm({
       return;
     }
     setSubmitError(null);
+    submittingRef.current = true;
     setIsSubmitting(true);
     try {
       const payload = {
@@ -172,6 +175,7 @@ export function useSavingsGoalForm({
       setSubmitError(msg);
       showAlert('Save Error', msg);
     } finally {
+      submittingRef.current = false;
       setIsSubmitting(false);
     }
   }, [

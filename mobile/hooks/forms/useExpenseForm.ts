@@ -76,6 +76,7 @@ export function useExpenseForm({
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const submittingRef = useRef(false);
 
   const [prevCategories, setPrevCategories] = useState(categories);
   if (prevCategories !== categories) {
@@ -138,6 +139,7 @@ export function useExpenseForm({
   }, [resetMlState]);
 
   const handleSaveExpense = useCallback(async () => {
+    if (submittingRef.current) return;
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     const fieldErrors = validateExpenseFormDraft({
       description, amount, categoryId, expenseDate, isRecurring, frequency, intervalDays,
@@ -157,6 +159,7 @@ export function useExpenseForm({
       showAlert('Error', 'User session missing.');
       return;
     }
+    submittingRef.current = true;
     setIsSubmitting(true);
 
     try {
@@ -219,6 +222,7 @@ export function useExpenseForm({
       setSubmitError(msg);
       showAlert('Save Error', msg);
     } finally {
+      submittingRef.current = false;
       setIsSubmitting(false);
     }
   }, [

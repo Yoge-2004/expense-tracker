@@ -8,7 +8,7 @@
  * const incomeForm = useIncomeForm({ onSuccess: () => router.back() });
  * ```
  */
-import { useState, useMemo, useCallback } from 'react';
+import { useRef, useState, useMemo, useCallback } from 'react';
 import * as Haptics from 'expo-haptics';
 import { ApiError } from '../../services/api';
 import { incomeRepository } from '../../services/repositories';
@@ -69,6 +69,7 @@ export function useIncomeForm({
 
   const [focusedField, setFocusedField] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const submittingRef = useRef(false);
 
   const [prevParams, setPrevParams] = useState(initialParams);
   if (prevParams !== initialParams) {
@@ -120,6 +121,7 @@ export function useIncomeForm({
   }, []);
 
   const handleSaveIncome = useCallback(async () => {
+    if (submittingRef.current) return;
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     if (!incomeSource.trim()) {
       const msg = 'Please provide the income source or payor name.';
@@ -141,6 +143,7 @@ export function useIncomeForm({
       return;
     }
     setSubmitError(null);
+    submittingRef.current = true;
     setIsSubmitting(true);
     try {
       const nonAccountableOrReimb = incomeKind === 'REIMBURSEMENT' || incomeKind === 'CUSTODY';
@@ -186,6 +189,7 @@ export function useIncomeForm({
       setSubmitError(msg);
       showAlert('Save Error', msg);
     } finally {
+      submittingRef.current = false;
       setIsSubmitting(false);
     }
   }, [
