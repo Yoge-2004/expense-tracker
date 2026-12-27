@@ -183,13 +183,16 @@ test("FinanceService: async resumable transfer jobs endpoints & polling contract
   await assert.rejects(() => svc.waitForTransferJob("job-42", { signal: ac.signal }), /AbortError/);
 });
 
-test("reports-plugin.js parses cleanly as valid ESM", () => {
+test("reports-plugin.js and transfer-jobs-panel.js parse cleanly as valid ESM", () => {
   const src = fs.readFileSync(path.join(FE_JS, "features/reports-plugin.js"), "utf8");
+  const panelSrc = fs.readFileSync(path.join(FE_JS, "features/transfer-jobs-panel.js"), "utf8");
   assert.match(src, /export function initReportsAndTransfers/);
-  assert.match(src, /bgTransferJobsPanel/);
-  assert.match(src, /startExportJob/);
   assert.match(src, /startImportJob/);
-  new vm.Script(src.replace(/^export /gm, ""));
+  assert.match(panelSrc, /export function createTransferJobsController/);
+  assert.match(panelSrc, /bgTransferJobsPanel/);
+  assert.match(panelSrc, /startExportJob/);
+  new vm.Script(src.replace(/^import .*$/gm, "").replace(/^export /gm, ""));
+  new vm.Script(panelSrc.replace(/^import .*$/gm, "").replace(/^export /gm, ""));
 });
 
 test("html-partials: mounts local partials and blocks unsafe URL schemes", async () => {
