@@ -3,8 +3,7 @@ Strict-contract Playwright E2E suite for:
   1. Modern Web App (frontend/index.html + frontend/dashboard.html)
   2. Background Transfer Jobs Resume-After-Reopen UI (GET /api/transfers/user/1/jobs)
   3. Admin Console (frontend/admin.html) + Stored XSS immunity check
-  4. Legacy Web App (frontend-legacy/index.html + frontend-legacy/admin.html)
-  5. Mobile (390x844) & Desktop (1440x900) responsive zero-overflow checks
+  4. Mobile (390x844) & Desktop (1440x900) responsive zero-overflow checks
 """
 import functools
 import http.server
@@ -138,7 +137,6 @@ def mock_api_routes(page):
 
 def run_all():
     fe_server, fe_url = start_static_server(REPO_ROOT / "frontend")
-    leg_server, leg_url = start_static_server(REPO_ROOT / "frontend-legacy")
     passed = 0
 
     try:
@@ -208,24 +206,9 @@ def run_all():
             passed += 1
             print("  PASS: frontend/admin.html clean boot & XSS-safe")
 
-            # 4. Legacy Web App (index.html + admin.html)
-            for page_name in ["index.html", "admin.html"]:
-                ctx = browser.new_context(viewport={"width": 1280, "height": 800})
-                page = ctx.new_page()
-                errors = []
-                page.on("pageerror", lambda e: errors.append(str(e)))
-                mock_api_routes(page)
-                page.goto(f"{leg_url}/{page_name}", wait_until="domcontentloaded")
-                page.wait_for_timeout(600)
-                assert not errors, f"frontend-legacy/{page_name} pageerror: {errors}"
-                ctx.close()
-                passed += 1
-                print(f"  PASS: frontend-legacy/{page_name} clean boot & zero uncaught errors")
-
             browser.close()
     finally:
         fe_server.shutdown()
-        leg_server.shutdown()
 
     print(f"\nALL {passed} STRICT-CONTRACT PLAYWRIGHT E2E CHECKS PASSED!")
 

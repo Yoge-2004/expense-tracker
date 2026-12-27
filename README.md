@@ -76,14 +76,13 @@ ExpenseTracker PRO `v1.3.0` (`Android Build 19` / `iOS Build 15`) unifies every 
 
 ## Platform Surfaces
 
-One backend powers four purpose-built client surfaces, so the app works equally well on a 4K desktop monitor, a flagship phone, or a feature phone on 2G.
+One backend powers three purpose-built client surfaces, so the app works equally well on a 4K desktop monitor, a flagship phone, or a feature phone on 2G.
 
 | Surface | Path | Runtime & Stack | Best For |
 |---|---|---|---|
 | **Web Command Studio** | `frontend/` | Zero-build HTML/CSS/JS, Three.js WebGL, Tesseract.js WASM, 8 feature plugins | Desktop & modern mobile browsers; 3D vault, OOXML workbook previews, private client-side OCR. |
 | **Mobile & Adaptive Desktop** | `mobile/` | Expo SDK 59 • React Native 0.89 • React 19.3 • TypeScript 6 (strict) • Reanimated 4 | Android (closed-app capture & daemon updater), iOS (Face ID & Shortcuts), and responsive desktop/tablet web. |
 | **Zero-JS `/lite` Web App** | `LiteWebController` (`/lite`) | Spring MVC server-rendered HTML | Feature phones, retro or JS-disabled browsers, ultra-low-bandwidth links. |
-| **Legacy Web Archive** | `frontend-legacy/` | Preserved static HTML/JS | Historical reference (`legacy-mobile.html`); maintenance-only. |
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/website/platform-overview.png">
