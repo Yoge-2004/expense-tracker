@@ -1,29 +1,5 @@
 package com.example.expensetracker.domain.notification.service;
 
-import com.example.expensetracker.domain.notification.service.release.ExpoPushClient;
-import com.example.expensetracker.domain.notification.service.rule.PendingNotification;
-
-import java.time.Clock;
-import java.time.Instant;
-import java.time.LocalDateTime;
-import java.time.ZoneOffset;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.EnumSet;
-import java.util.List;
-import java.util.Locale;
-import java.util.Objects;
-import java.util.Set;
-import java.util.function.Predicate;
-
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
-
 import com.example.expensetracker.domain.notification.dto.NotificationDto;
 import com.example.expensetracker.domain.notification.dto.NotificationInboxDto;
 import com.example.expensetracker.domain.notification.dto.NotificationPreferenceDto;
@@ -34,8 +10,27 @@ import com.example.expensetracker.domain.notification.model.NotificationType;
 import com.example.expensetracker.domain.notification.repository.AppNotificationRepository;
 import com.example.expensetracker.domain.notification.repository.DeviceTokenRepository;
 import com.example.expensetracker.domain.notification.repository.NotificationPreferenceRepository;
+import com.example.expensetracker.domain.notification.service.release.ExpoPushClient;
+import com.example.expensetracker.domain.notification.service.rule.PendingNotification;
 import com.example.expensetracker.domain.user.model.User;
-import com.example.expensetracker.infrastructure.logging.LoggingUtils;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+import java.util.function.Predicate;
 
 /**
  * Default {@link NotificationService} implementation handling idempotent inbox persistence,
@@ -49,7 +44,6 @@ public class NotificationServiceImpl implements NotificationService {
     private static final int MAX_TITLE_LENGTH = 120;
     private static final int MAX_BODY_LENGTH = 500;
     private static final int MAX_DEDUPE_KEY_LENGTH = 160;
-    private static final int MAX_VERSION_LENGTH = 32;
 
     private final AppNotificationRepository notificationRepository;
     private final DeviceTokenRepository deviceTokenRepository;
@@ -99,7 +93,7 @@ public class NotificationServiceImpl implements NotificationService {
         if (!isEnabled(user, notification.type())) {
             return false;
         }
-        String dedupeKey = clip(notification.dedupeKey(), MAX_DEDUPE_KEY_LENGTH);
+        String dedupeKey = NotificationPushSupport.clip(notification.dedupeKey(), MAX_DEDUPE_KEY_LENGTH);
         if (notificationRepository.existsByUserAndDedupeKey(user, dedupeKey)) {
             return false;
         }
@@ -107,16 +101,16 @@ public class NotificationServiceImpl implements NotificationService {
         AppNotification entity = new AppNotification();
         entity.setUser(user);
         entity.setType(notification.type().name());
-        entity.setTitle(clip(notification.title(), MAX_TITLE_LENGTH));
-        entity.setBody(clip(notification.body(), MAX_BODY_LENGTH));
+        entity.setTitle(NotificationPushSupport.clip(notification.title(), MAX_TITLE_LENGTH));
+        entity.setBody(NotificationPushSupport.clip(notification.body(), MAX_BODY_LENGTH));
         entity.setRoute(notification.route());
         entity.setDedupeKey(dedupeKey);
         try {
             notificationRepository.save(entity);
         } catch (DataIntegrityViolationException _) {
-            return false;   // another run created the same event first
+            return false; // another run created the same event first
         }
-        push(user, notification, devices != null ? devices : _ -> true);
+        NotificationPushSupport.push(deviceTokenRepository, user, notification, devices != null ? devices : _ -> true);
         return true;
     }
 
@@ -183,33 +177,19 @@ public class NotificationServiceImpl implements NotificationService {
     @Transactional(readOnly = true)
     public List<NotificationPreferenceDto> getPreferences(User user) {
         if (user == null) {
-            return describe(EnumSet.noneOf(NotificationType.class));
+            return NotificationPushSupport.describePreferences(EnumSet.noneOf(NotificationType.class));
         }
         Set<NotificationType> disabled = preferenceRepository.findByUser(user)
                 .map(NotificationPreference::disabledSet)
                 .orElseGet(() -> EnumSet.noneOf(NotificationType.class));
-        return describe(disabled);
+        return NotificationPushSupport.describePreferences(disabled);
     }
 
     @Override
     @Transactional
     public List<NotificationPreferenceDto> updatePreferences(User user, List<String> disabledTypes) {
         Objects.requireNonNull(user, "user must not be null");
-        Set<NotificationType> disabled = EnumSet.noneOf(NotificationType.class);
-        for (String name : disabledTypes == null ? List.<String>of() : disabledTypes) {
-            if (name.isBlank()) {
-                continue;
-            }
-            NotificationType type;
-            try {
-                type = NotificationType.valueOf(name.trim().toUpperCase(Locale.ROOT));
-            } catch (IllegalArgumentException _) {
-                throw new IllegalArgumentException("Unknown notification type '" + name + "'");
-            }
-            if (type.isUserControllable()) {
-                disabled.add(type);
-            }
-        }
+        Set<NotificationType> disabled = NotificationPushSupport.parseDisabledTypes(disabledTypes);
         NotificationPreference preference = preferenceRepository.findByUser(user).orElseGet(() -> {
             NotificationPreference created = new NotificationPreference();
             created.setUser(user);
@@ -217,7 +197,7 @@ public class NotificationServiceImpl implements NotificationService {
         });
         preference.setDisabled(disabled);
         preferenceRepository.save(preference);
-        return describe(disabled);
+        return NotificationPushSupport.describePreferences(disabled);
     }
 
     @Override
@@ -231,8 +211,8 @@ public class NotificationServiceImpl implements NotificationService {
         // The same phone may sign in with another account: the token follows the latest one.
         device.setUser(user);
         device.setToken(token);
-        device.setPlatform(normalisePlatform(platform));
-        device.setAppVersion(cleanVersion(appVersion));
+        device.setPlatform(NotificationPushSupport.normalisePlatform(platform));
+        device.setAppVersion(NotificationPushSupport.cleanVersion(appVersion));
         device.setLastSeenAt(LocalDateTime.now(clock.withZone(ZoneOffset.UTC)));
         deviceTokenRepository.save(device);
     }
@@ -253,8 +233,6 @@ public class NotificationServiceImpl implements NotificationService {
                 "test:" + Instant.now(clock).toEpochMilli()));
     }
 
-    // ------------------------------------------------------------------ internals
-
     private boolean isEnabled(User user, NotificationType type) {
         if (!type.isUserControllable()) {
             return true;
@@ -262,58 +240,5 @@ public class NotificationServiceImpl implements NotificationService {
         return preferenceRepository.findByUser(user)
                 .map(p -> !p.disabledSet().contains(type))
                 .orElse(true);
-    }
-
-    private static String cleanVersion(String version) {
-        if (version == null || version.isBlank()) {
-            return null;
-        }
-        return clip(version.trim(), MAX_VERSION_LENGTH);
-    }
-
-    private void push(User user, PendingNotification notification, Predicate<DeviceToken> devices) {
-        try {
-            List<String> tokens = deviceTokenRepository.findByUser(user).stream()
-                    .filter(Objects::nonNull)
-                    .filter(devices)
-                    .map(DeviceToken::getToken)
-                    .filter(ExpoPushClient::isValidToken)
-                    .toList();
-            if (tokens.isEmpty()) {
-                return;
-            }
-            List<String> deadTokens = ExpoPushClient.send(tokens, notification.title(), notification.body(), notification.route());
-            if (!deadTokens.isEmpty()) {
-                if (deadTokens.size() == 1) {
-                    deviceTokenRepository.deleteByToken(deadTokens.getFirst());
-                } else {
-                    deviceTokenRepository.deleteByTokenIn(deadTokens);
-                }
-            }
-        } catch (InterruptedException _) {
-            Thread.currentThread().interrupt();
-        } catch (Exception e) {
-            // The notification is already in the inbox; a failed push is only logged.
-            log.warn("Push delivery failed for userId={}: {}", user.getId(), LoggingUtils.sanitize(e.getMessage()));
-        }
-    }
-
-    private static List<NotificationPreferenceDto> describe(Set<NotificationType> disabled) {
-        return Arrays.stream(NotificationType.values())
-                .map(t -> new NotificationPreferenceDto(t.name(), t.getLabel(), t.getDescription(),
-                        !t.isUserControllable() || !disabled.contains(t), !t.isUserControllable()))
-                .toList();
-    }
-
-    private static String normalisePlatform(String platform) {
-        String value = platform == null ? "" : platform.trim().toUpperCase(Locale.ROOT);
-        return value.equals("ANDROID") || value.equals("IOS") ? value : "UNKNOWN";
-    }
-
-    private static String clip(String text, int max) {
-        if (text == null) {
-            return "";
-        }
-        return text.length() <= max ? text : text.substring(0, max - 1) + "…";
     }
 }
