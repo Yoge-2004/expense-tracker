@@ -103,14 +103,16 @@ export function computeDashboardKpis(params: {
 
   let streak = 0;
   const checkD = new Date();
-  if ((spendByDate.get(formatLocalYmd(checkD)) || 0) === 0) streak = 1;
-  checkD.setDate(checkD.getDate() - 1);
-  for (let i = 0; i < 365; i++) {
-    if ((spendByDate.get(formatLocalYmd(checkD)) || 0) === 0) {
-      streak++;
-      checkD.setDate(checkD.getDate() - 1);
-    } else {
-      break;
+  if ((spendByDate.get(formatLocalYmd(checkD)) || 0) === 0) {
+    streak = 1;
+    checkD.setDate(checkD.getDate() - 1);
+    for (let i = 0; i < 365; i++) {
+      if ((spendByDate.get(formatLocalYmd(checkD)) || 0) === 0) {
+        streak++;
+        checkD.setDate(checkD.getDate() - 1);
+      } else {
+        break;
+      }
     }
   }
 

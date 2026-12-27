@@ -76,7 +76,7 @@ describe('extractPaletteFromImageUri', () => {
 
     const palette = await extractPaletteFromImageUri('https://example.com/wall.png', false);
 
-    expect(palette.primaryAccent).toMatch(/^#[0-9a-f]{6}$/i);
+    expect(palette.primary).toMatch(/^#[0-9a-f]{6}$/i);
     expect(mockDeleteAsync).toHaveBeenCalledWith('file:///cache/palette-1.png', { idempotent: true });
     expect(mockManipulateAsync).toHaveBeenCalledWith(
       'file:///cache/palette-1.png',
