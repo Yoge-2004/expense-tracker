@@ -62,7 +62,7 @@ public class TransferJobService {
     public TransferJobService(ExpenseExportService expenseExports, IncomeExportService incomeExports,
                               FinancialStatementExportService statementExports, ImportService importService,
                               ExecutiveReportService executiveReportService, ReportExportRegistry exportRegistry) {
-        this(new ExportServiceImpl(expenseExports, incomeExports, statementExports),
+        this(expenseExports, incomeExports, statementExports,
                 importService, executiveReportService, exportRegistry,
                 Executors.newFixedThreadPool(4, runnable -> {
                     Thread t = new Thread(runnable, "transfer-job-worker");
@@ -75,7 +75,16 @@ public class TransferJobService {
     TransferJobService(ExportService exportService, ImportService importService,
                        ExecutiveReportService executiveReportService, ReportExportRegistry exportRegistry,
                        ExecutorService executor, Clock clock) {
-        this.runner = new TransferJobRunner(exportService, importService, executiveReportService, exportRegistry, clock);
+        this(exportService, exportService, exportService,
+                importService, executiveReportService, exportRegistry, executor, clock);
+    }
+
+    TransferJobService(ExpenseExportService expenseExports, IncomeExportService incomeExports,
+                       FinancialStatementExportService statementExports, ImportService importService,
+                       ExecutiveReportService executiveReportService, ReportExportRegistry exportRegistry,
+                       ExecutorService executor, Clock clock) {
+        this.runner = new TransferJobRunner(expenseExports, incomeExports, statementExports,
+                importService, executiveReportService, exportRegistry, clock);
         this.executor = executor;
         this.clock = clock;
     }

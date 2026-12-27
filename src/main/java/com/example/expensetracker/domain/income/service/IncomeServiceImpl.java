@@ -151,7 +151,6 @@ public class IncomeServiceImpl implements IncomeService {
         LocalDate queryEnd = endDate.plusMonths(IncomeRules.MAX_MONTH_SHIFT);
         List<Income> rawIncomes = incomeRepository.findByUserAndIncomeDateBetween(user, queryStart, queryEnd);
         List<Income> incomes = (rawIncomes == null ? List.<Income>of() : rawIncomes).stream()
-                .filter(Objects::nonNull)
                 .filter(i -> targetMonth.equals(IncomeRules.effectiveMonth(i)))
                 .toList();
 

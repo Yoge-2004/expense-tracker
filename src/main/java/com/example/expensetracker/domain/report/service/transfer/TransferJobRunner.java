@@ -1,6 +1,9 @@
 package com.example.expensetracker.domain.report.service.transfer;
 
+import com.example.expensetracker.domain.expense.service.transfer.ExpenseExportService;
+import com.example.expensetracker.domain.income.service.transfer.IncomeExportService;
 import com.example.expensetracker.domain.report.service.executive.ExecutiveReportData;
+import com.example.expensetracker.domain.report.service.statement.FinancialStatementExportService;
 import com.example.expensetracker.domain.report.service.executive.ExecutiveReportDateRange;
 import com.example.expensetracker.domain.report.service.executive.ExecutiveReportService;
 import com.example.expensetracker.domain.report.service.transfer.TransferJobSupport.JobRecord;
@@ -32,16 +35,21 @@ import static com.example.expensetracker.domain.report.service.transfer.Transfer
 @Slf4j
 final class TransferJobRunner {
 
-    private final ExportService exportService;
+    private final ExpenseExportService expenseExports;
+    private final IncomeExportService incomeExports;
+    private final FinancialStatementExportService statementExports;
     private final ImportService importService;
     private final ExecutiveReportService executiveReportService;
     private final ReportExportRegistry exportRegistry;
     private final Clock clock;
 
-    TransferJobRunner(ExportService exportService, ImportService importService,
+    TransferJobRunner(ExpenseExportService expenseExports, IncomeExportService incomeExports,
+                      FinancialStatementExportService statementExports, ImportService importService,
                       ExecutiveReportService executiveReportService,
                       ReportExportRegistry exportRegistry, Clock clock) {
-        this.exportService = exportService;
+        this.expenseExports = expenseExports;
+        this.incomeExports = incomeExports;
+        this.statementExports = statementExports;
         this.importService = importService;
         this.executiveReportService = executiveReportService;
         this.exportRegistry = exportRegistry;
@@ -100,24 +108,24 @@ final class TransferJobRunner {
         if ("statement".equals(scope)) {
             updateProgress(record, STATUS_RUNNING, 45, "Generating financial statement");
             return "pdf".equals(format)
-                    ? new ExportPayload(exportService.exportFinancialStatementPdf(user, currency), "financial-statement.pdf", PDF_MEDIA_TYPE)
-                    : new ExportPayload(exportService.exportFinancialStatementExcel(user, currency), "financial-summary.xlsx", XLSX_MEDIA_TYPE);
+                    ? new ExportPayload(statementExports.exportFinancialStatementPdf(user, currency), "financial-statement.pdf", PDF_MEDIA_TYPE)
+                    : new ExportPayload(statementExports.exportFinancialStatementExcel(user, currency), "financial-summary.xlsx", XLSX_MEDIA_TYPE);
         }
         if ("incomes".equals(scope)) {
             updateProgress(record, STATUS_RUNNING, 45, "Generating income export");
             return switch (format) {
-                case "csv" -> new ExportPayload(exportService.exportIncomesToCsv(user), "incomes.csv", CSV_MEDIA_TYPE);
-                case "json" -> new ExportPayload(exportService.exportIncomesToJson(user), "incomes.json", JSON_MEDIA_TYPE);
-                case "pdf" -> new ExportPayload(exportService.exportIncomesToPdf(user, currency), "incomes.pdf", PDF_MEDIA_TYPE);
-                default -> new ExportPayload(exportService.exportIncomesToExcel(user, currency), "incomes.xlsx", XLSX_MEDIA_TYPE);
+                case "csv" -> new ExportPayload(incomeExports.exportIncomesToCsv(user), "incomes.csv", CSV_MEDIA_TYPE);
+                case "json" -> new ExportPayload(incomeExports.exportIncomesToJson(user), "incomes.json", JSON_MEDIA_TYPE);
+                case "pdf" -> new ExportPayload(incomeExports.exportIncomesToPdf(user, currency), "incomes.pdf", PDF_MEDIA_TYPE);
+                default -> new ExportPayload(incomeExports.exportIncomesToExcel(user, currency), "incomes.xlsx", XLSX_MEDIA_TYPE);
             };
         }
         updateProgress(record, STATUS_RUNNING, 45, "Generating expense export");
         return switch (format) {
-            case "csv" -> new ExportPayload(exportService.exportExpensesToCsv(user), "expenses.csv", CSV_MEDIA_TYPE);
-            case "json" -> new ExportPayload(exportService.exportExpensesToJson(user), "expenses.json", JSON_MEDIA_TYPE);
-            case "pdf" -> new ExportPayload(exportService.exportExpensesToPdf(user, currency), "expenses.pdf", PDF_MEDIA_TYPE);
-            default -> new ExportPayload(exportService.exportExpensesToExcel(user, currency), "expenses.xlsx", XLSX_MEDIA_TYPE);
+            case "csv" -> new ExportPayload(expenseExports.exportExpensesToCsv(user), "expenses.csv", CSV_MEDIA_TYPE);
+            case "json" -> new ExportPayload(expenseExports.exportExpensesToJson(user), "expenses.json", JSON_MEDIA_TYPE);
+            case "pdf" -> new ExportPayload(expenseExports.exportExpensesToPdf(user, currency), "expenses.pdf", PDF_MEDIA_TYPE);
+            default -> new ExportPayload(expenseExports.exportExpensesToExcel(user, currency), "expenses.xlsx", XLSX_MEDIA_TYPE);
         };
     }
 
