@@ -12,35 +12,15 @@ import { useState, useEffect, useCallback } from 'react';
 import * as Haptics from 'expo-haptics';
 import { ApiError } from '../services/api';
 import { budgetRepository } from '../services/repositories';
-import { AlertButton, AlertType } from '../context/AlertContext';
+import {
+  ExistingBudgetItem,
+  UseBudgetFormOptions,
+  mapBudgetApiValidationErrors,
+  resolveBudgetErrorMessage,
+  validateBudgetForm,
+} from './budgetFormValidation';
 
-export interface ExistingBudgetItem {
-  budgetId?: number | string;
-  categoryId: number | string;
-  categoryName?: string;
-  limit?: number | string;
-  amount?: number | string;
-  spent?: number | string;
-  percentage?: number;
-  period?: string;
-  intervalDays?: number | string | null;
-  [key: string]: unknown;
-}
-
-export interface UseBudgetFormOptions {
-  userId: string | number | null;
-  categories: { id: number; name: string }[];
-  isEditMode: boolean;
-  editId?: string;
-  initialParams?: {
-    categoryId?: string;
-    amount?: string;
-    period?: string;
-    intervalDays?: string;
-  };
-  onSuccess: () => void;
-  showAlert: (title: string, message?: string, buttons?: AlertButton[], type?: AlertType) => void;
-}
+export type { ExistingBudgetItem, UseBudgetFormOptions };
 
 /** Stateful form hook managing category budget validation, period selection, and persistence. */
 export function useBudgetForm({
@@ -155,7 +135,7 @@ export function useBudgetForm({
                 );
                 void loadExistingBudgets();
               } catch (e: unknown) {
-                const msg = e instanceof ApiError ? e.message : (e instanceof Error ? e.message : 'Could not delete budget.');
+                const msg = resolveBudgetErrorMessage(e, 'Could not delete budget.');
                 setSubmitError(msg);
                 showAlert('Delete Failed', msg, undefined, 'error');
               }
@@ -170,30 +150,12 @@ export function useBudgetForm({
 
   const handleSaveBudget = useCallback(async () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-    const fieldErrors: Record<string, string> = {};
-
-    if (!budgetCategoryId) {
-      fieldErrors.budgetCategory = 'Please select a category for this budget.';
-    }
-
-    const cleanLimit = budgetLimit.trim();
-    if (!cleanLimit) {
-      fieldErrors.budgetLimit = 'Budget limit amount is required.';
-    } else {
-      const numLimit = Number.parseFloat(cleanLimit);
-      if (Number.isNaN(numLimit) || numLimit <= 0) {
-        fieldErrors.budgetLimit = 'Please enter a valid positive budget amount.';
-      } else if (numLimit > 100000000) {
-        fieldErrors.budgetLimit = 'Budget cap cannot exceed 100,000,000.';
-      }
-    }
-
-    const parsedIntervalDays = Number.parseInt(budgetIntervalDays.trim(), 10);
-    if (budgetPeriod === 'CUSTOM') {
-      if (Number.isNaN(parsedIntervalDays) || parsedIntervalDays <= 0 || parsedIntervalDays > 365) {
-        fieldErrors.budgetIntervalDays = 'Please enter a valid number of days (1–365).';
-      }
-    }
+    const { fieldErrors, parsedLimit, parsedIntervalDays } = validateBudgetForm({
+      budgetCategoryId,
+      budgetLimit,
+      budgetPeriod,
+      budgetIntervalDays,
+    });
 
     if (Object.keys(fieldErrors).length > 0) {
       setErrors(fieldErrors);
@@ -209,10 +171,9 @@ export function useBudgetForm({
     setIsSubmitting(true);
 
     try {
-      const numLimit = Number.parseFloat(cleanLimit);
       await budgetRepository.setBudget(userId, {
         categoryId: budgetCategoryId,
-        limitAmount: numLimit,
+        limitAmount: parsedLimit,
         period: budgetPeriod,
         ...(budgetPeriod === 'CUSTOM' ? { intervalDays: parsedIntervalDays } : {}),
       });
@@ -236,21 +197,11 @@ export function useBudgetForm({
         setBudgetLimit('');
       }
     } catch (e: unknown) {
-      const isApiErr = e instanceof ApiError;
-      if (isApiErr && e.validationErrors) {
-        const mapped: Record<string, string> = {};
-        if (e.validationErrors.categoryId || e.validationErrors.category) {
-          mapped.budgetCategory = e.validationErrors.categoryId || e.validationErrors.category;
-        }
-        if (e.validationErrors.limitAmount || e.validationErrors.amount) {
-          mapped.budgetLimit = e.validationErrors.limitAmount || e.validationErrors.amount;
-        }
-        if (e.validationErrors.intervalDays) {
-          mapped.budgetIntervalDays = e.validationErrors.intervalDays;
-        }
+      if (e instanceof ApiError) {
+        const mapped = mapBudgetApiValidationErrors(e.validationErrors);
         if (Object.keys(mapped).length > 0) setErrors(mapped);
       }
-      const msg = isApiErr ? e.message : (e instanceof Error ? e.message : 'Could not save category budget.');
+      const msg = resolveBudgetErrorMessage(e, 'Could not save category budget.');
       setSubmitError(msg);
       showAlert('Budget Error', msg);
     } finally {
