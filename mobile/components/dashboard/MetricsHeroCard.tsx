@@ -1,20 +1,20 @@
 /**
  * @file MetricsHeroCard.tsx
  * @description Signature lit tonal Hero card with Month|All spring toggle,
- * rolling currency balance, live SVG cash-flow sparkline, and Income/Expense split bar.
+ * rolling currency balance, and delegated SVG cash-flow sparkline + split bar.
  */
 
 import React, { memo, useEffect, useState } from 'react';
 import { LayoutChangeEvent, Pressable, StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSpring } from 'react-native-reanimated';
 import { LinearGradient } from 'expo-linear-gradient';
-import Svg, { Circle, Defs, LinearGradient as SvgGradient, Path, Stop } from 'react-native-svg';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { ThemedText as Text } from '../ThemedText';
 import { ThemeColors, hitSlop } from '../../constants/theme';
 import { AnimatedCurrencyText } from '../ui';
 import { SparklineGeometry, metricsMatrixStyles as styles } from './dashboardMetricsStyles';
+import { MetricsHeroFlowSection } from './MetricsHeroFlowSection';
 
 export interface MetricsHeroCardProps {
   colors: ThemeColors;
@@ -205,66 +205,23 @@ export const MetricsHeroCard = memo(function MetricsHeroCard({
         </View>
       </View>
 
-      {sparkData && (
-        <View style={styles.sparkWrap}>
-          <Svg width="100%" height={44} viewBox="-6 0 314 44" preserveAspectRatio="none">
-            <Defs>
-              <SvgGradient id="heroSparkFill" x1="0" y1="0" x2="0" y2="1">
-                <Stop offset="0" stopColor={statusBase} stopOpacity={isLight ? '0.24' : '0.32'} />
-                <Stop offset="1" stopColor={statusBase} stopOpacity="0" />
-              </SvgGradient>
-            </Defs>
-            <Path d={sparkData.area} fill="url(#heroSparkFill)" />
-            <Path
-              d={sparkData.line}
-              stroke={statusInk}
-              strokeWidth={2}
-              strokeLinecap="round"
-              fill="none"
-            />
-            <Circle
-              cx={sparkData.last.x}
-              cy={sparkData.last.y}
-              r={5.5}
-              fill={statusBase}
-              fillOpacity={0.28}
-            />
-            <Circle
-              cx={sparkData.last.x}
-              cy={sparkData.last.y}
-              r={2.8}
-              fill={statusInk}
-            />
-          </Svg>
-        </View>
-      )}
-
-      <View style={[styles.track, { backgroundColor: c.trackBg }]}>
-        {rawTotalFlow > 0 && (
-          <>
-            <View style={{ width: `${inflowPct}%`, height: '100%', backgroundColor: c.success }} />
-            {inflowPct > 0 && outflowPct > 0 && (
-              <View style={{ width: 2, height: '100%', backgroundColor: c.cardTotalBg }} />
-            )}
-            <View style={{ width: `${outflowPct}%`, height: '100%', backgroundColor: c.danger }} />
-          </>
-        )}
-      </View>
-
-      <View style={styles.flowRow}>
-        <View style={styles.flowBlock}>
-          <Text style={[styles.flowLabel, { color: c.textMuted }]}>Income</Text>
-          <Text numeric style={[styles.flowStrong, { color: inflowInk }]} numberOfLines={1}>
-            {isStealthMode ? `${currSymbol}••••` : `+${currSymbol}${formatMoney(activeInflow)}`}
-          </Text>
-        </View>
-        <View style={[styles.flowBlock, { alignItems: 'flex-end' }]}>
-          <Text style={[styles.flowLabel, { color: c.textMuted }]}>Expenses</Text>
-          <Text numeric style={[styles.flowStrong, { color: outflowInk }]} numberOfLines={1}>
-            {isStealthMode ? `${currSymbol}••••` : `-${currSymbol}${formatMoney(activeOutflow)}`}
-          </Text>
-        </View>
-      </View>
+      <MetricsHeroFlowSection
+        colors={c}
+        isLight={isLight}
+        currSymbol={currSymbol}
+        isStealthMode={isStealthMode}
+        activeInflow={activeInflow}
+        activeOutflow={activeOutflow}
+        rawTotalFlow={rawTotalFlow}
+        inflowPct={inflowPct}
+        outflowPct={outflowPct}
+        statusBase={statusBase}
+        statusInk={statusInk}
+        inflowInk={inflowInk}
+        outflowInk={outflowInk}
+        sparkData={sparkData}
+        formatMoney={formatMoney}
+      />
     </View>
   );
 });
