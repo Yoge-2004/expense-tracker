@@ -275,9 +275,8 @@ jobs:
       - name: Check mobile TypeScript
         working-directory: mobile
         run: npx tsc --noEmit
-      - name: Lint mobile TypeScript (advisory)
+      - name: Lint mobile TypeScript
         working-directory: mobile
-        continue-on-error: true
         run: npm run lint -- --quiet
       - name: Run mobile Jest suite
         working-directory: mobile
@@ -340,8 +339,7 @@ jobs:
           ! git ls-files | grep -E '(^|/)(\.env|.*\.(keystore|db|mv\.db|sqlite|sqlite3|pem|p12|jks))$'
           ! git ls-files | grep -E '(^|/)(node_modules|test-results|playwright-report)/'
           ! grep -R --line-number --exclude-dir=.git --exclude='package-lock.json' 'mock_jwt_token_123\|test_mock_auth=true' frontend mobile src
-      - name: Check shell scripts with ShellCheck (advisory)
-        continue-on-error: true
+      - name: Check shell scripts with ShellCheck
         run: shellcheck -S warning scripts/*.sh run-tests.sh start-backend.sh
 
   css-bundle:
