@@ -5,7 +5,6 @@ import { Ionicons } from '@expo/vector-icons';
 import { ThemedText as Text } from '../../components/ThemedText';
 import { useWindowSizeClass } from '../../hooks/useWindowSizeClass';
 import { useSubscriptionsController } from '../../hooks/useSubscriptionsController';
-import { ensureColorContrast } from '../../constants/theme';
 import { AmbientAura } from '../../components/AmbientAura';
 import { EditSubscriptionModal } from '../../components/EditSubscriptionModal';
 import { ThemeToggleBtn } from '../../components/ThemeToggleBtn';
@@ -15,7 +14,7 @@ import { SyncStatusRibbon } from '../../components/ui';
 import { ThemedScrollView } from '../../components/ThemedScrollbar';
 import { SubscriptionsKpiCards } from '../../components/subscriptions/SubscriptionsKpiCards';
 import { SubscriptionsSegmentFilter } from '../../components/subscriptions/SubscriptionsSegmentFilter';
-import { RecurringItemCard } from '../../components/subscriptions/RecurringItemCard';
+import { SubscriptionsCommitmentLists } from '../../components/subscriptions/SubscriptionsCommitmentLists';
 import { QuickDepositModal } from '../../components/subscriptions/QuickDepositModal';
 import { styles } from '../../components/subscriptions/subscriptionsScreenStyles';
 
@@ -100,15 +99,8 @@ export default function SubscriptionsScreen() {
     );
   }
 
-  const showExpenses = activeTab === 'all' || activeTab === 'expenses';
-  const showIncomes = activeTab === 'all' || activeTab === 'incomes';
-  const showSavings = activeTab === 'all' || activeTab === 'savings';
-
-  const hasLeftColumn =
-    (showIncomes && recurringIncomes.length > 0) ||
-    (showSavings && recurringSavings.length > 0);
-  const hasRightColumn = showExpenses && subscriptions.length > 0;
-  const useTwoColumnSplit = isAtLeastExpanded && hasLeftColumn && hasRightColumn;
+  const navigateToAdd = () =>
+    router.push({ pathname: '/(tabs)/add-expense', params: { editId: '', editType: '' } });
 
   return (
     <View style={[styles.screenWrapper, { backgroundColor: c.bg }]}>
@@ -140,12 +132,7 @@ export default function SubscriptionsScreen() {
           />
         }
       >
-        <SyncStatusRibbon
-          refreshing={refreshing}
-          colors={c}
-          label="Syncing commitments..."
-          doneLabel="Up to date"
-        />
+        <SyncStatusRibbon refreshing={refreshing} colors={c} label="Syncing commitments..." doneLabel="Up to date" />
         {fetchError ? (
           <OfflineBanner
             message={`Offline mode · ${fetchError}`}
@@ -167,7 +154,7 @@ export default function SubscriptionsScreen() {
           <View style={styles.headerActions}>
             <TouchableOpacity
               activeOpacity={0.8}
-              onPress={() => router.push({ pathname: '/(tabs)/add-expense', params: { editId: '', editType: '' } })}
+              onPress={navigateToAdd}
               style={[styles.addBtn, { backgroundColor: c.primary }]}
               accessibilityLabel="Add Commitment"
             >
@@ -198,123 +185,28 @@ export default function SubscriptionsScreen() {
           colors={c}
         />
 
-        {totalCommitmentCount === 0 && (
-          <View style={[styles.emptyCard, { backgroundColor: c.card }]}>
-            <View style={[styles.emptyIconBox, { backgroundColor: c.cardTotalBg }]}>
-              <Ionicons name="repeat-outline" size={28} color={ensureColorContrast(c.primary, c.cardTotalBg, 4.5)} />
-            </View>
-            <Text display style={[styles.emptyTitle, { color: c.text }]}>No recurring items yet</Text>
-            <Text style={[styles.emptyDesc, { color: c.textMuted }]}>
-              Track salaries, chits, recurring deposits, and subscriptions in one view.
-            </Text>
-            <TouchableOpacity
-              activeOpacity={0.8}
-              onPress={() => router.push({ pathname: '/(tabs)/add-expense', params: { editId: '', editType: '' } })}
-              style={[styles.emptyActionBtn, { backgroundColor: c.primary }]}
-            >
-              <Ionicons name="add" size={18} color={c.onPrimary} />
-              <Text style={[styles.emptyActionBtnText, { color: c.onPrimary }]}>
-                Add commitment
-              </Text>
-            </TouchableOpacity>
-          </View>
-        )}
-
-        <View
-          style={
-            useTwoColumnSplit
-              ? { flexDirection: 'row', alignItems: 'flex-start', gap: 20 }
-              : undefined
-          }
-        >
-          {hasLeftColumn && (
-            <View style={useTwoColumnSplit ? { flex: 1, minWidth: 0 } : undefined}>
-              {showIncomes && recurringIncomes.length > 0 && (
-                <View style={styles.sectionWrap}>
-                  <View style={styles.sectionHeaderRow}>
-                    <View style={styles.sectionBadgeWrap}>
-                      <Ionicons name="arrow-down-circle-outline" size={16} color={ensureColorContrast(c.success, c.bg, 4.5)} />
-                      <Text style={[styles.sectionTitle, { color: c.text }]}>Recurring income</Text>
-                    </View>
-                    <Text numeric style={[styles.sectionSubtitle, { color: ensureColorContrast(c.success, c.bg, 4.5) }]}>
-                      {isStealthMode ? `+${currSym}••••••/mo` : `+${currSym}${monthlyIncomeTotal.toLocaleString()}/mo`}
-                    </Text>
-                  </View>
-
-                  {recurringIncomes.map((inc) => (
-                    <RecurringItemCard
-                      key={`inc-${inc.id}`}
-                      item={inc}
-                      type="income"
-                      currSym={currSym}
-                      isStealthMode={isStealthMode}
-                      colors={c}
-                      onEdit={() => handleEditIncome(inc)}
-                      onDelete={() => handleDeleteIncome(inc)}
-                    />
-                  ))}
-                </View>
-              )}
-
-              {showSavings && recurringSavings.length > 0 && (
-                <View style={styles.sectionWrap}>
-                  <View style={styles.sectionHeaderRow}>
-                    <View style={styles.sectionBadgeWrap}>
-                      <Ionicons name="shield-checkmark-outline" size={16} color={ensureColorContrast(c.warning, c.bg, 4.5)} />
-                      <Text style={[styles.sectionTitle, { color: c.text }]}>Chits & deposits</Text>
-                    </View>
-                    <Text numeric style={[styles.sectionSubtitle, { color: ensureColorContrast(c.warning, c.bg, 4.5) }]}>
-                      {isStealthMode ? `${currSym}••••••/mo` : `${currSym}${monthlySavingsTotal.toLocaleString()}/mo`}
-                    </Text>
-                  </View>
-
-                  {recurringSavings.map((goal) => (
-                    <RecurringItemCard
-                      key={`sav-${goal.id}`}
-                      item={goal}
-                      type="savings"
-                      currSym={currSym}
-                      isStealthMode={isStealthMode}
-                      colors={c}
-                      onEdit={() => handleEditSavingsGoal(goal)}
-                      onDelete={() => handleDeleteSavingsGoal(goal)}
-                      onDeposit={(g) => setDepositModalGoal(g)}
-                    />
-                  ))}
-                </View>
-              )}
-            </View>
-          )}
-
-          {hasRightColumn && (
-            <View style={useTwoColumnSplit ? { flex: 1, minWidth: 0 } : undefined}>
-              <View style={styles.sectionWrap}>
-                <View style={styles.sectionHeaderRow}>
-                  <View style={styles.sectionBadgeWrap}>
-                    <Ionicons name="repeat" size={16} color={ensureColorContrast(c.danger, c.bg, 4.5)} />
-                    <Text style={[styles.sectionTitle, { color: c.text }]}>Subscriptions</Text>
-                  </View>
-                  <Text numeric style={[styles.sectionSubtitle, { color: ensureColorContrast(c.danger, c.bg, 4.5) }]}>
-                    {isStealthMode ? `-${currSym}••••••/mo` : `-${currSym}${monthlyExpenseTotal.toLocaleString()}/mo`}
-                  </Text>
-                </View>
-
-                {subscriptions.map((sub) => (
-                  <RecurringItemCard
-                    key={`sub-${sub.id}`}
-                    item={sub}
-                    type="expense"
-                    currSym={currSym}
-                    isStealthMode={isStealthMode}
-                    colors={c}
-                    onEdit={() => setEditingSub(sub)}
-                    onDelete={() => handleDeleteSubscription(sub)}
-                  />
-                ))}
-              </View>
-            </View>
-          )}
-        </View>
+        <SubscriptionsCommitmentLists
+          colors={c}
+          currSym={currSym}
+          isStealthMode={isStealthMode}
+          isAtLeastExpanded={isAtLeastExpanded}
+          activeTab={activeTab}
+          totalCommitmentCount={totalCommitmentCount}
+          subscriptions={subscriptions}
+          recurringIncomes={recurringIncomes}
+          recurringSavings={recurringSavings}
+          monthlyIncomeTotal={monthlyIncomeTotal}
+          monthlySavingsTotal={monthlySavingsTotal}
+          monthlyExpenseTotal={monthlyExpenseTotal}
+          onAddCommitment={navigateToAdd}
+          onEditIncome={handleEditIncome}
+          onDeleteIncome={handleDeleteIncome}
+          onEditSavingsGoal={handleEditSavingsGoal}
+          onDeleteSavingsGoal={handleDeleteSavingsGoal}
+          onDepositSavingsGoal={setDepositModalGoal}
+          onEditSubscription={setEditingSub}
+          onDeleteSubscription={handleDeleteSubscription}
+        />
       </ThemedScrollView>
 
       <QuickDepositModal
