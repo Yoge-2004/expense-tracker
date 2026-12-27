@@ -77,35 +77,37 @@ class RequestLoggingMiddleware:
     def __init__(self, app: ASGIApp) -> None:
         self.app = app
 
+    @staticmethod
+    def _validate_content_length(scope: Scope, max_bytes: int) -> JSONResponse | None:
+        """Validates the Content-Length header against the configured byte limit."""
+        headers = {k.lower(): v for k, v in scope.get("headers", [])}
+        raw = headers.get(b"content-length")
+        if raw is None:
+            return None
+        try:
+            parsed_len = int(raw.decode("latin-1").strip())
+        except (UnicodeDecodeError, ValueError):
+            parsed_len = -1
+        if parsed_len < 0:
+            return apply_security_headers(
+                JSONResponse(status_code=400, content={"detail": "Invalid Content-Length header"})
+            )
+        if parsed_len > max_bytes:
+            return apply_security_headers(
+                JSONResponse(status_code=413, content={"detail": "Request payload too large"})
+            )
+        return None
+
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
 
         max_bytes = max_request_bytes()
-        headers = {k.lower(): v for k, v in scope.get("headers", [])}
-        content_length_raw = headers.get(b"content-length")
-        if content_length_raw is not None:
-            try:
-                parsed_len = int(content_length_raw.decode("latin-1").strip())
-            except (UnicodeDecodeError, ValueError):
-                response = apply_security_headers(
-                    JSONResponse(status_code=400, content={"detail": "Invalid Content-Length header"})
-                )
-                await response(scope, receive, send)
-                return
-            if parsed_len < 0:
-                response = apply_security_headers(
-                    JSONResponse(status_code=400, content={"detail": "Invalid Content-Length header"})
-                )
-                await response(scope, receive, send)
-                return
-            if parsed_len > max_bytes:
-                response = apply_security_headers(
-                    JSONResponse(status_code=413, content={"detail": "Request payload too large"})
-                )
-                await response(scope, receive, send)
-                return
+        rejection = self._validate_content_length(scope, max_bytes)
+        if rejection is not None:
+            await rejection(scope, receive, send)
+            return
 
         bytes_read = 0
 

@@ -1,8 +1,8 @@
 import pandas as pd
 
 from expense_ml.config import TrainingConfig
-from expense_ml.training.evaluate import EvaluationResult
 from expense_ml.pipeline.master_pipeline import train_all
+from expense_ml.training.evaluate import EvaluationResult
 
 
 def test_master_manifest_has_pipeline_version(tmp_path, monkeypatch):

@@ -7,14 +7,14 @@ training, evaluation, and reporting hooks without tight module coupling (SRP/DIP
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Callable
 
 from ..config import TrainingConfig
 from ..data.sampling import balanced_training_sample
-from .pipeline_validation import country_gate, final_training_frame, model_key, stage
 from ..reporting import write_json
+from .pipeline_validation import country_gate, final_training_frame, model_key, stage
 
 logger = logging.getLogger(__name__)
 

@@ -17,8 +17,8 @@ from ..models.auxiliary import (
     SpendingForecastModel,
     TransactionAnomalyModel,
 )
-from .pipeline_validation import stage
 from ..reporting import save_anomaly_figure, save_spending_forecast, write_json
+from .pipeline_validation import stage
 
 logger = logging.getLogger(__name__)
 
