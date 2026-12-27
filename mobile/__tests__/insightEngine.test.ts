@@ -1,92 +1,190 @@
+/**
+ * @file insightEngine.test.ts
+ * @description Unit tests for weekday-weighted projections, temporal patterns,
+ * goal feasibility forecasts, and combined insight generation/ranking.
+ */
+
 import {
-  parseLocalDate,
-  monthKey,
-  detectRecurring,
-  projection,
   generateInsights,
-  ExpenseLike,
-  IncomeLike,
-  GoalLike,
+  goalFeasibility,
+  projection,
+  temporalPattern,
 } from '../utils/insights/insightEngine';
+import type { ExpenseLike, GoalLike, IncomeLike } from '../utils/insights/insightEngine';
 
-describe('insightEngine', () => {
-  describe('parseLocalDate', () => {
-    it('parses YYYY-MM-DD date string as local date without UTC shift', () => {
-      const date = parseLocalDate('2026-05-15');
-      expect(date).not.toBeNull();
-      expect(date?.getFullYear()).toBe(2026);
-      expect(date?.getMonth()).toBe(4); // 0-indexed: May is 4
-      expect(date?.getDate()).toBe(15);
-    });
+const NOW = new Date(2026, 4, 15); // May 15, 2026 (31 days in May)
 
-    it('returns null for null, undefined, or invalid date values', () => {
-      expect(parseLocalDate(null)).toBeNull();
-      expect(parseLocalDate(undefined)).toBeNull();
-      expect(parseLocalDate('not-a-date')).toBeNull();
-    });
-
-    it('returns same Date object when given a Date instance', () => {
-      const original = new Date(2026, 3, 20);
-      expect(parseLocalDate(original)).toBe(original);
-    });
+describe('projection', () => {
+  it('returns low-confidence linear fallback when no completed history exists', () => {
+    const expenses: ExpenseLike[] = [{ amount: 150, expenseDate: '2026-05-10' }];
+    const res = projection(expenses, NOW);
+    expect(res.confidence).toBe('low');
+    expect(res.projected).toBeCloseTo((150 / 15) * 31, 4);
   });
 
-  describe('monthKey', () => {
-    it('formats date into YYYY-MM key', () => {
-      expect(monthKey(new Date(2026, 0, 1))).toBe('2026-01');
-      expect(monthKey(new Date(2026, 11, 31))).toBe('2026-12');
-      expect(monthKey(null)).toBeNull();
-    });
+  it('returns fallback when historical months contain only zero amounts', () => {
+    const expenses: ExpenseLike[] = [
+      { amount: 0, expenseDate: '2026-04-10' },
+      { amount: 100, expenseDate: '2026-05-05' },
+    ];
+    const res = projection(expenses, NOW);
+    expect(res.confidence).toBe('low');
   });
 
-  describe('projection', () => {
-    it('projects monthly spend based on current pace', () => {
-      const now = new Date(2026, 4, 15); // May 15 (15th day of 31 days)
-      const expenses: ExpenseLike[] = [
-        { amount: 1500, expenseDate: '2026-05-02' },
-        { amount: 1500, expenseDate: '2026-05-10' },
-      ]; // 3000 spent in 15 days -> ~200/day * 31 = 6200
-      const insight = projection(expenses, now);
-      expect(insight).toBeDefined();
-      expect(insight.id).toBe('projection');
-      expect(insight.projected).toBeGreaterThan(5000);
-    });
+  it('uses weekday weights with moderate confidence for 1-2 months and high for 3+ months', () => {
+    const twoMonths: ExpenseLike[] = [
+      { amount: 100, expenseDate: '2026-04-04' }, // Saturday
+      { amount: 50, expenseDate: '2026-04-06' },  // Monday
+      { amount: 120, expenseDate: '2026-03-07' },
+      { amount: 80, expenseDate: '2026-05-02' },
+    ];
+    const mod = projection(twoMonths, NOW);
+    expect(mod.confidence).toBe('moderate');
+    expect(mod.projected).toBeGreaterThan(0);
+
+    const threeMonths: ExpenseLike[] = [
+      ...twoMonths,
+      { amount: 90, expenseDate: '2026-02-07' },
+    ];
+    const high = projection(threeMonths, NOW);
+    expect(high.confidence).toBe('high');
+    expect(high.projected).toBeGreaterThan(0);
+  });
+});
+
+describe('temporalPattern', () => {
+  it('returns null for fewer than 20 dated positive transactions', () => {
+    const few: ExpenseLike[] = Array.from({ length: 10 }, (_, i) => ({
+      amount: 100,
+      expenseDate: `2026-04-${String(i + 1).padStart(2, '0')}`,
+    }));
+    expect(temporalPattern(few)).toBeNull();
   });
 
-  describe('detectRecurring', () => {
-    it('identifies repeating transactions across consecutive months', () => {
-      const now = new Date(2026, 2, 20); // March 20, 2026
-      const expenses: ExpenseLike[] = [
-        { amount: 649, expenseDate: '2026-01-05', description: 'Netflix' },
-        { amount: 649, expenseDate: '2026-02-05', description: 'Netflix' },
-        { amount: 649, expenseDate: '2026-03-05', description: 'Netflix' },
-      ];
-      const recurring = detectRecurring(expenses, now);
-      expect(recurring.length).toBeGreaterThan(0);
-      expect(recurring[0].label).toContain('Netflix');
-      expect(recurring[0].occurrences).toBe(3);
-    });
+  it('detects weekend concentration when weekend share is at least 40%', () => {
+    const weekendHeavy: ExpenseLike[] = [
+      ...Array.from({ length: 10 }, () => ({ amount: 100, expenseDate: '2026-04-04' })), // Sat
+      ...Array.from({ length: 10 }, () => ({ amount: 50, expenseDate: '2026-04-06' })),  // Mon
+    ];
+    const res = temporalPattern(weekendHeavy);
+    expect(res).not.toBeNull();
+    expect(res?.confidence).toBe('moderate');
+    expect(res?.summary).toContain('Weekends account for');
   });
 
-  describe('generateInsights', () => {
-    it('returns a comprehensive insight portfolio', () => {
-      const now = new Date(2026, 4, 20);
-      const expenses: ExpenseLike[] = [
-        { amount: 200, expenseDate: '2026-05-01', categoryName: 'Food' },
-        { amount: 300, expenseDate: '2026-05-05', categoryName: 'Food' },
-        { amount: 120, expenseDate: '2026-05-10', categoryName: 'Transport' },
-      ];
-      const incomes: IncomeLike[] = [
-        { amount: 50000, incomeDate: '2026-05-01' },
-      ];
-      const goals: GoalLike[] = [
-        { name: 'Vacation', targetAmount: 20000, currentAmount: 15000 },
-      ];
+  it('detects weekday peak concentration and assigns high confidence at 60+ items', () => {
+    const weekdayHeavy: ExpenseLike[] = [
+      ...Array.from({ length: 30 }, () => ({ amount: 100, expenseDate: '2026-04-08' })), // Wed
+      ...Array.from({ length: 6 }, () => ({ amount: 20, expenseDate: '2026-04-06' })),   // Mon
+      ...Array.from({ length: 6 }, () => ({ amount: 20, expenseDate: '2026-04-07' })),   // Tue
+      ...Array.from({ length: 6 }, () => ({ amount: 20, expenseDate: '2026-04-09' })),   // Thu
+      ...Array.from({ length: 6 }, () => ({ amount: 20, expenseDate: '2026-04-10' })),   // Fri
+      ...Array.from({ length: 6 }, () => ({ amount: 20, expenseDate: '2026-04-11' })),   // Sat
+    ];
+    const res = temporalPattern(weekdayHeavy);
+    expect(res).not.toBeNull();
+    expect(res?.confidence).toBe('high');
+    expect(res?.summary).toContain('Wednesday');
+  });
 
-      const portfolio = generateInsights({ expenses, incomes, goals }, now);
-      expect(Array.isArray(portfolio)).toBe(true);
-      expect(portfolio.length).toBeGreaterThan(0);
-      expect(portfolio.some((i) => i.id === 'projection')).toBe(true);
-    });
+  it('returns null when spending is evenly spread across the week', () => {
+    const spread: ExpenseLike[] = Array.from({ length: 21 }, (_, i) => ({
+      amount: 10,
+      expenseDate: `2026-04-${String((i % 7) + 1).padStart(2, '0')}`,
+    }));
+    expect(temporalPattern(spread)).toBeNull();
+  });
+});
+
+describe('goalFeasibility', () => {
+  it('returns empty when goals are missing or fewer than 2 matched months exist', () => {
+    expect(goalFeasibility([], [], [], NOW)).toEqual([]);
+    const goals: GoalLike[] = [{ name: 'Trip', targetAmount: 1000, currentAmount: 0 }];
+    expect(
+      goalFeasibility(
+        goals,
+        [{ amount: 200, expenseDate: '2026-04-10' }],
+        [{ amount: 500, incomeDate: '2026-04-01', category: 'Salary' }],
+        NOW
+      )
+    ).toEqual([]);
+  });
+
+  it('emits caution insight when recent average surplus is non-positive', () => {
+    const goals: GoalLike[] = [
+      { name: 'Emergency', targetAmount: 1000, currentAmount: 200 },
+      { name: 'Done', targetAmount: 500, currentAmount: 500 },
+    ];
+    const exp: ExpenseLike[] = [
+      { amount: 1000, expenseDate: '2026-03-10' },
+      { amount: 1200, expenseDate: '2026-04-10' },
+    ];
+    const inc: IncomeLike[] = [
+      { amount: 900, incomeDate: '2026-03-01', category: 'Salary' },
+      { amount: 1000, incomeDate: '2026-04-01', category: 'Salary' },
+    ];
+    const res = goalFeasibility(goals, exp, inc, NOW);
+    expect(res).toHaveLength(1);
+    expect(res[0].kind).toBe('caution');
+    expect(res[0].monthsToGoal).toBeNull();
+    expect(res[0].confidence).toBe('moderate');
+  });
+
+  it('computes positive and informational goal timelines and honors limit', () => {
+    const goals: GoalLike[] = [
+      { name: 'Phone', targetAmount: 1000, currentAmount: 0 },
+      { name: 'House', targetAmount: 20000, currentAmount: 0 },
+      { name: 'Laptop', targetAmount: 2000, currentAmount: 0 },
+    ];
+    const exp: ExpenseLike[] = [
+      { amount: 1000, expenseDate: '2026-02-10' },
+      { amount: 1000, expenseDate: '2026-03-10' },
+      { amount: 1000, expenseDate: '2026-04-10' },
+    ];
+    const inc: IncomeLike[] = [
+      { amount: 2000, incomeDate: '2026-02-01', category: 'Salary' },
+      { amount: 2000, incomeDate: '2026-03-01', category: 'Salary' },
+      { amount: 2000, incomeDate: '2026-04-01', category: 'Salary' },
+    ];
+    const res = goalFeasibility(goals, exp, inc, NOW, 3);
+    expect(res).toHaveLength(3);
+    expect(res[0].goal).toBe('Phone');
+    expect(res[0].kind).toBe('positive');
+    expect(res[0].confidence).toBe('high');
+    expect(res[0].summary).toContain('1 month away');
+    expect(res[2].goal).toBe('House');
+    expect(res[2].kind).toBe('informational');
+  });
+});
+
+describe('generateInsights', () => {
+  it('composes insights and sorts caution before positive before informational', () => {
+    const res = generateInsights(
+      {
+        expenses: [
+          { amount: 500, expenseDate: '2026-03-10', categoryName: 'Food' },
+          { amount: 1500, expenseDate: '2026-04-10', categoryName: 'Food' },
+          { amount: 1200, expenseDate: '2026-05-05', categoryName: 'Food' },
+        ],
+        incomes: [
+          { amount: 2000, incomeDate: '2026-03-01', category: 'Salary' },
+          { amount: 2000, incomeDate: '2026-04-01', category: 'Salary' },
+        ],
+        goals: [{ name: 'Reserve', targetAmount: 5000, currentAmount: 0 }],
+      },
+      NOW
+    );
+    expect(res.length).toBeGreaterThanOrEqual(2);
+    expect(res.some((i) => i.id === 'projection')).toBe(true);
+    const kindRank = { caution: 0, positive: 1, informational: 2 };
+    for (let i = 1; i < res.length; i++) {
+      expect(kindRank[res[i].kind]).toBeGreaterThanOrEqual(kindRank[res[i - 1].kind]);
+    }
+  });
+
+  it('handles empty data payload safely', () => {
+    const res = generateInsights({}, NOW);
+    expect(res).toHaveLength(1);
+    expect(res[0].id).toBe('projection');
   });
 });

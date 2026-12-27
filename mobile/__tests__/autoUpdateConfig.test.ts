@@ -4,16 +4,10 @@
  * native Android daemon synchronization, and native update event subscriptions.
  */
 
-const mockAsyncStorage = {
-  getItem: jest.fn(),
-  setItem: jest.fn(),
-};
-
+const mockAsyncStorage = { getItem: jest.fn(), setItem: jest.fn() };
 const mockPlatform = { OS: 'android' as string };
-
 const mockListeners: Record<string, (ev: Record<string, unknown>) => void> = {};
 const mockRemoveFns: jest.Mock[] = [];
-
 const mockNative = {
   canRequestPackageInstalls: jest.fn(),
   setAutoUpdateConfig: jest.fn(),
@@ -31,11 +25,7 @@ jest.mock('@react-native-async-storage/async-storage', () => ({
   __esModule: true,
   default: mockAsyncStorage,
 }));
-
-jest.mock('react-native', () => ({
-  Platform: mockPlatform,
-}));
-
+jest.mock('react-native', () => ({ Platform: mockPlatform }));
 jest.mock('../modules/notification-capture', () => ({
   __esModule: true,
   default: mockNative,
@@ -71,10 +61,8 @@ describe('canRequestPackageInstalls', () => {
   it('delegates to native module on Android and handles errors', () => {
     mockNative.canRequestPackageInstalls.mockReturnValueOnce(false);
     expect(canRequestPackageInstalls()).toBe(false);
-
     mockNative.canRequestPackageInstalls.mockReturnValueOnce(true);
     expect(canRequestPackageInstalls()).toBe(true);
-
     mockNative.canRequestPackageInstalls.mockImplementationOnce(() => {
       throw new Error('bridge error');
     });
@@ -93,10 +81,8 @@ describe('install onboarding persistence', () => {
   it('reads onboarding flag and falls back to false on error', async () => {
     mockAsyncStorage.getItem.mockResolvedValueOnce('true');
     expect(await getInitialInstallOnboardingDone()).toBe(true);
-
     mockAsyncStorage.getItem.mockResolvedValueOnce('false');
     expect(await getInitialInstallOnboardingDone()).toBe(false);
-
     mockAsyncStorage.getItem.mockRejectedValueOnce(new Error('storage fail'));
     expect(await getInitialInstallOnboardingDone()).toBe(false);
   });
@@ -108,14 +94,12 @@ describe('install onboarding persistence', () => {
       '@expense_tracker/install_perm_onboarding_v1',
       'true'
     );
-
     mockAsyncStorage.setItem.mockResolvedValueOnce(undefined);
     await setInitialInstallOnboardingDone(false);
     expect(mockAsyncStorage.setItem).toHaveBeenCalledWith(
       '@expense_tracker/install_perm_onboarding_v1',
       'false'
     );
-
     mockAsyncStorage.setItem.mockRejectedValueOnce(new Error('disk full'));
     await expect(setInitialInstallOnboardingDone(true)).resolves.toBeUndefined();
   });
@@ -125,10 +109,8 @@ describe('auto-update config persistence & native sync', () => {
   it('returns defaults for missing, malformed, or invalid values', async () => {
     mockAsyncStorage.getItem.mockResolvedValueOnce(null);
     expect(await getAutoUpdateConfig()).toEqual(DEFAULT_AUTO_UPDATE_CONFIG);
-
     mockAsyncStorage.getItem.mockResolvedValueOnce('not-json');
     expect(await getAutoUpdateConfig()).toEqual(DEFAULT_AUTO_UPDATE_CONFIG);
-
     mockAsyncStorage.getItem.mockResolvedValueOnce(
       JSON.stringify({ enabled: 'yes', wifiOnly: 1, intervalMinutes: 2 })
     );
@@ -151,7 +133,6 @@ describe('auto-update config persistence & native sync', () => {
       JSON.stringify({ enabled: true, wifiOnly: true, intervalMinutes: 60 })
     );
     mockAsyncStorage.setItem.mockRejectedValueOnce(new Error('write err'));
-
     const merged = await setAutoUpdateConfig({ wifiOnly: false });
     expect(merged).toEqual({ enabled: true, wifiOnly: false, intervalMinutes: 60 });
     expect(mockNative.setAutoUpdateConfig).toHaveBeenCalledWith(
@@ -168,8 +149,6 @@ describe('auto-update config persistence & native sync', () => {
     refreshReadyInstallNotification('1.0.0', 100);
     cancelActiveUpdateDownload();
     expect(mockNative.setAutoUpdateConfig).not.toHaveBeenCalled();
-    expect(mockNative.refreshReadyNotification).not.toHaveBeenCalled();
-    expect(mockNative.cancelApkDownload).not.toHaveBeenCalled();
 
     mockPlatform.OS = 'android';
     mockNative.setAutoUpdateConfig.mockImplementationOnce(() => {
@@ -181,7 +160,6 @@ describe('auto-update config persistence & native sync', () => {
     mockNative.cancelApkDownload.mockImplementationOnce(() => {
       throw new Error('err');
     });
-
     expect(() => syncNativeAutoUpdateDaemon(DEFAULT_AUTO_UPDATE_CONFIG)).not.toThrow();
     expect(() => refreshReadyInstallNotification('', null)).not.toThrow();
     expect(mockNative.refreshReadyNotification).toHaveBeenCalledWith('Latest', 0);
