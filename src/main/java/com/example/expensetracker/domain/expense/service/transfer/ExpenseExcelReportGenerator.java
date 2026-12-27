@@ -12,11 +12,7 @@ import java.io.ByteArrayOutputStream;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
-import java.time.format.DateTimeFormatter;
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.poi.ooxml.POIXMLProperties;
@@ -25,32 +21,16 @@ import org.apache.poi.ss.usermodel.ConditionalFormattingRule;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.SheetConditionalFormatting;
 import org.apache.poi.ss.util.CellRangeAddress;
-import org.apache.poi.xddf.usermodel.XDDFColor;
-import org.apache.poi.xddf.usermodel.XDDFShapeProperties;
-import org.apache.poi.xddf.usermodel.XDDFSolidFillProperties;
-import org.apache.poi.xddf.usermodel.chart.AxisPosition;
-import org.apache.poi.xddf.usermodel.chart.BarDirection;
-import org.apache.poi.xddf.usermodel.chart.ChartTypes;
-import org.apache.poi.xddf.usermodel.chart.LegendPosition;
-import org.apache.poi.xddf.usermodel.chart.XDDFBarChartData;
-import org.apache.poi.xddf.usermodel.chart.XDDFCategoryAxis;
-import org.apache.poi.xddf.usermodel.chart.XDDFChartData;
-import org.apache.poi.xddf.usermodel.chart.XDDFChartLegend;
-import org.apache.poi.xddf.usermodel.chart.XDDFDataSource;
-import org.apache.poi.xddf.usermodel.chart.XDDFDataSourcesFactory;
-import org.apache.poi.xddf.usermodel.chart.XDDFDoughnutChartData;
-import org.apache.poi.xddf.usermodel.chart.XDDFNumericalDataSource;
-import org.apache.poi.xddf.usermodel.chart.XDDFValueAxis;
-import org.apache.poi.xssf.usermodel.XSSFCellStyle;
-import org.apache.poi.xssf.usermodel.XSSFChart;
-import org.apache.poi.xssf.usermodel.XSSFClientAnchor;
-import org.apache.poi.xssf.usermodel.XSSFDrawing;
 import org.apache.poi.xssf.usermodel.XSSFFormulaEvaluator;
 import org.apache.poi.xssf.usermodel.XSSFSheet;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
+
+import static com.example.expensetracker.domain.expense.service.transfer.ExpenseExcelSummarySheetBuilder.EMERALD_ACCENT;
+import static com.example.expensetracker.domain.expense.service.transfer.ExpenseExcelSummarySheetBuilder.GOLD_ACCENT;
+import static com.example.expensetracker.domain.expense.service.transfer.ExpenseExcelSummarySheetBuilder.PETROL_ACCENT;
 
 /**
  * Executive 3-Sheet Apache POI Excel Workbook Generator for Expense Transactions:
@@ -63,12 +43,8 @@ import org.springframework.stereotype.Component;
 @Slf4j
 @Component
 public class ExpenseExcelReportGenerator implements CurrencyAwareDocumentExporter<User, List<Expense>> {
-    private static final Color GOLD_ACCENT    = new Color(212, 174, 109); // #D4AE6D
-    private static final Color PETROL_ACCENT  = new Color(30, 58, 95);    // #1E3A5F
-    private static final Color INDIGO_ACCENT  = new Color(79, 70, 229);   // #4F46E5
-    private static final Color CORAL_ACCENT   = new Color(190, 75, 86);   // #BE4B56
-    private static final Color EMERALD_ACCENT = new Color(22, 101, 52);   // #166534
-    private static final Color PASTEL_BAR     = new Color(191, 219, 254); // #BFDBFE
+
+    private static final Color PASTEL_BAR = new Color(191, 219, 254); // #BFDBFE
 
     private final Clock clock;
 
@@ -124,7 +100,8 @@ public class ExpenseExcelReportGenerator implements CurrencyAwareDocumentExporte
             tplSheet.setTabColor(styles.color(EMERALD_ACCENT));
 
             int lastExpRow = buildExpensesSheet(expSheet, styles, curr, safeExpenses);
-            buildExecutiveSummarySheet(dashSheet, styles, curr, user, safeExpenses, lastExpRow, today);
+            ExpenseExcelSummarySheetBuilder.buildExecutiveSummarySheet(
+                    dashSheet, styles, curr, user, safeExpenses, lastExpRow, today);
             buildImportTemplateSheet(tplSheet, styles, today);
 
             workbook.setActiveSheet(0);
@@ -143,11 +120,12 @@ public class ExpenseExcelReportGenerator implements CurrencyAwareDocumentExporte
         }
     }
 
-    private int buildExpensesSheet(XSSFSheet sheet, ExpenseExcelStylePalette styles, CurrencyFormats.Metadata curr, List<Expense> expenses) {
+    private int buildExpensesSheet(XSSFSheet sheet, ExpenseExcelStylePalette styles,
+                                   CurrencyFormats.Metadata curr, List<Expense> expenses) {
         sheet.setDisplayGridlines(true);
         sheet.createFreezePane(0, 1);
         sheet.setForceFormulaRecalculation(true);
-        configureLandscapePrint(sheet, false);
+        ExcelExportSupport.configureLandscapePrint(sheet, false);
 
         Row headerRow = sheet.createRow(0);
         headerRow.setHeightInPoints(30);
@@ -219,222 +197,9 @@ public class ExpenseExcelReportGenerator implements CurrencyAwareDocumentExporte
         return rowIdx;
     }
 
-    private void buildExecutiveSummarySheet(XSSFSheet sheet, ExpenseExcelStylePalette styles, CurrencyFormats.Metadata curr,
-                                            User user, List<Expense> expenses, int lastExpRow, LocalDate today) {
-        sheet.setDisplayGridlines(false);
-        sheet.setForceFormulaRecalculation(true);
-        configureLandscapePrint(sheet, true);
-
-        addHeroBanner(sheet, styles, curr, user, today);
-        addKpiCards(sheet, styles, lastExpRow);
-        List<Map.Entry<String, BigDecimal>> sortedCats = aggregateCategories(expenses);
-        int catEndRow = addCategoryBreakdown(sheet, styles, sortedCats, lastExpRow);
-        addSummaryCharts(sheet, curr, sortedCats.size(), 7, catEndRow);
-        addTopExpensesSpotlight(sheet, styles, expenses, Math.max(catEndRow + 3, 21));
-
-        int[] widths = {22, 16, 12, 14, 12, 12, 24, 15, 13, 16};
-        for (int i = 0; i < widths.length; i++) {
-            sheet.setColumnWidth(i, widths[i] * 256);
-        }
-    }
-
-    private void addHeroBanner(XSSFSheet sheet, ExpenseExcelStylePalette styles, CurrencyFormats.Metadata curr, User user, LocalDate today) {
-        Row r0 = sheet.createRow(0);
-        r0.setHeightInPoints(34);
-        Row r1 = sheet.createRow(1);
-        r1.setHeightInPoints(22);
-        for (int c = 0; c <= 9; c++) {
-            r0.createCell(c).setCellStyle(styles.heroTitle);
-            r1.createCell(c).setCellStyle(styles.heroSub);
-        }
-        r0.getCell(0).setCellValue("EXPENSETRACKER PRO  ·  EXECUTIVE OUTFLOW REPORT");
-        String owner = user != null && user.getName() != null && !user.getName().isBlank()
-                ? safeExcelText(user.getName()) : "Account Holder";
-        r1.getCell(0).setCellValue("Prepared for " + owner + "   |   Currency: " + curr.code()
-                + " (" + curr.symbol() + ")   |   Generated: " + today.format(DateTimeFormatter.ISO_DATE));
-        sheet.addMergedRegion(new CellRangeAddress(0, 0, 0, 9));
-        sheet.addMergedRegion(new CellRangeAddress(1, 1, 0, 9));
-    }
-
-    private void addKpiCards(XSSFSheet sheet, ExpenseExcelStylePalette styles, int lastExpRow) {
-        sheet.createRow(2).setHeightInPoints(10);
-        Row kpiL = sheet.createRow(3);
-        kpiL.setHeightInPoints(20);
-        Row kpiV = sheet.createRow(4);
-        kpiV.setHeightInPoints(32);
-
-        String[] kpiTitles = {"TOTAL OUTFLOW", "TRANSACTIONS", "AVERAGE SPEND", "PEAK EXPENSE", "RECURRING SHARE"};
-        Color[] kpiAccents = {GOLD_ACCENT, PETROL_ACCENT, INDIGO_ACCENT, CORAL_ACCENT, EMERALD_ACCENT};
-        boolean hasRows = lastExpRow > 1;
-
-        for (int i = 0; i < 5; i++) {
-            int colStart = i * 2;
-            int colEnd = colStart + 1;
-            XSSFCellStyle lblStyle = styles.createKpiLabelStyle(kpiAccents[i]);
-            XSSFCellStyle valStyle = (i == 1) ? styles.kpiValInt : (i == 4 ? styles.kpiValPct : styles.kpiValCur);
-
-            Cell l0 = kpiL.createCell(colStart);
-            l0.setCellValue(kpiTitles[i]);
-            l0.setCellStyle(lblStyle);
-            kpiL.createCell(colEnd).setCellStyle(lblStyle);
-            sheet.addMergedRegion(new CellRangeAddress(3, 3, colStart, colEnd));
-
-            Cell v0 = kpiV.createCell(colStart);
-            v0.setCellStyle(valStyle);
-            kpiV.createCell(colEnd).setCellStyle(valStyle);
-            sheet.addMergedRegion(new CellRangeAddress(4, 4, colStart, colEnd));
-
-            if (!hasRows) {
-                v0.setCellValue(0);
-            } else {
-                switch (i) {
-                    case 0 -> v0.setCellFormula("SUM(Expenses!D2:D" + lastExpRow + ")");
-                    case 1 -> v0.setCellFormula("COUNTA(Expenses!A2:A" + lastExpRow + ")");
-                    case 2 -> v0.setCellFormula("AVERAGE(Expenses!D2:D" + lastExpRow + ")");
-                    case 3 -> v0.setCellFormula("MAX(Expenses!D2:D" + lastExpRow + ")");
-                    case 4 -> v0.setCellFormula("IF(A5>0,SUMIF(Expenses!F2:F" + lastExpRow + ",\"YES\",Expenses!D2:D" + lastExpRow + ")/A5,0)");
-                    default -> {}
-                }
-            }
-        }
-    }
-
-    private List<Map.Entry<String, BigDecimal>> aggregateCategories(List<Expense> expenses) {
-        Map<String, BigDecimal> catTotals = new LinkedHashMap<>();
-        for (Expense e : expenses) {
-            String cname = safeCategoryName(e);
-            BigDecimal amt = e.getAmount() != null ? e.getAmount() : BigDecimal.ZERO;
-            catTotals.merge(cname, amt, BigDecimal::add);
-        }
-        List<Map.Entry<String, BigDecimal>> sorted = new ArrayList<>(catTotals.entrySet());
-        sorted.sort((a, b) -> b.getValue().compareTo(a.getValue()));
-        return sorted;
-    }
-
-    private int addCategoryBreakdown(XSSFSheet sheet, ExpenseExcelStylePalette styles,
-                                     List<Map.Entry<String, BigDecimal>> sortedCats, int lastExpRow) {
-        sheet.createRow(5).setHeightInPoints(12);
-        Row catHdr = sheet.createRow(6);
-        catHdr.setHeightInPoints(26);
-        String[] catCols = {"Category", "Total Spend", "Txns", "% Share"};
-        for (int i = 0; i < catCols.length; i++) {
-            Cell c = catHdr.createCell(i);
-            c.setCellValue(catCols[i]);
-            c.setCellStyle(styles.slateHeader);
-        }
-
-        int catStartRow = 7;
-        int catEndRow = catStartRow;
-        for (int idx = 0; idx < sortedCats.size(); idx++) {
-            int rNum = catStartRow + idx;
-            boolean z = (idx % 2 == 1);
-            Row r = sheet.createRow(rNum);
-            r.setHeightInPoints(22);
-
-            Cell c0 = r.createCell(0);
-            c0.setCellValue(sortedCats.get(idx).getKey());
-            c0.setCellStyle(z ? styles.leftZeb : styles.leftRow);
-
-            Cell c1 = r.createCell(1);
-            c1.setCellFormula("SUMIF(Expenses!$C$2:$C$" + lastExpRow + ",A" + (rNum + 1) + ",Expenses!$D$2:$D$" + lastExpRow + ")");
-            c1.setCellStyle(z ? styles.curZeb : styles.curRow);
-
-            Cell c2 = r.createCell(2);
-            c2.setCellFormula("COUNTIF(Expenses!$C$2:$C$" + lastExpRow + ",A" + (rNum + 1) + ")");
-            c2.setCellStyle(z ? styles.intZeb : styles.intRow);
-
-            Cell c3 = r.createCell(3);
-            c3.setCellFormula("IF($A$5>0,B" + (rNum + 1) + "/$A$5,0)");
-            c3.setCellStyle(z ? styles.pctZeb : styles.pctRow);
-            catEndRow = rNum;
-        }
-        return catEndRow;
-    }
-
-    private void addSummaryCharts(XSSFSheet sheet, CurrencyFormats.Metadata curr, int catCount, int catStartRow, int catEndRow) {
-        if (catCount == 0) {
-            return;
-        }
-        try {
-            XSSFDrawing drawing = sheet.createDrawingPatriarch();
-            int chartRows = Math.min(catCount, 8);
-            int lastChartRow = catStartRow + chartRows - 1;
-
-            XDDFDataSource<String> catsSrc = XDDFDataSourcesFactory.fromStringCellRange(
-                    sheet, new CellRangeAddress(catStartRow, lastChartRow, 0, 0));
-            XDDFNumericalDataSource<Double> valsSrc = XDDFDataSourcesFactory.fromNumericCellRange(
-                    sheet, new CellRangeAddress(catStartRow, lastChartRow, 1, 1));
-
-            XSSFClientAnchor anchor1 = drawing.createAnchor(0, 0, 0, 0, 6, 6, 10, 19);
-            XSSFChart chart1 = drawing.createChart(anchor1);
-            chart1.setTitleText("Top Outflow Categories (" + curr.symbol() + ")");
-            chart1.setTitleOverlay(false);
-            XDDFCategoryAxis bAxis = chart1.createCategoryAxis(AxisPosition.BOTTOM);
-            XDDFValueAxis lAxis = chart1.createValueAxis(AxisPosition.LEFT);
-            XDDFBarChartData barData = (XDDFBarChartData) chart1.createData(ChartTypes.BAR, bAxis, lAxis);
-            barData.setBarDirection(BarDirection.COL);
-            XDDFChartData.Series s1 = barData.addSeries(catsSrc, valsSrc);
-            s1.setTitle("Spend", null);
-            XDDFShapeProperties barProps = new XDDFShapeProperties();
-            barProps.setFillProperties(new XDDFSolidFillProperties(XDDFColor.from(new byte[]{30, 58, 95})));
-            s1.setShapeProperties(barProps);
-            chart1.plot(barData);
-
-            int dStart = Math.max(catEndRow + 3, 21);
-            XSSFClientAnchor anchor2 = drawing.createAnchor(0, 0, 0, 0, 0, dStart, 5, dStart + 12);
-            XSSFChart chart2 = drawing.createChart(anchor2);
-            chart2.setTitleText("Category Allocation Share");
-            chart2.setTitleOverlay(false);
-            XDDFChartLegend leg2 = chart2.getOrAddLegend();
-            leg2.setPosition(LegendPosition.RIGHT);
-            XDDFDoughnutChartData donut = (XDDFDoughnutChartData) chart2.createData(ChartTypes.DOUGHNUT, null, null);
-            donut.setHoleSize(56);
-            donut.addSeries(catsSrc, valsSrc);
-            chart2.plot(donut);
-        } catch (Exception chartEx) {
-            log.debug("XDDF chart note: {}", LoggingUtils.sanitize(chartEx.getMessage()));
-        }
-    }
-
-    private void addTopExpensesSpotlight(XSSFSheet sheet, ExpenseExcelStylePalette styles, List<Expense> expenses, int spotRow) {
-        Row sh = sheet.getRow(spotRow) != null ? sheet.getRow(spotRow) : sheet.createRow(spotRow);
-        sh.setHeightInPoints(25);
-        String[] spotHdrs = {"Top Expense", "Category", "Date", "Amount"};
-        for (int i = 0; i < spotHdrs.length; i++) {
-            Cell c = sh.createCell(6 + i);
-            c.setCellValue(spotHdrs[i]);
-            c.setCellStyle(styles.slateHeader);
-        }
-
-        List<Expense> top5 = new ArrayList<>(expenses);
-        top5.sort((a, b) -> {
-            BigDecimal aa = a.getAmount() != null ? a.getAmount() : BigDecimal.ZERO;
-            BigDecimal bb = b.getAmount() != null ? b.getAmount() : BigDecimal.ZERO;
-            return bb.compareTo(aa);
-        });
-        int tLimit = Math.min(top5.size(), 5);
-        for (int i = 0; i < tLimit; i++) {
-            int rIdx = spotRow + 1 + i;
-            Row r = sheet.getRow(rIdx) != null ? sheet.getRow(rIdx) : sheet.createRow(rIdx);
-            r.setHeightInPoints(22);
-            boolean z = (i % 2 == 1);
-            Expense e = top5.get(i);
-            String desc = e.getDescription() != null && !e.getDescription().isBlank()
-                    ? safeExcelText(e.getDescription()) : "Expense";
-            String cat = safeCategoryName(e);
-            String dt = e.getExpenseDate() != null ? e.getExpenseDate().toString() : "—";
-            double amt = e.getAmount() != null ? e.getAmount().doubleValue() : 0.0;
-
-            Cell c0 = r.createCell(6); c0.setCellValue(desc); c0.setCellStyle(z ? styles.leftZeb : styles.leftRow);
-            Cell c1 = r.createCell(7); c1.setCellValue(cat);  c1.setCellStyle(z ? styles.leftZeb : styles.leftRow);
-            Cell c2 = r.createCell(8); c2.setCellValue(dt);   c2.setCellStyle(z ? styles.intZeb : styles.intRow);
-            Cell c3 = r.createCell(9); c3.setCellValue(amt);  c3.setCellStyle(z ? styles.curZeb : styles.curRow);
-        }
-    }
-
     private void buildImportTemplateSheet(XSSFSheet sheet, ExpenseExcelStylePalette styles, LocalDate today) {
         sheet.setDisplayGridlines(true);
-        configureLandscapePrint(sheet, true);
+        ExcelExportSupport.configureLandscapePrint(sheet, true);
 
         Row h = sheet.createRow(0);
         h.setHeightInPoints(28);
@@ -469,11 +234,7 @@ public class ExpenseExcelReportGenerator implements CurrencyAwareDocumentExporte
         }
     }
 
-    private static void configureLandscapePrint(XSSFSheet sheet, boolean fitOnePageTall) {
-        ExcelExportSupport.configureLandscapePrint(sheet, fitOnePageTall);
-    }
-
-    private static String safeCategoryName(Expense exp) {
+    static String safeCategoryName(Expense exp) {
         if (exp.getCategory() == null || exp.getCategory().getName() == null || exp.getCategory().getName().isBlank()) {
             return "Uncategorized";
         }
@@ -483,5 +244,4 @@ public class ExpenseExcelReportGenerator implements CurrencyAwareDocumentExporte
     static String safeExcelText(String raw) {
         return ExcelExportSupport.safeExcelText(raw);
     }
-
 }
