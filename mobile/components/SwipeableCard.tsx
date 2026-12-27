@@ -2,8 +2,6 @@ import React, { useState, useMemo } from 'react';
 import {
   Animated,
   PanResponder,
-  Pressable,
-  StyleSheet,
   View,
   ViewStyle,
   StyleProp,
@@ -14,14 +12,10 @@ import * as Haptics from 'expo-haptics';
 import { useAuth } from '../context/AuthContext';
 import { Colors } from '../constants/theme';
 import { useWindowSizeClass } from '../hooks/useWindowSizeClass';
-import { AppTooltip } from './ui/AppTooltip';
 import { DesktopContextMenu } from './ui/DesktopContextMenu';
-import {
-  getFocusRingStyle,
-  getPointerCursorStyle,
-  readPressState,
-  usePointerAndFocusState,
-} from '../hooks/useDesktopInteractions';
+import { usePointerAndFocusState } from '../hooks/useDesktopInteractions';
+import { SwipeableCardInlineActions } from './SwipeableCardInlineActions';
+import { swipeableCardStyles as styles } from './swipeableCardStyles';
 
 interface SwipeableCardProps {
   children: React.ReactNode;
@@ -64,7 +58,23 @@ export const SwipeableCard: React.FC<SwipeableCardProps> = ({
   const deletePointer = usePointerAndFocusState(!onDelete);
   const hasActions = Boolean(onEdit || onDelete);
   const [ctxMenu, setCtxMenu] = useState<{ visible: boolean; x: number; y: number }>({ visible: false, x: 0, y: 0 });
-  const contextMenuProps = hasActions ? ({ onContextMenu: (e: { preventDefault?: () => void; nativeEvent?: { pageX?: number; pageY?: number }; clientX?: number; clientY?: number }) => { e.preventDefault?.(); setCtxMenu({ visible: true, x: e.clientX ?? e.nativeEvent?.pageX ?? 120, y: e.clientY ?? e.nativeEvent?.pageY ?? 120 }); } } as Record<string, unknown>) : {};
+  const contextMenuProps = hasActions
+    ? ({
+        onContextMenu: (e: {
+          preventDefault?: () => void;
+          nativeEvent?: { pageX?: number; pageY?: number };
+          clientX?: number;
+          clientY?: number;
+        }) => {
+          e.preventDefault?.();
+          setCtxMenu({
+            visible: true,
+            x: e.clientX ?? e.nativeEvent?.pageX ?? 120,
+            y: e.clientY ?? e.nativeEvent?.pageY ?? 120,
+          });
+        },
+      } as Record<string, unknown>)
+    : {};
   const pointerOrFocusActive =
     cardPointer.isHovered ||
     cardPointer.isFocused ||
@@ -79,15 +89,13 @@ export const SwipeableCard: React.FC<SwipeableCardProps> = ({
     () =>
       PanResponder.create({
         onStartShouldSetPanResponder: () => false,
-        onMoveShouldSetPanResponder: (_, g) => {
-          return Math.abs(g.dx) > 12 && Math.abs(g.dx) > Math.abs(g.dy) * 1.5;
-        },
+        onMoveShouldSetPanResponder: (_, g) =>
+          Math.abs(g.dx) > 12 && Math.abs(g.dx) > Math.abs(g.dy) * 1.5,
         onPanResponderGrant: () => {},
         onPanResponderMove: (_, g) => {
           const minX = onDelete ? -110 : 0;
           const maxX = onEdit ? 110 : 0;
-          const clampedX = Math.max(minX, Math.min(maxX, g.dx));
-          pan.setValue({ x: clampedX, y: 0 });
+          pan.setValue({ x: Math.max(minX, Math.min(maxX, g.dx)), y: 0 });
         },
         onPanResponderRelease: (_, g) => {
           if (onDelete && g.dx < -70) {
@@ -111,35 +119,11 @@ export const SwipeableCard: React.FC<SwipeableCardProps> = ({
     [onDelete, onEdit, pan]
   );
 
-  const bgOpacity = pan.x.interpolate({
-    inputRange: [-50, -10, 0, 10, 50],
-    outputRange: [1, 0.2, 0, 0.2, 1],
-    extrapolate: 'clamp',
-  });
-
-  const deleteOpacity = pan.x.interpolate({
-    inputRange: [-80, -25, 0],
-    outputRange: [1, 0.4, 0],
-    extrapolate: 'clamp',
-  });
-
-  const deleteScale = pan.x.interpolate({
-    inputRange: [-80, 0],
-    outputRange: [1, 0.85],
-    extrapolate: 'clamp',
-  });
-
-  const editOpacity = pan.x.interpolate({
-    inputRange: [0, 25, 80],
-    outputRange: [0, 0.4, 1],
-    extrapolate: 'clamp',
-  });
-
-  const editScale = pan.x.interpolate({
-    inputRange: [0, 80],
-    outputRange: [0.85, 1],
-    extrapolate: 'clamp',
-  });
+  const bgOpacity = pan.x.interpolate({ inputRange: [-50, -10, 0, 10, 50], outputRange: [1, 0.2, 0, 0.2, 1], extrapolate: 'clamp' });
+  const deleteOpacity = pan.x.interpolate({ inputRange: [-80, -25, 0], outputRange: [1, 0.4, 0], extrapolate: 'clamp' });
+  const deleteScale = pan.x.interpolate({ inputRange: [-80, 0], outputRange: [1, 0.85], extrapolate: 'clamp' });
+  const editOpacity = pan.x.interpolate({ inputRange: [0, 25, 80], outputRange: [0, 0.4, 1], extrapolate: 'clamp' });
+  const editScale = pan.x.interpolate({ inputRange: [0, 80], outputRange: [0.85, 1], extrapolate: 'clamp' });
 
   const handleInlineEdit = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
@@ -221,169 +205,22 @@ export const SwipeableCard: React.FC<SwipeableCardProps> = ({
       onAccessibilityAction={handleAccessibilityAction}
     >
       <View style={styles.inlineContent}>{swipeContent}</View>
-      <View style={styles.inlineActions}>
-        {onEdit ? (
-          <AppTooltip label={editLabel} colors={c} placement="top" disabled={isAtLeastLarge}>
-          <Pressable
-            focusable
-            {...editPointer.interactiveHandlers}
-            accessibilityRole="button"
-            accessibilityLabel={editLabel}
-            onPress={handleInlineEdit}
-            style={(pressState) => {
-              const { pressed, hovered, focused } = readPressState(pressState, editPointer);
-              return [
-                styles.inlineBtn,
-                getPointerCursorStyle(false),
-                isAtLeastLarge && styles.inlineBtnLabeled,
-                {
-                  backgroundColor: hovered || pressed ? c.fillStrong : c.surface,
-                  borderColor: hovered || focused ? resolvedEditBg : c.border,
-                },
-                pressed && styles.inlineBtnPressed,
-                getFocusRingStyle(focused, resolvedEditBg, 11),
-              ];
-            }}
-          >
-            <Ionicons name="pencil-outline" size={16} color={resolvedEditBg} />
-            {isAtLeastLarge ? (
-              <Text style={[styles.inlineBtnText, { color: c.text }]} numberOfLines={1}>
-                {editLabel}
-              </Text>
-            ) : null}
-          </Pressable>
-          </AppTooltip>
-        ) : null}
-
-        {onDelete ? (
-          <AppTooltip label={deleteLabel} colors={c} placement="top" disabled={isAtLeastLarge}>
-          <Pressable
-            focusable
-            {...deletePointer.interactiveHandlers}
-            accessibilityRole="button"
-            accessibilityLabel={deleteLabel}
-            onPress={handleInlineDelete}
-            style={(pressState) => {
-              const { pressed, hovered, focused } = readPressState(pressState, deletePointer);
-              return [
-                styles.inlineBtn,
-                getPointerCursorStyle(false),
-                isAtLeastLarge && styles.inlineBtnLabeled,
-                {
-                  backgroundColor: hovered || pressed ? resolvedDeleteBg : c.surface,
-                  borderColor: hovered || pressed || focused ? resolvedDeleteBg : c.border,
-                },
-                pressed && styles.inlineBtnPressed,
-                getFocusRingStyle(focused, resolvedDeleteBg, 11),
-              ];
-            }}
-          >
-            {(pressState) => {
-              const { pressed, hovered: isHovered } = readPressState(pressState, deletePointer);
-              const iconColor = isHovered || pressed ? resolvedDeleteColor : resolvedDeleteBg;
-              return (
-                <>
-                  <Ionicons name="trash-outline" size={16} color={iconColor} />
-                  {isAtLeastLarge ? (
-                    <Text
-                      style={[
-                        styles.inlineBtnText,
-                        { color: isHovered || pressed ? resolvedDeleteColor : c.text },
-                      ]}
-                      numberOfLines={1}
-                    >
-                      {deleteLabel}
-                    </Text>
-                  ) : null}
-                </>
-              );
-            }}
-          </Pressable>
-          </AppTooltip>
-        ) : null}
-      </View>
+      <SwipeableCardInlineActions
+        colors={c}
+        isAtLeastLarge={isAtLeastLarge}
+        onEdit={onEdit}
+        onDelete={onDelete}
+        editLabel={editLabel}
+        deleteLabel={deleteLabel}
+        resolvedEditBg={resolvedEditBg}
+        resolvedDeleteBg={resolvedDeleteBg}
+        resolvedDeleteColor={resolvedDeleteColor}
+        editPointer={editPointer}
+        deletePointer={deletePointer}
+        onInlineEdit={handleInlineEdit}
+        onInlineDelete={handleInlineDelete}
+      />
       {contextMenuElement}
     </View>
   );
 };
-
-const styles = StyleSheet.create({
-  wrapper: {
-    position: 'relative',
-    overflow: 'hidden',
-    borderRadius: 16,
-    marginBottom: 8,
-  },
-  wrapperInline: {
-    marginBottom: 0,
-  },
-  inlineRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginBottom: 8,
-  },
-  inlineContent: {
-    flex: 1,
-    minWidth: 0,
-  },
-  inlineActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    flexShrink: 0,
-  },
-  inlineBtn: {
-    minWidth: 38,
-    minHeight: 38,
-    paddingHorizontal: 10,
-    borderRadius: 11,
-    borderWidth: StyleSheet.hairlineWidth,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-  },
-  inlineBtnLabeled: {
-    paddingHorizontal: 12,
-  },
-  inlineBtnPressed: {
-    opacity: 0.85,
-  },
-  inlineBtnText: {
-    fontSize: 12.5,
-    fontWeight: '600',
-    letterSpacing: 0.1,
-  },
-  background: {
-    ...StyleSheet.absoluteFill,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    borderRadius: 16,
-    borderWidth: 1,
-    paddingHorizontal: 16,
-  },
-  actionLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 8,
-    paddingHorizontal: 14,
-    borderRadius: 10,
-    gap: 6,
-  },
-  actionRight: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 8,
-    paddingHorizontal: 14,
-    borderRadius: 10,
-    gap: 6,
-    marginLeft: 'auto',
-  },
-  actionText: {
-    fontSize: 12,
-    fontWeight: '700',
-    letterSpacing: 0.2,
-  },
-});
