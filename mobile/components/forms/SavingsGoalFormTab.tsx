@@ -9,18 +9,14 @@
  * ```
  */
 import React, { memo } from 'react';
-import {
-  View,
-  TouchableOpacity,
-} from 'react-native';
+import { View, TouchableOpacity } from 'react-native';
 import { AppButton, LuxurySwitch } from '../ui';
 import { ThemedTextInput as TextInput, ThemedText as Text } from '../ThemedText';
 import { Ionicons } from '@expo/vector-icons';
-import * as Haptics from 'expo-haptics';
 import { StaggeredView } from '../StaggeredView';
 import { ThemeColors, ensureColorContrast } from '../../constants/theme';
 import { formStyles as styles } from './formStyles';
-
+import { SavingsGoalRecurringSection } from './SavingsGoalRecurringSection';
 import { useSavingsGoalForm } from '../../hooks/useSavingsGoalForm';
 
 export interface SavingsGoalFormTabProps {
@@ -152,13 +148,7 @@ export const SavingsGoalFormTab = memo(function SavingsGoalFormTab(props: Saving
           <TouchableOpacity
             activeOpacity={0.8}
             onPress={onPickDate}
-            style={[
-              styles.inputWrap,
-              {
-                backgroundColor: c.inputBg,
-                justifyContent: 'space-between',
-              },
-            ]}
+            style={[styles.inputWrap, { backgroundColor: c.inputBg, justifyContent: 'space-between' }]}
           >
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
               <Ionicons name="calendar-outline" size={18} color={warnInk} />
@@ -196,81 +186,19 @@ export const SavingsGoalFormTab = memo(function SavingsGoalFormTab(props: Saving
           />
         </View>
 
-        {/* Recurring Installment Configuration Panel */}
         {goalIsRecurring && (
-          <View style={[styles.recurringBox, { backgroundColor: c.inputBg }]}>
-            <View style={styles.fieldGroup}>
-              <Text style={[styles.fieldLabel, { color: warnInk }]}>Installment amount ({currSymbol})</Text>
-              <View style={[styles.amountInputWrap, { backgroundColor: c.card }]}>
-                <Text style={[styles.currencyPrefix, { color: warnOnCard }]}>{currSymbol}</Text>
-                <TextInput
-                  style={[styles.amountInput, { color: c.text }]}
-                  placeholder="1000.00"
-                  placeholderTextColor={c.textMuted}
-                  keyboardType="decimal-pad"
-                  value={goalRecurringAmount}
-                  onChangeText={setGoalRecurringAmount}
-                />
-              </View>
-            </View>
-
-            <View style={styles.fieldGroup}>
-              <Text style={[styles.recurringBoxLabel, { color: c.textMuted }]}>Deposit schedule</Text>
-              <View style={styles.freqRow}>
-                {['MONTHLY', 'WEEKLY', 'BI_WEEKLY', 'YEARLY', 'CUSTOM'].map((freq) => {
-                  const isSel = goalFrequency === freq;
-                  return (
-                    <TouchableOpacity
-                      key={freq}
-                      activeOpacity={0.8}
-                      onPress={() => {
-                        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-                        setGoalFrequency(freq);
-                      }}
-                      style={[
-                        styles.freqChip,
-                        {
-                          backgroundColor: isSel ? c.warning : c.card,
-                        },
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          styles.freqChipText,
-                          {
-                            color: isSel ? c.onWarning : c.text,
-                            fontWeight: isSel ? '700' : '500',
-                          },
-                        ]}
-                      >
-                        {(freq.charAt(0) + freq.slice(1).toLowerCase()).replace('_', '-')}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-            </View>
-
-            {goalFrequency === 'CUSTOM' && (
-              <View style={styles.fieldGroup}>
-                <Text style={[styles.recurringBoxLabel, { color: c.textMuted }]}>Repeat every (days)</Text>
-                <TextInput
-                  style={[
-                    styles.customDaysInput,
-                    {
-                      backgroundColor: c.card,
-                      color: c.text,
-                    },
-                  ]}
-                  placeholder="e.g. 30"
-                  placeholderTextColor={c.textMuted}
-                  keyboardType="number-pad"
-                  value={goalIntervalDays}
-                  onChangeText={setGoalIntervalDays}
-                />
-              </View>
-            )}
-          </View>
+          <SavingsGoalRecurringSection
+            colors={c}
+            currSymbol={currSymbol}
+            warnInk={warnInk}
+            warnOnCard={warnOnCard}
+            goalRecurringAmount={goalRecurringAmount}
+            setGoalRecurringAmount={setGoalRecurringAmount}
+            goalFrequency={goalFrequency}
+            setGoalFrequency={setGoalFrequency}
+            goalIntervalDays={goalIntervalDays}
+            setGoalIntervalDays={setGoalIntervalDays}
+          />
         )}
 
         {!!submitError && (
