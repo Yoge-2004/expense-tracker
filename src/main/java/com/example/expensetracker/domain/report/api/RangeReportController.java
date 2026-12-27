@@ -20,8 +20,6 @@ import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.http.ContentDisposition;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -29,9 +27,6 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-
-import java.util.Locale;
-import java.util.regex.Pattern;
 
 /**
  * REST controller exposing executive date-range financial exports.
@@ -51,13 +46,6 @@ import java.util.regex.Pattern;
 @RequestMapping({"/api/reports", "/api/expenses"})
 public class RangeReportController {
 
-    private static final String DEFAULT_CURRENCY = "INR";
-    private static final Pattern ISO_CURRENCY_PATTERN = Pattern.compile("^[A-Z]{3}$");
-    private static final String CACHE_CONTROL_NO_STORE = "no-store";
-    private static final String PRAGMA_NO_CACHE = "no-cache";
-    private static final String NOSNIFF_HEADER = "X-Content-Type-Options";
-    private static final String NOSNIFF_VALUE = "nosniff";
-    private static final int MAX_LOG_TOKEN_LENGTH = 32;
     private static final String XLSX_MEDIA_TYPE =
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
@@ -172,13 +160,14 @@ public class RangeReportController {
                 .orElseThrow(() -> new IllegalArgumentException(
                         "Unsupported report format: " + sanitizeToken(format)));
         String requestedCurrency = (currency != null && !currency.isBlank())
-                ? validateCurrency(currency)
+                ? RangeReportExportSupport.validateCurrency(currency)
                 : null;
 
-        User user = user(userId);
+        User user = users.findById(userId)
+                .orElseThrow(() -> new IllegalArgumentException("User not found"));
         String resolvedCurrency = requestedCurrency != null
                 ? requestedCurrency
-                : resolveUserCurrency(user);
+                : RangeReportExportSupport.resolveUserCurrency(user);
         String safeFormat = sanitizeToken(strategy.format());
 
         log.info("Generating executive {} report for userId={}, range='{}', currency='{}'",
@@ -186,68 +175,14 @@ public class RangeReportController {
         ExecutiveReportData data = executiveReportService.loadReportData(user, range);
         byte[] raw = strategy.generate(data, range, resolvedCurrency, user.getName());
         byte[] bytes = raw != null ? raw : new byte[0];
-        String filename = resolveFilename(filenameOverride, strategy, range, safeFormat);
+        String filename = RangeReportExportSupport.resolveFilename(filenameOverride, strategy, range, safeFormat);
         log.info("Executive {} report generated for userId={}, size={} bytes",
                 safeFormat, userId, bytes.length);
 
-        return ResponseEntity.ok()
-                .header(HttpHeaders.CACHE_CONTROL, CACHE_CONTROL_NO_STORE)
-                .header(HttpHeaders.PRAGMA, PRAGMA_NO_CACHE)
-                .header(NOSNIFF_HEADER, NOSNIFF_VALUE)
-                .contentType(strategy.mediaType())
-                .contentLength(bytes.length)
-                .header(HttpHeaders.CONTENT_DISPOSITION,
-                        ContentDisposition.attachment().filename(filename).build().toString())
-                .body(bytes);
-    }
-
-    private User user(Long id) {
-        return users.findById(id)
-                .orElseThrow(() -> new IllegalArgumentException("User not found"));
-    }
-
-    private static String validateCurrency(String currency) {
-        String normalized = currency.trim().toUpperCase(Locale.ROOT);
-        if (!ISO_CURRENCY_PATTERN.matcher(normalized).matches()) {
-            throw new IllegalArgumentException("Currency must be a 3-letter ISO 4217 code");
-        }
-        return normalized;
-    }
-
-    private static String resolveUserCurrency(User user) {
-        if (user.getCurrency() != null && !user.getCurrency().isBlank()) {
-            String candidate = user.getCurrency().trim().toUpperCase(Locale.ROOT);
-            if (ISO_CURRENCY_PATTERN.matcher(candidate).matches()) {
-                return candidate;
-            }
-        }
-        return DEFAULT_CURRENCY;
-    }
-
-    private static String resolveFilename(
-            String filenameOverride, ReportExportStrategy strategy, ExecutiveReportDateRange range, String safeFormat) {
-        String candidate = filenameOverride != null ? filenameOverride : strategy.filename(range);
-        if (candidate != null && !candidate.isBlank()) {
-            return candidate;
-        }
-        return "executive-report." + (safeFormat.isEmpty() ? "bin" : safeFormat);
+        return RangeReportExportSupport.buildAttachmentResponse(bytes, strategy.mediaType(), filename);
     }
 
     static String sanitizeToken(String value) {
-        if (value == null) {
-            return "";
-        }
-        StringBuilder sb = new StringBuilder(Math.min(value.length(), MAX_LOG_TOKEN_LENGTH));
-        for (int i = 0; i < value.length(); i++) {
-            char c = value.charAt(i);
-            if (!Character.isISOControl(c)) {
-                if (sb.length() >= MAX_LOG_TOKEN_LENGTH) {
-                    sb.append("...");
-                    break;
-                }
-                sb.append(c);
-            }
-        }
-        return sb.toString();
+        return RangeReportExportSupport.sanitizeToken(value);
     }
 }
