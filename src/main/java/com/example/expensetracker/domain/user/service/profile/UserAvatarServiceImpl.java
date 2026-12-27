@@ -1,31 +1,11 @@
 package com.example.expensetracker.domain.user.service.profile;
 
 import com.example.expensetracker.domain.user.model.User;
+import com.example.expensetracker.domain.user.service.profile.AvatarImageCodec.EncodedAvatar;
 import com.example.expensetracker.infrastructure.exception.FileStorageException;
 import com.example.expensetracker.infrastructure.logging.LoggingUtils;
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.stereotype.Service;
-import org.springframework.web.multipart.MultipartFile;
-
-import javax.imageio.IIOException;
-import javax.imageio.IIOImage;
-import javax.imageio.ImageIO;
-import javax.imageio.ImageReader;
-import javax.imageio.ImageWriteParam;
-import javax.imageio.ImageWriter;
-import javax.imageio.stream.ImageInputStream;
-import javax.imageio.stream.ImageOutputStream;
-import java.awt.Color;
-import java.awt.Graphics2D;
-import java.awt.RenderingHints;
-import java.awt.image.BufferedImage;
-import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
@@ -34,17 +14,18 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.time.Clock;
 import java.time.Instant;
-import java.util.Arrays;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
-import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+import org.springframework.web.multipart.MultipartFile;
 
 /**
  * Production implementation of {@link UserAvatarService} handling avatar
- * disk I/O, resizing, bilinear filtering, and JPEG/PNG compression.
+ * disk I/O, atomic replacement, and safe external redirect lookup.
  */
 @Slf4j
 @Service
@@ -52,16 +33,7 @@ public class UserAvatarServiceImpl implements UserAvatarService {
 
     private static final long MAX_UPLOAD_BYTES = 5L * 1024 * 1024;
     private static final long MAX_META_BYTES = 128L;
-    private static final long MAX_IMAGE_PIXELS = 16_777_216L;
-    private static final int MAX_IMAGE_DIMENSION = 8_192;
-    private static final int AVATAR_DIMENSION = 256;
     private static final List<String> AVATAR_EXTENSIONS = List.of(".jpg", ".png", ".webp", ".gif", ".img");
-    private static final Set<String> ALLOWED_EXTERNAL_HOSTS = Set.of(
-            "lh3.googleusercontent.com",
-            "avatars.githubusercontent.com",
-            "secure.gravatar.com",
-            "www.gravatar.com"
-    );
 
     private final UserProfileService userService;
     private final Path avatarDir;
@@ -103,7 +75,7 @@ public class UserAvatarServiceImpl implements UserAvatarService {
 
         try {
             byte[] rawBytes = readBoundedBytes(file);
-            EncodedAvatar encodedAvatar = encodeAvatar(rawBytes);
+            EncodedAvatar encodedAvatar = AvatarImageCodec.encodeAvatar(rawBytes);
             Files.createDirectories(avatarDir);
 
             Path targetFile = avatarDir.resolve("user_" + userId + encodedAvatar.extension());
@@ -139,7 +111,8 @@ public class UserAvatarServiceImpl implements UserAvatarService {
                     }
                     byte[] data = Files.readAllBytes(file);
                     Path metaFile = avatarDir.resolve("user_" + userId + ".meta");
-                    String contentType = contentTypeForExtension(ext);
+                    String expectedType = AvatarImageCodec.contentTypeForExtension(ext);
+                    String contentType = expectedType;
                     if (Files.isRegularFile(metaFile, LinkOption.NOFOLLOW_LINKS)
                             && Files.size(metaFile) <= MAX_META_BYTES) {
                         String savedType = Files.readString(metaFile, StandardCharsets.UTF_8)
@@ -148,7 +121,7 @@ public class UserAvatarServiceImpl implements UserAvatarService {
                             contentType = savedType;
                         }
                     }
-                    if (!contentType.equals(contentTypeForExtension(ext))) continue;
+                    if (!contentType.equals(expectedType)) continue;
                     return Optional.of(new AvatarContent(data, contentType, null));
                 } catch (IOException ex) {
                     log.warn("Could not read avatar file {} for userId={}: {}", file, userId, ex.getMessage());
@@ -166,7 +139,6 @@ public class UserAvatarServiceImpl implements UserAvatarService {
             log.warn("Blocked untrusted external avatar redirect for userId={}: {}",
                     userId, LoggingUtils.sanitize(profileUrl));
         }
-
         return Optional.empty();
     }
 
@@ -222,140 +194,6 @@ public class UserAvatarServiceImpl implements UserAvatarService {
     }
 
     static boolean isSafeExternalAvatarUrl(String profileUrl) {
-        if (profileUrl == null || profileUrl.isBlank()) {
-            return false;
-        }
-        for (int i = 0; i < profileUrl.length(); i++) {
-            char ch = profileUrl.charAt(i);
-            if (ch <= 0x1F || ch == 0x7F || Character.isWhitespace(ch)) {
-                return false;
-            }
-        }
-        try {
-            URI uri = URI.create(profileUrl);
-            if (!"https".equalsIgnoreCase(uri.getScheme())) {
-                return false;
-            }
-            if (uri.getUserInfo() != null || uri.getPort() != -1) {
-                return false;
-            }
-            String host = uri.getHost();
-            if (host == null || !ALLOWED_EXTERNAL_HOSTS.contains(host.toLowerCase(Locale.ROOT))) {
-                return false;
-            }
-            String path = uri.getRawPath();
-            return path != null && path.startsWith("/");
-        } catch (IllegalArgumentException _) {
-            return false;
-        }
-    }
-
-    private EncodedAvatar encodeAvatar(byte[] rawBytes) throws IOException {
-        if (rawBytes.length == 0) throw new IllegalArgumentException("Avatar file must not be empty");
-        try (ImageInputStream input = ImageIO.createImageInputStream(new ByteArrayInputStream(rawBytes))) {
-            if (input == null) throw new IllegalArgumentException("Avatar must be a valid JPEG, PNG, or GIF image");
-            Iterator<ImageReader> readers = ImageIO.getImageReaders(input);
-            if (!readers.hasNext()) throw new IllegalArgumentException("Avatar must be a valid JPEG, PNG, or GIF image");
-            ImageReader reader = readers.next();
-            try {
-                reader.setInput(input, true, true);
-                String format = reader.getFormatName().toLowerCase(Locale.ROOT);
-                if (!List.of("jpeg", "jpg", "png", "gif").contains(format)) {
-                    throw new IllegalArgumentException("Only JPEG, PNG, and GIF avatars are supported");
-                }
-                int width = reader.getWidth(0);
-                int height = reader.getHeight(0);
-                if (width <= 0 || height <= 0 || width > MAX_IMAGE_DIMENSION || height > MAX_IMAGE_DIMENSION
-                        || (long) width * height > MAX_IMAGE_PIXELS) {
-                    throw new IllegalArgumentException("Avatar dimensions exceed the supported limit");
-                }
-                BufferedImage original = reader.read(0);
-                if (original == null) throw new IllegalArgumentException("Avatar image could not be decoded");
-                boolean keepAlpha = format.equals("png") && original.getColorModel().hasAlpha();
-                int targetWidth = Math.min(width, AVATAR_DIMENSION);
-                int targetHeight = Math.min(height, AVATAR_DIMENSION);
-                if (width > height) targetHeight = Math.max(1, (int) Math.round((double) height * targetWidth / width));
-                else targetWidth = Math.max(1, (int) Math.round((double) width * targetHeight / height));
-
-                int imageType = keepAlpha ? BufferedImage.TYPE_INT_ARGB : BufferedImage.TYPE_INT_RGB;
-                BufferedImage resized = new BufferedImage(targetWidth, targetHeight, imageType);
-                Graphics2D graphics = resized.createGraphics();
-                try {
-                    graphics.setRenderingHint(RenderingHints.KEY_INTERPOLATION,
-                            RenderingHints.VALUE_INTERPOLATION_BILINEAR);
-                    graphics.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
-                    graphics.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-                    if (!keepAlpha) {
-                        graphics.setColor(Color.WHITE);
-                        graphics.fillRect(0, 0, targetWidth, targetHeight);
-                    }
-                    graphics.drawImage(original, 0, 0, targetWidth, targetHeight, null);
-                } finally {
-                    graphics.dispose();
-                }
-                String outputFormat = keepAlpha ? "png" : "jpg";
-                ByteArrayOutputStream output = new ByteArrayOutputStream();
-                if (keepAlpha) {
-                    ImageIO.write(resized, outputFormat, output);
-                } else {
-                    Iterator<ImageWriter> writers = ImageIO.getImageWritersByFormatName(outputFormat);
-                    if (!writers.hasNext()) throw new IOException("No JPEG encoder is available");
-                    ImageWriter writer = writers.next();
-                    try (ImageOutputStream imageOutput = ImageIO.createImageOutputStream(output)) {
-                        writer.setOutput(imageOutput);
-                        ImageWriteParam parameters = writer.getDefaultWriteParam();
-                        if (parameters.canWriteCompressed()) {
-                            parameters.setCompressionMode(ImageWriteParam.MODE_EXPLICIT);
-                            parameters.setCompressionQuality(0.82f);
-                        }
-                        writer.write(null, new IIOImage(resized, null, null), parameters);
-                    } finally {
-                        writer.dispose();
-                    }
-                }
-                String contentType = keepAlpha ? "image/png" : "image/jpeg";
-                String extension = keepAlpha ? ".png" : ".jpg";
-                log.debug("Normalized avatar from {}x{} {} to {}x{} {}", width, height, format,
-                        targetWidth, targetHeight, contentType);
-                return new EncodedAvatar(output.toByteArray(), contentType, extension);
-            } catch (IIOException e) {
-                throw new IllegalArgumentException("Avatar image is corrupted or unreadable", e);
-            } finally {
-                reader.dispose();
-            }
-        }
-    }
-
-    private String contentTypeForExtension(String extension) {
-        return switch (extension) {
-            case ".png" -> "image/png";
-            case ".webp" -> "image/webp";
-            case ".gif" -> "image/gif";
-            case ".img" -> "application/octet-stream";
-            default -> "image/jpeg";
-        };
-    }
-
-    private record EncodedAvatar(byte[] bytes, String contentType, String extension) {
-        @Override
-        public boolean equals(Object other) {
-            return other instanceof EncodedAvatar that
-                    && Arrays.equals(bytes, that.bytes)
-                    && Objects.equals(contentType, that.contentType)
-                    && Objects.equals(extension, that.extension);
-        }
-
-        @Override
-        public int hashCode() {
-            int result = Objects.hash(contentType, extension);
-            return 31 * result + Arrays.hashCode(bytes);
-        }
-
-        @Override
-        public String toString() {
-            return "EncodedAvatar[bytesLength=" + (bytes != null ? bytes.length : 0)
-                    + ", contentType=" + contentType
-                    + ", extension=" + extension + "]";
-        }
+        return AvatarImageCodec.isSafeExternalAvatarUrl(profileUrl);
     }
 }
