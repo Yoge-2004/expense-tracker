@@ -3,7 +3,7 @@
  * @description Interactive Drag-to-Reorder, Hide/Show, Collapsible Sections & Live Density Customizer for Dashboard Persists user's custom cockpit layout cleanly in localStorage.
  * @exports initWorkspaceCustomizer
  */
-import { esc } from "../core/formatters.js";
+import { esc } from "../../core/formatters.js";
 import {
   bindSectionDragReorder,
   injectWorkspaceCustomizerStyles,

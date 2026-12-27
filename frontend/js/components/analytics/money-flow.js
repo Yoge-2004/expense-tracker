@@ -3,8 +3,8 @@
  * @description Monthly Cash Balance Navigator
  * @exports MoneyFlow
  */
-import { formatMoney, esc } from "../core/formatters.js";
-import { earnedTotal, effectiveMonth, netSpent, parseIsoDay } from "../core/finance-math.js";
+import { formatMoney, esc } from "../../core/formatters.js";
+import { earnedTotal, effectiveMonth, netSpent, parseIsoDay } from "../../core/finance-math.js";
 
 export class MoneyFlow {
   constructor() {

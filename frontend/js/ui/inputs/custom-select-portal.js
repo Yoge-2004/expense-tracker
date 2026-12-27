@@ -2,7 +2,7 @@
  * @module ui/custom-select-portal
  * @description Style injection, viewport-safe positioning, and option rendering helpers for custom-select.
  */
-import { esc } from "../core/formatters.js";
+import { esc } from "../../core/formatters.js";
 
 export function ensureCustomSelectStyles() {
   if (document.getElementById("customSelectStyles")) return false;

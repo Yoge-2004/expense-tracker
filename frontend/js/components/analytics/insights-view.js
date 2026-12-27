@@ -3,8 +3,8 @@
  * @description Financial Health Gauge & Actionable Insights Engine
  * @exports InsightsView
  */
-import { formatMoney, esc } from "../core/formatters.js";
-import { earnedTotal, netSpent, recurringMonthlyTotal, parseIsoDay, computeDailyBurnRate } from "../core/finance-math.js";
+import { formatMoney, esc } from "../../core/formatters.js";
+import { earnedTotal, netSpent, recurringMonthlyTotal, parseIsoDay, computeDailyBurnRate } from "../../core/finance-math.js";
 
 function computeWeekendStats(expenses = [], today = new Date()) {
   let wknd = 0;

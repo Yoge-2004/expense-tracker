@@ -2,7 +2,7 @@
  * @module ui/report-viewer-renderers
  * @description Built-in format renderers (HTML, PDF, CSV, JSON, XLSX) registered with `report-viewer`.
  */
-import { esc } from "../core/formatters.js";
+import { esc } from "../../core/formatters.js";
 import { colIndexToLetter, formatExcelNumber, parseXlsxBlob } from "./xlsx-parser.js";
 import { enhanceHtmlForResponsivePreview } from "./report-viewer-styles.js";
 

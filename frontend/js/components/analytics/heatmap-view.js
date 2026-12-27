@@ -3,8 +3,8 @@
  * @description 12-Week Daily Spend Intensity Heatmap Mosaic With Zero-Click Hover Readout & 3-Metric Cadence Footer
  * @exports HeatmapView
  */
-import { formatMoney, esc } from "../core/formatters.js";
-import { parseIsoDay } from "../core/finance-math.js";
+import { formatMoney, esc } from "../../core/formatters.js";
+import { parseIsoDay } from "../../core/finance-math.js";
 
 export class HeatmapView {
   render(expenses = [], currency = "INR") {

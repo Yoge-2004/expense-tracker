@@ -3,8 +3,8 @@
  * @description 5-Mode Python ML Suite (100% Exact FastAPI/Spring Schema) Matches MlInferenceController.java: - /api/ml/classify           -> { text } - /api/ml/merchants/match    -> { query, top_k: 5 } - /api/ml/duplicates/check   -> { query, candidates: string[], threshold: 0.70, top_k: 5 } - /api/ml/anomalies/score    -> { transactions: [{ amount, category, description }] } - /api/ml/forecast/spending  -> { horizon_days: 30, history: [{ date, amount }] }
  * @exports MlSuite
  */
-import { esc, formatMoney } from "../core/formatters.js";
-import { parseIsoDay } from "../core/finance-math.js";
+import { esc, formatMoney } from "../../core/formatters.js";
+import { parseIsoDay } from "../../core/finance-math.js";
 
 export class MlSuite {
   constructor(finance, toast, getExpenses = () => []) {

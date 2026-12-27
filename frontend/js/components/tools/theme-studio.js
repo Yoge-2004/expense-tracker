@@ -3,7 +3,7 @@
  * @description 6 Palettes, Wallpaper Upload+URL Extraction, Opacity/Blur & Custom Fonts
  * @exports ThemeStudio
  */
-import { esc } from "../core/formatters.js";
+import { esc } from "../../core/formatters.js";
 
 export class ThemeStudio {
   constructor(themeEngine, toast) {

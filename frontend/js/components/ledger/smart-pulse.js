@@ -4,8 +4,8 @@
  * @exports parseNaturalExpense
  * @exports SmartPulseBar
  */
-import { formatMoney, esc } from "../core/formatters.js";
-import { computeDailyBurnRate } from "../core/finance-math.js";
+import { formatMoney, esc } from "../../core/formatters.js";
+import { computeDailyBurnRate } from "../../core/finance-math.js";
 import { parseNaturalExpense } from "./smart-pulse-parser.js";
 
 export { parseNaturalExpense };

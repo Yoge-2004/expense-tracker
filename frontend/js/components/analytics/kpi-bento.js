@@ -3,8 +3,8 @@
  * @description Spatial Net Liquidity Vault & Animated 2x2 KPI Bento
  * @exports KpiBento
  */
-import { formatMoney } from "../core/formatters.js";
-import { earnedTotal, netSpent, resolveRecurringList, recurringMonthlyTotal, computeDailyBurnRate } from "../core/finance-math.js";
+import { formatMoney } from "../../core/formatters.js";
+import { earnedTotal, netSpent, resolveRecurringList, recurringMonthlyTotal, computeDailyBurnRate } from "../../core/finance-math.js";
 
 const _prevVals = new Map();
 const _rafIds = new Map();

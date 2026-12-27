@@ -3,8 +3,8 @@
  * @description Dual Non-Clipping Ledger with Windowed Pagination (50 rows/page), Debounced Filtering, and Full Edit/Delete/Split & Payment Method Badges
  * @exports LedgerView
  */
-import { esc } from "../core/formatters.js";
-import { parseIsoDay } from "../core/finance-math.js";
+import { esc } from "../../core/formatters.js";
+import { parseIsoDay } from "../../core/finance-math.js";
 import { renderExpenseRowsHtml, renderIncomeRowsHtml } from "./ledger-row-templates.js";
 
 const PAGE_SIZE = 50;

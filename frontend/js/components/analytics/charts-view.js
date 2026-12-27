@@ -3,7 +3,7 @@
  * @description Full 5-Chart Multi-Color Luxury Suite
  * @exports ChartsView
  */
-import { parseIsoDay } from "../core/finance-math.js";
+import { parseIsoDay } from "../../core/finance-math.js";
 
 export class ChartsView {
   constructor(bus) {

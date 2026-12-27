@@ -2,9 +2,9 @@
  * @module components/ledger-row-templates
  * @description Pure HTML template builders for expense and income rows in LedgerView.
  */
-import { formatMoney, formatDate, esc } from "../core/formatters.js";
-import { kindOfIncome } from "../core/finance-math.js";
-import { getCategoryMeta, UI_ICONS } from "../core/icons.js";
+import { formatMoney, formatDate, esc } from "../../core/formatters.js";
+import { kindOfIncome } from "../../core/finance-math.js";
+import { getCategoryMeta, UI_ICONS } from "../../core/icons.js";
 
 function loadMoreHtml(attr, remaining, pageSize) {
   if (remaining <= 0) return "";

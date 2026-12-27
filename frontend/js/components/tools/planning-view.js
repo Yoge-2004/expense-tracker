@@ -3,8 +3,8 @@
  * @description Full CRUD Budgets, Savings Goals & Peer Loans (+ Metrics)
  * @exports PlanningView
  */
-import { formatMoney, formatDate, esc } from "../core/formatters.js";
-import { getCategoryMeta, UI_ICONS } from "../core/icons.js";
+import { formatMoney, formatDate, esc } from "../../core/formatters.js";
+import { getCategoryMeta, UI_ICONS } from "../../core/icons.js";
 
 export class PlanningView {
   constructor(bus) {

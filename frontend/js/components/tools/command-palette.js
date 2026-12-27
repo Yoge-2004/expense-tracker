@@ -3,7 +3,7 @@
  * @description Global Ctrl+K Command Palette & Spatial Shortcuts
  * @exports CommandPalette
  */
-import { esc } from "../core/formatters.js";
+import { esc } from "../../core/formatters.js";
 
 export class CommandPalette {
   constructor(modal, actions = []) {
