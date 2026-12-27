@@ -52,7 +52,7 @@
   <g transform="translate(36, 246)">
     <rect width="258" height="74" rx="14" fill="#151221" stroke="#A78BFA" stroke-opacity="0.55"/>
     <text x="16" y="27" class="sans" font-size="14" font-weight="800" fill="#EDE9FE">Mobile Native App</text>
-    <text x="16" y="46" class="mono" font-size="10" fill="#C4B5FD">Expo 58 • RN 0.88 • APK Updater</text>
+    <text x="16" y="46" class="mono" font-size="10" fill="#C4B5FD">Expo 59 • RN 0.89 • APK Updater</text>
     <text x="16" y="61" class="mono" font-size="9.2" fill="#94A3B8">Closed-app SMS/UPI Capture • Vault</text>
   </g>
 
