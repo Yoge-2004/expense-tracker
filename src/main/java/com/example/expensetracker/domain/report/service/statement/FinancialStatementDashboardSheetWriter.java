@@ -1,38 +1,41 @@
 package com.example.expensetracker.domain.report.service.statement;
 
 import com.example.expensetracker.common.format.CurrencyFormats;
-import com.example.expensetracker.domain.user.model.User;
 import java.awt.Color;
 import java.time.Clock;
 import java.time.LocalDate;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
-import java.util.NavigableMap;
 import java.util.Objects;
 import org.apache.poi.ss.usermodel.DataFormat;
 import org.apache.poi.ss.usermodel.HorizontalAlignment;
-import org.apache.poi.ss.usermodel.Row;
-import org.apache.poi.ss.util.CellRangeAddress;
 import org.apache.poi.xssf.usermodel.DefaultIndexedColorMap;
 import org.apache.poi.xssf.usermodel.XSSFCellStyle;
 import org.apache.poi.xssf.usermodel.XSSFSheet;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
-/** Renders the executive dashboard sheet and its charts from precomputed report data. */
+/**
+ * Orchestrates rendering of the executive dashboard sheet and its charts from precomputed
+ * report data by delegating section layout to focused package-private sheet writers.
+ */
 @Component
 public class FinancialStatementDashboardSheetWriter {
 
-    private static final float MAX_EXCEL_ROW_HEIGHT = 409.0f;
-    private static final Color SUB_BANNER_TEXT = new Color(148, 163, 184);
+    private static final Logger log = LoggerFactory.getLogger(FinancialStatementDashboardSheetWriter.class);
 
     private final FinancialStatementExcelStyles styles;
     private final Clock clock;
+    private final DashboardHeaderAndKpiWriter headerAndKpiWriter;
+    private final DashboardAllocationAndParetoWriter allocationAndParetoWriter;
+    private final DashboardCashFlowAndTimelineWriter cashFlowAndTimelineWriter;
 
     public FinancialStatementDashboardSheetWriter(FinancialStatementExcelStyles styles, Clock clock) {
         this.styles = Objects.requireNonNull(styles, "FinancialStatementExcelStyles must not be null");
         this.clock = Objects.requireNonNull(clock, "Clock must not be null");
+        this.headerAndKpiWriter = new DashboardHeaderAndKpiWriter(this.styles);
+        this.allocationAndParetoWriter = new DashboardAllocationAndParetoWriter();
+        this.cashFlowAndTimelineWriter = new DashboardCashFlowAndTimelineWriter();
     }
 
     public void write(XSSFWorkbook workbook, DefaultIndexedColorMap colorMap, XSSFSheet dashSheet,
@@ -61,17 +64,17 @@ public class FinancialStatementDashboardSheetWriter {
                 rowStyles
         );
 
-        configureLayout(dashSheet);
-        writeBanner(workbook, colorMap, dashSheet, data.user(), curr, today, ctx.canvas());
-        writePrimaryKpiRibbon(workbook, colorMap, dashSheet, data, analysis, kpiCurFormat, kpiPctFormat, ctx.canvas());
-        writeSecondaryKpiRibbon(workbook, colorMap, dashSheet, analysis, curr, ctx.canvas());
-        writeChartCanvas(dashSheet, ctx.canvas());
+        headerAndKpiWriter.configureLayout(dashSheet);
+        headerAndKpiWriter.writeBanner(workbook, colorMap, dashSheet, data.user(), curr, today, ctx.canvas());
+        headerAndKpiWriter.writePrimaryKpiRibbon(workbook, colorMap, dashSheet, data, analysis, kpiCurFormat, kpiPctFormat, ctx.canvas());
+        headerAndKpiWriter.writeSecondaryKpiRibbon(workbook, colorMap, dashSheet, analysis, curr, ctx.canvas());
+        headerAndKpiWriter.writeChartCanvas(dashSheet, ctx.canvas());
 
-        int bmTotRowIdx = writeAllocationSection(dashSheet, analysis, curr, ctx);
-        RowRange catRange = writeCategoryParetoSection(dashSheet, analysis, curr, bmTotRowIdx + 2, ctx);
-        RowRange cfRange = writeCashFlowSection(dashSheet, data, analysis, curr, catRange.totalRow() + 2, ctx);
-        RowRange timeRange = writeTimelineSection(dashSheet, analysis, curr, today, cfRange.totalRow() + 2, ctx);
-        writePrescriptionsSection(workbook, colorMap, dashSheet, analysis.recommendations(), timeRange.totalRow() + 2, ctx);
+        int bmTotRowIdx = allocationAndParetoWriter.writeAllocationSection(dashSheet, analysis, curr, ctx);
+        RowRange catRange = allocationAndParetoWriter.writeCategoryParetoSection(dashSheet, analysis, curr, bmTotRowIdx + 2, ctx);
+        RowRange cfRange = cashFlowAndTimelineWriter.writeCashFlowSection(dashSheet, data, analysis, curr, catRange.totalRow() + 2, ctx);
+        RowRange timeRange = cashFlowAndTimelineWriter.writeTimelineSection(dashSheet, analysis, curr, today, cfRange.totalRow() + 2, ctx);
+        headerAndKpiWriter.writePrescriptionsSection(workbook, colorMap, dashSheet, analysis.recommendations(), timeRange.totalRow() + 2, ctx);
 
         FinancialStatementDashboardCharts.writeCharts(
                 dashSheet, curr, cfRange.startRow(), cfRange.endRow(),
@@ -81,446 +84,17 @@ public class FinancialStatementDashboardSheetWriter {
                 timeRange.startRow(), timeRange.endRow());
 
         workbook.setSelectedTab(0);
-    }
-
-    private void configureLayout(XSSFSheet dashSheet) {
-        dashSheet.setDisplayGridlines(false);
-        dashSheet.createFreezePane(0, 11);
-        int[] colWidths = {7000, 5400, 4600, 4800, 5400, 4800, 5200, 6800};
-        for (int c = 0; c < colWidths.length; c++) {
-            dashSheet.setColumnWidth(c, colWidths[c]);
-        }
-    }
-
-    private void writeBanner(XSSFWorkbook workbook, DefaultIndexedColorMap colorMap, XSSFSheet dashSheet,
-                             User user, CurrencyFormats.Metadata curr, LocalDate today, XSSFCellStyle canvasStyle) {
-        XSSFCellStyle bannerStyle = FinancialStatementSheetCells.createBannerStyle(
-                workbook, colorMap, FinancialStatementExcelStyles.PBI_DARK_SLATE, Color.WHITE, 16, HorizontalAlignment.CENTER);
-        for (int r = 0; r <= 1; r++) {
-            Row row = dashSheet.createRow(r);
-            row.setHeightInPoints(r == 0 ? 24 : 20);
-            for (int c = 0; c <= 7; c++) {
-                row.createCell(c).setCellStyle(bannerStyle);
-            }
-        }
-        dashSheet.getRow(0).getCell(0).setCellValue("EXECUTIVE FINANCIAL INTELLIGENCE & PERFORMANCE DASHBOARD");
-        dashSheet.addMergedRegion(new CellRangeAddress(0, 1, 0, 7));
-
-        XSSFCellStyle subBannerStyle = FinancialStatementSheetCells.createBannerStyle(
-                workbook, colorMap, FinancialStatementExcelStyles.PBI_NAVY_HERO, SUB_BANNER_TEXT, 9, HorizontalAlignment.CENTER);
-        Row subRow = dashSheet.createRow(2);
-        subRow.setHeightInPoints(22);
-        for (int c = 0; c <= 7; c++) {
-            subRow.createCell(c).setCellStyle(subBannerStyle);
-        }
-        subRow.getCell(0).setCellValue("PORTFOLIO PERFORMANCE & CASH FLOW ANALYTICS  |  USER: "
-                + FinancialStatementSheetCells.formatUserLabel(user)
-                + "  |  BASE CURRENCY: " + curr.code() + " (" + curr.symbol() + ") "
-                + " |  GENERATED: " + today + "  |  PERIOD: FISCAL YEAR-TO-DATE");
-        dashSheet.addMergedRegion(new CellRangeAddress(2, 2, 0, 7));
-        FinancialStatementSheetCells.writeSpacerRow(dashSheet, 3, 10, canvasStyle);
-    }
-
-    private void writePrimaryKpiRibbon(XSSFWorkbook workbook, DefaultIndexedColorMap colorMap, XSSFSheet dashSheet,
-                                       FinancialStatementWorkbookData data, FinancialStatementAnalysis analysis,
-                                       short kpiCurFormat, short kpiPctFormat, XSSFCellStyle canvasStyle) {
-        dashSheet.createRow(4).setHeightInPoints(20);
-        dashSheet.createRow(5).setHeightInPoints(36);
-        dashSheet.createRow(6).setHeightInPoints(18);
-
-        FinancialStatementTotals totals = analysis.totals() != null
-                ? analysis.totals()
-                : FinancialStatementTotals.calculate(data.expenses(), data.incomes());
-
-        styles.createPowerBiKpiCard(workbook, colorMap, dashSheet, 4, 5, 6, 0, 1,
-                "\u25B2 TOTAL REVENUE & INFLOW", totals.earnedIncome().toPlainString(),
-                FinancialStatementExcelStyles.PBI_EMERALD_GREEN, kpiCurFormat, "Earned income, excl. reimbursements");
-        styles.createPowerBiKpiCard(workbook, colorMap, dashSheet, 4, 5, 6, 2, 3,
-                "\u25BC TOTAL OPERATING EXPENDITURES", totals.expenses().toPlainString(),
-                FinancialStatementExcelStyles.PBI_ROSE_RED, kpiCurFormat, "Spending, net of reimbursements");
-        styles.createPowerBiKpiCard(workbook, colorMap, dashSheet, 4, 5, 6, 4, 5,
-                "\u25C6 NET CAPITAL SURPLUS", "A6-C6",
-                FinancialStatementExcelStyles.PBI_INDIGO_ACCENT, kpiCurFormat, "Net retained capital velocity");
-        styles.createPowerBiKpiCard(workbook, colorMap, dashSheet, 4, 5, 6, 6, 7,
-                "\u2605 CAPITAL RETENTION RATE", "IF(AND(A6>0, E6>0), E6/A6, 0)",
-                FinancialStatementExcelStyles.PBI_AMBER_GOLD, kpiPctFormat, "Target Benchmark: \u2265 20.0%");
-
-        FinancialStatementSheetCells.writeSpacerRow(dashSheet, 7, 10, canvasStyle);
-    }
-
-    private void writeSecondaryKpiRibbon(XSSFWorkbook workbook, DefaultIndexedColorMap colorMap, XSSFSheet dashSheet,
-                                         FinancialStatementAnalysis analysis, CurrencyFormats.Metadata curr,
-                                         XSSFCellStyle canvasStyle) {
-        dashSheet.createRow(8).setHeightInPoints(20);
-        dashSheet.createRow(9).setHeightInPoints(34);
-        dashSheet.createRow(10).setHeightInPoints(18);
-
-        int healthScore = analysis.health().score();
-        Color healthColor = healthScore >= 70 ? FinancialStatementExcelStyles.PBI_EMERALD_GREEN
-                : healthScore >= 55 ? FinancialStatementExcelStyles.PBI_AMBER_GOLD
-                : FinancialStatementExcelStyles.PBI_ROSE_RED;
-
-        styles.createPowerBiKpiCard(workbook, colorMap, dashSheet, 8, 9, 10, 0, 1,
-                "\u25C8 FINANCIAL RESILIENCE INDEX", healthScore + " / 100", healthColor, (short) 0,
-                safeExcelText(analysis.health().grade()) + " \u2022 " + safeExcelText(analysis.health().status()));
-
-        double dailyBurn = analysis.cashFlow().dailyBurn();
-        double monthlyBurnRunRate = analysis.cashFlow().monthlyBurnRunRate();
-        short kpiCurFormat = workbook.createDataFormat().getFormat(curr.excelFormat());
-        styles.createPowerBiKpiCard(workbook, colorMap, dashSheet, 8, 9, 10, 2, 3,
-                "\u26A1 DAILY CASH BURN VELOCITY", String.format(Locale.US, "%.2f", dailyBurn),
-                FinancialStatementExcelStyles.PBI_ROSE_RED, kpiCurFormat,
-                String.format(Locale.US, "Monthly Run-Rate: %s %,.0f", curr.symbol(), monthlyBurnRunRate));
-
-        double runwayDays = analysis.cashFlow().runwayDays();
-        double runwayMonths = analysis.cashFlow().runwayMonths();
-        styles.createPowerBiKpiCard(workbook, colorMap, dashSheet, 8, 9, 10, 4, 5,
-                "\u29BE LIQUIDITY SURVIVAL RUNWAY",
-                Double.isInfinite(runwayDays) ? "\u221E Continuous" : String.format(Locale.US, "%.0f Days", runwayDays),
-                FinancialStatementExcelStyles.PBI_INDIGO_ACCENT, (short) 0,
-                Double.isInfinite(runwayDays) ? "Surplus growing without net burn"
-                        : String.format(Locale.US, "%.1f Months of operational capital", runwayMonths));
-
-        double needsPct = analysis.allocation().needsPercent();
-        double wantsPct = analysis.allocation().wantsPercent();
-        double savingsPct = analysis.allocation().savingsPercent();
-        styles.createPowerBiKpiCard(workbook, colorMap, dashSheet, 8, 9, 10, 6, 7,
-                "\u2731 50/30/20 ALLOCATION STATUS",
-                savingsPct >= 0.20 ? "\u2705 COMPOUNDING"
-                        : (wantsPct > 0.35 ? "\u26A0\uFE0F HIGH WANTS" : "\u26A1 DISCIPLINED"),
-                savingsPct >= 0.20 ? FinancialStatementExcelStyles.PBI_EMERALD_GREEN : FinancialStatementExcelStyles.PBI_AMBER_GOLD,
-                (short) 0,
-                String.format(Locale.US, "Needs: %.0f%% \u2022 Wants: %.0f%% \u2022 Save: %.0f%%",
-                        needsPct * 100, wantsPct * 100, savingsPct * 100));
-
-        FinancialStatementSheetCells.writeSpacerRow(dashSheet, 11, 12, canvasStyle);
-    }
-
-    private void writeChartCanvas(XSSFSheet dashSheet, XSSFCellStyle canvasStyle) {
-        for (int r = 12; r <= 41; r++) {
-            FinancialStatementSheetCells.writeSpacerRow(dashSheet, r, 18, canvasStyle);
-        }
-        FinancialStatementSheetCells.writeSpacerRow(dashSheet, 42, 14, canvasStyle);
-    }
-
-    private int writeAllocationSection(XSSFSheet dashSheet, FinancialStatementAnalysis analysis,
-                                       CurrencyFormats.Metadata curr, SheetStyles ctx) {
-        FinancialStatementSheetCells.writeSectionBanner(
-                dashSheet, 43, "  1. MACRO 50/30/20 CAPITAL ALLOCATION & WEALTH BENCHMARK", ctx.sectionBanner());
-        FinancialStatementSheetCells.writeTableHeader(dashSheet, 44, new String[]{
-                "Macro Allocation Dimension", "Allocated Spend (" + curr.symbol() + ")", "Actual Share %",
-                "Benchmark %", "Variance vs Target", "Compliance Status", "Strategic Assessment", "Constituent Scope"
-        }, ctx.tableHeader());
-
-        int bmStartRow = 45;
-        String[] dims = {
-                "Essential Living Needs (Needs)", "Discretionary Lifestyle (Wants)", "Capital Retention & Savings (Savings)"
-        };
-        double[] amounts = {
-                analysis.allocation().needsSpend(), analysis.allocation().wantsSpend(),
-                Math.max(0.0, analysis.cashFlow().netSurplus())
-        };
-        double[] targets = {0.50, 0.30, 0.20};
-        String[] scopes = {
-                "Housing, rent, utilities, groceries, transport, health, EMI",
-                "Dining out, entertainment, shopping, leisure, recreation",
-                "Net accumulated surplus, debt amortization, asset investing"
-        };
-
-        for (int i = 0; i < 3; i++) {
-            int rIdx = bmStartRow + i;
-            Row r = dashSheet.createRow(rIdx);
-            r.setHeightInPoints(20);
-            boolean z = (i % 2 == 1);
-
-            FinancialStatementSheetCells.setTextCell(r, 0, dims[i], ctx.text(z));
-            FinancialStatementSheetCells.setNumCell(r, 1, amounts[i], ctx.currency(z));
-            FinancialStatementSheetCells.setFormulaCell(r, 2, "IF($A$6>0, B" + (rIdx + 1) + "/$A$6, 0)", ctx.pct(z));
-            FinancialStatementSheetCells.setNumCell(r, 3, targets[i], ctx.pct(z));
-            FinancialStatementSheetCells.setFormulaCell(r, 4, "C" + (rIdx + 1) + "-D" + (rIdx + 1), ctx.pct(z));
-
-            String statusFormula = switch (i) {
-                case 0 -> "IF(C" + (rIdx + 1) + "<=0.50, \"\u2705 OPTIMAL\", IF(C" + (rIdx + 1)
-                        + "<=0.60, \"\u26A0\uFE0F ELEVATED\", \"\uD83D\uDEA8 HIGH BURDEN\"))";
-                case 1 -> "IF(C" + (rIdx + 1) + "<=0.30, \"\u2705 OPTIMAL\", IF(C" + (rIdx + 1)
-                        + "<=0.40, \"\u26A0\uFE0F ELEVATED\", \"\uD83D\uDEA8 OVER BUDGET\"))";
-                default -> "IF(C" + (rIdx + 1) + ">=0.20, \"\uD83D\uDE80 ACCELERATING\", IF(C" + (rIdx + 1)
-                        + ">=0.10, \"\u2705 MODERATE\", \"\uD83D\uDEA8 DEFICIT\"))";
-            };
-            String assessFormula = switch (i) {
-                case 0 -> "IF(C" + (rIdx + 1) + "<=0.50, \"Living costs fully within guidelines\", \"Essential expenses consume over 50% of revenue\")";
-                case 1 -> "IF(C" + (rIdx + 1) + "<=0.30, \"Controlled lifestyle expenditure\", \"Discretionary spending exceeds 30% threshold\")";
-                default -> "IF(C" + (rIdx + 1) + ">=0.20, \"Capital accumulation expanding rapidly\", \"Retention pace below 20% benchmark\")";
-            };
-            FinancialStatementSheetCells.setFormulaCell(r, 5, statusFormula, ctx.center(z));
-            FinancialStatementSheetCells.setFormulaCell(r, 6, assessFormula, ctx.text(z));
-            FinancialStatementSheetCells.setTextCell(r, 7, scopes[i], ctx.text(z));
-        }
-
-        int bmTotRowIdx = bmStartRow + 3;
-        Row tot = dashSheet.createRow(bmTotRowIdx);
-        tot.setHeightInPoints(24);
-        FinancialStatementSheetCells.setTextCell(tot, 0, "CONSOLIDATED CAPITAL ALLOCATION:", ctx.totLbl());
-        FinancialStatementSheetCells.setFormulaCell(tot, 1, "SUM(B" + (bmStartRow + 1) + ":B" + (bmStartRow + 3) + ")", ctx.totCur());
-        FinancialStatementSheetCells.setFormulaCell(tot, 2, "SUM(C" + (bmStartRow + 1) + ":C" + (bmStartRow + 3) + ")", ctx.totPct());
-        FinancialStatementSheetCells.setNumCell(tot, 3, 1.0, ctx.totPct());
-        FinancialStatementSheetCells.setFormulaCell(tot, 4, "C" + (bmTotRowIdx + 1) + "-D" + (bmTotRowIdx + 1), ctx.totPct());
-        FinancialStatementSheetCells.setTextCell(tot, 5, "100% RECONCILED", ctx.totLbl());
-        FinancialStatementSheetCells.setTextCell(tot, 6, "PORTFOLIO VERIFIED", ctx.totLbl());
-        FinancialStatementSheetCells.setTextCell(tot, 7, "ANNUALIZED MACRO PROFILE", ctx.totLbl());
-
-        dashSheet.createRow(bmTotRowIdx + 1).setHeightInPoints(14);
-        return bmTotRowIdx;
-    }
-
-    private RowRange writeCategoryParetoSection(XSSFSheet dashSheet, FinancialStatementAnalysis analysis,
-                                                CurrencyFormats.Metadata curr, int bannerRowIdx, SheetStyles ctx) {
-        FinancialStatementSheetCells.writeSectionBanner(
-                dashSheet, bannerRowIdx, "  2. EXPENDITURE CATEGORY CONCENTRATION & 80/20 PARETO MATRIX", ctx.sectionBanner());
-        FinancialStatementSheetCells.writeTableHeader(dashSheet, bannerRowIdx + 1, new String[]{
-                "Category Name", "Allocated Spend (" + curr.symbol() + ")", "Share of Outflow", "Pareto Tier",
-                "Monthly Budget (" + curr.symbol() + ")", "Utilization Rate", "Remaining Buffer (" + curr.symbol() + ")", "Executive Risk Status"
-        }, ctx.tableHeader());
-
-        int catStartRow = bannerRowIdx + 2;
-        List<Map.Entry<String, Double>> sortedCategories = analysis.categories().sortedTotals();
-        Map<String, String> paretoTiers = analysis.categories().paretoTiers();
-        Map<String, Double> budgetMap = analysis.budgets().limitsByCategory();
-
-        int catIdx = 0;
-        for (Map.Entry<String, Double> entry : sortedCategories) {
-            int rIdx = catStartRow + catIdx;
-            Row r = dashSheet.createRow(rIdx);
-            r.setHeightInPoints(20);
-            boolean z = (catIdx % 2 == 1);
-
-            FinancialStatementSheetCells.setTextCell(r, 0, safeExcelText(entry.getKey()), ctx.text(z));
-            FinancialStatementSheetCells.setNumCell(r, 1, entry.getValue() != null ? entry.getValue() : 0.0, ctx.currency(z));
-            FinancialStatementSheetCells.setFormulaCell(r, 2, "IF($C$6>0, B" + (rIdx + 1) + "/$C$6, 0)", ctx.pct(z));
-            FinancialStatementSheetCells.setTextCell(r, 3, safeExcelText(paretoTiers.getOrDefault(entry.getKey(), "TIER B (SECONDARY)")), ctx.center(z));
-            FinancialStatementSheetCells.setNumCell(r, 4, budgetMap.getOrDefault(entry.getKey(), 0.0), ctx.currency(z));
-            FinancialStatementSheetCells.setFormulaCell(r, 5, "IF(E" + (rIdx + 1) + ">0, B" + (rIdx + 1) + "/E" + (rIdx + 1) + ", 0)", ctx.pct(z));
-            FinancialStatementSheetCells.setFormulaCell(r, 6, "IF(E" + (rIdx + 1) + ">0, E" + (rIdx + 1) + "-B" + (rIdx + 1) + ", 0)", ctx.currency(z));
-            FinancialStatementSheetCells.setFormulaCell(r, 7,
-                    "IF(E" + (rIdx + 1) + ">0, IF(F" + (rIdx + 1) + ">1.0, \"\u26A0\uFE0F EXCEEDED\", "
-                            + "IF(F" + (rIdx + 1) + ">0.8, \"\u26A1 ALERT (>80%)\", \"\u2705 OPTIMAL\")), "
-                            + "IF(C" + (rIdx + 1) + ">0.3, \"\u26A0\uFE0F HIGH BURDEN\", \"\u2705 ON TRACK\"))",
-                    ctx.center(z));
-            catIdx++;
-        }
-
-        if (catIdx == 0) {
-            Row r = dashSheet.createRow(catStartRow);
-            r.setHeightInPoints(20);
-            FinancialStatementSheetCells.setTextCell(r, 0, "No expenditures recorded", ctx.text(false));
-            FinancialStatementSheetCells.setNumCell(r, 1, 0.0, ctx.currency(false));
-            FinancialStatementSheetCells.setNumCell(r, 2, 0.0, ctx.pct(false));
-            FinancialStatementSheetCells.setTextCell(r, 3, "N/A", ctx.center(false));
-            FinancialStatementSheetCells.setNumCell(r, 4, 0.0, ctx.currency(false));
-            FinancialStatementSheetCells.setNumCell(r, 5, 0.0, ctx.pct(false));
-            FinancialStatementSheetCells.setNumCell(r, 6, 0.0, ctx.currency(false));
-            FinancialStatementSheetCells.setTextCell(r, 7, "NO DATA", ctx.center(false));
-            catIdx = 1;
-        }
-
-        int catEndRow = catStartRow + catIdx - 1;
-        int catTotRowIdx = catEndRow + 1;
-        Row tot = dashSheet.createRow(catTotRowIdx);
-        tot.setHeightInPoints(24);
-        FinancialStatementSheetCells.setTextCell(tot, 0, "TOTAL MONITORED EXPENDITURES:", ctx.totLbl());
-        FinancialStatementSheetCells.setFormulaCell(tot, 1, "SUM(B" + (catStartRow + 1) + ":B" + (catEndRow + 1) + ")", ctx.totCur());
-        FinancialStatementSheetCells.setFormulaCell(tot, 2, "IF($C$6>0, B" + (catTotRowIdx + 1) + "/$C$6, 1.0)", ctx.totPct());
-        FinancialStatementSheetCells.setTextCell(tot, 3, "100% PARETO COVERAGE", ctx.totLbl());
-        FinancialStatementSheetCells.setFormulaCell(tot, 4, "SUM(E" + (catStartRow + 1) + ":E" + (catEndRow + 1) + ")", ctx.totCur());
-        FinancialStatementSheetCells.setFormulaCell(tot, 5, "IF(E" + (catTotRowIdx + 1) + ">0, B" + (catTotRowIdx + 1) + "/E" + (catTotRowIdx + 1) + ", 0)", ctx.totPct());
-        FinancialStatementSheetCells.setFormulaCell(tot, 6, "E" + (catTotRowIdx + 1) + "-B" + (catTotRowIdx + 1), ctx.totCur());
-        FinancialStatementSheetCells.setTextCell(tot, 7, "PORTFOLIO VERIFIED", ctx.totLbl());
-
-        dashSheet.createRow(catTotRowIdx + 1).setHeightInPoints(14);
-        return new RowRange(catStartRow, catEndRow, catTotRowIdx);
-    }
-
-    private RowRange writeCashFlowSection(XSSFSheet dashSheet, FinancialStatementWorkbookData data,
-                                          FinancialStatementAnalysis analysis, CurrencyFormats.Metadata curr,
-                                          int bannerRowIdx, SheetStyles ctx) {
-        FinancialStatementSheetCells.writeSectionBanner(
-                dashSheet, bannerRowIdx, "  3. PORTFOLIO CASH FLOW DYNAMICS & LIQUIDITY LEDGER", ctx.sectionBanner());
-        FinancialStatementSheetCells.writeTableHeader(dashSheet, bannerRowIdx + 1, new String[]{
-                "Cash Flow Dimension", "Gross Amount (" + curr.symbol() + ")", "Flow Direction", "Classification",
-                "Portfolio Ratio", "Monthly Run-Rate (" + curr.symbol() + ")", "Liquidity Impact", "Strategic Assessment"
-        }, ctx.tableHeader());
-
-        int cfStartRow = bannerRowIdx + 2;
-        int activeDays = analysis.cashFlow().activeDays();
-        int goalCount = data.savingsGoals().size();
-
-        String[] cfLabels = {
-                "Total Operating Revenue & Inflows", "Total Operating Expenditures & Burn",
-                "Net Retained Capital Surplus", "Active Savings Goals Reserve Allocation"
-        };
-        String[] cfFormulas = {
-                "A6", "C6", "E6",
-                goalCount == 0 ? "0" : "SUM('Savings Goals'!D2:D" + (goalCount + 1) + ")"
-        };
-        String[] cfDirs = {"INFLOW (+)", "OUTFLOW (-)", "NET LIQUIDITY", "RESERVE (+)"};
-        String[] cfClasses = {"Capital Driver", "Operational Burn", "Retained Wealth", "Wealth Preservation"};
-        String[] cfImpacts = {"+ Liquidity Growth", "- Capital Drain", "\u00B1 Balance Impact", "+ Asset Cushion"};
-        String[] cfStratFormulas = {
-                "\"\u2705 Active Revenue Engine\"",
-                "IF(E" + (cfStartRow + 2) + ">0.8, \"\u26A0\uFE0F High Burn Rate\", \"\u2705 Controlled Burn\")",
-                "IF(B" + (cfStartRow + 3) + ">=0, \"\u2705 Capital Expansion\", \"\u26A0\uFE0F Capital Deficit\")",
-                "\"\u2705 Reserve Accumulation\""
-        };
-
-        for (int i = 0; i < 4; i++) {
-            int rIdx = cfStartRow + i;
-            Row r = dashSheet.createRow(rIdx);
-            r.setHeightInPoints(20);
-            boolean z = (i % 2 == 1);
-
-            FinancialStatementSheetCells.setTextCell(r, 0, cfLabels[i], ctx.text(z));
-            FinancialStatementSheetCells.setFormulaCell(r, 1, cfFormulas[i], ctx.currency(z));
-            FinancialStatementSheetCells.setTextCell(r, 2, cfDirs[i], ctx.center(z));
-            FinancialStatementSheetCells.setTextCell(r, 3, cfClasses[i], ctx.center(z));
-            if (i == 0) {
-                FinancialStatementSheetCells.setNumCell(r, 4, 1.0, ctx.pct(false));
-            } else {
-                FinancialStatementSheetCells.setFormulaCell(r, 4, "IF($A$6>0, B" + (rIdx + 1) + "/$A$6, 0)", ctx.pct(z));
-            }
-            FinancialStatementSheetCells.setFormulaCell(r, 5, "IF(" + activeDays + ">0, B" + (rIdx + 1) + "/" + activeDays + "*30.4, 0)", ctx.currency(z));
-            FinancialStatementSheetCells.setTextCell(r, 6, cfImpacts[i], ctx.center(z));
-            FinancialStatementSheetCells.setFormulaCell(r, 7, cfStratFormulas[i], ctx.center(z));
-        }
-
-        int cfEndRow = cfStartRow + 3;
-        int totRowIdx = cfStartRow + 4;
-        Row tot = dashSheet.createRow(totRowIdx);
-        tot.setHeightInPoints(24);
-        FinancialStatementSheetCells.setTextCell(tot, 0, "CONSOLIDATED CAPITAL POSITION:", ctx.totLbl());
-        FinancialStatementSheetCells.setFormulaCell(tot, 1, "E6", ctx.totCur());
-        FinancialStatementSheetCells.setTextCell(tot, 2, "NET POSITION", ctx.totLbl());
-        FinancialStatementSheetCells.setTextCell(tot, 3, "Balance Sheet", ctx.totLbl());
-        FinancialStatementSheetCells.setFormulaCell(tot, 4, "IF($A$6>0, B" + (totRowIdx + 1) + "/$A$6, 0)", ctx.totPct());
-        FinancialStatementSheetCells.setFormulaCell(tot, 5, "IF(" + activeDays + ">0, B" + (totRowIdx + 1) + "/" + activeDays + "*30.4, 0)", ctx.totCur());
-        FinancialStatementSheetCells.setTextCell(tot, 6, "VERIFIED", ctx.totLbl());
-        FinancialStatementSheetCells.setTextCell(tot, 7, "STATUS NOMINAL", ctx.totLbl());
-
-        dashSheet.createRow(totRowIdx + 1).setHeightInPoints(14);
-        return new RowRange(cfStartRow, cfEndRow, totRowIdx);
-    }
-
-    private RowRange writeTimelineSection(XSSFSheet dashSheet, FinancialStatementAnalysis analysis,
-                                          CurrencyFormats.Metadata curr, LocalDate today,
-                                          int bannerRowIdx, SheetStyles ctx) {
-        FinancialStatementSheetCells.writeSectionBanner(
-                dashSheet, bannerRowIdx, "  4. CHRONOLOGICAL CASH OUTFLOW RUN-RATE & TIMELINE", ctx.sectionBanner());
-        FinancialStatementSheetCells.writeTableHeader(dashSheet, bannerRowIdx + 1, new String[]{
-                "Disbursement Date", "Daily Outflow (" + curr.symbol() + ")", "Share of Total Outflow", "Transactions",
-                "Daily Average Benchmark (" + curr.symbol() + ")", "Variance vs Benchmark (" + curr.symbol() + ")",
-                "Velocity Intensity", "Liquidity Status Tag"
-        }, ctx.tableHeader());
-
-        int timeStartRow = bannerRowIdx + 2;
-        NavigableMap<String, Double> dailyTotals = analysis.cashFlow().dailyTotals();
-        int totalDailyEntries = Math.max(1, dailyTotals.size());
-        int timeIdx = 0;
-
-        for (Map.Entry<String, Double> entry : dailyTotals.entrySet()) {
-            int rIdx = timeStartRow + timeIdx;
-            Row r = dashSheet.createRow(rIdx);
-            r.setHeightInPoints(20);
-            boolean z = (timeIdx % 2 == 1);
-
-            FinancialStatementSheetCells.setTextCell(r, 0, safeExcelText(entry.getKey()), ctx.center(z));
-            FinancialStatementSheetCells.setNumCell(r, 1, entry.getValue() != null ? entry.getValue() : 0.0, ctx.currency(z));
-            FinancialStatementSheetCells.setFormulaCell(r, 2, "IF($C$6>0, B" + (rIdx + 1) + "/$C$6, 0)", ctx.pct(z));
-            FinancialStatementSheetCells.setFormulaCell(r, 3, "COUNTIF(Expenses!B:B, A" + (rIdx + 1) + ")", ctx.center(z));
-            FinancialStatementSheetCells.setFormulaCell(r, 4, "IF($C$6>0, $C$6/" + totalDailyEntries + ", 0)", ctx.currency(z));
-            FinancialStatementSheetCells.setFormulaCell(r, 5, "B" + (rIdx + 1) + "-E" + (rIdx + 1), ctx.currency(z));
-            FinancialStatementSheetCells.setFormulaCell(r, 6,
-                    "IF(B" + (rIdx + 1) + ">E" + (rIdx + 1) + "*1.5, \"\u26A1 HIGH SURGE\", "
-                            + "IF(B" + (rIdx + 1) + ">E" + (rIdx + 1) + ", \"\u25B2 ELEVATED\", \"\u25BC CONTROLLED\"))",
-                    ctx.center(z));
-            FinancialStatementSheetCells.setFormulaCell(r, 7,
-                    "IF(B" + (rIdx + 1) + ">E" + (rIdx + 1) + "*1.5, \"\u26A0\uFE0F REVIEW TRANSACTIONS\", \"\u2705 NOMINAL RUN-RATE\")",
-                    ctx.center(z));
-            timeIdx++;
-        }
-
-        if (timeIdx == 0) {
-            Row r = dashSheet.createRow(timeStartRow);
-            r.setHeightInPoints(20);
-            FinancialStatementSheetCells.setTextCell(r, 0, today.toString(), ctx.center(false));
-            FinancialStatementSheetCells.setNumCell(r, 1, 0.0, ctx.currency(false));
-            FinancialStatementSheetCells.setNumCell(r, 2, 0.0, ctx.pct(false));
-            FinancialStatementSheetCells.setNumCell(r, 3, 0.0, ctx.center(false));
-            FinancialStatementSheetCells.setNumCell(r, 4, 0.0, ctx.currency(false));
-            FinancialStatementSheetCells.setNumCell(r, 5, 0.0, ctx.currency(false));
-            FinancialStatementSheetCells.setTextCell(r, 6, "NO ACTIVITY", ctx.center(false));
-            FinancialStatementSheetCells.setTextCell(r, 7, "NOMINAL", ctx.center(false));
-            timeIdx = 1;
-        }
-
-        int timeEndRow = timeStartRow + timeIdx - 1;
-        int totRowIdx = timeEndRow + 1;
-        Row tot = dashSheet.createRow(totRowIdx);
-        tot.setHeightInPoints(24);
-        FinancialStatementSheetCells.setTextCell(tot, 0, "TOTAL RECORDED DISBURSEMENTS:", ctx.totLbl());
-        FinancialStatementSheetCells.setFormulaCell(tot, 1, "SUM(B" + (timeStartRow + 1) + ":B" + (timeEndRow + 1) + ")", ctx.totCur());
-        FinancialStatementSheetCells.setFormulaCell(tot, 2, "IF($C$6>0, B" + (totRowIdx + 1) + "/$C$6, 1.0)", ctx.totPct());
-        FinancialStatementSheetCells.setFormulaCell(tot, 3, "SUM(D" + (timeStartRow + 1) + ":D" + (timeEndRow + 1) + ")", ctx.totLbl());
-        FinancialStatementSheetCells.setFormulaCell(tot, 4, "E" + (timeStartRow + 1), ctx.totCur());
-        FinancialStatementSheetCells.setFormulaCell(tot, 5, "MAX(F" + (timeStartRow + 1) + ":F" + (timeEndRow + 1) + ")", ctx.totCur());
-        FinancialStatementSheetCells.setTextCell(tot, 6, "ACTIVE TIMELINE", ctx.totLbl());
-        FinancialStatementSheetCells.setTextCell(tot, 7, "STATUS NOMINAL", ctx.totLbl());
-
-        dashSheet.createRow(totRowIdx + 1).setHeightInPoints(14);
-        return new RowRange(timeStartRow, timeEndRow, totRowIdx);
-    }
-
-    private void writePrescriptionsSection(XSSFWorkbook workbook, DefaultIndexedColorMap colorMap, XSSFSheet dashSheet,
-                                           FinancialStatementAnalysis.Recommendations recs, int bannerRowIdx, SheetStyles ctx) {
-        FinancialStatementSheetCells.writeSectionBanner(
-                dashSheet, bannerRowIdx, "  5. STRATEGIC FINANCIAL INTELLIGENCE & ACTIONABLE RECOMMENDATIONS", ctx.sectionBanner());
-
-        String[] aiLabels = {
-                "\uD83C\uDFAF COST OPTIMIZATION", "\uD83D\uDEE1\uFE0F LIQUIDITY RUNWAY",
-                "\u2696\uFE0F 50/30/20 BENCHMARK", "\uD83D\uDE80 WEALTH ACCELERATION"
-        };
-        String[] aiTexts = recs != null
-                ? new String[]{recs.costOptimization(), recs.liquidity(), recs.allocation(), recs.goals()}
-                : new String[]{"", "", "", ""};
-        Color[] aiColors = {
-                FinancialStatementExcelStyles.PBI_ROSE_RED, FinancialStatementExcelStyles.PBI_INDIGO_ACCENT,
-                FinancialStatementExcelStyles.PBI_AMBER_GOLD, FinancialStatementExcelStyles.PBI_EMERALD_GREEN
-        };
-
-        XSSFCellStyle txtStyle = styles.createPrescriptionTextStyle(workbook, colorMap);
-        int aiStartRow = bannerRowIdx + 1;
-        for (int i = 0; i < 4; i++) {
-            int rIdx = aiStartRow + i;
-            Row r = dashSheet.createRow(rIdx);
-            String safeTxt = safeExcelText(aiTexts[i]);
-            int estimatedLines = Math.max(2, (int) Math.ceil((double) safeTxt.length() / 95.0));
-            r.setHeightInPoints(Math.min(MAX_EXCEL_ROW_HEIGHT, Math.max(34.0f, estimatedLines * 14.0f)));
-
-            XSSFCellStyle lblStyle = styles.createPrescriptionLabelStyle(workbook, colorMap, aiColors[i]);
-            FinancialStatementSheetCells.setTextCell(r, 0, aiLabels[i], lblStyle);
-            for (int c = 1; c <= 7; c++) {
-                r.createCell(c).setCellStyle(txtStyle);
-            }
-            r.getCell(1).setCellValue(safeTxt);
-            dashSheet.addMergedRegion(new CellRangeAddress(rIdx, rIdx, 1, 7));
-        }
+        log.debug("Rendered executive dashboard sheet currency={} categories={} dailyPoints={}",
+                curr.code(), analysis.categories().sortedTotals().size(), analysis.cashFlow().dailyTotals().size());
     }
 
     static String safeExcelText(String raw) {
         return FinancialStatementSheetCells.safeExcelText(raw);
     }
 
-    private record RowRange(int startRow, int endRow, int totalRow) {}
+    record RowRange(int startRow, int endRow, int totalRow) {}
 
-    private record SheetStyles(
+    record SheetStyles(
             XSSFCellStyle canvas,
             XSSFCellStyle sectionBanner,
             XSSFCellStyle tableHeader,
