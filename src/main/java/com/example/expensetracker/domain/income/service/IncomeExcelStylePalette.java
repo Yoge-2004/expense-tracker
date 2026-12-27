@@ -1,25 +1,19 @@
 package com.example.expensetracker.domain.income.service;
 
 import java.awt.Color;
-import org.apache.poi.ss.usermodel.BorderStyle;
 import org.apache.poi.ss.usermodel.DataFormat;
-import org.apache.poi.ss.usermodel.FillPatternType;
 import org.apache.poi.ss.usermodel.HorizontalAlignment;
-import org.apache.poi.ss.usermodel.VerticalAlignment;
 import org.apache.poi.xssf.usermodel.DefaultIndexedColorMap;
 import org.apache.poi.xssf.usermodel.XSSFCellStyle;
-import org.apache.poi.xssf.usermodel.XSSFColor;
-import org.apache.poi.xssf.usermodel.XSSFFont;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 
 /**
  * Reusable Apache POI cell-style palette for {@link IncomeExcelReportGenerator}.
  *
- * <p>Separates workbook visual styling (fonts, borders, currency/percentage formats, KPI card
- * fills, and income-kind row highlights) from sheet layout and data-aggregation logic (SRP).
+ * <p>Defines palette colors and assembled workbook styles, delegating cell-style construction
+ * to {@link IncomeExcelStyleFactory} (SRP).</p>
  */
 final class IncomeExcelStylePalette {
-
 
     private static final Color OBSIDIAN = new Color(15, 23, 42);
     private static final Color NAVY_SLATE = new Color(30, 41, 59);
@@ -36,7 +30,6 @@ final class IncomeExcelStylePalette {
     private static final Color SURFACE_ALT = new Color(248, 250, 252);
     private static final Color SURFACE_TOTAL = new Color(241, 245, 249);
     private static final Color BORDER_LIGHT = new Color(226, 232, 240);
-
 
     final XSSFCellStyle heroTitle;
     final XSSFCellStyle heroSubtitle;
@@ -75,185 +68,41 @@ final class IncomeExcelStylePalette {
         short pctFmtIdx = df.getFormat("0.0%");
         short intFmtIdx = df.getFormat("#,##0");
 
-        this.heroTitle = createBannerStyle(wb, cm, OBSIDIAN, Color.WHITE, 14, true);
-        this.heroSubtitle = createBannerStyle(wb, cm, OBSIDIAN, new Color(203, 213, 225), 9, false);
-        this.heroAccentBar = createSolidFill(wb, cm, EMERALD);
-        this.ledgerHeader = createHeaderStyle(wb, cm, OBSIDIAN, EMERALD);
-        this.slateHeader = createHeaderStyle(wb, cm, NAVY_SLATE, GOLD);
+        this.heroTitle = IncomeExcelStyleFactory.createBannerStyle(wb, cm, OBSIDIAN, Color.WHITE, 14, true);
+        this.heroSubtitle = IncomeExcelStyleFactory.createBannerStyle(wb, cm, OBSIDIAN, new Color(203, 213, 225), 9, false);
+        this.heroAccentBar = IncomeExcelStyleFactory.createSolidFill(wb, cm, EMERALD);
+        this.ledgerHeader = IncomeExcelStyleFactory.createHeaderStyle(wb, cm, OBSIDIAN, EMERALD);
+        this.slateHeader = IncomeExcelStyleFactory.createHeaderStyle(wb, cm, NAVY_SLATE, GOLD);
 
-        this.kpiLblEmerald = createKpiLabelStyle(wb, cm, EMERALD_DARK);
-        this.kpiLblAmber = createKpiLabelStyle(wb, cm, AMBER_DARK);
-        this.kpiLblIndigo = createKpiLabelStyle(wb, cm, INDIGO);
-        this.kpiLblSlate = createKpiLabelStyle(wb, cm, PETROL);
+        this.kpiLblEmerald = IncomeExcelStyleFactory.createKpiLabelStyle(wb, cm, EMERALD_DARK, SURFACE_ALT, BORDER_LIGHT);
+        this.kpiLblAmber = IncomeExcelStyleFactory.createKpiLabelStyle(wb, cm, AMBER_DARK, SURFACE_ALT, BORDER_LIGHT);
+        this.kpiLblIndigo = IncomeExcelStyleFactory.createKpiLabelStyle(wb, cm, INDIGO, SURFACE_ALT, BORDER_LIGHT);
+        this.kpiLblSlate = IncomeExcelStyleFactory.createKpiLabelStyle(wb, cm, PETROL, SURFACE_ALT, BORDER_LIGHT);
 
-        this.kpiValCur = createKpiValueStyle(wb, cm, curFmtIdx);
-        this.kpiValPct = createKpiValueStyle(wb, cm, pctFmtIdx);
-        this.kpiValInt = createKpiValueStyle(wb, cm, intFmtIdx);
+        this.kpiValCur = IncomeExcelStyleFactory.createKpiValueStyle(wb, cm, curFmtIdx, OBSIDIAN, SURFACE_ALT, BORDER_LIGHT);
+        this.kpiValPct = IncomeExcelStyleFactory.createKpiValueStyle(wb, cm, pctFmtIdx, OBSIDIAN, SURFACE_ALT, BORDER_LIGHT);
+        this.kpiValInt = IncomeExcelStyleFactory.createKpiValueStyle(wb, cm, intFmtIdx, OBSIDIAN, SURFACE_ALT, BORDER_LIGHT);
 
-        this.leftRow = createDataStyle(wb, cm, Color.WHITE, TEXT_DARK, null, HorizontalAlignment.LEFT);
-        this.leftZeb = createDataStyle(wb, cm, SURFACE_ALT, TEXT_DARK, null, HorizontalAlignment.LEFT);
-        this.ctrRow = createDataStyle(wb, cm, Color.WHITE, TEXT_DARK, null, HorizontalAlignment.CENTER);
-        this.ctrZeb = createDataStyle(wb, cm, SURFACE_ALT, TEXT_DARK, null, HorizontalAlignment.CENTER);
-        this.curRow = createDataStyle(wb, cm, Color.WHITE, TEXT_DARK, curFmtIdx, HorizontalAlignment.RIGHT);
-        this.curZeb = createDataStyle(wb, cm, SURFACE_ALT, TEXT_DARK, curFmtIdx, HorizontalAlignment.RIGHT);
-        this.pctRow = createDataStyle(wb, cm, Color.WHITE, TEXT_MUTED, pctFmtIdx, HorizontalAlignment.RIGHT);
-        this.pctZeb = createDataStyle(wb, cm, SURFACE_ALT, TEXT_MUTED, pctFmtIdx, HorizontalAlignment.RIGHT);
+        this.leftRow = IncomeExcelStyleFactory.createDataStyle(wb, cm, Color.WHITE, TEXT_DARK, null, HorizontalAlignment.LEFT, BORDER_LIGHT);
+        this.leftZeb = IncomeExcelStyleFactory.createDataStyle(wb, cm, SURFACE_ALT, TEXT_DARK, null, HorizontalAlignment.LEFT, BORDER_LIGHT);
+        this.ctrRow = IncomeExcelStyleFactory.createDataStyle(wb, cm, Color.WHITE, TEXT_DARK, null, HorizontalAlignment.CENTER, BORDER_LIGHT);
+        this.ctrZeb = IncomeExcelStyleFactory.createDataStyle(wb, cm, SURFACE_ALT, TEXT_DARK, null, HorizontalAlignment.CENTER, BORDER_LIGHT);
+        this.curRow = IncomeExcelStyleFactory.createDataStyle(wb, cm, Color.WHITE, TEXT_DARK, curFmtIdx, HorizontalAlignment.RIGHT, BORDER_LIGHT);
+        this.curZeb = IncomeExcelStyleFactory.createDataStyle(wb, cm, SURFACE_ALT, TEXT_DARK, curFmtIdx, HorizontalAlignment.RIGHT, BORDER_LIGHT);
+        this.pctRow = IncomeExcelStyleFactory.createDataStyle(wb, cm, Color.WHITE, TEXT_MUTED, pctFmtIdx, HorizontalAlignment.RIGHT, BORDER_LIGHT);
+        this.pctZeb = IncomeExcelStyleFactory.createDataStyle(wb, cm, SURFACE_ALT, TEXT_MUTED, pctFmtIdx, HorizontalAlignment.RIGHT, BORDER_LIGHT);
 
-        this.custodyLeft = createDataStyle(wb, cm, AMBER_SOFT, AMBER_DARK, null, HorizontalAlignment.LEFT);
-        this.custodyCtr = createDataStyle(wb, cm, AMBER_SOFT, AMBER_DARK, null, HorizontalAlignment.CENTER);
-        this.custodyCur = createDataStyle(wb, cm, AMBER_SOFT, AMBER_DARK, curFmtIdx, HorizontalAlignment.RIGHT);
+        this.custodyLeft = IncomeExcelStyleFactory.createDataStyle(wb, cm, AMBER_SOFT, AMBER_DARK, null, HorizontalAlignment.LEFT, BORDER_LIGHT);
+        this.custodyCtr = IncomeExcelStyleFactory.createDataStyle(wb, cm, AMBER_SOFT, AMBER_DARK, null, HorizontalAlignment.CENTER, BORDER_LIGHT);
+        this.custodyCur = IncomeExcelStyleFactory.createDataStyle(wb, cm, AMBER_SOFT, AMBER_DARK, curFmtIdx, HorizontalAlignment.RIGHT, BORDER_LIGHT);
 
-        this.reimbLeft = createDataStyle(wb, cm, INDIGO_SOFT, INDIGO, null, HorizontalAlignment.LEFT);
-        this.reimbCtr = createDataStyle(wb, cm, INDIGO_SOFT, INDIGO, null, HorizontalAlignment.CENTER);
-        this.reimbCur = createDataStyle(wb, cm, INDIGO_SOFT, INDIGO, curFmtIdx, HorizontalAlignment.RIGHT);
+        this.reimbLeft = IncomeExcelStyleFactory.createDataStyle(wb, cm, INDIGO_SOFT, INDIGO, null, HorizontalAlignment.LEFT, BORDER_LIGHT);
+        this.reimbCtr = IncomeExcelStyleFactory.createDataStyle(wb, cm, INDIGO_SOFT, INDIGO, null, HorizontalAlignment.CENTER, BORDER_LIGHT);
+        this.reimbCur = IncomeExcelStyleFactory.createDataStyle(wb, cm, INDIGO_SOFT, INDIGO, curFmtIdx, HorizontalAlignment.RIGHT, BORDER_LIGHT);
 
-        this.totalLabel = createTotalStyle(wb, cm, SURFACE_TOTAL, TEXT_DARK, null, HorizontalAlignment.RIGHT);
-        this.totalVal = createTotalStyle(wb, cm, SURFACE_TOTAL, EMERALD_DARK, curFmtIdx, HorizontalAlignment.RIGHT);
-        this.custodyTotalLabel = createTotalStyle(wb, cm, AMBER_SOFT, AMBER_DARK, null, HorizontalAlignment.RIGHT);
-        this.custodyTotalVal = createTotalStyle(wb, cm, AMBER_SOFT, AMBER_DARK, curFmtIdx, HorizontalAlignment.RIGHT);
-    }
-
-    private static XSSFCellStyle createBannerStyle(XSSFWorkbook wb, DefaultIndexedColorMap cm,
-                                                   Color bg, Color fg, int size, boolean bold) {
-        XSSFCellStyle s = wb.createCellStyle();
-        XSSFFont f = wb.createFont();
-        f.setFontName("Segoe UI");
-        f.setFontHeightInPoints((short) size);
-        f.setBold(bold);
-        f.setColor(new XSSFColor(fg, cm));
-        s.setFont(f);
-        s.setFillForegroundColor(new XSSFColor(bg, cm));
-        s.setFillPattern(FillPatternType.SOLID_FOREGROUND);
-        s.setAlignment(HorizontalAlignment.LEFT);
-        s.setVerticalAlignment(VerticalAlignment.CENTER);
-        s.setIndention((short) 1);
-        return s;
-    }
-
-    private static XSSFCellStyle createSolidFill(XSSFWorkbook wb, DefaultIndexedColorMap cm, Color bg) {
-        XSSFCellStyle s = wb.createCellStyle();
-        s.setFillForegroundColor(new XSSFColor(bg, cm));
-        s.setFillPattern(FillPatternType.SOLID_FOREGROUND);
-        return s;
-    }
-
-    private static XSSFCellStyle createHeaderStyle(XSSFWorkbook wb, DefaultIndexedColorMap cm,
-                                                   Color bg, Color bottomAccent) {
-        XSSFCellStyle s = wb.createCellStyle();
-        XSSFFont f = wb.createFont();
-        f.setFontName("Segoe UI");
-        f.setFontHeightInPoints((short) 10);
-        f.setBold(true);
-        f.setColor(new XSSFColor(Color.WHITE, cm));
-        s.setFont(f);
-        s.setFillForegroundColor(new XSSFColor(bg, cm));
-        s.setFillPattern(FillPatternType.SOLID_FOREGROUND);
-        s.setAlignment(HorizontalAlignment.CENTER);
-        s.setVerticalAlignment(VerticalAlignment.CENTER);
-        s.setBorderBottom(BorderStyle.MEDIUM);
-        s.setBottomBorderColor(new XSSFColor(bottomAccent, cm));
-        return s;
-    }
-
-    private static XSSFCellStyle createKpiLabelStyle(XSSFWorkbook wb, DefaultIndexedColorMap cm, Color accent) {
-        XSSFCellStyle s = wb.createCellStyle();
-        XSSFFont f = wb.createFont();
-        f.setFontName("Segoe UI");
-        f.setFontHeightInPoints((short) 8);
-        f.setBold(true);
-        f.setColor(new XSSFColor(accent, cm));
-        s.setFont(f);
-        s.setFillForegroundColor(new XSSFColor(SURFACE_ALT, cm));
-        s.setFillPattern(FillPatternType.SOLID_FOREGROUND);
-        s.setAlignment(HorizontalAlignment.LEFT);
-        s.setVerticalAlignment(VerticalAlignment.CENTER);
-        s.setIndention((short) 1);
-        s.setBorderTop(BorderStyle.MEDIUM);
-        s.setTopBorderColor(new XSSFColor(accent, cm));
-        XSSFColor bdr = new XSSFColor(BORDER_LIGHT, cm);
-        s.setBorderLeft(BorderStyle.THIN);
-        s.setLeftBorderColor(bdr);
-        s.setBorderRight(BorderStyle.THIN);
-        s.setRightBorderColor(bdr);
-        return s;
-    }
-
-    private static XSSFCellStyle createKpiValueStyle(XSSFWorkbook wb, DefaultIndexedColorMap cm, short fmtIdx) {
-        XSSFCellStyle s = wb.createCellStyle();
-        XSSFFont f = wb.createFont();
-        f.setFontName("Segoe UI");
-        f.setFontHeightInPoints((short) 13);
-        f.setBold(true);
-        f.setColor(new XSSFColor(OBSIDIAN, cm));
-        s.setFont(f);
-        s.setDataFormat(fmtIdx);
-        s.setFillForegroundColor(new XSSFColor(SURFACE_ALT, cm));
-        s.setFillPattern(FillPatternType.SOLID_FOREGROUND);
-        s.setAlignment(HorizontalAlignment.LEFT);
-        s.setVerticalAlignment(VerticalAlignment.CENTER);
-        s.setIndention((short) 1);
-        XSSFColor bdr = new XSSFColor(BORDER_LIGHT, cm);
-        s.setBorderBottom(BorderStyle.THIN);
-        s.setBottomBorderColor(bdr);
-        s.setBorderLeft(BorderStyle.THIN);
-        s.setLeftBorderColor(bdr);
-        s.setBorderRight(BorderStyle.THIN);
-        s.setRightBorderColor(bdr);
-        return s;
-    }
-
-    private static XSSFCellStyle createDataStyle(XSSFWorkbook wb, DefaultIndexedColorMap cm,
-                                                 Color bg, Color fg, Short fmtIdx, HorizontalAlignment align) {
-        XSSFCellStyle s = wb.createCellStyle();
-        XSSFFont f = wb.createFont();
-        f.setFontName("Segoe UI");
-        f.setFontHeightInPoints((short) 9);
-        f.setColor(new XSSFColor(fg, cm));
-        s.setFont(f);
-        s.setFillForegroundColor(new XSSFColor(bg, cm));
-        s.setFillPattern(FillPatternType.SOLID_FOREGROUND);
-        s.setAlignment(align);
-        s.setVerticalAlignment(VerticalAlignment.CENTER);
-        XSSFColor bdr = new XSSFColor(BORDER_LIGHT, cm);
-        s.setBorderBottom(BorderStyle.THIN);
-        s.setBottomBorderColor(bdr);
-        s.setBorderTop(BorderStyle.THIN);
-        s.setTopBorderColor(bdr);
-        s.setBorderLeft(BorderStyle.THIN);
-        s.setLeftBorderColor(bdr);
-        s.setBorderRight(BorderStyle.THIN);
-        s.setRightBorderColor(bdr);
-        if (fmtIdx != null) {
-            s.setDataFormat(fmtIdx);
-        }
-        return s;
-    }
-
-    private static XSSFCellStyle createTotalStyle(XSSFWorkbook wb, DefaultIndexedColorMap cm,
-                                                  Color bg, Color fg, Short fmtIdx, HorizontalAlignment align) {
-        XSSFCellStyle s = wb.createCellStyle();
-        XSSFFont f = wb.createFont();
-        f.setFontName("Segoe UI");
-        f.setFontHeightInPoints((short) 10);
-        f.setBold(true);
-        f.setColor(new XSSFColor(fg, cm));
-        s.setFont(f);
-        s.setFillForegroundColor(new XSSFColor(bg, cm));
-        s.setFillPattern(FillPatternType.SOLID_FOREGROUND);
-        s.setAlignment(align);
-        s.setVerticalAlignment(VerticalAlignment.CENTER);
-        XSSFColor bdr = new XSSFColor(BORDER_LIGHT, cm);
-        s.setBorderTop(BorderStyle.THIN);
-        s.setTopBorderColor(bdr);
-        s.setBorderBottom(BorderStyle.DOUBLE);
-        s.setBottomBorderColor(new XSSFColor(OBSIDIAN, cm));
-        s.setBorderLeft(BorderStyle.THIN);
-        s.setLeftBorderColor(bdr);
-        s.setBorderRight(BorderStyle.THIN);
-        s.setRightBorderColor(bdr);
-        if (fmtIdx != null) {
-            s.setDataFormat(fmtIdx);
-        }
-        return s;
+        this.totalLabel = IncomeExcelStyleFactory.createTotalStyle(wb, cm, SURFACE_TOTAL, TEXT_DARK, null, HorizontalAlignment.RIGHT, OBSIDIAN, BORDER_LIGHT);
+        this.totalVal = IncomeExcelStyleFactory.createTotalStyle(wb, cm, SURFACE_TOTAL, EMERALD_DARK, curFmtIdx, HorizontalAlignment.RIGHT, OBSIDIAN, BORDER_LIGHT);
+        this.custodyTotalLabel = IncomeExcelStyleFactory.createTotalStyle(wb, cm, AMBER_SOFT, AMBER_DARK, null, HorizontalAlignment.RIGHT, OBSIDIAN, BORDER_LIGHT);
+        this.custodyTotalVal = IncomeExcelStyleFactory.createTotalStyle(wb, cm, AMBER_SOFT, AMBER_DARK, curFmtIdx, HorizontalAlignment.RIGHT, OBSIDIAN, BORDER_LIGHT);
     }
 }
