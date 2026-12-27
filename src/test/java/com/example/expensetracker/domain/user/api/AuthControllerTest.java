@@ -34,7 +34,7 @@ import com.example.expensetracker.infrastructure.security.oauth.GoogleIdTokenVer
 import com.example.expensetracker.infrastructure.security.jwt.JwtService;
 import com.example.expensetracker.infrastructure.security.bruteforce.LoginAttemptGuard;
 
-@WebMvcTest(AuthController.class)
+@WebMvcTest({AuthController.class, AuthRegistrationAndRecoveryController.class})
 @AutoConfigureMockMvc(addFilters = false)
 class AuthControllerTest {
     @MockitoBean BrowserSessionCookieService browserSessionCookieService;
