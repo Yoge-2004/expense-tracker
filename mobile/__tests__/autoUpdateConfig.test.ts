@@ -7,10 +7,8 @@
 const mockListeners: Record<string, (ev: Record<string, unknown>) => void> = {};
 const mockRemoveFns: jest.Mock[] = [];
 
-jest.mock('@react-native-async-storage/async-storage', () => ({
-  __esModule: true,
-  default: { getItem: jest.fn(), setItem: jest.fn() },
-}));
+jest.mock('@react-native-async-storage/async-storage', () => ({ __esModule: true, default: { getItem: jest.fn(), setItem: jest.fn() } }));
+jest.mock('expo-constants', () => ({ __esModule: true, default: { expoConfig: { version: '1.0.0' } } }));
 jest.mock('react-native', () => {
   const mockPlat = {
     OS: 'android' as string,
