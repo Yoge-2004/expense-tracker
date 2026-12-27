@@ -1,26 +1,24 @@
 /**
  * @file CalendarPickerModal.tsx
  * @description Standardized in-app interactive monthly calendar sheet using
- * AnimatedSheetModal, ModalHeader, AppButton, and PressScale controls.
+ * AnimatedSheetModal, ModalHeader, AppButton, and extracted calendar pickers/grid.
  */
 
 import React, { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ThemedText as Text } from './ThemedText';
-import { AnimatedSheetModal, AppButton, ModalHeader, PressScale } from './ui';
+import { AnimatedSheetModal, AppButton, ModalHeader } from './ui';
 import { Colors, ensureColorContrast, radius } from '../constants/theme';
 import { useAuth } from '../context/AuthContext';
 import { parseLocalDate, toLocalDateString } from '../utils/date';
-
-const MONTH_NAMES = [
-  'January', 'February', 'March', 'April', 'May', 'June',
-  'July', 'August', 'September', 'October', 'November', 'December',
-];
-
-const DAY_LABELS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
+import {
+  MONTH_NAMES,
+  CalendarNavigator,
+  CalendarYearPicker,
+  CalendarMonthPicker,
+} from './calendar/CalendarMonthYearPickers';
+import { CalendarDayGrid } from './calendar/CalendarDayGrid';
 
 interface CalendarPickerModalProps {
   visible: boolean;
@@ -120,17 +118,6 @@ export const CalendarPickerModal: React.FC<CalendarPickerModalProps> = ({
     onClose();
   };
 
-  const firstDayOfWeek = new Date(viewYear, viewMonth, 1).getDay();
-  const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
-
-  const calendarCells: (number | null)[] = [];
-  for (let i = 0; i < firstDayOfWeek; i++) calendarCells.push(null);
-  for (let d = 1; d <= daysInMonth; d++) calendarCells.push(d);
-  const remainder = calendarCells.length % 7;
-  if (remainder > 0) {
-    for (let p = 0; p < 7 - remainder; p++) calendarCells.push(null);
-  }
-
   const todayStr = toLocalDateString(today);
 
   return (
@@ -154,207 +141,54 @@ export const CalendarPickerModal: React.FC<CalendarPickerModalProps> = ({
         onClose={onClose}
       />
 
-      {/* Month & Year Navigator */}
-      <View style={styles.navControlsRow}>
-        <View style={[styles.controlPill, { backgroundColor: c.inputBg }]}>
-          <PressScale onPress={handlePrevMonth} style={styles.navArrowBtn} accessibilityLabel="Previous month">
-            <Ionicons name="chevron-back" size={16} color={c.text} />
-          </PressScale>
-          <PressScale
-            haptic="selection"
-            onPress={() => setPickerMode(pickerMode === 'month' ? 'none' : 'month')}
-            style={styles.pillCenter}
-            accessibilityLabel="Choose month"
-          >
-            <Text style={[styles.pillText, { color: c.text }]}>
-              {MONTH_NAMES[viewMonth].slice(0, 3)}
-            </Text>
-            <Ionicons
-              name={pickerMode === 'month' ? 'caret-up' : 'caret-down'}
-              size={11}
-              color={primaryInk}
-            />
-          </PressScale>
-          <PressScale onPress={handleNextMonth} style={styles.navArrowBtn} accessibilityLabel="Next month">
-            <Ionicons name="chevron-forward" size={16} color={c.text} />
-          </PressScale>
-        </View>
-
-        <View style={[styles.controlPill, { backgroundColor: c.inputBg }]}>
-          <PressScale onPress={() => setViewYear((y) => y - 1)} style={styles.navArrowBtn} accessibilityLabel="Previous year">
-            <Ionicons name="chevron-back" size={16} color={c.text} />
-          </PressScale>
-          <PressScale
-            haptic="selection"
-            onPress={() => {
-              setDecadeBase(Math.floor(viewYear / 12) * 12);
-              setPickerMode(pickerMode === 'year' ? 'none' : 'year');
-            }}
-            style={styles.pillCenter}
-            accessibilityLabel="Choose year"
-          >
-            <Text style={[styles.pillText, { color: c.text }]} numeric>{viewYear}</Text>
-            <Ionicons
-              name={pickerMode === 'year' ? 'caret-up' : 'caret-down'}
-              size={11}
-              color={primaryInk}
-            />
-          </PressScale>
-          <PressScale onPress={() => setViewYear((y) => y + 1)} style={styles.navArrowBtn} accessibilityLabel="Next year">
-            <Ionicons name="chevron-forward" size={16} color={c.text} />
-          </PressScale>
-        </View>
-      </View>
+      <CalendarNavigator
+        colors={c}
+        primaryInk={primaryInk}
+        viewMonth={viewMonth}
+        viewYear={viewYear}
+        pickerMode={pickerMode}
+        onPrevMonth={handlePrevMonth}
+        onNextMonth={handleNextMonth}
+        onToggleMonthPicker={() => setPickerMode(pickerMode === 'month' ? 'none' : 'month')}
+        onPrevYear={() => setViewYear((y) => y - 1)}
+        onNextYear={() => setViewYear((y) => y + 1)}
+        onToggleYearPicker={() => {
+          setDecadeBase(Math.floor(viewYear / 12) * 12);
+          setPickerMode(pickerMode === 'year' ? 'none' : 'year');
+        }}
+      />
 
       {pickerMode === 'year' && (
-        <View style={styles.pickerContainer}>
-          <View style={styles.pickerHeaderRow}>
-            <PressScale onPress={() => setDecadeBase((d) => d - 12)} style={styles.navArrowBtn} accessibilityLabel="Previous decade">
-              <Ionicons name="chevron-back" size={18} color={c.text} />
-            </PressScale>
-            <Text style={[styles.pickerHeaderTitle, { color: c.text }]} numeric>
-              {decadeBase} – {decadeBase + 11}
-            </Text>
-            <PressScale onPress={() => setDecadeBase((d) => d + 12)} style={styles.navArrowBtn} accessibilityLabel="Next decade">
-              <Ionicons name="chevron-forward" size={18} color={c.text} />
-            </PressScale>
-          </View>
-          <View style={styles.gridSelectorWrap}>
-            {Array.from({ length: 12 }, (_, i) => decadeBase + i).map((yr) => {
-              const isCurrent = yr === viewYear;
-              return (
-                <PressScale
-                  key={yr}
-                  haptic="selection"
-                  onPress={() => handleSelectYear(yr)}
-                  style={[
-                    styles.selectorChip,
-                    { backgroundColor: isCurrent ? c.primary : c.inputBg },
-                  ]}
-                  accessibilityState={{ selected: isCurrent }}
-                >
-                  <Text
-                    numeric
-                    style={[
-                      styles.selectorChipText,
-                      {
-                        color: isCurrent ? c.onPrimary : c.text,
-                        fontWeight: isCurrent ? '700' : '600',
-                      },
-                    ]}
-                  >
-                    {yr}
-                  </Text>
-                </PressScale>
-              );
-            })}
-          </View>
-          <AppButton
-            colors={c}
-            label="Back to calendar"
-            icon="arrow-back"
-            variant="tonal"
-            size="sm"
-            onPress={() => setPickerMode('none')}
-          />
-        </View>
+        <CalendarYearPicker
+          colors={c}
+          decadeBase={decadeBase}
+          viewYear={viewYear}
+          onPrevDecade={() => setDecadeBase((d) => d - 12)}
+          onNextDecade={() => setDecadeBase((d) => d + 12)}
+          onSelectYear={handleSelectYear}
+          onBack={() => setPickerMode('none')}
+        />
       )}
 
       {pickerMode === 'month' && (
-        <View style={styles.pickerContainer}>
-          <View style={styles.gridSelectorWrap}>
-            {MONTH_NAMES.map((name, idx) => {
-              const isCurrent = idx === viewMonth;
-              return (
-                <PressScale
-                  key={idx}
-                  haptic="selection"
-                  onPress={() => handleSelectMonth(idx)}
-                  style={[
-                    styles.selectorChip,
-                    { backgroundColor: isCurrent ? c.primary : c.inputBg },
-                  ]}
-                  accessibilityState={{ selected: isCurrent }}
-                >
-                  <Text
-                    style={[
-                      styles.selectorChipText,
-                      {
-                        color: isCurrent ? c.onPrimary : c.text,
-                        fontWeight: isCurrent ? '700' : '600',
-                      },
-                    ]}
-                  >
-                    {name.slice(0, 3)}
-                  </Text>
-                </PressScale>
-              );
-            })}
-          </View>
-          <AppButton
-            colors={c}
-            label="Back to calendar"
-            icon="arrow-back"
-            variant="tonal"
-            size="sm"
-            onPress={() => setPickerMode('none')}
-          />
-        </View>
+        <CalendarMonthPicker
+          colors={c}
+          viewMonth={viewMonth}
+          onSelectMonth={handleSelectMonth}
+          onBack={() => setPickerMode('none')}
+        />
       )}
 
       {pickerMode === 'none' && (
-        <View style={[styles.calendarWell, { backgroundColor: c.inputBg }]}>
-          <View style={styles.dayLabelsRow}>
-            {DAY_LABELS.map((d, idx) => (
-              <View key={idx} style={styles.colContainer}>
-                <Text style={[styles.dayLabel, { color: c.textMuted }]}>{d}</Text>
-              </View>
-            ))}
-          </View>
-
-          <View style={styles.grid}>
-            {calendarCells.map((day, idx) => {
-              if (day === null) return <View key={idx} style={styles.colContainer} />;
-              const cellDateStr = `${viewYear}-${String(viewMonth + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-              const isSelected = selectedDateStr === cellDateStr;
-              const isToday = todayStr === cellDateStr;
-
-              return (
-                <View key={idx} style={styles.colContainer}>
-                  <PressScale
-                    haptic="selection"
-                    scaleTo={0.88}
-                    onPress={() => handleSelectDay(day)}
-                    style={[
-                      styles.dayCell,
-                      isSelected && { backgroundColor: c.primary },
-                      !isSelected && isToday && { backgroundColor: c.cardTotalBg },
-                    ]}
-                    accessibilityState={{ selected: isSelected }}
-                    accessibilityLabel={`${day} ${MONTH_NAMES[viewMonth]} ${viewYear}`}
-                  >
-                    <Text
-                      numeric
-                      style={[
-                        styles.dayText,
-                        {
-                          color: isSelected
-                            ? c.onPrimary
-                            : isToday
-                              ? primaryInk
-                              : c.text,
-                          fontWeight: isSelected || isToday ? '700' : '500',
-                        },
-                      ]}
-                    >
-                      {day}
-                    </Text>
-                  </PressScale>
-                </View>
-              );
-            })}
-          </View>
-        </View>
+        <CalendarDayGrid
+          colors={c}
+          primaryInk={primaryInk}
+          viewYear={viewYear}
+          viewMonth={viewMonth}
+          selectedDateStr={selectedDateStr}
+          todayStr={todayStr}
+          onSelectDay={handleSelectDay}
+        />
       )}
 
       <View style={styles.footerRow}>
@@ -395,103 +229,6 @@ const styles = StyleSheet.create({
   },
   flexOne: {
     flex: 1,
-  },
-  navControlsRow: {
-    flexDirection: 'row',
-    gap: 10,
-  },
-  controlPill: {
-    flex: 1,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    borderRadius: radius.pill,
-    paddingHorizontal: 6,
-    paddingVertical: 6,
-    minWidth: 0,
-  },
-  navArrowBtn: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  pillCenter: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 6,
-  },
-  pillText: {
-    fontSize: 13.5,
-    fontWeight: '700',
-  },
-  pickerContainer: {
-    gap: 12,
-    paddingVertical: 4,
-  },
-  pickerHeaderRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  pickerHeaderTitle: {
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  gridSelectorWrap: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-    justifyContent: 'space-between',
-  },
-  selectorChip: {
-    width: '31%',
-    height: 44,
-    borderRadius: radius.md,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  selectorChipText: {
-    fontSize: 13.5,
-  },
-  calendarWell: {
-    borderRadius: radius.lg,
-    paddingVertical: 10,
-    paddingHorizontal: 8,
-  },
-  dayLabelsRow: {
-    flexDirection: 'row',
-    marginBottom: 4,
-    width: '100%',
-  },
-  colContainer: {
-    width: '14.285714%',
-    alignItems: 'center',
-    justifyContent: 'center',
-    aspectRatio: 1,
-    maxHeight: 44,
-  },
-  dayLabel: {
-    textAlign: 'center',
-    fontSize: 11.5,
-    fontWeight: '600',
-  },
-  grid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    width: '100%',
-  },
-  dayCell: {
-    width: '86%',
-    aspectRatio: 1,
-    borderRadius: radius.pill,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  dayText: {
-    fontSize: 13.5,
   },
   footerRow: {
     flexDirection: 'row',
