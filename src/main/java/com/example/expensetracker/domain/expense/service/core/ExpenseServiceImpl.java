@@ -1,11 +1,10 @@
 package com.example.expensetracker.domain.expense.service.core;
 
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import com.example.expensetracker.domain.expense.model.Category;
+import com.example.expensetracker.domain.expense.model.Expense;
+import com.example.expensetracker.domain.expense.repository.CategoryRepository;
+import com.example.expensetracker.domain.expense.repository.ExpenseRepository;
+import com.example.expensetracker.domain.user.model.User;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.Collections;
@@ -14,26 +13,22 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-
-import com.example.expensetracker.domain.expense.model.Category;
-import com.example.expensetracker.domain.expense.model.Expense;
-import com.example.expensetracker.domain.expense.repository.CategoryRepository;
-import com.example.expensetracker.domain.expense.repository.ExpenseRepository;
-import com.example.expensetracker.domain.user.model.User;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Concrete implementation of {@link ExpenseService} providing business logic
  * for creating, retrieving, updating, deleting, and querying expense records.
- * <p>
- * Decouples business validation and IDOR access invariants into {@link ExpenseValidator}
- * to fulfill the Single Responsibility Principle (SRP).
- * </p>
+ *
+ * <p>Decouples validation into {@link ExpenseValidator} and partial update application
+ * into {@link ExpensePatchApplier} to fulfill SRP.</p>
  *
  * @author Yogeshwaran
  * @version 1.2
- * @see ExpenseService
- * @see ExpenseValidator
- * @see ExpenseRepository
  */
 @Slf4j
 @Service
@@ -43,9 +38,6 @@ public class ExpenseServiceImpl implements ExpenseService {
     private final ExpenseRepository expenseRepository;
     private final ExpenseValidator expenseValidator;
 
-    /**
-     * Primary constructor injecting repositories and dedicated validator.
-     */
     @Autowired
     public ExpenseServiceImpl(ExpenseRepository expenseRepository,
                               CategoryRepository categoryRepository,
@@ -56,16 +48,10 @@ public class ExpenseServiceImpl implements ExpenseService {
                 : new ExpenseValidator(categoryRepository);
     }
 
-    /**
-     * Convenience constructor preserving backward compatibility for test harnesses.
-     */
     public ExpenseServiceImpl(ExpenseRepository expenseRepository, CategoryRepository categoryRepository) {
         this(expenseRepository, categoryRepository, null);
     }
 
-    /**
-     * {@inheritDoc}
-     */
     @Override
     @Transactional
     public Expense createExpense(Expense expense, User user) {
@@ -92,9 +78,6 @@ public class ExpenseServiceImpl implements ExpenseService {
         return saved;
     }
 
-    /**
-     * {@inheritDoc}
-     */
     @Override
     @Transactional
     public List<Expense> createExpenses(List<Expense> expenses, User user) {
@@ -110,9 +93,6 @@ public class ExpenseServiceImpl implements ExpenseService {
         return saved;
     }
 
-    /**
-     * {@inheritDoc}
-     */
     @Override
     public List<Expense> getUserExpenses(User user) {
         expenseValidator.validateUser(user);
@@ -125,18 +105,12 @@ public class ExpenseServiceImpl implements ExpenseService {
         return expenses;
     }
 
-    /**
-     * {@inheritDoc}
-     */
     @Override
     public Page<Expense> getUserExpenses(User user, Pageable pageable) {
         expenseValidator.validateUser(user);
         return expenseRepository.findByUserWithCategory(user, pageable);
     }
 
-    /**
-     * {@inheritDoc}
-     */
     @Override
     public List<Expense> getUserExpensesByDateRange(User user, LocalDate startDate, LocalDate endDate) {
         expenseValidator.validateUser(user);
@@ -153,9 +127,6 @@ public class ExpenseServiceImpl implements ExpenseService {
         return expenseRepository.findByUser(user);
     }
 
-    /**
-     * {@inheritDoc}
-     */
     @Override
     public Optional<Expense> getExpenseById(Long expenseId, User user) {
         expenseValidator.validateUser(user);
@@ -165,9 +136,6 @@ public class ExpenseServiceImpl implements ExpenseService {
         return expenseRepository.findByIdAndUser(expenseId, user);
     }
 
-    /**
-     * {@inheritDoc}
-     */
     @Override
     public BigDecimal getTotalExpensesByUser(User user) {
         expenseValidator.validateUser(user);
@@ -175,18 +143,12 @@ public class ExpenseServiceImpl implements ExpenseService {
         return total != null ? total : BigDecimal.ZERO;
     }
 
-    /**
-     * {@inheritDoc}
-     */
     @Override
     public long getExpenseCountByUser(User user) {
         expenseValidator.validateUser(user);
         return expenseRepository.countByUser(user);
     }
 
-    /**
-     * {@inheritDoc}
-     */
     @Override
     @Transactional
     public void deleteExpense(Long expenseId, User user) {
@@ -207,9 +169,6 @@ public class ExpenseServiceImpl implements ExpenseService {
         log.info("Deleted expense id={} for userId={}", expenseId, user.getId());
     }
 
-    /**
-     * {@inheritDoc}
-     */
     @Override
     @Transactional
     public Expense updateExpense(Long expenseId, Expense expenseUpdates, User user) {
@@ -228,31 +187,7 @@ public class ExpenseServiceImpl implements ExpenseService {
                 .orElseThrow(() -> new IllegalArgumentException("Expense not found"));
 
         expenseValidator.validateOwnership(existing, user.getId());
-
-        if (expenseUpdates.getDescription() != null) {
-            if (expenseUpdates.getDescription().isBlank()) {
-                throw new IllegalArgumentException("Expense description cannot be blank");
-            }
-            existing.setDescription(expenseUpdates.getDescription().trim());
-        }
-        if (expenseUpdates.getAmount() != null) {
-            existing.setAmount(expenseUpdates.getAmount());
-        }
-        if (expenseUpdates.getExpenseDate() != null) {
-            existing.setExpenseDate(expenseUpdates.getExpenseDate());
-        }
-        if (expenseUpdates.getCategory() != null) {
-            if (expenseUpdates.getCategory().getId() != null) {
-                Category category = expenseValidator.resolveAndValidateCategory(
-                        expenseUpdates.getCategory().getId(), user.getId());
-                existing.setCategory(category);
-            } else {
-                existing.setCategory(null);
-            }
-        }
-        if (expenseUpdates.getRecurringUpdate() != null) {
-            existing.setRecurring(expenseUpdates.getRecurringUpdate());
-        }
+        ExpensePatchApplier.applyUpdates(existing, expenseUpdates, user.getId(), expenseValidator);
 
         Expense updated = expenseRepository.save(existing);
         log.info("Expense id={} updated successfully for userId={}", updated.getId(), user.getId());
