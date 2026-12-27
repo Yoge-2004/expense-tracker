@@ -1,8 +1,7 @@
 package com.example.expensetracker.domain.report.api;
 
-import com.example.expensetracker.common.web.HttpResponseSupport;
-
 import com.example.expensetracker.common.ErrorResponse;
+import com.example.expensetracker.common.web.HttpResponseSupport;
 import com.example.expensetracker.domain.report.dto.MonthlyReportDto;
 import com.example.expensetracker.domain.report.service.monthly.MonthlyReportService;
 import com.example.expensetracker.domain.report.service.statement.FinancialStatementExportService;
@@ -18,10 +17,11 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import java.time.Clock;
+import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -32,12 +32,6 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-
-import java.time.Clock;
-import java.time.LocalDate;
-import java.util.Locale;
-import java.util.Map;
-import java.util.regex.Pattern;
 
 /**
  * REST controller for monthly financial reports, email summaries, and full financial statement exports.
@@ -55,21 +49,6 @@ import java.util.regex.Pattern;
 @RestController
 @RequestMapping("/api/reports")
 public class ReportController {
-
-    //noinspection UnknownHttpHeader,SpringJavaUnknownHttpHeaderInspection
-    private static final String CURRENCY_HEADER_KEY = "X-Currency";
-    private static final String DEFAULT_CURRENCY = "INR";
-    private static final Pattern ISO_CURRENCY_PATTERN = Pattern.compile("^[A-Z]{3}$");
-    private static final int MIN_REPORT_YEAR = 1970;
-    private static final int MAX_REPORT_YEAR = 2100;
-    private static final int MIN_MONTH = 1;
-    private static final int MAX_MONTH = 12;
-
-    private static final String HTML_REPORT_CSP =
-            "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; "
-                    + "base-uri 'none'; form-action 'none'; sandbox";
-    private static final MediaType XLSX_MEDIA_TYPE = MediaType.parseMediaType(
-            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
 
     private final MonthlyReportService monthlyReportService;
     private final FinancialStatementExportService financialStatementExportService;
@@ -100,10 +79,10 @@ public class ReportController {
             @RequestParam(required = false) Integer year,
             @RequestParam(required = false) Integer month) {
         userSecurity.validateUserAccess(userId);
-        ReportPeriod period = resolvePeriod(year, month);
+        ReportControllerSupport.ReportPeriod period = ReportControllerSupport.resolvePeriod(year, month, clockProvider);
         log.info("Generating monthly report JSON for userId={}, period={}-{}", userId, period.year(), period.month());
         MonthlyReportDto report = monthlyReportService.generateMonthlyReport(userId, period.year(), period.month());
-        return noStoreOk().body(report);
+        return HttpResponseSupport.noStoreOk().body(report);
     }
 
     @Operation(summary = "Export monthly statement to standalone HTML",
@@ -132,14 +111,9 @@ public class ReportController {
             @RequestParam(required = false) Integer year,
             @RequestParam(required = false) Integer month) {
         userSecurity.validateUserAccess(userId);
-        ReportPeriod period = resolvePeriod(year, month);
+        ReportControllerSupport.ReportPeriod period = ReportControllerSupport.resolvePeriod(year, month, clockProvider);
         String html = monthlyReportService.generateMonthlyReportHtml(userId, period.year(), period.month());
-        String filename = "financial-report-" + period.year() + "-" + period.month() + ".html";
-        return noStoreOk()
-                .header(HttpHeaders.CONTENT_DISPOSITION,
-                        ContentDisposition.inline().filename(filename).build().toString())
-                .header("Content-Security-Policy", HTML_REPORT_CSP)
-                .body(html);
+        return ReportControllerSupport.buildHtmlStatementResponse(html, period);
     }
 
     @Operation(summary = "Send monthly financial summary email",
@@ -168,9 +142,9 @@ public class ReportController {
             @RequestParam(required = false) Integer year,
             @RequestParam(required = false) Integer month) {
         userSecurity.validateUserAccess(userId);
-        ReportPeriod period = resolvePeriod(year, month);
+        ReportControllerSupport.ReportPeriod period = ReportControllerSupport.resolvePeriod(year, month, clockProvider);
         monthlyReportService.sendMonthlyReportEmail(userId, period.year(), period.month());
-        return noStoreOk().body(Map.of("message", "Monthly report email successfully sent."));
+        return HttpResponseSupport.noStoreOk().body(Map.of("message", "Monthly report email successfully sent."));
     }
 
     @Operation(summary = "Export complete financial workbook to Excel (.xlsx)",
@@ -199,16 +173,11 @@ public class ReportController {
             @RequestParam(value = "currency", required = false) String currencyParam,
             @RequestHeader(required = false) HttpHeaders headers) {
         userSecurity.validateUserAccess(userId);
-        String currency = resolveCurrency(currencyParam, headers);
+        String currency = ReportControllerSupport.resolveCurrency(currencyParam, headers);
         User user = requireUserRecord(userId);
         byte[] raw = financialStatementExportService.exportFinancialStatementExcel(user, currency);
-        byte[] payload = raw != null ? raw : new byte[0];
-        return noStoreOk()
-                .header(HttpHeaders.CONTENT_DISPOSITION,
-                        ContentDisposition.attachment().filename("financial-summary.xlsx").build().toString())
-                .contentType(XLSX_MEDIA_TYPE)
-                .contentLength(payload.length)
-                .body(payload);
+        return ReportControllerSupport.buildBinaryAttachment(
+                raw, "financial-summary.xlsx", ReportControllerSupport.XLSX_MEDIA_TYPE);
     }
 
     @Operation(summary = "Export complete financial statement to PDF",
@@ -237,60 +206,15 @@ public class ReportController {
             @RequestParam(value = "currency", required = false) String currencyParam,
             @RequestHeader(required = false) HttpHeaders headers) {
         userSecurity.validateUserAccess(userId);
-        String currency = resolveCurrency(currencyParam, headers);
+        String currency = ReportControllerSupport.resolveCurrency(currencyParam, headers);
         User user = requireUserRecord(userId);
         byte[] raw = financialStatementExportService.exportFinancialStatementPdf(user, currency);
-        byte[] payload = raw != null ? raw : new byte[0];
-        return noStoreOk()
-                .header(HttpHeaders.CONTENT_DISPOSITION,
-                        ContentDisposition.attachment().filename("financial-statement.pdf").build().toString())
-                .contentType(MediaType.APPLICATION_PDF)
-                .contentLength(payload.length)
-                .body(payload);
-    }
-
-    private ReportPeriod resolvePeriod(Integer year, Integer month) {
-        LocalDate today = LocalDate.now(clockProvider.getIfAvailable(Clock::systemUTC));
-        int resolvedYear = year != null ? year : today.getYear();
-        int resolvedMonth = month != null ? month : today.getMonthValue();
-        if (resolvedYear < MIN_REPORT_YEAR || resolvedYear > MAX_REPORT_YEAR) {
-            throw new IllegalArgumentException(
-                    "Year must be between " + MIN_REPORT_YEAR + " and " + MAX_REPORT_YEAR);
-        }
-        if (resolvedMonth < MIN_MONTH || resolvedMonth > MAX_MONTH) {
-            throw new IllegalArgumentException("Month must be between " + MIN_MONTH + " and " + MAX_MONTH);
-        }
-        return new ReportPeriod(resolvedYear, resolvedMonth);
-    }
-
-    private static String resolveCurrency(String requestedCurrency, HttpHeaders headers) {
-        String candidate = null;
-        if (requestedCurrency != null && !requestedCurrency.isBlank()) {
-            candidate = requestedCurrency;
-        } else if (headers != null) {
-            String headerCurrency = headers.getFirst(CURRENCY_HEADER_KEY);
-            if (headerCurrency != null && !headerCurrency.isBlank()) {
-                candidate = headerCurrency;
-            }
-        }
-        if (candidate == null) {
-            return DEFAULT_CURRENCY;
-        }
-        String normalized = candidate.trim().toUpperCase(Locale.ROOT);
-        if (!ISO_CURRENCY_PATTERN.matcher(normalized).matches()) {
-            throw new IllegalArgumentException("Currency must be a 3-letter ISO 4217 code");
-        }
-        return normalized;
+        return ReportControllerSupport.buildBinaryAttachment(
+                raw, "financial-statement.pdf", MediaType.APPLICATION_PDF);
     }
 
     private User requireUserRecord(Long userId) {
         return userService.findById(userId)
                 .orElseThrow(() -> new IllegalArgumentException("User not found"));
     }
-
-    private static ResponseEntity.BodyBuilder noStoreOk() {
-        return HttpResponseSupport.noStoreOk();
-    }
-
-    private record ReportPeriod(int year, int month) {}
 }
