@@ -5,23 +5,20 @@
  */
 
 import React from 'react';
-import {
-  Platform,
-  ScrollView,
-  TouchableOpacity,
-  View,
-  useWindowDimensions,
-} from 'react-native';
+import { Platform, ScrollView, View, useWindowDimensions } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
-import { Ionicons } from '@expo/vector-icons';
-import { ThemedText as Text } from './ThemedText';
 import { ThemeColors, ensureColorContrast } from '../constants/theme';
 import { AnimatedSheetModal, ModalHeader } from './ui';
-import { useCaptureGuideController, type WizardStep } from '../hooks/useCaptureGuideController';
+import { useCaptureGuideController } from '../hooks/useCaptureGuideController';
 import { styles } from './capture/captureGuideStyles';
 import { CaptureGuideIosView } from './capture/CaptureGuideIosView';
 import { CaptureGuideSteps } from './capture/CaptureGuideSteps';
 import { CaptureGuideHealthStep } from './capture/CaptureGuideHealthStep';
+import {
+  CaptureGuideFeedbackBanner,
+  CaptureGuideRuntimeNotices,
+  CaptureGuideStepper,
+} from './capture/CaptureGuideHeaderChrome';
 
 interface CaptureGuideModalProps {
   visible: boolean;
@@ -30,13 +27,6 @@ interface CaptureGuideModalProps {
   colors: ThemeColors;
   initialReturnedRestricted?: boolean;
 }
-
-const WIZARD_STEPS = [
-  { num: 1 as WizardStep, label: 'Start' },
-  { num: 2 as WizardStep, label: 'Trust app' },
-  { num: 3 as WizardStep, label: 'Verify' },
-  { num: 4 as WizardStep, label: 'Health' },
-] as const;
 
 /** Interactive setup guide explaining Android notification listener and SMS capture permissions. */
 export function CaptureGuideModal({
@@ -73,7 +63,6 @@ export function CaptureGuideModal({
     status.hasSmsPermission &&
     status.hasNativeBackgroundSync &&
     !status.sessionExpired;
-  const progressPct = step === 1 ? 25 : step === 2 ? 55 : step === 3 ? 85 : 100;
   const maxSheetHeight = Math.max(360, Math.min(winHeight * 0.9, isCenteredDialog ? 680 : winHeight * 0.9));
 
   const primaryInk = ensureColorContrast(c.primary, c.inputBg, 4.5);
@@ -115,66 +104,15 @@ export function CaptureGuideModal({
       </View>
 
       {!isIos && (
-        <View style={styles.stepperWrap}>
-          <View style={[styles.progressTrack, { backgroundColor: c.trackBg }]}>
-            <View
-              style={[
-                styles.progressFill,
-                {
-                  width: `${progressPct}%`,
-                  backgroundColor: step === 4 && isFullyHealthy ? c.success : step === 4 ? c.warning : c.primary,
-                },
-              ]}
-            />
-          </View>
-          <View style={styles.stepDotsRow}>
-            {WIZARD_STEPS.map((item) => {
-              const done =
-                item.num === 3
-                  ? status.accessGranted && status.hasSmsPermission
-                  : item.num < step && !isExpoGo;
-              const active = step === item.num;
-              return (
-                <TouchableOpacity
-                  key={item.num}
-                  onPress={() => setStep(item.num)}
-                  style={styles.stepDotBtn}
-                  accessibilityRole="button"
-                >
-                  <View
-                    style={[
-                      styles.stepDot,
-                      { backgroundColor: done ? c.success : active ? c.primary : c.inputBg },
-                    ]}
-                  >
-                    {done ? (
-                      <Ionicons name="checkmark" size={11} color={c.onSuccess} />
-                    ) : (
-                      <Text
-                        numeric
-                        style={[
-                          styles.stepDotNum,
-                          { color: active ? c.onPrimary : c.textMuted },
-                        ]}
-                      >
-                        {item.num}
-                      </Text>
-                    )}
-                  </View>
-                  <Text
-                    style={[
-                      styles.stepDotLabel,
-                      { color: active ? c.text : done ? successInk : c.textMuted },
-                    ]}
-                    numberOfLines={1}
-                  >
-                    {item.label}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
-          </View>
-        </View>
+        <CaptureGuideStepper
+          colors={c}
+          step={step}
+          status={status}
+          isExpoGo={isExpoGo}
+          isFullyHealthy={isFullyHealthy}
+          successInk={successInk}
+          onSetStep={setStep}
+        />
       )}
 
       <ScrollView
@@ -182,22 +120,13 @@ export function CaptureGuideModal({
         contentContainerStyle={styles.scrollBody}
         bounces={false}
       >
-        {!isIos && isExpoGo && (
-          <View style={[styles.noticeCard, { backgroundColor: c.warning + '18' }]}>
-            <Ionicons name="information-circle-outline" size={18} color={warningInk} style={styles.noticeIcon} />
-            <Text style={[styles.noticeText, { color: c.text }]}>
-              You are previewing inside <Text style={{ fontWeight: '700' }}>Expo Go</Text>. Android Notification Access and SMS receivers only work inside the installed Expense Tracker APK build.
-            </Text>
-          </View>
-        )}
-
-        {!isIos && isLegacyNative && (
-          <View style={[styles.noticeCard, { backgroundColor: c.warning + '18' }]}>
-            <Ionicons name="cloud-download-outline" size={18} color={warningInk} style={styles.noticeIcon} />
-            <Text style={[styles.noticeText, { color: c.text }]}>
-              This APK build predates native closed-app syncing. It queues alerts while closed and records them when you open the app. Install <Text style={{ fontWeight: '700' }}>v1.3.0+</Text> for instant background recording with automatic retries.
-            </Text>
-          </View>
+        {!isIos && (
+          <CaptureGuideRuntimeNotices
+            colors={c}
+            isExpoGo={isExpoGo}
+            isLegacyNative={isLegacyNative}
+            warningInk={warningInk}
+          />
         )}
 
         {isIos ? (
@@ -210,39 +139,13 @@ export function CaptureGuideModal({
         ) : (
           <Animated.View key={`guide-step-${step}`} entering={FadeIn.duration(180)} style={styles.stepStack}>
             {feedbackBanner && (
-              <View
-                style={[
-                  styles.noticeCard,
-                  {
-                    backgroundColor:
-                      (feedbackBanner.tone === 'success'
-                        ? c.success
-                        : feedbackBanner.tone === 'warning'
-                          ? c.warning
-                          : c.primary) + '1A',
-                  },
-                ]}
-              >
-                <Ionicons
-                  name={
-                    feedbackBanner.tone === 'success'
-                      ? 'checkmark-circle'
-                      : feedbackBanner.tone === 'warning'
-                        ? 'alert-circle'
-                        : 'sparkles-outline'
-                  }
-                  size={18}
-                  color={
-                    feedbackBanner.tone === 'success'
-                      ? successInk
-                      : feedbackBanner.tone === 'warning'
-                        ? warningInk
-                        : primaryInk
-                  }
-                  style={styles.noticeIcon}
-                />
-                <Text style={[styles.noticeText, { color: c.text }]}>{feedbackBanner.text}</Text>
-              </View>
+              <CaptureGuideFeedbackBanner
+                colors={c}
+                banner={feedbackBanner}
+                primaryInk={primaryInk}
+                successInk={successInk}
+                warningInk={warningInk}
+              />
             )}
 
             {step !== 4 ? (
