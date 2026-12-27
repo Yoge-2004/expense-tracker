@@ -12,21 +12,20 @@
 
 import React from 'react';
 import {
-  Image,
   View,
   TouchableOpacity,
   useWindowDimensions,
 } from 'react-native';
-import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
+import Animated, { FadeIn } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-import { ThemedText as Text, ThemedTextInput as TextInput } from './ThemedText';
-import { createThemeColors } from '../context/PreferencesContext';
+import { ThemedText as Text } from './ThemedText';
 import { ThemedScrollView } from './ThemedScrollbar';
 import { getCurrencySymbol } from '../services/currency';
 import { TypographyTab } from './theme-studio/TypographyTab';
 import { AtmosphereTab } from './theme-studio/AtmosphereTab';
 import { ColorsTab } from './theme-studio/ColorsTab';
+import { PendingThemeSavePrompt } from './theme-studio/PendingThemeSavePrompt';
 import { themeStudioStyles as styles } from './theme-studio/styles';
 import { AnimatedSheetModal, ModalHeader, PressScale } from './ui';
 import { useThemeStudioController } from '../hooks/useThemeStudioController';
@@ -121,81 +120,16 @@ export const ThemeStudioModal: React.FC<ThemeStudioModalProps> = ({ visible, onC
       >
         {/* Save-as-theme prompt shown immediately after picking/extracting a wallpaper */}
         {ctrl.pendingSavePrompt && (
-          <Animated.View
-            entering={FadeInDown.duration(220)}
-            style={{
-              backgroundColor: c.cardTotalBg,
-              borderRadius: 20,
-              padding: 14,
-              marginBottom: 16,
-              gap: 10,
-            }}
-          >
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-              <Image
-                source={{ uri: ctrl.pendingSavePrompt.uri }}
-                style={{ width: 44, height: 44, borderRadius: 12 }}
-                resizeMode="cover"
-              />
-              <View style={{ flex: 1, gap: 3 }}>
-                <Text style={{ fontSize: 13.5, fontWeight: '700', color: c.text }}>
-                  Save this wallpaper theme?
-                </Text>
-                <View style={{ flexDirection: 'row', gap: 5, flexWrap: 'wrap' }}>
-                  {(() => {
-                    const preview = ctrl.pendingSavePrompt.palette
-                      ? createThemeColors(ctrl.theme, ctrl.pendingSavePrompt.palette)
-                      : c;
-                    return [
-                      preview.primary,
-                      preview.accent,
-                      preview.highlight,
-                      preview.cardTotalBg,
-                      preview.cardCountBg,
-                      preview.card,
-                    ].map((hex, i) => (
-                      <View
-                        key={`${hex}-${i}`}
-                        style={{
-                          width: 16,
-                          height: 16,
-                          borderRadius: 8,
-                          backgroundColor: hex,
-                          borderWidth: 1,
-                          borderColor: c.border,
-                        }}
-                      />
-                    ));
-                  })()}
-                </View>
-              </View>
-            </View>
-            <TextInput
-              value={ctrl.pendingThemeName}
-              onChangeText={ctrl.setPendingThemeName}
-              placeholder="Theme name"
-              placeholderTextColor={c.textMuted}
-              maxLength={40}
-              style={[styles.urlInput, { backgroundColor: c.surface, color: c.text }]}
-            />
-            <View style={{ flexDirection: 'row', gap: 8 }}>
-              <PressScale
-                onPress={() => ctrl.setPendingSavePrompt(null)}
-                style={[styles.resetButton, { flex: 1, justifyContent: 'center', backgroundColor: c.surface }]}
-                accessibilityLabel="Keep wallpaper without saving"
-              >
-                <Text style={[styles.resetButtonText, { color: c.textMuted }]}>Not now</Text>
-              </PressScale>
-              <PressScale
-                onPress={() => void ctrl.handleSavePendingTheme()}
-                haptic="medium"
-                style={[styles.doneButton, { flex: 1.4, alignItems: 'center', backgroundColor: c.primary }]}
-                accessibilityLabel="Save wallpaper theme"
-              >
-                <Text style={[styles.doneButtonText, { color: c.onPrimary }]}>Save theme</Text>
-              </PressScale>
-            </View>
-          </Animated.View>
+          <PendingThemeSavePrompt
+            colors={c}
+            theme={ctrl.theme}
+            uri={ctrl.pendingSavePrompt.uri}
+            palette={ctrl.pendingSavePrompt.palette}
+            themeName={ctrl.pendingThemeName}
+            onChangeThemeName={ctrl.setPendingThemeName}
+            onDismiss={() => ctrl.setPendingSavePrompt(null)}
+            onSave={() => void ctrl.handleSavePendingTheme()}
+          />
         )}
 
         {/* 1. TYPOGRAPHY TAB */}
