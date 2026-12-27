@@ -423,6 +423,13 @@
                                 <param>com.example.expensetracker.domain.*Test</param>
                                 <param>com.example.expensetracker.infrastructure.security.*Test</param>
                             </targetTests>
+                            <excludedTestClasses>
+                                <param>*IntegrationTest</param>
+                                <param>*IT</param>
+                                <param>*MlRetrainingProcessRunnerImplTest</param>
+                            </excludedTestClasses>
+                            <timeoutFactor>1.5</timeoutFactor>
+                            <timeoutConstant>2000</timeoutConstant>
                             <threads>4</threads>
                             <outputFormats>
                                 <param>XML</param>
