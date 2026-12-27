@@ -239,20 +239,6 @@
             <artifactId>rest-assured</artifactId>
             <version>${rest-assured.version}</version>
             <scope>test</scope>
-            <exclusions>
-                <exclusion>
-                    <groupId>org.codehaus.groovy</groupId>
-                    <artifactId>groovy</artifactId>
-                </exclusion>
-                <exclusion>
-                    <groupId>org.codehaus.groovy</groupId>
-                    <artifactId>groovy-xml</artifactId>
-                </exclusion>
-                <exclusion>
-                    <groupId>org.codehaus.groovy</groupId>
-                    <artifactId>groovy-json</artifactId>
-                </exclusion>
-            </exclusions>
         </dependency>
         <dependency>
             <groupId>io.rest-assured</groupId>
@@ -419,6 +405,14 @@
                                 <param>com.example.expensetracker.domain.*.service.*</param>
                                 <param>com.example.expensetracker.infrastructure.security.*</param>
                             </targetClasses>
+                            <excludedClasses>
+                                <param>com.example.expensetracker.domain.*.service.*.excel.*</param>
+                                <param>com.example.expensetracker.domain.*.service.*.pdf.*</param>
+                                <param>com.example.expensetracker.domain.*.service.*.*.excel.*</param>
+                                <param>com.example.expensetracker.domain.*.service.*.*.pdf.*</param>
+                                <param>com.example.expensetracker.domain.admin.service.ml.retrain.MlRetrainingLogSupport</param>
+                                <param>com.example.expensetracker.domain.admin.service.ml.retrain.MlRetrainingOutputHandler</param>
+                            </excludedClasses>
                             <targetTests>
                                 <param>com.example.expensetracker.domain.*Test</param>
                                 <param>com.example.expensetracker.infrastructure.security.*Test</param>

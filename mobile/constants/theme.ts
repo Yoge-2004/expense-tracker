@@ -108,7 +108,7 @@ const BaseColors: Record<ThemeName, Omit<ThemeColors, OnColorKey>> = {
     teal: '#7EB89E',
     sage: '#57CA95',
     trackBg: 'rgba(218, 165, 203, 0.16)',
-    cardTotalBg: '#3B2344',
+    cardTotalBg: '#41264C',
     cardTotalBorder: 'rgba(218, 165, 203, 0.36)',
     cardCountBg: '#442632',
     cardCountBorder: 'rgba(242, 123, 142, 0.34)',
