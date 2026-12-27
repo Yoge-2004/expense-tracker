@@ -91,6 +91,7 @@ export const SyncStatusRibbon: React.FC<SyncStatusRibbonProps> = React.memo(({
 
   return (
     <Animated.View
+      accessibilityLiveRegion="polite"
       entering={reduced ? undefined : FadeInDown.duration(180)}
       exiting={reduced ? undefined : FadeOutUp.duration(220)}
       style={[

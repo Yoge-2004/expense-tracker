@@ -91,7 +91,7 @@ export function useDashboardActions({
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
     const isIncome = tx.type === 'income';
     showAlert(
-      `Delete ${isIncome ? 'Inflow' : 'Expense'}?`,
+      `Delete ${isIncome ? 'Income' : 'Expense'}?`,
       `Are you sure you want to delete "${tx.title}" (${isIncome ? '+' : '-'}${currSymbol}${Number(tx.amount || 0).toLocaleString()})?`,
       [
         { text: 'Cancel', style: 'cancel' },

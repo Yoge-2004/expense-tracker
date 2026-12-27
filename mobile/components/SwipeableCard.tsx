@@ -1,11 +1,19 @@
-import React, { useState, useMemo } from 'react';
-import {
-  Animated,
-  PanResponder,
-  View,
-  ViewStyle,
-  StyleProp,
-} from 'react-native';
+/**
+ * @file SwipeableCard.tsx
+ * @description UI-thread swipeable row powered by react-native-gesture-handler and Reanimated,
+ * with desktop hover/inline actions, context menu, and accessibility action fallbacks.
+ */
+import React, { useState, useMemo, useCallback } from 'react';
+import { View, ViewStyle, StyleProp } from 'react-native';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import Animated, {
+  Extrapolation,
+  interpolate,
+  runOnJS,
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+} from 'react-native-reanimated';
 import { ThemedText as Text } from './primitives/ThemedText';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
@@ -30,6 +38,8 @@ interface SwipeableCardProps {
   showInlineActions?: boolean;
 }
 
+const SPRING_CFG = { damping: 18, stiffness: 220 };
+
 export const SwipeableCard: React.FC<SwipeableCardProps> = ({
   children,
   onEdit,
@@ -46,12 +56,12 @@ export const SwipeableCard: React.FC<SwipeableCardProps> = ({
   const c = themeColors || Colors[theme];
   const isLight = theme === 'light';
 
-  const [pan] = useState(() => new Animated.ValueXY({ x: 0, y: 0 }));
+  const translateX = useSharedValue(0);
 
   const resolvedEditBg = editColor || c.primary;
   const resolvedEditColor = c.onPrimary;
-  const resolvedDeleteBg = deleteColor || (isLight ? '#BE123C' : '#991B1B');
-  const resolvedDeleteColor = '#FFFFFF';
+  const resolvedDeleteBg = deleteColor || c.danger;
+  const resolvedDeleteColor = isLight ? '#FFFFFF' : c.bg;
   const troughBg = c.surfaceHover;
   const cardPointer = usePointerAndFocusState();
   const editPointer = usePointerAndFocusState(!onEdit);
@@ -85,77 +95,80 @@ export const SwipeableCard: React.FC<SwipeableCardProps> = ({
   const inlineActionsVisible =
     (showInlineActions ?? (isAtLeastExpanded || pointerOrFocusActive)) && hasActions;
 
-  const panResponder = useMemo(
-    () =>
-      PanResponder.create({
-        onStartShouldSetPanResponder: () => false,
-        onMoveShouldSetPanResponder: (_, g) =>
-          Math.abs(g.dx) > 12 && Math.abs(g.dx) > Math.abs(g.dy) * 1.5,
-        onPanResponderGrant: () => {},
-        onPanResponderMove: (_, g) => {
-          const minX = onDelete ? -110 : 0;
-          const maxX = onEdit ? 110 : 0;
-          pan.setValue({ x: Math.max(minX, Math.min(maxX, g.dx)), y: 0 });
-        },
-        onPanResponderRelease: (_, g) => {
-          if (onDelete && g.dx < -70) {
-            Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {});
-            Animated.spring(pan, { toValue: { x: 0, y: 0 }, friction: 7, tension: 50, useNativeDriver: true }).start(() => {
-              onDelete();
-            });
-          } else if (onEdit && g.dx > 70) {
-            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-            Animated.spring(pan, { toValue: { x: 0, y: 0 }, friction: 7, tension: 50, useNativeDriver: true }).start(() => {
-              onEdit();
-            });
-          } else {
-            Animated.spring(pan, { toValue: { x: 0, y: 0 }, friction: 7, tension: 60, useNativeDriver: true }).start();
-          }
-        },
-        onPanResponderTerminate: () => {
-          Animated.spring(pan, { toValue: { x: 0, y: 0 }, friction: 7, tension: 60, useNativeDriver: true }).start();
-        },
-      }),
-    [onDelete, onEdit, pan]
-  );
-
-  const bgOpacity = pan.x.interpolate({ inputRange: [-50, -10, 0, 10, 50], outputRange: [1, 0.2, 0, 0.2, 1], extrapolate: 'clamp' });
-  const deleteOpacity = pan.x.interpolate({ inputRange: [-80, -25, 0], outputRange: [1, 0.4, 0], extrapolate: 'clamp' });
-  const deleteScale = pan.x.interpolate({ inputRange: [-80, 0], outputRange: [1, 0.85], extrapolate: 'clamp' });
-  const editOpacity = pan.x.interpolate({ inputRange: [0, 25, 80], outputRange: [0, 0.4, 1], extrapolate: 'clamp' });
-  const editScale = pan.x.interpolate({ inputRange: [0, 80], outputRange: [0.85, 1], extrapolate: 'clamp' });
-
-  const handleInlineEdit = () => {
+  const triggerEdit = useCallback(() => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     onEdit?.();
-  };
+  }, [onEdit]);
 
-  const handleInlineDelete = () => {
+  const triggerDelete = useCallback(() => {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {});
     onDelete?.();
-  };
+  }, [onDelete]);
+
+  const canDelete = Boolean(onDelete);
+  const canEdit = Boolean(onEdit);
+
+  const panGesture = useMemo(
+    () =>
+      Gesture.Pan()
+        .enabled(hasActions)
+        .activeOffsetX([-12, 12])
+        .failOffsetY([-10, 10])
+        .onUpdate((e) => {
+          const minX = canDelete ? -110 : 0;
+          const maxX = canEdit ? 110 : 0;
+          translateX.value = Math.max(minX, Math.min(maxX, e.translationX));
+        })
+        .onEnd((e) => {
+          if (canDelete && e.translationX < -70) {
+            translateX.value = withSpring(0, SPRING_CFG);
+            runOnJS(triggerDelete)();
+          } else if (canEdit && e.translationX > 70) {
+            translateX.value = withSpring(0, SPRING_CFG);
+            runOnJS(triggerEdit)();
+          } else {
+            translateX.value = withSpring(0, SPRING_CFG);
+          }
+        }),
+    [canDelete, canEdit, hasActions, translateX, triggerDelete, triggerEdit]
+  );
+
+  const cardStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: translateX.value }],
+  }));
+  const bgStyle = useAnimatedStyle(() => ({
+    opacity: interpolate(translateX.value, [-50, -10, 0, 10, 50], [1, 0.2, 0, 0.2, 1], Extrapolation.CLAMP),
+  }));
+  const deleteStyle = useAnimatedStyle(() => ({
+    opacity: interpolate(translateX.value, [-80, -25, 0], [1, 0.4, 0], Extrapolation.CLAMP),
+    transform: [{ scale: interpolate(translateX.value, [-80, 0], [1, 0.85], Extrapolation.CLAMP) }],
+  }));
+  const editStyle = useAnimatedStyle(() => ({
+    opacity: interpolate(translateX.value, [0, 25, 80], [0, 0.4, 1], Extrapolation.CLAMP),
+    transform: [{ scale: interpolate(translateX.value, [0, 80], [0.85, 1], Extrapolation.CLAMP) }],
+  }));
 
   const swipeContent = (
     <View style={[styles.wrapper, inlineActionsVisible ? styles.wrapperInline : style]}>
-      <Animated.View style={[styles.background, { backgroundColor: troughBg, borderColor: c.border, opacity: bgOpacity }]}>
+      <Animated.View style={[styles.background, { backgroundColor: troughBg, borderColor: c.border }, bgStyle]}>
         {onEdit ? (
-          <Animated.View style={[styles.actionLeft, { backgroundColor: resolvedEditBg, opacity: editOpacity, transform: [{ scale: editScale }] }]}>
+          <Animated.View style={[styles.actionLeft, { backgroundColor: resolvedEditBg }, editStyle]}>
             <Ionicons name="pencil" size={14} color={resolvedEditColor} />
             <Text style={[styles.actionText, { color: resolvedEditColor }]}>{editLabel}</Text>
           </Animated.View>
         ) : <View />}
 
         {onDelete ? (
-          <Animated.View style={[styles.actionRight, { backgroundColor: resolvedDeleteBg, opacity: deleteOpacity, transform: [{ scale: deleteScale }] }]}>
+          <Animated.View style={[styles.actionRight, { backgroundColor: resolvedDeleteBg }, deleteStyle]}>
             <Text style={[styles.actionText, { color: resolvedDeleteColor }]}>{deleteLabel}</Text>
             <Ionicons name="trash" size={14} color={resolvedDeleteColor} />
           </Animated.View>
         ) : <View />}
       </Animated.View>
 
-      <Animated.View style={{ transform: [{ translateX: pan.x }] }} {...panResponder.panHandlers}>
-        {children}
-      </Animated.View>
+      <GestureDetector gesture={panGesture}>
+        <Animated.View style={cardStyle}>{children}</Animated.View>
+      </GestureDetector>
     </View>
   );
 
@@ -165,8 +178,8 @@ export const SwipeableCard: React.FC<SwipeableCardProps> = ({
   ];
 
   const handleAccessibilityAction = (event: { nativeEvent: { actionName: string } }) => {
-    if (event.nativeEvent.actionName === 'edit') handleInlineEdit();
-    else if (event.nativeEvent.actionName === 'delete') handleInlineDelete();
+    if (event.nativeEvent.actionName === 'edit') triggerEdit();
+    else if (event.nativeEvent.actionName === 'delete') triggerDelete();
   };
 
   const contextMenuElement = hasActions ? (
@@ -176,8 +189,8 @@ export const SwipeableCard: React.FC<SwipeableCardProps> = ({
       colors={c}
       onClose={() => setCtxMenu((prev) => ({ ...prev, visible: false }))}
       items={[
-        ...(onEdit ? [{ id: 'edit', label: editLabel, icon: 'pencil-outline' as const, onPress: handleInlineEdit }] : []),
-        ...(onDelete ? [{ id: 'delete', label: deleteLabel, icon: 'trash-outline' as const, destructive: true, onPress: handleInlineDelete }] : []),
+        ...(onEdit ? [{ id: 'edit', label: editLabel, icon: 'pencil-outline' as const, onPress: triggerEdit }] : []),
+        ...(onDelete ? [{ id: 'delete', label: deleteLabel, icon: 'trash-outline' as const, destructive: true, onPress: triggerDelete }] : []),
       ]}
     />
   ) : null;
@@ -217,8 +230,8 @@ export const SwipeableCard: React.FC<SwipeableCardProps> = ({
         resolvedDeleteColor={resolvedDeleteColor}
         editPointer={editPointer}
         deletePointer={deletePointer}
-        onInlineEdit={handleInlineEdit}
-        onInlineDelete={handleInlineDelete}
+        onInlineEdit={triggerEdit}
+        onInlineDelete={triggerDelete}
       />
       {contextMenuElement}
     </View>
