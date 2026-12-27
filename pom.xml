@@ -56,7 +56,7 @@
         <logback.version>1.6.8</logback.version>
         <json-smart.version>2.6.1</json-smart.version>
         <asm.version>9.11.1</asm.version>
-        <org-json.version>20260814</org-json.version>
+        <org-json.version>20261213</org-json.version>
     </properties>
 
     <dependencies>
