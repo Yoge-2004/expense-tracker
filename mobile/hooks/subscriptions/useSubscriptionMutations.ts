@@ -79,7 +79,7 @@ export function createSubscriptionMutations(deps: SubscriptionMutationDeps) {
       [
         { text: 'Cancel', style: 'cancel' },
         {
-          text: 'Delete Inflow',
+          text: 'Delete Income',
           style: 'destructive',
           onPress: async () => {
             const snapshot = recurringIncomes;

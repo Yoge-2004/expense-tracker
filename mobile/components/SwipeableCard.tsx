@@ -117,17 +117,17 @@ export const SwipeableCard: React.FC<SwipeableCardProps> = ({
         .onUpdate((e) => {
           const minX = canDelete ? -110 : 0;
           const maxX = canEdit ? 110 : 0;
-          translateX.value = Math.max(minX, Math.min(maxX, e.translationX));
+          translateX.set(Math.max(minX, Math.min(maxX, e.translationX)));
         })
         .onEnd((e) => {
           if (canDelete && e.translationX < -70) {
-            translateX.value = withSpring(0, SPRING_CFG);
+            translateX.set(withSpring(0, SPRING_CFG));
             runOnJS(triggerDelete)();
           } else if (canEdit && e.translationX > 70) {
-            translateX.value = withSpring(0, SPRING_CFG);
+            translateX.set(withSpring(0, SPRING_CFG));
             runOnJS(triggerEdit)();
           } else {
-            translateX.value = withSpring(0, SPRING_CFG);
+            translateX.set(withSpring(0, SPRING_CFG));
           }
         }),
     [canDelete, canEdit, hasActions, translateX, triggerDelete, triggerEdit]

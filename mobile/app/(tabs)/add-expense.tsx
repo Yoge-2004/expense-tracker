@@ -23,6 +23,7 @@ import { BudgetFormTab } from '../../components/forms/planning/BudgetFormTab';
 import { AddExpenseSidePanel } from '../../components/forms/expense/AddExpenseSidePanel';
 import { AddExpenseTabBar } from '../../components/forms/expense/AddExpenseTabBar';
 import { AddExpenseHeader } from '../../components/forms/expense/AddExpenseHeader';
+import { AddExpenseStickySaveBar } from '../../components/forms/expense/AddExpenseStickySaveBar';
 import { screenStyles as styles } from '../../components/forms/screenStyles';
 
 /** Multi-tab entry screen for creating or editing expenses, incomes, budgets, and savings goals. */
@@ -36,6 +37,31 @@ export default function AddExpenseScreen() {
     s.setRefreshing(true);
     void s.loadCategories();
   };
+
+  const stickySave =
+    s.activeTab === 'expense'
+      ? {
+          label: s.isEditMode ? 'Update expense' : 'Save expense',
+          loading: s.expenseForm.isSubmitting,
+          onPress: s.expenseForm.handleSaveExpense,
+        }
+      : s.activeTab === 'income'
+      ? {
+          label: s.isEditMode && s.params.editType === 'income' ? 'Update income' : 'Save income',
+          loading: s.incomeForm.isSubmitting,
+          onPress: s.incomeForm.handleSaveIncome,
+        }
+      : s.activeTab === 'savings'
+      ? {
+          label: s.isEditMode && s.params.editType === 'savings' ? 'Update goal' : 'Save goal',
+          loading: s.savingsGoalForm.isSubmitting,
+          onPress: s.savingsGoalForm.handleSaveSavingsGoal,
+        }
+      : {
+          label: s.isEditMode ? 'Update budget' : 'Save budget',
+          loading: s.budgetForm.isSubmitting,
+          onPress: s.budgetForm.handleSaveBudget,
+        };
 
   return (
     <View style={[styles.screenWrapper, { backgroundColor: c.bg }]}>
@@ -163,6 +189,14 @@ export default function AddExpenseScreen() {
             )}
           </View>
         </ThemedScrollView>
+
+        <AddExpenseStickySaveBar
+          colors={c}
+          label={stickySave.label}
+          loading={stickySave.loading}
+          onPress={stickySave.onPress}
+          paddingHorizontal={Math.max(contentPadding, insets.left, insets.right)}
+        />
       </KeyboardAvoidingView>
 
       <ManageCategoriesModal
