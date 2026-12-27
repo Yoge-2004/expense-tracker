@@ -1,8 +1,6 @@
 package com.example.expensetracker.domain.notification.api;
 
 import com.example.expensetracker.common.web.HttpResponseSupport;
-
-import com.example.expensetracker.common.ErrorResponse;
 import com.example.expensetracker.domain.notification.dto.NotificationInboxDto;
 import com.example.expensetracker.domain.notification.dto.NotificationPreferenceDto;
 import com.example.expensetracker.domain.notification.dto.NotificationRequests;
@@ -12,16 +10,15 @@ import com.example.expensetracker.domain.user.security.UserSecurity;
 import com.example.expensetracker.domain.user.service.profile.UserProfileService;
 import com.example.expensetracker.infrastructure.security.ratelimit.RateLimited;
 import io.swagger.v3.oas.annotations.Operation;
-import io.swagger.v3.oas.annotations.media.Content;
-import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
-import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import java.util.List;
+import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -34,9 +31,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.util.List;
-import java.util.Map;
-
 /**
  * REST controller for notification inbox, per-category preferences, and push device management.
  *
@@ -47,11 +41,11 @@ import java.util.Map;
 @Slf4j
 @Tag(name = "Notifications",
         description = "Notification inbox, per-category preferences, and push device registration.")
-@RequiredArgsConstructor
 @SecurityRequirement(name = "BearerAuth")
+@RequiredArgsConstructor
 @RestController
 @RequestMapping("/api/notifications/user/{userId}")
-public class NotificationController {
+public class NotificationController implements NotificationApi {
 
     static final int MAX_INBOX_LIMIT = 200;
     static final int MAX_TOKEN_LENGTH = 255;
@@ -60,16 +54,9 @@ public class NotificationController {
     private final UserProfileService userService;
     private final UserSecurity userSecurity;
 
-    @Operation(summary = "Fetch recent notifications and unread count")
-    @ApiResponses({
-        @ApiResponse(responseCode = "200", description = "Inbox returned"),
-        @ApiResponse(responseCode = "400", description = "Invalid limit parameter",
-                content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
-        @ApiResponse(responseCode = "401", description = "Unauthorized",
-                content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
-        @ApiResponse(responseCode = "403", description = "Forbidden",
-                content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
-    })
+    @Override
+    @Operation(summary = "Get notification inbox")
+    @ApiResponse(responseCode = "200", description = "Notification inbox retrieved")
     @GetMapping(produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<NotificationInboxDto> inbox(
             @PathVariable Long userId,
@@ -77,96 +64,54 @@ public class NotificationController {
         if (limit < 1 || limit > MAX_INBOX_LIMIT) {
             throw new IllegalArgumentException("limit must be between 1 and " + MAX_INBOX_LIMIT);
         }
-        return noStoreOk(notificationService.getInbox(owner(userId), limit));
+        return HttpResponseSupport.noStoreOk(notificationService.getInbox(owner(userId), limit));
     }
 
-    @Operation(summary = "Mark notifications as read",
-            description = "Pass specific IDs or omit the body to mark all notifications as read.")
-    @ApiResponses({
-        @ApiResponse(responseCode = "200", description = "Updated count returned"),
-        @ApiResponse(responseCode = "400", description = "Invalid mark-read payload",
-                content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
-        @ApiResponse(responseCode = "401", description = "Unauthorized",
-                content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
-        @ApiResponse(responseCode = "403", description = "Forbidden",
-                content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
-        @ApiResponse(responseCode = "429", description = "Rate limit exceeded",
-                content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
-    })
+    @Override
+    @Operation(summary = "Mark notifications read")
+    @ApiResponse(responseCode = "200", description = "Notifications marked read")
     @RateLimited(key = "notif-mark-read", maxRequests = 60)
     @PostMapping(value = "/read", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<Map<String, Integer>> markRead(
             @PathVariable Long userId,
             @Valid @RequestBody(required = false) NotificationRequests.MarkRead request) {
         int changed = notificationService.markRead(owner(userId), request == null ? null : request.ids());
-        return noStoreOk(Map.of("updated", changed));
+        return HttpResponseSupport.noStoreOk(Map.of("updated", changed));
     }
 
-    /** Handles HTTP DELETE {@code /{id}} to delete notification. */
+    @Override
     @Operation(summary = "Delete a single notification")
-    @ApiResponses({
-        @ApiResponse(responseCode = "204", description = "Notification deleted"),
-        @ApiResponse(responseCode = "401", description = "Unauthorized",
-                content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
-        @ApiResponse(responseCode = "403", description = "Forbidden",
-                content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
-        @ApiResponse(responseCode = "429", description = "Rate limit exceeded",
-                content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
-    })
+    @ApiResponse(responseCode = "204", description = "Notification deleted")
     @RateLimited(key = "notif-delete", maxRequests = 60)
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> deleteNotification(@PathVariable Long userId, @PathVariable Long id) {
         notificationService.deleteNotification(owner(userId), id);
-        return noStoreNoContent();
+        return HttpResponseSupport.noStoreStatus(HttpStatus.NO_CONTENT).build();
     }
 
-    /** Handles HTTP DELETE requests to clear all. */
-    @Operation(summary = "Clear all notifications for the user")
-    @ApiResponses({
-        @ApiResponse(responseCode = "200", description = "Deleted count returned"),
-        @ApiResponse(responseCode = "401", description = "Unauthorized",
-                content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
-        @ApiResponse(responseCode = "403", description = "Forbidden",
-                content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
-        @ApiResponse(responseCode = "429", description = "Rate limit exceeded",
-                content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
-    })
+    @Override
+    @Operation(summary = "Clear all notifications")
+    @ApiResponse(responseCode = "200", description = "Notifications cleared")
     @RateLimited(key = "notif-clear-all", maxRequests = 15)
     @DeleteMapping(produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<Map<String, Integer>> clearAll(@PathVariable Long userId) {
         int deleted = notificationService.clearAll(owner(userId));
         log.info("Cleared {} notification(s) for userId={}", deleted, userId);
-        return noStoreOk(Map.of("deleted", deleted));
+        return HttpResponseSupport.noStoreOk(Map.of("deleted", deleted));
     }
 
-    /** Handles HTTP GET {@code /preferences} to preferences. */
-    @Operation(summary = "List notification preferences")
-    @ApiResponses({
-        @ApiResponse(responseCode = "200", description = "Preference list returned"),
-        @ApiResponse(responseCode = "401", description = "Unauthorized",
-                content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
-        @ApiResponse(responseCode = "403", description = "Forbidden",
-                content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
-    })
+    @Override
+    @Operation(summary = "Get notification preferences")
+    @ApiResponse(responseCode = "200", description = "Notification preferences retrieved")
     @GetMapping(value = "/preferences", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<List<NotificationPreferenceDto>> preferences(@PathVariable Long userId) {
         List<NotificationPreferenceDto> prefs = notificationService.getPreferences(owner(userId));
-        return noStoreOk(prefs != null ? prefs : List.of());
+        return HttpResponseSupport.noStoreOk(prefs != null ? prefs : List.of());
     }
 
-    @Operation(summary = "Update notification preferences",
-            description = "Lists notification categories to disable; all other categories remain enabled.")
-    @ApiResponses({
-        @ApiResponse(responseCode = "200", description = "Updated preferences returned"),
-        @ApiResponse(responseCode = "400", description = "Invalid preference payload",
-                content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
-        @ApiResponse(responseCode = "401", description = "Unauthorized",
-                content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
-        @ApiResponse(responseCode = "403", description = "Forbidden",
-                content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
-        @ApiResponse(responseCode = "429", description = "Rate limit exceeded",
-                content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
-    })
+    @Override
+    @Operation(summary = "Update notification preferences")
+    @ApiResponse(responseCode = "200", description = "Notification preferences updated")
     @RateLimited(key = "notif-preferences-update", maxRequests = 30)
     @PutMapping(
             value = "/preferences",
@@ -177,21 +122,12 @@ public class NotificationController {
             @Valid @RequestBody NotificationRequests.Preferences request) {
         List<NotificationPreferenceDto> updated =
                 notificationService.updatePreferences(owner(userId), request.disabledTypes());
-        return noStoreOk(updated != null ? updated : List.of());
+        return HttpResponseSupport.noStoreOk(updated != null ? updated : List.of());
     }
 
-    @Operation(summary = "Register a device for push notifications")
-    @ApiResponses({
-        @ApiResponse(responseCode = "200", description = "Device registered"),
-        @ApiResponse(responseCode = "400", description = "Invalid device payload",
-                content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
-        @ApiResponse(responseCode = "401", description = "Unauthorized",
-                content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
-        @ApiResponse(responseCode = "403", description = "Forbidden",
-                content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
-        @ApiResponse(responseCode = "429", description = "Rate limit exceeded",
-                content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
-    })
+    @Override
+    @Operation(summary = "Register push device token")
+    @ApiResponse(responseCode = "200", description = "Push device registered")
     @RateLimited(key = "notif-device-register", maxRequests = 20)
     @PostMapping(value = "/devices", consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<Void> registerDevice(
@@ -199,21 +135,12 @@ public class NotificationController {
             @Valid @RequestBody NotificationRequests.Device request) {
         notificationService.registerDevice(owner(userId), request.token(), request.platform(), request.appVersion());
         log.info("Registered push device for userId={} platform={}", userId, request.platform());
-        return noStoreEmptyOk();
+        return HttpResponseSupport.noStoreOk().build();
     }
 
-    @Operation(summary = "Unregister a push notification device")
-    @ApiResponses({
-        @ApiResponse(responseCode = "204", description = "Device unregistered"),
-        @ApiResponse(responseCode = "400", description = "Blank or oversized device token",
-                content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
-        @ApiResponse(responseCode = "401", description = "Unauthorized",
-                content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
-        @ApiResponse(responseCode = "403", description = "Forbidden",
-                content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
-        @ApiResponse(responseCode = "429", description = "Rate limit exceeded",
-                content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
-    })
+    @Override
+    @Operation(summary = "Unregister push device token")
+    @ApiResponse(responseCode = "204", description = "Push device unregistered")
     @RateLimited(key = "notif-device-unregister", maxRequests = 20)
     @DeleteMapping("/devices")
     public ResponseEntity<Void> unregisterDevice(
@@ -227,50 +154,22 @@ public class NotificationController {
         }
         notificationService.unregisterDevice(owner(userId), token);
         log.info("Unregistered push device for userId={}", userId);
-        return noStoreNoContent();
+        return HttpResponseSupport.noStoreStatus(HttpStatus.NO_CONTENT).build();
     }
 
-    /** Handles HTTP POST {@code /test} to test. */
-    @Operation(summary = "Send a test notification to the authenticated user")
-    @ApiResponses({
-        @ApiResponse(responseCode = "200", description = "Test notification dispatch status returned"),
-        @ApiResponse(responseCode = "401", description = "Unauthorized",
-                content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
-        @ApiResponse(responseCode = "403", description = "Forbidden",
-                content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
-        @ApiResponse(responseCode = "429", description = "Rate limit exceeded",
-                content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
-    })
+    @Override
+    @Operation(summary = "Send test notification")
+    @ApiResponse(responseCode = "200", description = "Test notification dispatched")
     @RateLimited(key = "notif-test-push", maxRequests = 5)
     @PostMapping(value = "/test", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<Map<String, Boolean>> test(@PathVariable Long userId) {
         boolean sent = notificationService.sendTest(owner(userId));
         log.info("Dispatched test notification for userId={} sent={}", userId, sent);
-        return noStoreOk(Map.of("sent", sent));
+        return HttpResponseSupport.noStoreOk(Map.of("sent", sent));
     }
 
     private User owner(Long userId) {
         userSecurity.validateUserAccess(userId);
         return userService.findById(userId).orElseThrow(() -> new IllegalArgumentException("User not found"));
-    }
-
-    private static <T> ResponseEntity<T> noStoreOk(T body) {
-        return HttpResponseSupport.noStoreOk(body);
-    }
-
-    private static ResponseEntity<Void> noStoreEmptyOk() {
-        return ResponseEntity.ok()
-                .header(HttpHeaders.CACHE_CONTROL, "no-store")
-                .header(HttpHeaders.PRAGMA, "no-cache")
-                .header("X-Content-Type-Options", "nosniff")
-                .build();
-    }
-
-    private static ResponseEntity<Void> noStoreNoContent() {
-        return ResponseEntity.noContent()
-                .header(HttpHeaders.CACHE_CONTROL, "no-store")
-                .header(HttpHeaders.PRAGMA, "no-cache")
-                .header("X-Content-Type-Options", "nosniff")
-                .build();
     }
 }
