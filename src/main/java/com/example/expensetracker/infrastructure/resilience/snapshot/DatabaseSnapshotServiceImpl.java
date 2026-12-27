@@ -4,6 +4,8 @@ import com.example.expensetracker.common.io.RestrictedTempFiles;
 import com.example.expensetracker.infrastructure.resilience.fallback.ResilientRoutingDataSource;
 import com.example.expensetracker.infrastructure.resilience.snapshot.SnapshotJdbcSchemaSupport.Column;
 import com.example.expensetracker.infrastructure.resilience.snapshot.SnapshotJdbcSchemaSupport.TargetColumn;
+import com.example.expensetracker.infrastructure.resilience.snapshot.SnapshotRowTransferSupport.ColumnPair;
+import com.example.expensetracker.infrastructure.resilience.snapshot.SnapshotRowTransferSupport.MissingColumnDefault;
 
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
@@ -18,20 +20,13 @@ import java.nio.file.Path;
 import java.security.GeneralSecurityException;
 import java.sql.Connection;
 import java.sql.DriverManager;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
-import java.sql.Types;
 import java.time.Clock;
-import java.time.LocalDateTime;
-import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
-import java.util.Set;
 
 /**
  * Implementation of DatabaseSnapshotService that creates/imports a portable SQLite snapshot
@@ -41,19 +36,10 @@ import java.util.Set;
 @Service
 public class DatabaseSnapshotServiceImpl implements DatabaseSnapshotService {
 
-    private static final int BATCH_SIZE = 100;
-
     private final DataSource dataSource;
     private final String fallbackDbPath;
     private final Clock clock;
 
-    /**
-     * Credentials for the local H2 failover store, resolved from Spring config
-     * (env {@code FALLBACK_DB_PASSWORD}). Kept as an overridable field rather
-     * than a constructor parameter so existing constructions of this service
-     * stay source-compatible; defaults to empty, matching H2's default trust
-     * model for a local file database.
-     */
     @Value("${app.fallback-db.password:${FALLBACK_DB_PASSWORD:}}")
     private String fallbackDbPassword = "";
 
@@ -92,7 +78,8 @@ public class DatabaseSnapshotServiceImpl implements DatabaseSnapshotService {
         log.info("Starting export of current database to SQLite snapshot: {}", sqliteFile);
         SnapshotJdbcSchemaSupport.loadSqliteDriver();
 
-        Path tempSqlite = RestrictedTempFiles.createTempFile(parent != null ? parent : Path.of("."), ".snapshot-export-", ".sqlite.tmp");
+        Path tempSqlite = RestrictedTempFiles.createTempFile(
+                parent != null ? parent : Path.of("."), ".snapshot-export-", ".sqlite.tmp");
         int rows = 0;
         try {
             try (Connection source = dataSource.getConnection();
@@ -101,7 +88,7 @@ public class DatabaseSnapshotServiceImpl implements DatabaseSnapshotService {
                 for (String table : SnapshotJdbcSchemaSupport.tableNames(source)) {
                     List<Column> columns = SnapshotJdbcSchemaSupport.columns(source, table);
                     SnapshotJdbcSchemaSupport.createTable(target, table, columns);
-                    rows += copyRows(source, target, table, columns);
+                    rows += SnapshotRowTransferSupport.copyRows(source, target, table, columns);
                 }
                 target.commit();
             }
@@ -132,8 +119,6 @@ public class DatabaseSnapshotServiceImpl implements DatabaseSnapshotService {
         try (Connection source = DriverManager.getConnection("jdbc:sqlite:" + sqliteFile.toAbsolutePath(), sqliteProps);
              Connection target = openFallbackConnection()) {
             target.setAutoCommit(false);
-            // SET REFERENTIAL_INTEGRITY is database-wide in H2. It must be switched back on even when the import
-            // fails half-way, otherwise the fallback database keeps running with foreign keys unenforced.
             boolean integrityDisabled = false;
             try {
                 try (Statement s = target.createStatement()) {
@@ -154,29 +139,7 @@ public class DatabaseSnapshotServiceImpl implements DatabaseSnapshotService {
                         actualTables.put(lowerTable, targetTable);
                     }
                     if (targetTable != null) {
-                        Map<String, TargetColumn> initialCols = SnapshotJdbcSchemaSupport.actualColumns(target, targetTable);
-                        for (Column sc : sourceColumns) {
-                            if (!initialCols.containsKey(sc.name().toLowerCase(Locale.ROOT))) {
-                                try (Statement s = target.createStatement()) {
-                                    s.execute(/* language=none */ "ALTER TABLE " + SnapshotJdbcSchemaSupport.q(targetTable)
-                                            + " ADD COLUMN IF NOT EXISTS "
-                                            + SnapshotJdbcSchemaSupport.q(sc.name().toUpperCase(Locale.ROOT))
-                                            + " " + SnapshotJdbcSchemaSupport.h2Type(sc));
-                                }
-                            }
-                        }
-                        Map<String, TargetColumn> targetCols = SnapshotJdbcSchemaSupport.actualColumns(target, targetTable);
-                        List<ColumnPair> common = sourceColumns.stream()
-                                .filter(c -> targetCols.containsKey(c.name().toLowerCase(Locale.ROOT)))
-                                .map(c -> new ColumnPair(c.name(), targetCols.get(c.name().toLowerCase(Locale.ROOT)).name()))
-                                .toList();
-                        if (!common.isEmpty()) {
-                            List<MissingColumnDefault> missingDefaults = determineMissingDefaults(targetTable, targetCols, common);
-                            try (Statement s = target.createStatement()) {
-                                s.executeUpdate(/* language=none */ "DELETE FROM " + SnapshotJdbcSchemaSupport.q(targetTable));
-                            }
-                            rows += insertRows(source, target, sourceTable, targetTable, common, missingDefaults);
-                        }
+                        rows += importTable(source, target, sourceTable, targetTable, sourceColumns);
                     }
                 }
                 target.commit();
@@ -202,10 +165,36 @@ public class DatabaseSnapshotServiceImpl implements DatabaseSnapshotService {
         return rows;
     }
 
-    /**
-     * Reuses the managed fallback pool when running under {@link ResilientRoutingDataSource} to avoid
-     * duplicate raw H2 AUTO_SERVER file locks or credential mismatches; falls back to direct JDBC in unit tests.
-     */
+    @SuppressWarnings("java:S2077") // Dynamic DDL/DML safely uses validated identifiers from DatabaseMetaData
+    private int importTable(Connection source, Connection target, String sourceTable,
+                            String targetTable, List<Column> sourceColumns) throws SQLException {
+        Map<String, TargetColumn> initialCols = SnapshotJdbcSchemaSupport.actualColumns(target, targetTable);
+        for (Column sc : sourceColumns) {
+            if (!initialCols.containsKey(sc.name().toLowerCase(Locale.ROOT))) {
+                try (Statement s = target.createStatement()) {
+                    s.execute(/* language=none */ "ALTER TABLE " + SnapshotJdbcSchemaSupport.q(targetTable)
+                            + " ADD COLUMN IF NOT EXISTS "
+                            + SnapshotJdbcSchemaSupport.q(sc.name().toUpperCase(Locale.ROOT))
+                            + " " + SnapshotJdbcSchemaSupport.h2Type(sc));
+                }
+            }
+        }
+        Map<String, TargetColumn> targetCols = SnapshotJdbcSchemaSupport.actualColumns(target, targetTable);
+        List<ColumnPair> common = sourceColumns.stream()
+                .filter(c -> targetCols.containsKey(c.name().toLowerCase(Locale.ROOT)))
+                .map(c -> new ColumnPair(c.name(), targetCols.get(c.name().toLowerCase(Locale.ROOT)).name()))
+                .toList();
+        if (common.isEmpty()) {
+            return 0;
+        }
+        List<MissingColumnDefault> missingDefaults = SnapshotRowTransferSupport.determineMissingDefaults(
+                targetTable, targetCols, common, adminEmail, clock);
+        try (Statement s = target.createStatement()) {
+            s.executeUpdate(/* language=none */ "DELETE FROM " + SnapshotJdbcSchemaSupport.q(targetTable));
+        }
+        return SnapshotRowTransferSupport.insertRows(source, target, sourceTable, targetTable, common, missingDefaults);
+    }
+
     private Connection openFallbackConnection() throws IOException, SQLException {
         if (dataSource instanceof ResilientRoutingDataSource routing) {
             return routing.fallbackDataSource().getConnection();
@@ -222,154 +211,9 @@ public class DatabaseSnapshotServiceImpl implements DatabaseSnapshotService {
         return DriverManager.getConnection(h2Url, h2Props);
     }
 
-    @SuppressWarnings("java:S2077") // Dynamic DDL/DML safely uses validated identifiers from DatabaseMetaData
-    private int insertRows(Connection source, Connection target, String sourceTable,
-                           String targetTable, List<ColumnPair> columns,
-                           List<MissingColumnDefault> missingDefaults) throws SQLException {
-        List<String> targetNames = new ArrayList<>(columns.stream().map(c -> SnapshotJdbcSchemaSupport.q(c.target)).toList());
-        for (MissingColumnDefault md : missingDefaults) {
-            targetNames.add(SnapshotJdbcSchemaSupport.q(md.targetName));
-        }
-        String names = String.join(",", targetNames);
-        String placeholders = String.join(",", Collections.nCopies(targetNames.size(), "?"));
-        int rows = 0;
-        String sql = /* language=none */ "INSERT INTO " + SnapshotJdbcSchemaSupport.q(targetTable)
-                + " (" + names + ") VALUES (" + placeholders + ")";
-        try (PreparedStatement p = target.prepareStatement(sql);
-             Statement s = source.createStatement();
-             ResultSet rs = s.executeQuery(/* language=none */ "SELECT * FROM " + SnapshotJdbcSchemaSupport.q(sourceTable))) {
-            int batchCount = 0;
-            while (rs.next()) {
-                int paramIdx = 1;
-                for (ColumnPair col : columns) {
-                    p.setObject(paramIdx++, SnapshotJdbcSchemaSupport.normalize(rs.getObject(col.source)));
-                }
-                for (MissingColumnDefault md : missingDefaults) {
-                    p.setObject(paramIdx++, md.valueProvider.apply(rs));
-                }
-                p.addBatch();
-                batchCount++;
-                if (batchCount % BATCH_SIZE == 0) {
-                    p.executeBatch();
-                }
-                rows++;
-            }
-            if (batchCount % BATCH_SIZE != 0) {
-                p.executeBatch();
-            }
-        }
-        return rows;
-    }
-
-    private List<MissingColumnDefault> determineMissingDefaults(
-            String targetTable,
-            Map<String, TargetColumn> actualColumns,
-            List<ColumnPair> common) {
-        List<MissingColumnDefault> missing = new ArrayList<>();
-        Set<String> commonTargets = common.stream()
-                .map(c -> c.target.toLowerCase(Locale.ROOT))
-                .collect(java.util.stream.Collectors.toSet());
-
-        for (TargetColumn tc : actualColumns.values()) {
-            String colLower = tc.name().toLowerCase(Locale.ROOT);
-            if (commonTargets.contains(colLower)) {
-                continue;
-            }
-            if (targetTable.equalsIgnoreCase("USERS") && colLower.equals("role")) {
-                missing.add(new MissingColumnDefault(tc.name(), rs -> {
-                    try {
-                        String email = null;
-                        try {
-                            email = rs.getString("email");
-                        } catch (Exception _) {
-                            try {
-                                email = rs.getString("EMAIL");
-                            } catch (Exception e2) {
-                                log.debug("Notice reading uppercase EMAIL column: {}", e2.getMessage());
-                            }
-                        }
-                        if (email != null && !email.isBlank()
-                                && adminEmail != null && !adminEmail.isBlank()
-                                && email.trim().equalsIgnoreCase(adminEmail.trim())) {
-                            return "ROLE_SUPER_ADMIN";
-                        }
-                    } catch (Exception ex) {
-                        log.debug("Notice evaluating default super admin email: {}", ex.getMessage());
-                    }
-                    return "ROLE_USER";
-                }));
-            } else if (!tc.nullable() && (tc.columnDef() == null || tc.columnDef().isBlank())) {
-                missing.add(new MissingColumnDefault(tc.name(), rs -> defaultForType(colLower, tc.jdbcType())));
-            }
-        }
-        return missing;
-    }
-
-    private Object defaultForType(String colName, int jdbcType) {
-        if (colName.equals("currency")) {
-            return "INR";
-        }
-        if (colName.contains("date") || colName.contains("time") || colName.equals("created_at") || colName.equals("updated_at")) {
-            return LocalDateTime.now(clock).toString();
-        }
-        if (colName.equals("enabled")) {
-            return true;
-        }
-        if (colName.equals("account_locked") || colName.equals("is_settled") || colName.equals("reminder_enabled")
-                || colName.equals("is_recurring") || colName.equals("sent_successfully")) {
-            return false;
-        }
-        return switch (jdbcType) {
-            case Types.BOOLEAN, Types.BIT -> false;
-            case Types.INTEGER, Types.SMALLINT, Types.TINYINT, Types.BIGINT -> 0;
-            case Types.FLOAT, Types.REAL, Types.DOUBLE, Types.NUMERIC, Types.DECIMAL -> java.math.BigDecimal.ZERO;
-            default -> "";
-        };
-    }
-
-    @SuppressWarnings("java:S2077") // Dynamic DDL/DML safely uses validated identifiers from DatabaseMetaData
-    private int copyRows(Connection source, Connection target, String table,
-                         List<Column> columns) throws SQLException {
-        String names = String.join(",", columns.stream().map(c -> SnapshotJdbcSchemaSupport.q(c.name())).toList());
-        String placeholders = String.join(",", Collections.nCopies(columns.size(), "?"));
-        int rows = 0;
-        String sql = /* language=none */ "INSERT INTO " + SnapshotJdbcSchemaSupport.q(table)
-                + " (" + names + ") VALUES (" + placeholders + ")";
-        List<String> pks = columns.stream()
-                .filter(Column::pk)
-                .map(c -> SnapshotJdbcSchemaSupport.q(c.name()))
-                .toList();
-        String orderClause = pks.isEmpty() ? "" : (" ORDER BY " + String.join(", ", pks));
-        String selectSql = /* language=none */ "SELECT " + names + " FROM " + SnapshotJdbcSchemaSupport.q(table) + orderClause;
-        try (PreparedStatement p = target.prepareStatement(sql);
-             Statement s = source.createStatement();
-             ResultSet rs = s.executeQuery(selectSql)) {
-            int batchCount = 0;
-            while (rs.next()) {
-                for (int i = 0; i < columns.size(); i++) {
-                    Column col = columns.get(i);
-                    p.setObject(i + 1, SnapshotJdbcSchemaSupport.exportColumnValue(rs, col));
-                }
-                p.addBatch();
-                batchCount++;
-                if (batchCount % BATCH_SIZE == 0) {
-                    p.executeBatch();
-                }
-                rows++;
-            }
-            if (batchCount % BATCH_SIZE != 0) {
-                p.executeBatch();
-            }
-        }
-        return rows;
-    }
-
     static boolean isExcludedTable(String tableName) {
         return SnapshotJdbcSchemaSupport.isExcludedTable(tableName);
     }
-
-    private record ColumnPair(String source, String target) {}
-    private record MissingColumnDefault(String targetName, java.util.function.Function<ResultSet, Object> valueProvider) {}
 
     /** Executes {@code encrypt} (encrypt). */
     public static void encrypt(Path input, Path output, String password) throws IOException, GeneralSecurityException {
