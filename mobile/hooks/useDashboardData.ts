@@ -21,89 +21,28 @@ import {
 import { computeLoggingMomentum } from '../utils/loggingMomentum';
 import { CAPTURED_TRANSACTIONS_EVENT } from '../services/notificationCapture';
 import { BACKGROUND_LEDGER_SYNC_EVENT } from '../services/backgroundDaemons';
-import { dedupeCategories } from '../utils/categories';
 import { SavingsGoalItem } from '../components/dashboard/SavingsGoalsSection';
-import {
-  LoanAdjustment,
-  LoanMetrics,
-  getLoans,
-  getLoanMetrics,
-} from '../services/loans';
-import {
-  captureVaultIfMissing,
-  deviceCopyGap,
-  preserveBeforeOverwrite,
-} from '../services/ledgerVault';
-import type { LedgerData } from '../utils/ledgerReconcile';
+import { LoanAdjustment, LoanMetrics } from '../services/loans';
+import { captureVaultIfMissing, deviceCopyGap, preserveBeforeOverwrite } from '../services/ledgerVault';
 import { useDashboardActions } from './useDashboardActions';
+import {
+  BudgetStatus,
+  Category,
+  DashboardCachePayload,
+  Expense,
+  Income,
+  Subscription,
+  fetchDashboardLedgerSnapshot,
+} from './dashboardDataTypes';
 
-export interface Expense {
-  id: number;
-  description: string;
-  amount: number;
-  expenseDate: string;
-  categoryId: number;
-  categoryName: string;
-  isRecurring?: boolean;
-  recurring?: boolean;
-}
-
-export interface BudgetStatus {
-  budgetId?: number;
-  categoryId: number;
-  categoryName: string;
-  limit: number;
-  spent: number;
-  percentage?: number;
-  status?: string;
-  period?: string;
-  intervalDays?: number;
-  startDate?: string;
-  endDate?: string;
-  limitAmount?: number;
-  amount?: number;
-}
-
-export interface Category {
-  id: number;
-  name: string;
-}
-
-export interface Income {
-  id: number;
-  source: string;
-  amount: number;
-  incomeDate: string;
-  description?: string;
-  isRecurring?: boolean;
-  recurring?: boolean;
-  frequency?: string;
-  intervalDays?: number;
-  kind?: string;
-  countsTowardMonth?: string;
-  reimbursedCategoryId?: number | null;
-  nextDueDate?: string | null;
-}
-
-export interface Subscription {
-  id: number;
-  description: string;
-  amount: number;
-  frequency: string;
-  nextDueDate?: string | null;
-}
-
-export interface DashboardCachePayload extends LedgerData {
-  savedAt?: number;
-  expenses: Expense[];
-  budgets: BudgetStatus[];
-  categories: Category[];
-  subscriptions: Subscription[];
-  incomes: Income[];
-  savingsGoals: SavingsGoalItem[];
-  loans?: LoanAdjustment[];
-  loanMetrics?: LoanMetrics | null;
-}
+export type {
+  Expense,
+  BudgetStatus,
+  Category,
+  Income,
+  Subscription,
+  DashboardCachePayload,
+} from './dashboardDataTypes';
 
 /** Manages dashboard ledger state, AsyncStorage caching, live sync events, and CRUD mutations. */
 export function useDashboardData() {
@@ -121,12 +60,11 @@ export function useDashboardData() {
   const [isLoading, setIsLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [fetchError, setFetchError] = useState<string | null>(null);
-  /** True when the main data loaded but categories, incomes or goals did not. */
   const [partialError, setPartialError] = useState(false);
-  /** Unread notifications, shown as a badge on the bell. */
   const [unreadNotifications, setUnreadNotifications] = useState(0);
+  const [cachedTime, setCachedTime] = useState<string | null>(null);
+  const [deviceGap, setDeviceGap] = useState(0);
 
-  // Unread count for the bell, refreshed whenever this screen comes into focus.
   useFocusEffect(
     useCallback(() => {
       if (!userId) return;
@@ -136,19 +74,11 @@ export function useDashboardData() {
         .catch(() => {});
     }, [userId, refreshUserProfile])
   );
-  const [cachedTime, setCachedTime] = useState<string | null>(null);
-
-  /** How many more records this phone's safety copy holds than the server just returned. */
-  const [deviceGap, setDeviceGap] = useState(0);
 
   const CACHE_KEY = `expense_cache_v4_${userId}`;
 
-  /**
-   * Persists dashboard state to AsyncStorage for offline resilience.
-   */
   const saveCache = async (data: DashboardCachePayload) => {
     try {
-      // If the server now returns far less than this device held, keep the earlier copy aside first.
       await preserveBeforeOverwrite(String(userId), data);
       await AsyncStorage.setItem(CACHE_KEY, JSON.stringify({ savedAt: Date.now(), ...data }));
     } catch (e) {
@@ -156,9 +86,6 @@ export function useDashboardData() {
     }
   };
 
-  /**
-   * Loads offline cached state from AsyncStorage.
-   */
   const loadCache = async (): Promise<DashboardCachePayload | null> => {
     try {
       const raw = await AsyncStorage.getItem(CACHE_KEY);
@@ -178,10 +105,6 @@ export function useDashboardData() {
 
   const fetchAbortRef = useRef<AbortController | null>(null);
 
-  /**
-   * Synchronizes dashboard state from backend endpoints with error containment
-   * and AbortController cancellation so stale requests never overwrite fresher state.
-   */
   const fetchData = async (silent: boolean = false) => {
     if (!userId) {
       setIsLoading(false);
@@ -197,63 +120,28 @@ export function useDashboardData() {
     else setRefreshing(true);
 
     try {
-      const [expensesData, budgetsData, globalCats, userCats, subsData, incomesData, savingsData, loansData, loanMetricsData] = await Promise.all([
-        apiRequest<Expense[]>(`/expenses/user/${userId}`, { signal }),
-        apiRequest<BudgetStatus[]>(`/expenses/budget/status/user/${userId}`, { signal }),
-        // null (not []) marks a failed request, so a transient error is never
-        // mistaken for "the user has no categories/incomes/goals".
-        apiRequest<Category[]>(`/categories/global`, { signal }).catch(() => null),
-        apiRequest<Category[]>(`/categories/user/${userId}`, { signal }).catch(() => null),
-        apiRequest<Subscription[]>(`/expenses/recurring/user/${userId}`, { signal }),
-        apiRequest<Income[]>(`/incomes/user/${userId}`, { signal }).catch(() => null),
-        apiRequest<SavingsGoalItem[]>(`/savings/goals/user/${userId}`, { signal }).catch(() => null),
-        getLoans(userId).catch(() => null),
-        getLoanMetrics(userId).catch(() => null),
-      ]);
+      const { ledger, partialError: isPartial } = await fetchDashboardLedgerSnapshot(userId, signal, {
+        categories,
+        incomes,
+        savingsGoals,
+        loans,
+      });
       if (signal.aborted) return;
 
-      const safeExp = Array.isArray(expensesData) ? expensesData : [];
-      const safeBud = Array.isArray(budgetsData) ? budgetsData : [];
-      const safeSub = Array.isArray(subsData) ? subsData : [];
-
-      // Merge global & custom user categories without exact or semantic duplicates
-      const mergedCats = [
-        ...(Array.isArray(globalCats) ? globalCats : []),
-        ...(Array.isArray(userCats) ? userCats : []),
-      ];
-      const safeCat: Category[] = dedupeCategories(mergedCats);
-
-      // Keep what we already had for any optional list whose request failed.
-      const categoriesLoaded = Array.isArray(globalCats) || Array.isArray(userCats);
-      const nextCategories = categoriesLoaded ? safeCat : categories;
-      const nextIncomes = Array.isArray(incomesData) ? incomesData : incomes;
-      const nextSavingsGoals = Array.isArray(savingsData) ? savingsData : savingsGoals;
-      const nextLoans = Array.isArray(loansData) ? loansData : loans;
-
-      setExpenses(safeExp);
-      setBudgets(safeBud);
-      setCategories(nextCategories);
-      setSubscriptions(safeSub);
-      setIncomes(nextIncomes);
-      setSavingsGoals(nextSavingsGoals);
-      setLoans(nextLoans);
-      if (loanMetricsData) setLoanMetrics(loanMetricsData);
+      setExpenses(ledger.expenses);
+      setBudgets(ledger.budgets);
+      setCategories(ledger.categories);
+      setSubscriptions(ledger.subscriptions);
+      setIncomes(ledger.incomes);
+      setSavingsGoals(ledger.savingsGoals);
+      setLoans(ledger.loans || []);
+      if (ledger.loanMetrics) setLoanMetrics(ledger.loanMetrics);
       setFetchError(null);
-      setPartialError(!categoriesLoaded || !Array.isArray(incomesData) || !Array.isArray(savingsData) || !Array.isArray(loansData));
+      setPartialError(isPartial);
       setCachedTime(null);
 
-      const freshLedger: DashboardCachePayload = {
-        expenses: safeExp,
-        budgets: safeBud,
-        categories: nextCategories,
-        subscriptions: safeSub,
-        incomes: nextIncomes,
-        savingsGoals: nextSavingsGoals,
-        loans: nextLoans,
-        loanMetrics: loanMetricsData,
-      };
-      void saveCache(freshLedger)
-        .then(() => deviceCopyGap(String(userId), freshLedger))
+      void saveCache(ledger)
+        .then(() => deviceCopyGap(String(userId), ledger))
         .then((gap) => {
           if (!signal.aborted) setDeviceGap(gap);
         })
@@ -261,9 +149,7 @@ export function useDashboardData() {
     } catch (err: unknown) {
       if (signal.aborted) return;
       console.warn('[Dashboard] Error fetching dashboard data:', err);
-      const isApiErr = err instanceof ApiError;
-      const msg = isApiErr ? err.message : 'Unable to synchronize with server.';
-      setFetchError(msg);
+      setFetchError(err instanceof ApiError ? err.message : 'Unable to synchronize with server.');
     } finally {
       if (fetchAbortRef.current === controller) {
         fetchAbortRef.current = null;
@@ -273,10 +159,6 @@ export function useDashboardData() {
     }
   };
 
-  /**
-   * Hydrates immediately from offline storage without blocking first paint,
-   * then runs vault backup & network sync asynchronously in the background.
-   */
   const loadWithCache = async () => {
     if (!userId) {
       setIsLoading(false);
@@ -328,27 +210,16 @@ export function useDashboardData() {
     };
   }, [userId]);
 
-  // Defer reminder recalculations off the frame boundary so screen switches stay fluid.
   useEffect(() => {
     if (isLoading) return;
     const timer = setTimeout(() => {
       scheduleSmartReminders({ currency: currSymbol, subscriptions, incomes, goals: savingsGoals }).catch(() => {});
-      const dates = [
+      const momentum = computeLoggingMomentum([
         ...expenses.map((e) => e.expenseDate),
         ...incomes.map((i) => i.incomeDate),
-      ];
-      const momentum = computeLoggingMomentum(dates);
+      ]);
       void getDailyRemindersEnabled()
-        .then((enabled) => {
-          if (enabled) {
-            return scheduleDailyExpenseReminders({
-              entriesToday: momentum.entriesToday,
-              currentStreak: momentum.currentStreak,
-              activeDaysThisWeek: momentum.activeDaysThisWeek,
-            });
-          }
-          return false;
-        })
+        .then((enabled) => (enabled ? scheduleDailyExpenseReminders(momentum) : false))
         .catch(() => {});
     }, 0);
     return () => clearTimeout(timer);
@@ -357,58 +228,19 @@ export function useDashboardData() {
   const onRefresh = () => {
     setRefreshing(true);
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-    void Promise.all([
-      fetchData(true),
-      refreshUserProfile?.().catch(() => {}),
-    ]);
+    void Promise.all([fetchData(true), refreshUserProfile?.().catch(() => {})]);
   };
 
-  const {
-    handleGoalEdit,
-    handleGoalDelete,
-    handleBudgetEdit,
-    handleBudgetDelete,
-    onRowPress,
-    onRowEdit,
-    onRowDelete,
-  } = useDashboardActions({
-    userId,
-    currSymbol,
-    fetchData,
-    setExpenses,
-    setIncomes,
-    setSavingsGoals,
-    setBudgets,
-    setLoans,
-    setLoanMetrics,
+  const actions = useDashboardActions({
+    userId, currSymbol, fetchData, setExpenses, setIncomes,
+    setSavingsGoals, setBudgets, setLoans, setLoanMetrics,
   });
 
   return {
-    expenses,
-    budgets,
-    categories,
-    subscriptions,
-    incomes,
-    savingsGoals,
-    loans,
-    setLoans,
-    loanMetrics,
-    setLoanMetrics,
-    isLoading,
-    refreshing,
-    fetchError,
-    partialError,
-    unreadNotifications,
-    cachedTime,
-    deviceGap,
-    fetchData,
-    onRefresh,
-    handleGoalEdit,
-    handleGoalDelete,
-    handleBudgetEdit,
-    handleBudgetDelete,
-    onRowPress,
-    onRowEdit,
-    onRowDelete,
+    expenses, budgets, categories, subscriptions, incomes, savingsGoals,
+    loans, setLoans, loanMetrics, setLoanMetrics,
+    isLoading, refreshing, fetchError, partialError, unreadNotifications,
+    cachedTime, deviceGap, fetchData, onRefresh,
+    ...actions,
   };
 }
