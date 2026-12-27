@@ -13,7 +13,6 @@ import com.example.expensetracker.domain.notification.repository.NotificationPre
 import com.example.expensetracker.domain.notification.service.release.ExpoPushClient;
 import com.example.expensetracker.domain.notification.service.rule.PendingNotification;
 import com.example.expensetracker.domain.user.model.User;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -36,7 +35,6 @@ import java.util.function.Predicate;
  * Default {@link NotificationService} implementation handling idempotent inbox persistence,
  * preference filtering, and device token lifecycle.
  */
-@Slf4j
 @Service
 public class NotificationServiceImpl implements NotificationService {
 

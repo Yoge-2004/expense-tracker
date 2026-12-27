@@ -8,7 +8,6 @@ import com.example.expensetracker.domain.report.service.statement.FinancialState
 import com.example.expensetracker.domain.report.service.transfer.TransferJobSupport.JobRecord;
 import com.example.expensetracker.domain.user.model.User;
 import jakarta.annotation.PreDestroy;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
@@ -38,7 +37,6 @@ import static com.example.expensetracker.domain.report.service.transfer.Transfer
 /**
  * Manages asynchronous, resumable background export and import jobs.
  */
-@Slf4j
 @Service
 public class TransferJobService {
 

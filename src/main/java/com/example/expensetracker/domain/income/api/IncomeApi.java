@@ -23,7 +23,7 @@ import org.springframework.http.ResponseEntity;
     description = "Manage user income entries and compute monthly cash-flow and savings-rate metrics."
 )
 @SecurityRequirement(name = "BearerAuth")
-interface IncomeApi {
+public interface IncomeApi {
 
     @Operation(summary = "Create income record", description = "Records a new income entry for the authenticated user.")
     @ApiResponses({

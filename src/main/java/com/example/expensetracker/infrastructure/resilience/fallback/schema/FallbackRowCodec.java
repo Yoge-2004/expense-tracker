@@ -23,7 +23,7 @@ import java.util.regex.Pattern;
 
 /**
  * Pure row reading, canonical formatting, SHA-256 baseline hashing, and conflict payload
- * serialization helpers for {@link FallbackSyncEngine}.
+ * serialization helpers for {@link com.example.expensetracker.infrastructure.resilience.fallback.sync.FallbackSyncEngine}.
  */
 public final class FallbackRowCodec {
 

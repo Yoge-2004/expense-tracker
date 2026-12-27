@@ -19,7 +19,7 @@ import java.util.Map;
 
 /**
  * Typed primary-key parsing, JDBC parameter binding, and sensitive-column redaction
- * utilities shared by {@link FallbackSyncEngine} and {@link FallbackPrimaryWriter}.
+ * utilities shared by {@link com.example.expensetracker.infrastructure.resilience.fallback.sync.FallbackSyncEngine} and {@code FallbackPrimaryWriter}.
  */
 public final class FallbackKeyCodec {
 

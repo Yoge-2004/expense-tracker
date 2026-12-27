@@ -19,7 +19,7 @@ import org.springframework.http.ResponseEntity;
 @Tag(name = "Notifications",
         description = "Notification inbox, per-category preferences, and push device registration.")
 @SecurityRequirement(name = "BearerAuth")
-interface NotificationApi {
+public interface NotificationApi {
 
     @Operation(summary = "Fetch recent notifications and unread count")
     @ApiResponses({

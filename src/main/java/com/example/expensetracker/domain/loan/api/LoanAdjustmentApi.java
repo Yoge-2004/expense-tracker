@@ -23,7 +23,7 @@ import org.springframework.http.ResponseEntity;
     description = "Track money lent to or borrowed from peers, view net positions, and toggle settlements."
 )
 @SecurityRequirement(name = "BearerAuth")
-interface LoanAdjustmentApi {
+public interface LoanAdjustmentApi {
 
     @Operation(summary = "Get all loans and friend adjustments for a user")
     @ApiResponses({

@@ -10,7 +10,7 @@ import java.util.concurrent.locks.ReentrantLock;
  * and guarded by a {@link ReentrantLock} for {@code O(1)} size checks, zero autoboxing, and
  * dynamic per-call {@code (maxRequests, window)} evaluation (SRP).
  */
-class SlidingWindowRingBucket {
+public class SlidingWindowRingBucket {
 
     private static final int MIN_BUFFER_CAPACITY = 8;
     private static final int MAX_INITIAL_BUFFER_CAPACITY = 1024;

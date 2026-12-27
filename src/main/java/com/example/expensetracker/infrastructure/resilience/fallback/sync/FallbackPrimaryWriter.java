@@ -28,10 +28,10 @@ import java.util.Set;
  */
 @SuppressWarnings("java:S2077") // Dynamic SQL uses strictly validated identifiers via FallbackSchemaManager.q
 @Slf4j
-public final class FallbackPrimaryWriter {
+final class FallbackPrimaryWriter {
 
     /** Returns 1 when a row was inserted, 2 when it was updated, 0 when it was already present. */
-    public int upsert(Connection primary, Tbl target, Change change) throws SQLException {
+    int upsert(Connection primary, Tbl target, Change change) throws SQLException {
         List<Col> pkCols = resolvePkCols(target);
         boolean exists;
         try (PreparedStatement ps = primary.prepareStatement("SELECT 1 FROM "
@@ -143,7 +143,7 @@ public final class FallbackPrimaryWriter {
         }
     }
 
-   public  int deleteByKey(Connection primary, Tbl target, String key) throws SQLException {
+    int deleteByKey(Connection primary, Tbl target, String key) throws SQLException {
         if (key == null || key.startsWith("k:")) {
             log.warn("Fallback sync: cannot delete a row of {} whose key is too long to reconstruct.",
                     LoggingUtils.sanitize(target.name()));
@@ -172,7 +172,7 @@ public final class FallbackPrimaryWriter {
         }
     }
 
-   public  void fixSequence(Connection primary, Tbl t) {
+    void fixSequence(Connection primary, Tbl t) {
         if (t.pk().size() != 1 || !FallbackSchemaManager.isAuto(t, t.pk().getFirst())) {
             return;
         }

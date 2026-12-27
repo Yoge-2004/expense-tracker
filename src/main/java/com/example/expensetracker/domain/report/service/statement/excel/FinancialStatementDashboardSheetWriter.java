@@ -14,18 +14,16 @@ import org.apache.poi.xssf.usermodel.DefaultIndexedColorMap;
 import org.apache.poi.xssf.usermodel.XSSFCellStyle;
 import org.apache.poi.xssf.usermodel.XSSFSheet;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 /**
  * Orchestrates rendering of the executive dashboard sheet and its charts from precomputed
  * report data by delegating section layout to focused package-private sheet writers.
  */
+@Slf4j
 @Component
 public class FinancialStatementDashboardSheetWriter {
-
-    private static final Logger log = LoggerFactory.getLogger(FinancialStatementDashboardSheetWriter.class);
 
     private final FinancialStatementExcelStyles styles;
     private final Clock clock;

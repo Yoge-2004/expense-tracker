@@ -4,7 +4,6 @@ package com.example.expensetracker.infrastructure.resilience.fallback.sync;
 import com.example.expensetracker.infrastructure.resilience.fallback.schema.FallbackRowCodec;
 import com.example.expensetracker.infrastructure.resilience.fallback.schema.FallbackSchemaManager;
 import com.example.expensetracker.infrastructure.resilience.fallback.schema.FallbackSchemaManager.Tbl;
-import lombok.extern.slf4j.Slf4j;
 
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -24,7 +23,6 @@ import java.util.Set;
  * Manages the fallback database's baseline hashes, delta detection, and conflict bookkeeping.
  */
 @SuppressWarnings("java:S2077") // Table/column identifiers are validated via FallbackSchemaManager.q
-@Slf4j
 final class FallbackBaselineStore {
 
     private final FallbackSchemaManager schemaManager;

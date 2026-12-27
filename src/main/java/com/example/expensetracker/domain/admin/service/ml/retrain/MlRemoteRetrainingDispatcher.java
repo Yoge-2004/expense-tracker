@@ -17,13 +17,11 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.locks.ReentrantLock;
-import lombok.extern.slf4j.Slf4j;
 
 /**
  * Package-private remote ML retraining dispatcher supporting GitHub Actions workflow_dispatch
  * and Hugging Face Hub jobs (SRP extraction from {@link MlRetrainingProcessRunnerImpl}).
  */
-@Slf4j
 final class MlRemoteRetrainingDispatcher {
 
     private final ObjectMapper objectMapper;
