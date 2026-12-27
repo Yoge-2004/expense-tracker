@@ -5,18 +5,20 @@
  */
 
 import React, { useState } from 'react';
-import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { useWindowDimensions, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import { ThemedText as Text } from './ThemedText';
-import { AnimatedSheetModal, AppButton, AppInput, ModalHeader, PressScale } from './ui';
+import { AnimatedSheetModal, AppButton, AppInput, ModalHeader } from './ui';
 import { useAuth } from '../context/AuthContext';
 import { useAlert } from '../context/AlertContext';
-import { Colors, ensureColorContrast, getCategoryIconName, radius } from '../constants/theme';
+import { Colors, ensureColorContrast } from '../constants/theme';
 import { apiRequest } from '../services/api';
 import { getCurrencySymbol } from '../services/currency';
 import { ThemedScrollView } from './ThemedScrollbar';
+import { EditSubscriptionSelectors } from './EditSubscriptionSelectors';
+import { editSubscriptionModalStyles as styles } from './editSubscriptionModalStyles';
 
 interface Category {
   id: number;
@@ -87,6 +89,10 @@ export const EditSubscriptionModal: React.FC<EditSubscriptionModalProps> = ({
       setNextDueDate(subscription.nextDueDate ? subscription.nextDueDate.split('T')[0] : '');
     }
   }
+
+  const clearError = () => {
+    if (formError) setFormError(null);
+  };
 
   const handleSave = async () => {
     if (!subscription || !userId) return;
@@ -171,10 +177,7 @@ export const EditSubscriptionModal: React.FC<EditSubscriptionModalProps> = ({
           label="Service or description"
           icon="document-text-outline"
           value={desc}
-          onChangeText={(text) => {
-            setDesc(text);
-            if (formError) setFormError(null);
-          }}
+          onChangeText={(text) => { setDesc(text); clearError(); }}
           placeholder="e.g. Netflix, Spotify, Figma"
         />
 
@@ -184,94 +187,19 @@ export const EditSubscriptionModal: React.FC<EditSubscriptionModalProps> = ({
           icon="cash-outline"
           numeric
           value={amount}
-          onChangeText={(text) => {
-            setAmount(text);
-            if (formError) setFormError(null);
-          }}
+          onChangeText={(text) => { setAmount(text); clearError(); }}
           keyboardType="decimal-pad"
           placeholder="0.00"
         />
 
-        {/* Category selection */}
-        <View style={styles.field}>
-          <Text style={[styles.label, { color: c.textMuted }]}>Category</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.catChips}>
-            {categories.map((cat) => {
-              const isSelected = categoryId === cat.id;
-              return (
-                <PressScale
-                  key={cat.id}
-                  haptic="selection"
-                  scaleTo={0.94}
-                  onPress={() => {
-                    setCategoryId(cat.id);
-                    if (formError) setFormError(null);
-                  }}
-                  style={[
-                    styles.catChip,
-                    { backgroundColor: isSelected ? c.primary : c.inputBg },
-                  ]}
-                  accessibilityState={{ selected: isSelected }}
-                >
-                  <Ionicons
-                    name={getCategoryIconName(cat.name)}
-                    size={14}
-                    color={isSelected ? c.onPrimary : c.primary}
-                  />
-                  <Text
-                    style={[
-                      styles.catChipText,
-                      {
-                        color: isSelected ? c.onPrimary : c.text,
-                        fontWeight: isSelected ? '700' : '600',
-                      },
-                    ]}
-                  >
-                    {cat.name}
-                  </Text>
-                </PressScale>
-              );
-            })}
-          </ScrollView>
-        </View>
-
-        {/* Frequency Selection */}
-        <View style={styles.field}>
-          <Text style={[styles.label, { color: c.textMuted }]}>Billing frequency</Text>
-          <View style={styles.freqRow}>
-            {['DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY', 'CUSTOM'].map((f) => {
-              const isSelected = frequency === f;
-              return (
-                <PressScale
-                  key={f}
-                  haptic="selection"
-                  scaleTo={0.94}
-                  onPress={() => {
-                    setFrequency(f);
-                    if (formError) setFormError(null);
-                  }}
-                  style={[
-                    styles.freqBtn,
-                    { backgroundColor: isSelected ? c.primary : c.inputBg },
-                  ]}
-                  accessibilityState={{ selected: isSelected }}
-                >
-                  <Text
-                    style={[
-                      styles.freqBtnText,
-                      {
-                        color: isSelected ? c.onPrimary : c.textMuted,
-                        fontWeight: isSelected ? '700' : '600',
-                      },
-                    ]}
-                  >
-                    {f.charAt(0) + f.slice(1).toLowerCase()}
-                  </Text>
-                </PressScale>
-              );
-            })}
-          </View>
-        </View>
+        <EditSubscriptionSelectors
+          colors={c}
+          categories={categories}
+          categoryId={categoryId}
+          frequency={frequency}
+          onSelectCategory={(id) => { setCategoryId(id); clearError(); }}
+          onSelectFrequency={(freq) => { setFrequency(freq); clearError(); }}
+        />
 
         {frequency === 'CUSTOM' && (
           <AppInput
@@ -280,10 +208,7 @@ export const EditSubscriptionModal: React.FC<EditSubscriptionModalProps> = ({
             icon="time-outline"
             numeric
             value={intervalDays}
-            onChangeText={(text) => {
-              setIntervalDays(text);
-              if (formError) setFormError(null);
-            }}
+            onChangeText={(text) => { setIntervalDays(text); clearError(); }}
             keyboardType="number-pad"
             placeholder="45"
           />
@@ -295,10 +220,7 @@ export const EditSubscriptionModal: React.FC<EditSubscriptionModalProps> = ({
           icon="calendar-outline"
           numeric
           value={nextDueDate}
-          onChangeText={(text) => {
-            setNextDueDate(text);
-            if (formError) setFormError(null);
-          }}
+          onChangeText={(text) => { setNextDueDate(text); clearError(); }}
           placeholder="2026-03-31"
         />
 
@@ -322,65 +244,3 @@ export const EditSubscriptionModal: React.FC<EditSubscriptionModalProps> = ({
     </AnimatedSheetModal>
   );
 };
-
-const styles = StyleSheet.create({
-  sheet: {
-    borderTopLeftRadius: radius.sheet,
-    borderTopRightRadius: radius.sheet,
-    paddingHorizontal: 20,
-    paddingTop: 6,
-  },
-  scrollContent: {
-    gap: 14,
-    paddingBottom: 12,
-  },
-  field: {
-    gap: 8,
-  },
-  label: {
-    fontSize: 12.5,
-    fontWeight: '600',
-  },
-  catChips: {
-    gap: 8,
-    paddingVertical: 2,
-  },
-  catChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 14,
-    height: 38,
-    borderRadius: radius.pill,
-  },
-  catChipText: {
-    fontSize: 12.5,
-  },
-  freqRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  freqBtn: {
-    paddingHorizontal: 14,
-    paddingVertical: 9,
-    borderRadius: radius.pill,
-  },
-  freqBtnText: {
-    fontSize: 12.5,
-  },
-  errorBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 14,
-    paddingVertical: 11,
-    borderRadius: radius.md,
-  },
-  errorBannerText: {
-    flex: 1,
-    fontSize: 12.5,
-    fontWeight: '600',
-    lineHeight: 17,
-  },
-});
