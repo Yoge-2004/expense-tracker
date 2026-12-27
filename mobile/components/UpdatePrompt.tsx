@@ -1,45 +1,29 @@
 /**
  * @file UpdatePrompt.tsx
  * @description Standardized release-update sheet using AnimatedSheetModal, ModalHeader,
- * AppButton, LuxurySwitch, SignaturePulseMark, and layered accent-tinted surfaces.
- * On Android it downloads the APK inside the app on a background daemon and offers
- * "Install Now" or "Install Later" choices with live speed/ETA telemetry.
+ * AppButton, LuxurySwitch, and layered accent-tinted surfaces.
  */
-
 import React, { useEffect } from 'react';
-import {
-  Linking,
-  Platform,
-  ScrollView,
-  StyleSheet,
-  useWindowDimensions,
-  View,
-} from 'react-native';
+import { Linking, Platform, ScrollView, useWindowDimensions, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ThemedText as Text } from './ThemedText';
 import { FormattedReleaseNotes } from './FormattedReleaseNotes';
-import {
-  AnimatedSheetModal,
-  AppButton,
-  LuxurySwitch,
-  ModalHeader,
-  PressScale,
-  SignaturePulseMark,
-} from './ui';
+import { AnimatedSheetModal, LuxurySwitch, ModalHeader, PressScale } from './ui';
 import { Colors, ensureColorContrast } from '../constants/theme';
 import { useAuth } from '../context/AuthContext';
 import { useUpdate } from '../context/UpdateContext';
 import {
   AppReleaseInfo,
-  PLAY_PROTECT_GUIDANCE,
   formatDownloadEta,
   formatDownloadSpeed,
   isTrustedGitHubUpdateUrl,
   warmUpDownload,
 } from '../services/appUpdate';
 import { updatePromptStyles as styles } from './update/updatePromptStyles';
+import { UpdateSetupSheet } from './update/UpdateSetupSheet';
+import { UpdateDownloadStateCard } from './update/UpdateDownloadStateCard';
 
 interface UpdatePromptProps {
   visible: boolean;
@@ -62,19 +46,9 @@ export default function UpdatePrompt({ visible, info, setupOnly = false, onClose
   const { height: windowHeight } = useWindowDimensions();
 
   const {
-    isDownloading,
-    downloadProgress,
-    downloadError,
-    readyFileUri,
-    canInstallPackages,
-    autoUpdateConfig,
-    startDownload,
-    cancelDownload,
-    installNow,
-    installLater,
-    dismissError,
-    openUnknownAppsSettings,
-    setAutoUpdateEnabled,
+    isDownloading, downloadProgress, downloadError, readyFileUri,
+    canInstallPackages, autoUpdateConfig, startDownload, cancelDownload,
+    installNow, installLater, dismissError, openUnknownAppsSettings, setAutoUpdateEnabled,
   } = useUpdate();
 
   const handleClose = () => {
@@ -84,9 +58,7 @@ export default function UpdatePrompt({ visible, info, setupOnly = false, onClose
 
   const apkUrl = info?.apkDownloadUrl;
   useEffect(() => {
-    if (visible && apkUrl && Platform.OS === 'android') {
-      warmUpDownload(apkUrl);
-    }
+    if (visible && apkUrl && Platform.OS === 'android') warmUpDownload(apkUrl);
   }, [visible, apkUrl]);
 
   const primaryInk = ensureColorContrast(c.primary, c.card, 4.5);
@@ -95,69 +67,18 @@ export default function UpdatePrompt({ visible, info, setupOnly = false, onClose
 
   if (setupOnly && !info) {
     return (
-      <AnimatedSheetModal
+      <UpdateSetupSheet
         visible={visible}
+        colors={c}
+        primaryInk={primaryInk}
+        bottomInset={insets.bottom}
         onClose={handleClose}
-        handleColor={c.borderAccent}
-        sheetStyle={[
-          styles.sheet,
-          {
-            backgroundColor: c.card,
-            paddingBottom: Math.max(20, insets.bottom + 14),
-          },
-        ]}
-      >
-        <ModalHeader
-          colors={c}
-          title="Enable in-app updates"
-          subtitle="One-time Android setup"
-          icon="shield-checkmark-outline"
-          onClose={handleClose}
-        />
-
-        <View style={[styles.guideCard, { backgroundColor: c.cardTotalBg }]}>
-          <View style={styles.guideItem}>
-            <View style={[styles.stepBadge, { backgroundColor: c.primary }]}>
-              <Text style={[styles.stepBadgeText, { color: c.onPrimary }]}>1</Text>
-            </View>
-            <Text style={[styles.guideStep, { color: c.text }]}>
-              Allow <Text style={styles.bold}>Install unknown apps</Text> for Expense Tracker so future releases install directly without browser detours.
-            </Text>
-          </View>
-          <View style={styles.guideItem}>
-            <View style={[styles.stepBadge, { backgroundColor: c.fillStrong }]}>
-              <Text style={[styles.stepBadgeText, { color: primaryInk }]}>2</Text>
-            </View>
-            <Text style={[styles.guideStep, { color: c.textMuted }]}>
-              {PLAY_PROTECT_GUIDANCE}
-            </Text>
-          </View>
-        </View>
-
-        <View style={styles.stackActions}>
-          <AppButton
-            colors={c}
-            label="Allow unknown apps"
-            icon="lock-open-outline"
-            variant="primary"
-            size="lg"
-            onPress={() => void openUnknownAppsSettings()}
-          />
-          <AppButton
-            colors={c}
-            label="Maybe later"
-            variant="ghost"
-            size="md"
-            onPress={handleClose}
-          />
-        </View>
-      </AnimatedSheetModal>
+        onAllowUnknownApps={() => void openUnknownAppsSettings()}
+      />
     );
   }
 
-  if (!info) {
-    return null;
-  }
+  if (!info) return null;
 
   const canInstallInApp = Platform.OS === 'android' && !!info.apkDownloadUrl;
   const size = formatSize(info.apkSize);
@@ -169,20 +90,14 @@ export default function UpdatePrompt({ visible, info, setupOnly = false, onClose
   const stage = downloadProgress?.stage || '';
 
   const openReleasePage = () => {
-    if (isTrustedGitHubUpdateUrl(info.releaseUrl)) {
-      Linking.openURL(info.releaseUrl).catch(() => undefined);
-    }
+    if (isTrustedGitHubUpdateUrl(info.releaseUrl)) Linking.openURL(info.releaseUrl).catch(() => undefined);
     handleClose();
   };
 
-  const allowInstalls = () => {
-    openUnknownAppsSettings().catch(() => undefined);
-  };
+  const allowInstalls = () => { openUnknownAppsSettings().catch(() => undefined); };
 
   const downloadInBrowser = () => {
-    if (isTrustedGitHubUpdateUrl(info.apkDownloadUrl)) {
-      Linking.openURL(info.apkDownloadUrl!).catch(() => undefined);
-    }
+    if (isTrustedGitHubUpdateUrl(info.apkDownloadUrl)) Linking.openURL(info.apkDownloadUrl!).catch(() => undefined);
   };
 
   const progressStageLabel = stage.startsWith('retrying')
@@ -191,18 +106,12 @@ export default function UpdatePrompt({ visible, info, setupOnly = false, onClose
       ? `Downloading · ${Math.round(percent)}%`
       : 'Connecting to GitHub CDN…';
 
-  const heroTitle = readyFileUri
-    ? 'Update ready to install'
-    : isDownloading
-      ? 'Downloading update'
-      : 'Update available';
-
+  const heroTitle = readyFileUri ? 'Update ready to install' : isDownloading ? 'Downloading update' : 'Update available';
   const heroIcon: keyof typeof Ionicons.glyphMap = readyFileUri
     ? 'checkmark-circle-outline'
     : isDownloading
       ? 'cloud-download-outline'
       : 'sparkles-outline';
-
   const heroTone = readyFileUri ? c.success : c.primary;
 
   return (
@@ -227,45 +136,22 @@ export default function UpdatePrompt({ visible, info, setupOnly = false, onClose
         onClose={handleClose}
       />
 
-      <ScrollView
-        showsVerticalScrollIndicator={false}
-        bounces={false}
-        contentContainerStyle={styles.scrollBody}
-      >
-        {/* Version hero strip */}
-        <LinearGradient
-          colors={[c.cardTotalBg, c.cardHover]}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={styles.versionBanner}
-        >
+      <ScrollView showsVerticalScrollIndicator={false} bounces={false} contentContainerStyle={styles.scrollBody}>
+        <LinearGradient colors={[c.cardTotalBg, c.cardHover]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.versionBanner}>
           <View style={styles.versionPillRow}>
             <View style={[styles.versionChip, { backgroundColor: c.card }]}>
-              <Text style={[styles.versionChipText, { color: c.textMuted }]} numeric>
-                v{info.currentVersion}
-              </Text>
+              <Text style={[styles.versionChipText, { color: c.textMuted }]} numeric>v{info.currentVersion}</Text>
             </View>
             <Ionicons name="arrow-forward" size={14} color={heroTone} />
             <View style={[styles.versionChip, { backgroundColor: heroTone }]}>
-              <Text
-                style={[
-                  styles.versionChipText,
-                  { color: readyFileUri ? c.onSuccess : c.onPrimary },
-                ]}
-                numeric
-              >
+              <Text style={[styles.versionChipText, { color: readyFileUri ? c.onSuccess : c.onPrimary }]} numeric>
                 v{info.latestVersion}
               </Text>
             </View>
           </View>
-          {size ? (
-            <Text style={[styles.sizeTag, { color: c.textMuted }]} numeric>
-              {size}
-            </Text>
-          ) : null}
+          {size ? <Text style={[styles.sizeTag, { color: c.textMuted }]} numeric>{size}</Text> : null}
         </LinearGradient>
 
-        {/* Release Notes */}
         {info.releaseNotes && !isDownloading ? (
           <FormattedReleaseNotes
             rawNotes={info.releaseNotes}
@@ -274,7 +160,6 @@ export default function UpdatePrompt({ visible, info, setupOnly = false, onClose
           />
         ) : null}
 
-        {/* Permission readiness strip on Android */}
         {Platform.OS === 'android' && !canInstallPackages ? (
           <PressScale
             onPress={allowInstalls}
@@ -287,9 +172,7 @@ export default function UpdatePrompt({ visible, info, setupOnly = false, onClose
               <Ionicons name="lock-open-outline" size={16} color={primaryInk} />
             </View>
             <View style={styles.flexOne}>
-              <Text style={[styles.permWarningTitle, { color: c.text }]}>
-                Allow &quot;Install unknown apps&quot;
-              </Text>
+              <Text style={[styles.permWarningTitle, { color: c.text }]}>Allow &quot;Install unknown apps&quot;</Text>
               <Text style={[styles.permWarningSub, { color: c.textMuted }]}>
                 One-time permission so updates install directly in-app.
               </Text>
@@ -298,181 +181,36 @@ export default function UpdatePrompt({ visible, info, setupOnly = false, onClose
           </PressScale>
         ) : null}
 
-        {/* State 1: Active Background Download with Live Speed, ETA & Progress */}
-        {isDownloading ? (
-          <View
-            style={[styles.progressCard, { backgroundColor: c.inputBg }]}
-            accessibilityLiveRegion="polite"
-          >
-            <View style={styles.progressHeader}>
-              <SignaturePulseMark color={c.primary} accentColor={c.accent} size="md" />
-              <View style={styles.flexOne}>
-                <Text style={[styles.progressText, { color: c.text }]}>
-                  {progressStageLabel}
-                </Text>
-                {(bytesDone > 0 || bytesTotal > 0) ? (
-                  <Text style={[styles.progressSub, { color: c.textMuted }]} numeric>
-                    {bytesDone > 0 && bytesTotal > 0
-                      ? `${formatSize(bytesDone)} of ${formatSize(bytesTotal)}`
-                      : formatSize(bytesDone || bytesTotal)}
-                  </Text>
-                ) : null}
-              </View>
-            </View>
+        <UpdateDownloadStateCard
+          colors={c}
+          primaryInk={primaryInk}
+          successInk={successInk}
+          dangerInk={dangerInk}
+          isDownloading={isDownloading}
+          readyFileUri={readyFileUri}
+          canInstallInApp={canInstallInApp}
+          canInstallPackages={canInstallPackages}
+          downloadError={downloadError}
+          percent={percent}
+          bytesDone={bytesDone}
+          bytesTotal={bytesTotal}
+          speedText={speedText}
+          etaText={etaText}
+          progressStageLabel={progressStageLabel}
+          onStartDownload={startDownload}
+          onCancelDownload={cancelDownload}
+          onInstallNow={installNow}
+          onInstallLater={installLater}
+          onAllowInstalls={allowInstalls}
+          onOpenReleasePage={openReleasePage}
+          onDownloadInBrowser={downloadInBrowser}
+          onClose={handleClose}
+        />
 
-            <View style={[styles.barTrack, { backgroundColor: c.trackBg }]}>
-              <View
-                style={[
-                  styles.barFill,
-                  { width: `${Math.min(100, Math.max(6, percent))}%` },
-                ]}
-              >
-                <LinearGradient
-                  colors={[c.primary, c.accent]}
-                  start={{ x: 0, y: 0.5 }}
-                  end={{ x: 1, y: 0.5 }}
-                  style={StyleSheet.absoluteFill}
-                />
-              </View>
-            </View>
-
-            {(speedText || etaText || bytesDone > 0) ? (
-              <View style={styles.telemetryRow}>
-                <View style={[styles.telemetryPill, { backgroundColor: c.card }]}>
-                  <Ionicons name="flash-outline" size={13} color={primaryInk} />
-                  <Text style={[styles.telemetryText, { color: c.text }]} numeric>
-                    {speedText || 'Measuring…'}
-                  </Text>
-                </View>
-                <View style={[styles.telemetryPill, { backgroundColor: c.card }]}>
-                  <Ionicons name="time-outline" size={13} color={c.textMuted} />
-                  <Text style={[styles.telemetryText, { color: c.textMuted }]} numeric>
-                    {etaText || (bytesTotal > bytesDone ? 'Estimating ETA…' : 'Finishing…')}
-                  </Text>
-                </View>
-              </View>
-            ) : null}
-
-            <Text style={[styles.bgNotice, { color: c.textMuted }]}>
-              Continues safely on a background thread with live notification progress and auto-resume.
-            </Text>
-
-            <View style={styles.bgActionsRow}>
-              <AppButton
-                colors={c}
-                label="Run in background"
-                variant="tonal"
-                size="md"
-                onPress={handleClose}
-                style={styles.flexOne}
-              />
-              <AppButton
-                colors={c}
-                label="Cancel"
-                variant="ghost"
-                size="md"
-                onPress={cancelDownload}
-              />
-            </View>
-          </View>
-        ) : readyFileUri ? (
-          /* State 2: Download complete, prompt to install now or later */
-          <View style={styles.actionSection}>
-            <View style={[styles.readyCard, { backgroundColor: c.cardTotalBg }]}>
-              <Ionicons name="checkmark-circle" size={18} color={successInk} />
-              <View style={styles.flexOne}>
-                <Text style={[styles.hint, { color: c.text }]}>
-                  Verified and ready on your device
-                </Text>
-                {Platform.OS === 'android' ? (
-                  <Text style={[styles.playProtectHint, { color: c.textMuted }]}>
-                    {PLAY_PROTECT_GUIDANCE}
-                  </Text>
-                ) : null}
-              </View>
-            </View>
-
-            {downloadError ? (
-              <Text style={[styles.error, { color: dangerInk }]}>{downloadError}</Text>
-            ) : null}
-
-            <AppButton
-              colors={c}
-              label={canInstallPackages ? 'Install now' : 'Allow & install'}
-              icon={canInstallPackages ? 'download-outline' : 'lock-open-outline'}
-              variant="primary"
-              size="lg"
-              onPress={canInstallPackages ? installNow : allowInstalls}
-            />
-            <AppButton
-              colors={c}
-              label="Install later from notification"
-              variant="tonal"
-              size="md"
-              onPress={installLater}
-            />
-          </View>
-        ) : (
-          /* State 3: Ready to initiate update */
-          <View style={styles.actionSection}>
-            {downloadError ? (
-              <View style={[styles.errorBox, { backgroundColor: c.cardCountBg }]}>
-                <Ionicons name="alert-circle-outline" size={16} color={dangerInk} />
-                <Text style={[styles.error, { color: dangerInk, flex: 1, textAlign: 'left', marginBottom: 0 }]}>
-                  {downloadError}
-                </Text>
-              </View>
-            ) : null}
-
-            <AppButton
-              colors={c}
-              label={downloadError ? 'Try again' : canInstallInApp ? 'Download & update' : 'Open download page'}
-              icon={canInstallInApp ? 'cloud-download-outline' : 'open-outline'}
-              variant="primary"
-              size="lg"
-              onPress={canInstallInApp ? startDownload : openReleasePage}
-            />
-
-            {downloadError ? (
-              <View style={styles.fallbackLinks}>
-                {canInstallInApp ? (
-                  <AppButton
-                    colors={c}
-                    label="Download in browser"
-                    variant="tonal"
-                    size="sm"
-                    onPress={downloadInBrowser}
-                    style={styles.flexOne}
-                  />
-                ) : null}
-                <AppButton
-                  colors={c}
-                  label="Release page"
-                  variant="tonal"
-                  size="sm"
-                  onPress={openReleasePage}
-                  style={styles.flexOne}
-                />
-              </View>
-            ) : null}
-
-            <AppButton
-              colors={c}
-              label="Later"
-              variant="ghost"
-              size="md"
-              onPress={handleClose}
-            />
-          </View>
-        )}
-
-        {/* Auto-update daemon toggle */}
         {Platform.OS === 'android' ? (
           <View style={[styles.autoRow, { backgroundColor: c.inputBg }]}>
             <View style={styles.flexOne}>
-              <Text style={[styles.autoTitle, { color: c.text }]}>
-                Automatic updates
-              </Text>
+              <Text style={[styles.autoTitle, { color: c.text }]}>Automatic updates</Text>
               <Text style={[styles.autoSub, { color: c.textMuted }]}>
                 Check and download new releases in the background
               </Text>
