@@ -4,36 +4,39 @@
  * native Android daemon synchronization, and native update event subscriptions.
  */
 
-const mockAsyncStorage = { getItem: jest.fn(), setItem: jest.fn() };
-const mockPlatform = {
-  OS: 'android' as string,
-  select: (obj: Record<string, unknown>) => obj[mockPlatform.OS] ?? obj.default,
-};
 const mockListeners: Record<string, (ev: Record<string, unknown>) => void> = {};
 const mockRemoveFns: jest.Mock[] = [];
-const mockNative = {
-  canRequestPackageInstalls: jest.fn(),
-  setAutoUpdateConfig: jest.fn(),
-  refreshReadyNotification: jest.fn(),
-  cancelApkDownload: jest.fn(),
-  addListener: jest.fn((event: string, cb: (ev: Record<string, unknown>) => void) => {
-    mockListeners[event] = cb;
-    const remove = jest.fn();
-    mockRemoveFns.push(remove);
-    return { remove };
-  }),
-};
 
 jest.mock('@react-native-async-storage/async-storage', () => ({
   __esModule: true,
-  default: mockAsyncStorage,
+  default: { getItem: jest.fn(), setItem: jest.fn() },
 }));
-jest.mock('react-native', () => ({ Platform: mockPlatform }));
+jest.mock('react-native', () => {
+  const mockPlat = {
+    OS: 'android' as string,
+    select: (obj: Record<string, unknown>) => obj[mockPlat.OS] ?? obj.default,
+  };
+  return { Platform: mockPlat };
+});
 jest.mock('../modules/notification-capture', () => ({
   __esModule: true,
-  default: mockNative,
+  default: {
+    canRequestPackageInstalls: jest.fn(),
+    setAutoUpdateConfig: jest.fn(),
+    refreshReadyNotification: jest.fn(),
+    cancelApkDownload: jest.fn(),
+    addListener: jest.fn((event: string, cb: (ev: Record<string, unknown>) => void) => {
+      mockListeners[event] = cb;
+      const remove = jest.fn();
+      mockRemoveFns.push(remove);
+      return { remove };
+    }),
+  },
 }));
 
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Platform } from 'react-native';
+import native from '../modules/notification-capture';
 import {
   canRequestPackageInstalls,
   cancelActiveUpdateDownload,
@@ -46,6 +49,16 @@ import {
   syncNativeAutoUpdateDaemon,
 } from '../services/update/autoUpdateConfig';
 import { CURRENT_APP_VERSION, DEFAULT_AUTO_UPDATE_CONFIG } from '../services/update/releaseMetadata';
+
+const mockAsyncStorage = AsyncStorage as unknown as { getItem: jest.Mock; setItem: jest.Mock };
+const mockPlatform = Platform as unknown as { OS: string };
+const mockNative = native as unknown as {
+  canRequestPackageInstalls: jest.Mock | undefined;
+  setAutoUpdateConfig: jest.Mock;
+  refreshReadyNotification: jest.Mock;
+  cancelApkDownload: jest.Mock;
+  addListener: jest.Mock;
+};
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -62,11 +75,11 @@ describe('canRequestPackageInstalls', () => {
   });
 
   it('delegates to native module on Android and handles errors', () => {
-    mockNative.canRequestPackageInstalls.mockReturnValueOnce(false);
+    mockNative.canRequestPackageInstalls!.mockReturnValueOnce(false);
     expect(canRequestPackageInstalls()).toBe(false);
-    mockNative.canRequestPackageInstalls.mockReturnValueOnce(true);
+    mockNative.canRequestPackageInstalls!.mockReturnValueOnce(true);
     expect(canRequestPackageInstalls()).toBe(true);
-    mockNative.canRequestPackageInstalls.mockImplementationOnce(() => {
+    mockNative.canRequestPackageInstalls!.mockImplementationOnce(() => {
       throw new Error('bridge error');
     });
     expect(canRequestPackageInstalls()).toBe(true);
@@ -74,7 +87,7 @@ describe('canRequestPackageInstalls', () => {
 
   it('defaults to true when native method is absent', () => {
     const original = mockNative.canRequestPackageInstalls;
-    (mockNative as Record<string, unknown>).canRequestPackageInstalls = undefined;
+    mockNative.canRequestPackageInstalls = undefined;
     expect(canRequestPackageInstalls()).toBe(true);
     mockNative.canRequestPackageInstalls = original;
   });
@@ -190,7 +203,6 @@ describe('subscribeNativeAutoUpdateEvents', () => {
       onError,
       onAutoUpdateFound,
     });
-
     mockListeners.onUpdateDownloadProgress({
       downloadedBytes: 50,
       totalBytes: 100,
@@ -216,15 +228,12 @@ describe('subscribeNativeAutoUpdateEvents', () => {
       etaSeconds: null,
       stage: undefined,
     });
-
     mockListeners.onUpdateDownloadComplete({ fileUri: 123 });
     mockListeners.onUpdateDownloadComplete({ fileUri: 'file:///app.apk' });
     expect(onComplete).toHaveBeenCalledTimes(1);
     expect(onComplete).toHaveBeenCalledWith('file:///app.apk', '');
-
     mockListeners.onUpdateDownloadError({});
     expect(onError).toHaveBeenCalledWith('Download did not finish.');
-
     mockListeners.onAutoUpdateFound({ releaseJson: '{bad' });
     mockListeners.onAutoUpdateFound({
       releaseJson: JSON.stringify({ tag_name: 'v99.0.0', assets: [] }),
@@ -233,7 +242,6 @@ describe('subscribeNativeAutoUpdateEvents', () => {
       releaseJson: JSON.stringify({ tag_name: `v${CURRENT_APP_VERSION}`, assets: [] }),
     });
     expect(onAutoUpdateFound).toHaveBeenCalledTimes(1);
-
     unsub();
     expect(mockRemoveFns).toHaveLength(4);
     mockRemoveFns.forEach((fn) => expect(fn).toHaveBeenCalledTimes(1));

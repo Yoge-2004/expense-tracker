@@ -4,50 +4,46 @@
  * downloads, progress fan-out, and Android installer bridge.
  */
 
-const mockPlatform = {
-  OS: 'android' as string,
-  select: (obj: Record<string, unknown>) => obj[mockPlatform.OS] ?? obj.default,
-};
-const mockLinking = { openURL: jest.fn() };
-const mockFileSystem = {
+const mockListeners: Record<string, (ev: Record<string, unknown>) => void> = {};
+
+jest.mock('react-native', () => {
+  const mockPlat = {
+    OS: 'android' as string,
+    select: (obj: Record<string, unknown>) => obj[mockPlat.OS] ?? obj.default,
+  };
+  return { Platform: mockPlat, Linking: { openURL: jest.fn() } };
+});
+jest.mock('expo-file-system/legacy', () => ({
   cacheDirectory: 'file:///cache/',
   documentDirectory: 'file:///docs/',
   getInfoAsync: jest.fn(),
-};
-const mockListeners: Record<string, (ev: Record<string, unknown>) => void> = {};
-const mockNative = {
-  warmUpUpdateDownload: jest.fn(),
-  isApkDownloadActive: jest.fn(),
-  checkExistingApk: jest.fn(),
-  startApkDownload: jest.fn(),
-  installApk: jest.fn(),
-  addListener: jest.fn((event: string, cb: (ev: Record<string, unknown>) => void) => {
-    mockListeners[event] = cb;
-    return { remove: jest.fn() };
-  }),
-};
-const mockFallback = {
+}));
+jest.mock('../modules/notification-capture', () => ({
+  __esModule: true,
+  default: {
+    warmUpUpdateDownload: jest.fn(),
+    isApkDownloadActive: jest.fn(),
+    checkExistingApk: jest.fn(),
+    startApkDownload: jest.fn(),
+    installApk: jest.fn(),
+    addListener: jest.fn((event: string, cb: (ev: Record<string, unknown>) => void) => {
+      mockListeners[event] = cb;
+      return { remove: jest.fn() };
+    }),
+  },
+}));
+jest.mock('../services/update/apkJsFallback', () => ({
   MIN_APK_BYTES: 1024,
   assertDownloadedApk: jest.fn(),
   downloadApkViaFileSystem: jest.fn(),
   launchApkInstaller: jest.fn(),
   openInstallPermissionSettings: jest.fn(),
-};
-
-jest.mock('react-native', () => ({
-  Platform: mockPlatform,
-  Linking: mockLinking,
 }));
 
-jest.mock('expo-file-system/legacy', () => mockFileSystem);
-
-jest.mock('../modules/notification-capture', () => ({
-  __esModule: true,
-  default: mockNative,
-}));
-
-jest.mock('../services/update/apkJsFallback', () => mockFallback);
-
+import * as FileSystem from 'expo-file-system/legacy';
+import { Linking, Platform } from 'react-native';
+import native from '../modules/notification-capture';
+import * as apkFallback from '../services/update/apkJsFallback';
 import {
   addDownloadProgressListener,
   checkExistingCompleteApk,
@@ -57,6 +53,22 @@ import {
   isUpdateDownloadActive,
   warmUpDownload,
 } from '../services/update/apkDownloader';
+
+const mockPlatform = Platform as unknown as { OS: string };
+const mockLinking = Linking as unknown as { openURL: jest.Mock };
+const mockFileSystem = FileSystem as unknown as { getInfoAsync: jest.Mock };
+const mockNative = native as unknown as {
+  warmUpUpdateDownload: jest.Mock;
+  isApkDownloadActive: jest.Mock;
+  checkExistingApk: jest.Mock;
+  startApkDownload: jest.Mock;
+  installApk: jest.Mock | undefined;
+};
+const mockFallback = apkFallback as unknown as {
+  assertDownloadedApk: jest.Mock;
+  downloadApkViaFileSystem: jest.Mock;
+  launchApkInstaller: jest.Mock;
+};
 
 const TRUSTED_URL =
   'https://github.com/Yoge-2004/expense-tracker/releases/download/v1.0.0/app.apk';
@@ -75,7 +87,6 @@ describe('warmUpDownload', () => {
   it('ignores empty URLs and uses native Android warm-up when available', () => {
     warmUpDownload('');
     expect(mockNative.warmUpUpdateDownload).not.toHaveBeenCalled();
-
     warmUpDownload(TRUSTED_URL);
     expect(mockNative.warmUpUpdateDownload).toHaveBeenCalledWith(TRUSTED_URL);
     expect(global.fetch).not.toHaveBeenCalled();
@@ -105,10 +116,8 @@ describe('checkExistingCompleteApk & isUpdateDownloadActive', () => {
     });
     mockFileSystem.getInfoAsync.mockResolvedValueOnce({ exists: true, size: 2048 });
     expect(await checkExistingCompleteApk(2048)).toBe('file:///cache/expense-tracker-update.apk');
-
     mockFileSystem.getInfoAsync.mockResolvedValueOnce({ exists: true, size: 500 });
     expect(await checkExistingCompleteApk(2048)).toBeNull();
-
     mockFileSystem.getInfoAsync.mockRejectedValueOnce(new Error('fs err'));
     expect(await checkExistingCompleteApk()).toBeNull();
   });
@@ -116,7 +125,6 @@ describe('checkExistingCompleteApk & isUpdateDownloadActive', () => {
   it('checks active download flag on native module', () => {
     mockNative.isApkDownloadActive.mockReturnValueOnce(true);
     expect(isUpdateDownloadActive()).toBe(true);
-
     mockNative.isApkDownloadActive.mockImplementationOnce(() => {
       throw new Error('err');
     });
@@ -135,7 +143,6 @@ describe('downloadUpdateApk', () => {
     const listener = jest.fn();
     const unsub = addDownloadProgressListener(listener);
     mockNative.checkExistingApk.mockReturnValueOnce('file:///cached.apk');
-
     const uri = await downloadUpdateApk(TRUSTED_URL, undefined, 4096);
     expect(uri).toBe('file:///cached.apk');
     expect(listener).toHaveBeenCalledWith(expect.objectContaining({ percent: 100, stage: 'ready' }));
@@ -148,7 +155,6 @@ describe('downloadUpdateApk', () => {
       mockListeners.onUpdateDownloadProgress({ downloadedBytes: 50, totalBytes: 100, percent: 50 });
       mockListeners.onUpdateDownloadComplete({ fileUri: 'file:///done.apk' });
     });
-
     const uri = await downloadUpdateApk(TRUSTED_URL, onProgress, 100, '1.0.0');
     expect(uri).toBe('file:///done.apk');
     expect(onProgress).toHaveBeenCalledWith(expect.objectContaining({ percent: 50 }));
@@ -159,7 +165,6 @@ describe('downloadUpdateApk', () => {
       mockListeners.onUpdateDownloadError({ message: 'Disk full' });
     });
     await expect(downloadUpdateApk(TRUSTED_URL)).rejects.toThrow('Disk full');
-
     mockNative.startApkDownload.mockImplementationOnce(() => {
       throw new Error('Bridge crash');
     });
@@ -175,16 +180,15 @@ describe('downloadUpdateApk', () => {
 
 describe('installDownloadedApk & downloadAndInstallApk', () => {
   it('handles native install success and permission_required error', async () => {
-    mockNative.installApk.mockReturnValueOnce('launched');
+    mockNative.installApk!.mockReturnValueOnce('launched');
     expect(await installDownloadedApk('file:///a.apk', 100)).toBe('launched');
-
-    mockNative.installApk.mockReturnValueOnce('permission_required');
+    mockNative.installApk!.mockReturnValueOnce('permission_required');
     await expect(installDownloadedApk('file:///a.apk')).rejects.toThrow(/Allow from this source/i);
   });
 
   it('falls back to assertDownloadedApk + launchApkInstaller when native installApk is missing', async () => {
     const orig = mockNative.installApk;
-    (mockNative as Record<string, unknown>).installApk = undefined;
+    mockNative.installApk = undefined;
     expect(await installDownloadedApk('file:///a.apk', 100)).toBe('launched');
     expect(mockFallback.assertDownloadedApk).toHaveBeenCalledWith('file:///a.apk', 100);
     expect(mockFallback.launchApkInstaller).toHaveBeenCalledWith('file:///a.apk');
@@ -195,7 +199,6 @@ describe('installDownloadedApk & downloadAndInstallApk', () => {
     mockNative.checkExistingApk.mockReturnValueOnce('file:///a.apk');
     await downloadAndInstallApk(TRUSTED_URL);
     expect(mockFallback.launchApkInstaller).toHaveBeenCalledWith('file:///a.apk');
-
     mockPlatform.OS = 'ios';
     mockFallback.downloadApkViaFileSystem.mockResolvedValueOnce('file:///ios.apk');
     await downloadAndInstallApk(TRUSTED_URL);
