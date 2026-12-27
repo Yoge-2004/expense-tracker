@@ -2,7 +2,8 @@
  * @file MonthlyReportModal.tsx
  * @description Monthly Financial Report period-selector modal shell.
  * Delegates state, inception calculation, and export/email dispatch to
- * `useMonthlyReportController` and statement preview rendering to `MonthlyReportPreviewModal`.
+ * `useMonthlyReportController`, transfer progress UI to `MonthlyReportTransferCard`,
+ * and statement preview rendering to `MonthlyReportPreviewModal`.
  */
 
 import React from 'react';
@@ -12,6 +13,7 @@ import { ThemedText as Text } from './ThemedText';
 import { AnimatedSheetModal, AppButton, ModalHeader } from './ui';
 import { styles } from './reports/monthlyReportStyles';
 import { MonthlyReportPreviewModal } from './reports/MonthlyReportPreviewModal';
+import { MonthlyReportTransferCard } from './reports/MonthlyReportTransferCard';
 import {
   ALL_MONTHS,
   useMonthlyReportController,
@@ -81,65 +83,7 @@ export const MonthlyReportModal: React.FC<MonthlyReportModalProps> = ({ visible,
         />
 
         {transferProgress && transferProgress.active && (
-          <View
-            style={[
-              styles.transferCard,
-              {
-                backgroundColor: c.inputBg,
-                borderColor: transferProgress.done ? c.success : c.primary,
-              },
-            ]}
-          >
-            <View style={styles.transferHeader}>
-              <View style={styles.transferIconCol}>
-                <View
-                  style={[
-                    styles.transferIconBox,
-                    { backgroundColor: (transferProgress.done ? c.success : c.primary) + '25' },
-                  ]}
-                >
-                  <Ionicons
-                    name={transferProgress.done ? 'checkmark-circle' : 'cloud-download-outline'}
-                    size={22}
-                    color={transferProgress.done ? c.success : c.primary}
-                  />
-                </View>
-                <View style={{ flex: 1, minWidth: 0 }}>
-                  <Text style={[styles.transferFilename, { color: c.text }]} numberOfLines={1}>
-                    {transferProgress.filename}
-                  </Text>
-                  <Text
-                    style={[
-                      styles.transferStage,
-                      { color: transferProgress.done ? c.success : c.textMuted },
-                    ]}
-                    numberOfLines={1}
-                  >
-                    {transferProgress.stage}
-                  </Text>
-                </View>
-              </View>
-              <Text style={[styles.transferPct, { color: transferProgress.done ? c.success : c.primary }]}>
-                {Math.round(transferProgress.percent)}%
-              </Text>
-            </View>
-            <View style={[styles.transferTrack, { backgroundColor: c.card }]}>
-              <View
-                style={[
-                  styles.transferFill,
-                  {
-                    width: `${Math.min(100, Math.max(5, transferProgress.percent))}%`,
-                    backgroundColor: transferProgress.done ? c.success : c.primary,
-                  },
-                ]}
-              />
-            </View>
-            {transferProgress.detail && (
-              <Text style={[styles.transferDetail, { color: c.textMuted }]}>
-                {transferProgress.detail}
-              </Text>
-            )}
-          </View>
+          <MonthlyReportTransferCard colors={c} progress={transferProgress} />
         )}
 
         <Text style={[styles.sectionLabel, { color: c.textMuted }]}>ACTIVE YEARS</Text>
