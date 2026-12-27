@@ -14,7 +14,7 @@ import {
 describe('matchInlineAnchor', () => {
   it('parses valid double- and single-quoted anchor tags', () => {
     expect(matchInlineAnchor('<a href="https://example.com">Docs</a> tail')).toEqual({
-      length: 36,
+      length: 38,
       href: 'https://example.com',
       body: 'Docs',
     });

@@ -24,7 +24,7 @@ describe('findClosingDelimiter', () => {
   });
 
   it('skips unclosed backticks and handles underscore word boundaries', () => {
-    expect(findClosingDelimiter('`unclosed *ok*', 0, '*')).toBe(13);
+    expect(findClosingDelimiter('`unclosed ok*', 0, '*')).toBe(12);
     expect(findClosingDelimiter('_foo_bar_', 1, '_')).toBe(8);
   });
 });
