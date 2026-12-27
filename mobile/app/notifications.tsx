@@ -4,15 +4,8 @@
  */
 
 import React from 'react';
-import {
-  RefreshControl,
-  ScrollView,
-  SectionList,
-  StyleSheet,
-  View,
-} from 'react-native';
+import { RefreshControl, ScrollView, SectionList, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { LinearGradient } from 'expo-linear-gradient';
 import * as Haptics from 'expo-haptics';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -20,9 +13,7 @@ import { useWindowSizeClass } from '../hooks/useWindowSizeClass';
 import { useNotificationsController } from '../hooks/useNotificationsController';
 import { ThemedText as Text } from '../components/ThemedText';
 import {
-  AppButton,
   AppChip,
-  LuxurySwitch,
   PressScale,
   SignaturePulseMark,
   SyncStatusRibbon,
@@ -30,7 +21,11 @@ import {
 import { AnimatedUnderlineTabs } from '../components/AnimatedUnderlineTabs';
 import { AmbientAura } from '../components/AmbientAura';
 import { SwipeableNotificationItem } from '../components/notifications/SwipeableNotificationItem';
-import { getNotificationMeta, type InboxFilter } from '../components/notifications/notificationMeta';
+import {
+  NotificationEmptyState,
+  NotificationPreferencesPane,
+} from '../components/notifications/NotificationPreferencesPane';
+import { type InboxFilter } from '../components/notifications/notificationMeta';
 import { notificationsStyles as styles } from '../components/notifications/notificationsStyles';
 import { useAuth } from '../context/AuthContext';
 import { useAlert } from '../context/AlertContext';
@@ -79,38 +74,6 @@ export default function NotificationsScreen() {
 
   const primaryInk = ensureColorContrast(c.primary, c.card, 4.5);
   const dangerInk = ensureColorContrast(c.danger, c.card, 4.5);
-
-  const emptyState = (
-    <LinearGradient
-      colors={[c.cardTotalBg, c.card]}
-      start={{ x: 0, y: 0 }}
-      end={{ x: 1, y: 1 }}
-      style={styles.emptyCard}
-    >
-      <View style={[styles.emptyIconWrap, { backgroundColor: c.card }]}>
-        <Ionicons
-          name={filter === 'UNREAD' ? 'checkmark-done-outline' : 'notifications-off-outline'}
-          size={26}
-          color={primaryInk}
-        />
-      </View>
-      <Text display style={[styles.emptyTitle, { color: c.text }]}>
-        {filter === 'UNREAD' ? 'Nothing unread' : filter === 'ALL' ? 'All caught up' : 'Nothing here yet'}
-      </Text>
-      <Text style={[styles.emptySub, { color: c.textMuted }]}>
-        {filter === 'ALL'
-          ? 'Budget nudges, upcoming bills, and savings wins will appear here.'
-          : 'Try switching back to All to see earlier updates.'}
-      </Text>
-      <AppButton
-        colors={c}
-        label={filter === 'ALL' ? 'Tune alert settings' : 'Show all'}
-        variant="tonal"
-        size="sm"
-        onPress={() => (filter === 'ALL' ? setTab('preferences') : setFilter('ALL'))}
-      />
-    </LinearGradient>
-  );
 
   return (
     <View style={[styles.screen, { backgroundColor: c.bg, paddingTop: insets.top + 8 }]}>
@@ -243,7 +206,14 @@ export default function NotificationsScreen() {
               onClear={clearNotification}
             />
           )}
-          ListEmptyComponent={emptyState}
+          ListEmptyComponent={
+            <NotificationEmptyState
+              colors={c}
+              primaryInk={primaryInk}
+              filter={filter}
+              onAction={() => (filter === 'ALL' ? setTab('preferences') : setFilter('ALL'))}
+            />
+          }
           ListFooterComponent={
             filteredItems.length > 0 ? (
               <Text style={[styles.footerHint, { color: c.textMuted }]}>
@@ -253,111 +223,24 @@ export default function NotificationsScreen() {
           }
         />
       ) : (
-        <ScrollView
-          showsVerticalScrollIndicator={false}
+        <NotificationPreferencesPane
+          colors={c}
+          primaryInk={primaryInk}
+          soundEnabled={soundEnabled}
+          prefs={prefs}
           contentContainerStyle={[styles.prefsContent, horizontalPad, centeredColumn, { paddingBottom: insets.bottom + 36 }]}
-        >
-          <Text style={[styles.groupTitle, { color: c.textMuted }]}>Sound</Text>
-          <View style={[styles.groupCard, { backgroundColor: c.card }]}>
-            <View style={styles.prefRow}>
-              <View style={[styles.prefIconChip, { backgroundColor: c.primary + '22' }]}>
-                <Ionicons name={soundEnabled ? 'volume-high-outline' : 'volume-mute-outline'} size={18} color={primaryInk} />
-              </View>
-              <View style={styles.prefText}>
-                <Text style={[styles.prefLabel, { color: c.text }]}>Chime on arrival</Text>
-                <Text style={[styles.prefHint, { color: c.textMuted }]}>
-                  Play a soft chime when new alerts come through
-                </Text>
-              </View>
-              <LuxurySwitch
-                value={soundEnabled}
-                onValueChange={handleToggleSound}
-                colors={c}
-                accessibilityLabel="Toggle notification chime"
-              />
-            </View>
-          </View>
-
-          {prefs.length > 0 && (
-            <>
-              <Text style={[styles.groupTitle, { color: c.textMuted }]}>What you hear about</Text>
-              <View style={[styles.groupCard, { backgroundColor: c.card }]}>
-                {prefs.map((pref, idx) => {
-                  const meta = getNotificationMeta(pref.type);
-                  const tone = c[meta.toneKey];
-                  const toneInk = ensureColorContrast(tone, c.card, 4.5);
-                  return (
-                    <View
-                      key={pref.type}
-                      style={[
-                        styles.prefRow,
-                        idx < prefs.length - 1 && {
-                          borderBottomWidth: StyleSheet.hairlineWidth,
-                          borderBottomColor: c.border,
-                        },
-                      ]}
-                    >
-                      <View style={[styles.prefIconChip, { backgroundColor: tone + '20' }]}>
-                        <Ionicons name={meta.icon} size={18} color={toneInk} />
-                      </View>
-                      <View style={styles.prefText}>
-                        <View style={styles.prefTitleRow}>
-                          <Text style={[styles.prefLabel, { color: c.text }]}>{pref.label}</Text>
-                          {pref.locked && (
-                            <Ionicons name="lock-closed-outline" size={12} color={c.textMuted} />
-                          )}
-                        </View>
-                        <Text style={[styles.prefHint, { color: c.textMuted }]}>
-                          {pref.description}
-                        </Text>
-                      </View>
-                      <LuxurySwitch
-                        value={pref.enabled}
-                        onValueChange={(value) => {
-                          if (pref.locked) {
-                            Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {});
-                            showAlert(
-                              'Always on',
-                              'Account and security notices stay enabled so you never miss important changes.',
-                              undefined,
-                              'info'
-                            );
-                            return;
-                          }
-                          void togglePreference(pref.type, value);
-                        }}
-                        colors={c}
-                        accessibilityLabel={`Toggle ${pref.label}`}
-                      />
-                    </View>
-                  );
-                })}
-              </View>
-            </>
-          )}
-
-          <LinearGradient
-            colors={[c.cardTotalBg, c.card]}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={styles.testCard}
-          >
-            <View style={styles.testCopy}>
-              <Text style={[styles.testTitle, { color: c.text }]}>Check your tray</Text>
-              <Text style={[styles.testSub, { color: c.textMuted }]}>
-                Send a quick ping to confirm alerts reach this phone.
-              </Text>
-            </View>
-            <AppButton
-              colors={c}
-              label="Send test alert"
-              icon="paper-plane-outline"
-              variant="primary"
-              size="md"
-              onPress={() => void sendTest()}
-            />
-          </LinearGradient>
-        </ScrollView>
+          onToggleSound={handleToggleSound}
+          onTogglePreference={togglePreference}
+          onSendTest={sendTest}
+          onLockedNotice={() =>
+            showAlert(
+              'Always on',
+              'Account and security notices stay enabled so you never miss important changes.',
+              undefined,
+              'info'
+            )
+          }
+        />
       )}
     </View>
   );
