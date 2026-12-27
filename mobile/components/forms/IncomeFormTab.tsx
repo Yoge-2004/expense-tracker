@@ -2,27 +2,19 @@
  * @module components/forms/IncomeFormTab
  * @description Form tab for recording salary, freelance, dividend, or reimbursement income
  * entries with optional recurring schedules.
- *
- * @example
- * ```tsx
- * <IncomeFormTab form={incomeForm} />
- * ```
  */
 import React, { memo } from 'react';
-import {
-  View,
-  TouchableOpacity,
-} from 'react-native';
-import { AppButton, LuxurySwitch } from '../ui';
-import { ThemedTextInput as TextInput, ThemedText as Text } from '../ThemedText';
+import { TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { AppButton } from '../ui';
+import { ThemedText as Text, ThemedTextInput as TextInput } from '../ThemedText';
 import { StaggeredView } from '../StaggeredView';
 import { ChoiceChips } from '../ChoiceChips';
 import { ThemeColors, ensureColorContrast } from '../../constants/theme';
 import { IncomeKind } from '../../utils/moneyFlow';
 import { formStyles as styles } from './formStyles';
-
 import { useIncomeForm } from '../../hooks/useIncomeForm';
+import { IncomeFrequency, IncomeRecurringSection } from './IncomeRecurringSection';
 
 export interface IncomeFormTabProps {
   colors: ThemeColors;
@@ -46,8 +38,8 @@ export interface IncomeFormTabProps {
   setIncomeReimbursedCategoryId?: (val: number | null) => void;
   incomeIsRecurring?: boolean;
   setIncomeIsRecurring?: (val: boolean) => void;
-  incomeFrequency?: 'DAILY' | 'WEEKLY' | 'MONTHLY' | 'YEARLY' | 'CUSTOM';
-  setIncomeFrequency?: (val: 'DAILY' | 'WEEKLY' | 'MONTHLY' | 'YEARLY' | 'CUSTOM') => void;
+  incomeFrequency?: IncomeFrequency;
+  setIncomeFrequency?: (val: IncomeFrequency) => void;
   incomeIntervalDays?: string;
   setIncomeIntervalDays?: (val: string) => void;
   focusedField?: string | null;
@@ -59,33 +51,35 @@ export interface IncomeFormTabProps {
   editType?: string;
 }
 
+const noop = () => {};
+
 export const IncomeFormTab = memo(function IncomeFormTab(props: IncomeFormTabProps) {
   const { colors: c, currSymbol, categories, onPickDate, form, isEditMode, editType } = props;
 
   const incomeSource = props.incomeSource ?? form?.incomeSource ?? '';
-  const setIncomeSource = props.setIncomeSource ?? form?.setIncomeSource ?? (() => {});
+  const setIncomeSource = props.setIncomeSource ?? form?.setIncomeSource ?? noop;
   const incomeAmount = props.incomeAmount ?? form?.incomeAmount ?? '';
-  const setIncomeAmount = props.setIncomeAmount ?? form?.setIncomeAmount ?? (() => {});
+  const setIncomeAmount = props.setIncomeAmount ?? form?.setIncomeAmount ?? noop;
   const incomeDate = props.incomeDate ?? form?.incomeDate ?? '';
   const incomeDesc = props.incomeDesc ?? form?.incomeDesc ?? '';
-  const setIncomeDesc = props.setIncomeDesc ?? form?.setIncomeDesc ?? (() => {});
+  const setIncomeDesc = props.setIncomeDesc ?? form?.setIncomeDesc ?? noop;
   const incomeKind = props.incomeKind !== undefined ? props.incomeKind : (form?.incomeKind ?? '');
-  const setIncomeKind = props.setIncomeKind ?? form?.setIncomeKind ?? (() => {});
+  const setIncomeKind = props.setIncomeKind ?? form?.setIncomeKind ?? noop;
   const incomeCountsToward = props.incomeCountsToward ?? form?.incomeCountsToward ?? '';
-  const setIncomeCountsToward = props.setIncomeCountsToward ?? form?.setIncomeCountsToward ?? (() => {});
+  const setIncomeCountsToward = props.setIncomeCountsToward ?? form?.setIncomeCountsToward ?? noop;
   const incomeMonthOptions = props.incomeMonthOptions ?? form?.incomeMonthOptions ?? [];
   const incomeReimbursedCategoryId = props.incomeReimbursedCategoryId !== undefined ? props.incomeReimbursedCategoryId : (form?.incomeReimbursedCategoryId ?? null);
-  const setIncomeReimbursedCategoryId = props.setIncomeReimbursedCategoryId ?? form?.setIncomeReimbursedCategoryId ?? (() => {});
+  const setIncomeReimbursedCategoryId = props.setIncomeReimbursedCategoryId ?? form?.setIncomeReimbursedCategoryId ?? noop;
   const incomeIsRecurring = props.incomeIsRecurring !== undefined ? props.incomeIsRecurring : (form?.incomeIsRecurring ?? false);
-  const setIncomeIsRecurring = props.setIncomeIsRecurring ?? form?.setIncomeIsRecurring ?? (() => {});
+  const setIncomeIsRecurring = props.setIncomeIsRecurring ?? form?.setIncomeIsRecurring ?? noop;
   const incomeFrequency = props.incomeFrequency ?? form?.incomeFrequency ?? 'MONTHLY';
-  const setIncomeFrequency = props.setIncomeFrequency ?? form?.setIncomeFrequency ?? (() => {});
+  const setIncomeFrequency = props.setIncomeFrequency ?? form?.setIncomeFrequency ?? noop;
   const incomeIntervalDays = props.incomeIntervalDays ?? form?.incomeIntervalDays ?? '1';
-  const setIncomeIntervalDays = props.setIncomeIntervalDays ?? form?.setIncomeIntervalDays ?? (() => {});
+  const setIncomeIntervalDays = props.setIncomeIntervalDays ?? form?.setIncomeIntervalDays ?? noop;
   const focusedField = props.focusedField !== undefined ? props.focusedField : (form?.focusedField ?? null);
-  const setFocusedField = props.setFocusedField ?? form?.setFocusedField ?? (() => {});
+  const setFocusedField = props.setFocusedField ?? form?.setFocusedField ?? noop;
   const submitError = props.submitError !== undefined ? props.submitError : (form?.submitError ?? null);
-  const handleSaveIncome = props.handleSaveIncome ?? form?.handleSaveIncome ?? (() => {});
+  const handleSaveIncome = props.handleSaveIncome ?? form?.handleSaveIncome ?? noop;
   const isSubmitting = props.isSubmitting !== undefined ? props.isSubmitting : (form?.isSubmitting ?? false);
 
   const successInk = ensureColorContrast(c.success, c.inputBg, 4.5);
@@ -96,15 +90,7 @@ export const IncomeFormTab = memo(function IncomeFormTab(props: IncomeFormTabPro
       <View style={[styles.formCard, { backgroundColor: c.card }]}>
         <View style={styles.fieldGroup}>
           <Text style={[styles.fieldLabel, { color: c.textMuted }]}>Source or payer</Text>
-          <View
-            style={[
-              styles.inputWrap,
-              {
-                backgroundColor: c.inputBg,
-                borderColor: focusedField === 'incomeSource' ? c.success : 'transparent',
-              },
-            ]}
-          >
+          <View style={[styles.inputWrap, { backgroundColor: c.inputBg, borderColor: focusedField === 'incomeSource' ? c.success : 'transparent' }]}>
             <Ionicons name="cash-outline" size={18} color={successInk} style={styles.inputIcon} />
             <TextInput
               style={[styles.textInput, { color: c.text }]}
@@ -120,15 +106,7 @@ export const IncomeFormTab = memo(function IncomeFormTab(props: IncomeFormTabPro
 
         <View style={styles.fieldGroup}>
           <Text style={[styles.fieldLabel, { color: c.textMuted }]}>Amount ({currSymbol})</Text>
-          <View
-            style={[
-              styles.amountInputWrap,
-              {
-                backgroundColor: c.inputBg,
-                borderColor: focusedField === 'incomeAmount' ? c.success : 'transparent',
-              },
-            ]}
-          >
+          <View style={[styles.amountInputWrap, { backgroundColor: c.inputBg, borderColor: focusedField === 'incomeAmount' ? c.success : 'transparent' }]}>
             <Text style={[styles.currencyPrefix, { color: successInk }]}>{currSymbol}</Text>
             <TextInput
               style={[styles.amountInput, { color: c.text }]}
@@ -145,17 +123,7 @@ export const IncomeFormTab = memo(function IncomeFormTab(props: IncomeFormTabPro
 
         <View style={styles.fieldGroup}>
           <Text style={[styles.fieldLabel, { color: c.textMuted }]}>Date received</Text>
-          <TouchableOpacity
-            activeOpacity={0.8}
-            onPress={onPickDate}
-            style={[
-              styles.inputWrap,
-              {
-                backgroundColor: c.inputBg,
-                justifyContent: 'space-between',
-              },
-            ]}
-          >
+          <TouchableOpacity activeOpacity={0.8} onPress={onPickDate} style={[styles.inputWrap, { backgroundColor: c.inputBg, justifyContent: 'space-between' }]}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
               <Ionicons name="calendar-outline" size={18} color={successInk} />
               <Text numeric style={{ fontSize: 14.5, fontWeight: '600', color: c.text }}>
@@ -168,15 +136,7 @@ export const IncomeFormTab = memo(function IncomeFormTab(props: IncomeFormTabPro
 
         <View style={styles.fieldGroup}>
           <Text style={[styles.fieldLabel, { color: c.textMuted }]}>Note (optional)</Text>
-          <View
-            style={[
-              styles.inputWrap,
-              {
-                backgroundColor: c.inputBg,
-                borderColor: focusedField === 'incomeDesc' ? c.success : 'transparent',
-              },
-            ]}
-          >
+          <View style={[styles.inputWrap, { backgroundColor: c.inputBg, borderColor: focusedField === 'incomeDesc' ? c.success : 'transparent' }]}>
             <Ionicons name="document-text-outline" size={18} color={c.textMuted} style={styles.inputIcon} />
             <TextInput
               style={[styles.textInput, { color: c.text }]}
@@ -217,12 +177,7 @@ export const IncomeFormTab = memo(function IncomeFormTab(props: IncomeFormTabPro
         {incomeKind !== 'CUSTODY' && (
           <View style={styles.fieldGroup}>
             <Text style={[styles.fieldLabel, { color: c.textMuted }]}>Counts toward</Text>
-            <ChoiceChips
-              options={incomeMonthOptions}
-              value={incomeCountsToward}
-              onChange={setIncomeCountsToward}
-              colors={c}
-            />
+            <ChoiceChips options={incomeMonthOptions} value={incomeCountsToward} onChange={setIncomeCountsToward} colors={c} />
           </View>
         )}
 
@@ -241,78 +196,17 @@ export const IncomeFormTab = memo(function IncomeFormTab(props: IncomeFormTabPro
           </View>
         )}
 
-        <View style={[styles.recurringToggleRow, { backgroundColor: c.inputBg }, (incomeKind === 'REIMBURSEMENT' || incomeKind === 'CUSTODY') && styles.hiddenGroup]}>
-          <View style={styles.recurringToggleLeft}>
-            <Ionicons name="repeat" size={20} color={incomeIsRecurring ? successInk : c.textMuted} />
-            <View style={{ flex: 1 }}>
-              <Text style={[styles.recurringTitle, { color: c.text }]}>Repeat automatically</Text>
-              <Text style={[styles.recurringSub, { color: c.textMuted }]}>Salary, retainer, or fixed income</Text>
-            </View>
-          </View>
-          <LuxurySwitch
-            value={incomeIsRecurring}
-            onValueChange={(nextVal) => setIncomeIsRecurring(nextVal)}
-            colors={c}
-            activeColor={c.success}
-            accessibilityLabel="Repeat automatically"
-          />
-        </View>
-
-        {incomeIsRecurring && incomeKind !== 'REIMBURSEMENT' && incomeKind !== 'CUSTODY' && (
-          <View style={[styles.recurringBox, { backgroundColor: c.inputBg }]}>
-            <Text style={[styles.recurringBoxLabel, { color: successInk }]}>Payment schedule</Text>
-            <View style={styles.freqRow}>
-              {(['DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY', 'CUSTOM'] as const).map((freq) => {
-                const isSelected = incomeFrequency === freq;
-                return (
-                  <TouchableOpacity
-                    key={freq}
-                    activeOpacity={0.8}
-                    onPress={() => setIncomeFrequency(freq)}
-                    style={[
-                      styles.freqChip,
-                      {
-                        backgroundColor: isSelected ? c.success : c.card,
-                      },
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.freqChipText,
-                        {
-                          color: isSelected ? c.onSuccess : c.text,
-                          fontWeight: isSelected ? '700' : '500',
-                        },
-                      ]}
-                    >
-                      {freq.charAt(0) + freq.slice(1).toLowerCase()}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-
-            {incomeFrequency === 'CUSTOM' && (
-              <View style={{ marginTop: 4 }}>
-                <Text style={[styles.fieldLabel, { color: c.textMuted }]}>Repeat every (days)</Text>
-                <TextInput
-                  style={[
-                    styles.customDaysInput,
-                    {
-                      backgroundColor: c.card,
-                      color: c.text,
-                    },
-                  ]}
-                  keyboardType="number-pad"
-                  placeholder="e.g. 14, 30, 45"
-                  placeholderTextColor={c.textMuted}
-                  value={incomeIntervalDays}
-                  onChangeText={setIncomeIntervalDays}
-                />
-              </View>
-            )}
-          </View>
-        )}
+        <IncomeRecurringSection
+          colors={c}
+          successInk={successInk}
+          incomeKind={incomeKind}
+          incomeIsRecurring={incomeIsRecurring}
+          setIncomeIsRecurring={setIncomeIsRecurring}
+          incomeFrequency={incomeFrequency}
+          setIncomeFrequency={setIncomeFrequency}
+          incomeIntervalDays={incomeIntervalDays}
+          setIncomeIntervalDays={setIncomeIntervalDays}
+        />
 
         {!!submitError && (
           <View style={[styles.submitErrorBanner, { backgroundColor: c.danger + '18' }]}>
