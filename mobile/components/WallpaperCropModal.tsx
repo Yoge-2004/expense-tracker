@@ -1,7 +1,7 @@
 /**
  * @file WallpaperCropModal.tsx
  * @description Standardized wallpaper cropper sheet using AnimatedSheetModal,
- * ModalHeader, AppButton, and theme-tinted accent surfaces (removes hardcoded black card).
+ * ModalHeader, AppButton, and theme-tinted accent surfaces.
  */
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -18,13 +18,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ThemeColors, ensureColorContrast, radius } from '../constants/theme';
 import { ThemedText as Text } from './ThemedText';
 import { AnimatedSheetModal, AppButton, ModalHeader, PressScale } from './ui';
-
-interface CropRect {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
+import {
+  computeNextSelection,
+  normalizePoint,
+  resolveGestureMode,
+  toPixelCrop,
+  type CropGestureState,
+  type CropRect,
+} from './wallpaperCropMath';
 
 interface WallpaperCropModalProps {
   visible: boolean;
@@ -35,9 +36,6 @@ interface WallpaperCropModalProps {
   onCancel: () => void;
   onApply: (uri: string) => Promise<void> | void;
 }
-
-const MIN_SELECTION = 0.035;
-const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
 
 export const WallpaperCropModal: React.FC<WallpaperCropModalProps> = ({
   visible,
@@ -54,7 +52,7 @@ export const WallpaperCropModal: React.FC<WallpaperCropModalProps> = ({
   const frameOffset = useRef({ x: 0, y: 0 });
   const frameSize = useRef({ width: 0, height: 0 });
   const selectionRef = useRef<CropRect | null>(null);
-  const gestureRef = useRef<{ mode: 'select' | 'move' | 'resize'; start: { x: number; y: number }; original: CropRect | null } | null>(null);
+  const gestureRef = useRef<CropGestureState | null>(null);
   const [selection, setSelection] = useState<CropRect | null>(null);
   const [processing, setProcessing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -101,53 +99,17 @@ export const WallpaperCropModal: React.FC<WallpaperCropModalProps> = ({
       onMoveShouldSetPanResponder: () => true,
       onPanResponderTerminationRequest: () => false,
       onPanResponderGrant: (event) => {
-        const size = frameSize.current;
-        const point = {
-          x: clamp((event.nativeEvent.pageX - frameOffset.current.x) / Math.max(1, size.width), 0, 1),
-          y: clamp((event.nativeEvent.pageY - frameOffset.current.y) / Math.max(1, size.height), 0, 1),
-        };
+        const point = normalizePoint(event.nativeEvent.pageX, event.nativeEvent.pageY, frameOffset.current, frameSize.current);
         const original = selectionRef.current;
-        const nearResizeHandle = !!original &&
-          Math.abs(point.x - (original.x + original.width)) < 0.09 &&
-          Math.abs(point.y - (original.y + original.height)) < 0.12;
-        const insideSelection = !!original && point.x >= original.x && point.x <= original.x + original.width && point.y >= original.y && point.y <= original.y + original.height;
-        const mode = nearResizeHandle ? 'resize' : insideSelection ? 'move' : 'select';
+        const mode = resolveGestureMode(point, original);
         gestureRef.current = { mode, start: point, original: original ? { ...original } : null };
         if (mode === 'select') updateSelectionRef.current({ x: point.x, y: point.y, width: 0, height: 0 });
       },
       onPanResponderMove: (_, gesture) => {
         const active = gestureRef.current;
         if (!active) return;
-        const size = frameSize.current;
-        const point = {
-          x: clamp((gesture.moveX - frameOffset.current.x) / Math.max(1, size.width), 0, 1),
-          y: clamp((gesture.moveY - frameOffset.current.y) / Math.max(1, size.height), 0, 1),
-        };
-        const origin = active.original;
-        if (active.mode === 'move' && origin) {
-          updateSelectionRef.current({
-            ...origin,
-            x: clamp(origin.x + point.x - active.start.x, 0, 1 - origin.width),
-            y: clamp(origin.y + point.y - active.start.y, 0, 1 - origin.height),
-          });
-          return;
-        }
-        if (active.mode === 'resize' && origin) {
-          updateSelectionRef.current({
-            ...origin,
-            width: clamp(origin.width + point.x - active.start.x, MIN_SELECTION, 1 - origin.x),
-            height: clamp(origin.height + point.y - active.start.y, MIN_SELECTION, 1 - origin.y),
-          });
-          return;
-        }
-        const left = Math.min(active.start.x, point.x);
-        const top = Math.min(active.start.y, point.y);
-        updateSelectionRef.current({
-          x: left,
-          y: top,
-          width: Math.min(1 - left, Math.max(MIN_SELECTION, Math.abs(point.x - active.start.x))),
-          height: Math.min(1 - top, Math.max(MIN_SELECTION, Math.abs(point.y - active.start.y))),
-        });
+        const point = normalizePoint(gesture.moveX, gesture.moveY, frameOffset.current, frameSize.current);
+        updateSelectionRef.current(computeNextSelection(active, point));
       },
       onPanResponderRelease: () => { gestureRef.current = null; },
       onPanResponderTerminate: () => { gestureRef.current = null; },
@@ -159,12 +121,7 @@ export const WallpaperCropModal: React.FC<WallpaperCropModalProps> = ({
     setProcessing(true);
     setError(null);
     try {
-      const crop = {
-        originX: Math.max(0, Math.round(selection.x * imageWidth)),
-        originY: Math.max(0, Math.round(selection.y * imageHeight)),
-        width: Math.max(1, Math.min(imageWidth, Math.round(selection.width * imageWidth))),
-        height: Math.max(1, Math.min(imageHeight, Math.round(selection.height * imageHeight))),
-      };
+      const crop = toPixelCrop(selection, imageWidth, imageHeight);
       const result = await ImageManipulator.manipulateAsync(
         uri,
         [{ crop }],
@@ -208,10 +165,7 @@ export const WallpaperCropModal: React.FC<WallpaperCropModalProps> = ({
       handleColor={c.borderAccent}
       sheetStyle={[
         styles.sheet,
-        {
-          backgroundColor: c.card,
-          paddingBottom: Math.max(20, insets.bottom + 14),
-        },
+        { backgroundColor: c.card, paddingBottom: Math.max(20, insets.bottom + 14) },
       ]}
     >
       <ModalHeader
@@ -255,15 +209,7 @@ export const WallpaperCropModal: React.FC<WallpaperCropModalProps> = ({
       {error && <Text style={[styles.error, { color: dangerInk }]}>{error}</Text>}
 
       <View style={styles.actions}>
-        <AppButton
-          colors={c}
-          label="Cancel"
-          variant="ghost"
-          size="md"
-          disabled={processing}
-          onPress={onCancel}
-          style={styles.flexOne}
-        />
+        <AppButton colors={c} label="Cancel" variant="ghost" size="md" disabled={processing} onPress={onCancel} style={styles.flexOne} />
         <AppButton
           colors={c}
           label={processing ? 'Applying…' : 'Apply crop'}
@@ -281,44 +227,12 @@ export const WallpaperCropModal: React.FC<WallpaperCropModalProps> = ({
 };
 
 const styles = StyleSheet.create({
-  sheet: {
-    borderTopLeftRadius: radius.sheet,
-    borderTopRightRadius: radius.sheet,
-    paddingHorizontal: 20,
-    paddingTop: 6,
-    gap: 12,
-  },
-  imageFrame: {
-    alignSelf: 'center',
-    overflow: 'hidden',
-    borderRadius: radius.md,
-  },
-  instructionRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderRadius: radius.md,
-  },
-  instruction: {
-    flex: 1,
-    fontSize: 12.5,
-  },
-  reset: {
-    fontSize: 12.5,
-    fontWeight: '700',
-    paddingHorizontal: 6,
-  },
-  error: {
-    fontSize: 12.5,
-    lineHeight: 17,
-  },
-  actions: {
-    flexDirection: 'row',
-    gap: 10,
-  },
-  flexOne: {
-    flex: 1,
-  },
+  sheet: { borderTopLeftRadius: radius.sheet, borderTopRightRadius: radius.sheet, paddingHorizontal: 20, paddingTop: 6, gap: 12 },
+  imageFrame: { alignSelf: 'center', overflow: 'hidden', borderRadius: radius.md },
+  instructionRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 10, borderRadius: radius.md },
+  instruction: { flex: 1, fontSize: 12.5 },
+  reset: { fontSize: 12.5, fontWeight: '700', paddingHorizontal: 6 },
+  error: { fontSize: 12.5, lineHeight: 17 },
+  actions: { flexDirection: 'row', gap: 10 },
+  flexOne: { flex: 1 },
 });
