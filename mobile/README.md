@@ -28,7 +28,7 @@ Each release contains the corresponding APK, checksums, version information, and
 
 The Expense Tracker mobile application is the native client for the Expense Tracker platform. It is designed for fast everyday finance interactions while sharing the same backend, authentication model, and financial data as the web application.
 
-The mobile client lives in this directory and is built with **Expo 58, React Native 0.88.0 (React 19.3), Expo Router, and TypeScript**.
+The mobile client lives in this directory and is built with **Expo 59, React Native 0.89.1 (React 19.3), Expo Router, and TypeScript**.
 
 ### The mobile app is responsible for
 
@@ -226,9 +226,9 @@ The exact directory tree may evolve as the application grows; this README descri
 
 | Technology | Role |
 |---|---|
-| Expo 58 | React Native application tooling and runtime ecosystem |
-| React Native 0.88.0 (React 19.3) | Native UI framework |
-| Expo Router ~58 | File-based application navigation |
+| Expo 59 | React Native application tooling and runtime ecosystem |
+| React Native 0.89.1 (React 19.3) | Native UI framework |
+| Expo Router ~59 | File-based application navigation |
 | TypeScript | Static typing |
 | React 19.3 | UI/component model |
 | React Navigation 7 | Navigation primitives used by the app ecosystem |
