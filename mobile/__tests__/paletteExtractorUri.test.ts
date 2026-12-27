@@ -1,7 +1,8 @@
 /**
  * @file paletteExtractorUri.test.ts
  * @description Unit tests for `extractPaletteFromImageUri()` covering video rejection,
- * remote HTTP downloads, content-type validation, cache cleanup, and native JPEG decoding.
+ * remote HTTP downloads, content-type validation, cache cleanup, web canvas extraction,
+ * and native JPEG decoding.
  */
 
 const mockDownloadAsync = jest.fn();
@@ -65,7 +66,6 @@ describe('extractPaletteFromImageUri', () => {
       headers: { 'content-type': 'image/png' },
     });
     mockManipulateAsync.mockResolvedValue({ base64: 'AAECAw==' });
-    // 2x2 RGBA buffer
     const rgba = new Uint8Array([
       120, 40, 160, 255,
       120, 40, 160, 255,
@@ -109,15 +109,60 @@ describe('extractPaletteFromImageUri', () => {
     expect(mockDeleteAsync).toHaveBeenCalledWith('file:///cache/palette-html.jpg', { idempotent: true });
   });
 
-  it('throws when cache directory is unavailable or base64 decode payload is missing', async () => {
+  it('throws when cache directory is unavailable, base64 is missing, or decode has no data', async () => {
     mockCacheDirectory = null;
     await expect(extractPaletteFromImageUri('https://example.com/a.jpg', false)).rejects.toThrow(
       'Image cache is unavailable.'
     );
 
-    mockManipulateAsync.mockResolvedValue({ base64: '' });
+    mockManipulateAsync.mockResolvedValueOnce({ base64: '' });
     await expect(extractPaletteFromImageUri('file:///local/a.jpg', false)).rejects.toThrow(
       'Could not decode image pixels.'
     );
+
+    mockManipulateAsync.mockResolvedValueOnce({ base64: 'AAECAw==' });
+    mockJpegDecode.mockReturnValueOnce({});
+    await expect(extractPaletteFromImageUri('file:///local/b.jpg', false)).rejects.toThrow(
+      'Could not decode image pixels.'
+    );
+  });
+
+  it('extracts palette via canvas on web and handles load/security errors', async () => {
+    Object.defineProperty(Platform, 'OS', { value: 'web', configurable: true });
+    const origImage = (globalThis as { Image?: unknown }).Image;
+    const origDocument = (globalThis as { document?: unknown }).document;
+    const rgba = new Uint8ClampedArray([100, 40, 140, 255, 80, 20, 120, 255]);
+    const mockGetContext = jest.fn(() => ({
+      drawImage: jest.fn(),
+      getImageData: jest.fn(() => ({ data: rgba })),
+    }));
+    Object.defineProperty(globalThis, 'document', {
+      configurable: true,
+      value: { createElement: () => ({ width: 0, height: 0, getContext: mockGetContext }) },
+    });
+    Object.defineProperty(globalThis, 'Image', {
+      configurable: true,
+      value: class MockImage {
+        width = 160;
+        height = 80;
+        onload: (() => void) | null = null;
+        onerror: (() => void) | null = null;
+        set src(_v: string) {
+          queueMicrotask(() => this.onload?.());
+        }
+      },
+    });
+    try {
+      const palette = await extractPaletteFromImageUri('https://example.com/web.png', false);
+      expect(palette.primary).toMatch(/^#[0-9a-f]{6}$/i);
+
+      mockGetContext.mockReturnValueOnce(null as unknown as { drawImage: jest.Mock; getImageData: jest.Mock });
+      await expect(extractPaletteFromImageUri('https://example.com/web2.png', false)).rejects.toThrow(
+        'Image processing is unavailable.'
+      );
+    } finally {
+      Object.defineProperty(globalThis, 'Image', { configurable: true, value: origImage });
+      Object.defineProperty(globalThis, 'document', { configurable: true, value: origDocument });
+    }
   });
 });

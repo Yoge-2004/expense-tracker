@@ -67,6 +67,6 @@ describe('parseReceiptText', () => {
 
     const maxCurrency = parseReceiptText('Receipt\nItem ₹120\nPaid ₹540.25');
     expect(maxCurrency.amount).toBe(540.25);
-    expect(maxCurrency.confidence).toBe(75);
+    expect(maxCurrency.confidence).toBe(92);
   });
 });

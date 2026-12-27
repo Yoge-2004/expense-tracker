@@ -75,9 +75,9 @@ describe('processCapturedNotificationBatch', () => {
     const now = Date.now();
     mockNative.peekQueue.mockReturnValue(
       JSON.stringify([
-        { key: 'k1', text: 'Debited Rs.120 at Swiggy', pkg: 'com.bank', at: now },
-        { key: 'k2', text: 'Credited Rs.500 salary', pkg: 'com.bank', at: now },
-        { key: 'k3', text: 'OTP is 123456', pkg: 'com.bank', at: now },
+        { k: 'k1', t: 'Debited Rs.120 at Swiggy', p: 'com.bank', at: now },
+        { k: 'k2', t: 'Credited Rs.500 salary', p: 'com.bank', at: now },
+        { k: 'k3', t: 'OTP is 123456', p: 'com.bank', at: now },
       ])
     );
     mockProcess
@@ -119,8 +119,8 @@ describe('processCapturedNotificationBatch', () => {
     const now = Date.now();
     mockNative.peekQueue.mockReturnValue(
       JSON.stringify([
-        { key: 'd1', text: 'Debited Rs.99 at Cafe', pkg: 'com.bank', at: now },
-        { key: 'c1', text: 'Debited Rs.44 at Shop', pkg: 'com.bank', at: now },
+        { k: 'd1', t: 'Debited Rs.99 at Cafe', p: 'com.bank', at: now },
+        { k: 'c1', t: 'Debited Rs.44 at Shop', p: 'com.bank', at: now },
       ])
     );
     mockProcess

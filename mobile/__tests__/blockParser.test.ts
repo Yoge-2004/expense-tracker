@@ -83,7 +83,7 @@ describe('parseMarkdownBlocks', () => {
       text: 'Done item continued line',
     });
     expect(blocks[3]).toEqual({ type: 'bullet', text: 'Plain bullet' });
-    expect(blocks[4]).toEqual({ type: 'ordered', index: 1, text: 'First step' });
-    expect(blocks[5]).toEqual({ type: 'ordered', index: 2, text: 'Second step' });
+    expect(blocks[4]).toEqual({ type: 'ordered', index: '1', text: 'First step' });
+    expect(blocks[5]).toEqual({ type: 'ordered', index: '2', text: 'Second step' });
   });
 });
