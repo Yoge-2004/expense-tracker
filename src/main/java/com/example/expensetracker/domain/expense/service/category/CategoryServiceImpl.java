@@ -1,25 +1,22 @@
 package com.example.expensetracker.domain.expense.service.category;
 
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.cache.annotation.CacheEvict;
-import org.springframework.cache.annotation.Cacheable;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
-import java.util.Objects;
-
 import com.example.expensetracker.domain.expense.model.Category;
 import com.example.expensetracker.domain.expense.repository.CategoryRepository;
 import com.example.expensetracker.domain.expense.repository.ExpenseRepository;
 import com.example.expensetracker.domain.expense.repository.RecurringExpenseRepository;
 import com.example.expensetracker.domain.user.model.User;
 import com.example.expensetracker.infrastructure.logging.LoggingUtils;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Concrete implementation of {@link CategoryService} that provides
@@ -42,77 +39,9 @@ import com.example.expensetracker.infrastructure.logging.LoggingUtils;
 @Transactional(readOnly = true)
 public class CategoryServiceImpl implements CategoryService {
 
-    private static final Map<String, String> GLOBAL_CANONICAL_ALIASES = buildGlobalCanonicalAliases();
-
-    private static Map<String, String> buildGlobalCanonicalAliases() {
-        Map<String, String> aliases = new java.util.HashMap<>(64);
-        aliases.put("food & dining", "food");
-        aliases.put("food and dining", "food");
-        aliases.put("food & drink", "food");
-        aliases.put("dining", "food");
-        aliases.put("restaurants", "food");
-        aliases.put("meals", "food");
-        aliases.put("eating out", "food");
-        aliases.put("transportation", "transport");
-        aliases.put("transport & transit", "transport");
-        aliases.put("transit", "transport");
-        aliases.put("commute", "transport");
-        aliases.put("fuel", "transport");
-        aliases.put("utilities & services", "utilities");
-        aliases.put("bills & utilities", "utilities");
-        aliases.put("utilities & bills", "utilities");
-        aliases.put("bills", "utilities");
-        aliases.put("entertainment & recreation", "entertainment");
-        aliases.put("entertainment & leisure", "entertainment");
-        aliases.put("recreation", "entertainment");
-        aliases.put("leisure", "entertainment");
-        aliases.put("healthcare & medical", "health");
-        aliases.put("healthcare", "health");
-        aliases.put("health & medical", "health");
-        aliases.put("health & wellness", "health");
-        aliases.put("medical", "health");
-        aliases.put("shopping & retail", "shopping");
-        aliases.put("shopping & apparel", "shopping");
-        aliases.put("online shopping", "shopping");
-        aliases.put("retail", "shopping");
-        aliases.put("financial services", "finance");
-        aliases.put("finance & banking", "finance");
-        aliases.put("banking", "finance");
-        aliases.put("fees & charges", "finance");
-        aliases.put("other", "general");
-        aliases.put("others", "general");
-        aliases.put("misc", "general");
-        aliases.put("miscellaneous", "general");
-        aliases.put("uncategorized", "general");
-        aliases.put("housing & rent", "housing");
-        aliases.put("rent", "housing");
-        aliases.put("home", "housing");
-        aliases.put("grocery", "groceries");
-        aliases.put("supermarket", "groceries");
-        aliases.put("loans", "loan");
-        aliases.put("debt", "loan");
-        aliases.put("emi", "loan");
-        aliases.put("saving", "savings");
-        aliases.put("investment", "investments");
-        aliases.put("charity", "charity & donations");
-        aliases.put("donations", "charity & donations");
-        aliases.put("donation", "charity & donations");
-        aliases.put("government", "government & legal");
-        aliases.put("legal", "government & legal");
-        aliases.put("taxes", "government & legal");
-        aliases.put("tax", "government & legal");
-        aliases.put("personal", "personal care");
-        aliases.put("self care", "personal care");
-        return Map.copyOf(aliases);
-    }
-
     /** Executes {@code canonicalKey} (canonical key). */
     public static String canonicalKey(String name) {
-        if (name == null) {
-            return "";
-        }
-        String normalized = name.trim().toLowerCase(Locale.ROOT).replaceAll("\\s+", " ");
-        return GLOBAL_CANONICAL_ALIASES.getOrDefault(normalized, normalized);
+        return CategoryCanonicalizer.canonicalKey(name);
     }
 
     private final CategoryRepository categoryRepository;
@@ -134,9 +63,6 @@ public class CategoryServiceImpl implements CategoryService {
                 : Collections.emptyList();
     }
 
-    /**
-     * {@inheritDoc}
-     */
     @Override
     @Transactional
     @CacheEvict(value = "userCategories", key = "#user.id", condition = "#user != null && #user.id != null")
@@ -169,9 +95,6 @@ public class CategoryServiceImpl implements CategoryService {
         return saved;
     }
 
-    /**
-     * {@inheritDoc}
-     */
     @Override
     @Cacheable(value = "userCategories", key = "#user.id", condition = "#user != null && #user.id != null")
     public List<Category> getUserCategories(User user) {
@@ -179,7 +102,7 @@ public class CategoryServiceImpl implements CategoryService {
         log.debug("Loading categories for userId={}", user.getId());
         List<Category> userRaw = categoryRepository.findByUser(user);
         List<Category> globalsRaw = categoryRepository.findByUserIsNull();
-        java.util.Set<String> globalKeys = new java.util.HashSet<>();
+        Set<String> globalKeys = new HashSet<>();
         if (globalsRaw != null) {
             for (Category g : globalsRaw) {
                 if (g != null && g.getName() != null) {
@@ -187,7 +110,7 @@ public class CategoryServiceImpl implements CategoryService {
                 }
             }
         }
-        List<Category> dedupedUser = dedupeByName(userRaw, true);
+        List<Category> dedupedUser = CategoryCanonicalizer.dedupeByName(userRaw, true);
         List<Category> categories = globalKeys.isEmpty()
                 ? dedupedUser
                 : dedupedUser.stream()
@@ -197,49 +120,13 @@ public class CategoryServiceImpl implements CategoryService {
         return categories;
     }
 
-    /**
-     * {@inheritDoc}
-     */
     @Override
     @Cacheable(value = "globalCategories")
     public List<Category> getGlobalCategories() {
         log.debug("Loading global categories");
-        List<Category> globals = dedupeByName(categoryRepository.findByUserIsNull(), true);
+        List<Category> globals = CategoryCanonicalizer.dedupeByName(categoryRepository.findByUserIsNull(), true);
         log.debug("Loaded {} global categories", globals.size());
         return globals;
-    }
-
-    private List<Category> dedupeByName(List<Category> categories, boolean collapseSemanticAliases) {
-        if (categories == null || categories.isEmpty()) {
-            return List.of();
-        }
-        List<Category> ordered = new ArrayList<>(categories);
-        if (collapseSemanticAliases) {
-            ordered.sort((a, b) -> {
-                String na = a != null && a.getName() != null ? a.getName().trim().toLowerCase(Locale.ROOT) : "";
-                String nb = b != null && b.getName() != null ? b.getName().trim().toLowerCase(Locale.ROOT) : "";
-                int wa = GLOBAL_CANONICAL_ALIASES.containsKey(na) ? 1 : 0;
-                int wb = GLOBAL_CANONICAL_ALIASES.containsKey(nb) ? 1 : 0;
-                if (wa != wb) {
-                    return Integer.compare(wa, wb);
-                }
-                long ia = a != null && a.getId() != null ? a.getId() : Long.MAX_VALUE;
-                long ib = b != null && b.getId() != null ? b.getId() : Long.MAX_VALUE;
-                return Long.compare(ia, ib);
-            });
-        }
-        Map<String, Category> unique = new LinkedHashMap<>();
-        for (Category category : ordered) {
-            if (category == null || category.getName() == null) {
-                continue;
-            }
-            String normalized = category.getName().trim().toLowerCase(Locale.ROOT).replaceAll("\\s+", " ");
-            String key = collapseSemanticAliases
-                    ? GLOBAL_CANONICAL_ALIASES.getOrDefault(normalized, normalized)
-                    : normalized;
-            unique.putIfAbsent(key, category);
-        }
-        return new ArrayList<>(unique.values());
     }
 
     @Override
@@ -251,9 +138,6 @@ public class CategoryServiceImpl implements CategoryService {
                 .orElseThrow(() -> new IllegalArgumentException("Category not found"));
     }
 
-    /**
-     * {@inheritDoc}
-     */
     @Override
     @Transactional
     @CacheEvict(value = "userCategories", key = "#user.id", condition = "#user != null && #user.id != null")
