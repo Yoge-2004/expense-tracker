@@ -5,78 +5,16 @@
  * @exports FinanceService
  */
 import { buildApiUrl } from "../core/api-config.js";
-import { bytesToB64u, parseWebAuthnOptions, todayISO } from "../core/formatters.js";
+import { parseWebAuthnOptions, todayISO } from "../core/formatters.js";
+import {
+  canonicalCategoryKey,
+  canonicalMlCategory,
+  defaultPasskeyLabel,
+  mergeAndDedupeCategories,
+  serializePasskeyCredential,
+} from "./finance-category-map.js";
 
-const CATEGORY_ALIASES = {
-  "food & dining": "food",
-  "food and dining": "food",
-  "food & drink": "food",
-  dining: "food",
-  restaurants: "food",
-  meals: "food",
-  "eating out": "food",
-  transportation: "transport",
-  "transport & transit": "transport",
-  transit: "transport",
-  commute: "transport",
-  fuel: "transport",
-  "utilities & services": "utilities",
-  "bills & utilities": "utilities",
-  "utilities & bills": "utilities",
-  bills: "utilities",
-  "entertainment & recreation": "entertainment",
-  "entertainment & leisure": "entertainment",
-  recreation: "entertainment",
-  leisure: "entertainment",
-  "healthcare & medical": "health",
-  healthcare: "health",
-  "health & medical": "health",
-  "health & wellness": "health",
-  medical: "health",
-  "shopping & retail": "shopping",
-  "shopping & apparel": "shopping",
-  "online shopping": "shopping",
-  retail: "shopping",
-  "financial services": "finance",
-  "finance & banking": "finance",
-  banking: "finance",
-  "fees & charges": "finance",
-  other: "general",
-  others: "general",
-  misc: "general",
-  miscellaneous: "general",
-  uncategorized: "general",
-  "housing & rent": "housing",
-  rent: "housing",
-  home: "housing",
-  grocery: "groceries",
-  supermarket: "groceries",
-  loans: "loan",
-  debt: "loan",
-  emi: "loan",
-  saving: "savings",
-  investment: "investments",
-  charity: "charity & donations",
-  donations: "charity & donations",
-  donation: "charity & donations",
-  government: "government & legal",
-  legal: "government & legal",
-  taxes: "government & legal",
-  tax: "government & legal",
-  personal: "personal care",
-  "self care": "personal care",
-};
-
-/**
- * Produces a lowercase, trimmed canonical lookup key for deduplicating category names.
- *
- * @param {string} name - Raw category display name.
- * @returns {string} Normalized category key.
- */
-export function canonicalCategoryKey(name) {
-  const norm = String(name || "").trim().toLowerCase().replace(/\s+/g, " ");
-  return CATEGORY_ALIASES[norm] || norm;
-}
+export { canonicalCategoryKey };
 
 /**
  * High-level API façade orchestrating expenses, incomes, budgets, savings goals, loans,
@@ -95,20 +33,10 @@ export class FinanceService {
       this._http.get(`/api/savings/goals/user/${u}`).catch(() => []),
       this._http.get(`/api/loans/user/${u}`).catch(() => []),
       this._http.get(`/api/expenses/recurring/user/${u}`).catch(() => []),
-      Promise.all([this._http.get(`/api/categories/user/${u}`).catch(() => []), this._http.get("/api/categories/global").catch(() => [])]).then(([uC, gC]) => {
-        const merged = [...(Array.isArray(gC) ? gC : []), ...(Array.isArray(uC) ? uC : [])].sort((a, b) => {
-          const na = String(a?.name || "").trim().toLowerCase().replace(/\s+/g, " ");
-          const nb = String(b?.name || "").trim().toLowerCase().replace(/\s+/g, " ");
-          return (CATEGORY_ALIASES[na] ? 1 : 0) - (CATEGORY_ALIASES[nb] ? 1 : 0);
-        });
-        const m = new Map();
-        merged.forEach(c => {
-          if (c?.id == null || !c?.name) return;
-          const key = canonicalCategoryKey(c.name);
-          if (!m.has(key)) m.set(key, { ...c, name: String(c.name).trim() });
-        });
-        return [...m.values()];
-      }),
+      Promise.all([
+        this._http.get(`/api/categories/user/${u}`).catch(() => []),
+        this._http.get("/api/categories/global").catch(() => []),
+      ]).then(([uC, gC]) => mergeAndDedupeCategories(uC, gC)),
       this._http.get(`/api/notifications/user/${u}`).catch(() => []),
       this._http.get(`/api/loans/metrics/user/${u}`).catch(() => null),
     ]);
@@ -188,7 +116,7 @@ export class FinanceService {
     return this._http.download(`/api/reports/user/${this.uid}/export/range/${fmt}?${params.toString()}`);
   }
 
-  // Asynchronous, Resumable Background Transfer Jobs (survive browser tab closes)
+  // Asynchronous, Resumable Background Transfer Jobs
   startExportJob({ scope = "statement", format = "excel", from = "", to = "", currency = "" } = {}) {
     const params = new URLSearchParams({ scope, format });
     if (from) params.set("from", from);
@@ -215,9 +143,7 @@ export class FinanceService {
       if (signal?.aborted) throw new DOMException("Polling aborted", "AbortError");
       const job = await this.getTransferJob(jobId);
       if (typeof onProgress === "function") onProgress(job);
-      if (job?.status === "COMPLETED" || job?.status === "FAILED" || job?.status === "CANCELLED") {
-        return job;
-      }
+      if (job?.status === "COMPLETED" || job?.status === "FAILED" || job?.status === "CANCELLED") return job;
       await new Promise((resolve) => setTimeout(resolve, pollMs));
     }
     return this.getTransferJob(jobId);
@@ -242,22 +168,7 @@ export class FinanceService {
   mlCheckDuplicates(payload) { return this._http.post("/api/ml/duplicates/check", payload); }
   mlScoreAnomalies(payload) { return this._http.post("/api/ml/anomalies/score", payload); }
   mlForecastSpending(payload) { return this._http.post("/api/ml/forecast/spending", payload); }
-  canonicalMlCategory(name = "") {
-    const k = String(name || "").trim().toLowerCase();
-    const map = {
-      food: "food_dining", food_dining: "food_dining", dining: "food_dining", groceries: "food_dining",
-      transport: "transportation", transportation: "transportation", travel: "transportation", fuel: "transportation", commute: "transportation",
-      shopping: "shopping_retail", shopping_retail: "shopping_retail", retail: "shopping_retail",
-      entertainment: "entertainment_recreation", entertainment_recreation: "entertainment_recreation", leisure: "entertainment_recreation",
-      health: "healthcare_medical", healthcare: "healthcare_medical", healthcare_medical: "healthcare_medical", medical: "healthcare_medical",
-      utilities: "utilities_services", utilities_services: "utilities_services", bills: "utilities_services", housing: "utilities_services", rent: "utilities_services",
-      general: "financial_services", other: "financial_services", finance: "financial_services", financial: "financial_services", financial_services: "financial_services",
-      income: "income", salary: "income",
-      government: "government_legal", tax: "government_legal", legal: "government_legal", government_legal: "government_legal",
-      charity: "charity_donations", donations: "charity_donations", charity_donations: "charity_donations"
-    };
-    return map[k] || "financial_services";
-  }
+  canonicalMlCategory(name = "") { return canonicalMlCategory(name); }
   mlSubmitFeedback(text, predictedCategory, correctedCategory, confidence = 0.85, modelVersion = "v1", transactionId = "") {
     const txId = String(transactionId || "").trim();
     if (!/^\d+$/.test(txId)) return Promise.resolve(null);
@@ -265,10 +176,10 @@ export class FinanceService {
     return this._http.post("/api/ml/feedback", {
       transactionId: txId,
       text: String(text || "").trim(),
-      predictedCategory: this.canonicalMlCategory(predictedCategory),
-      correctedCategory: this.canonicalMlCategory(correctedCategory),
+      predictedCategory: canonicalMlCategory(predictedCategory),
+      correctedCategory: canonicalMlCategory(correctedCategory),
       confidence: Number.isFinite(confNum) ? Math.max(0, Math.min(1, confNum)) : 0.85,
-      modelVersion: String(modelVersion || "v1")
+      modelVersion: String(modelVersion || "v1"),
     });
   }
 
@@ -288,26 +199,12 @@ export class FinanceService {
   updateCurrency(currency) { return this._http.put(`/api/users/${this.uid}/currency`, { currency }); }
   getAppearance() { return this._http.get(`/api/users/${this.uid}/appearance`); }
   saveAppearance(data) { return this._http.put(`/api/users/${this.uid}/appearance`, data); }
-  /**
-   * Sets or changes the security PIN. Changing an existing PIN requires proof of identity:
-   * `current.currentPin`, or `current.currentPassword` when the PIN was forgotten.
-   */
-  updateSecurityPin(pin, current = {}) {
-    return this._http.put(`/api/users/${this.uid}/security-pin`, { pin, ...current });
-  }
+  updateSecurityPin(pin, current = {}) { return this._http.put(`/api/users/${this.uid}/security-pin`, { pin, ...current }); }
   verifySecurityPin(pin) { return this._http.post(`/api/users/${this.uid}/verify-security-pin`, { pin }); }
   uploadAvatar(file) { const fd = new FormData(); fd.append("file", file); return this._http.upload(`/api/users/${this.uid}/avatar`, fd); }
   deleteAvatar() { return this._http.del(`/api/users/${this.uid}/avatar`); }
   avatarUrl() { return buildApiUrl(`/api/users/${this.uid}/avatar`); }
   webauthnStatus() { return this._http.get("/api/webauthn/status"); }
-  _defaultPasskeyLabel() {
-    const ua = navigator.userAgent || "";
-    const os = /Android/i.test(ua) ? "Android" : /iPhone|iPad|iOS/i.test(ua) ? "Apple Device"
-      : /Mac OS/i.test(ua) ? "Mac" : /Windows/i.test(ua) ? "Windows PC" : "Linux";
-    const browser = /Edg/i.test(ua) ? "Edge" : /Chrome/i.test(ua) ? "Chrome"
-      : /Firefox/i.test(ua) ? "Firefox" : /Safari/i.test(ua) ? "Safari" : "Browser";
-    return `${os} (${browser})`;
-  }
   async registerPasskey(label = "") {
     if (!window.PublicKeyCredential || !navigator.credentials?.create) {
       throw new Error("Passkeys are not supported on this browser");
@@ -316,26 +213,14 @@ export class FinanceService {
     const pub = parseWebAuthnOptions(opts);
     const cred = await navigator.credentials.create({ publicKey: pub });
     if (!cred) throw new Error("Passkey registration was cancelled");
-    const credentialJson = JSON.stringify({
-      id: cred.id,
-      rawId: bytesToB64u(cred.rawId),
-      type: cred.type,
-      response: {
-        clientDataJSON: bytesToB64u(cred.response.clientDataJSON),
-        attestationObject: bytesToB64u(cred.response.attestationObject),
-        ...(typeof cred.response.getTransports === "function" ? { transports: cred.response.getTransports() } : {})
-      },
-      clientExtensionResults: typeof cred.getClientExtensionResults === "function" ? cred.getClientExtensionResults() : {}
-    });
-    const cleanLabel = String(label || "").trim() || this._defaultPasskeyLabel();
+    const cleanLabel = String(label || "").trim() || defaultPasskeyLabel();
     return this._http.post("/api/webauthn/register/finish", {
       transactionId: opts?.transactionId || "",
-      credential: credentialJson,
-      label: cleanLabel
+      credential: serializePasskeyCredential(cred),
+      label: cleanLabel,
     });
   }
   webauthnDelete() { return this._http.del("/api/webauthn/credentials"); }
   webauthnDeleteOne(id) { return this._http.del(`/api/webauthn/credentials/${encodeURIComponent(id)}`); }
   deleteAccount(creds = {}) { return this._http.del(`/api/users/${this.uid}`, creds); }
-
 }
