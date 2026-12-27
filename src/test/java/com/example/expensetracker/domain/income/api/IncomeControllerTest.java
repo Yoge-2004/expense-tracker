@@ -31,7 +31,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.example.expensetracker.domain.income.dto.CashFlowSummaryDto;
 import com.example.expensetracker.domain.income.dto.IncomeDto;
-import com.example.expensetracker.domain.income.service.IncomeImportService;
+import com.example.expensetracker.domain.income.service.transfer.IncomeImportService;
 import com.example.expensetracker.domain.income.service.IncomeService;
 import com.example.expensetracker.domain.report.service.transfer.ExportService;
 import com.example.expensetracker.domain.user.model.User;

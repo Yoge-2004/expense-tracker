@@ -3,7 +3,7 @@ package com.example.expensetracker.domain.report.service.transfer;
 
 import com.example.expensetracker.domain.report.service.statement.FinancialStatementExportService;
 import com.example.expensetracker.domain.expense.service.transfer.ExpenseExportService;
-import com.example.expensetracker.domain.income.service.IncomeExportService;
+import com.example.expensetracker.domain.income.service.transfer.IncomeExportService;
 
 /**
  * Composite service contract defining file export operations across multiple formats (CSV, JSON, PDF, Excel).

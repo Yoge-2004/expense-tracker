@@ -4,7 +4,7 @@ import com.example.expensetracker.domain.expense.model.Category;
 import com.example.expensetracker.domain.expense.model.Expense;
 import com.example.expensetracker.domain.income.model.Income;
 import com.example.expensetracker.domain.income.model.IncomeKind;
-import com.example.expensetracker.domain.report.service.executive.ExecutiveExcelReportGenerator;
+import com.example.expensetracker.domain.report.service.executive.excel.ExecutiveExcelReportGenerator;
 import com.example.expensetracker.domain.report.service.executive.ExecutiveReportData;
 import com.example.expensetracker.domain.report.service.executive.ExecutiveReportDateRange;
 import com.example.expensetracker.domain.user.model.Role;

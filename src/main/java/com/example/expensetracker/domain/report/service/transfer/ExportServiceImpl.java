@@ -1,10 +1,10 @@
 package com.example.expensetracker.domain.report.service.transfer;
 
 
-import com.example.expensetracker.domain.report.service.statement.FinancialStatementExcelGenerator;
+import com.example.expensetracker.domain.report.service.statement.excel.FinancialStatementExcelGenerator;
 import com.example.expensetracker.domain.report.service.statement.FinancialStatementExportService;
 import com.example.expensetracker.domain.report.service.statement.FinancialStatementExportServiceImpl;
-import com.example.expensetracker.domain.report.service.statement.FinancialStatementPdfGenerator;
+import com.example.expensetracker.domain.report.service.statement.pdf.FinancialStatementPdfGenerator;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -16,10 +16,10 @@ import com.example.expensetracker.domain.expense.service.transfer.ExpenseExportS
 import com.example.expensetracker.domain.expense.service.transfer.ExpensePdfReportGenerator;
 import com.example.expensetracker.domain.goal.repository.SavingsGoalRepository;
 import com.example.expensetracker.domain.income.repository.IncomeRepository;
-import com.example.expensetracker.domain.income.service.IncomeExcelReportGenerator;
-import com.example.expensetracker.domain.income.service.IncomeExportService;
-import com.example.expensetracker.domain.income.service.IncomeExportServiceImpl;
-import com.example.expensetracker.domain.income.service.IncomePdfReportGenerator;
+import com.example.expensetracker.domain.income.service.excel.IncomeExcelReportGenerator;
+import com.example.expensetracker.domain.income.service.transfer.IncomeExportService;
+import com.example.expensetracker.domain.income.service.transfer.IncomeExportServiceImpl;
+import com.example.expensetracker.domain.income.service.pdf.IncomePdfReportGenerator;
 import com.example.expensetracker.domain.user.model.User;
 
 /** Compatibility facade for callers that still require the composite export contract. */

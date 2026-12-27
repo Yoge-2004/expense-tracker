@@ -1,5 +1,7 @@
 package com.example.expensetracker.infrastructure.resilience.sync;
 
+
+import com.example.expensetracker.infrastructure.resilience.sync.failover.HuggingFaceDatabaseFailoverService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import java.util.LinkedHashMap;

@@ -15,7 +15,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import com.example.expensetracker.domain.admin.service.audit.AdminAuditService;
 import com.example.expensetracker.domain.user.security.StepUpPinVerifier;
 import com.example.expensetracker.infrastructure.exception.ForbiddenException;
-import com.example.expensetracker.infrastructure.resilience.sync.HuggingFaceDatabaseFailoverService;
+import com.example.expensetracker.infrastructure.resilience.sync.failover.HuggingFaceDatabaseFailoverService;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;

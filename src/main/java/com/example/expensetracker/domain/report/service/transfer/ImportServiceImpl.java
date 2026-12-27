@@ -21,8 +21,8 @@ import com.example.expensetracker.domain.expense.repository.CategoryRepository;
 import com.example.expensetracker.domain.expense.service.transfer.ExpenseImportService;
 import com.example.expensetracker.domain.expense.service.transfer.ExpenseImportServiceImpl;
 import com.example.expensetracker.domain.expense.service.core.ExpenseService;
-import com.example.expensetracker.domain.income.service.IncomeImportService;
-import com.example.expensetracker.domain.income.service.IncomeImportServiceImpl;
+import com.example.expensetracker.domain.income.service.transfer.IncomeImportService;
+import com.example.expensetracker.domain.income.service.transfer.IncomeImportServiceImpl;
 import com.example.expensetracker.domain.income.service.IncomeService;
 import com.example.expensetracker.domain.user.model.User;
 

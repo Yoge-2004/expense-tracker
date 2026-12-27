@@ -1,7 +1,7 @@
 package com.example.expensetracker.domain.report.service.transfer;
 
 import com.example.expensetracker.domain.expense.service.transfer.ExpenseExportService;
-import com.example.expensetracker.domain.income.service.IncomeExportService;
+import com.example.expensetracker.domain.income.service.transfer.IncomeExportService;
 import com.example.expensetracker.domain.report.dto.TransferJobDto;
 import com.example.expensetracker.domain.report.service.executive.ExecutiveReportService;
 import com.example.expensetracker.domain.report.service.statement.FinancialStatementExportService;
