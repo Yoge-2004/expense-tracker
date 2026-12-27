@@ -4,37 +4,22 @@
  * the update lifecycle, including non-aborting background downloading, resume capability,
  * and user-controlled "Install Now" or "Install Later (on app exit)" options.
  */
-
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { AppState, Platform } from 'react-native';
+import React, { createContext, useCallback, useContext, useMemo, useState } from 'react';
 import UpdatePrompt from '../components/UpdatePrompt';
 import {
   AppReleaseInfo,
   AutoUpdateConfig,
-  CURRENT_APP_VERSION,
   DEFAULT_AUTO_UPDATE_CONFIG,
+  DownloadProgress,
   canRequestPackageInstalls,
   cancelActiveUpdateDownload,
-  checkExistingCompleteApk,
-  checkForAppUpdate,
   downloadUpdateApk,
-  getAutoUpdateConfig,
-  getInitialInstallOnboardingDone,
   installDownloadedApk,
-  loadCachedUpdate,
   openInstallPermissionSettings,
-  refreshReadyInstallNotification,
-  saveCachedUpdate,
   setAutoUpdateConfig,
   setInitialInstallOnboardingDone,
-  subscribeNativeAutoUpdateEvents,
-  syncNativeAutoUpdateDaemon,
-  withCurrentVersion,
-  DownloadProgress,
 } from '../services/appUpdate';
-import { registerAppUpdateTapListener } from '../services/notifications';
-
-const RECHECK_AFTER_MS = 30 * 60 * 1000;
+import { useUpdateLifecycle } from './useUpdateLifecycle';
 
 export interface UpdateContextValue {
   /** Details of the newer version, or null when the app is up to date (or nothing is known yet). */
@@ -42,7 +27,6 @@ export interface UpdateContextValue {
   hasUpdate: boolean;
   openPrompt: () => void;
   closePrompt: () => void;
-  // Resilient background daemon download & install lifecycle
   isDownloading: boolean;
   downloadProgress: DownloadProgress | null;
   downloadError: string | null;
@@ -98,176 +82,19 @@ export function UpdateProvider({ children }: { children: React.ReactNode }) {
   const [installSetupVisible, setInstallSetupVisible] = useState(false);
   const [autoUpdateConfig, setAutoUpdateConfigState] = useState<AutoUpdateConfig>(DEFAULT_AUTO_UPDATE_CONFIG);
 
-  const launchPromptDone = useRef(false);
-  const lastCheckAt = useRef(0);
-  const inFlight = useRef<Promise<AppReleaseInfo | null> | null>(null);
-  const autoInstalledVersionRef = useRef<string | null>(null);
-  const infoRef = useRef<AppReleaseInfo | null>(null);
-  const autoConfigRef = useRef<AutoUpdateConfig>(DEFAULT_AUTO_UPDATE_CONFIG);
-
-  useEffect(() => {
-    infoRef.current = info;
-    autoConfigRef.current = autoUpdateConfig;
-  }, [info, autoUpdateConfig]);
-
-  const tryAutoInstallIfAllowed = useCallback(
-    async (fileUri: string, targetInfo: AppReleaseInfo | null) => {
-      if (Platform.OS !== 'android' || !targetInfo?.latestVersion) return;
-      if (!autoConfigRef.current.enabled) return;
-      if (autoInstalledVersionRef.current === targetInfo.latestVersion) return;
-      if (!canRequestPackageInstalls()) {
-        refreshReadyInstallNotification(targetInfo.latestVersion, targetInfo.apkSize);
-        return;
-      }
-      if (AppState.currentState !== 'active') return;
-      autoInstalledVersionRef.current = targetInfo.latestVersion;
-      try {
-        await installDownloadedApk(fileUri, targetInfo.apkSize);
-      } catch {
-        // User or OS may still inspect via Install Now CTA / notification.
-      }
-    },
-    []
-  );
-
-  /** Asks GitHub, or the cache when offline. Concurrent callers share one request. */
-  const check = useCallback((): Promise<AppReleaseInfo | null> => {
-    if (inFlight.current) {
-      return inFlight.current;
-    }
-    const run = (async (): Promise<AppReleaseInfo | null> => {
-      const result = await checkForAppUpdate();
-      lastCheckAt.current = Date.now();
-      let known: AppReleaseInfo | null;
-      if (result.checkFailed) {
-        const cached = await loadCachedUpdate();
-        known = cached ? withCurrentVersion(cached, CURRENT_APP_VERSION) : null;
-      } else {
-        await saveCachedUpdate(result);
-        known = result;
-      }
-      const pending = known && known.hasUpdate ? known : null;
-      setInfo(pending);
-
-      if (pending?.apkSize) {
-        const existing = await checkExistingCompleteApk(pending.apkSize);
-        if (existing) {
-          setReadyFileUri(existing);
-          refreshReadyInstallNotification(pending.latestVersion, pending.apkSize);
-        }
-      }
-      return pending;
-    })().finally(() => {
-      inFlight.current = null;
-    });
-    inFlight.current = run;
-    return run;
-  }, []);
-
-  // Load auto-update daemon config, initial unknown-apps onboarding, cached release & fresh check.
-  useEffect(() => {
-    let cancelled = false;
-    void (async () => {
-      const cfg = await getAutoUpdateConfig();
-      if (!cancelled) {
-        setAutoUpdateConfigState(cfg);
-        syncNativeAutoUpdateDaemon(cfg);
-      }
-
-      if (Platform.OS === 'android') {
-        const allowed = canRequestPackageInstalls();
-        if (!cancelled) setCanInstallPackages(allowed);
-        if (!allowed) {
-          const done = await getInitialInstallOnboardingDone();
-          if (!done && !cancelled) {
-            setInstallSetupVisible(true);
-          }
-        }
-      }
-
-      const cached = await loadCachedUpdate();
-      if (!cancelled && cached) {
-        const rebased = withCurrentVersion(cached, CURRENT_APP_VERSION);
-        if (rebased.hasUpdate) {
-          setInfo(rebased);
-          if (rebased.apkSize) {
-            const existing = await checkExistingCompleteApk(rebased.apkSize);
-            if (existing && !cancelled) setReadyFileUri(existing);
-          }
-        }
-      }
-
-      const known = await check();
-      if (!cancelled && known && !launchPromptDone.current) {
-        launchPromptDone.current = true;
-        setInstallSetupVisible(false);
-        setPromptVisible(true);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [check]);
-
-  // Subscribe to native Android daemon download / check events.
-  useEffect(() => {
-    return subscribeNativeAutoUpdateEvents({
-      onAutoUpdateFound: (found) => {
-        setInfo(found);
-        void saveCachedUpdate(found);
-      },
-      onProgress: (p) => {
-        setIsDownloading(true);
-        setDownloadProgress(p);
-      },
-      onComplete: (fileUri) => {
-        setReadyFileUri(fileUri);
-        setIsDownloading(false);
-        setDownloadError(null);
-        const curInfo = infoRef.current;
-        if (curInfo) {
-          void tryAutoInstallIfAllowed(fileUri, curInfo);
-        }
-      },
-      onError: (msg) => {
-        setDownloadError(msg);
-        setIsDownloading(false);
-      },
-    });
-  }, [tryAutoInstallIfAllowed]);
-
-  // Refresh Unknown-Apps permission & update daemon when returning to the app.
-  useEffect(() => {
-    const subscription = AppState.addEventListener('change', (state) => {
-      if (state !== 'active') return;
-      const allowed = canRequestPackageInstalls();
-      setCanInstallPackages(allowed);
-      if (allowed) {
-        setInstallSetupVisible(false);
-        void setInitialInstallOnboardingDone(true);
-        const curInfo = infoRef.current;
-        if (curInfo) {
-          refreshReadyInstallNotification(curInfo.latestVersion, curInfo.apkSize);
-        }
-      }
-      if (Date.now() - lastCheckAt.current > RECHECK_AFTER_MS) {
-        void check();
-      }
-    });
-    return () => subscription.remove();
-  }, [check]);
-
-  // Tapping the push notification opens the popup.
-  useEffect(() => {
-    const unsubscribe = registerAppUpdateTapListener(() => {
-      void check().then((known) => {
-        if (known) {
-          setPromptVisible(true);
-        }
-      });
-    });
-    return () => unsubscribe?.();
-  }, [check]);
+  useUpdateLifecycle({
+    info,
+    autoUpdateConfig,
+    setInfo,
+    setPromptVisible,
+    setIsDownloading,
+    setDownloadProgress,
+    setDownloadError,
+    setReadyFileUri,
+    setCanInstallPackages,
+    setInstallSetupVisible,
+    setAutoUpdateConfigState,
+  });
 
   const openPrompt = useCallback(() => setPromptVisible(true), []);
   const closePrompt = useCallback(() => setPromptVisible(false), []);
@@ -327,13 +154,8 @@ export function UpdateProvider({ children }: { children: React.ReactNode }) {
     }
   }, [readyFileUri, info]);
 
-  const installLater = useCallback((): void => {
-    setPromptVisible(false);
-  }, []);
-
-  const dismissError = useCallback((): void => {
-    setDownloadError(null);
-  }, []);
+  const installLater = useCallback((): void => setPromptVisible(false), []);
+  const dismissError = useCallback((): void => setDownloadError(null), []);
 
   const updateEnabled = useCallback(async (enabled: boolean): Promise<void> => {
     const next = await setAutoUpdateConfig({ enabled });
