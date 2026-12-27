@@ -4,6 +4,7 @@
  */
 import { useEffect, useState } from 'react';
 import { apiRequest } from '../../../services/api';
+import { toLocalDateString } from '../../../utils/date';
 import { parseLocalDate } from '../../../utils/date';
 import { ExpenseItem, MlAnomalyData, MlForecastData, MlForecastStatus } from './types';
 
@@ -74,7 +75,7 @@ export function useInsightMlTelemetry(expenses: ExpenseItem[]) {
             const startTs = minDate.getTime();
             const endTs = maxDate.getTime();
             for (let ts = startTs; ts <= endTs; ts += 86400000) {
-              const dStr = new Date(ts).toISOString().split('T')[0];
+              const dStr = toLocalDateString(new Date(ts));
               history.push({
                 date: dStr,
                 amount: dailyMap[dStr] !== undefined ? dailyMap[dStr] : 0,

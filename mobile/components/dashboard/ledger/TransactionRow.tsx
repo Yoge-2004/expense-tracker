@@ -124,7 +124,7 @@ export const TransactionRow = memo(function TransactionRow({
           onPress={() => { if (!isSwiping.current) onPress(tx); }}
           onLongPress={() => onPress(tx)}
           accessibilityRole="button"
-          accessibilityLabel={`${tx.title}, ${isIncome ? '+' : '-'}${currSymbol}${tx.amount}`}
+          accessibilityLabel={isStealth ? `${tx.title}, ${isIncome ? 'income' : 'expense'}, amount hidden` : `${tx.title}, ${isIncome ? '+' : '-'}${currSymbol}${tx.amount}`}
           accessibilityActions={[
             { name: 'edit', label: `Edit ${tx.title}` },
             { name: 'delete', label: `Delete ${tx.title}` },

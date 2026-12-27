@@ -17,7 +17,7 @@ import { View, Pressable, Image, StyleSheet, useWindowDimensions } from 'react-n
 import { ThemedText as Text } from '../primitives/ThemedText';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-import { ThemeColors, ensureColorContrast, hitSlop, radius, spacing } from '../../constants/theme';
+import { ThemeColors, ensureColorContrast, radius, spacing } from '../../constants/theme';
 import { resolveAvatarUrl } from '../../services/api';
 import { openQuickCalculator } from '../../utils/calculatorEvents';
 
@@ -87,7 +87,7 @@ export const DashboardHeader = memo(function DashboardHeader({
       <View style={styles.actions}>
         <Pressable
           onPress={() => openQuickCalculator()}
-          hitSlop={hitSlop.sm}
+          hitSlop={HEADER_HIT_SLOP}
           style={({ pressed }) => [styles.iconBtn, isCompact && styles.iconBtnCompact, pressed && { opacity: 0.55 }]}
           accessibilityRole="button"
           accessibilityLabel="Open Quick Calculator"
@@ -100,7 +100,7 @@ export const DashboardHeader = memo(function DashboardHeader({
             Haptics.selectionAsync().catch(() => {});
             void toggleStealthMode();
           }}
-          hitSlop={hitSlop.sm}
+          hitSlop={HEADER_HIT_SLOP}
           style={({ pressed }) => [styles.iconBtn, isCompact && styles.iconBtnCompact, pressed && { opacity: 0.55 }]}
           accessibilityRole="button"
           accessibilityState={{ selected: isStealthMode }}
@@ -116,7 +116,7 @@ export const DashboardHeader = memo(function DashboardHeader({
         {onPressHelp ? (
           <Pressable
             onPress={onPressHelp}
-            hitSlop={hitSlop.sm}
+            hitSlop={HEADER_HIT_SLOP}
             style={({ pressed }) => [styles.iconBtn, isCompact && styles.iconBtnCompact, pressed && { opacity: 0.55 }]}
             accessibilityRole="button"
             accessibilityLabel="Open Help Guide"
@@ -128,7 +128,7 @@ export const DashboardHeader = memo(function DashboardHeader({
         <View style={styles.bellWrap}>
           <Pressable
             onPress={onPressNotifications}
-            hitSlop={hitSlop.sm}
+            hitSlop={HEADER_HIT_SLOP}
             style={({ pressed }) => [styles.iconBtn, isCompact && styles.iconBtnCompact, pressed && { opacity: 0.55 }]}
             accessibilityRole="button"
             accessibilityLabel={
@@ -149,12 +149,15 @@ export const DashboardHeader = memo(function DashboardHeader({
   );
 });
 
+/** Vertical 48dp hit target with zero horizontal overlap across adjacent header buttons (gap: 2dp). */
+const HEADER_HIT_SLOP = { top: 6, right: 1, bottom: 6, left: 1 } as const;
+
 const styles = StyleSheet.create({
   bar: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: spacing.md,
+    gap: spacing.sm,
     marginBottom: spacing.lg,
     paddingTop: spacing.xs,
   },
