@@ -105,6 +105,7 @@ describe('requestNotificationPermissionsWithDeps', () => {
     const n = makeNotificationsMock();
     expect(await requestNotificationPermissionsWithDeps(false, n as unknown as typeof NotificationsType)).toBe(true);
     expect(n.requestPermissionsAsync).not.toHaveBeenCalled();
+    n.setNotificationChannelAsync.mockClear();
     n.getPermissionsAsync.mockResolvedValueOnce({ granted: false });
     n.requestPermissionsAsync.mockResolvedValueOnce({ granted: false, ios: { status: 3 } });
     mockPlatform.OS = 'ios';

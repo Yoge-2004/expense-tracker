@@ -129,7 +129,7 @@ describe('getExchangeRate', () => {
           })
       );
       const p = getExchangeRate('USD', 'INR');
-      jest.advanceTimersByTime(5000);
+      await jest.advanceTimersByTimeAsync(5000);
       expect(await p).toBeCloseTo(FALLBACK_TO_INR.USD, 6);
     } finally {
       jest.useRealTimers();
