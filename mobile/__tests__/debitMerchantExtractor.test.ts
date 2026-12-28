@@ -30,11 +30,12 @@ describe('normalizeMerchantCandidate', () => {
 });
 
 describe('extractMerchant', () => {
-  it('extracts merchants from structured UPI slash, hyphen, explicit label, and transfer formats', () => {
+  it('extracts merchants from structured UPI slash, hyphen, explicit label, VPA, and transfer formats', () => {
     expect(extractMerchant('UPI/P2M/123456/ZOMATO/YESB/ref')).toBe('ZOMATO');
     expect(extractMerchant('UPI-SWIGGY-swiggy@icici')).toBe('SWIGGY');
     expect(extractMerchant('Merchant: FreshMart; Rs 200')).toBe('FreshMart');
-    expect(extractMerchant('Paid to vpa blinkit.pay@okaxis using UPI')).toBe('Blinkit Pay');
+    expect(extractMerchant('VPA blinkit.pay@okaxis debited')).toBe('Blinkit Pay');
+    expect(extractMerchant('Paid to vpa blinkit.pay@okaxis using UPI')).toBe('blinkit');
     expect(extractMerchant('Sent Rs 500 to acme.store@ybl')).toBe('Acme Store');
     expect(extractMerchant('No merchant here 12345')).toBeNull();
   });

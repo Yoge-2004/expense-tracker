@@ -37,13 +37,16 @@ describe('naturalReminders', () => {
     expect(eveningMinutes.size).toBeGreaterThan(2);
   });
 
-  it('skips redundant midday reminder when user already logged actively today', () => {
+  it('skips redundant midday reminder when user already logged actively today, and keeps midday copy for 1 earlier entry', () => {
     const now = new Date(2026, 11, 14, 10, 0, 0);
     const skipped = buildNaturalDailyPlan(now, { entriesToday: 2, currentStreak: 3 }, 3);
     expect(skipped.some((i) => i.id === `${NATURAL_DAILY_PREFIX}midday_20261214`)).toBe(false);
 
     const recent = buildNaturalDailyPlan(now, { entriesToday: 1, lastLoggedAtMs: now.getTime() - 30 * 60_000 }, 3);
     expect(recent.some((i) => i.id === `${NATURAL_DAILY_PREFIX}midday_20261214`)).toBe(false);
+
+    const oneEarlier = buildNaturalDailyPlan(now, { entriesToday: 1, lastLoggedAtMs: now.getTime() - 4 * 60 * 60_000 }, 1);
+    expect(oneEarlier.find((i) => i.slot === 'midday')?.title).toBe('Off to a solid start');
   });
 
   it('adapts today evening copy to active streak and logged count', () => {
