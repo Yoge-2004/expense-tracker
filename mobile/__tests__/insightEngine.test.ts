@@ -203,9 +203,15 @@ describe('generateInsights', () => {
     }
   });
 
-  it('handles empty data payload safely', () => {
-    const res = generateInsights({}, NOW);
-    expect(res).toHaveLength(1);
-    expect(res[0].id).toBe('projection');
+  it('includes temporal patterns, breaks same-kind ties, and supports default now arguments', () => {
+    const expenses: ExpenseLike[] = [
+      ...Array.from({ length: 12 }, () => ({ amount: 100, expenseDate: '2026-04-04' })),
+      ...Array.from({ length: 10 }, () => ({ amount: 40, expenseDate: '2026-04-06' })),
+    ];
+    const res = generateInsights({ expenses }, NOW);
+    expect(res.some((i) => i.id === 'temporal-pattern')).toBe(true);
+    expect(projection([]).id).toBe('projection');
+    expect(goalFeasibility([], [], [])).toEqual([]);
+    expect(generateInsights({})).toHaveLength(1);
   });
 });

@@ -1,7 +1,7 @@
 /**
  * @file ledgerVaultRestore.test.ts
  * @description Unit tests for server ledger fetching, restore plan computation,
- * idempotent replay, unmapped category handling, backoff retries, concurrency, and failure reporting.
+ * idempotent replay, mapped/unmapped categories, backoff retries, concurrency, and failure reporting.
  */
 
 jest.mock('../services/api', () => {
@@ -132,7 +132,7 @@ describe('applyRestoreWith', () => {
     const onProgress = jest.fn();
     mockServerRead(emptyLedger()); // initial plan
     mockApi.mockResolvedValueOnce({}); // POST category
-    mockApi.mockResolvedValueOnce([]).mockResolvedValueOnce([]); // category id refresh
+    mockApi.mockResolvedValueOnce(null).mockResolvedValueOnce(null); // non-array category id refresh
     mockServerRead(emptyLedger()); // post-sub plan
     mockApi.mockResolvedValueOnce({}); // POST income
     mockApi.mockResolvedValueOnce({}); // POST goal
@@ -151,6 +151,28 @@ describe('applyRestoreWith', () => {
     ]);
     expect(res.verified).toBe(false);
     expect(onProgress).toHaveBeenCalledTimes(5);
+  });
+
+  it('replays mapped subscriptions, expenses, and budgets and handles null verify snapshot', async () => {
+    const device: LedgerData = {
+      ...emptyLedger(),
+      subscriptions: [{ description: 'Music', amount: 99, categoryName: 'Food', frequency: 'MONTHLY' }],
+      expenses: [{ description: 'Lunch', amount: 150, expenseDate: '2026-12-01', categoryName: 'Food' }],
+      budgets: [{ categoryName: 'Food', limit: 2000 }],
+    };
+    mockServerRead(emptyLedger()); // initial plan
+    mockApi.mockResolvedValueOnce([{ id: 7, name: 'Food' }]).mockResolvedValueOnce([{ name: 'NoId' }]); // cat map
+    mockApi.mockResolvedValueOnce({}); // POST subscription
+    mockServerRead(emptyLedger()); // post-sub plan
+    mockApi.mockResolvedValueOnce({}); // POST expense
+    mockApi.mockResolvedValueOnce({}); // POST budget
+    const reader = jest.fn()
+      .mockResolvedValueOnce({ data: device, source: 'vault' })
+      .mockResolvedValueOnce(null);
+    const res = await applyRestoreWith(reader, 1);
+    expect(res.created).toBe(3);
+    expect(res.failures).toEqual([]);
+    expect(res.verified).toBe(true);
   });
 
   it('records non-retryable Error and non-Error failures and deduplicates concurrent runs', async () => {
