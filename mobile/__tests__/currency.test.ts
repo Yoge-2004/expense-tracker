@@ -51,6 +51,15 @@ describe('getCurrencySymbol & formatCurrencyAmount', () => {
     expect(formatCurrencyAmount('1234.5', 'USD', 2)).toBe('$1,234.50');
     expect(formatCurrencyAmount('not-a-number', 'EUR', 0)).toBe('€0');
   });
+
+  it('falls back safely when toLocaleString throws', () => {
+    const spy = jest.spyOn(Number.prototype, 'toLocaleString').mockImplementationOnce(() => {
+      throw new Error('locale unsupported');
+    });
+    expect(formatCurrencyAmount(500, 'USD', 0)).toBe('$500');
+    expect(console.warn).toHaveBeenCalled();
+    spy.mockRestore();
+  });
 });
 
 describe('getExchangeRate', () => {
@@ -68,7 +77,7 @@ describe('getExchangeRate', () => {
     expect(global.fetch).not.toHaveBeenCalled();
   });
 
-  it('fetches live rate when cache is missing/corrupt and persists it locally', async () => {
+  it('fetches live rate when cache is missing/corrupt/expired and tolerates cache write failure', async () => {
     mockAsync.getItem.mockResolvedValueOnce('{bad-json');
     (global.fetch as jest.Mock).mockResolvedValueOnce({
       ok: true,
@@ -79,12 +88,29 @@ describe('getExchangeRate', () => {
       '@expense_tracker_fx_rates_USD',
       expect.stringContaining('"INR":85.2')
     );
+
+    mockAsync.getItem.mockResolvedValueOnce(
+      JSON.stringify({ timestamp: Date.now() - 48 * 3600 * 1000, rates: { INR: 80 } })
+    );
+    mockAsync.setItem.mockRejectedValueOnce(new Error('storage full'));
+    (global.fetch as jest.Mock).mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ rates: { INR: 86.4 } }),
+    });
+    expect(await getExchangeRate('USD', 'INR')).toBe(86.4);
+    expect(console.debug).toHaveBeenCalled();
   });
 
-  it('falls back to static INR cross-rate or 1 when live fetch fails', async () => {
+  it('falls back to static INR cross-rate or 1 when live fetch fails or omits target', async () => {
     (global.fetch as jest.Mock).mockRejectedValueOnce(new Error('network down'));
     const usdToEur = await getExchangeRate('USD', 'EUR');
     expect(usdToEur).toBeCloseTo(FALLBACK_TO_INR.USD / FALLBACK_TO_INR.EUR, 6);
+
+    (global.fetch as jest.Mock).mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ rates: {} }),
+    });
+    expect(await getExchangeRate('USD', 'INR')).toBeCloseTo(FALLBACK_TO_INR.USD, 6);
 
     (global.fetch as jest.Mock).mockResolvedValueOnce({ ok: false });
     expect(await getExchangeRate('AAA', 'BBB')).toBe(1);

@@ -68,7 +68,8 @@ describe('createDebitAlertEmitters', () => {
     expect(mockSchedule).not.toHaveBeenCalled();
   });
 
-  it('schedules Android debit notification with channel setup and autoAdded copy', async () => {
+  it('schedules Android debit notification with channel setup and tolerates channel errors', async () => {
+    mockSetChannel.mockRejectedValueOnce(new Error('channel fail'));
     const ok = await makeEmitters().notifyInstantDebit(sampleTx(), true);
     expect(ok).toBe(true);
     expect(mockSetChannel).toHaveBeenCalledWith('debit-ch', expect.objectContaining({ sound: 'coin.wav' }));
@@ -84,10 +85,30 @@ describe('createDebitAlertEmitters', () => {
     );
   });
 
-  it('formats credit and merchant-less alerts and tolerates scheduling errors', async () => {
+  it('formats debit/credit and merchant-less/tail-less alerts and tolerates scheduling errors', async () => {
     Object.defineProperty(Platform, 'OS', { value: 'ios', configurable: true });
+    await makeEmitters().notifyInstantDebit(sampleTx({ direction: 'DEBIT', merchant: '', accountTail: undefined }), false);
+    expect(mockSchedule).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        content: expect.objectContaining({
+          title: 'Spent INR 250',
+          body: 'Looks like a new charge. Tap to save it.',
+        }),
+      })
+    );
+
+    await makeEmitters().notifyInstantDebit(sampleTx({ direction: 'CREDIT', merchant: 'Acme' }), true);
+    expect(mockSchedule).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        content: expect.objectContaining({
+          title: 'Received INR 250 from Acme',
+          body: 'Added to your income · ending 4321. Tap to review.',
+        }),
+      })
+    );
+
     await makeEmitters().notifyInstantDebit(sampleTx({ direction: 'CREDIT', merchant: '' }), false);
-    expect(mockSchedule).toHaveBeenCalledWith(
+    expect(mockSchedule).toHaveBeenLastCalledWith(
       expect.objectContaining({
         content: expect.objectContaining({
           title: 'Received INR 250',
@@ -103,8 +124,10 @@ describe('createDebitAlertEmitters', () => {
     warnSpy.mockRestore();
   });
 
-  it('emits pluralized batch capture summary and skips zero totals', async () => {
+  it('emits pluralized batch capture summary, skips zero/unpermitted, and catches errors', async () => {
     await expect(makeEmitters().notifyCapturedBatchSummary(0, 0)).resolves.toBe(false);
+    mockRequestPerms.mockResolvedValueOnce(false);
+    await expect(makeEmitters().notifyCapturedBatchSummary(1, 0)).resolves.toBe(false);
 
     const ok = await makeEmitters().notifyCapturedBatchSummary(2, 1);
     expect(ok).toBe(true);
@@ -116,5 +139,20 @@ describe('createDebitAlertEmitters', () => {
         }),
       })
     );
+
+    await makeEmitters().notifyCapturedBatchSummary(1, 2);
+    expect(mockSchedule).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        content: expect.objectContaining({
+          body: 'Added 1 expense and 2 incomes from your recent bank alerts.',
+        }),
+      })
+    );
+
+    const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    mockSchedule.mockRejectedValueOnce(new Error('summary fail'));
+    await expect(makeEmitters().notifyCapturedBatchSummary(1, 0)).resolves.toBe(false);
+    expect(warnSpy).toHaveBeenCalled();
+    warnSpy.mockRestore();
   });
 });
