@@ -1,7 +1,7 @@
 /**
  * @file ledgerVaultRestore.test.ts
  * @description Unit tests for server ledger fetching, restore plan computation,
- * idempotent replay, backoff/error capture, unmapped category handling, and verify-pass failure.
+ * idempotent replay, unmapped category handling, backoff retries, and failure reporting.
  */
 
 jest.mock('../services/api', () => {
@@ -141,34 +141,35 @@ describe('applyRestoreWith', () => {
     expect(onProgress).toHaveBeenCalledTimes(5);
   });
 
-  it('captures ApiError, string errors, unmapped budgets/subscriptions, includeConflicts, and verify failure', async () => {
-    const device: LedgerData = {
-      expenses: [],
-      budgets: [{ categoryName: 'UnmappedBudget', limitAmount: 500 }],
-      categories: [],
-      subscriptions: [{ description: 'UnmappedSub', amount: 199, frequency: 'MONTHLY', categoryName: 'NoCat' }],
-      incomes: [{ source: 'FailInc', amount: 100, incomeDate: '2026-12-01' }],
-      savingsGoals: [{ name: 'FailGoal', targetAmount: 1000, currentAmount: 0 }],
-      loans: [],
-    };
-    mockServerRead(emptyLedger()); // initial plan
-    mockApi.mockResolvedValueOnce([]).mockResolvedValueOnce([]); // category id refresh
-    mockServerRead(emptyLedger()); // post-sub plan
-    mockApi.mockRejectedValueOnce(new ApiError('bad income', 400)); // POST income fails
-    mockApi.mockRejectedValueOnce('raw goal failure'); // POST goal fails
-    mockApi.mockRejectedValueOnce(new Error('verify down')); // verify pass fails
+  it('retries 429 with backoff, handles includeConflicts, unmapped sub/budget, and verify errors', async () => {
+    jest.useFakeTimers();
+    try {
+      const device: LedgerData = {
+        ...emptyLedger(),
+        subscriptions: [{ description: 'SubX', amount: 99, categoryName: 'NoCat', frequency: 'MONTHLY' }],
+        budgets: [{ categoryName: 'NoCat', limit: 500 }],
+        incomes: [{ source: 'Gift', amount: 200, incomeDate: '2026-12-01' }],
+      };
+      mockServerRead(emptyLedger()); // initial plan
+      mockApi.mockResolvedValueOnce([]).mockResolvedValueOnce([]); // category id refresh
+      mockServerRead(emptyLedger()); // post-sub plan
+      mockApi.mockRejectedValueOnce(new ApiError('rate limited', 429)); // first POST income fails
+      mockApi.mockResolvedValueOnce({}); // retry POST income succeeds
+      mockApi.mockRejectedValueOnce(new Error('verify boom')); // verify pass fails
 
-    const res = await applyRestoreWith(
-      async () => ({ data: device, source: 'vault' }),
-      1,
-      undefined,
-      { includeConflicts: true }
-    );
-    expect(res.created).toBe(0);
-    expect(res.failures).toHaveLength(4);
-    expect(res.failures.some((f) => f.error === 'bad income')).toBe(true);
-    expect(res.failures.some((f) => f.error === 'raw goal failure')).toBe(true);
-    expect(res.remainingAfterVerify).toBe(0);
-    expect(res.verified).toBe(false);
+      const promise = applyRestoreWith(
+        async () => ({ data: device, source: 'vault' }),
+        1,
+        undefined,
+        { includeConflicts: true }
+      );
+      await jest.advanceTimersByTimeAsync(2000);
+      const res = await promise;
+      expect(res.created).toBe(1);
+      expect(res.failures).toHaveLength(2);
+      expect(res.verified).toBe(false);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 });

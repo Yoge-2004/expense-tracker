@@ -1,8 +1,3 @@
-/**
- * @file debitParser.test.ts
- * @description Unit tests for `parseFinancialMessage` covering Indian/global SMS and UPI alerts,
- * non-financial/OTP exclusions, merchant extraction, bare/fallback amounts, and edge cases.
- */
 import { parseFinancialMessage } from "../services/receipts/debitParser";
 
 describe("DebitParser", () => {
@@ -233,18 +228,19 @@ describe("DebitParser", () => {
     expect(withAvailableLimit.amount).toBe(1250);
   });
 
-  test("handles empty input, unknown-direction tagged amounts, GBP, bare numbers, and fallback regex", () => {
+  test("handles mixed debit/credit order, bare amounts, GBP currency, and empty input", () => {
     expect(parseFinancialMessage("").isFinancial).toBe(false);
-    const taggedUnknown = parseFinancialMessage("Statement summary: Rs 999.00 on 19-Dec-26");
-    expect(taggedUnknown.direction).toBe("UNKNOWN");
-    expect(taggedUnknown.amount).toBe(999);
-    const bare = parseFinancialMessage("Debited 250 from account 1234. Avl bal 5000");
-    expect(bare.isFinancial).toBe(true);
-    expect(bare.amount).toBe(250);
-    const gbp = parseFinancialMessage("Card charged £19.99 at Tesco");
-    expect(gbp.currency).toBe("GBP");
-    expect(gbp.amount).toBe(19.99);
-    const fallback = parseFinancialMessage("Amount: 350.50");
-    expect(fallback.amount).toBe(350.5);
+    expect(parseFinancialMessage("Spent £40.00 and received cashback £5.00")).toMatchObject({
+      isFinancial: true, direction: "DEBIT", amount: 40, currency: "GBP",
+    });
+    expect(parseFinancialMessage("Received cashback of £10.00 after spent £80.00")).toMatchObject({
+      isFinancial: true, direction: "CREDIT", amount: 10, currency: "GBP",
+    });
+    expect(parseFinancialMessage("A/c 1234 debited 350.00 at Store")).toMatchObject({
+      isFinancial: true, direction: "DEBIT", amount: 350,
+    });
+    expect(parseFinancialMessage("Amount of Rs 900.00")).toMatchObject({
+      isFinancial: false, direction: "UNKNOWN", amount: 900,
+    });
   });
 });

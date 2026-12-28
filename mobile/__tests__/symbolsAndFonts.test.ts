@@ -13,12 +13,11 @@ import { TypographyTab } from '../components/theme-studio/TypographyTab';
 import { Colors, FontPresets } from '../constants/theme';
 
 describe('Unicode symbol detection & fallback run splitting', () => {
-  it('returns false and single normal run for plain ASCII or empty text', () => {
+  it('returns false and single normal run for plain ASCII text', () => {
     expect(hasSpecialSymbol('Total balance 84,053.00')).toBe(false);
     expect(splitSymbolRuns('Total balance 84,053.00')).toEqual([
       { text: 'Total balance 84,053.00', isSymbol: false },
     ]);
-    expect(splitSymbolRuns('')).toEqual([{ text: '', isSymbol: false }]);
   });
 
   it('detects global currency symbols cleanly', () => {
@@ -33,15 +32,24 @@ describe('Unicode symbol detection & fallback run splitting', () => {
     }
   });
 
-  it('splits mixed text into alternating normal and symbol runs including trailing normal text', () => {
-    const input = 'Budget: ₹1,000 → ₹1,250 (±25%) ✓ done';
+  it('splits mixed text into alternating normal and symbol runs preserving original string', () => {
+    const input = 'Budget: ₹1,000 → ₹1,250 (±25%) ✓';
     const runs = splitSymbolRuns(input);
     expect(runs.map((r) => r.text).join('')).toBe(input);
-    expect(runs[runs.length - 1]).toEqual({ text: ' done', isSymbol: false });
     expect(runs.some((r) => r.isSymbol && r.text === '₹')).toBe(true);
     expect(runs.some((r) => r.isSymbol && r.text === '→')).toBe(true);
     expect(runs.some((r) => r.isSymbol && r.text === '±')).toBe(true);
     expect(runs.some((r) => r.isSymbol && r.text === '✓')).toBe(true);
+    expect(runs.some((r) => !r.isSymbol && r.text.includes('Budget:'))).toBe(true);
+  });
+
+  it('handles empty strings, symbol-only strings, and leading symbols with trailing text', () => {
+    expect(splitSymbolRuns('')).toEqual([{ text: '', isSymbol: false }]);
+    expect(splitSymbolRuns('₹→')).toEqual([{ text: '₹→', isSymbol: true }]);
+    expect(splitSymbolRuns('₹500 saved')).toEqual([
+      { text: '₹', isSymbol: true },
+      { text: '500 saved', isSymbol: false },
+    ]);
   });
 });
 
