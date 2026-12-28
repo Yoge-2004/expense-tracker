@@ -1,49 +1,43 @@
 /**
  * @file apkJsFallback.test.ts
- * @description Unit tests for Expo FileSystem APK fallback download, EMA speed/ETA progress,
- * 4xx fatal vs 5xx retry backoff, integrity assertions, and Android install intent helpers.
+ * @description Unit tests for Expo FileSystem APK fallback downloading, EMA progress/ETA,
+ * progress notification throttling, integrity assertions, and Android installer intents.
  */
 
-let capturedProgressCb: ((p: { totalBytesWritten: number; totalBytesExpectedToWrite: number }) => void) | null = null;
+const mockGetContentUri = jest.fn();
+const mockGetInfo = jest.fn();
+const mockCreateDownload = jest.fn();
+const mockStartActivity = jest.fn();
+const mockShowNotif = jest.fn();
+const mockCancelNotif = jest.fn();
+const mockOpenInstallSettings = jest.fn();
 
+jest.mock('react-native', () => ({
+  Platform: { OS: 'android' },
+}));
 jest.mock('expo-constants', () => ({
   __esModule: true,
-  default: { expoConfig: { android: { package: 'com.expense.tracker' } } },
+  default: { expoConfig: { android: { package: 'com.yoge.expensetracker' } } },
 }));
 jest.mock('expo-file-system/legacy', () => ({
-  getContentUriAsync: jest.fn(async (u: string) => `content://${u}`),
-  getInfoAsync: jest.fn(),
-  createDownloadResumable: jest.fn(
-    (
-      _url: string,
-      _dest: string,
-      _opts: unknown,
-      cb: (p: { totalBytesWritten: number; totalBytesExpectedToWrite: number }) => void
-    ) => {
-      capturedProgressCb = cb;
-      return { downloadAsync: jest.fn() };
-    }
-  ),
+  getContentUriAsync: (...a: unknown[]) => mockGetContentUri(...a),
+  getInfoAsync: (...a: unknown[]) => mockGetInfo(...a),
+  createDownloadResumable: (...a: unknown[]) => mockCreateDownload(...a),
 }));
 jest.mock('expo-intent-launcher', () => ({
-  startActivityAsync: jest.fn().mockResolvedValue(undefined),
-}));
-jest.mock('react-native', () => ({
-  Platform: { OS: 'android' as string },
+  startActivityAsync: (...a: unknown[]) => mockStartActivity(...a),
 }));
 jest.mock('../modules/notification-capture', () => ({
   __esModule: true,
   default: {
-    openInstallPermissionSettings: jest.fn(),
-    showUpdateProgressNotification: jest.fn(),
-    cancelUpdateProgressNotification: jest.fn(),
+    showUpdateProgressNotification: (...a: unknown[]) => mockShowNotif(...a),
+    cancelUpdateProgressNotification: (...a: unknown[]) => mockCancelNotif(...a),
+    openInstallPermissionSettings: (...a: unknown[]) => mockOpenInstallSettings(...a),
   },
 }));
 
-import * as FileSystem from 'expo-file-system/legacy';
-import * as IntentLauncher from 'expo-intent-launcher';
+import Constants from 'expo-constants';
 import { Platform } from 'react-native';
-import native from '../modules/notification-capture';
 import {
   MIN_APK_BYTES,
   assertDownloadedApk,
@@ -52,120 +46,126 @@ import {
   openInstallPermissionSettings,
 } from '../services/update/apkJsFallback';
 
-const mockFs = FileSystem as unknown as {
-  getInfoAsync: jest.Mock;
-  createDownloadResumable: jest.Mock;
-};
-const mockIntent = IntentLauncher as unknown as { startActivityAsync: jest.Mock };
-const mockPlatform = Platform as unknown as { OS: string };
-const mockNative = native as unknown as {
-  openInstallPermissionSettings: jest.Mock;
-  showUpdateProgressNotification: jest.Mock;
-  cancelUpdateProgressNotification: jest.Mock;
-};
+const mockPlat = Platform as unknown as { OS: string };
 
 beforeEach(() => {
   jest.clearAllMocks();
-  capturedProgressCb = null;
-  mockPlatform.OS = 'android';
-  mockFs.getInfoAsync.mockResolvedValue({ exists: true, size: MIN_APK_BYTES + 10 });
+  mockPlat.OS = 'android';
+  (Constants as unknown as { expoConfig: { android?: { package?: string } } }).expoConfig.android = {
+    package: 'com.yoge.expensetracker',
+  };
+  mockGetContentUri.mockResolvedValue('content://app.apk');
+  mockGetInfo.mockResolvedValue({ exists: true, size: MIN_APK_BYTES + 100 });
+  mockStartActivity.mockResolvedValue({});
+  mockOpenInstallSettings.mockReturnValue(false);
 });
 
-describe('installer & permission helpers', () => {
-  it('launches Android installer intent and handles permission settings fallback', async () => {
+describe('installer & integrity helpers', () => {
+  it('launches Android package installer and falls back for unknown-app-sources settings', async () => {
     await launchApkInstaller('file:///app.apk');
-    expect(mockIntent.startActivityAsync).toHaveBeenCalledWith(
-      'android.intent.action.VIEW',
-      expect.objectContaining({ type: 'application/vnd.android.package-archive' })
-    );
+    expect(mockStartActivity).toHaveBeenCalledWith('android.intent.action.VIEW', expect.objectContaining({ data: 'content://app.apk' }));
 
-    mockNative.openInstallPermissionSettings.mockReturnValueOnce(true);
+    mockOpenInstallSettings.mockReturnValueOnce(true);
     await openInstallPermissionSettings();
-    expect(mockIntent.startActivityAsync).toHaveBeenCalledTimes(1);
+    expect(mockStartActivity).toHaveBeenCalledTimes(1);
 
-    mockNative.openInstallPermissionSettings.mockImplementationOnce(() => {
-      throw new Error('err');
+    mockOpenInstallSettings.mockImplementationOnce(() => { throw new Error('bridge fail'); });
+    await openInstallPermissionSettings();
+    expect(mockStartActivity).toHaveBeenLastCalledWith('android.settings.MANAGE_UNKNOWN_APP_SOURCES', {
+      data: 'package:com.yoge.expensetracker',
     });
-    await openInstallPermissionSettings();
-    expect(mockIntent.startActivityAsync).toHaveBeenLastCalledWith(
-      'android.settings.MANAGE_UNKNOWN_APP_SOURCES',
-      { data: 'package:com.expense.tracker' }
-    );
 
-    mockPlatform.OS = 'ios';
+    (Constants as unknown as { expoConfig: { android?: { package?: string } } }).expoConfig.android = {};
     await openInstallPermissionSettings();
-    expect(mockIntent.startActivityAsync).toHaveBeenCalledTimes(2);
+    expect(mockStartActivity).toHaveBeenCalledTimes(2);
+
+    mockPlat.OS = 'ios';
+    await openInstallPermissionSettings();
+    expect(mockStartActivity).toHaveBeenCalledTimes(2);
   });
 
   it('asserts downloaded APK existence, minimum size, and expected byte count', async () => {
-    await expect(assertDownloadedApk('file:///a.apk', MIN_APK_BYTES + 10)).resolves.toBeUndefined();
-    mockFs.getInfoAsync.mockResolvedValueOnce({ exists: false });
+    mockGetInfo.mockResolvedValueOnce({ exists: false });
     await expect(assertDownloadedApk('file:///a.apk')).rejects.toThrow(/incomplete/i);
-    mockFs.getInfoAsync.mockResolvedValueOnce({ exists: true, size: MIN_APK_BYTES + 1 });
+
+    mockGetInfo.mockResolvedValueOnce({ exists: true, size: 100 });
+    await expect(assertDownloadedApk('file:///a.apk')).rejects.toThrow(/incomplete/i);
+
+    mockGetInfo.mockResolvedValueOnce({ exists: true, size: MIN_APK_BYTES + 10 });
     await expect(assertDownloadedApk('file:///a.apk', MIN_APK_BYTES + 50)).rejects.toThrow(/did not finish/i);
+
+    mockGetInfo.mockResolvedValueOnce({ exists: true, size: MIN_APK_BYTES + 10 });
+    await expect(assertDownloadedApk('file:///a.apk', MIN_APK_BYTES + 10)).resolves.toBeUndefined();
   });
 });
 
 describe('downloadApkViaFileSystem', () => {
-  it('computes EMA speed/ETA progress, updates notification, and verifies file', async () => {
+  it('computes EMA progress/ETA, throttles notifications, swallows notif errors, and succeeds', async () => {
+    const nowSpy = jest.spyOn(Date, 'now');
     let now = 1000;
-    const nowSpy = jest.spyOn(Date, 'now').mockImplementation(() => now);
-    mockFs.createDownloadResumable.mockImplementationOnce((_u, _d, _o, cb) => ({
+    nowSpy.mockImplementation(() => now);
+    mockShowNotif.mockImplementationOnce(() => { throw new Error('notif fail'); });
+    const onEmit = jest.fn();
+    mockCreateDownload.mockImplementationOnce((_u, _f, _o, onProgress) => ({
       downloadAsync: async () => {
         now = 1300;
-        cb({ totalBytesWritten: 500_000, totalBytesExpectedToWrite: 2_000_000 });
-        now = 2200;
-        cb({ totalBytesWritten: 500_000, totalBytesExpectedToWrite: 2_000_000 });
-        now = 2600;
-        cb({ totalBytesWritten: 2_000_000, totalBytesExpectedToWrite: 2_000_000 });
+        onProgress({ totalBytesWritten: 500_000, totalBytesExpectedToWrite: MIN_APK_BYTES + 100 });
+        now = 1400; // throttled notif (<700ms and <2% delta)
+        onProgress({ totalBytesWritten: 505_000, totalBytesExpectedToWrite: 0 });
+        now = 2300; // stalled EMA decay branch (delta<=0 && dt>=750)
+        onProgress({ totalBytesWritten: 505_000, totalBytesExpectedToWrite: MIN_APK_BYTES + 100 });
+        now = 2800; // normal EMA update + completion
+        onProgress({ totalBytesWritten: MIN_APK_BYTES + 100, totalBytesExpectedToWrite: MIN_APK_BYTES + 100 });
         return { status: 200 };
       },
     }));
-    const onEmit = jest.fn();
-    mockFs.getInfoAsync.mockResolvedValueOnce({ exists: true, size: 2_000_000 });
-    const uri = await downloadApkViaFileSystem({
-      downloadUrl: 'https://example.com/a.apk',
-      localFileUri: 'file:///a.apk',
-      expectedBytes: 2_000_000,
-      versionLabel: '1.0.0',
+
+    const out = await downloadApkViaFileSystem({
+      downloadUrl: 'https://example.com/app.apk',
+      localFileUri: 'file:///app.apk',
+      expectedBytes: MIN_APK_BYTES + 100,
+      versionLabel: 'v1.2.3',
       onEmitProgress: onEmit,
     });
-    expect(uri).toBe('file:///a.apk');
-    expect(onEmit).toHaveBeenCalledTimes(3);
-    expect(mockNative.cancelUpdateProgressNotification).toHaveBeenCalledTimes(1);
+    expect(out).toBe('file:///app.apk');
+    expect(onEmit).toHaveBeenCalledTimes(4);
+    expect(mockCancelNotif).toHaveBeenCalled();
     nowSpy.mockRestore();
   });
 
-  it('aborts immediately on 4xx fatal HTTP errors', async () => {
-    mockFs.createDownloadResumable.mockReturnValueOnce({
+  it('aborts immediately on HTTP 404 without retrying', async () => {
+    mockCreateDownload.mockImplementationOnce(() => ({
       downloadAsync: async () => ({ status: 404 }),
-    });
+    }));
     await expect(
       downloadApkViaFileSystem({
         downloadUrl: 'https://example.com/missing.apk',
-        localFileUri: 'file:///m.apk',
-        versionLabel: '1.0.0',
+        localFileUri: 'file:///app.apk',
+        versionLabel: 'v1.2.3',
         onEmitProgress: jest.fn(),
       })
     ).rejects.toThrow(/HTTP 404/);
-    expect(mockNative.cancelUpdateProgressNotification).toHaveBeenCalledTimes(1);
+    expect(mockCreateDownload).toHaveBeenCalledTimes(1);
+    expect(mockCancelNotif).toHaveBeenCalled();
   });
 
-  it('retries once on 5xx status before succeeding', async () => {
+  it('retries HTTP 500 with backoff and succeeds on the second attempt', async () => {
     jest.useFakeTimers();
-    mockFs.createDownloadResumable
-      .mockReturnValueOnce({ downloadAsync: async () => ({ status: 500 }) })
-      .mockReturnValueOnce({ downloadAsync: async () => ({ status: 200 }) });
-
-    const promise = downloadApkViaFileSystem({
-      downloadUrl: 'https://example.com/r.apk',
-      localFileUri: 'file:///r.apk',
-      versionLabel: '1.0.0',
-      onEmitProgress: jest.fn(),
-    });
-    await jest.runAllTimersAsync();
-    await expect(promise).resolves.toBe('file:///r.apk');
-    expect(mockFs.createDownloadResumable).toHaveBeenCalledTimes(2);
-    jest.useRealTimers();
+    try {
+      mockCreateDownload
+        .mockImplementationOnce(() => ({ downloadAsync: async () => ({ status: 500 }) }))
+        .mockImplementationOnce(() => ({ downloadAsync: async () => ({ status: 200 }) }));
+      const promise = downloadApkViaFileSystem({
+        downloadUrl: 'https://example.com/app.apk',
+        localFileUri: 'file:///app.apk',
+        versionLabel: 'v1.2.3',
+        onEmitProgress: jest.fn(),
+      });
+      await jest.advanceTimersByTimeAsync(700);
+      await expect(promise).resolves.toBe('file:///app.apk');
+      expect(mockCreateDownload).toHaveBeenCalledTimes(2);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 });
