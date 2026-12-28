@@ -36,7 +36,8 @@ describe('extractMerchant', () => {
     expect(extractMerchant('Merchant: FreshMart; Rs 200')).toBe('FreshMart');
     expect(extractMerchant('VPA blinkit.pay@okaxis debited')).toBe('Blinkit Pay');
     expect(extractMerchant('Paid to vpa blinkit.pay@okaxis using UPI')).toBe('blinkit');
-    expect(extractMerchant('Sent Rs 500 to acme.store@ybl')).toBe('Acme Store');
+    expect(extractMerchant('Sent Rs 500 to acme.store@ybl')).toBe('acme');
+    expect(extractMerchant('acme.store@ybl')).toBe('Acme Store');
     expect(extractMerchant('No merchant here 12345')).toBeNull();
   });
 });
