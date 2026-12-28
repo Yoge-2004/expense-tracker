@@ -129,7 +129,7 @@ describe('PreferencesContext', () => {
     expect(useOptionalActiveFonts()).toEqual({ display: 'F' });
   });
 
-  it('hydrates stored preferences, triggers cloud sync, writes boot theme, and handles hydration error', async () => {
+  it('hydrates stored preferences, triggers cloud sync, syncs initialTheme, and handles errors', async () => {
     mockHydrate.mockResolvedValueOnce({
       theme: 'light',
       isStealthMode: true,
@@ -157,12 +157,16 @@ describe('PreferencesContext', () => {
     expect(writeBootTheme).toHaveBeenCalled();
 
     const rerendered = renderProvider({ initialTheme: 'dark', initialCustomApplied: true });
+    mockEffects.forEach((fn) => fn());
+    await flush();
+    expect(mockStates[0]).toBe('dark');
     expect(rerendered.activeFonts).toBeDefined();
     expect(rerendered.themeColors).toBeDefined();
     cleanups.forEach((c) => typeof c === 'function' && c());
 
     const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
     mockHydrate.mockRejectedValueOnce(new Error('disk fail'));
+    mockGetSession.mockRejectedValueOnce(new Error('session fail'));
     renderProvider();
     mockEffects.forEach((fn) => fn());
     await flush();
@@ -170,15 +174,25 @@ describe('PreferencesContext', () => {
     warnSpy.mockRestore();
   });
 
-  it('toggles theme, stealth mode, and updates currency with optional API sync', async () => {
+  it('toggles theme (with re-entrancy guard), stealth mode, and updates currency with optional API sync', async () => {
+    const queued: Array<() => void> = [];
+    global.requestAnimationFrame = ((cb: () => void) => {
+      queued.push(cb);
+      return 0;
+    }) as typeof requestAnimationFrame;
     const ctx = renderProvider({ initialTheme: 'dark' });
 
     await ctx.toggleTheme();
+    await ctx.toggleTheme(); // ignored while re-entrancy lock is held
+    expect(mockPersistSavedTheme).toHaveBeenCalledTimes(1);
+    queued.forEach((cb) => cb());
     expect(mockPersistSavedTheme).toHaveBeenCalledWith('light');
     expect(mockPushCloud).toHaveBeenCalledWith({ theme: 'light' });
 
     await ctx.toggleStealthMode();
     expect(mockSafeStorageSet).toHaveBeenCalledWith('app_stealth_mode', 'true');
+    await ctx.toggleStealthMode();
+    expect(mockSafeStorageSet).toHaveBeenCalledWith('app_stealth_mode', 'false');
 
     await ctx.updateCurrency('   ');
     expect(mockApiRequest).not.toHaveBeenCalled();

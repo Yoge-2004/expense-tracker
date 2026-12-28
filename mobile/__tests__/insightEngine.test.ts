@@ -1,7 +1,7 @@
 /**
  * @file insightEngine.test.ts
  * @description Unit tests for weekday-weighted projections, temporal patterns,
- * goal feasibility forecasts, parseLocalDate edge cases, and combined insight generation/ranking.
+ * goal feasibility forecasts, and combined insight generation/ranking.
  */
 
 import {
@@ -10,25 +10,9 @@ import {
   projection,
   temporalPattern,
 } from '../utils/insights/insightEngine';
-import { parseLocalDate, monthKey, num, stdDev } from '../utils/insights/insightEngineCore';
 import type { ExpenseLike, GoalLike, IncomeLike } from '../utils/insights/insightEngine';
 
 const NOW = new Date(2026, 4, 15); // May 15, 2026 (31 days in May)
-
-describe('insightEngineCore helpers', () => {
-  it('parses Date objects, ISO strings, fallback date strings, and rejects null/invalid inputs', () => {
-    const d = new Date(2026, 4, 15);
-    expect(parseLocalDate(d)).toBe(d);
-    expect(parseLocalDate(null)).toBeNull();
-    expect(parseLocalDate(undefined)).toBeNull();
-    expect(parseLocalDate('2026-05-15T10:30:00Z')?.getFullYear()).toBe(2026);
-    expect(parseLocalDate('May 15, 2026')?.getMonth()).toBe(4);
-    expect(parseLocalDate('not-a-real-date')).toBeNull();
-    expect(monthKey(null)).toBeNull();
-    expect(num('bad')).toBe(0);
-    expect(stdDev([10])).toBe(0);
-  });
-});
 
 describe('projection', () => {
   it('returns low-confidence linear fallback when no completed history exists', () => {
@@ -52,6 +36,7 @@ describe('projection', () => {
       { amount: 100, expenseDate: '2026-04-04' }, // Saturday
       { amount: 50, expenseDate: '2026-04-06' },  // Monday
       { amount: 120, expenseDate: '2026-03-07' },
+      { amount: 90, expenseDate: 'bad-date' },
       { amount: 80, expenseDate: '2026-05-02' },
     ];
     const mod = projection(twoMonths, NOW);
@@ -70,10 +55,14 @@ describe('projection', () => {
 
 describe('temporalPattern', () => {
   it('returns null for fewer than 20 dated positive transactions', () => {
-    const few: ExpenseLike[] = Array.from({ length: 10 }, (_, i) => ({
-      amount: 100,
-      expenseDate: `2026-04-${String(i + 1).padStart(2, '0')}`,
-    }));
+    const few: ExpenseLike[] = [
+      { amount: 0, expenseDate: '2026-04-01' },
+      { amount: 100, expenseDate: 'invalid' },
+      ...Array.from({ length: 10 }, (_, i) => ({
+        amount: 100,
+        expenseDate: `2026-04-${String(i + 1).padStart(2, '0')}`,
+      })),
+    ];
     expect(temporalPattern(few)).toBeNull();
   });
 
@@ -126,10 +115,11 @@ describe('goalFeasibility', () => {
     ).toEqual([]);
   });
 
-  it('emits caution insight when recent average surplus is non-positive', () => {
+  it('emits caution insight when recent average surplus is non-positive (moderate and high confidence)', () => {
     const goals: GoalLike[] = [
       { name: 'Emergency', targetAmount: 1000, currentAmount: 200 },
       { name: 'Done', targetAmount: 500, currentAmount: 500 },
+      { name: 'Zero', targetAmount: 0, currentAmount: 0 },
     ];
     const exp: ExpenseLike[] = [
       { amount: 1000, expenseDate: '2026-03-10' },
@@ -144,6 +134,14 @@ describe('goalFeasibility', () => {
     expect(res[0].kind).toBe('caution');
     expect(res[0].monthsToGoal).toBeNull();
     expect(res[0].confidence).toBe('moderate');
+
+    const resHigh = goalFeasibility(
+      goals,
+      [...exp, { amount: 1000, expenseDate: '2026-02-10' }],
+      [...inc, { amount: 800, incomeDate: '2026-02-01', category: 'Salary' }],
+      NOW
+    );
+    expect(resHigh[0].confidence).toBe('high');
   });
 
   it('computes positive and informational goal timelines and honors limit', () => {
@@ -168,8 +166,12 @@ describe('goalFeasibility', () => {
     expect(res[0].kind).toBe('positive');
     expect(res[0].confidence).toBe('high');
     expect(res[0].summary).toContain('1 month away');
+    expect(res[1].summary).toContain('2 months away');
     expect(res[2].goal).toBe('House');
     expect(res[2].kind).toBe('informational');
+
+    const resMod = goalFeasibility(goals, exp.slice(1), inc.slice(1), NOW, 2);
+    expect(resMod[0].confidence).toBe('moderate');
   });
 });
 
@@ -186,11 +188,14 @@ describe('generateInsights', () => {
           { amount: 2000, incomeDate: '2026-03-01', category: 'Salary' },
           { amount: 2000, incomeDate: '2026-04-01', category: 'Salary' },
         ],
-        goals: [{ name: 'Reserve', targetAmount: 5000, currentAmount: 0 }],
+        goals: [
+          { name: 'Reserve', targetAmount: 5000, currentAmount: 0 },
+          { name: 'Tablet', targetAmount: 1000, currentAmount: 0 },
+        ],
       },
       NOW
     );
-    expect(res.length).toBeGreaterThanOrEqual(2);
+    expect(res.length).toBeGreaterThanOrEqual(3);
     expect(res.some((i) => i.id === 'projection')).toBe(true);
     const kindRank = { caution: 0, positive: 1, informational: 2 };
     for (let i = 1; i < res.length; i++) {

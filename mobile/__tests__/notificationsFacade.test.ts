@@ -1,9 +1,15 @@
 /**
  * @file notificationsFacade.test.ts
  * @description Unit tests for the notifications.ts facade covering sound and instant-debit
- * preferences, notification handler callback, native capture preference sync,
- * channel/permission/daily-plan delegates, push registration, tap listener, and loan reminders.
+ * preferences, native capture preference sync, notification handler callback, internal
+ * sound/push helpers, channel/permission/daily-plan delegates, push registration, and loans.
  */
+
+let capturedHandler: (() => Promise<Record<string, unknown>>) | null = null;
+let capturedSmartDeps: {
+  serverPushActive: () => Promise<boolean>;
+  resolveNotificationSound: () => Promise<string | boolean | undefined>;
+} | null = null;
 
 jest.mock('@react-native-async-storage/async-storage', () => ({
   __esModule: true,
@@ -15,7 +21,9 @@ jest.mock('expo-constants', () => ({
   ExecutionEnvironment: { StoreClient: 'storeClient' },
 }));
 jest.mock('expo-notifications', () => ({
-  setNotificationHandler: jest.fn(),
+  setNotificationHandler: jest.fn((cfg: { handleNotification: () => Promise<Record<string, unknown>> }) => {
+    capturedHandler = cfg.handleNotification;
+  }),
   scheduleNotificationAsync: jest.fn(),
   cancelAllScheduledNotificationsAsync: jest.fn(),
   getPermissionsAsync: jest.fn(),
@@ -49,19 +57,22 @@ jest.mock('../services/notifications/alerts/notificationPushAndLoans', () => ({
   unregisterPushTokenRemote: jest.fn().mockResolvedValue(undefined),
 }));
 jest.mock('../services/notifications/alerts/notificationSmartAlerts', () => ({
-  createSmartAlertsController: jest.fn(() => ({
-    notifySalaryCredit: jest.fn(),
-    notifyBudgetThresholdAlert: jest.fn(),
-    notifySubscriptionDue: jest.fn(),
-    notifySavingsGoalMilestone: jest.fn(),
-    scheduleSmartReminders: jest.fn(),
-    getSmartRemindersEnabled: jest.fn(),
-    enableSmartReminders: jest.fn(),
-    disableSmartReminders: jest.fn(),
-    getTransactionAlertsEnabled: jest.fn(),
-    setTransactionAlertsEnabled: jest.fn(),
-    notifyTransactionRecorded: jest.fn(),
-  })),
+  createSmartAlertsController: jest.fn((deps: typeof capturedSmartDeps) => {
+    capturedSmartDeps = deps;
+    return {
+      notifySalaryCredit: jest.fn(),
+      notifyBudgetThresholdAlert: jest.fn(),
+      notifySubscriptionDue: jest.fn(),
+      notifySavingsGoalMilestone: jest.fn(),
+      scheduleSmartReminders: jest.fn(),
+      getSmartRemindersEnabled: jest.fn(),
+      enableSmartReminders: jest.fn(),
+      disableSmartReminders: jest.fn(),
+      getTransactionAlertsEnabled: jest.fn(),
+      setTransactionAlertsEnabled: jest.fn(),
+      notifyTransactionRecorded: jest.fn(),
+    };
+  }),
 }));
 jest.mock('../services/notifications/debit/notificationDebitPipeline', () => ({
   createDebitPipelineController: jest.fn(() => ({
@@ -79,11 +90,9 @@ jest.mock('../services/notifications/debit/notificationDebitPipeline', () => ({
 }));
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import * as Notifications from 'expo-notifications';
 import nativeCapture from '../modules/notification-capture';
 import * as dailyPlan from '../services/notifications/alerts/notificationDailyPlan';
 import * as pushLoans from '../services/notifications/alerts/notificationPushAndLoans';
-import { createSmartAlertsController } from '../services/notifications/alerts/notificationSmartAlerts';
 import {
   cancelDailyExpenseReminders,
   ensureNotificationChannels,
@@ -102,12 +111,6 @@ import {
 
 const mockAsync = AsyncStorage as unknown as { getItem: jest.Mock; setItem: jest.Mock };
 const mockNative = nativeCapture as unknown as { setCapturePreferences: jest.Mock };
-const mockSetHandler = Notifications.setNotificationHandler as jest.Mock;
-const capturedHandler = mockSetHandler.mock.calls[0]?.[0] as { handleNotification: () => Promise<{ shouldPlaySound: boolean }> } | undefined;
-const smartDeps = (createSmartAlertsController as jest.Mock).mock.calls[0]?.[0] as {
-  serverPushActive: () => Promise<boolean>;
-  resolveNotificationSound: () => Promise<string | boolean | undefined>;
-};
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -116,41 +119,21 @@ beforeEach(() => {
 });
 
 describe('notifications facade preferences & handler', () => {
-  it('reads/writes sound preference and syncs native capture prefs', async () => {
+  it('reads/writes sound preference, syncs native prefs, and handles native sync errors', async () => {
     expect(await getNotificationSoundEnabled()).toBe(true);
     mockAsync.getItem.mockResolvedValueOnce('false');
     expect(await getNotificationSoundEnabled()).toBe(false);
     mockAsync.getItem.mockRejectedValueOnce(new Error('storage err'));
     expect(await getNotificationSoundEnabled()).toBe(true);
 
+    await setNotificationSoundEnabled(false);
+    expect(mockAsync.setItem).toHaveBeenCalledWith('expense_tracker_notification_sound_enabled', 'false');
+    expect(mockNative.setCapturePreferences).toHaveBeenCalledWith(true, false);
+
     mockNative.setCapturePreferences.mockImplementationOnce(() => {
       throw new Error('no bridge');
     });
-    await setNotificationSoundEnabled(false);
-    expect(mockAsync.setItem).toHaveBeenCalledWith(
-      'expense_tracker_notification_sound_enabled',
-      'false'
-    );
-  });
-
-  it('invokes registered notification handler, serverPushActive, and sound resolver branches', async () => {
-    expect(capturedHandler).toBeDefined();
-    mockAsync.getItem.mockResolvedValueOnce('true');
-    expect((await capturedHandler!.handleNotification()).shouldPlaySound).toBe(true);
-    mockAsync.getItem.mockResolvedValueOnce('false');
-    expect((await capturedHandler!.handleNotification()).shouldPlaySound).toBe(false);
-    mockAsync.getItem.mockRejectedValueOnce(new Error('pref err'));
-    expect((await capturedHandler!.handleNotification()).shouldPlaySound).toBe(true);
-
-    mockAsync.getItem.mockResolvedValueOnce('1');
-    expect(await smartDeps.serverPushActive()).toBe(true);
-    mockAsync.getItem.mockRejectedValueOnce(new Error('push err'));
-    expect(await smartDeps.serverPushActive()).toBe(false);
-
-    mockAsync.getItem.mockResolvedValueOnce('true');
-    expect(await smartDeps.resolveNotificationSound()).toBe('chime.wav');
-    mockAsync.getItem.mockResolvedValueOnce('false');
-    expect(await smartDeps.resolveNotificationSound()).toBe(false);
+    await expect(setNotificationSoundEnabled(true)).resolves.toBeUndefined();
   });
 
   it('reads/writes instant debit alert preference and swallows native sync errors', async () => {
@@ -164,10 +147,29 @@ describe('notifications facade preferences & handler', () => {
       throw new Error('no bridge');
     });
     await expect(setInstantDebitAlertsEnabled(false)).resolves.toBeUndefined();
-    expect(mockAsync.setItem).toHaveBeenCalledWith(
-      'expense_tracker_instant_debit_alerts_enabled',
-      'false'
-    );
+    expect(mockAsync.setItem).toHaveBeenCalledWith('expense_tracker_instant_debit_alerts_enabled', 'false');
+  });
+
+  it('evaluates notification handler sound preference and smart-alert helper callbacks', async () => {
+    const debugSpy = jest.spyOn(console, 'debug').mockImplementation(() => {});
+    expect(await capturedHandler!()).toMatchObject({ shouldPlaySound: true, shouldShowAlert: true });
+    mockAsync.getItem.mockResolvedValueOnce('false');
+    expect(await capturedHandler!()).toMatchObject({ shouldPlaySound: false });
+    mockAsync.getItem.mockRejectedValueOnce(new Error('read err'));
+    expect(await capturedHandler!()).toMatchObject({ shouldPlaySound: true });
+    expect(debugSpy).toHaveBeenCalled();
+    debugSpy.mockRestore();
+
+    expect(await capturedSmartDeps!.resolveNotificationSound()).toBe('chime.wav');
+    mockAsync.getItem.mockResolvedValueOnce('false');
+    expect(await capturedSmartDeps!.resolveNotificationSound()).toBe(false);
+
+    mockAsync.getItem.mockResolvedValueOnce('1');
+    expect(await capturedSmartDeps!.serverPushActive()).toBe(true);
+    mockAsync.getItem.mockResolvedValueOnce('0');
+    expect(await capturedSmartDeps!.serverPushActive()).toBe(false);
+    mockAsync.getItem.mockRejectedValueOnce(new Error('push err'));
+    expect(await capturedSmartDeps!.serverPushActive()).toBe(false);
   });
 });
 
@@ -187,10 +189,7 @@ describe('notifications facade delegates', () => {
 
     const onTap = jest.fn();
     expect(typeof registerAppUpdateTapListener(onTap)).toBe('function');
-    expect(pushLoans.registerAppUpdateTapListenerWithDeps).toHaveBeenCalledWith(
-      onTap,
-      expect.any(Object)
-    );
+    expect(pushLoans.registerAppUpdateTapListenerWithDeps).toHaveBeenCalledWith(onTap, expect.any(Object));
 
     await unregisterPushToken('u1');
     expect(pushLoans.unregisterPushTokenRemote).toHaveBeenCalledWith('u1');
