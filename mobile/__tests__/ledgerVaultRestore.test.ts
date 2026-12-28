@@ -1,7 +1,7 @@
 /**
  * @file ledgerVaultRestore.test.ts
  * @description Unit tests for server ledger fetching, restore plan computation,
- * idempotent replay, unmapped category handling, backoff retries, and failure reporting.
+ * idempotent replay, unmapped category handling, backoff retries, concurrency, and failure reporting.
  */
 
 jest.mock('../services/api', () => {
@@ -94,6 +94,18 @@ describe('fetchServerLedger & computeRestorePlanWith', () => {
 });
 
 describe('applyRestoreWith', () => {
+  it('returns unverified empty result when device snapshot is null', async () => {
+    const res = await applyRestoreWith(async () => null, 1);
+    expect(res).toEqual({
+      attempted: 0,
+      created: 0,
+      failures: [],
+      remainingAfterVerify: 0,
+      conflicts: 0,
+      verified: false,
+    });
+  });
+
   it('returns early when nothing needs restoring', async () => {
     mockServerRead(emptyLedger());
     const res = await applyRestoreWith(async () => ({ data: emptyLedger(), source: 'vault' }), 1);
@@ -139,6 +151,29 @@ describe('applyRestoreWith', () => {
     ]);
     expect(res.verified).toBe(false);
     expect(onProgress).toHaveBeenCalledTimes(5);
+  });
+
+  it('records non-retryable Error and non-Error failures and deduplicates concurrent runs', async () => {
+    const device: LedgerData = {
+      ...emptyLedger(),
+      incomes: [{ source: 'Salary', amount: 1000, incomeDate: '2026-12-01' }],
+      loans: [{ counterparty: 'Alex', amount: 100, direction: 'BORROWED' }],
+    };
+    mockServerRead(emptyLedger()); // initial plan
+    mockServerRead(emptyLedger()); // post-sub plan
+    mockApi.mockRejectedValueOnce(new ApiError('bad income payload', 400)); // POST income
+    mockApi.mockRejectedValueOnce('raw string loan failure'); // POST loan
+    mockServerRead(emptyLedger()); // verify pass
+
+    const p1 = applyRestoreWith(async () => ({ data: device, source: 'vault' }), 1);
+    const p2 = applyRestoreWith(async () => ({ data: device, source: 'vault' }), 1);
+    expect(p2).toBe(p1);
+    const res = await p1;
+    expect(res.created).toBe(0);
+    expect(res.failures).toEqual([
+      { kind: 'income', label: 'Salary', error: 'bad income payload' },
+      { kind: 'loan', label: 'Alex', error: 'raw string loan failure' },
+    ]);
   });
 
   it('retries 429 with backoff, handles includeConflicts, unmapped sub/budget, and verify errors', async () => {

@@ -45,7 +45,6 @@ describe('monthOverMonth', () => {
       [
         { amount: 1000, expenseDate: '2026-03-10' },
         { amount: 1000, expenseDate: '2026-04-10' },
-        { amount: 100, expenseDate: '2026-05-05' },
       ],
       NOW
     );
@@ -81,7 +80,7 @@ describe('categoryTrends', () => {
     expect(categoryTrends(flat, NOW)).toEqual([]);
   });
 
-  it('detects rising and falling trends with moderate/high confidence', () => {
+  it('detects rising, falling, and uncategorized trends with moderate/high confidence', () => {
     const data: ExpenseLike[] = [
       { amount: 100, expenseDate: '2025-12-10', categoryName: 'Food' },
       { amount: 150, expenseDate: '2026-01-10', categoryName: 'Food' },
@@ -91,16 +90,20 @@ describe('categoryTrends', () => {
       { amount: 300, expenseDate: '2026-02-10', categoryName: 'Travel' },
       { amount: 200, expenseDate: '2026-03-10', categoryName: 'Travel' },
       { amount: 100, expenseDate: '2026-04-10', categoryName: 'Travel' },
+      { amount: 100, expenseDate: '2026-02-10' },
+      { amount: 200, expenseDate: '2026-03-10' },
+      { amount: 300, expenseDate: '2026-04-10' },
     ];
     const res = categoryTrends(data, NOW);
-    expect(res).toHaveLength(2);
+    expect(res).toHaveLength(3);
     expect(res.find((i) => i.category === 'Travel')?.confidence).toBe('moderate');
     expect(res.find((i) => i.category === 'Food')?.confidence).toBe('high');
+    expect(res.find((i) => i.category === 'Uncategorized')).toBeDefined();
   });
 });
 
 describe('anomalies', () => {
-  it('flags recent charges >= 2 standard deviations above mean with moderate and high confidence', () => {
+  it('flags recent charges >= 2 standard deviations above mean and ignores old/uncategorized low charges', () => {
     const base: ExpenseLike[] = [
       { amount: 100, expenseDate: '2026-03-01', categoryName: 'Dining' },
       { amount: 110, expenseDate: '2026-03-05', categoryName: 'Dining' },
@@ -109,7 +112,9 @@ describe('anomalies', () => {
       { amount: 100, expenseDate: '2026-03-20', categoryName: 'Dining' },
       { amount: 100, expenseDate: '2026-03-25', categoryName: 'Dining' },
       { amount: 800, expenseDate: '2026-05-10', categoryName: 'Dining' },
+      { amount: 800, expenseDate: '2026-05-25', categoryName: 'Dining' },
     ];
+    expect(anomalies(base, NOW)).toHaveLength(1);
     expect(anomalies(base, NOW)[0].confidence).toBe('moderate');
 
     const twelve: ExpenseLike[] = [
@@ -119,6 +124,7 @@ describe('anomalies', () => {
       { amount: 98, expenseDate: '2026-02-10', categoryName: 'Dining' },
       { amount: 101, expenseDate: '2026-02-15', categoryName: 'Dining' },
       { amount: 99, expenseDate: '2026-02-20', categoryName: 'Dining' },
+      { amount: 50, expenseDate: '2026-05-01' },
     ];
     expect(anomalies(twelve, NOW)[0].confidence).toBe('high');
   });
@@ -155,20 +161,35 @@ describe('detectRecurring', () => {
     expect(res.map((r) => r.cadence).sort()).toEqual(['fortnightly', 'monthly', 'quarterly', 'weekly']);
   });
 
-  it('ignores recurring-flagged, short, volatile-amount, invalid-date, and irregular-gap groups', () => {
+  it('ignores recurring-flagged, short, too-frequent, too-rare, volatile, zero, and invalid-date groups', () => {
     const data: ExpenseLike[] = [
       { amount: 50, expenseDate: '2026-01-01', description: 'ab' },
       { amount: 50, expenseDate: '2026-01-08', description: 'ab' },
       { amount: 50, expenseDate: '2026-01-15', description: 'ab' },
+      { amount: 50, expenseDate: '2026-01-01' },
+      { amount: 50, expenseDate: '2026-01-08', description: 'Only Twice' },
+      { amount: 50, expenseDate: '2026-01-15', description: 'Only Twice' },
       { amount: 200, expenseDate: '2026-01-01', description: 'Gym Plan', isRecurring: true },
       { amount: 200, expenseDate: '2026-02-01', description: 'Gym Plan' },
       { amount: 200, expenseDate: '2026-03-01', description: 'Gym Plan' },
+      { amount: 200, expenseDate: '2026-01-01', description: 'Water Plan', recurring: true },
+      { amount: 200, expenseDate: '2026-02-01', description: 'Water Plan' },
+      { amount: 200, expenseDate: '2026-03-01', description: 'Water Plan' },
+      { amount: 20, expenseDate: '2026-01-01', description: 'Daily Bus' },
+      { amount: 20, expenseDate: '2026-01-03', description: 'Daily Bus' },
+      { amount: 20, expenseDate: '2026-01-05', description: 'Daily Bus' },
+      { amount: 500, expenseDate: '2025-01-01', description: 'Annual Tax' },
+      { amount: 500, expenseDate: '2025-05-01', description: 'Annual Tax' },
+      { amount: 500, expenseDate: '2025-09-01', description: 'Annual Tax' },
       { amount: 50, expenseDate: '2026-01-01', description: 'Random Shop' },
       { amount: 50, expenseDate: '2026-01-05', description: 'Random Shop' },
       { amount: 50, expenseDate: '2026-04-20', description: 'Random Shop' },
       { amount: 100, expenseDate: '2026-02-01', description: 'Volatile Bill' },
       { amount: 250, expenseDate: '2026-03-01', description: 'Volatile Bill' },
       { amount: 90, expenseDate: '2026-04-01', description: 'Volatile Bill' },
+      { amount: 0, expenseDate: '2026-02-01', description: 'Zero Charge' },
+      { amount: 0, expenseDate: '2026-03-01', description: 'Zero Charge' },
+      { amount: 0, expenseDate: '2026-04-01', description: 'Zero Charge' },
       { amount: 100, expenseDate: 'bad-date', description: 'Broken Dates' },
       { amount: 100, expenseDate: '2026-03-01', description: 'Broken Dates' },
       { amount: 100, expenseDate: '2026-04-01', description: 'Broken Dates' },

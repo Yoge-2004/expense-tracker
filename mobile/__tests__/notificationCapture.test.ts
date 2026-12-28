@@ -89,6 +89,8 @@ describe('notificationCapture service', () => {
       JSON.stringify([{ id: 1, name: 'Food' }])
     );
     mockNative.syncCachedCategories.mockClear();
+    syncCategoriesToNative('', [{ id: 1, name: 'Food' }]);
+    syncCategoriesToNative('user-1', []);
     (Platform as any).OS = 'ios';
     syncCategoriesToNative('user-1', [{ id: 1, name: 'Food' }]);
     expect(mockNative.syncCachedCategories).not.toHaveBeenCalled();
@@ -113,6 +115,10 @@ describe('notificationCapture service', () => {
 
     mockGetSession.mockRejectedValueOnce(new Error('no session'));
     expect(await processCapturedNotifications()).toBe(0);
+
+    mockGetSession.mockResolvedValueOnce({ userId: 'sess-user' });
+    expect(await processCapturedNotifications()).toBe(0);
+    expect(mockGetSession).toHaveBeenCalled();
 
     mockNative.triggerBackgroundSync.mockReturnValueOnce(true);
     expect(await processCapturedNotifications('user-1')).toBe(0);
