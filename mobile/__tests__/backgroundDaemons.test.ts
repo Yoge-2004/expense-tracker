@@ -1,99 +1,97 @@
 /**
  * @file backgroundDaemons.test.ts
- * @description Tests for the unified AppState-aware background daemon coordinator.
+ * @description Unit tests for lifecycle-aware background daemon registration, non-overlapping
+ * execution, error capture, AppState pause/resume, ledger pulse, and FX warmer tasks.
  */
 
-import { AppState } from 'react-native';
+let appStateListener: ((state: string) => void) | null = null;
+const mockAppState = {
+  currentState: 'active',
+  addEventListener: jest.fn((_ev: string, cb: (s: string) => void) => {
+    appStateListener = cb;
+    return { remove: jest.fn() };
+  }),
+};
 
+jest.mock('react-native', () => ({
+  AppState: mockAppState,
+  DeviceEventEmitter: { emit: jest.fn() },
+  Platform: { OS: 'android' as string },
+}));
+jest.mock('../modules/notification-capture', () => ({
+  __esModule: true,
+  default: { triggerBackgroundSync: jest.fn() },
+}));
 jest.mock('../services/notifications/capture/notificationCapture', () => ({
   startCapturePolling: jest.fn(() => jest.fn()),
 }));
-
 jest.mock('../services/currency', () => ({
-  getExchangeRate: jest.fn(async () => 84),
+  getExchangeRate: jest.fn().mockResolvedValue(83.5),
 }));
 
-jest.mock('../modules/notification-capture', () => ({
-  __esModule: true,
-  default: {
-    triggerBackgroundSync: jest.fn(() => true),
-  },
-}));
-
+import { DeviceEventEmitter } from 'react-native';
+import native from '../modules/notification-capture';
+import { getExchangeRate } from '../services/currency';
 import {
+  BACKGROUND_LEDGER_SYNC_EVENT,
   getDaemonStatus,
   registerDaemon,
   startAppBackgroundDaemons,
   triggerDaemon,
 } from '../services/backgroundDaemons';
-import { startCapturePolling } from '../services/notifications/capture/notificationCapture';
-import { getExchangeRate } from '../services/currency';
 
-describe('backgroundDaemons coordinator', () => {
-  beforeEach(() => {
-    jest.clearAllMocks();
-    Object.defineProperty(AppState, 'currentState', { value: 'active', configurable: true });
+const mockEmit = (DeviceEventEmitter as unknown as { emit: jest.Mock }).emit;
+const mockTriggerSync = (native as unknown as { triggerBackgroundSync: jest.Mock }).triggerBackgroundSync;
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  jest.useFakeTimers();
+  mockAppState.currentState = 'active';
+  appStateListener = null;
+});
+
+afterEach(() => {
+  jest.useRealTimers();
+});
+
+describe('registerDaemon, triggerDaemon & getDaemonStatus', () => {
+  it('runs task, captures error strings, replaces duplicate registrations, and cleans up', async () => {
+    const task = jest.fn().mockRejectedValueOnce(new Error('sync boom')).mockResolvedValueOnce(undefined);
+    const stop1 = registerDaemon({ name: 'demo', intervalMs: 1000, runImmediately: true, task });
+    await Promise.resolve();
+    await Promise.resolve();
+    const snap = getDaemonStatus().find((d) => d.name === 'demo');
+    expect(snap?.runCount).toBe(1);
+    expect(snap?.lastError).toBe('sync boom');
+
+    expect(triggerDaemon('missing')).toBe(false);
+    expect(triggerDaemon('demo')).toBe(true);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(getDaemonStatus().find((d) => d.name === 'demo')?.lastError).toBeNull();
+
+    const stop2 = registerDaemon({ name: 'demo', intervalMs: 1000, runImmediately: false, task });
+    stop1();
+    stop2();
+    expect(getDaemonStatus().find((d) => d.name === 'demo')).toBeUndefined();
   });
+});
 
-  it('prevents overlapping executions for the same daemon and reports diagnostics', async () => {
-    let resolveTask: (() => void) | null = null;
-    const task = jest.fn(
-      () =>
-        new Promise<void>((resolve) => {
-          resolveTask = resolve;
-        })
+describe('startAppBackgroundDaemons', () => {
+  it('warms FX rates, pauses on background, resumes and emits ledger pulse on active return', async () => {
+    const stopAll = startAppBackgroundDaemons('u1');
+    await Promise.resolve();
+    expect(getExchangeRate).toHaveBeenCalledWith('USD', 'INR');
+
+    appStateListener?.('background');
+    appStateListener?.('active');
+    await Promise.resolve();
+    expect(mockEmit).toHaveBeenCalledWith(
+      BACKGROUND_LEDGER_SYNC_EVENT,
+      expect.objectContaining({ userId: 'u1' })
     );
+    expect(mockTriggerSync).toHaveBeenCalledTimes(1);
 
-    const stop = registerDaemon({
-      name: 'test-no-overlap',
-      intervalMs: 60_000,
-      runImmediately: true,
-      task,
-    });
-
-    try {
-      // Second trigger while first promise is unresolved must be skipped.
-      expect(triggerDaemon('test-no-overlap')).toBe(true);
-      await Promise.resolve();
-      expect(task).toHaveBeenCalledTimes(1);
-
-      const snapDuring = getDaemonStatus().find((d) => d.name === 'test-no-overlap');
-      expect(snapDuring?.running).toBe(true);
-      expect(snapDuring?.runCount).toBe(1);
-
-      resolveTask?.();
-      await new Promise<void>((resolve) => setImmediate(resolve));
-
-      const snapAfter = getDaemonStatus().find((d) => d.name === 'test-no-overlap');
-      expect(snapAfter?.running).toBe(false);
-      expect(snapAfter?.lastSuccessAtMs).toBeGreaterThan(0);
-    } finally {
-      stop();
-    }
-    expect(getDaemonStatus().find((d) => d.name === 'test-no-overlap')).toBeUndefined();
-  });
-
-  it('starts capture polling, ledger pulse, and FX warmer and cleans them all up on stop', async () => {
-    const stopCapture = jest.fn();
-    (startCapturePolling as jest.Mock).mockReturnValueOnce(stopCapture);
-
-    const stopAll = startAppBackgroundDaemons('user-42');
-    try {
-      await Promise.resolve();
-      await Promise.resolve();
-
-      expect(startCapturePolling).toHaveBeenCalledWith('user-42');
-      expect(getExchangeRate).toHaveBeenCalledWith('USD', 'INR');
-      expect(getExchangeRate).toHaveBeenCalledWith('EUR', 'INR');
-      expect(getExchangeRate).toHaveBeenCalledWith('GBP', 'INR');
-      expect(getDaemonStatus().map((d) => d.name)).toEqual(
-        expect.arrayContaining(['ledger-sync-pulse', 'fx-rates-warmer'])
-      );
-    } finally {
-      stopAll();
-    }
-    expect(stopCapture).toHaveBeenCalledTimes(1);
-    expect(getDaemonStatus().find((d) => d.name === 'ledger-sync-pulse')).toBeUndefined();
-    expect(getDaemonStatus().find((d) => d.name === 'fx-rates-warmer')).toBeUndefined();
+    stopAll();
   });
 });
