@@ -24,7 +24,7 @@ beforeEach(() => {
 });
 
 describe('budgetRepository', () => {
-  it('fetches status, sets budget with optional fields, and deletes by id or category', async () => {
+  it('fetches status, sets budget with optional fields or minimal limitAmount, and deletes by id or category', async () => {
     await budgetRepository.getStatusByUserId(1, { skipCache: true });
     expect(mockApi).toHaveBeenLastCalledWith('/expenses/budget/status/user/1', { skipCache: true });
 
@@ -46,6 +46,15 @@ describe('budgetRepository', () => {
         startDate: '2026-12-01',
         endDate: '2026-12-31',
       }),
+    });
+
+    await budgetRepository.setBudget(1, {
+      categoryId: 3,
+      limitAmount: 750,
+    } as Parameters<typeof budgetRepository.setBudget>[1]);
+    expect(mockApi).toHaveBeenLastCalledWith('/expenses/budget/user/1', {
+      method: 'POST',
+      body: JSON.stringify({ categoryId: 3, limitAmount: 750 }),
     });
 
     await budgetRepository.deleteById(9);
@@ -132,24 +141,35 @@ describe('mlRepository', () => {
     expect(health.auxiliary_models).toEqual({});
   });
 
-  it('dispatches classify, merchant match, duplicate check, anomaly score, and forecast with defaults', async () => {
+  it('dispatches classify, merchant match, duplicate check, anomaly score, and forecast with explicit and default args', async () => {
     await mlRepository.getHealth();
     await mlRepository.classify('Swiggy order');
     expect(mockApi).toHaveBeenLastCalledWith('/ml/classify', {
       method: 'POST',
       body: JSON.stringify({ description: 'Swiggy order', top_n: 3 }),
     });
-    await mlRepository.matchMerchant('SWIGGY*123');
+    await mlRepository.classify('Swiggy order', 2);
+    expect(mockApi).toHaveBeenLastCalledWith('/ml/classify', {
+      method: 'POST',
+      body: JSON.stringify({ description: 'Swiggy order', top_n: 2 }),
+    });
+    await mlRepository.matchMerchant('AMZN');
     expect(mockApi).toHaveBeenLastCalledWith('/ml/merchants/match', {
       method: 'POST',
-      body: JSON.stringify({ raw_merchant: 'SWIGGY*123', top_k: 5 }),
+      body: JSON.stringify({ raw_merchant: 'AMZN', top_k: 5 }),
     });
+    await mlRepository.matchMerchant('SWIGGY*123', 4);
     await mlRepository.checkDuplicates({ amount: 10 }, { amount: 10 });
     await mlRepository.scoreAnomalies([{ amount: 9999 }]);
     await mlRepository.forecastSpending([100, 200]);
     expect(mockApi).toHaveBeenLastCalledWith('/ml/forecast/spending', {
       method: 'POST',
       body: JSON.stringify({ daily_amounts: [100, 200], horizon_days: 30 }),
+    });
+    await mlRepository.forecastSpending([100, 200], 14);
+    expect(mockApi).toHaveBeenLastCalledWith('/ml/forecast/spending', {
+      method: 'POST',
+      body: JSON.stringify({ daily_amounts: [100, 200], horizon_days: 14 }),
     });
   });
 });

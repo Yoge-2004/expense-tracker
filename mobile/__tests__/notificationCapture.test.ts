@@ -39,6 +39,7 @@ jest.mock('../services/api', () => ({
 import native from '../modules/notification-capture';
 import * as api from '../services/api';
 import * as notificationsSvc from '../services/notifications/alerts/notifications';
+import * as captureBatch from '../services/notifications/capture/notificationCaptureBatch';
 import {
   CAPTURED_TRANSACTIONS_EVENT,
   getCaptureDiagnostics,
@@ -130,7 +131,7 @@ describe('notificationCapture service', () => {
     expect(await processCapturedNotifications('user-1')).toBe(0);
   });
 
-  it('emits CAPTURED_TRANSACTIONS_EVENT when transactions are auto-recorded', async () => {
+  it('emits CAPTURED_TRANSACTIONS_EVENT when transactions are auto-recorded and catches batch errors', async () => {
     const emitSpy = jest.spyOn(DeviceEventEmitter, 'emit');
     mockNative.drainQueue.mockReturnValue(
       JSON.stringify([{ k: 'k2', t: 'Rs 450 debited at Swiggy', p: 'com.phonepe.app', at: Date.now() }])
@@ -144,6 +145,15 @@ describe('notificationCapture service', () => {
     });
     expect(await processCapturedNotifications('user-1')).toBe(1);
     expect(emitSpy).toHaveBeenCalledWith(CAPTURED_TRANSACTIONS_EVENT, { count: 1 });
+
+    const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const batchSpy = jest
+      .spyOn(captureBatch, 'processCapturedNotificationBatch')
+      .mockRejectedValueOnce(new Error('batch boom'));
+    expect(await processCapturedNotifications('user-1')).toBe(0);
+    expect(warnSpy).toHaveBeenCalled();
+    batchSpy.mockRestore();
+    warnSpy.mockRestore();
     emitSpy.mockRestore();
   });
 
