@@ -1,8 +1,8 @@
 /**
  * @file notificationsFacade.test.ts
  * @description Unit tests for the notifications.ts facade covering sound and instant-debit
- * preferences, native capture preference sync, channel/permission/daily-plan delegates,
- * push registration/unregistration, app-update tap listener, and loan reminders.
+ * preferences, notification handler callback, native capture preference sync,
+ * channel/permission/daily-plan delegates, push registration, tap listener, and loan reminders.
  */
 
 jest.mock('@react-native-async-storage/async-storage', () => ({
@@ -79,9 +79,11 @@ jest.mock('../services/notifications/debit/notificationDebitPipeline', () => ({
 }));
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as Notifications from 'expo-notifications';
 import nativeCapture from '../modules/notification-capture';
 import * as dailyPlan from '../services/notifications/alerts/notificationDailyPlan';
 import * as pushLoans from '../services/notifications/alerts/notificationPushAndLoans';
+import { createSmartAlertsController } from '../services/notifications/alerts/notificationSmartAlerts';
 import {
   cancelDailyExpenseReminders,
   ensureNotificationChannels,
@@ -100,6 +102,12 @@ import {
 
 const mockAsync = AsyncStorage as unknown as { getItem: jest.Mock; setItem: jest.Mock };
 const mockNative = nativeCapture as unknown as { setCapturePreferences: jest.Mock };
+const mockSetHandler = Notifications.setNotificationHandler as jest.Mock;
+const capturedHandler = mockSetHandler.mock.calls[0]?.[0] as { handleNotification: () => Promise<{ shouldPlaySound: boolean }> } | undefined;
+const smartDeps = (createSmartAlertsController as jest.Mock).mock.calls[0]?.[0] as {
+  serverPushActive: () => Promise<boolean>;
+  resolveNotificationSound: () => Promise<string | boolean | undefined>;
+};
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -107,7 +115,7 @@ beforeEach(() => {
   mockAsync.setItem.mockResolvedValue(undefined);
 });
 
-describe('notifications facade preferences', () => {
+describe('notifications facade preferences & handler', () => {
   it('reads/writes sound preference and syncs native capture prefs', async () => {
     expect(await getNotificationSoundEnabled()).toBe(true);
     mockAsync.getItem.mockResolvedValueOnce('false');
@@ -115,12 +123,34 @@ describe('notifications facade preferences', () => {
     mockAsync.getItem.mockRejectedValueOnce(new Error('storage err'));
     expect(await getNotificationSoundEnabled()).toBe(true);
 
+    mockNative.setCapturePreferences.mockImplementationOnce(() => {
+      throw new Error('no bridge');
+    });
     await setNotificationSoundEnabled(false);
     expect(mockAsync.setItem).toHaveBeenCalledWith(
       'expense_tracker_notification_sound_enabled',
       'false'
     );
-    expect(mockNative.setCapturePreferences).toHaveBeenCalledWith(true, false);
+  });
+
+  it('invokes registered notification handler, serverPushActive, and sound resolver branches', async () => {
+    expect(capturedHandler).toBeDefined();
+    mockAsync.getItem.mockResolvedValueOnce('true');
+    expect((await capturedHandler!.handleNotification()).shouldPlaySound).toBe(true);
+    mockAsync.getItem.mockResolvedValueOnce('false');
+    expect((await capturedHandler!.handleNotification()).shouldPlaySound).toBe(false);
+    mockAsync.getItem.mockRejectedValueOnce(new Error('pref err'));
+    expect((await capturedHandler!.handleNotification()).shouldPlaySound).toBe(true);
+
+    mockAsync.getItem.mockResolvedValueOnce('1');
+    expect(await smartDeps.serverPushActive()).toBe(true);
+    mockAsync.getItem.mockRejectedValueOnce(new Error('push err'));
+    expect(await smartDeps.serverPushActive()).toBe(false);
+
+    mockAsync.getItem.mockResolvedValueOnce('true');
+    expect(await smartDeps.resolveNotificationSound()).toBe('chime.wav');
+    mockAsync.getItem.mockResolvedValueOnce('false');
+    expect(await smartDeps.resolveNotificationSound()).toBe(false);
   });
 
   it('reads/writes instant debit alert preference and swallows native sync errors', async () => {

@@ -1,7 +1,7 @@
 /**
  * @file repositories.test.ts
  * @description Unit tests for all mobile API repositories (budget, category, expense,
- * income, savingsGoal, and mlRepository) verifying endpoints, methods, payloads, and fallbacks.
+ * income, savingsGoal, and mlRepository) verifying endpoints, methods, payloads, defaults, and fallbacks.
  */
 
 jest.mock('../services/api', () => ({
@@ -132,20 +132,24 @@ describe('mlRepository', () => {
     expect(health.auxiliary_models).toEqual({});
   });
 
-  it('dispatches classify, merchant match, duplicate check, anomaly score, and forecast requests', async () => {
+  it('dispatches classify, merchant match, duplicate check, anomaly score, and forecast with defaults', async () => {
     await mlRepository.getHealth();
-    await mlRepository.classify('Swiggy order', 2);
+    await mlRepository.classify('Swiggy order');
     expect(mockApi).toHaveBeenLastCalledWith('/ml/classify', {
       method: 'POST',
-      body: JSON.stringify({ description: 'Swiggy order', top_n: 2 }),
+      body: JSON.stringify({ description: 'Swiggy order', top_n: 3 }),
     });
-    await mlRepository.matchMerchant('SWIGGY*123', 4);
+    await mlRepository.matchMerchant('SWIGGY*123');
+    expect(mockApi).toHaveBeenLastCalledWith('/ml/merchants/match', {
+      method: 'POST',
+      body: JSON.stringify({ raw_merchant: 'SWIGGY*123', top_k: 5 }),
+    });
     await mlRepository.checkDuplicates({ amount: 10 }, { amount: 10 });
     await mlRepository.scoreAnomalies([{ amount: 9999 }]);
-    await mlRepository.forecastSpending([100, 200], 14);
+    await mlRepository.forecastSpending([100, 200]);
     expect(mockApi).toHaveBeenLastCalledWith('/ml/forecast/spending', {
       method: 'POST',
-      body: JSON.stringify({ daily_amounts: [100, 200], horizon_days: 14 }),
+      body: JSON.stringify({ daily_amounts: [100, 200], horizon_days: 30 }),
     });
   });
 });

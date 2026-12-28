@@ -1,7 +1,7 @@
 /**
  * @file ledgerVaultRestore.test.ts
  * @description Unit tests for server ledger fetching, restore plan computation,
- * idempotent replay, unmapped category handling, and failure reporting.
+ * idempotent replay, backoff/error capture, unmapped category handling, and verify-pass failure.
  */
 
 jest.mock('../services/api', () => {
@@ -22,7 +22,7 @@ jest.mock('../services/loans', () => ({
   getLoans: jest.fn(),
 }));
 
-import { apiRequest } from '../services/api';
+import { ApiError, apiRequest } from '../services/api';
 import { getLoans } from '../services/loans';
 import {
   applyRestoreWith,
@@ -118,14 +118,14 @@ describe('applyRestoreWith', () => {
       loans: [{ counterparty: 'Sam', amount: 300, direction: 'LENT' }],
     };
     const onProgress = jest.fn();
-    mockServerRead(emptyLedger());
-    mockApi.mockResolvedValueOnce({});
-    mockApi.mockResolvedValueOnce([]).mockResolvedValueOnce([]);
-    mockServerRead(emptyLedger());
-    mockApi.mockResolvedValueOnce({});
-    mockApi.mockResolvedValueOnce({});
-    mockApi.mockResolvedValueOnce({});
-    mockServerRead(emptyLedger());
+    mockServerRead(emptyLedger()); // initial plan
+    mockApi.mockResolvedValueOnce({}); // POST category
+    mockApi.mockResolvedValueOnce([]).mockResolvedValueOnce([]); // category id refresh
+    mockServerRead(emptyLedger()); // post-sub plan
+    mockApi.mockResolvedValueOnce({}); // POST income
+    mockApi.mockResolvedValueOnce({}); // POST goal
+    mockApi.mockResolvedValueOnce({}); // POST loan
+    mockServerRead(emptyLedger()); // verify pass
 
     const res = await applyRestoreWith(
       async () => ({ data: device, source: 'cache' }),
@@ -139,5 +139,36 @@ describe('applyRestoreWith', () => {
     ]);
     expect(res.verified).toBe(false);
     expect(onProgress).toHaveBeenCalledTimes(5);
+  });
+
+  it('captures ApiError, string errors, unmapped budgets/subscriptions, includeConflicts, and verify failure', async () => {
+    const device: LedgerData = {
+      expenses: [],
+      budgets: [{ categoryName: 'UnmappedBudget', limitAmount: 500 }],
+      categories: [],
+      subscriptions: [{ description: 'UnmappedSub', amount: 199, frequency: 'MONTHLY', categoryName: 'NoCat' }],
+      incomes: [{ source: 'FailInc', amount: 100, incomeDate: '2026-12-01' }],
+      savingsGoals: [{ name: 'FailGoal', targetAmount: 1000, currentAmount: 0 }],
+      loans: [],
+    };
+    mockServerRead(emptyLedger()); // initial plan
+    mockApi.mockResolvedValueOnce([]).mockResolvedValueOnce([]); // category id refresh
+    mockServerRead(emptyLedger()); // post-sub plan
+    mockApi.mockRejectedValueOnce(new ApiError('bad income', 400)); // POST income fails
+    mockApi.mockRejectedValueOnce('raw goal failure'); // POST goal fails
+    mockApi.mockRejectedValueOnce(new Error('verify down')); // verify pass fails
+
+    const res = await applyRestoreWith(
+      async () => ({ data: device, source: 'vault' }),
+      1,
+      undefined,
+      { includeConflicts: true }
+    );
+    expect(res.created).toBe(0);
+    expect(res.failures).toHaveLength(4);
+    expect(res.failures.some((f) => f.error === 'bad income')).toBe(true);
+    expect(res.failures.some((f) => f.error === 'raw goal failure')).toBe(true);
+    expect(res.remainingAfterVerify).toBe(0);
+    expect(res.verified).toBe(false);
   });
 });
