@@ -1,7 +1,13 @@
+/**
+ * @file loans.test.ts
+ * @description Unit tests for loan/adjustment API helpers: getLoans, getLoanMetrics,
+ * createLoan, updateLoan, toggleSettleLoan, and deleteLoan.
+ */
 import {
   getLoans,
   getLoanMetrics,
   createLoan,
+  updateLoan,
   toggleSettleLoan,
   deleteLoan,
   LoanAdjustment,
@@ -85,6 +91,23 @@ describe('Loans Service', () => {
       }),
     });
     expect(result.id).toBe(10);
+  });
+
+  it('updates an existing loan record', async () => {
+    const payload = {
+      counterparty: 'Priya',
+      type: 'BORROWED' as const,
+      amount: 950,
+      adjustmentDate: '2026-10-21',
+    };
+    mockApiRequest.mockResolvedValueOnce({ id: 10, isSettled: false, ...payload });
+
+    const result = await updateLoan(10, 7, payload);
+    expect(mockApiRequest).toHaveBeenCalledWith('/loans/10/user/7', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+    expect(result.amount).toBe(950);
   });
 
   it('toggles loan settlement', async () => {
