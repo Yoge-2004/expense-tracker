@@ -121,9 +121,9 @@ describe('apiRequest resilience & caching', () => {
           });
         });
       });
-      const promise = apiRequest('/hung', { skipCache: true });
+      const assertion = expect(apiRequest('/hung', { skipCache: true })).rejects.toMatchObject({ code: 'TIMEOUT' });
       await jest.advanceTimersByTimeAsync(15000);
-      await expect(promise).rejects.toMatchObject({ code: 'TIMEOUT' });
+      await assertion;
       expect(capturedSignal?.aborted).toBe(true);
     } finally {
       jest.useRealTimers();

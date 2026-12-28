@@ -128,9 +128,9 @@ describe('scanReceiptWithOcr', () => {
           });
         })
       ));
-      const p = scanReceiptWithOcr('file:///x.jpg', 'x.jpg', 'image/jpeg');
+      const assertion = expect(scanReceiptWithOcr('file:///x.jpg', 'x.jpg', 'image/jpeg')).rejects.toThrow(/too long/i);
       await jest.advanceTimersByTimeAsync(OCR_TIMEOUT_MS);
-      await expect(p).rejects.toThrow(/too long/i);
+      await assertion;
     } finally {
       jest.useRealTimers();
     }
