@@ -104,6 +104,7 @@ describe('registerPushTokenWithDeps & ensurePushPermissionsAndRegisterWithDeps',
 
   it('skips registration in Expo Go, when denied, or when token is empty', async () => {
     expect(await registerPushTokenWithDeps('u1', makeDeps({ isExpoGo: true }))).toBe(false);
+    expect(await ensurePushPermissionsAndRegisterWithDeps('u1', makeDeps({ isExpoGo: true }))).toBe(false);
     const deps = makeDeps();
     (deps.Notifications!.getPermissionsAsync as jest.Mock).mockResolvedValueOnce({ status: 'denied' });
     expect(await registerPushTokenWithDeps('u1', deps)).toBe(false);
@@ -119,6 +120,14 @@ describe('registerPushTokenWithDeps & ensurePushPermissionsAndRegisterWithDeps',
       canAskAgain: true,
     });
     mockAsyncStorage.getItem.mockResolvedValueOnce(null);
+    await ensurePushPermissionsAndRegisterWithDeps('u1', deps);
+    expect(deps.requestNotificationPermissions).toHaveBeenCalledTimes(1);
+
+    (deps.Notifications!.getPermissionsAsync as jest.Mock).mockResolvedValueOnce({
+      granted: false,
+      canAskAgain: true,
+    });
+    mockAsyncStorage.getItem.mockResolvedValueOnce('1');
     await ensurePushPermissionsAndRegisterWithDeps('u1', deps);
     expect(deps.requestNotificationPermissions).toHaveBeenCalledTimes(1);
 
@@ -164,7 +173,7 @@ describe('registerAppUpdateTapListenerWithDeps & unregisterPushTokenRemote', () 
     expect(registerAppUpdateTapListenerWithDeps(onTap, deps)).toBeNull();
   });
 
-  it('deletes remote token if stored and always removes local keys', async () => {
+  it('deletes remote token if stored, skips DELETE when absent, and always removes local keys', async () => {
     mockAsyncStorage.getItem.mockResolvedValueOnce('tok-1');
     await unregisterPushTokenRemote('u1');
     expect(mockApiRequest).toHaveBeenCalledWith(
@@ -173,11 +182,15 @@ describe('registerAppUpdateTapListenerWithDeps & unregisterPushTokenRemote', () 
     );
     expect(mockAsyncStorage.multiRemove).toHaveBeenCalled();
 
+    mockAsyncStorage.getItem.mockResolvedValueOnce(null);
+    await unregisterPushTokenRemote('u1');
+    expect(mockApiRequest).toHaveBeenCalledTimes(1);
+
     const logSpy = jest.spyOn(console, 'log').mockImplementation(() => {});
     mockAsyncStorage.getItem.mockResolvedValueOnce('tok-2');
     mockApiRequest.mockRejectedValueOnce(new Error('net err'));
     await unregisterPushTokenRemote('u1');
-    expect(mockAsyncStorage.multiRemove).toHaveBeenCalledTimes(2);
+    expect(mockAsyncStorage.multiRemove).toHaveBeenCalledTimes(3);
     logSpy.mockRestore();
   });
 });
@@ -206,6 +219,7 @@ describe('scheduleLoanRemindersWithDeps', () => {
         baseLoan({ id: 4, type: 'BORROWED', reminderFrequency: 'MONTHLY' }),
         baseLoan({ id: 5, type: 'LENT', reminderFrequency: 'ONCE', reminderDate: '2099-05-01' }),
         baseLoan({ id: 6, type: 'LENT', reminderFrequency: 'ONCE', reminderDate: '2020-01-01' }),
+        baseLoan({ id: 7, type: 'LENT', reminderFrequency: 'ONCE', reminderDate: undefined, dueDate: undefined }),
       ],
       '₹',
       deps
@@ -216,6 +230,7 @@ describe('scheduleLoanRemindersWithDeps', () => {
 
   it('skips scheduling when Expo Go, permission denied, or outer error thrown', async () => {
     const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    await scheduleLoanRemindersWithDeps([baseLoan({})], '₹', makeDeps({ isExpoGo: true }));
     const deps = makeDeps({ requestNotificationPermissions: jest.fn().mockResolvedValue(false) });
     await scheduleLoanRemindersWithDeps([baseLoan({})], '₹', deps);
     expect(deps.Notifications!.scheduleNotificationAsync).not.toHaveBeenCalled();

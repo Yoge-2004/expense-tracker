@@ -2,7 +2,7 @@
  * @file appUpdateCheck.test.ts
  * @description Unit tests for `checkForAppUpdate()` in `services/appUpdate.ts` covering
  * ETag caching, HTTP 304 rebasing and cache-miss fallback, missing headers, retry behavior,
- * AsyncStorage fault tolerance, and Android warm-up.
+ * AsyncStorage fault tolerance, Android warm-up, and abort timeout.
  */
 
 const mockGetItem = jest.fn<Promise<string | null>, [string]>();
@@ -121,6 +121,32 @@ describe('checkForAppUpdate', () => {
     expect(mockWarmUpDownload).toHaveBeenCalledWith('https://example.com/v1.0.5.apk');
   });
 
+  it('returns cached release without warm-up on HTTP 304 when already on latest version', async () => {
+    mockGetItem.mockResolvedValue('"etag-same"');
+    mockLoadCachedUpdate.mockResolvedValue({
+      hasUpdate: true,
+      currentVersion: '1.0.0',
+      latestVersion: 'v1.0.4',
+      releaseName: 'Expense Tracker 1.0.4',
+      releaseUrl: 'https://github.com/Yoge-2004/expense-tracker/releases/tag/v1.0.4',
+      apkDownloadUrl: 'https://example.com/v1.0.4.apk',
+      apkSize: 1000,
+      apkName: 'v1.0.4.apk',
+      releaseNotes: 'Notes',
+      publishedAt: '2026-12-20T00:00:00Z',
+    });
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: false,
+      status: 304,
+      headers: { get: () => null },
+    }) as unknown as typeof fetch;
+
+    const info = await checkForAppUpdate();
+
+    expect(info.hasUpdate).toBe(false);
+    expect(mockWarmUpDownload).not.toHaveBeenCalled();
+  });
+
   it('tolerates AsyncStorage read/write failures, missing headers, and retries transient errors', async () => {
     mockGetItem.mockRejectedValue(new Error('storage offline'));
     mockSetItem.mockRejectedValue(new Error('write denied'));
@@ -157,5 +183,28 @@ describe('checkForAppUpdate', () => {
     expect(info.hasUpdate).toBe(false);
     expect(info.checkFailed).toBe(true);
     expect(info.currentVersion).toBe('1.0.4');
+  });
+
+  it('aborts hung update check on 12s timeout and falls back after retry', async () => {
+    jest.useFakeTimers();
+    try {
+      const fetchSpy = jest.fn().mockImplementation((_url: string, init: RequestInit) => (
+        new Promise((_resolve, reject) => {
+          init.signal?.addEventListener('abort', () => reject(new Error('aborted')));
+        })
+      ));
+      global.fetch = fetchSpy as unknown as typeof fetch;
+
+      const promise = checkForAppUpdate();
+      await jest.advanceTimersByTimeAsync(12000);
+      await jest.advanceTimersByTimeAsync(600);
+      await jest.advanceTimersByTimeAsync(12000);
+      const info = await promise;
+
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+      expect(info.checkFailed).toBe(true);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 });

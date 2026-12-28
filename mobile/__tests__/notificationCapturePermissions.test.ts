@@ -122,7 +122,7 @@ describe('notification & SMS permission checks', () => {
 });
 
 describe('capture state, settings navigation, and diagnostics', () => {
-  it('resolves capture state across all native branches', () => {
+  it('resolves capture state across all native branches and non-Android', () => {
     mockNative.isAccessGranted.mockReturnValueOnce(false);
     expect(getCaptureState()).toBe('needs-access');
     mockNative.isAccessGranted.mockReturnValueOnce(true);
@@ -132,6 +132,8 @@ describe('capture state, settings navigation, and diagnostics', () => {
     mockNative.isPaused.mockReturnValueOnce(false);
     expect(getCaptureState()).toBe('active');
     mockNative.isAccessGranted.mockImplementationOnce(() => { throw new Error('err'); });
+    expect(getCaptureState()).toBe('unsupported');
+    mockPlatform.OS = 'ios';
     expect(getCaptureState()).toBe('unsupported');
   });
 
@@ -154,6 +156,11 @@ describe('capture state, settings navigation, and diagnostics', () => {
     mockNative.openBatteryOptimizationSettings.mockImplementationOnce(() => { throw new Error('err'); });
     mockNative.openAppInfo.mockReturnValueOnce(false);
     expect(openBatteryOptimizationSettings()).toBe(false);
+    mockPlatform.OS = 'ios';
+    expect(openCaptureAccessSettings()).toBeNull();
+    expect(openCaptureAppInfo()).toBe(false);
+    expect(openAppNotificationSettings()).toBe(false);
+    expect(openBatteryOptimizationSettings()).toBe(false);
   });
 
   it('returns diagnostics from native or falls back based on SDK level', () => {
@@ -163,40 +170,47 @@ describe('capture state, settings navigation, and diagnostics', () => {
       restrictedSettingsPossible: false,
     });
     expect(getCaptureDiagnostics().installerPackage).toBe('com.android.vending');
+    mockPlatform.Version = '33';
     mockNative.getSetupDiagnostics.mockImplementationOnce(() => { throw new Error('err'); });
-    expect(getCaptureDiagnostics().restrictedSettingsPossible).toBe(true);
+    expect(getCaptureDiagnostics()).toEqual({ sdkInt: 33, installerPackage: '', restrictedSettingsPossible: true });
     mockPlatform.OS = 'ios';
+    mockPlatform.Version = '17.0';
     expect(getCaptureDiagnostics().restrictedSettingsPossible).toBe(false);
   });
 
-  it('emits pause event, swallows native errors, and delegates background sync status', async () => {
+  it('emits pause event, swallows native errors, skips iOS, and delegates background sync status', async () => {
     setCapturePaused(true);
     expect(mockNative.setPaused).toHaveBeenCalledWith(true);
     expect(mockEmit).toHaveBeenCalledWith(CAPTURE_STATUS_EVENT, { paused: true });
     mockNative.setPaused.mockImplementationOnce(() => { throw new Error('err'); });
     expect(() => setCapturePaused(false)).not.toThrow();
+    mockPlatform.OS = 'ios';
+    setCapturePaused(true);
+    expect(mockNative.setPaused).toHaveBeenCalledTimes(2);
     mockReadSyncStatus.mockResolvedValueOnce({ runtime: 'native' });
     expect(await getBackgroundSyncStatus()).toEqual({ runtime: 'native' });
   });
 });
 
 describe('POST_NOTIFICATIONS permissions', () => {
-  it('checks canPostNotifications via native, SDK<33 shortcut, and PermissionsAndroid', async () => {
+  it('checks canPostNotifications via native, SDK<33 shortcut, PermissionsAndroid, and iOS', async () => {
     mockNative.canPostNotifications.mockReturnValueOnce(false);
     expect(await canPostNotifications()).toBe(false);
     mockNative.canPostNotifications.mockImplementationOnce(() => { throw new Error('err'); });
     mockPlatform.Version = 31;
     expect(await canPostNotifications()).toBe(true);
     mockNative.canPostNotifications.mockImplementationOnce(() => { throw new Error('err'); });
-    mockPlatform.Version = 34;
+    mockPlatform.Version = '34';
     mockPermissionsAndroid.check.mockResolvedValueOnce(true);
     expect(await canPostNotifications()).toBe(true);
     mockNative.canPostNotifications.mockImplementationOnce(() => { throw new Error('err'); });
     mockPermissionsAndroid.check.mockRejectedValueOnce(new Error('fail'));
     expect(await canPostNotifications()).toBe(false);
+    mockPlatform.OS = 'ios';
+    expect(await canPostNotifications()).toBe(true);
   });
 
-  it('requests POST_NOTIFICATIONS on Android 13+ and handles blocked/denied/errors', async () => {
+  it('requests POST_NOTIFICATIONS on Android 13+ and handles blocked/denied/errors/iOS', async () => {
     mockPermissionsAndroid.request.mockResolvedValueOnce('granted');
     expect(await requestPostNotificationsPermission()).toBe('granted');
     mockPermissionsAndroid.request.mockResolvedValueOnce('never_ask_again');
@@ -206,6 +220,8 @@ describe('POST_NOTIFICATIONS permissions', () => {
     mockPermissionsAndroid.request.mockRejectedValueOnce(new Error('err'));
     expect(await requestPostNotificationsPermission()).toBe('denied');
     mockPlatform.Version = 30;
+    expect(await requestPostNotificationsPermission()).toBe('granted');
+    mockPlatform.OS = 'ios';
     expect(await requestPostNotificationsPermission()).toBe('granted');
   });
 });

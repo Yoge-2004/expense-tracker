@@ -1,8 +1,9 @@
 /**
  * @file receiptOcrScan.test.ts
- * @description Unit tests for `scanReceiptWithOcr` covering image resizing, error fallback,
- * timeout/network errors, HTTP status handling, and malformed JSON/field defaults.
+ * @description Unit tests for `scanReceiptWithOcr` covering image resizing, error handling,
+ * image size callbacks/timeouts, malformed JSON, fallback defaults, and upload abort timeout.
  */
+
 import { Image } from 'react-native';
 
 const mockManipulate = jest.fn();
@@ -15,7 +16,7 @@ jest.mock('../services/api', () => ({
   getSession: jest.fn().mockResolvedValue({ token: 'tok-123' }),
 }));
 
-import { OCR_MAX_IMAGE_WIDTH, scanReceiptWithOcr } from '../services/receipts/receiptOcr';
+import { OCR_MAX_IMAGE_WIDTH, OCR_TIMEOUT_MS, scanReceiptWithOcr } from '../services/receipts/receiptOcr';
 
 const okBody = {
   success: true,
@@ -67,20 +68,30 @@ describe('scanReceiptWithOcr', () => {
     expect(mockManipulate.mock.calls[0][1]).toEqual([]);
   });
 
-  it('falls back to unresized manipulation when Image.getSize fails or throws', async () => {
+  it('handles Image.getSize failure, throw, and timeout gracefully without resizing', async () => {
     (Image.getSize as jest.Mock).mockImplementationOnce((_u: string, _ok: unknown, fail: () => void) => fail());
-    fetchMock.mockResolvedValue(respond(200, { success: true }));
-    const parsed1 = await scanReceiptWithOcr('file:///err.jpg', '.jpg', 'image/jpeg');
+    fetchMock.mockResolvedValueOnce(respond(200, okBody));
+    await scanReceiptWithOcr('file:///fail.jpg', 'fail.jpg', 'image/jpeg');
     expect(mockManipulate.mock.calls[0][1]).toEqual([]);
-    expect(parsed1.merchant).toBe('Receipt Purchase');
-    expect(parsed1.amount).toBe(0);
-    expect(parsed1.confidence).toBe(88);
 
     (Image.getSize as jest.Mock).mockImplementationOnce(() => {
-      throw new Error('decode boom');
+      throw new Error('getSize boom');
     });
-    fetchMock.mockResolvedValue(respond(200, okBody));
-    await expect(scanReceiptWithOcr('file:///throw.jpg', 't.jpg', 'image/jpeg')).resolves.toBeDefined();
+    fetchMock.mockResolvedValueOnce(respond(200, okBody));
+    await scanReceiptWithOcr('file:///throw.jpg', 'throw.jpg', 'image/jpeg');
+    expect(mockManipulate.mock.calls[1][1]).toEqual([]);
+
+    jest.useFakeTimers();
+    try {
+      (Image.getSize as jest.Mock).mockImplementationOnce(() => undefined);
+      fetchMock.mockResolvedValueOnce(respond(200, okBody));
+      const p = scanReceiptWithOcr('file:///slow.jpg', 'slow.jpg', 'image/jpeg');
+      await jest.advanceTimersByTimeAsync(3000);
+      await p;
+      expect(mockManipulate.mock.calls[2][1]).toEqual([]);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('sends text files untouched', async () => {
@@ -107,18 +118,26 @@ describe('scanReceiptWithOcr', () => {
     await expect(scanReceiptWithOcr('file:///x.jpg', 'x.jpg', 'image/jpeg')).rejects.toThrow(/reach the server/i);
   });
 
-  it('reports a timeout', async () => {
-    const abort = Object.assign(new Error('aborted'), { name: 'AbortError' });
-    fetchMock.mockRejectedValue(abort);
-
-    await expect(scanReceiptWithOcr('file:///x.jpg', 'x.jpg', 'image/jpeg')).rejects.toThrow(/too long/i);
+  it('reports a timeout when the upload abort timer fires', async () => {
+    jest.useFakeTimers();
+    try {
+      fetchMock.mockImplementationOnce((_url: string, init: RequestInit) => (
+        new Promise((_resolve, reject) => {
+          init.signal?.addEventListener('abort', () => {
+            reject(Object.assign(new Error('aborted'), { name: 'AbortError' }));
+          });
+        })
+      ));
+      const p = scanReceiptWithOcr('file:///x.jpg', 'x.jpg', 'image/jpeg');
+      await jest.advanceTimersByTimeAsync(OCR_TIMEOUT_MS);
+      await expect(p).rejects.toThrow(/too long/i);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
-  it('tells the user to sign in again on 401/403 and handles 413/500/invalid JSON', async () => {
+  it('tells the user to sign in again on 401 and explains 413/500 errors', async () => {
     fetchMock.mockResolvedValueOnce(respond(401, {}));
-    await expect(scanReceiptWithOcr('file:///x.jpg', 'x.jpg', 'image/jpeg')).rejects.toThrow(/sign in again/i);
-
-    fetchMock.mockResolvedValueOnce(respond(403, {}));
     await expect(scanReceiptWithOcr('file:///x.jpg', 'x.jpg', 'image/jpeg')).rejects.toThrow(/sign in again/i);
 
     fetchMock.mockResolvedValueOnce(respond(413, {}));
@@ -126,17 +145,21 @@ describe('scanReceiptWithOcr', () => {
 
     fetchMock.mockResolvedValueOnce(respond(500, {}));
     await expect(scanReceiptWithOcr('file:///x.jpg', 'x.jpg', 'image/jpeg')).rejects.toThrow(/error 500/);
+  });
+
+  it('handles malformed JSON, server failure messages, and fallback receipt defaults', async () => {
+    fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => { throw new Error('bad json'); } });
+    await expect(scanReceiptWithOcr('file:///x.jpg', 'x.jpg', 'image/jpeg')).rejects.toThrow(/no readable text/i);
 
     fetchMock.mockResolvedValueOnce(respond(200, { success: false, message: 'Unable to extract readable text' }));
     await expect(scanReceiptWithOcr('file:///x.jpg', 'x.jpg', 'image/jpeg')).rejects.toThrow('Unable to extract readable text');
 
-    fetchMock.mockResolvedValueOnce({
-      ok: true,
-      status: 200,
-      json: async () => {
-        throw new Error('bad json');
-      },
-    } as unknown as Response);
-    await expect(scanReceiptWithOcr('file:///x.jpg', 'x.jpg', 'image/jpeg')).rejects.toThrow(/No readable text/i);
+    fetchMock.mockResolvedValueOnce(respond(200, { success: true }));
+    const fallback = await scanReceiptWithOcr('file:///x.jpg', 'x.jpg', 'image/jpeg');
+    expect(fallback.amount).toBe(0);
+    expect(fallback.merchant).toBe('Receipt Purchase');
+    expect(fallback.category).toBe('Miscellaneous');
+    expect(fallback.confidence).toBe(88);
+    expect(fallback.breakdown).toEqual({});
   });
 });

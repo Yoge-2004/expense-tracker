@@ -1,7 +1,7 @@
 /**
  * @file apiClient.test.ts
  * @description Unit tests for central `apiRequest()` covering GET cache hits, 204/plain-text
- * responses, 503 GET retry backoff, caller abort vs timeout, network offline, and 401 purge rules.
+ * responses, 503 GET retry backoff, caller abort vs timeout, FormData, network offline, and 401 purge rules.
  */
 
 jest.mock('../services/api/sessionStore', () => ({
@@ -25,15 +25,17 @@ jest.mock('../services/api/serverConfig', () => ({
   setCustomServerUrl: jest.fn(),
 }));
 
-import { apiRequest, clearSession, invalidateApiCache, notifySessionExpired } from '../services/api';
+import { apiRequest, clearSession, getSession, invalidateApiCache, notifySessionExpired } from '../services/api';
 import { waitForRetry } from '../services/api/apiHealth';
 
 const mockWait = waitForRetry as unknown as jest.Mock;
 const mockClear = clearSession as unknown as jest.Mock;
 const mockNotify = notifySessionExpired as unknown as jest.Mock;
+const mockGetSession = getSession as unknown as jest.Mock;
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockGetSession.mockResolvedValue({ token: 'jwt-1' });
   invalidateApiCache();
   global.fetch = jest.fn() as unknown as typeof fetch;
 });
@@ -75,7 +77,7 @@ describe('apiRequest resilience & caching', () => {
     (global.fetch as jest.Mock).mockRejectedValueOnce(abortErr);
     await expect(apiRequest('/cancel', { signal: ac.signal })).rejects.toMatchObject({ code: 'UNKNOWN' });
 
-    (global.fetch as jest.Mock).mockRejectedValueOnce(new Error('Network down'));
+    (global.fetch as jest.Mock).mockRejectedValueOnce('non-error failure');
     await expect(apiRequest('/off')).rejects.toMatchObject({ code: 'NETWORK_OFFLINE' });
   });
 
@@ -88,5 +90,43 @@ describe('apiRequest resilience & caching', () => {
     (global.fetch as jest.Mock).mockResolvedValueOnce({ ok: false, status: 401, text: async () => '{"message":"bad"}' });
     await expect(apiRequest('/auth/login', { method: 'POST' })).rejects.toMatchObject({ status: 401 });
     expect(mockClear).toHaveBeenCalledTimes(1);
+  });
+
+  it('wires mid-flight external abort, omits JSON header for FormData, and omits auth when token is absent', async () => {
+    mockGetSession.mockResolvedValueOnce({ token: null });
+    const ac = new AbortController();
+    (global.fetch as jest.Mock).mockImplementationOnce((_url: string, init: RequestInit) => {
+      const headers = init.headers as Headers;
+      expect(headers.has('Authorization')).toBe(false);
+      expect(headers.has('Content-Type')).toBe(false);
+      ac.abort();
+      expect(init.signal?.aborted).toBe(true);
+      return Promise.reject(Object.assign(new Error('aborted'), { name: 'AbortError' }));
+    });
+    const form = new FormData();
+    await expect(apiRequest('/upload', { method: 'POST', body: form, signal: ac.signal })).rejects.toMatchObject({
+      code: 'UNKNOWN',
+    });
+  });
+
+  it('aborts request automatically when the 15s timeout timer fires', async () => {
+    jest.useFakeTimers();
+    try {
+      let capturedSignal: AbortSignal | undefined;
+      (global.fetch as jest.Mock).mockImplementationOnce((_url: string, init: RequestInit) => {
+        capturedSignal = init.signal as AbortSignal;
+        return new Promise((_resolve, reject) => {
+          capturedSignal?.addEventListener('abort', () => {
+            reject(Object.assign(new Error('aborted'), { name: 'AbortError' }));
+          });
+        });
+      });
+      const promise = apiRequest('/hung', { skipCache: true });
+      await jest.advanceTimersByTimeAsync(15000);
+      await expect(promise).rejects.toMatchObject({ code: 'TIMEOUT' });
+      expect(capturedSignal?.aborted).toBe(true);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 });
