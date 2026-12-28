@@ -1,3 +1,8 @@
+/**
+ * @file receiptOcrScan.test.ts
+ * @description Unit tests for `scanReceiptWithOcr` covering image resizing, error fallback,
+ * timeout/network errors, HTTP status handling, and malformed JSON/field defaults.
+ */
 import { Image } from 'react-native';
 
 const mockManipulate = jest.fn();
@@ -62,6 +67,22 @@ describe('scanReceiptWithOcr', () => {
     expect(mockManipulate.mock.calls[0][1]).toEqual([]);
   });
 
+  it('falls back to unresized manipulation when Image.getSize fails or throws', async () => {
+    (Image.getSize as jest.Mock).mockImplementationOnce((_u: string, _ok: unknown, fail: () => void) => fail());
+    fetchMock.mockResolvedValue(respond(200, { success: true }));
+    const parsed1 = await scanReceiptWithOcr('file:///err.jpg', '.jpg', 'image/jpeg');
+    expect(mockManipulate.mock.calls[0][1]).toEqual([]);
+    expect(parsed1.merchant).toBe('Receipt Purchase');
+    expect(parsed1.amount).toBe(0);
+    expect(parsed1.confidence).toBe(88);
+
+    (Image.getSize as jest.Mock).mockImplementationOnce(() => {
+      throw new Error('decode boom');
+    });
+    fetchMock.mockResolvedValue(respond(200, okBody));
+    await expect(scanReceiptWithOcr('file:///throw.jpg', 't.jpg', 'image/jpeg')).resolves.toBeDefined();
+  });
+
   it('sends text files untouched', async () => {
     fetchMock.mockResolvedValue(respond(200, okBody));
 
@@ -71,11 +92,13 @@ describe('scanReceiptWithOcr', () => {
   });
 
   it('uploads the original when the image cannot be processed', async () => {
+    const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
     mockManipulate.mockRejectedValue(new Error('bad image'));
     fetchMock.mockResolvedValue(respond(200, okBody));
 
     await expect(scanReceiptWithOcr('file:///x.png', 'x.png', 'image/png')).resolves.toBeDefined();
     expect(fetchMock).toHaveBeenCalledTimes(1);
+    warnSpy.mockRestore();
   });
 
   it('reports a network failure instead of returning a sample receipt', async () => {
@@ -91,27 +114,29 @@ describe('scanReceiptWithOcr', () => {
     await expect(scanReceiptWithOcr('file:///x.jpg', 'x.jpg', 'image/jpeg')).rejects.toThrow(/too long/i);
   });
 
-  it('tells the user to sign in again on 401', async () => {
-    fetchMock.mockResolvedValue(respond(401, {}));
-
+  it('tells the user to sign in again on 401/403 and handles 413/500/invalid JSON', async () => {
+    fetchMock.mockResolvedValueOnce(respond(401, {}));
     await expect(scanReceiptWithOcr('file:///x.jpg', 'x.jpg', 'image/jpeg')).rejects.toThrow(/sign in again/i);
-  });
 
-  it('explains an oversized upload on 413', async () => {
-    fetchMock.mockResolvedValue(respond(413, {}));
+    fetchMock.mockResolvedValueOnce(respond(403, {}));
+    await expect(scanReceiptWithOcr('file:///x.jpg', 'x.jpg', 'image/jpeg')).rejects.toThrow(/sign in again/i);
 
+    fetchMock.mockResolvedValueOnce(respond(413, {}));
     await expect(scanReceiptWithOcr('file:///x.jpg', 'x.jpg', 'image/jpeg')).rejects.toThrow(/too large/i);
-  });
 
-  it("passes on the server's message when nothing readable was found", async () => {
-    fetchMock.mockResolvedValue(respond(200, { success: false, message: 'Unable to extract readable text' }));
-
-    await expect(scanReceiptWithOcr('file:///x.jpg', 'x.jpg', 'image/jpeg')).rejects.toThrow('Unable to extract readable text');
-  });
-
-  it('reports a server error with its status code', async () => {
-    fetchMock.mockResolvedValue(respond(500, {}));
-
+    fetchMock.mockResolvedValueOnce(respond(500, {}));
     await expect(scanReceiptWithOcr('file:///x.jpg', 'x.jpg', 'image/jpeg')).rejects.toThrow(/error 500/);
+
+    fetchMock.mockResolvedValueOnce(respond(200, { success: false, message: 'Unable to extract readable text' }));
+    await expect(scanReceiptWithOcr('file:///x.jpg', 'x.jpg', 'image/jpeg')).rejects.toThrow('Unable to extract readable text');
+
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: async () => {
+        throw new Error('bad json');
+      },
+    } as unknown as Response);
+    await expect(scanReceiptWithOcr('file:///x.jpg', 'x.jpg', 'image/jpeg')).rejects.toThrow(/No readable text/i);
   });
 });

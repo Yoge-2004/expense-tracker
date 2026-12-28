@@ -1,7 +1,7 @@
 /**
  * @file apkDownloader.test.ts
  * @description Unit tests for APK warm-up, existing APK detection, native & JS fallback
- * downloads, progress fan-out, and Android installer bridge.
+ * downloads, in-flight deduplication, progress fan-out, and Android installer bridge.
  */
 
 const mockListeners: Record<string, (ev: Record<string, unknown>) => void> = {};
@@ -143,14 +143,37 @@ describe('downloadUpdateApk', () => {
     );
   });
 
-  it('returns immediately when verified APK already exists', async () => {
+  it('returns immediately when verified APK already exists and removes listener', async () => {
     const listener = jest.fn();
+    const onProgress = jest.fn();
     const unsub = addDownloadProgressListener(listener);
     mockNative.checkExistingApk.mockReturnValueOnce('file:///cached.apk');
-    const uri = await downloadUpdateApk(TRUSTED_URL, undefined, 4096);
+    const uri = await downloadUpdateApk(TRUSTED_URL, onProgress, 4096);
     expect(uri).toBe('file:///cached.apk');
     expect(listener).toHaveBeenCalledWith(expect.objectContaining({ percent: 100, stage: 'ready' }));
+    expect(onProgress).toHaveBeenCalledWith(expect.objectContaining({ percent: 100, stage: 'ready' }));
     unsub();
+  });
+
+  it('deduplicates concurrent downloads and reports active URL match', async () => {
+    const onProgress2 = jest.fn();
+    let triggerDone: (() => void) | undefined;
+    mockNative.startApkDownload.mockImplementationOnce(() => {
+      triggerDone = () => mockListeners.onUpdateDownloadComplete({ fileUri: 'file:///shared.apk' });
+    });
+
+    const p1 = downloadUpdateApk(TRUSTED_URL, undefined, 100, '1.0.0');
+    await Promise.resolve();
+    expect(isUpdateDownloadActive(TRUSTED_URL)).toBe(true);
+    expect(isUpdateDownloadActive('https://github.com/other.apk')).toBe(false);
+
+    const p2 = downloadUpdateApk(TRUSTED_URL, onProgress2, 100, '1.0.0');
+    await Promise.resolve();
+    triggerDone?.();
+    const [r1, r2] = await Promise.all([p1, p2]);
+    expect(r1).toBe('file:///shared.apk');
+    expect(r2).toBe('file:///shared.apk');
+    expect(mockNative.startApkDownload).toHaveBeenCalledTimes(1);
   });
 
   it('completes native Android download and broadcasts progress', async () => {
