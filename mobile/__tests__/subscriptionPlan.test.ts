@@ -21,6 +21,7 @@ describe('upcomingSubscriptionCharges', () => {
     expect(
       upcomingSubscriptionCharges([{ amount: '100', nextDueDate: '2026-11-20' }], TODAY)
     ).toEqual({ total: 100, count: 1 });
+    expect(upcomingSubscriptionCharges([])).toEqual({ total: 0, count: 0 });
   });
 
   it('ignores due today/earlier, next month, invalid dates, and non-positive amounts', () => {
@@ -38,16 +39,22 @@ describe('upcomingSubscriptionCharges', () => {
     expect(r).toEqual({ total: 0, count: 0 });
   });
 
-  it('counts every DAILY, WEEKLY, BI_WEEKLY, QUARTERLY, SEMI_ANNUALLY, YEARLY, and CUSTOM occurrence', () => {
+  it('counts every DAILY, WEEKLY, BI_WEEKLY/BIWEEKLY, QUARTERLY, SEMI_ANNUALLY aliases, YEARLY, and CUSTOM occurrence', () => {
     expect(upcomingSubscriptionCharges([{ amount: 10, frequency: 'DAILY', nextDueDate: '2026-11-28' }], TODAY))
       .toEqual({ total: 30, count: 3 });
     expect(upcomingSubscriptionCharges([{ amount: 50, frequency: 'WEEKLY', nextDueDate: '2026-11-12' }], TODAY))
       .toEqual({ total: 150, count: 3 });
     expect(upcomingSubscriptionCharges([{ amount: 100, frequency: 'BI_WEEKLY', nextDueDate: '2026-11-11' }], TODAY))
       .toEqual({ total: 200, count: 2 });
+    expect(upcomingSubscriptionCharges([{ amount: 100, frequency: 'BIWEEKLY', nextDueDate: '2026-11-11' }], TODAY))
+      .toEqual({ total: 200, count: 2 });
     expect(upcomingSubscriptionCharges([{ amount: 300, frequency: 'QUARTERLY', nextDueDate: '2026-11-15' }], TODAY))
       .toEqual({ total: 300, count: 1 });
     expect(upcomingSubscriptionCharges([{ amount: 600, frequency: 'SEMI_ANNUALLY', nextDueDate: '2026-11-15' }], TODAY))
+      .toEqual({ total: 600, count: 1 });
+    expect(upcomingSubscriptionCharges([{ amount: 600, frequency: 'SEMIANNUAL', nextDueDate: '2026-11-15' }], TODAY))
+      .toEqual({ total: 600, count: 1 });
+    expect(upcomingSubscriptionCharges([{ amount: 600, frequency: 'HALF_YEARLY', nextDueDate: '2026-11-15' }], TODAY))
       .toEqual({ total: 600, count: 1 });
     expect(upcomingSubscriptionCharges([{ amount: 1200, frequency: 'YEARLY', nextDueDate: '2026-11-15' }], TODAY))
       .toEqual({ total: 1200, count: 1 });
@@ -75,17 +82,19 @@ describe('forecastMonth', () => {
     expect(r.upcomingSubscriptions).toBe(300);
   });
 
-  it('with no subscriptions it is spent so far plus the daily pace', () => {
+  it('with no subscriptions it is spent so far plus the daily pace and handles defaults', () => {
     const r = forecastMonth([{ amount: 1000, description: 'Rent' }], 1000, [], TODAY);
     expect(r.forecast).toBe(1000 + 100 * 20);
+    expect(forecastMonth([], 0, []).upcomingCount).toBe(0);
   });
 });
 
 describe('isSubscriptionExpense', () => {
-  it('recognises flagged and auto-created expenses', () => {
+  it('recognises flagged and auto-created expenses and handles missing descriptions', () => {
     expect(isSubscriptionExpense({ description: 'Gym (Auto)' })).toBe(true);
     expect(isSubscriptionExpense({ description: 'Gym', recurring: true })).toBe(true);
     expect(isSubscriptionExpense({ description: 'Gym', isRecurring: true })).toBe(true);
     expect(isSubscriptionExpense({ description: 'Coffee' })).toBe(false);
+    expect(isSubscriptionExpense({})).toBe(false);
   });
 });

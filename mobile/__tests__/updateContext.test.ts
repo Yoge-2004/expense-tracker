@@ -2,7 +2,7 @@
  * @file updateContext.test.ts
  * @description Pure Node Jest tests for `UpdateProvider` and `useUpdate` covering
  * default context callbacks, prompt visibility, setup-only mode, download lifecycle, cancellation,
- * install errors, and auto-update toggles.
+ * non-Error fallbacks, install errors, and auto-update toggles.
  */
 
 const mockStates: unknown[] = [];
@@ -98,6 +98,8 @@ describe('UpdateContext', () => {
 
   it('manages prompt visibility, onboarding dismissal, setup-only prompt, and auto-update settings', async () => {
     const ctx = renderProvider();
+    await ctx.startDownload(); // no-op when info is null
+    await ctx.installNow(); // no-op when readyFileUri is null
     ctx.openPrompt();
     expect(mockStates[1]).toBe(true);
     ctx.closePrompt();
@@ -121,7 +123,7 @@ describe('UpdateContext', () => {
     expect(mockSetAutoUpdateConfig).toHaveBeenCalledWith({ wifiOnly: false });
   });
 
-  it('handles APK download success, missing apkSize, error, cancel, and installNow error recovery', async () => {
+  it('handles APK download success, missing apkSize, error/non-Error, cancel, and installNow recovery', async () => {
     mockStates[0] = {
       hasUpdate: true,
       currentVersion: '1.0.4',
@@ -138,9 +140,19 @@ describe('UpdateContext', () => {
     expect(mockStates[5]).toBe('file:///tmp/app.apk');
     expect(mockStates[2]).toBe(false);
 
+    const promptWithInfo = renderProviderEl().props.children[1] as {
+      props: { setupOnly: boolean; onClose: () => void };
+    };
+    expect(promptWithInfo.props.setupOnly).toBe(false);
+    promptWithInfo.props.onClose();
+
     mockDownloadApk.mockRejectedValueOnce(new Error('offline'));
     await ctx.startDownload();
     expect(mockStates[4]).toBe('offline');
+
+    mockDownloadApk.mockRejectedValueOnce('raw download failure');
+    await ctx.startDownload();
+    expect(mockStates[4]).toBe('The download did not finish.');
 
     ctx.cancelDownload();
     expect(mockCancelDownload).toHaveBeenCalledTimes(1);
@@ -150,6 +162,10 @@ describe('UpdateContext', () => {
     mockInstallApk.mockRejectedValueOnce(new Error('installer blocked'));
     await renderProvider().installNow();
     expect(mockStates[4]).toBe('installer blocked');
+
+    mockInstallApk.mockRejectedValueOnce('raw install failure');
+    await renderProvider().installNow();
+    expect(mockStates[4]).toBe('Could not launch package installer.');
 
     renderProvider().dismissError();
     expect(mockStates[4]).toBeNull();
