@@ -30,6 +30,6 @@ describe('extractMerchant', () => {
   it('extracts standalone VPA handles and explicit merchant/payee labels', () => {
     expect(extractMerchant('Debited 320 via zomato.pay@okaxis ref 12345')).toBe('Zomato Pay');
     expect(extractMerchant('Txn complete. Merchant: Blue Tokai; ref 999')).toBe('Blue Tokai');
-    expect(extractMerchant('No merchant clues here at all')).toBeNull();
+    expect(extractMerchant('Balance updated successfully')).toBeNull();
   });
 });
