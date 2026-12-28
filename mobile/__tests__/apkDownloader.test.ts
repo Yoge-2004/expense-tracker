@@ -159,22 +159,27 @@ describe('downloadUpdateApk', () => {
 
   it('completes native Android download, deduplicates concurrent calls, and broadcasts progress', async () => {
     const onProgress = jest.fn();
+    mockNative.startApkDownload.mockImplementationOnce(() => {
+      mockListeners.onUpdateDownloadProgress({
+        downloadedBytes: 50,
+        totalBytes: 100,
+        percent: 50,
+        bytesPerSecond: 1024,
+        etaSeconds: 2,
+        stage: 'downloading',
+      });
+      queueMicrotask(() => {
+        expect(isUpdateDownloadActive(TRUSTED_URL)).toBe(true);
+        expect(isUpdateDownloadActive(OTHER_URL)).toBe(false);
+        mockListeners.onUpdateDownloadComplete({ fileUri: 'file:///done.apk' });
+      });
+    });
     const p1 = downloadUpdateApk(TRUSTED_URL, onProgress, 100, '1.0.0');
     const p2 = downloadUpdateApk(TRUSTED_URL, jest.fn(), 100, '1.0.0');
-    expect(isUpdateDownloadActive(TRUSTED_URL)).toBe(true);
-    expect(isUpdateDownloadActive(OTHER_URL)).toBe(false);
-    mockListeners.onUpdateDownloadProgress({
-      downloadedBytes: 50,
-      totalBytes: 100,
-      percent: 50,
-      bytesPerSecond: 1024,
-      etaSeconds: 2,
-      stage: 'downloading',
-    });
-    mockListeners.onUpdateDownloadComplete({ fileUri: 'file:///done.apk' });
     const [u1, u2] = await Promise.all([p1, p2]);
     expect(u1).toBe('file:///done.apk');
     expect(u2).toBe('file:///done.apk');
+    expect(mockNative.startApkDownload).toHaveBeenCalledTimes(1);
     expect(onProgress).toHaveBeenCalledWith(
       expect.objectContaining({ percent: 50, bytesPerSecond: 1024, etaSeconds: 2, stage: 'downloading' })
     );

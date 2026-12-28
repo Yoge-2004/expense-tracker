@@ -116,13 +116,13 @@ describe('notificationCapture service', () => {
     mockGetSession.mockRejectedValueOnce(new Error('no session'));
     expect(await processCapturedNotifications()).toBe(0);
 
-    mockGetSession.mockResolvedValueOnce({ userId: 'sess-user' });
-    expect(await processCapturedNotifications()).toBe(0);
-    expect(mockGetSession).toHaveBeenCalled();
-
     mockNative.triggerBackgroundSync.mockReturnValueOnce(true);
     expect(await processCapturedNotifications('user-1')).toBe(0);
     expect(mockNative.drainQueue).not.toHaveBeenCalled();
+
+    mockGetSession.mockResolvedValueOnce({ userId: 'sess-user' });
+    expect(await processCapturedNotifications()).toBe(0);
+    expect(mockGetSession).toHaveBeenCalled();
 
     mockNative.triggerBackgroundSync.mockImplementationOnce(() => {
       throw new Error('old bridge');

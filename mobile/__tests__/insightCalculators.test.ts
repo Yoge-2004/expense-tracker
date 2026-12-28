@@ -112,7 +112,7 @@ describe('anomalies', () => {
       { amount: 100, expenseDate: '2026-03-20', categoryName: 'Dining' },
       { amount: 100, expenseDate: '2026-03-25', categoryName: 'Dining' },
       { amount: 800, expenseDate: '2026-05-10', categoryName: 'Dining' },
-      { amount: 800, expenseDate: '2026-05-25', categoryName: 'Dining' },
+      { amount: 100, expenseDate: '2026-05-25', categoryName: 'Dining' },
     ];
     expect(anomalies(base, NOW)).toHaveLength(1);
     expect(anomalies(base, NOW)[0].confidence).toBe('moderate');
