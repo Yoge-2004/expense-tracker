@@ -1,6 +1,7 @@
 /**
  * @file apiHealth.test.ts
- * @description Unit tests for retry backoff, backend health probe, and architecture metadata fetcher.
+ * @description Unit tests for retry backoff, backend health probe (including timeout abort),
+ * and architecture metadata fetcher (including timeout abort and offline fallback).
  */
 
 jest.mock('../services/api/serverConfig', () => ({
@@ -62,7 +63,7 @@ describe('checkServerHealth', () => {
     expect(await checkServerHealth()).toBe(true);
   });
 
-  it('returns false on non-OK response, DOWN status, or fetch error', async () => {
+  it('returns false on non-OK response, DOWN status, fetch error, or 5s timeout abort', async () => {
     mockFetch.mockResolvedValueOnce({ ok: false });
     expect(await checkServerHealth()).toBe(false);
 
@@ -74,6 +75,21 @@ describe('checkServerHealth', () => {
 
     mockFetch.mockRejectedValueOnce(new Error('network down'));
     expect(await checkServerHealth()).toBe(false);
+
+    jest.useFakeTimers();
+    try {
+      mockFetch.mockImplementationOnce(
+        (_url: string, opts: { signal: AbortSignal }) =>
+          new Promise((_resolve, reject) => {
+            opts.signal.addEventListener('abort', () => reject(new Error('aborted')));
+          })
+      );
+      const p = checkServerHealth();
+      jest.advanceTimersByTime(5000);
+      expect(await p).toBe(false);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 });
 
@@ -94,7 +110,7 @@ describe('fetchSystemArchitecture', () => {
     expect(await fetchSystemArchitecture()).toEqual(spec);
   });
 
-  it('falls back to baseline metadata on missing field, non-OK, or fetch error', async () => {
+  it('falls back to baseline metadata on missing field, non-OK, fetch error, or 4s timeout abort', async () => {
     mockFetch.mockResolvedValueOnce({
       ok: true,
       json: async () => ({}),
@@ -110,5 +126,20 @@ describe('fetchSystemArchitecture', () => {
     mockFetch.mockRejectedValueOnce(new Error('offline'));
     const fallback3 = await fetchSystemArchitecture();
     expect(fallback3.apachePoiVersion).toBe('6.0.0');
+
+    jest.useFakeTimers();
+    try {
+      mockFetch.mockImplementationOnce(
+        (_url: string, opts: { signal: AbortSignal }) =>
+          new Promise((_resolve, reject) => {
+            opts.signal.addEventListener('abort', () => reject(new Error('aborted')));
+          })
+      );
+      const p = fetchSystemArchitecture();
+      jest.advanceTimersByTime(4000);
+      expect((await p).springBootVersion).toBe('4.2.1');
+    } finally {
+      jest.useRealTimers();
+    }
   });
 });

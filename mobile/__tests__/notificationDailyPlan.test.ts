@@ -1,7 +1,7 @@
 /**
  * @file notificationDailyPlan.test.ts
  * @description Unit tests for notification amount formatting, Android channel setup,
- * permission requests, and rolling 7-day daily check-in reminder scheduling.
+ * permission requests, cancel error recovery, and rolling 7-day daily check-in reminder scheduling.
  */
 
 jest.mock('react-native', () => {
@@ -79,10 +79,14 @@ describe('formatNotificationAmount', () => {
 });
 
 describe('ensureNotificationChannelsWithDeps', () => {
-  it('registers all 3 channels on Android and skips on iOS or Expo Go', async () => {
+  it('registers all 3 channels on Android, tolerates rejections, and skips on iOS or Expo Go', async () => {
     const n = makeNotificationsMock();
     await ensureNotificationChannelsWithDeps(false, n as unknown as typeof NotificationsType);
     expect(n.setNotificationChannelAsync).toHaveBeenCalledTimes(3);
+    n.setNotificationChannelAsync.mockRejectedValue(new Error('channel err'));
+    await expect(
+      ensureNotificationChannelsWithDeps(false, n as unknown as typeof NotificationsType)
+    ).resolves.toBeUndefined();
     n.setNotificationChannelAsync.mockClear();
     await ensureNotificationChannelsWithDeps(true, n as unknown as typeof NotificationsType);
     expect(n.setNotificationChannelAsync).not.toHaveBeenCalled();
@@ -97,13 +101,15 @@ describe('requestNotificationPermissionsWithDeps', () => {
     expect(await requestNotificationPermissionsWithDeps(true, null)).toBe(false);
   });
 
-  it('returns true when already granted and requests permission when not granted', async () => {
+  it('returns true when already granted, requests when needed, and skips channels on iOS', async () => {
     const n = makeNotificationsMock();
     expect(await requestNotificationPermissionsWithDeps(false, n as unknown as typeof NotificationsType)).toBe(true);
     expect(n.requestPermissionsAsync).not.toHaveBeenCalled();
     n.getPermissionsAsync.mockResolvedValueOnce({ granted: false });
     n.requestPermissionsAsync.mockResolvedValueOnce({ granted: false, ios: { status: 3 } });
+    mockPlatform.OS = 'ios';
     expect(await requestNotificationPermissionsWithDeps(false, n as unknown as typeof NotificationsType)).toBe(true);
+    expect(n.setNotificationChannelAsync).not.toHaveBeenCalled();
   });
 
   it('returns false on error', async () => {
@@ -116,17 +122,26 @@ describe('requestNotificationPermissionsWithDeps', () => {
 });
 
 describe('cancel & schedule daily reminders', () => {
-  it('cancels legacy and natural daily reminders and sets flag false', async () => {
+  it('cancels legacy and natural daily reminders, tolerates API errors, and sets flag false', async () => {
     const n = makeNotificationsMock();
     await cancelDailyExpenseRemindersWithDeps(false, n as unknown as typeof NotificationsType);
     expect(n.cancelScheduledNotificationAsync).toHaveBeenCalledWith('natural_daily_1');
     expect(n.cancelScheduledNotificationAsync).not.toHaveBeenCalledWith('other_notif');
     expect(mockAsyncStorage.setItem).toHaveBeenCalledWith(REMINDERS_STORAGE_KEY, 'false');
+
+    const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    n.cancelScheduledNotificationAsync.mockRejectedValue(new Error('cancel err'));
+    n.getAllScheduledNotificationsAsync.mockRejectedValueOnce(new Error('list err'));
+    mockAsyncStorage.setItem.mockRejectedValueOnce(new Error('storage err'));
+    await cancelDailyExpenseRemindersWithDeps(false, n as unknown as typeof NotificationsType);
+    expect(warnSpy).toHaveBeenCalled();
+    warnSpy.mockRestore();
+
     await cancelDailyExpenseRemindersWithDeps(true, null);
     expect(mockAsyncStorage.setItem).toHaveBeenCalledWith(REMINDERS_STORAGE_KEY, 'false');
   });
 
-  it('schedules natural daily plan and stores enabled flag', async () => {
+  it('schedules natural daily plan on Android and iOS and stores enabled flag', async () => {
     const n = makeNotificationsMock();
     const ok = await scheduleDailyExpenseRemindersWithDeps({
       isExpoGo: false,
@@ -138,9 +153,26 @@ describe('cancel & schedule daily reminders', () => {
       expect.objectContaining({ identifier: 'natural_daily_1', trigger: expect.objectContaining({ type: 'date' }) })
     );
     expect(mockAsyncStorage.setItem).toHaveBeenCalledWith(REMINDERS_STORAGE_KEY, 'true');
+
+    mockPlatform.OS = 'ios';
+    expect(
+      await scheduleDailyExpenseRemindersWithDeps({
+        isExpoGo: false,
+        Notifications: n as unknown as typeof NotificationsType,
+        resolveNotificationSound: async () => undefined,
+      })
+    ).toBe(true);
   });
 
-  it('returns false when permission denied or scheduling throws', async () => {
+  it('returns false in Expo Go, when permission denied, or when scheduling throws', async () => {
+    expect(
+      await scheduleDailyExpenseRemindersWithDeps({
+        isExpoGo: true,
+        Notifications: null,
+        resolveNotificationSound: async () => undefined,
+      })
+    ).toBe(false);
+
     const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
     const n = makeNotificationsMock();
     n.getPermissionsAsync.mockResolvedValueOnce({ granted: false });

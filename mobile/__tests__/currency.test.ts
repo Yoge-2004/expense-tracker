@@ -1,7 +1,7 @@
 /**
  * @file currency.test.ts
  * @description Unit tests for currency symbol lookup, localized amount formatting,
- * cached exchange rate retrieval, live fetch fallback, and static INR cross-rates.
+ * cached exchange rate retrieval, live fetch timeout/fallback, and static INR cross-rates.
  */
 
 jest.mock('@react-native-async-storage/async-storage', () => ({
@@ -46,10 +46,11 @@ describe('getCurrencySymbol & formatCurrencyAmount', () => {
     expect(getCurrencySymbol('xyz')).toBe('XYZ');
   });
 
-  it('formats numeric, string, invalid, and decimal amounts safely', () => {
+  it('formats numeric, string, invalid, empty, and decimal amounts safely', () => {
     expect(formatCurrencyAmount(24800, 'INR', 0)).toBe('₹24,800');
     expect(formatCurrencyAmount('1234.5', 'USD', 2)).toBe('$1,234.50');
     expect(formatCurrencyAmount('not-a-number', 'EUR', 0)).toBe('€0');
+    expect(formatCurrencyAmount(null, '')).toBe('₹0');
   });
 
   it('falls back safely when toLocaleString throws', () => {
@@ -57,6 +58,7 @@ describe('getCurrencySymbol & formatCurrencyAmount', () => {
       throw new Error('locale unsupported');
     });
     expect(formatCurrencyAmount(500, 'USD', 0)).toBe('$500');
+    expect(formatCurrencyAmount(null, 'USD', 0)).toBe('$0');
     expect(console.warn).toHaveBeenCalled();
     spy.mockRestore();
   });
@@ -101,7 +103,7 @@ describe('getExchangeRate', () => {
     expect(console.debug).toHaveBeenCalled();
   });
 
-  it('falls back to static INR cross-rate or 1 when live fetch fails or omits target', async () => {
+  it('falls back to static INR cross-rate or 1 on fetch failure, timeout, empty codes, or missing target', async () => {
     (global.fetch as jest.Mock).mockRejectedValueOnce(new Error('network down'));
     const usdToEur = await getExchangeRate('USD', 'EUR');
     expect(usdToEur).toBeCloseTo(FALLBACK_TO_INR.USD / FALLBACK_TO_INR.EUR, 6);
@@ -114,5 +116,23 @@ describe('getExchangeRate', () => {
 
     (global.fetch as jest.Mock).mockResolvedValueOnce({ ok: false });
     expect(await getExchangeRate('AAA', 'BBB')).toBe(1);
+
+    (global.fetch as jest.Mock).mockResolvedValueOnce({ ok: false });
+    expect(await getExchangeRate('', '')).toBeCloseTo(FALLBACK_TO_INR.USD, 6);
+
+    jest.useFakeTimers();
+    try {
+      (global.fetch as jest.Mock).mockImplementationOnce(
+        (_url: string, opts: { signal: AbortSignal }) =>
+          new Promise((_resolve, reject) => {
+            opts.signal.addEventListener('abort', () => reject(new Error('aborted')));
+          })
+      );
+      const p = getExchangeRate('USD', 'INR');
+      jest.advanceTimersByTime(5000);
+      expect(await p).toBeCloseTo(FALLBACK_TO_INR.USD, 6);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 });
