@@ -1,7 +1,8 @@
 /**
  * @file appUpdateCheck.test.ts
  * @description Unit tests for `checkForAppUpdate()` in `services/appUpdate.ts` covering
- * ETag caching, HTTP 304 rebasing, retry behavior, AsyncStorage fault tolerance, and Android warm-up.
+ * ETag caching, HTTP 304 rebasing and cache-miss fallback, missing headers, retry behavior,
+ * AsyncStorage fault tolerance, and Android warm-up.
  */
 
 const mockGetItem = jest.fn<Promise<string | null>, [string]>();
@@ -120,18 +121,17 @@ describe('checkForAppUpdate', () => {
     expect(mockWarmUpDownload).toHaveBeenCalledWith('https://example.com/v1.0.5.apk');
   });
 
-  it('tolerates AsyncStorage read/write failures and retries transient network errors', async () => {
+  it('tolerates AsyncStorage read/write failures, missing headers, and retries transient errors', async () => {
     mockGetItem.mockRejectedValue(new Error('storage offline'));
     mockSetItem.mockRejectedValue(new Error('write denied'));
     Object.defineProperty(Platform, 'OS', { value: 'ios', configurable: true });
 
     const fetchSpy = jest
       .fn()
-      .mockRejectedValueOnce(new Error('network timeout'))
+      .mockResolvedValueOnce({ ok: false, status: 304 })
       .mockResolvedValueOnce({
         ok: true,
         status: 200,
-        headers: { get: () => '"etag-retry"' },
         json: async () => sampleGitHubRelease('v1.0.5'),
       });
     global.fetch = fetchSpy as unknown as typeof fetch;

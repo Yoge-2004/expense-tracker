@@ -1,7 +1,9 @@
 /**
  * @file subscriptionPlan.test.ts
- * @description Unit tests for upcomingSubscriptionCharges, forecastMonth, and isSubscriptionExpense.
+ * @description Unit tests for upcoming subscription charge calculation across all cadences,
+ * month-end expense forecasting, and recurring/auto-created expense classification.
  */
+
 import {
   forecastMonth,
   isSubscriptionExpense,
@@ -12,73 +14,47 @@ import {
 const TODAY = new Date(2026, 10, 10);
 
 describe('upcomingSubscriptionCharges', () => {
-  it('counts a monthly charge due later this month', () => {
-    const r = upcomingSubscriptionCharges(
-      [{ amount: 499, frequency: 'MONTHLY', nextDueDate: '2026-11-25' }],
-      TODAY
-    );
-    expect(r).toEqual({ total: 499, count: 1 });
+  it('counts a monthly charge due later this month and defaults missing frequency', () => {
+    expect(
+      upcomingSubscriptionCharges([{ amount: 499, frequency: 'MONTHLY', nextDueDate: '2026-11-25' }], TODAY)
+    ).toEqual({ total: 499, count: 1 });
+    expect(
+      upcomingSubscriptionCharges([{ amount: '100', nextDueDate: '2026-11-20' }], TODAY)
+    ).toEqual({ total: 100, count: 1 });
   });
 
-  it('ignores charges due today or earlier (already recorded as expenses) and next month', () => {
+  it('ignores due today/earlier, next month, invalid dates, and non-positive amounts', () => {
     const r = upcomingSubscriptionCharges(
       [
         { amount: 100, frequency: 'MONTHLY', nextDueDate: '2026-11-10' },
         { amount: 200, frequency: 'MONTHLY', nextDueDate: '2026-11-01' },
         { amount: 300, frequency: 'MONTHLY', nextDueDate: '2026-12-02' },
+        { amount: 100, frequency: 'MONTHLY', nextDueDate: 'bad-date' },
+        { amount: -50, frequency: 'MONTHLY', nextDueDate: '2026-11-20' },
+        { amount: 'NaN', frequency: 'MONTHLY', nextDueDate: '2026-11-20' },
       ],
       TODAY
     );
-    expect(r.total).toBe(0);
+    expect(r).toEqual({ total: 0, count: 0 });
   });
 
-  it('counts every weekly occurrence left in the month', () => {
-    const r = upcomingSubscriptionCharges(
-      [{ amount: 50, frequency: 'WEEKLY', nextDueDate: '2026-11-12' }],
-      TODAY
-    );
-    expect(r).toEqual({ total: 150, count: 3 }); // 12th, 19th, 26th
-  });
-
-  it('honours custom intervals and skips yearly plans not due this month', () => {
-    const r = upcomingSubscriptionCharges(
-      [
-        { amount: 10, frequency: 'CUSTOM', intervalDays: 10, nextDueDate: '2026-11-11' },
-        { amount: 5000, frequency: 'YEARLY', nextDueDate: '2027-02-01' },
-      ],
-      TODAY
-    );
-    expect(r).toEqual({ total: 20, count: 2 }); // 11th and 21st; 1 Dec is next month
-  });
-
-  it('handles DAILY, BI_WEEKLY, QUARTERLY, SEMI_ANNUALLY, YEARLY, and CUSTOM frequencies', () => {
-    const decToday = new Date(2026, 11, 20);
-    const res = upcomingSubscriptionCharges(
-      [
-        { amount: 10, frequency: 'DAILY', nextDueDate: '2026-12-29' }, // 29, 30, 31 => 3
-        { amount: 100, frequency: 'BI_WEEKLY', nextDueDate: '2026-12-21' }, // 21 => 1
-        { amount: 200, frequency: 'QUARTERLY', nextDueDate: '2026-12-22' }, // 22 => 1
-        { amount: 300, frequency: 'SEMI_ANNUALLY', nextDueDate: '2026-12-23' }, // 23 => 1
-        { amount: 400, frequency: 'YEARLY', nextDueDate: '2026-12-24' }, // 24 => 1
-        { amount: 50, frequency: 'CUSTOM', intervalDays: 5, nextDueDate: '2026-12-25' }, // 25, 30 => 2
-      ],
-      decToday
-    );
-    expect(res.count).toBe(9);
-    expect(res.total).toBe(1130);
-  });
-
-  it('skips invalid dates, zero/non-finite amounts, and defaults missing custom interval to 30', () => {
-    const res = upcomingSubscriptionCharges(
-      [
-        { amount: 0, frequency: 'MONTHLY', nextDueDate: '2026-11-25' },
-        { amount: 'bad', frequency: 'MONTHLY', nextDueDate: '2026-11-25' },
-        { amount: 100, frequency: 'MONTHLY', nextDueDate: 'invalid' },
-        { amount: 75, frequency: 'CUSTOM', intervalDays: 0, nextDueDate: '2026-11-15' },
-      ],
-      TODAY
-    );
-    expect(res).toEqual({ total: 75, count: 1 });
+  it('counts every DAILY, WEEKLY, BI_WEEKLY, QUARTERLY, SEMI_ANNUALLY, YEARLY, and CUSTOM occurrence', () => {
+    expect(upcomingSubscriptionCharges([{ amount: 10, frequency: 'DAILY', nextDueDate: '2026-11-28' }], TODAY))
+      .toEqual({ total: 30, count: 3 });
+    expect(upcomingSubscriptionCharges([{ amount: 50, frequency: 'WEEKLY', nextDueDate: '2026-11-12' }], TODAY))
+      .toEqual({ total: 150, count: 3 });
+    expect(upcomingSubscriptionCharges([{ amount: 100, frequency: 'BI_WEEKLY', nextDueDate: '2026-11-11' }], TODAY))
+      .toEqual({ total: 200, count: 2 });
+    expect(upcomingSubscriptionCharges([{ amount: 300, frequency: 'QUARTERLY', nextDueDate: '2026-11-15' }], TODAY))
+      .toEqual({ total: 300, count: 1 });
+    expect(upcomingSubscriptionCharges([{ amount: 600, frequency: 'SEMI_ANNUALLY', nextDueDate: '2026-11-15' }], TODAY))
+      .toEqual({ total: 600, count: 1 });
+    expect(upcomingSubscriptionCharges([{ amount: 1200, frequency: 'YEARLY', nextDueDate: '2026-11-15' }], TODAY))
+      .toEqual({ total: 1200, count: 1 });
+    expect(upcomingSubscriptionCharges([{ amount: 25, frequency: 'CUSTOM', nextDueDate: '2026-11-15' }], TODAY))
+      .toEqual({ total: 25, count: 1 });
+    expect(upcomingSubscriptionCharges([{ amount: 10, frequency: 'CUSTOM', intervalDays: 10, nextDueDate: '2026-11-11' }], TODAY))
+      .toEqual({ total: 20, count: 2 });
   });
 });
 
@@ -94,7 +70,6 @@ describe('forecastMonth', () => {
       [{ amount: 300, frequency: 'MONTHLY', nextDueDate: '2026-11-20' }],
       TODAY
     );
-    // everyday pace = 900 / 10 = 90 per day, 20 days left
     expect(r.everydayPace).toBe(90);
     expect(r.forecast).toBe(1400 + 90 * 20 + 300);
     expect(r.upcomingSubscriptions).toBe(300);

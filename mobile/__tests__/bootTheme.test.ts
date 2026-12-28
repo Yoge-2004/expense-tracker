@@ -1,15 +1,12 @@
 /**
  * @file bootTheme.test.ts
- * @description Unit tests for synchronous boot theme snapshot serialization, validation,
- * native SecureStore read/write dedupe, and web localStorage fallback.
+ * @description Unit tests for synchronous start-up theme snapshot building, validation,
+ * parsing, reading, and deduplicated writing across native SecureStore and web localStorage.
  */
 
 jest.mock('expo-secure-store', () => ({
   getItem: jest.fn(),
   setItem: jest.fn(),
-}));
-jest.mock('react-native', () => ({
-  Platform: { OS: 'android' as string },
 }));
 
 import * as SecureStore from 'expo-secure-store';
@@ -17,61 +14,83 @@ import { Platform } from 'react-native';
 import { buildBootTheme, parseBootTheme, readBootTheme, writeBootTheme } from '../utils/bootTheme';
 
 const mockSecure = SecureStore as unknown as { getItem: jest.Mock; setItem: jest.Mock };
-const mockPlatform = Platform as unknown as { OS: string };
-const validPalette = {
-  primary: '#DAA5CB',
-  primaryGradientEnd: '#B57BA6',
-  accent: '#E8B8DA',
-  highlight: '#F3D5EA',
-  card: '#1C1420',
-  surface: '#120C15',
-  borderAccent: '#3D2B42',
+const palette = {
+  primary: '#112233',
+  primaryGradientEnd: '#223344',
+  accent: '#334455',
+  highlight: '#445566',
+  card: 'rgba(1, 2, 3, 0.9)',
+  surface: '#050505',
+  borderAccent: 'rgba(17, 34, 51, 0.35)',
 };
 
-const origLocalStorage = (globalThis as { localStorage?: Storage }).localStorage;
+const origOS = Platform.OS;
 
 beforeEach(() => {
   jest.clearAllMocks();
-  mockPlatform.OS = 'android';
-  mockSecure.getItem.mockReturnValue(null);
+  Object.defineProperty(Platform, 'OS', { value: 'android', configurable: true });
 });
 
-afterEach(() => {
-  if (origLocalStorage === undefined) {
-    delete (globalThis as { localStorage?: Storage }).localStorage;
-  } else {
-    Object.defineProperty(globalThis, 'localStorage', {
-      value: origLocalStorage,
-      configurable: true,
-      writable: true,
-    });
-  }
+afterAll(() => {
+  Object.defineProperty(Platform, 'OS', { value: origOS, configurable: true });
 });
 
-describe('buildBootTheme & parseBootTheme', () => {
-  it('strips data URIs and oversized URIs while preserving valid palette/background fields', () => {
+describe('buildBootTheme / parseBootTheme', () => {
+  it('round-trips theme, palette, custom flag and a wallpaper path', () => {
     const built = buildBootTheme({
       theme: 'light',
       customApplied: true,
-      palette: validPalette,
-      bg: { type: 'custom', uri: 'data:image/png;base64,abc', overlayOpacity: 0.4, blurIntensity: 8 },
+      palette,
+      bg: { type: 'custom', uri: 'file:///data/user/0/app/files/synced-wallpaper-x.jpg', overlayOpacity: 0.5, blurIntensity: 4 },
     });
-    expect(built.bg?.type).toBe('preset');
-    expect(built.bg?.uri).toBeUndefined();
-    expect(built.bg?.blurIntensity).toBe(8);
-    expect(parseBootTheme(JSON.stringify(built))).toEqual(built);
+    const parsed = parseBootTheme(JSON.stringify(built));
+    expect(parsed).toEqual(built);
+    expect(parsed?.theme).toBe('light');
+    expect(parsed?.customApplied).toBe(true);
+    expect(parsed?.bg?.uri).toContain('synced-wallpaper-x.jpg');
   });
 
-  it('returns null for malformed JSON, wrong version, or invalid theme', () => {
+  it('never stores a data URI or oversized URI and drops invalid bg types', () => {
+    const built = buildBootTheme({
+      theme: 'dark',
+      customApplied: true,
+      palette,
+      bg: { type: 'custom', uri: 'data:image/jpeg;base64,' + 'A'.repeat(5000), overlayOpacity: 0.35 },
+    });
+    expect(built.bg?.uri).toBeUndefined();
+    expect(built.bg?.type).toBe('preset');
+
+    const preset = buildBootTheme({
+      theme: 'dark',
+      customApplied: false,
+      palette: null,
+      bg: { type: 'preset', presetId: 'obsidian-gold' } as never,
+    });
+    expect(preset.bg).toEqual({ type: 'preset', presetId: 'obsidian-gold', overlayOpacity: 0.35 });
+    expect(parseBootTheme('{"v":1,"theme":"dark","bg":{"type":"bogus"}}')?.bg).toBeNull();
+  });
+
+  it('drops a palette that is missing fields', () => {
+    const built = buildBootTheme({ theme: 'dark', customApplied: true, palette: { primary: '#fff' } as never, bg: null });
+    expect(built.palette).toBeNull();
+  });
+
+  it('returns null for anything malformed instead of throwing', () => {
     expect(parseBootTheme(null)).toBeNull();
-    expect(parseBootTheme('{bad')).toBeNull();
-    expect(parseBootTheme(JSON.stringify({ v: 2, theme: 'dark' }))).toBeNull();
-    expect(parseBootTheme(JSON.stringify({ v: 1, theme: 'blue' }))).toBeNull();
+    expect(parseBootTheme('')).toBeNull();
+    expect(parseBootTheme('not json')).toBeNull();
+    expect(parseBootTheme('{"v":2,"theme":"dark"}')).toBeNull();
+    expect(parseBootTheme('{"v":1,"theme":"purple"}')).toBeNull();
+  });
+
+  it('defaults safely when optional parts are absent', () => {
+    const parsed = parseBootTheme('{"v":1,"theme":"dark"}');
+    expect(parsed).toEqual({ v: 1, theme: 'dark', customApplied: false, palette: null, bg: null });
   });
 });
 
-describe('readBootTheme & writeBootTheme', () => {
-  it('reads/writes via SecureStore on native and skips duplicate serialized writes', () => {
+describe('readBootTheme / writeBootTheme', () => {
+  it('writes once to SecureStore, skips identical writes, and reads back', () => {
     const snap = buildBootTheme({ theme: 'dark', customApplied: false, palette: null, bg: null });
     writeBootTheme(snap);
     writeBootTheme(snap);
@@ -80,25 +99,31 @@ describe('readBootTheme & writeBootTheme', () => {
     mockSecure.getItem.mockReturnValueOnce(JSON.stringify(snap));
     expect(readBootTheme()).toEqual(snap);
 
-    mockSecure.getItem.mockImplementationOnce(() => {
-      throw new Error('err');
-    });
+    mockSecure.getItem.mockImplementationOnce(() => { throw new Error('store err'); });
     expect(readBootTheme()).toBeNull();
   });
 
-  it('reads/writes via localStorage on web and swallows errors', () => {
+  it('uses localStorage on web and swallows write errors', () => {
+    Object.defineProperty(Platform, 'OS', { value: 'web', configurable: true });
     const store = new Map<string, string>();
-    Object.defineProperty(globalThis, 'localStorage', {
-      configurable: true,
-      writable: true,
-      value: {
-        getItem: (k: string) => store.get(k) ?? null,
-        setItem: (k: string, v: string) => void store.set(k, v),
-      },
-    });
-    mockPlatform.OS = 'web';
-    const snap = buildBootTheme({ theme: 'light', customApplied: true, palette: validPalette, bg: null });
-    writeBootTheme(snap);
-    expect(readBootTheme()).toEqual(snap);
+    const origLS = (globalThis as { localStorage?: unknown }).localStorage;
+    (globalThis as { localStorage?: unknown }).localStorage = {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => { store.set(k, v); },
+    };
+    try {
+      const snap = buildBootTheme({ theme: 'light', customApplied: true, palette, bg: null });
+      writeBootTheme(snap);
+      expect(readBootTheme()).toEqual(snap);
+
+      (globalThis as { localStorage?: unknown }).localStorage = {
+        getItem: () => { throw new Error('ls err'); },
+        setItem: () => { throw new Error('ls err'); },
+      };
+      expect(readBootTheme()).toBeNull();
+      expect(() => writeBootTheme({ ...snap, theme: 'dark' })).not.toThrow();
+    } finally {
+      (globalThis as { localStorage?: unknown }).localStorage = origLS;
+    }
   });
 });

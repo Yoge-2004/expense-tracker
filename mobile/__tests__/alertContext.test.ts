@@ -75,8 +75,10 @@ describe('AlertContext & AlertModalView', () => {
     jest.restoreAllMocks();
   });
 
-  it('throws when useAlert is called outside AlertProvider', () => {
+  it('guards useAlert outside provider and returns active value inside provider', () => {
     expect(() => useAlert()).toThrow('useAlert must be used within an AlertProvider');
+    mockContextValue = { showAlert: jest.fn(), hideAlert: jest.fn() };
+    expect(useAlert()).toBe(mockContextValue);
   });
 
   it('triggers matching haptics, updates config/visibility, and runs button callbacks', () => {

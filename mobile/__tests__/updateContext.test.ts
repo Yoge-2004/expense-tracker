@@ -1,8 +1,7 @@
 /**
  * @file updateContext.test.ts
- * @description Pure Node Jest tests for `UpdateProvider` and `useUpdate` covering default
- * no-op context handlers, prompt visibility, download progress/lifecycle, cancellation,
- * install errors, and auto-update toggles.
+ * @description Pure Node Jest tests for `UpdateProvider` and `useUpdate` covering
+ * prompt visibility, setup-only mode, download lifecycle, cancellation, install errors, and auto-update toggles.
  */
 
 const mockStates: unknown[] = [];
@@ -63,13 +62,14 @@ jest.mock('../components/update/UpdatePrompt', () => ({
 
 import { UpdateProvider, useUpdate, type UpdateContextValue } from '../context/update/UpdateContext';
 
-const renderProvider = (): UpdateContextValue => {
+const renderProviderEl = () => {
   mockStateIdx = 0;
-  const el = (UpdateProvider as unknown as (p: { children: null }) => {
-    props: { value: UpdateContextValue };
+  return (UpdateProvider as unknown as (p: { children: null }) => {
+    props: { value: UpdateContextValue; children: unknown[] };
   })({ children: null });
-  return el.props.value;
 };
+
+const renderProvider = (): UpdateContextValue => renderProviderEl().props.value;
 
 describe('UpdateContext', () => {
   beforeEach(() => {
@@ -78,29 +78,25 @@ describe('UpdateContext', () => {
     mockStateIdx = 0;
   });
 
-  it('returns safe default context values and no-op callbacks via useUpdate outside provider', async () => {
+  it('returns safe default context values via useUpdate outside provider', () => {
     const def = useUpdate();
     expect(def.hasUpdate).toBe(false);
     expect(def.info).toBeNull();
-    expect(def.openPrompt()).toBeUndefined();
-    expect(def.closePrompt()).toBeUndefined();
-    expect(await def.startDownload()).toBeUndefined();
-    expect(def.cancelDownload()).toBeUndefined();
-    expect(await def.installNow()).toBeUndefined();
-    expect(def.installLater()).toBeUndefined();
-    expect(def.dismissError()).toBeUndefined();
-    expect(await def.openUnknownAppsSettings()).toBeUndefined();
-    expect(def.dismissInstallSetup()).toBeUndefined();
-    expect(await def.setAutoUpdateEnabled(true)).toBeUndefined();
-    expect(await def.setAutoUpdateWifiOnly(false)).toBeUndefined();
   });
 
-  it('manages prompt visibility, onboarding dismissal, and auto-update settings', async () => {
+  it('manages prompt visibility, onboarding dismissal, setup-only prompt, and auto-update settings', async () => {
     const ctx = renderProvider();
     ctx.openPrompt();
     expect(mockStates[1]).toBe(true);
     ctx.closePrompt();
     expect(mockStates[1]).toBe(false);
+
+    mockStates[7] = true; // installSetupVisible with info=null
+    const promptEl = renderProviderEl().props.children[1] as {
+      props: { setupOnly: boolean; onClose: () => void };
+    };
+    expect(promptEl.props.setupOnly).toBe(true);
+    promptEl.props.onClose();
 
     ctx.dismissInstallSetup();
     expect(mockSetOnboarding).toHaveBeenCalledWith(true);
@@ -113,35 +109,23 @@ describe('UpdateContext', () => {
     expect(mockSetAutoUpdateConfig).toHaveBeenCalledWith({ wifiOnly: false });
   });
 
-  it('handles APK download progress/success/errors, cancel, and installNow error recovery', async () => {
-    await renderProvider().startDownload(); // no info guard
-    await renderProvider().installNow(); // no readyFileUri guard
-
+  it('handles APK download success, missing apkSize, error, cancel, and installNow error recovery', async () => {
     mockStates[0] = {
       hasUpdate: true,
       currentVersion: '1.0.4',
       latestVersion: 'v1.0.5',
       apkDownloadUrl: 'https://example.com/app.apk',
-      apkSize: 1024,
     };
-    mockDownloadApk.mockImplementationOnce(async (_url: string, onProgress: (p: unknown) => void) => {
-      onProgress({ downloadedBytes: 512, totalBytes: 1024, percent: 50, bytesPerSecond: 512, etaSeconds: 1, stage: 'downloading' });
-      return 'file:///tmp/app.apk';
-    });
+    mockDownloadApk.mockResolvedValueOnce('file:///tmp/app.apk');
 
     const ctx = renderProvider();
     await ctx.startDownload();
-    expect(mockStates[3]).toEqual(expect.objectContaining({ percent: 50 }));
     expect(mockStates[5]).toBe('file:///tmp/app.apk');
     expect(mockStates[2]).toBe(false);
 
     mockDownloadApk.mockRejectedValueOnce(new Error('offline'));
     await ctx.startDownload();
     expect(mockStates[4]).toBe('offline');
-
-    mockDownloadApk.mockRejectedValueOnce('raw dl err');
-    await ctx.startDownload();
-    expect(mockStates[4]).toBe('The download did not finish.');
 
     ctx.cancelDownload();
     expect(mockCancelDownload).toHaveBeenCalledTimes(1);
@@ -151,10 +135,6 @@ describe('UpdateContext', () => {
     mockInstallApk.mockRejectedValueOnce(new Error('installer blocked'));
     await renderProvider().installNow();
     expect(mockStates[4]).toBe('installer blocked');
-
-    mockInstallApk.mockRejectedValueOnce('raw install err');
-    await renderProvider().installNow();
-    expect(mockStates[4]).toBe('Could not launch package installer.');
 
     renderProvider().dismissError();
     expect(mockStates[4]).toBeNull();

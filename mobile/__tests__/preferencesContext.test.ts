@@ -119,10 +119,14 @@ describe('PreferencesContext', () => {
     }) as typeof requestAnimationFrame;
   });
 
-  it('guards usePreferences and exposes safe optional hooks outside provider', () => {
+  it('guards usePreferences and exposes active/optional hooks', () => {
     expect(() => usePreferences()).toThrow('usePreferences must be used within a PreferencesProvider');
     expect(useOptionalPreferences()).toBeNull();
     expect(useOptionalActiveFonts()).toBeDefined();
+    mockPrefsCtxVal = { theme: 'light', activeFonts: { display: 'F' } };
+    expect(usePreferences()).toBe(mockPrefsCtxVal);
+    expect(useOptionalPreferences()).toBe(mockPrefsCtxVal);
+    expect(useOptionalActiveFonts()).toEqual({ display: 'F' });
   });
 
   it('hydrates stored preferences, triggers cloud sync, writes boot theme, and handles hydration error', async () => {
