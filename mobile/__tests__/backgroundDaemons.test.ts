@@ -39,6 +39,12 @@ const mockTriggerSync = (native as unknown as { triggerBackgroundSync: jest.Mock
 const mockAddListener = AppState.addEventListener as jest.Mock;
 const mutableAppState = AppState as unknown as { currentState: string };
 
+const flushMicrotasks = async () => {
+  for (let i = 0; i < 6; i += 1) {
+    await Promise.resolve();
+  }
+};
+
 beforeEach(() => {
   jest.clearAllMocks();
   jest.useFakeTimers();
@@ -57,21 +63,18 @@ describe('registerDaemon, triggerDaemon & getDaemonStatus', () => {
       .mockRejectedValueOnce('raw string fail')
       .mockResolvedValueOnce(undefined);
     const stop1 = registerDaemon({ name: 'demo', intervalMs: 1000, runImmediately: true, task });
-    await Promise.resolve();
-    await Promise.resolve();
+    await flushMicrotasks();
     const snap = getDaemonStatus().find((d) => d.name === 'demo');
     expect(snap?.runCount).toBe(1);
     expect(snap?.lastError).toBe('sync boom');
 
     expect(triggerDaemon('missing')).toBe(false);
     expect(triggerDaemon('demo')).toBe(true);
-    await Promise.resolve();
-    await Promise.resolve();
+    await flushMicrotasks();
     expect(getDaemonStatus().find((d) => d.name === 'demo')?.lastError).toBe('Background task failed');
 
     expect(triggerDaemon('demo')).toBe(true);
-    await Promise.resolve();
-    await Promise.resolve();
+    await flushMicrotasks();
     expect(getDaemonStatus().find((d) => d.name === 'demo')?.lastError).toBeNull();
 
     const stop2 = registerDaemon({ name: 'demo', intervalMs: 1000, runImmediately: false, task });
@@ -93,7 +96,7 @@ describe('registerDaemon, triggerDaemon & getDaemonStatus', () => {
 describe('startAppBackgroundDaemons', () => {
   it('warms FX rates, pauses on background, resumes and emits ledger pulse on active return', async () => {
     const stopAll = startAppBackgroundDaemons('u1');
-    await Promise.resolve();
+    await flushMicrotasks();
     expect(getExchangeRate).toHaveBeenCalledWith('USD', 'INR');
 
     const listener = mockAddListener.mock.calls[0]?.[1] as ((state: string) => void) | undefined;
@@ -101,7 +104,7 @@ describe('startAppBackgroundDaemons', () => {
 
     listener?.('background');
     listener?.('active');
-    await Promise.resolve();
+    await flushMicrotasks();
     expect(mockEmit).toHaveBeenCalledWith(
       BACKGROUND_LEDGER_SYNC_EVENT,
       expect.objectContaining({ userId: 'u1' })
