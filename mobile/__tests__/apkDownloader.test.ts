@@ -77,6 +77,8 @@ const mockFallback = apkFallback as unknown as {
 const TRUSTED_URL =
   'https://github.com/Yoge-2004/expense-tracker/releases/download/v1.0.0/app.apk';
 
+const flush = () => new Promise<void>((r) => setTimeout(r, 0));
+
 beforeEach(() => {
   jest.clearAllMocks();
   mockPlatform.OS = 'android';
@@ -159,18 +161,21 @@ describe('downloadUpdateApk', () => {
     const onProgress2 = jest.fn();
     let triggerDone: (() => void) | undefined;
     mockNative.startApkDownload.mockImplementationOnce(() => {
-      triggerDone = () => mockListeners.onUpdateDownloadComplete({ fileUri: 'file:///shared.apk' });
+      triggerDone = () => mockListeners.onUpdateDownloadComplete?.({ fileUri: 'file:///shared.apk' });
     });
 
     const p1 = downloadUpdateApk(TRUSTED_URL, undefined, 100, '1.0.0');
-    await Promise.resolve();
-    expect(isUpdateDownloadActive(TRUSTED_URL)).toBe(true);
-    expect(isUpdateDownloadActive('https://github.com/other.apk')).toBe(false);
-
-    const p2 = downloadUpdateApk(TRUSTED_URL, onProgress2, 100, '1.0.0');
-    await Promise.resolve();
-    triggerDone?.();
-    const [r1, r2] = await Promise.all([p1, p2]);
+    await flush();
+    let p2: Promise<string> | undefined;
+    try {
+      expect(isUpdateDownloadActive(TRUSTED_URL)).toBe(true);
+      expect(isUpdateDownloadActive('https://github.com/other.apk')).toBe(false);
+      p2 = downloadUpdateApk(TRUSTED_URL, onProgress2, 100, '1.0.0');
+      await flush();
+    } finally {
+      triggerDone?.();
+    }
+    const [r1, r2] = await Promise.all([p1, p2 ?? p1]);
     expect(r1).toBe('file:///shared.apk');
     expect(r2).toBe('file:///shared.apk');
     expect(mockNative.startApkDownload).toHaveBeenCalledTimes(1);
