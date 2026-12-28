@@ -1,7 +1,7 @@
 /**
  * @file notificationSmartScheduler.test.ts
  * @description Unit tests for `createSmartReminderScheduler()` covering fixed/dated/month-end
- * scheduling, loan reminder preservation, enable/disable persistence, and error recovery.
+ * scheduling, iOS/Android trigger shapes, loan preservation, queue recovery, and disable handling.
  */
 
 const mockGetItem = jest.fn();
@@ -83,15 +83,19 @@ describe('createSmartReminderScheduler', () => {
     expect(mockSchedule).not.toHaveBeenCalled();
   });
 
-  it('schedules fixed reminders and cancels stale smart reminders while preserving loan reminders', async () => {
+  it('schedules fixed, month-end, and dated reminders and preserves loan reminders', async () => {
+    const future = new Date(Date.now() + 5 * 24 * 3600 * 1000);
+    const iso = `${future.getFullYear()}-${String(future.getMonth() + 1).padStart(2, '0')}-${String(future.getDate()).padStart(2, '0')}`;
     mockGetAll.mockResolvedValueOnce([
       { identifier: `${REMINDER_ID_PREFIX}stale_one` },
       { identifier: `${REMINDER_ID_PREFIX}loan_keep` },
       { identifier: 'other_app_notif' },
     ]);
+    mockCancel.mockRejectedValueOnce(new Error('month_end cancel miss'));
+    mockCancel.mockRejectedValueOnce(new Error('stale cancel miss'));
 
     const ok = await makeScheduler().scheduleSmartReminders({
-      subscriptions: [],
+      subscriptions: [{ id: 1, description: 'Netflix', amount: 15, nextDueDate: iso, isActive: true }],
       budgets: [],
       goals: [],
     } as never);
@@ -101,15 +105,41 @@ describe('createSmartReminderScheduler', () => {
     expect(mockCancel).toHaveBeenCalledWith(`${REMINDER_ID_PREFIX}stale_one`);
     expect(mockCancel).not.toHaveBeenCalledWith(`${REMINDER_ID_PREFIX}loan_keep`);
     expect(mockCancel).not.toHaveBeenCalledWith('other_app_notif');
-    expect(mockSchedule.mock.calls.length).toBeGreaterThanOrEqual(3);
+    expect(mockSchedule.mock.calls.length).toBeGreaterThanOrEqual(4);
+    expect(mockSchedule.mock.calls[0][0].trigger).toHaveProperty('channelId', 'rem-ch');
   });
 
-  it('rolls back enabled flag when enableSmartReminders fails and cancels all on disable', async () => {
+  it('omits Android channelId on iOS triggers', async () => {
+    Object.defineProperty(Platform, 'OS', { value: 'ios', configurable: true });
+    await expect(makeScheduler().scheduleSmartReminders()).resolves.toBe(true);
+    expect(mockSchedule.mock.calls[0][0].trigger).not.toHaveProperty('channelId');
+  });
+
+  it('catches scheduling errors and keeps the serial queue healthy', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const s = makeScheduler();
+    mockSchedule.mockRejectedValueOnce(new Error('boom'));
+    await expect(s.scheduleSmartReminders()).resolves.toBe(false);
+    expect(warn).toHaveBeenCalled();
+
+    mockSchedule.mockResolvedValue('ok');
+    await expect(s.scheduleSmartReminders()).resolves.toBe(true);
+    warn.mockRestore();
+  });
+
+  it('rolls back enabled flag on failure and handles disable in Expo Go and error paths', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
     mockRequestPerms.mockResolvedValueOnce(false);
+    mockSetItem.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('write err'));
     const s = makeScheduler();
     await expect(s.enableSmartReminders()).resolves.toBe(false);
     expect(mockSetItem).toHaveBeenCalledWith('expense_tracker_smart_reminders_enabled', 'true');
     expect(mockSetItem).toHaveBeenCalledWith('expense_tracker_smart_reminders_enabled', 'false');
+
+    await makeScheduler({ isExpoGo: true }).disableSmartReminders();
+    mockGetAll.mockRejectedValueOnce(new Error('list err'));
+    await s.disableSmartReminders();
+    expect(warn).toHaveBeenCalled();
 
     mockGetAll.mockResolvedValueOnce([
       { identifier: `${REMINDER_ID_PREFIX}morning` },
@@ -118,5 +148,6 @@ describe('createSmartReminderScheduler', () => {
     await s.disableSmartReminders();
     expect(mockCancel).toHaveBeenCalledWith(`${REMINDER_ID_PREFIX}morning`);
     expect(mockCancel).toHaveBeenCalledWith(`${REMINDER_ID_PREFIX}loan_1`);
+    warn.mockRestore();
   });
 });

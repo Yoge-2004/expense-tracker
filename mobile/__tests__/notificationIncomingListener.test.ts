@@ -1,10 +1,12 @@
 /**
  * @file notificationIncomingListener.test.ts
  * @description Unit tests for `registerIncomingNotificationListenerWithDeps()` covering
- * echo-prevention guards, financial debit/credit routing, stale tap filtering, and teardown.
+ * echo-prevention guards, financial debit/credit routing, timestamp normalization, stale taps, and errors.
  */
 
 import type * as NotificationsType from 'expo-notifications';
+import { REMINDER_ID_PREFIX } from '../utils/reminders/reminderPlan';
+import { NATURAL_DAILY_PREFIX } from '../utils/reminders/naturalReminders';
 import { registerIncomingNotificationListenerWithDeps } from '../services/notifications/debit/notificationIncomingListener';
 
 type NotifHandler = (n: NotificationsType.Notification) => Promise<void> | void;
@@ -16,10 +18,10 @@ const makeNotif = (over: {
   data?: Record<string, unknown>;
   identifier?: string;
   channelId?: string;
-  date?: number;
+  date?: number | null;
 }) =>
   ({
-    date: over.date ?? Math.floor(Date.now() / 1000),
+    date: over.date === undefined ? Math.floor(Date.now() / 1000) : over.date,
     request: {
       identifier: over.identifier ?? 'ext-1',
       content: {
@@ -53,11 +55,11 @@ describe('registerIncomingNotificationListenerWithDeps', () => {
       getLastNotificationResponseAsync: () => mockGetLastResp(),
     }) as unknown as typeof NotificationsType;
 
-  const setup = (isExpoGo = false) =>
+  const setup = (isExpoGo = false, customNotifs?: typeof NotificationsType) =>
     registerIncomingNotificationListenerWithDeps(
       {
         isExpoGo,
-        Notifications: isExpoGo ? null : makeNotifications(),
+        Notifications: isExpoGo ? null : (customNotifs ?? makeNotifications()),
         debitChannelId: 'debit-ch',
         remindersChannelId: 'rem-ch',
         alertsChannelId: 'alert-ch',
@@ -76,22 +78,36 @@ describe('registerIncomingNotificationListenerWithDeps', () => {
     mockGetLastResp.mockResolvedValue(null);
   });
 
-  it('returns null in Expo Go without registering listeners', () => {
+  it('returns null in Expo Go or when listener registration throws', () => {
     expect(setup(true)).toBeNull();
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const broken = {
+      addNotificationReceivedListener: () => {
+        throw new Error('register fail');
+      },
+    } as unknown as typeof NotificationsType;
+    expect(setup(false, broken)).toBeNull();
+    warn.mockRestore();
   });
 
-  it('ignores internal echoes, app channels, reminder identifiers, and non-financial text', async () => {
+  it('ignores null notifications, internal echoes, app channels, reminder IDs, and empty/non-financial text', async () => {
     setup(false);
+    await receivedHandler?.(null as unknown as NotificationsType.Notification);
     await receivedHandler?.(makeNotif({ data: { appInternal: true } }));
     await receivedHandler?.(makeNotif({ identifier: 'daily_wrapup' }));
+    await receivedHandler?.(makeNotif({ identifier: `${REMINDER_ID_PREFIX}morning` }));
+    await receivedHandler?.(makeNotif({ identifier: `${NATURAL_DAILY_PREFIX}1` }));
     await receivedHandler?.(makeNotif({ channelId: 'debit-ch' }));
+    await receivedHandler?.(makeNotif({ channelId: 'rem-ch' }));
+    await receivedHandler?.(makeNotif({ channelId: 'alert-ch' }));
     await receivedHandler?.(makeNotif({ title: 'Budget Warning: Food', body: 'Rs 500 debited' }));
+    await receivedHandler?.(makeNotif({ title: '', body: '   ' }));
     await receivedHandler?.(makeNotif({ title: 'Chat', body: 'See you at lunch!' }));
     expect(mockOnDebit).not.toHaveBeenCalled();
     expect(mockOnCredit).not.toHaveBeenCalled();
   });
 
-  it('routes external debit and credit notifications and normalizes seconds timestamps', async () => {
+  it('routes external debit/credit notifications and handles seconds, ms, and missing timestamps', async () => {
     const secTs = Math.floor(Date.now() / 1000);
     setup(false);
 
@@ -100,6 +116,13 @@ describe('registerIncomingNotificationListenerWithDeps', () => {
       'HDFC Rs. 450 debited from a/c XX1234 at Swiggy',
       'user-7',
       { capturedAt: secTs * 1000 }
+    );
+
+    await receivedHandler?.(makeNotif({ title: 'Axis', body: 'Rs. 120 debited from a/c XX1234 at Tea', date: null }));
+    expect(mockOnDebit).toHaveBeenLastCalledWith(
+      'Axis Rs. 120 debited from a/c XX1234 at Tea',
+      'user-7',
+      undefined
     );
 
     responseHandler?.({
@@ -113,18 +136,30 @@ describe('registerIncomingNotificationListenerWithDeps', () => {
     );
   });
 
-  it('ignores stale last notification responses and cleans up subscriptions safely', async () => {
+  it('ignores stale taps, handles fresh taps and rejections, and cleans up safely', async () => {
     const staleSec = Math.floor((Date.now() - 20 * 60_000) / 1000);
     mockGetLastResp.mockResolvedValueOnce({ notification: makeNotif({ date: staleSec }) });
-
     const handle = setup(false);
     await new Promise((r) => setTimeout(r, 0));
     expect(mockOnDebit).not.toHaveBeenCalled();
 
+    const freshMs = Date.now() - 60_000;
+    mockGetLastResp.mockResolvedValueOnce({ notification: makeNotif({ title: 'ICICI', body: 'Rs. 300 debited from a/c XX9999 at Uber', date: freshMs }) });
+    setup(false);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(mockOnDebit).toHaveBeenCalledWith('ICICI Rs. 300 debited from a/c XX9999 at Uber', 'user-7', { capturedAt: freshMs });
+
+    mockGetLastResp.mockRejectedValueOnce(new Error('last resp err'));
+    setup(false);
+    await new Promise((r) => setTimeout(r, 0));
+
     mockSubReceivedRemove.mockImplementationOnce(() => {
       throw new Error('already removed');
     });
-    handle?.remove();
+    mockSubResponseRemove.mockImplementationOnce(() => {
+      throw new Error('already removed too');
+    });
+    expect(() => handle?.remove()).not.toThrow();
     expect(mockSubResponseRemove).toHaveBeenCalledTimes(1);
   });
 });
