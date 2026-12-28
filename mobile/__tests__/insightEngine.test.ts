@@ -1,7 +1,7 @@
 /**
  * @file insightEngine.test.ts
  * @description Unit tests for weekday-weighted projections, temporal patterns,
- * goal feasibility forecasts, and combined insight generation/ranking.
+ * goal feasibility forecasts, parseLocalDate edge cases, and combined insight generation/ranking.
  */
 
 import {
@@ -10,9 +10,25 @@ import {
   projection,
   temporalPattern,
 } from '../utils/insights/insightEngine';
+import { parseLocalDate, monthKey, num, stdDev } from '../utils/insights/insightEngineCore';
 import type { ExpenseLike, GoalLike, IncomeLike } from '../utils/insights/insightEngine';
 
 const NOW = new Date(2026, 4, 15); // May 15, 2026 (31 days in May)
+
+describe('insightEngineCore helpers', () => {
+  it('parses Date objects, ISO strings, fallback date strings, and rejects null/invalid inputs', () => {
+    const d = new Date(2026, 4, 15);
+    expect(parseLocalDate(d)).toBe(d);
+    expect(parseLocalDate(null)).toBeNull();
+    expect(parseLocalDate(undefined)).toBeNull();
+    expect(parseLocalDate('2026-05-15T10:30:00Z')?.getFullYear()).toBe(2026);
+    expect(parseLocalDate('May 15, 2026')?.getMonth()).toBe(4);
+    expect(parseLocalDate('not-a-real-date')).toBeNull();
+    expect(monthKey(null)).toBeNull();
+    expect(num('bad')).toBe(0);
+    expect(stdDev([10])).toBe(0);
+  });
+});
 
 describe('projection', () => {
   it('returns low-confidence linear fallback when no completed history exists', () => {

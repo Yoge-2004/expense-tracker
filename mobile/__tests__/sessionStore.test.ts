@@ -1,7 +1,7 @@
 /**
  * @file sessionStore.test.ts
  * @description Unit tests for session persistence (memory vs SecureStore), JWT expiry
- * parsing, expiry listener pub/sub, and concurrent session clearing.
+ * parsing (including pure-JS base64url fallback), expiry listener pub/sub, and session clearing.
  */
 
 jest.mock('../modules/notification-capture', () => ({
@@ -93,15 +93,37 @@ describe('session expiry pub/sub', () => {
 });
 
 describe('isJwtExpired', () => {
-  it('detects expired vs valid tokens and ignores malformed or exp-less JWTs', () => {
+  it('detects expired vs valid tokens and ignores malformed, non-JSON, or exp-less JWTs', () => {
     const expired = makeJwt({ exp: Math.floor(Date.now() / 1000) - 60 });
     const valid = makeJwt({ exp: Math.floor(Date.now() / 1000) + 3600 });
+    const badJson = `hdr.${Buffer.from('not-json').toString('base64url')}.sig`;
     expect(isJwtExpired(expired)).toBe(true);
     expect(isJwtExpired(valid)).toBe(false);
     expect(isJwtExpired(null)).toBe(false);
     expect(isJwtExpired('not-a-jwt')).toBe(false);
     expect(isJwtExpired('a.!!!.c')).toBe(false);
+    expect(isJwtExpired(badJson)).toBe(false);
     expect(isJwtExpired(makeJwt({ sub: '1' }))).toBe(false);
+  });
+
+  it('decodes JWT payload via pure-JS fallback when atob is unavailable and without TextDecoder', () => {
+    const origAtob = globalThis.atob;
+    const origDecoder = globalThis.TextDecoder;
+    const expired = makeJwt({ exp: Math.floor(Date.now() / 1000) - 60 });
+    const valid = makeJwt({ exp: Math.floor(Date.now() / 1000) + 3600 });
+
+    try {
+      (globalThis as unknown as { TextDecoder?: unknown }).TextDecoder = undefined;
+      expect(isJwtExpired(expired)).toBe(true);
+
+      (globalThis as unknown as { atob?: unknown }).atob = undefined;
+      expect(isJwtExpired(expired)).toBe(true);
+      expect(isJwtExpired(valid)).toBe(false);
+      expect(isJwtExpired('a.!!!.c')).toBe(false);
+    } finally {
+      (globalThis as unknown as { atob?: unknown }).atob = origAtob;
+      (globalThis as unknown as { TextDecoder?: unknown }).TextDecoder = origDecoder;
+    }
   });
 });
 
