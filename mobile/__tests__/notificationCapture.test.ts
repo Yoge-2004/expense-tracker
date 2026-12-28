@@ -1,3 +1,8 @@
+/**
+ * @file notificationCapture.test.ts
+ * @description Unit tests for `notificationCapture` covering queue drain gating, event emission,
+ * SMS permissions, diagnostics, category sync, native sync fallback, and polling listeners.
+ */
 import { DeviceEventEmitter, PermissionsAndroid, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
@@ -12,12 +17,17 @@ jest.mock('../modules/notification-capture', () => ({
     setPaused: jest.fn(),
     queueSize: jest.fn(() => 0),
     getSetupDiagnostics: jest.fn(() => ({ sdkInt: 34, installerPackage: '', restrictedSettingsPossible: true })),
+    syncCachedCategories: jest.fn(),
+    setCapturePreferences: jest.fn(),
+    triggerBackgroundSync: jest.fn(() => false),
     addListener: jest.fn(() => ({ remove: jest.fn() })),
   },
 }));
 
 jest.mock('../services/notifications/alerts/notifications', () => ({
   getInstantDebitAlertsEnabled: jest.fn(async () => true),
+  getNotificationSoundEnabled: jest.fn(async () => true),
+  fetchNotificationCategories: jest.fn(async () => [{ id: 1, name: 'Food' }]),
   processIncomingFinancialMessage: jest.fn(),
 }));
 
@@ -29,6 +39,7 @@ import {
   processCapturedNotifications,
   requestSmsPermissionWithStatus,
   startCapturePolling,
+  syncCategoriesToNative,
 } from '../services/notifications/capture/notificationCapture';
 import { buildCaptureMessageFromUrl } from '../utils/ledger/captureQueue';
 
@@ -37,6 +48,8 @@ const mockNative = native as unknown as {
   isPaused: jest.Mock;
   drainQueue: jest.Mock;
   getSetupDiagnostics: jest.Mock;
+  syncCachedCategories: jest.Mock;
+  triggerBackgroundSync: jest.Mock;
   addListener: jest.Mock;
 };
 const mockGetInstantEnabled = notificationsSvc.getInstantDebitAlertsEnabled as jest.Mock;
@@ -50,6 +63,7 @@ describe('notificationCapture service', () => {
     (Platform as any).OS = 'android';
     mockNative.isPaused.mockReturnValue(false);
     mockNative.drainQueue.mockReturnValue('[]');
+    mockNative.triggerBackgroundSync.mockReturnValue(false);
     mockGetInstantEnabled.mockResolvedValue(true);
     await AsyncStorage.clear();
   });
@@ -58,17 +72,51 @@ describe('notificationCapture service', () => {
     (Platform as any).OS = originalOs;
   });
 
-  it('leaves the native queue untouched when instant debit alerts are disabled', async () => {
+  it('syncs slim valid categories to native and ignores invalid inputs or non-Android platforms', () => {
+    syncCategoriesToNative('user-1', [
+      { id: 1, name: ' Food ' },
+      { id: 0, name: 'BadId' },
+      { id: 2, name: '   ' },
+    ]);
+    expect(mockNative.syncCachedCategories).toHaveBeenCalledWith(
+      'user-1',
+      JSON.stringify([{ id: 1, name: 'Food' }])
+    );
+
+    mockNative.syncCachedCategories.mockClear();
+    (Platform as any).OS = 'ios';
+    syncCategoriesToNative('user-1', [{ id: 1, name: 'Food' }]);
+    expect(mockNative.syncCachedCategories).not.toHaveBeenCalled();
+
+    (Platform as any).OS = 'android';
+    mockNative.syncCachedCategories.mockImplementationOnce(() => {
+      throw new Error('bridge fail');
+    });
+    expect(() => syncCategoriesToNative('user-1', [{ id: 1, name: 'Food' }])).not.toThrow();
+  });
+
+  it('leaves the native queue untouched when disabled, paused throws, or native background sync handles it', async () => {
     mockGetInstantEnabled.mockResolvedValue(false);
     mockNative.drainQueue.mockReturnValue(
       JSON.stringify([{ k: 'k1', t: 'Rs 200 debited', p: 'com.phonepe.app', at: Date.now() }])
     );
-
-    const recorded = await processCapturedNotifications('user-1');
-
-    expect(recorded).toBe(0);
+    expect(await processCapturedNotifications('user-1')).toBe(0);
     expect(mockNative.drainQueue).not.toHaveBeenCalled();
-    expect(mockProcessIncoming).not.toHaveBeenCalled();
+
+    mockGetInstantEnabled.mockResolvedValue(true);
+    mockNative.isPaused.mockImplementationOnce(() => {
+      throw new Error('native err');
+    });
+    expect(await processCapturedNotifications('user-1')).toBe(0);
+
+    mockNative.triggerBackgroundSync.mockReturnValueOnce(true);
+    expect(await processCapturedNotifications('user-1')).toBe(0);
+    expect(mockNative.drainQueue).not.toHaveBeenCalled();
+
+    mockNative.triggerBackgroundSync.mockImplementationOnce(() => {
+      throw new Error('old bridge');
+    });
+    expect(await processCapturedNotifications('user-1')).toBe(0);
   });
 
   it('emits CAPTURED_TRANSACTIONS_EVENT when transactions are auto-recorded', async () => {
@@ -116,17 +164,22 @@ describe('notificationCapture service', () => {
     });
   });
 
-  it('processes captured items immediately when native emits onTransactionCaptured', async () => {
-    let listener: (() => void) | undefined;
+  it('processes captured items immediately and relays onTransactionSynced events', async () => {
+    const listeners: Record<string, (ev?: unknown) => void> = {};
     const removeNative = jest.fn();
-    mockNative.addListener.mockImplementation((_evt: string, cb: () => void) => {
-      listener = cb;
+    mockNative.addListener.mockImplementation((evt: string, cb: (ev?: unknown) => void) => {
+      listeners[evt] = cb;
       return { remove: removeNative };
     });
+    const emitSpy = jest.spyOn(DeviceEventEmitter, 'emit');
 
     const stop = startCapturePolling('user-1');
     await Promise.resolve();
     expect(mockNative.addListener).toHaveBeenCalledWith('onTransactionCaptured', expect.any(Function));
+    expect(mockNative.addListener).toHaveBeenCalledWith('onTransactionSynced', expect.any(Function));
+
+    listeners.onTransactionSynced?.({ count: 2 });
+    expect(emitSpy).toHaveBeenCalledWith(CAPTURED_TRANSACTIONS_EVENT, { count: 2 });
 
     mockNative.drainQueue.mockReturnValue(
       JSON.stringify([{ k: 'k-live', t: 'Rs 180 paid at Metro', p: 'com.phonepe.app', at: Date.now() }])
@@ -139,7 +192,7 @@ describe('notificationCapture service', () => {
       addedToExpense: true,
     });
 
-    listener?.();
+    listeners.onTransactionCaptured?.();
     await new Promise((r) => setTimeout(r, 20));
     expect(mockProcessIncoming).toHaveBeenCalledWith(
       'Rs 180 paid at Metro',
@@ -149,6 +202,7 @@ describe('notificationCapture service', () => {
 
     stop();
     expect(removeNative).toHaveBeenCalled();
+    emitSpy.mockRestore();
   });
 
   it('parses iPhone Shortcut deep-link URLs for both text and structured Apple Pay params', () => {

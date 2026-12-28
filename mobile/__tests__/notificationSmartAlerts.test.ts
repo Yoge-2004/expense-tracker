@@ -1,7 +1,7 @@
 /**
  * @file notificationSmartAlerts.test.ts
  * @description Unit tests for `createSmartAlertsController()` covering salary, budget threshold,
- * subscription due, savings milestone, and recorded-transaction confirmation notifications.
+ * subscription due, savings milestone, recorded-transaction confirmations, iOS paths, and error guards.
  */
 
 const mockGetItem = jest.fn();
@@ -68,7 +68,8 @@ describe('createSmartAlertsController', () => {
     Object.defineProperty(Platform, 'OS', { value: originalOs, configurable: true });
   });
 
-  it('sends salary credit alerts and respects ExpoGo and permission guards', async () => {
+  it('sends salary credit alerts and respects ExpoGo, permission, and error guards', async () => {
+    const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
     await expect(makeCtrl({ isExpoGo: true }).notifySalaryCredit(50000)).resolves.toBe(false);
     mockRequestPerms.mockResolvedValueOnce(false);
     await expect(makeCtrl().notifySalaryCredit(50000)).resolves.toBe(false);
@@ -79,9 +80,20 @@ describe('createSmartAlertsController', () => {
         content: expect.objectContaining({ title: 'Bonus Credited: ₹50000', channelId: 'debit-ch' }),
       })
     );
+
+    mockSchedule.mockRejectedValueOnce(new Error('sched fail'));
+    await expect(makeCtrl().notifySalaryCredit(1000)).resolves.toBe(false);
+    expect(warnSpy).toHaveBeenCalled();
+    warnSpy.mockRestore();
   });
 
-  it('suppresses threshold/subscription/milestone alerts when server push is active', async () => {
+  it('suppresses threshold/subscription/milestone alerts when server push is active or ExpoGo', async () => {
+    const noNotif = makeCtrl({ Notifications: null });
+    await expect(noNotif.notifyBudgetThresholdAlert('Food', 85, 300)).resolves.toBe(false);
+    await expect(noNotif.notifySubscriptionDue('Netflix', 499, '2026-12-30')).resolves.toBe(false);
+    await expect(noNotif.notifySavingsGoalMilestone('Trip', 50, 25000, 50000)).resolves.toBe(false);
+    await expect(noNotif.notifyTransactionRecorded({ kind: 'DEBIT', amount: 10, label: 'Tea' })).resolves.toBe(false);
+
     mockServerPushActive.mockResolvedValue(true);
     const ctrl = makeCtrl();
     await expect(ctrl.notifyBudgetThresholdAlert('Food', 85, 300)).resolves.toBe(false);
@@ -114,8 +126,30 @@ describe('createSmartAlertsController', () => {
     );
   });
 
-  it('reads/persists transaction alert preferences and confirms debit/credit saves', async () => {
+  it('returns false on permission denial or schedule errors across smart alerts', async () => {
+    const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
     const ctrl = makeCtrl();
+
+    mockRequestPerms.mockResolvedValue(false);
+    await expect(ctrl.notifyBudgetThresholdAlert('Food', 80, 100)).resolves.toBe(false);
+    await expect(ctrl.notifySubscriptionDue('Sub', 100, '2027-01-01')).resolves.toBe(false);
+    await expect(ctrl.notifySavingsGoalMilestone('Goal', 50, 50, 100)).resolves.toBe(false);
+    await expect(ctrl.notifyTransactionRecorded({ kind: 'DEBIT', amount: 50, label: 'Food' })).resolves.toBe(false);
+
+    mockRequestPerms.mockResolvedValue(true);
+    mockSchedule.mockRejectedValue(new Error('boom'));
+    await expect(ctrl.notifyBudgetThresholdAlert('Food', 80, 100)).resolves.toBe(false);
+    await expect(ctrl.notifySubscriptionDue('Sub', 100, '2027-01-01')).resolves.toBe(false);
+    await expect(ctrl.notifySavingsGoalMilestone('Goal', 50, 50, 100)).resolves.toBe(false);
+    await expect(ctrl.notifyTransactionRecorded({ kind: 'DEBIT', amount: 50, label: 'Food' })).resolves.toBe(false);
+    expect(warnSpy).toHaveBeenCalledTimes(4);
+    warnSpy.mockRestore();
+  });
+
+  it('reads/persists transaction alert preferences, handles storage failure, and confirms debit/credit saves', async () => {
+    const ctrl = makeCtrl();
+    await expect(ctrl.getTransactionAlertsEnabled()).resolves.toBe(true);
+    mockGetItem.mockRejectedValueOnce(new Error('storage error'));
     await expect(ctrl.getTransactionAlertsEnabled()).resolves.toBe(true);
     mockGetItem.mockResolvedValueOnce('false');
     await expect(ctrl.getTransactionAlertsEnabled()).resolves.toBe(false);
@@ -132,6 +166,17 @@ describe('createSmartAlertsController', () => {
     expect(mockSchedule).toHaveBeenLastCalledWith(
       expect.objectContaining({
         content: expect.objectContaining({ title: 'Credit recorded: ₹500', body: 'Refund · Order 12' }),
+      })
+    );
+
+    Object.defineProperty(Platform, 'OS', { value: 'ios', configurable: true });
+    mockGetItem.mockResolvedValueOnce('true');
+    await expect(
+      ctrl.notifyTransactionRecorded({ kind: 'DEBIT', amount: 90, label: '  ' })
+    ).resolves.toBe(true);
+    expect(mockSchedule).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        content: expect.objectContaining({ title: 'Debit recorded: ₹90', body: 'Expense saved.' }),
       })
     );
   });
