@@ -1,65 +1,58 @@
 /**
  * @file errorMessage.test.ts
- * @description Unit tests for user-friendly error message normalization, technical
- * pattern sanitization, truncation, and retryability classification.
+ * @description Unit tests for `getErrorMessage`, `sanitizeErrorString`, and `isRetryableError`
+ * covering ApiError codes/statuses, technical pattern redaction, truncation, and retryability.
  */
-
-jest.mock('../services/api', () => {
-  class MockApiError extends Error {
-    code?: string;
-    status: number;
-    constructor(opts: { message: string; code?: string; status?: number }) {
-      super(opts.message);
-      this.code = opts.code;
-      this.status = opts.status ?? 0;
-    }
-  }
-  return { ApiError: MockApiError };
-});
 
 import { ApiError } from '../services/api';
 import { getErrorMessage, isRetryableError, sanitizeErrorString } from '../utils/errorMessage';
 
-const makeApiError = (message: string, code?: string, status?: number) =>
-  new (ApiError as unknown as new (o: { message: string; code?: string; status?: number }) => Error)({
-    message,
-    code,
-    status,
-  });
-
 describe('getErrorMessage', () => {
-  it('maps ApiError codes and HTTP statuses to friendly copy', () => {
-    expect(getErrorMessage(makeApiError('x', 'NETWORK_OFFLINE', 0), 'fb')).toMatch(/internet/i);
-    expect(getErrorMessage(makeApiError('x', 'TIMEOUT', 0), 'fb')).toMatch(/too long/i);
-    expect(getErrorMessage(makeApiError('x', 'DATABASE_WARMUP', 503), 'fb')).toMatch(/waking up/i);
-    expect(getErrorMessage(makeApiError('Slow down a bit', undefined, 429), 'fb')).toBe('Slow down a bit');
-    expect(getErrorMessage(makeApiError('Too many requests', undefined, 429), 'fb')).toMatch(/too many attempts/i);
-    expect(getErrorMessage(makeApiError('big', undefined, 413), 'fb')).toMatch(/too large/i);
-    expect(getErrorMessage(makeApiError('Token expired', undefined, 401), 'fb')).toMatch(/session ended/i);
-    expect(getErrorMessage(makeApiError('Custom error', undefined, 400), 'fb')).toBe('Custom error');
+  const fallback = 'Fallback message';
+
+  it('maps known ApiError codes and HTTP statuses to calm messages', () => {
+    expect(getErrorMessage(new ApiError({ message: 'x', code: 'NETWORK_OFFLINE' }), fallback)).toMatch(/internet connection/i);
+    expect(getErrorMessage(new ApiError({ message: 'x', code: 'TIMEOUT' }), fallback)).toMatch(/too long/i);
+    expect(getErrorMessage(new ApiError({ message: 'x', status: 503 }), fallback)).toMatch(/waking up/i);
+    expect(getErrorMessage(new ApiError({ message: 'Wait 10s', status: 429 }), fallback)).toBe('Wait 10s');
+    expect(getErrorMessage(new ApiError({ message: 'Too many requests', status: 429 }), fallback)).toMatch(/Too many attempts/i);
+    expect(getErrorMessage(new ApiError({ message: 'big', status: 413 }), fallback)).toMatch(/too large/i);
+    expect(getErrorMessage(new ApiError({ message: 'Token expired', status: 401 }), fallback)).toMatch(/session ended/i);
+    expect(getErrorMessage(new ApiError({ message: 'Custom API message', status: 400 }), fallback)).toBe('Custom API message');
+    expect(getErrorMessage(new ApiError({ message: '', status: 400 }), fallback)).toBe(fallback);
   });
 
-  it('handles generic Error, message-like object, and non-error fallback', () => {
-    expect(getErrorMessage(new Error('Failed to fetch'), 'fb')).toMatch(/internet/i);
-    expect(getErrorMessage({ message: 'Bad credentials' }, 'fb')).toMatch(/doesn’t match/i);
-    expect(getErrorMessage(null, 'Fallback msg')).toBe('Fallback msg');
+  it('sanitizes Error instances, message-bearing objects, and unknown values', () => {
+    expect(getErrorMessage(new Error('Failed to fetch'), fallback)).toMatch(/reach the server/i);
+    expect(getErrorMessage({ message: 'java.sql.SQLException boom' }, fallback)).toMatch(/our side/i);
+    expect(getErrorMessage({ message: '   ' }, fallback)).toBe(fallback);
+    expect(getErrorMessage(null, fallback)).toBe(fallback);
+    expect(getErrorMessage(42, fallback)).toBe(fallback);
   });
 });
 
-describe('sanitizeErrorString & isRetryableError', () => {
-  it('sanitizes HTML/Java leaks, trims blanks, and truncates long messages', () => {
+describe('sanitizeErrorString', () => {
+  it('redacts technical patterns, returns fallback for blank input, and truncates long text', () => {
     expect(sanitizeErrorString('   ', 'fb')).toBe('fb');
-    expect(sanitizeErrorString('<html>502</html>', 'fb')).toMatch(/unavailable/i);
-    expect(sanitizeErrorString('java.sql.SQLException', 'fb')).toMatch(/our side/i);
-    const longMsg = 'a'.repeat(300);
-    expect(sanitizeErrorString(longMsg, 'fb').length).toBe(258);
+    expect(sanitizeErrorString('SyntaxError: Unexpected token <', 'fb')).toMatch(/unexpected reply/i);
+    expect(sanitizeErrorString('<!DOCTYPE html><body>502</body>', 'fb')).toMatch(/briefly unavailable/i);
+    expect(sanitizeErrorString('Bad credentials', 'fb')).toMatch(/match our records/i);
+    const long = 'a'.repeat(300);
+    const out = sanitizeErrorString(long, 'fb');
+    expect(out.length).toBe(258);
+    expect(out.endsWith('…')).toBe(true);
   });
+});
 
-  it('classifies retryable ApiError and network Error instances', () => {
-    expect(isRetryableError(makeApiError('x', 'NETWORK_OFFLINE', 0))).toBe(true);
-    expect(isRetryableError(makeApiError('x', 'UNKNOWN', 502))).toBe(true);
-    expect(isRetryableError(makeApiError('x', 'UNKNOWN', 400))).toBe(false);
-    expect(isRetryableError(new Error('Request timed out'))).toBe(true);
+describe('isRetryableError', () => {
+  it('identifies retryable ApiError and network Error instances only', () => {
+    expect(isRetryableError(new ApiError({ message: 'x', code: 'NETWORK_OFFLINE' }))).toBe(true);
+    expect(isRetryableError(new ApiError({ message: 'x', code: 'TIMEOUT' }))).toBe(true);
+    expect(isRetryableError(new ApiError({ message: 'x', code: 'DATABASE_WARMUP' }))).toBe(true);
+    expect(isRetryableError(new ApiError({ message: 'x', status: 429 }))).toBe(true);
+    expect(isRetryableError(new ApiError({ message: 'x', status: 502 }))).toBe(true);
+    expect(isRetryableError(new ApiError({ message: 'x', status: 400 }))).toBe(false);
+    expect(isRetryableError(new Error('Network request timed out'))).toBe(true);
     expect(isRetryableError(new Error('Validation failed'))).toBe(false);
     expect(isRetryableError('not an error')).toBe(false);
   });
