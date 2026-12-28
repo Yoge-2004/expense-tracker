@@ -1,7 +1,7 @@
 /**
  * @file notificationDebitHelpers.test.ts
  * @description Unit tests for notification debit helper utilities: description formatting,
- * API failure classification, local dates, deduplication window, and 3-tier category resolution.
+ * API failure classification, local dates, deduplication pruning, and 3-tier category resolution.
  */
 
 const mockApiRequest = jest.fn();
@@ -47,9 +47,12 @@ describe('notificationDebitHelpers', () => {
 
   it('classifies API failures into auth, network, server, and client buckets', () => {
     expect(classifyApiFailure({ status: 401 })).toBe('auth');
+    expect(classifyApiFailure({ status: 403 })).toBe('auth');
+    expect(classifyApiFailure({ code: 'UNAUTHORIZED' })).toBe('auth');
     expect(classifyApiFailure({ code: 'FORBIDDEN' })).toBe('auth');
     expect(classifyApiFailure({ status: 0 })).toBe('network');
     expect(classifyApiFailure({ code: 'TIMEOUT' })).toBe('network');
+    expect(classifyApiFailure({ code: 'NETWORK_OFFLINE' })).toBe('network');
     expect(classifyApiFailure({ status: 429 })).toBe('server');
     expect(classifyApiFailure({ status: 503 })).toBe('server');
     expect(classifyApiFailure({ code: 'DATABASE_WARMUP' })).toBe('server');
@@ -62,52 +65,71 @@ describe('notificationDebitHelpers', () => {
     expect(localDateString(undefined)).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   });
 
-  it('deduplicates repeated debits only inside the 5-minute event window', () => {
-    const tx = baseTx({ referenceNumber: 'UTR-DEDUP-1', amount: '99.00' });
-    const t0 = Date.now();
+  it('deduplicates within 5 minutes and prunes expired/partial cache entries', () => {
+    const nowSpy = jest.spyOn(Date, 'now');
+    const tx = baseTx({ referenceNumber: 'UTR-DEDUP-PRUNE', amount: '99.00' });
+    const t0 = 1_700_000_000_000;
+    nowSpy.mockReturnValue(t0);
     expect(isDebitDuplicate(tx, t0)).toBe(false);
     markDebitProcessed(tx, t0);
     expect(isDebitDuplicate(tx, t0 + 60_000)).toBe(true);
     expect(isDebitDuplicate(tx, t0 + 10 * 60_000)).toBe(false);
+
+    // Add a newer copy, then advance past t0's TTL so partial pruning runs
+    nowSpy.mockReturnValue(t0 + 4 * 60_000);
+    markDebitProcessed(tx, t0 + 4 * 60_000);
+    nowSpy.mockReturnValue(t0 + 6 * 60_000);
+    expect(isDebitDuplicate(tx, t0 + 4 * 60_000)).toBe(true);
+
+    // Advance past all entries' TTL so full delete runs
+    nowSpy.mockReturnValue(t0 + 20 * 60_000);
+    expect(isDebitDuplicate(tx, t0 + 20 * 60_000)).toBe(false);
+    nowSpy.mockRestore();
   });
 
-  it('fetches global and user categories via allSettled tolerating partial failures', async () => {
+  it('fetches global and user categories via allSettled tolerating partial failures and non-arrays', async () => {
     mockApiRequest
       .mockResolvedValueOnce([{ id: 1, name: 'Food' }])
       .mockRejectedValueOnce(new Error('user cats down'));
-    const cats = await fetchNotificationCategories('42');
-    expect(cats).toEqual([{ id: 1, name: 'Food' }]);
+    expect(await fetchNotificationCategories('42')).toEqual([{ id: 1, name: 'Food' }]);
+
+    mockApiRequest.mockResolvedValueOnce({ bad: true }).mockResolvedValueOnce([{ id: 2, name: 'Pets' }]);
+    expect(await fetchNotificationCategories('42')).toEqual([{ id: 2, name: 'Pets' }]);
   });
 
-  it('resolves category via ML inference, keyword heuristic, and Other/Misc fallback', async () => {
+  it('resolves category via ML exact/substring match, keyword heuristic, fallback, and catches outer errors', async () => {
     const cats = [
       { id: 1, name: 'Food & Dining' },
       { id: 2, name: 'Transport' },
       { id: 3, name: 'Other' },
     ];
 
-    // 1. ML inference match
     mockApiRequest.mockResolvedValueOnce({ category: 'food_dining', confidence: 0.91 });
-    const mlMatch = await resolveExpenseCategory(baseTx({ merchant: 'Swiggy' }), 'paid', '1', {
-      cachedCategories: cats,
-    });
-    expect(mlMatch).toEqual({ categoryId: 1, categoryName: 'Food & Dining', mlFailed: false });
+    expect(await resolveExpenseCategory(baseTx({ merchant: 'Swiggy' }), 'paid', '1', { cachedCategories: cats }))
+      .toEqual({ categoryId: 1, categoryName: 'Food & Dining', mlFailed: false });
 
-    // 2. ML failure -> keyword heuristic match
+    // Substring ML match (without confidence field)
+    mockApiRequest.mockResolvedValueOnce({ category: 'dining' });
+    expect(await resolveExpenseCategory(baseTx({ merchant: 'Cafe' }), 'paid', '1', { cachedCategories: cats }))
+      .toEqual({ categoryId: 1, categoryName: 'Food & Dining', mlFailed: false });
+
+    // ML failure -> keyword heuristic match
     mockApiRequest.mockRejectedValueOnce(new Error('ml down'));
-    const kwMatch = await resolveExpenseCategory(
-      baseTx({ merchant: 'Metro Transport' }),
-      'debit metro transport',
-      '1',
-      { cachedCategories: cats }
-    );
-    expect(kwMatch).toEqual({ categoryId: 2, categoryName: 'Transport', mlFailed: true });
+    expect(await resolveExpenseCategory(baseTx({ merchant: 'Metro Transport' }), 'debit metro transport', '1', { cachedCategories: cats }))
+      .toEqual({ categoryId: 2, categoryName: 'Transport', mlFailed: true });
 
-    // 3. skipMlClassify + no keyword -> Other fallback
-    const fallback = await resolveExpenseCategory(baseTx({ merchant: 'Mystery Shop' }), 'paid', '1', {
-      cachedCategories: cats,
+    // No keyword / no Other -> first valid category fallback
+    expect(await resolveExpenseCategory(baseTx({ merchant: 'Mystery' }), 'paid', '1', {
+      cachedCategories: [{ id: 9, name: 'Utilities' }],
       skipMlClassify: true,
-    });
-    expect(fallback).toEqual({ categoryId: 3, categoryName: 'Other', mlFailed: false });
+    })).toEqual({ categoryId: 9, categoryName: 'Utilities', mlFailed: false });
+
+    // Outer catch guard
+    const debugSpy = jest.spyOn(console, 'debug').mockImplementation(() => {});
+    const badCats = { get length(): number { throw new Error('boom'); } } as unknown as Array<{ id: number; name: string }>;
+    expect(await resolveExpenseCategory(baseTx(), 'paid', '1', { cachedCategories: badCats }))
+      .toEqual({ categoryId: null, categoryName: null, mlFailed: false });
+    expect(debugSpy).toHaveBeenCalled();
+    debugSpy.mockRestore();
   });
 });

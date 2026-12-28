@@ -1,7 +1,7 @@
 /**
  * @file notificationCaptureBatch.test.ts
  * @description Unit tests for batch notification capture draining, peek-then-ack,
- * duplicate suppression, ML circuit breaker, transient failure abort, and backlog summaries.
+ * duplicate suppression, ML circuit breaker, auth/transient failure aborts, and legacy drain fallback.
  */
 
 jest.mock('react-native', () => ({
@@ -43,8 +43,9 @@ import { processCapturedNotificationBatch } from '../services/notifications/capt
 const mockEmit = (DeviceEventEmitter as unknown as { emit: jest.Mock }).emit;
 const mockAsync = AsyncStorage as unknown as { getItem: jest.Mock; setItem: jest.Mock };
 const mockNative = native as unknown as {
-  peekQueue: jest.Mock;
-  removeQueueKeys: jest.Mock;
+  peekQueue?: jest.Mock;
+  removeQueueKeys?: jest.Mock;
+  drainQueue: jest.Mock;
   markQueueItemSeen: jest.Mock;
 };
 const mockCache = invalidateApiCache as unknown as jest.Mock;
@@ -62,7 +63,9 @@ beforeEach(() => {
   mockAsync.getItem.mockResolvedValue(null);
   mockAsync.setItem.mockResolvedValue(undefined);
   mockFetchCats.mockResolvedValue([{ id: 1, name: 'Food' }]);
-  mockNative.peekQueue.mockReturnValue('[]');
+  mockNative.peekQueue = jest.fn(() => '[]');
+  mockNative.removeQueueKeys = jest.fn();
+  mockNative.drainQueue.mockReturnValue('[]');
 });
 
 describe('processCapturedNotificationBatch', () => {
@@ -73,13 +76,14 @@ describe('processCapturedNotificationBatch', () => {
 
   it('records fresh debit/credit backlog items, acks keys, emits summary and event', async () => {
     const now = Date.now();
-    mockNative.peekQueue.mockReturnValue(
+    mockNative.peekQueue!.mockReturnValue(
       JSON.stringify([
-        { k: 'k1', t: 'Debited Rs.120 at Swiggy', p: 'com.bank', at: now },
-        { k: 'k2', t: 'Credited Rs.500 salary', p: 'com.bank', at: now },
-        { k: 'k3', t: 'OTP is 123456', p: 'com.bank', at: now },
+        { key: 'k1', text: 'Debited Rs.120 at Swiggy', pkg: 'com.bank', at: now },
+        { key: 'k2', text: 'Credited Rs.500 salary', pkg: 'com.bank', at: now },
+        { key: 'k3', text: 'OTP is 123456', pkg: 'com.bank', at: now },
       ])
     );
+    mockNative.markQueueItemSeen.mockImplementationOnce(() => { throw new Error('seen fail'); });
     mockProcess
       .mockResolvedValueOnce({ addedToExpense: true, mlFailed: false })
       .mockResolvedValueOnce({ addedToIncome: true, mlFailed: false })
@@ -92,6 +96,24 @@ describe('processCapturedNotificationBatch', () => {
     expect(mockCache).toHaveBeenCalledTimes(1);
     expect(mockSummary).toHaveBeenCalledWith(1, 1);
     expect(mockEmit).toHaveBeenCalledWith('CAPTURED_BATCH', { count: 2 });
+  });
+
+  it('trips ML circuit breaker on mlFailed and tolerates corrupt storage read/write', async () => {
+    const now = Date.now();
+    mockAsync.getItem.mockResolvedValueOnce('{bad-json');
+    mockAsync.setItem.mockRejectedValueOnce(new Error('write fail'));
+    mockNative.peekQueue!.mockReturnValue(
+      JSON.stringify([
+        { key: 'm1', text: 'Debited Rs.10 at Tea', pkg: 'com.bank', at: now },
+        { key: 'm2', text: 'Debited Rs.11 at Coffee', pkg: 'com.bank', at: now },
+      ])
+    );
+    mockProcess
+      .mockResolvedValueOnce({ addedToExpense: true, mlFailed: true })
+      .mockResolvedValueOnce({ addedToExpense: true, mlFailed: false });
+
+    expect(await processCapturedNotificationBatch('u1', deps)).toBe(2);
+    expect(mockProcess.mock.calls[1][2]).toMatchObject({ skipMlClassify: true });
   });
 
   it('aborts remaining items after two consecutive transient failures and keeps retry entries', async () => {
@@ -115,12 +137,32 @@ describe('processCapturedNotificationBatch', () => {
     expect(mockEmit).not.toHaveBeenCalled();
   });
 
+  it('aborts batch on auth failure and retains fresh items in legacy drainQueue mode', async () => {
+    const now = Date.now();
+    mockNative.peekQueue = undefined;
+    mockNative.removeQueueKeys = undefined;
+    mockNative.drainQueue.mockReturnValue(
+      JSON.stringify([
+        { key: 'a1', text: 'Debited Rs.50 at Shop', pkg: 'com.bank', at: now },
+        { key: 'a2', text: 'Debited Rs.60 at Cafe', pkg: 'com.bank', at: now },
+      ])
+    );
+    mockProcess.mockResolvedValueOnce({ failureKind: 'auth' });
+
+    expect(await processCapturedNotificationBatch('u1', deps)).toBe(0);
+    expect(mockProcess).toHaveBeenCalledTimes(1);
+    expect(mockAsync.setItem).toHaveBeenCalledWith(
+      'notifCapture.retry.v1',
+      expect.stringContaining('Debited Rs.60 at Cafe')
+    );
+  });
+
   it('handles duplicate suppression and client failure acks without recording', async () => {
     const now = Date.now();
-    mockNative.peekQueue.mockReturnValue(
+    mockNative.peekQueue!.mockReturnValue(
       JSON.stringify([
-        { k: 'd1', t: 'Debited Rs.99 at Cafe', p: 'com.bank', at: now },
-        { k: 'c1', t: 'Debited Rs.44 at Shop', p: 'com.bank', at: now },
+        { key: 'd1', text: 'Debited Rs.99 at Cafe', pkg: 'com.bank', at: now },
+        { key: 'c1', text: 'Debited Rs.44 at Shop', pkg: 'com.bank', at: now },
       ])
     );
     mockProcess

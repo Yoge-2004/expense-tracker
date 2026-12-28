@@ -1,3 +1,8 @@
+/**
+ * @file ledgerVault.test.ts
+ * @description Unit tests for local ledger vault safety copies, suspicious-overwrite protection,
+ * offline export/import, error handling, and verified server restore flows.
+ */
 const mockStore: Record<string, string> = {};
 jest.mock('@react-native-async-storage/async-storage', () => ({
   __esModule: true,
@@ -16,7 +21,6 @@ jest.mock('expo-file-system/legacy', () => ({
 }));
 jest.mock('../utils/fileDownloader', () => ({ saveFileToDevice: jest.fn() }));
 
-// A tiny in-memory "mockServer": GET returns lists, POST appends with a fresh id.
 const mockServer: any = { expenses: [], incomes: [], goals: [], loans: [], subs: [], budgets: [], user: [], global: [{ id: 1, name: 'Food' }] };
 let mockFailList: string | null = null;
 const mockPosts: string[] = [];
@@ -36,7 +40,6 @@ jest.mock('../services/api', () => {
         if (endpoint.includes('/categories/user')) mockServer.user.push({ id, name: body.name });
         else if (endpoint.includes('/expenses/recurring')) {
           mockServer.subs.push({ ...body, id, categoryName: cat(body.categoryId) });
-          // the real server also records the first occurrence as an ordinary expense
           mockServer.expenses.push({ amount: body.amount, description: body.description, expenseDate: body.expenseDate, categoryId: body.categoryId, id: mockNextId++, categoryName: cat(body.categoryId) });
         }
         else if (endpoint.includes('/expenses/budget')) mockServer.budgets.push({ ...body, id, categoryName: cat(body.categoryId), limit: body.limitAmount });
@@ -60,9 +63,10 @@ jest.mock('../services/loans', () => ({
   getLoans: jest.fn(async () => { if (mockFailList === 'loans') throw new Error('network down'); return mockServer.loans; }),
 }));
 
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
-  applyRestore, captureVaultIfMissing, computeRestorePlan, deviceCopyGap, exportAllDeviceCopies, getDeviceLedger,
-  importDeviceCopyFile, listDeviceUserIds, preserveBeforeOverwrite, readVault,
+  applyRestore, captureVaultIfMissing, computeRestorePlan, deviceCopyGap, exportAllDeviceCopies, exportDeviceCopy,
+  getDeviceLedger, importDeviceCopyFile, listDeviceUserIds, preserveBeforeOverwrite, readVault,
 } from '../services/ledgerVault';
 
 const e = (i: number, over: any = {}) => ({ id: i, amount: 10 + i, description: `item ${i}`, expenseDate: '2026-05-01', categoryName: 'Food', categoryId: 1, ...over });
@@ -77,6 +81,7 @@ const ledger = (n: number) => ({
 });
 
 beforeEach(() => {
+  jest.clearAllMocks();
   for (const k of Object.keys(mockStore)) delete mockStore[k];
   for (const k of Object.keys(mockFiles)) delete mockFiles[k];
   Object.assign(mockServer, { expenses: [], incomes: [], goals: [], loans: [], subs: [], budgets: [], user: [], global: [{ id: 1, name: 'Food' }] });
@@ -86,20 +91,34 @@ beforeEach(() => {
 describe('device vault', () => {
   it('captures the cached ledger once and keeps it when the server later returns far less', async () => {
     await captureVaultIfMissing('u1', ledger(30));
-    await captureVaultIfMissing('u1', ledger(2)); // must not replace
+    await captureVaultIfMissing('u1', ledger(2));
     expect((await readVault('u1'))!.data.expenses).toHaveLength(31);
     mockStore['expense_cache_v4_u1'] = JSON.stringify(ledger(30));
-    const kept = await preserveBeforeOverwrite('u1', ledger(3));
-    expect(kept).toBe(false); // vault already holds an equal copy, nothing to move
+    expect(await preserveBeforeOverwrite('u1', ledger(3))).toBe(false);
     delete mockStore['expense_vault_v1_u1'];
     expect(await preserveBeforeOverwrite('u1', ledger(3))).toBe(true);
     expect((await getDeviceLedger('u1'))!.data.expenses).toHaveLength(31);
   });
 
-  it('does not touch the vault for a normal small change', async () => {
+  it('does not touch the vault for small changes and handles corrupt JSON / storage errors', async () => {
     mockStore['expense_cache_v4_u1'] = JSON.stringify(ledger(30));
     expect(await preserveBeforeOverwrite('u1', ledger(28))).toBe(false);
     expect(await readVault('u1')).toBeNull();
+
+    mockStore['expense_vault_v1_bad'] = '{not-json';
+    expect(await readVault('bad')).toBeNull();
+    expect(await getDeviceLedger('nobody')).toBeNull();
+    expect(await exportDeviceCopy('nobody')).toEqual({ ok: false, records: 0 });
+
+    mockStore['expense_cache_v4_u2'] = JSON.stringify(ledger(3));
+    expect((await getDeviceLedger('u2'))?.source).toBe('cache');
+
+    (AsyncStorage.setItem as jest.Mock).mockRejectedValueOnce(new Error('disk full'));
+    mockStore['expense_cache_v4_u3'] = JSON.stringify(ledger(30));
+    expect(await preserveBeforeOverwrite('u3', ledger(2))).toBe(false);
+
+    (AsyncStorage.getAllKeys as jest.Mock).mockRejectedValueOnce(new Error('keys fail'));
+    expect(await listDeviceUserIds()).toEqual([]);
   });
 });
 
@@ -165,15 +184,17 @@ describe('safety copy helpers', () => {
     expect(written.every((w) => w.format === 'expense-tracker-device-copy')).toBe(true);
   });
 
-  it('imports a device-copy file into the safety copy, merged, and rejects other files', async () => {
+  it('imports a device-copy file into the safety copy, merged, and rejects invalid/empty files', async () => {
     await captureVaultIfMissing('u1', ledger(3));
     mockFiles['/f.json'] = JSON.stringify({ format: 'expense-tracker-device-copy', userId: '5', data: ledger(10) });
     const r = await importDeviceCopyFile('u1', '/f.json');
     expect(r.fromUserId).toBe('5');
     expect(r.added).toBeGreaterThan(0);
-    expect((await getDeviceLedger('u1'))!.data.expenses!.length).toBe(11); // 10 + the shared Music expense
+    expect((await getDeviceLedger('u1'))!.data.expenses!.length).toBe(11);
     mockFiles['/bad.json'] = JSON.stringify({ hello: 'world' });
     await expect(importDeviceCopyFile('u1', '/bad.json')).rejects.toThrow('not an Expense Tracker device copy');
+    mockFiles['/empty.json'] = JSON.stringify({ format: 'expense-tracker-device-copy', data: {} });
+    await expect(importDeviceCopyFile('u1', '/empty.json')).rejects.toThrow('contains no records');
   });
 
   it('leaves records the server holds in edited form alone and still verifies', async () => {

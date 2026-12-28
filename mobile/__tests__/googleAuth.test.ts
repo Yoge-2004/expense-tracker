@@ -99,7 +99,12 @@ describe('performGoogleSignIn', () => {
     expect(token).toBe('google-id-token-123');
   });
 
-  it('throws when native success response omits idToken and returns null when non-success', async () => {
+  it('skips Play Services check on iOS, throws on missing token, and returns null on non-success', async () => {
+    Object.defineProperty(Platform, 'OS', { value: 'ios', configurable: true });
+    mockSignIn.mockResolvedValueOnce({ data: { idToken: 'ios-tok' } });
+    await expect(performGoogleSignIn()).resolves.toBe('ios-tok');
+    expect(mockHasPlayServices).not.toHaveBeenCalled();
+
     mockSignIn.mockResolvedValue({ data: {} });
     await expect(performGoogleSignIn()).rejects.toThrow(/without an ID token/i);
 
@@ -107,7 +112,7 @@ describe('performGoogleSignIn', () => {
     await expect(performGoogleSignIn()).resolves.toBeNull();
   });
 
-  it('maps coded native Google Sign-In errors to clear diagnostics', async () => {
+  it('maps coded and uncoded native Google Sign-In errors to clear diagnostics', async () => {
     mockIsErrorWithCode.mockReturnValue(true);
 
     mockSignIn.mockRejectedValueOnce({ code: 'CANCELLED', message: 'cancelled' });
@@ -122,11 +127,36 @@ describe('performGoogleSignIn', () => {
     mockSignIn.mockRejectedValueOnce({ code: 10, message: 'DEVELOPER_ERROR' });
     await expect(performGoogleSignIn()).rejects.toThrow(/SHA-1/i);
 
-    mockSignIn.mockRejectedValueOnce({ code: 99, message: 'Boom' });
-    await expect(performGoogleSignIn()).rejects.toThrow('Google Sign-In failed (99): Boom');
+    mockSignIn.mockRejectedValueOnce({ code: 'developer_error', message: 'bad sha' });
+    await expect(performGoogleSignIn()).rejects.toThrow(/SHA-1/i);
+
+    mockSignIn.mockRejectedValueOnce({ code: 99, message: '' });
+    await expect(performGoogleSignIn()).rejects.toThrow('Google Sign-In failed (99): Unknown error');
+
+    mockIsErrorWithCode.mockReturnValue(false);
+    mockSignIn.mockRejectedValueOnce(new Error('raw boom'));
+    await expect(performGoogleSignIn()).rejects.toThrow('raw boom');
   });
 
-  it('handles web OAuth success, missing token, error, and cancellation', async () => {
+  it('handles missing native module in Expo Go and standalone builds', async () => {
+    jest.resetModules();
+    jest.doMock('@react-native-google-signin/google-signin', () => {
+      throw new Error('module not found');
+    }, { virtual: true });
+    let isolatedSignIn: () => Promise<string | null> = async () => null;
+    jest.isolateModules(() => {
+      ({ performGoogleSignIn: isolatedSignIn } = require('../services/googleAuth'));
+    });
+
+    mockAppOwnership = 'expo';
+    await expect(isolatedSignIn()).rejects.toThrow(/Expo Go/i);
+
+    mockAppOwnership = null;
+    mockExecutionEnvironment = null;
+    await expect(isolatedSignIn()).rejects.toThrow(/native module is unavailable/i);
+  });
+
+  it('handles web OAuth success, missing token, error variants, and cancellation', async () => {
     Object.defineProperty(Platform, 'OS', { value: 'web', configurable: true });
 
     mockPromptAsync.mockResolvedValueOnce({ type: 'success', params: { id_token: 'web-tok-1' } });
@@ -142,8 +172,14 @@ describe('performGoogleSignIn', () => {
     mockPromptAsync.mockResolvedValueOnce({ type: 'success', params: {} });
     await expect(performGoogleSignIn()).rejects.toThrow(/no ID token/i);
 
+    mockPromptAsync.mockResolvedValueOnce({ type: 'error', error: { message: 'popup closed' }, params: {} });
+    await expect(performGoogleSignIn()).rejects.toThrow('Google Sign-In Error: popup closed');
+
     mockPromptAsync.mockResolvedValueOnce({ type: 'error', params: { error_description: 'access_denied' } });
     await expect(performGoogleSignIn()).rejects.toThrow('Google Sign-In Error: access_denied');
+
+    mockPromptAsync.mockResolvedValueOnce({ type: 'error', params: {} });
+    await expect(performGoogleSignIn()).rejects.toThrow('Google Sign-In Error: OAuth error');
 
     mockPromptAsync.mockResolvedValueOnce({ type: 'dismiss' });
     await expect(performGoogleSignIn()).resolves.toBeNull();
