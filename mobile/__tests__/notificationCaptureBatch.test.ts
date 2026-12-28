@@ -60,12 +60,14 @@ const deps = {
 
 beforeEach(() => {
   jest.clearAllMocks();
-  mockAsync.getItem.mockResolvedValue(null);
-  mockAsync.setItem.mockResolvedValue(undefined);
-  mockFetchCats.mockResolvedValue([{ id: 1, name: 'Food' }]);
+  mockProcess.mockReset();
+  mockAsync.getItem.mockReset().mockResolvedValue(null);
+  mockAsync.setItem.mockReset().mockResolvedValue(undefined);
+  mockFetchCats.mockReset().mockResolvedValue([{ id: 1, name: 'Food' }]);
+  mockNative.markQueueItemSeen.mockReset();
   mockNative.peekQueue = jest.fn(() => '[]');
   mockNative.removeQueueKeys = jest.fn();
-  mockNative.drainQueue.mockReturnValue('[]');
+  mockNative.drainQueue.mockReset().mockReturnValue('[]');
 });
 
 describe('processCapturedNotificationBatch', () => {
@@ -78,9 +80,9 @@ describe('processCapturedNotificationBatch', () => {
     const now = Date.now();
     mockNative.peekQueue!.mockReturnValue(
       JSON.stringify([
-        { key: 'k1', text: 'Debited Rs.120 at Swiggy', pkg: 'com.bank', at: now },
-        { key: 'k2', text: 'Credited Rs.500 salary', pkg: 'com.bank', at: now },
-        { key: 'k3', text: 'OTP is 123456', pkg: 'com.bank', at: now },
+        { k: 'k1', t: 'Debited Rs.120 at Swiggy', p: 'com.bank', at: now },
+        { k: 'k2', t: 'Credited Rs.500 salary', p: 'com.bank', at: now },
+        { k: 'k3', t: 'OTP is 123456', p: 'com.bank', at: now },
       ])
     );
     mockNative.markQueueItemSeen.mockImplementationOnce(() => { throw new Error('seen fail'); });
@@ -104,8 +106,8 @@ describe('processCapturedNotificationBatch', () => {
     mockAsync.setItem.mockRejectedValueOnce(new Error('write fail'));
     mockNative.peekQueue!.mockReturnValue(
       JSON.stringify([
-        { key: 'm1', text: 'Debited Rs.10 at Tea', pkg: 'com.bank', at: now },
-        { key: 'm2', text: 'Debited Rs.11 at Coffee', pkg: 'com.bank', at: now },
+        { k: 'm1', t: 'Debited Rs.10 at Tea', p: 'com.bank', at: now },
+        { k: 'm2', t: 'Debited Rs.11 at Coffee', p: 'com.bank', at: now },
       ])
     );
     mockProcess
@@ -143,8 +145,8 @@ describe('processCapturedNotificationBatch', () => {
     mockNative.removeQueueKeys = undefined;
     mockNative.drainQueue.mockReturnValue(
       JSON.stringify([
-        { key: 'a1', text: 'Debited Rs.50 at Shop', pkg: 'com.bank', at: now },
-        { key: 'a2', text: 'Debited Rs.60 at Cafe', pkg: 'com.bank', at: now },
+        { k: 'a1', t: 'Debited Rs.50 at Shop', p: 'com.bank', at: now },
+        { k: 'a2', t: 'Debited Rs.60 at Cafe', p: 'com.bank', at: now },
       ])
     );
     mockProcess.mockResolvedValueOnce({ failureKind: 'auth' });
@@ -161,8 +163,8 @@ describe('processCapturedNotificationBatch', () => {
     const now = Date.now();
     mockNative.peekQueue!.mockReturnValue(
       JSON.stringify([
-        { key: 'd1', text: 'Debited Rs.99 at Cafe', pkg: 'com.bank', at: now },
-        { key: 'c1', text: 'Debited Rs.44 at Shop', pkg: 'com.bank', at: now },
+        { k: 'd1', t: 'Debited Rs.99 at Cafe', p: 'com.bank', at: now },
+        { k: 'c1', t: 'Debited Rs.44 at Shop', p: 'com.bank', at: now },
       ])
     );
     mockProcess

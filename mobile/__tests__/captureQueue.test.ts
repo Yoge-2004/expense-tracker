@@ -1,9 +1,16 @@
+/**
+ * @file captureQueue.test.ts
+ * @description Unit tests for notification capture queue parsing, deduplication windows,
+ * pruning, fingerprinting, and deep-link/Apple Shortcuts URL/param conversion.
+ */
 import {
   CROSS_SOURCE_WINDOW_MS,
   RETRY_MAX_AGE_MS,
   SAME_KEY_WINDOW_MS,
   SEEN_TTL_MS,
   addSeen,
+  buildCaptureMessageFromParams,
+  buildCaptureMessageFromUrl,
   fingerprint,
   isDuplicate,
   parseQueue,
@@ -69,11 +76,9 @@ describe('duplicates', () => {
 
   it('drops identical key re-delivered within SAME_KEY_WINDOW_MS but keeps legitimate repeat same-text purchases later', () => {
     const seen = addSeen([], item({ key: 'gpay|paid 50', pkg: 'com.gpay', at: NOW }), fingerprint('DEBIT', 50), NOW);
-    // Immediate Android notification re-post within 2 minutes -> duplicate
     expect(
       isDuplicate(seen, item({ key: 'gpay|paid 50', pkg: 'com.gpay', at: NOW + 45_000 }), fingerprint('DEBIT', 50))
     ).toBe(true);
-    // Repeat coffee purchase 3 hours later with identical text -> NOT a duplicate
     expect(
       isDuplicate(
         seen,
@@ -81,7 +86,6 @@ describe('duplicates', () => {
         fingerprint('DEBIT', 50)
       )
     ).toBe(false);
-    // Timestamp-suffixed queue collision key behaves identically
     expect(
       isDuplicate(
         seen,
@@ -99,28 +103,61 @@ describe('duplicates', () => {
   });
 });
 
-describe('pruning', () => {
-  it('forgets old seen entries', () => {
+describe('pruning & fingerprint', () => {
+  it('forgets old seen entries and retries older than a day', () => {
     const seen = [
       { key: 'old', fp: '', pkg: '', at: NOW - SEEN_TTL_MS - 1 },
       { key: 'new', fp: '', pkg: '', at: NOW },
     ];
     expect(pruneSeen(seen, NOW).map((s) => s.key)).toEqual(['new']);
-  });
 
-  it('drops retries older than a day', () => {
     const list = [
       { text: 'old', at: NOW - RETRY_MAX_AGE_MS - 1 },
       { text: 'fresh', at: NOW },
     ];
     expect(pruneRetry(list, NOW).map((r) => r.text)).toEqual(['fresh']);
   });
-});
 
-describe('fingerprint', () => {
   it('combines direction and amount', () => {
     expect(fingerprint('DEBIT', 450)).toBe('DEBIT|450');
     expect(fingerprint(undefined, 450)).toBe('');
     expect(fingerprint('DEBIT', 0)).toBe('');
+  });
+});
+
+describe('deep-link capture helpers', () => {
+  it('handles array params, direct text, credit/debit defaults, and invalid amounts', () => {
+    expect(buildCaptureMessageFromParams({ text: ['Rs 200 debited', 'ignored'] }))
+      .toEqual({ text: 'Rs 200 debited' });
+    expect(buildCaptureMessageFromParams({ amount: '0' })).toBeNull();
+    expect(buildCaptureMessageFromParams({ amount: 'abc' })).toBeNull();
+    expect(buildCaptureMessageFromParams({ amount: '150', direction: 'INCOME' })).toEqual({
+      text: 'INR 150 credited from Bank Transfer',
+      direction: 'CREDIT',
+      amount: 150,
+      merchant: undefined,
+      accountTail: undefined,
+    });
+    expect(buildCaptureMessageFromParams({ amount: '75', card: '123456' })).toEqual({
+      text: 'INR 75 spent at Card Transaction using Card xx3456',
+      direction: 'DEBIT',
+      amount: 75,
+      merchant: undefined,
+      accountTail: '3456',
+    });
+  });
+
+  it('handles invalid, non-capture, and path-based deep-link URLs', () => {
+    expect(buildCaptureMessageFromUrl(null)).toBeNull();
+    expect(buildCaptureMessageFromUrl('not a valid url')).toBeNull();
+    expect(buildCaptureMessageFromUrl('expensetracker://settings?amount=10')).toBeNull();
+    expect(buildCaptureMessageFromUrl('https://app.example/capture/?amount=250&merchant=Cafe&currency=USD'))
+      .toEqual({
+        text: 'USD 250 spent at Cafe',
+        direction: 'DEBIT',
+        amount: 250,
+        merchant: 'Cafe',
+        accountTail: undefined,
+      });
   });
 });
