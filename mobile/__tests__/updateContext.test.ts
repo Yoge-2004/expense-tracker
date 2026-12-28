@@ -1,7 +1,8 @@
 /**
  * @file updateContext.test.ts
  * @description Pure Node Jest tests for `UpdateProvider` and `useUpdate` covering
- * prompt visibility, setup-only mode, download lifecycle, cancellation, install errors, and auto-update toggles.
+ * default context callbacks, prompt visibility, setup-only mode, download lifecycle, cancellation,
+ * install errors, and auto-update toggles.
  */
 
 const mockStates: unknown[] = [];
@@ -78,10 +79,21 @@ describe('UpdateContext', () => {
     mockStateIdx = 0;
   });
 
-  it('returns safe default context values via useUpdate outside provider', () => {
+  it('returns safe default context values and no-op callbacks via useUpdate outside provider', async () => {
     const def = useUpdate();
     expect(def.hasUpdate).toBe(false);
     expect(def.info).toBeNull();
+    expect(def.openPrompt()).toBeUndefined();
+    expect(def.closePrompt()).toBeUndefined();
+    expect(await def.startDownload()).toBeUndefined();
+    expect(def.cancelDownload()).toBeUndefined();
+    expect(await def.installNow()).toBeUndefined();
+    expect(def.installLater()).toBeUndefined();
+    expect(def.dismissError()).toBeUndefined();
+    expect(await def.openUnknownAppsSettings()).toBeUndefined();
+    expect(def.dismissInstallSetup()).toBeUndefined();
+    expect(await def.setAutoUpdateEnabled(true)).toBeUndefined();
+    expect(await def.setAutoUpdateWifiOnly(true)).toBeUndefined();
   });
 
   it('manages prompt visibility, onboarding dismissal, setup-only prompt, and auto-update settings', async () => {
@@ -116,7 +128,10 @@ describe('UpdateContext', () => {
       latestVersion: 'v1.0.5',
       apkDownloadUrl: 'https://example.com/app.apk',
     };
-    mockDownloadApk.mockResolvedValueOnce('file:///tmp/app.apk');
+    mockDownloadApk.mockImplementationOnce(async (_url: string, onProgress: (p: unknown) => void) => {
+      onProgress({ downloadedBytes: 10, totalBytes: 100, percent: 10, bytesPerSecond: 10, etaSeconds: 9, stage: 'downloading' });
+      return 'file:///tmp/app.apk';
+    });
 
     const ctx = renderProvider();
     await ctx.startDownload();

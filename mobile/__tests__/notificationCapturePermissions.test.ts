@@ -142,6 +142,8 @@ describe('capture state, settings navigation, and diagnostics', () => {
     expect(openCaptureAccessSettings()).toBeNull();
     mockNative.openAppInfo.mockReturnValueOnce(true);
     expect(openCaptureAppInfo()).toBe(true);
+    mockNative.openAppInfo.mockImplementationOnce(() => { throw new Error('err'); });
+    expect(openCaptureAppInfo()).toBe(false);
     mockNative.openAppNotificationSettings.mockReturnValueOnce(true);
     expect(openAppNotificationSettings()).toBe(true);
     mockNative.openAppNotificationSettings.mockImplementationOnce(() => { throw new Error('err'); });
@@ -167,10 +169,12 @@ describe('capture state, settings navigation, and diagnostics', () => {
     expect(getCaptureDiagnostics().restrictedSettingsPossible).toBe(false);
   });
 
-  it('emits pause event and delegates background sync status', async () => {
+  it('emits pause event, swallows native errors, and delegates background sync status', async () => {
     setCapturePaused(true);
     expect(mockNative.setPaused).toHaveBeenCalledWith(true);
     expect(mockEmit).toHaveBeenCalledWith(CAPTURE_STATUS_EVENT, { paused: true });
+    mockNative.setPaused.mockImplementationOnce(() => { throw new Error('err'); });
+    expect(() => setCapturePaused(false)).not.toThrow();
     mockReadSyncStatus.mockResolvedValueOnce({ runtime: 'native' });
     expect(await getBackgroundSyncStatus()).toEqual({ runtime: 'native' });
   });
