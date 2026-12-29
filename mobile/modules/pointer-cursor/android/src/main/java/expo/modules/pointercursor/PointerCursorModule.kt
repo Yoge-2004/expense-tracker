@@ -118,36 +118,56 @@ class PointerCursorModule : Module() {
     }
   }
 
+  private fun collectWindowRoots(activity: android.app.Activity): List<ViewGroup> {
+    val roots = LinkedHashSet<ViewGroup>()
+    (activity.window?.decorView as? ViewGroup)?.let { roots.add(it) }
+    try {
+      val wmgClass = Class.forName("android.view.WindowManagerGlobal")
+      val wmg = wmgClass.getMethod("getInstance").invoke(null)
+      val viewsField = wmgClass.getDeclaredField("mViews").apply { isAccessible = true }
+      val views = viewsField.get(wmg) as? List<*>
+      views?.forEach { v ->
+        if (v is ViewGroup) roots.add(v)
+      }
+    } catch (_: Throwable) {
+      // Fallback safely to the primary Activity decorView if WindowManagerGlobal is restricted.
+    }
+    return roots.toList()
+  }
+
+  private fun applyOverlayToRoot(decor: ViewGroup, context: Context, icon: PointerIcon?) {
+    decor.pointerIcon = icon
+    var overlay = decor.findViewWithTag<PointerCursorOverlayView>(OVERLAY_TAG)
+    if (icon == null) {
+      if (overlay != null) {
+        overlay.activeIcon = null
+        overlay.visibility = View.GONE
+      }
+      return
+    }
+    if (overlay == null) {
+      overlay = PointerCursorOverlayView(context).apply { tag = OVERLAY_TAG }
+      decor.addView(
+        overlay,
+        ViewGroup.LayoutParams(
+          ViewGroup.LayoutParams.MATCH_PARENT,
+          ViewGroup.LayoutParams.MATCH_PARENT
+        )
+      )
+    }
+    overlay.activeIcon = icon
+    overlay.pointerIcon = icon
+    overlay.visibility = View.VISIBLE
+    overlay.bringToFront()
+  }
+
   private fun applyPointerIcon(icon: PointerIcon?): Boolean {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return false
     val activity = appContext.currentActivity ?: return false
     activity.runOnUiThread {
-      val decor = activity.window?.decorView as? ViewGroup ?: return@runOnUiThread
-      decor.pointerIcon = icon
-      var overlay = decor.findViewWithTag<PointerCursorOverlayView>(OVERLAY_TAG)
-      if (icon == null) {
-        if (overlay != null) {
-          overlay.activeIcon = null
-          overlay.visibility = View.GONE
-        }
-        return@runOnUiThread
+      collectWindowRoots(activity).forEach { decor ->
+        applyOverlayToRoot(decor, activity, icon)
       }
-      if (overlay == null) {
-        overlay = PointerCursorOverlayView(activity).apply {
-          tag = OVERLAY_TAG
-        }
-        decor.addView(
-          overlay,
-          ViewGroup.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.MATCH_PARENT
-          )
-        )
-      }
-      overlay.activeIcon = icon
-      overlay.pointerIcon = icon
-      overlay.visibility = View.VISIBLE
-      overlay.bringToFront()
     }
     return true
   }
