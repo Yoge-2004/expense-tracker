@@ -41,6 +41,7 @@ import { startAppBackgroundDaemons } from '../services/backgroundDaemons';
 import { usePreferences } from '../context/theme/PreferencesContext';
 import { useClipboardSmsWatcher } from '../hooks/capture/useClipboardSmsWatcher';
 import { useBootThemeLoader } from '../hooks/theme/useBootThemeLoader';
+import { useCursorPreference, useDesktopCursorAndFocusStyles } from '../hooks/desktop/useDesktopInteractions';
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -102,6 +103,8 @@ function RootLayoutNav() {
     showAlert,
     onReviewDebit: handleReviewDebit,
   });
+  const { cursorStyle, customCursor } = useCursorPreference();
+  useDesktopCursorAndFocusStyles(themeColors, cursorStyle, customCursor);
 
   if (isLoading || !appearanceLoaded) {
     return (
