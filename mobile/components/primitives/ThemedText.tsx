@@ -136,6 +136,8 @@ export const ThemedTextInput = forwardRef<React.ElementRef<typeof NativeTextInpu
   ({ style, onFocus, onBlur, onChangeText, onSubmitEditing, value, defaultValue, keyboardType, maxLength, returnKeyType, editable, showSoftInputOnFocus, ...props }, ref) => {
     const activeFonts = useOptionalActiveFonts();
     const appKeyboard = useOptionalAppKeyboard();
+    const blurInputFn = appKeyboard?.blurInput;
+    const syncInputValueFn = appKeyboard?.syncInputValue;
     const inputId = useId();
     const innerRef = useRef<React.ElementRef<typeof NativeTextInput> | null>(null);
     const latestValueRef = useRef<string>(typeof value === 'string' ? value : typeof defaultValue === 'string' ? defaultValue : '');
@@ -147,13 +149,15 @@ export const ThemedTextInput = forwardRef<React.ElementRef<typeof NativeTextInpu
     useEffect(() => {
       if (typeof value === 'string') {
         latestValueRef.current = value;
-        appKeyboard?.syncInputValue(inputId, value);
+        syncInputValueFn?.(inputId, value);
       }
-    }, [value, appKeyboard, inputId]);
+    }, [value, syncInputValueFn, inputId]);
 
+    // Depend only on stable blurInputFn (never the whole context object, which changes
+    // every time activeSession updates and would immediately self-dismiss on focus).
     useEffect(() => () => {
-      appKeyboard?.blurInput(inputId);
-    }, [appKeyboard, inputId]);
+      blurInputFn?.(inputId);
+    }, [blurInputFn, inputId]);
 
     const attachRef = (node: React.ElementRef<typeof NativeTextInput> | null) => {
       innerRef.current = node;
