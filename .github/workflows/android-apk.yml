@@ -126,10 +126,11 @@ jobs:
           set -o pipefail
           npx --yes expo-doctor@1.20.3 2>&1 | tee expo-doctor.log
 
-      - name: Build APK with EAS
-        run: eas build --platform android --profile preview --non-interactive --wait
+      - name: Build APK locally on GitHub Actions (zero EAS cloud quota)
+        run: eas build --platform android --profile preview --local --non-interactive --output expense-tracker.apk
 
-      - name: Build IPA with EAS
+      - name: Build IPA with EAS (opt-in only to preserve EAS quota)
+        if: ${{ vars.ENABLE_EAS_IOS_BUILD == 'true' }}
         shell: bash
         run: |
           echo "Starting EAS iOS build attempt..."
@@ -140,14 +141,12 @@ jobs:
             echo "::warning title=iOS EAS Build Notice::EAS iOS build exited with code ${BUILD_EXIT} (standalone IPA requires Apple Developer credentials linked to EAS account). Android APK packaging continues."
           fi
 
-      - name: Download APK
+      - name: Verify local APK output
         shell: bash
         run: |
           set -euo pipefail
-          eas build:list --platform android --limit 1 --json > eas-build.json
-          node -e "const fs=require('fs'); const builds=JSON.parse(fs.readFileSync('eas-build.json','utf8')); const url=builds[0]?.artifacts?.buildUrl; if(!url) throw new Error('EAS did not return an APK build URL'); fs.writeFileSync('apk-url.txt', url);"
-          curl --proto '=https' --tlsv1.2 --fail --location --retry 3 "$(cat apk-url.txt)" --output expense-tracker.apk
           test -s expense-tracker.apk
+          ls -lh expense-tracker.apk
 
       - name: Download IPA (if generated)
         shell: bash
