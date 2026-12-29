@@ -7,7 +7,7 @@
 
 import { useMemo, useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useIsFocused } from '@react-navigation/native';
+import { useScreenFocused } from '../useScreenFocused';
 import { useAuth } from '../../context/auth/AuthContext';
 import { useUpdate } from '../../context/update/UpdateContext';
 import { useAlert } from '../../context/alert/AlertContext';
@@ -134,7 +134,7 @@ export function useProfileController() {
     }
   };
 
-  const isScreenFocused = useIsFocused();
+  const isScreenFocused = useScreenFocused();
   const profileShortcuts = useMemo(
     () => [
       { key: '1', handler: () => setSettingsTab('all') },

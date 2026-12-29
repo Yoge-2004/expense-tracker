@@ -8,7 +8,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DeviceEventEmitter } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { useIsFocused } from '@react-navigation/native';
+import { useScreenFocused } from '../useScreenFocused';
 import * as Haptics from 'expo-haptics';
 import { useAuth } from '../../context/auth/AuthContext';
 import { useAlert } from '../../context/alert/AlertContext';
@@ -188,7 +188,7 @@ export function useSubscriptionsController() {
   const totalCommitmentCount =
     subscriptions.length + recurringIncomes.length + recurringSavings.length;
 
-  const isScreenFocused = useIsFocused();
+  const isScreenFocused = useScreenFocused();
   const subscriptionShortcuts = useMemo(
     () => [
       { key: '1', handler: () => setActiveTab('all') },
