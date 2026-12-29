@@ -5,7 +5,7 @@
  * arrow, math, and check symbols when display or custom `.ttf`/`.otf` fonts are active.
  */
 
-import React, { forwardRef } from 'react';
+import React, { forwardRef, useEffect, useId, useRef } from 'react';
 import {
   Platform,
   StyleProp,
@@ -17,6 +17,8 @@ import {
   TextStyle,
 } from 'react-native';
 import { useOptionalActiveFonts } from '../../context/theme/PreferencesContext';
+import { useOptionalAppKeyboard } from '../../context/keyboard/AppKeyboardContext';
+import { resolveKeyboardMode } from '../keyboard/keyboardLayouts';
 import { hasSpecialSymbol, splitSymbolRuns } from '../../utils/textSymbols';
 
 /** Resolves the active custom or system font family name corresponding to a numeric or named font weight. */
@@ -131,16 +133,73 @@ export const ThemedText = forwardRef<React.ElementRef<typeof NativeText>, Themed
 ThemedText.displayName = 'ThemedText';
 
 export const ThemedTextInput = forwardRef<React.ElementRef<typeof NativeTextInput>, TextInputProps>(
-  ({ style, ...props }, ref) => {
+  ({ style, onFocus, onBlur, onChangeText, onSubmitEditing, value, defaultValue, keyboardType, maxLength, returnKeyType, editable, showSoftInputOnFocus, ...props }, ref) => {
     const activeFonts = useOptionalActiveFonts();
+    const appKeyboard = useOptionalAppKeyboard();
+    const inputId = useId();
+    const innerRef = useRef<React.ElementRef<typeof NativeTextInput> | null>(null);
+    const latestValueRef = useRef<string>(typeof value === 'string' ? value : typeof defaultValue === 'string' ? defaultValue : '');
     const flattenedStyle = (StyleSheet.flatten(style as StyleProp<TextStyle>) || {}) as TextStyle;
     const fontFamily = fontForWeight(activeFonts, flattenedStyle);
     const isStaticFont = typeof fontFamily === 'string' && fontFamily.length > 0 && fontFamily !== 'System';
+    const overrideSoftKeyboard = Boolean(appKeyboard?.isTouchOverrideEnabled) && editable !== false;
+
+    useEffect(() => {
+      if (typeof value === 'string') {
+        latestValueRef.current = value;
+        appKeyboard?.syncInputValue(inputId, value);
+      }
+    }, [value, appKeyboard, inputId]);
+
+    useEffect(() => () => {
+      appKeyboard?.blurInput(inputId);
+    }, [appKeyboard, inputId]);
+
+    const attachRef = (node: React.ElementRef<typeof NativeTextInput> | null) => {
+      innerRef.current = node;
+      if (typeof ref === 'function') ref(node);
+      else if (ref) (ref as React.MutableRefObject<React.ElementRef<typeof NativeTextInput> | null>).current = node;
+    };
 
     return (
       <NativeTextInput
         {...props}
-        ref={ref}
+        ref={attachRef}
+        value={value}
+        defaultValue={defaultValue}
+        keyboardType={keyboardType}
+        maxLength={maxLength}
+        returnKeyType={returnKeyType}
+        editable={editable}
+        showSoftInputOnFocus={overrideSoftKeyboard ? false : showSoftInputOnFocus}
+        onChangeText={(next) => {
+          latestValueRef.current = next;
+          appKeyboard?.syncInputValue(inputId, next);
+          onChangeText?.(next);
+        }}
+        onFocus={(e) => {
+          if (overrideSoftKeyboard && appKeyboard) {
+            appKeyboard.focusInput({
+              id: inputId,
+              mode: resolveKeyboardMode(keyboardType),
+              value: typeof value === 'string' ? value : latestValueRef.current,
+              maxLength,
+              returnKeyType,
+              onChangeText: (next) => {
+                latestValueRef.current = next;
+                onChangeText?.(next);
+              },
+              onSubmitEditing: onSubmitEditing ? () => onSubmitEditing(e as never) : undefined,
+              blur: () => innerRef.current?.blur(),
+            });
+          }
+          onFocus?.(e);
+        }}
+        onBlur={(e) => {
+          appKeyboard?.blurInput(inputId);
+          onBlur?.(e);
+        }}
+        onSubmitEditing={onSubmitEditing}
         style={[
           style,
           { fontFamily },
