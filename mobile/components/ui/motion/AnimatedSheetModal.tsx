@@ -23,6 +23,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useWindowSizeClass } from '../../../hooks/desktop/useWindowSizeClass';
 import { SHEET_SPRING, UI_EASE_IN, UI_EASE_OUT } from './motionConstants';
+import { AppKeyboardSheet } from '../../keyboard/AppKeyboardSheet';
 
 export interface AnimatedSheetModalProps {
   visible: boolean;
@@ -142,6 +143,7 @@ export const AnimatedSheetModal: React.FC<AnimatedSheetModalProps> = ({
           )}
           {children}
         </Animated.View>
+        <AppKeyboardSheet />
       </View>
     </Modal>
   );
