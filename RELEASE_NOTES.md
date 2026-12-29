@@ -1,5 +1,13 @@
 # Expense Tracker Release Notes
 
+## Version 1.3.3 (Android Version Code: 22, iOS Build: 18)
+
+Hotfix release resolving the in-app touch keyboard self-dismissal on Android and extending native Bluetooth mouse cursor rendering across 100% of the Android window.
+
+### Highlights
+- **Fix In-App Keyboard Opening:** Removed `Keyboard.dismiss()` from `AppKeyboardContext.focusInput` (which previously blurred the newly focused `TextInput` on Android and immediately closed `AppKeyboardSheet`), added `onPressIn` re-open support in `ThemedTextInput`, and raised the keyboard sheet overlay to `zIndex: 99999` / `elevation: 64`.
+- **Full-Window Android Pointer Cursor:** Upgraded `PointerCursorModule.kt` with a topmost transparent pass-through `PointerCursorOverlayView` (`onResolvePointerIcon`) attached to `DecorView` so custom Bluetooth mouse and stylus cursors render across 100% of the screen—over buttons, cards, scroll views, and text inputs—without intercepting touches or scroll events.
+
 ## Version 1.3.2 (Android Version Code: 21, iOS Build: 17)
 
 Input ergonomics, hardware pointer, biometric compatibility, and crash-resilience release for Expense Tracker Mobile.
