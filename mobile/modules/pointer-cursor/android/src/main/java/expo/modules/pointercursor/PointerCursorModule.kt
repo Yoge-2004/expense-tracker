@@ -1,5 +1,6 @@
 package expo.modules.pointercursor
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
@@ -7,10 +8,41 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.os.Build
 import android.util.Base64
+import android.view.MotionEvent
 import android.view.PointerIcon
+import android.view.View
+import android.view.ViewGroup
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import kotlin.math.roundToInt
+
+/**
+ * Transparent topmost pass-through overlay attached to the Activity's DecorView.
+ * Android's `ViewGroup.onResolvePointerIcon` walks children in reverse Z-order, so
+ * returning `activeIcon` here overrides child views (`ReactViewGroup`, `EditText`,
+ * `ScrollView`, `TextView`) across 100% of the window without intercepting touches,
+ * scroll-wheel events, or hover callbacks.
+ */
+private class PointerCursorOverlayView(context: Context) : View(context) {
+  @Volatile var activeIcon: PointerIcon? = null
+
+  init {
+    isClickable = false
+    isFocusable = false
+    isFocusableInTouchMode = false
+    importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+    elevation = 100000f
+    translationZ = 100000f
+  }
+
+  override fun onTouchEvent(event: MotionEvent?): Boolean = false
+  override fun onGenericMotionEvent(event: MotionEvent?): Boolean = false
+  override fun onHoverEvent(event: MotionEvent?): Boolean = false
+
+  override fun onResolvePointerIcon(event: MotionEvent?, pointerIndex: Int): PointerIcon? {
+    return activeIcon
+  }
+}
 
 /**
  * Expo native module applying custom hardware mouse / Bluetooth pointer icons
@@ -90,8 +122,32 @@ class PointerCursorModule : Module() {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return false
     val activity = appContext.currentActivity ?: return false
     activity.runOnUiThread {
-      val root = activity.window?.decorView ?: return@runOnUiThread
-      root.pointerIcon = icon
+      val decor = activity.window?.decorView as? ViewGroup ?: return@runOnUiThread
+      decor.pointerIcon = icon
+      var overlay = decor.findViewWithTag<PointerCursorOverlayView>(OVERLAY_TAG)
+      if (icon == null) {
+        if (overlay != null) {
+          overlay.activeIcon = null
+          overlay.visibility = View.GONE
+        }
+        return@runOnUiThread
+      }
+      if (overlay == null) {
+        overlay = PointerCursorOverlayView(activity).apply {
+          tag = OVERLAY_TAG
+        }
+        decor.addView(
+          overlay,
+          ViewGroup.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.MATCH_PARENT
+          )
+        )
+      }
+      overlay.activeIcon = icon
+      overlay.pointerIcon = icon
+      overlay.visibility = View.VISIBLE
+      overlay.bringToFront()
     }
     return true
   }
@@ -155,5 +211,9 @@ class PointerCursorModule : Module() {
     } catch (_: Throwable) {
       fallback
     }
+  }
+
+  companion object {
+    private const val OVERLAY_TAG = "expense_tracker_pointer_cursor_overlay"
   }
 }
