@@ -1,5 +1,16 @@
 # Expense Tracker Release Notes
 
+## Version 1.3.2 (Android Version Code: 21, iOS Build: 17)
+
+Input ergonomics, hardware pointer, biometric compatibility, and crash-resilience release for Expense Tracker Mobile.
+
+### Highlights
+- **App-Owned Touch Keyboard Override (#153):** Replaced the OS soft keyboard across all `ThemedTextInput` fields on Android, iOS, and touch web devices (`showSoftInputOnFocus={false}`) with a theme-aware `AppKeyboardSheet` supporting QWERTY, symbols, email quick chips, numeric/decimal keypads, haptic feedback, and Android hardware Back dismissal.
+- **Native Android PointerCursor Module (#154):** Added `mobile/modules/pointer-cursor` (`PointerCursorModule.kt`) using Android API 24+ `PointerIcon` so Bluetooth/USB mice, trackpads, and styluses render live `luxe`, `minimal`, `high-contrast`, and user-uploaded custom cursors on mobile devices.
+- **Dynamic Face Unlock & Fingerprint Biometrics (#152):** Dynamically detects enrolled hardware (`Face Unlock`, `Fingerprint`, or `Face or Fingerprint`) with matching icons and passes `biometricsSecurityLevel: 'weak'` to `expo-local-authentication` so Android Class 2 Face Unlock works alongside Class 3 Fingerprint.
+- **Self-Healing Crash Recovery (#151):** Isolated screen-level crashes inside an inner `ErrorBoundary` below `UpdateProvider` / `UpdateBanner` and added a direct **Open releases** recovery action so users can download fixed APKs even if a screen throws.
+- **Tests & Documentation:** Expanded Jest unit test coverage (`appKeyboardContext.test.ts`, `mobileHardeningCoverage.test.ts`) and updated `mobile/README.md` and `mobile/modules/pointer-cursor/README.md`.
+
 ## Version 1.3.1 (Android Version Code: 20, iOS Build: 16)
 
 Hotfix release resolving the Android `NavigationContainer` context crash on boot and hardening navigation architecture checks.
