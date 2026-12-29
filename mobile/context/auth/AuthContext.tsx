@@ -47,6 +47,8 @@ function AuthInnerProvider({ children }: { children: React.ReactNode }) {
   const {
     isBiometricsAvailable,
     isBiometricEnabled,
+    biometricLabel,
+    biometricIcon,
     checkBiometricsSupport,
     saveBiometricCredentials,
     loginWithBiometrics,
@@ -112,6 +114,8 @@ function AuthInnerProvider({ children }: { children: React.ReactNode }) {
       logout,
       isBiometricsAvailable,
       isBiometricEnabled,
+      biometricLabel,
+      biometricIcon,
       loginWithBiometrics,
       toggleBiometrics,
     }),
@@ -131,6 +135,8 @@ function AuthInnerProvider({ children }: { children: React.ReactNode }) {
       logout,
       isBiometricsAvailable,
       isBiometricEnabled,
+      biometricLabel,
+      biometricIcon,
       loginWithBiometrics,
       toggleBiometrics,
     ]

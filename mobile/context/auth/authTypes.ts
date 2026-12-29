@@ -38,6 +38,8 @@ export interface AuthStateContextType {
   logout: () => Promise<void>;
   isBiometricsAvailable: boolean;
   isBiometricEnabled: boolean;
+  biometricLabel?: string;
+  biometricIcon?: 'scan-outline' | 'finger-print-outline';
   loginWithBiometrics: () => Promise<boolean>;
   toggleBiometrics: (enabled: boolean) => Promise<boolean>;
 }

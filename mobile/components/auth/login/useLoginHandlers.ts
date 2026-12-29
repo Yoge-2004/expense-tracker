@@ -24,6 +24,8 @@ export function useLoginHandlers() {
     loginWithBiometrics,
     isBiometricsAvailable,
     isBiometricEnabled,
+    biometricLabel,
+    biometricIcon,
     theme,
     themeColors,
   } = useAuth();
@@ -139,6 +141,8 @@ export function useLoginHandlers() {
     themeColors,
     isBiometricsAvailable,
     isBiometricEnabled,
+    biometricLabel,
+    biometricIcon,
     email,
     setEmail,
     password,
