@@ -1,5 +1,14 @@
 # Expense Tracker Release Notes
 
+## Version 1.3.1 (Android Version Code: 20, iOS Build: 16)
+
+Hotfix release resolving the Android `NavigationContainer` context crash on boot and hardening navigation architecture checks.
+
+### Highlights
+- **Fix Android boot crash (#148):** Replaced `@react-navigation/native`'s `useIsFocused` with an `expo-router`-backed `useScreenFocused` hook across `DashboardScreen`, `useProfileController`, `useAddExpenseScreen`, and `useSubscriptionsController`.
+- **Clean dependency tree:** Removed `@react-navigation/native` from `mobile/package.json` and refreshed `mobile/package-lock.json` (`513b068`) to eliminate duplicate `@react-navigation/core` runtime contexts.
+- **Architectural guard (#150):** Added `mobile/__tests__/navigationContextGuard.test.ts` to fail CI if `@react-navigation/*` imports or dependencies are reintroduced alongside `expo-router`.
+
 ## Version 1.3.0 (Android Version Code: 19, iOS Build: 15)
 
 A flagship release unifying all platform surfaces on `v1.3.0` (Spring Boot `4.2.1`, Java `27`, Apache POI `6.0.0`, OpenPDF `4.0.0`, Expo SDK `58`, React Native `0.88`, Python `3.14`) with upgraded executive exports, adaptive desktop/mouse ergonomics, and a neobank redesign.
