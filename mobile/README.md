@@ -14,9 +14,9 @@
 
 ## 📦 Releases & Downloads
 
-Official Android APK builds (**v1.3.0**, Version Code **19**) are published through GitHub Releases.
+Official Android APK builds (**v1.3.2**, Version Code **21**) are published through GitHub Releases.
 
-**👉 [Download / View Releases (v1.3.0)](https://github.com/Yoge-2004/expense-tracker/releases)**
+**👉 [Download / View Releases (v1.3.2)](https://github.com/Yoge-2004/expense-tracker/releases)**
 
 Read detailed changes in [RELEASE_NOTES.md](../RELEASE_NOTES.md) or [mobile/release-notes.md](release-notes.md).
 
@@ -178,6 +178,16 @@ The backend provides report generation and export capabilities. Depending on the
 
 ---
 
+# ⌨️ Input, Biometrics & Crash Resilience
+
+- **App-Owned Touch Keyboard (`AppKeyboardContext` + `AppKeyboardSheet`):** On Android, iOS, and coarse-pointer touch web devices, every `ThemedTextInput` suppresses the OS virtual keyboard (`showSoftInputOnFocus={false}`) and routes input through the theme-synchronized in-app keyboard (QWERTY, symbols, email quick-chips, numeric/decimal keypads, haptic feedback, and Android hardware Back dismissal).
+- **Native Android Pointer Cursors (`mobile/modules/pointer-cursor`):** Renders theme-synchronized `luxe`, `minimal`, `high-contrast`, and custom user-uploaded cursors natively on Android API 24+ when a Bluetooth/USB mouse, trackpad, or stylus is connected. See [`modules/pointer-cursor/README.md`](modules/pointer-cursor/README.md).
+- **Dynamic Face Unlock & Fingerprint (`useBiometricAuth`):** Queries `supportedAuthenticationTypesAsync()` to present accurate labels/icons (`Face Unlock`, `Fingerprint`, or `Face or Fingerprint`) and sets `biometricsSecurityLevel: 'weak'` so Android Class 2 Face Unlock works alongside Class 3 Fingerprint.
+- **Self-Healing Crash Recovery (`ErrorBoundary` + `UpdateProvider`):** `app/_layout.tsx` isolates screen-level render crashes inside an inner `ErrorBoundary` below `UpdateBanner` / `UpdateProvider` and includes an **Open releases** button to fetch patched APKs directly from GitHub Releases.
+- **Navigation Context Guard:** Direct `@react-navigation/*` imports or dependencies are forbidden alongside `expo-router` (enforced by `__tests__/navigationContextGuard.test.ts`).
+
+---
+
 # 🧱 Architecture
 
 The mobile app is intentionally thin: the server remains the source of truth for authenticated financial operations and business rules.
@@ -231,7 +241,7 @@ The exact directory tree may evolve as the application grows; this README descri
 | Expo Router ~59 | File-based application navigation |
 | TypeScript | Static typing |
 | React 19.3 | UI/component model |
-| React Navigation 7 | Navigation primitives used by the app ecosystem |
+| Local Expo Modules (`pointer-cursor`) | Native Android API 24+ `PointerIcon` cursors for Bluetooth mice and styluses |
 | Async Storage | Client-side persistent storage where required |
 | Expo Secure Store | Secure device storage where used |
 | Google Sign-In | Native Google authentication |
@@ -388,10 +398,11 @@ The repository CI also installs dependencies and checks the mobile TypeScript pr
 
 Mobile behavior is validated at several boundaries:
 
-1. **Type safety** — TypeScript catches structural errors before runtime.
-2. **Backend contract tests** — the shared Spring Boot API is tested independently.
-3. **Browser/E2E checks** — web behavior is tested separately from native mobile behavior.
-4. **Native smoke testing** — authentication, navigation, and key financial workflows should be manually verified on the target native build.
+1. **Unit & architectural guard tests** — `npx jest --no-coverage` runs 130+ Jest suites covering financial math, keyboard/cursor modules, biometrics, crash recovery, notification capture, and navigation guards.
+2. **Type safety** — `npm run ts:check` (`npx tsc --noEmit`) catches structural errors before runtime.
+3. **Backend contract tests** — the shared Spring Boot API is tested independently.
+4. **Browser/E2E checks** — web behavior is tested separately from native mobile behavior.
+5. **Native smoke testing** — authentication, navigation, and key financial workflows should be manually verified on the target native build.
 
 When an API response or authentication contract changes, test the mobile client against the new backend before considering the change complete.
 
