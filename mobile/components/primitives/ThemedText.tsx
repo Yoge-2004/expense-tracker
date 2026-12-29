@@ -160,7 +160,21 @@ export const ThemedTextInput = forwardRef<React.ElementRef<typeof NativeTextInpu
       if (typeof ref === 'function') ref(node);
       else if (ref) (ref as React.MutableRefObject<React.ElementRef<typeof NativeTextInput> | null>).current = node;
     };
-
+  const openAppKeyboard = (eventArg: unknown) => { if (!overrideSoftKeyboard || !appKeyboard) return;
+            appKeyboard.focusInput({
+              id: inputId,
+              mode: resolveKeyboardMode(keyboardType),
+              value: typeof value === 'string' ? value : latestValueRef.current,
+              maxLength,
+              returnKeyType,
+              onChangeText: (next) => {
+                latestValueRef.current = next;
+                onChangeText?.(next);
+              },
+              onSubmitEditing: onSubmitEditing ? () => onSubmitEditing(eventArg as never) : undefined,
+              blur: () => innerRef.current?.blur(),
+            });
+          };
     return (
       <NativeTextInput
         {...props}
@@ -177,22 +191,8 @@ export const ThemedTextInput = forwardRef<React.ElementRef<typeof NativeTextInpu
           appKeyboard?.syncInputValue(inputId, next);
           onChangeText?.(next);
         }}
-        onFocus={(e) => {
-          if (overrideSoftKeyboard && appKeyboard) {
-            appKeyboard.focusInput({
-              id: inputId,
-              mode: resolveKeyboardMode(keyboardType),
-              value: typeof value === 'string' ? value : latestValueRef.current,
-              maxLength,
-              returnKeyType,
-              onChangeText: (next) => {
-                latestValueRef.current = next;
-                onChangeText?.(next);
-              },
-              onSubmitEditing: onSubmitEditing ? () => onSubmitEditing(e as never) : undefined,
-              blur: () => innerRef.current?.blur(),
-            });
-          }
+        onPressIn={(e) => { openAppKeyboard(e); props.onPressIn?.(e); }} onFocus={(e) => {
+        openAppKeyboard(e);
           onFocus?.(e);
         }}
         onBlur={(e) => {
