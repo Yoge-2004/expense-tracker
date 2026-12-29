@@ -1,3 +1,9 @@
+## Version 1.3.4 (Android Version Code: 23, iOS Build: 19)
+
+### Hotfix Summary
+- **Fixed in-app keyboard self-closing immediately on focus across all screens:** `ThemedTextInput`'s unmount cleanup `useEffect` depended on the full `appKeyboard` context object instead of the stable `blurInput` callback. Every call to `focusInput()` updated `activeSession`, producing a new context reference that triggered the cleanup effect and immediately called `blurInput(inputId)` on the same render commit, closing the keyboard as soon as you tapped any input (login, signup/register, forgot password, expense/income/budget/savings forms, and modals).
+- **Fixed keyboard layering inside modals:** Rendered `AppKeyboardSheet` inside `AnimatedSheetModal` so the themed in-app keyboard appears above Android `<Modal>` dialog windows rather than behind them.
+
 # Expense Tracker Release Notes
 
 ## Version 1.3.3 (Android Version Code: 22, iOS Build: 18)
