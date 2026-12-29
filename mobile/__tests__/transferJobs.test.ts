@@ -138,7 +138,7 @@ describe('transferJobs', () => {
       { headers: { Authorization: 'Bearer tok-2' } }
     );
     expect(saveFileToDevice).toHaveBeenCalledWith(
-      'file:///cache/my_export_2026.csv',
+      'file:///cache/my_export.csv',
       'my_export_2026.csv',
       'text/csv'
     );
