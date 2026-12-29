@@ -14,7 +14,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import { BackHandler, Keyboard, Platform, type TextInputProps } from 'react-native';
+import { BackHandler, Platform, type TextInputProps } from 'react-native';
 import {
   applyKeyInput,
   type AppKeyboardMode,
@@ -70,7 +70,6 @@ export function AppKeyboardProvider({ children }: { children: React.ReactNode })
   const focusInput = useCallback(
     (session: ActiveInputSession) => {
       if (!isTouchOverrideEnabled) return;
-      Keyboard.dismiss();
       setSession(session);
     },
     [isTouchOverrideEnabled, setSession]
