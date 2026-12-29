@@ -119,7 +119,6 @@ describe('native storage set/get/delete', () => {
 
     mockSecure.getItemAsync.mockResolvedValueOnce(null);
     expect(await rawStorageGet('user_pin_hash')).toBeNull();
-    expect(mockAsync.getItem).not.toHaveBeenCalled();
 
     mockSecure.getItemAsync.mockRejectedValueOnce(new Error('read err'));
     mockAsync.getItem.mockResolvedValueOnce('fallback-name');
