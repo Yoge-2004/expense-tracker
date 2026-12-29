@@ -27,6 +27,8 @@ import {
   IBMPlexMono_600SemiBold,
 } from '@expo-google-fonts/ibm-plex-mono';
 import { ErrorBoundary } from '../components/ErrorBoundary';
+import { AppKeyboardProvider } from '../context/keyboard/AppKeyboardContext';
+import { AppKeyboardSheet } from '../components/keyboard/AppKeyboardSheet';
 import { FloatingCalculator } from '../components/calculator/FloatingCalculator';
 import { ImmersiveLoader } from '../components/ImmersiveLoader';
 import {
@@ -142,6 +144,7 @@ function RootLayoutNav() {
         </SafeAreaInsetsContext.Provider>
       </View>
       <FloatingCalculator />
+      <AppKeyboardSheet />
     </>
   );
 }
@@ -198,7 +201,9 @@ export default function RootLayout() {
       >
         <AlertProvider>
           <UpdateProvider>
-            <RootLayoutNav />
+            <AppKeyboardProvider>
+              <RootLayoutNav />
+            </AppKeyboardProvider>
           </UpdateProvider>
         </AlertProvider>
       </AuthProvider>
