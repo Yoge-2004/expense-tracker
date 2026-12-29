@@ -6,7 +6,7 @@
 
 import { useState, useCallback, useMemo, useEffect } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useIsFocused } from '@react-navigation/native';
+import { useScreenFocused } from '../useScreenFocused';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { useAuth } from '../../context/auth/AuthContext';
@@ -214,7 +214,7 @@ export function useAddExpenseScreen() {
     setShowCalendarModal(false);
   }, [calendarTarget, expenseForm, incomeForm, savingsGoalForm]);
 
-  const isScreenFocused = useIsFocused();
+  const isScreenFocused = useScreenFocused();
   const addShortcuts = useMemo(() => [
     { key: '1', handler: () => { if (!isEditMode) setActiveTab('expense'); } },
     { key: '2', handler: () => { if (!isEditMode) setActiveTab('income'); } },

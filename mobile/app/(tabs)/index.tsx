@@ -8,7 +8,7 @@
 import React, { useState, useCallback, useMemo, startTransition } from 'react';
 import { View, RefreshControl } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useIsFocused } from '@react-navigation/native';
+import { useScreenFocused } from '../../hooks/useScreenFocused';
 import { useRouter, type Href } from 'expo-router';
 
 import { ThemedScrollView } from '../../components/primitives/ThemedScrollbar';
@@ -60,7 +60,7 @@ export default function DashboardScreen() {
   const matrixCardWidth = isLargeScreen ? (effectiveWidth - 3 * 12) / 4 : (effectiveWidth - 10) / 2;
 
   const [activeSegment, setActiveSegment] = useState<DashboardSegment>('overview');
-  const isScreenFocused = useIsFocused();
+  const isScreenFocused = useScreenFocused();
   const [analyticsTab, setAnalyticsTab] = useState<InsightTab>('ai');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('all');
