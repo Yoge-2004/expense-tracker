@@ -1,3 +1,9 @@
+## Version 1.3.5 (Android Version Code: 24, iOS Build: 20)
+
+### Highlights
+- **Custom mouse cursor across every screen and modal:** Mounted `useDesktopCursorAndFocusStyles` at the root `RootLayoutNav` (`mobile/app/_layout.tsx`) so Login, Register, Forgot Password, and Notifications apply the custom pointer cursor immediately on launch. Extended `PointerCursorModule.kt` to attach its pass-through `PointerCursorOverlayView` across all active window `DecorView`s (including React Native `<Modal>` dialog windows).
+- **Zero-quota local Android CI builds:** Switched `.github/workflows/android-apk.yml` to `eas build --local` directly on GitHub Actions runners so Android APK releases consume zero Expo cloud build turns, while making iOS cloud builds opt-in (`ENABLE_EAS_IOS_BUILD=true`).
+
 ## Version 1.3.4 (Android Version Code: 23, iOS Build: 19)
 
 ### Hotfix Summary
