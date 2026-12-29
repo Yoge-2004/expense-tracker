@@ -65,7 +65,7 @@ export default function LoginScreen() {
                 onPress={state.handleBiometricSignIn}
                 android_ripple={{ color: c.fillStrong }}
                 accessibilityRole="button"
-                accessibilityLabel="Unlock with biometrics"
+                accessibilityLabel={`Unlock with ${state.biometricLabel || 'biometrics'}`}
                 style={({ pressed }) => [
                   styles.secondaryBtn,
                   { backgroundColor: c.surface, borderColor: c.border },
@@ -76,9 +76,9 @@ export default function LoginScreen() {
                   <SignaturePulseMark size="sm" color={primaryInk} />
                 ) : (
                   <>
-                    <Ionicons name="finger-print-outline" size={18} color={c.text} />
+                    <Ionicons name={state.biometricIcon || 'finger-print-outline'} size={18} color={c.text} />
                     <Text style={[styles.secondaryBtnText, { color: c.text }]}>
-                      Unlock with biometrics
+                      Unlock with {state.biometricLabel || 'biometrics'}
                     </Text>
                   </>
                 )}

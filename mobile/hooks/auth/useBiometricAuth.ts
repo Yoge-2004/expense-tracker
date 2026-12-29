@@ -30,6 +30,8 @@ export function useBiometricAuth({
 }: UseBiometricAuthParams) {
   const [isBiometricsAvailable, setIsBiometricsAvailable] = useState(false);
   const [isBiometricEnabled, setIsBiometricEnabled] = useState(false);
+  const [biometricLabel, setBiometricLabel] = useState('Biometrics');
+  const [biometricIcon, setBiometricIcon] = useState<'scan-outline' | 'finger-print-outline'>('finger-print-outline');
 
   /** Removes the biometric unlock credential and preference completely. */
   const clearBiometricCredentials = useCallback(async () => {
@@ -64,6 +66,21 @@ export function useBiometricAuth({
       const hasHardware = await LocalAuthentication.hasHardwareAsync();
       const isEnrolled = await LocalAuthentication.isEnrolledAsync();
       setIsBiometricsAvailable(hasHardware && isEnrolled);
+      if (hasHardware && typeof LocalAuthentication.supportedAuthenticationTypesAsync === 'function') {
+        const types = await LocalAuthentication.supportedAuthenticationTypesAsync();
+        const hasFace = types.includes(LocalAuthentication.AuthenticationType.FACIAL_RECOGNITION);
+        const hasFinger = types.includes(LocalAuthentication.AuthenticationType.FINGERPRINT);
+        if (hasFace && hasFinger) {
+          setBiometricLabel('Face or Fingerprint');
+          setBiometricIcon('finger-print-outline');
+        } else if (hasFace) {
+          setBiometricLabel('Face Unlock');
+          setBiometricIcon('scan-outline');
+        } else if (hasFinger) {
+          setBiometricLabel('Fingerprint');
+          setBiometricIcon('finger-print-outline');
+        }
+      }
 
       const savedPref = await safeStorageGet('biometric_enabled');
       const savedToken = await safeStorageGet('biometric_saved_token');
@@ -100,6 +117,7 @@ export function useBiometricAuth({
         fallbackLabel: 'Use password',
         cancelLabel: 'Cancel',
         disableDeviceFallback: false,
+        biometricsSecurityLevel: 'weak',
       });
 
       if (!authRes.success) return false;
@@ -142,6 +160,7 @@ export function useBiometricAuth({
 
         const authRes = await LocalAuthentication.authenticateAsync({
           promptMessage: 'Confirm biometrics to enable quick unlock',
+          biometricsSecurityLevel: 'weak',
         });
         if (!authRes.success) return false;
 
@@ -160,6 +179,8 @@ export function useBiometricAuth({
   return {
     isBiometricsAvailable,
     isBiometricEnabled,
+    biometricLabel,
+    biometricIcon,
     checkBiometricsSupport,
     saveBiometricCredentials,
     clearBiometricCredentials,
