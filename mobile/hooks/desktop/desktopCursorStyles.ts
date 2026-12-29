@@ -7,6 +7,7 @@
 import { useEffect } from 'react';
 import { Platform } from 'react-native';
 import { ThemeColors } from '../../constants/theme';
+import { applyNativeAndroidCursor } from '../../modules/pointer-cursor';
 import {
   CursorStyleId,
   CustomCursorConfig,
@@ -93,6 +94,10 @@ export function useDesktopCursorAndFocusStyles(
   customCursor: CustomCursorConfig | null = getCurrentCustomCursor()
 ): void {
   useEffect(() => {
+    if (Platform.OS === 'android') {
+      applyNativeAndroidCursor(cursorStyle, colors.primary, colors.surface, customCursor);
+      return;
+    }
     if (Platform.OS !== 'web' || typeof document === 'undefined') return;
 
     let styleEl = document.getElementById(DESKTOP_STYLE_ID) as HTMLStyleElement | null;
