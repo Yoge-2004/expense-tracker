@@ -1,3 +1,9 @@
+/**
+ * @module tests/frontend.unit
+ * @description Core frontend unit tests covering formatters, finance-math,
+ * EventBus, category-utils, FinanceService transfer jobs, and html-partials.
+ * Run with: node --test frontend/tests/frontend.unit.test.mjs
+ */
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
