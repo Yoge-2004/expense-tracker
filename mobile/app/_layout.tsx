@@ -121,6 +121,7 @@ function RootLayoutNav() {
         <UpdateBanner />
         <SafeAreaInsetsContext.Provider value={hasUpdate ? { ...insets, top: 0 } : insets}>
           <View style={{ flex: 1 }}>
+            <ErrorBoundary sectionName="app screen" colors={themeColors}>
             <Stack
               screenOptions={{
                 headerShown: false,
@@ -136,6 +137,7 @@ function RootLayoutNav() {
               <Stack.Screen name="expo-auth-session" options={{ animation: 'fade' }} />
               <Stack.Screen name="(tabs)" options={{ animation: 'fade' }} />
             </Stack>
+            </ErrorBoundary>
           </View>
         </SafeAreaInsetsContext.Provider>
       </View>
