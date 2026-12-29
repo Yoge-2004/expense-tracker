@@ -124,7 +124,7 @@ describe('AppKeyboardProvider & keyboard components', () => {
     expect(useOptionalAppKeyboard()).toBe(fakeCtx);
   });
 
-  it('focuses an input, dismisses OS keyboard, dispatches keys, syncs value, and submits', () => {
+  it('focuses an input without blurring via Keyboard.dismiss, dispatches keys, syncs value, and submits', () => {
     const dismissSpy = jest.spyOn(Keyboard, 'dismiss').mockImplementation(() => {});
     const onChangeText = jest.fn();
     const onSubmitEditing = jest.fn();
@@ -145,7 +145,7 @@ describe('AppKeyboardProvider & keyboard components', () => {
     };
 
     ctx.focusInput(session);
-    expect(dismissSpy).toHaveBeenCalledTimes(1);
+    expect(dismissSpy).not.toHaveBeenCalled();
 
     ctx.dispatchKey({ type: 'insert', text: '.' });
     ctx.dispatchKey({ type: 'insert', text: '5' });
