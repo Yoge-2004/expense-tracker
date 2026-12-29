@@ -5,13 +5,14 @@
  */
 
 import React, { Component, ErrorInfo, ReactNode } from 'react';
-import { ScrollView, Share, StatusBar, View } from 'react-native';
+import { Linking, ScrollView, Share, StatusBar, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { ThemedText as Text } from './primitives/ThemedText';
 import { AppButton, PressScale } from './ui';
 import { Colors, ensureColorContrast, type ThemeColors } from '../constants/theme';
+import { FALLBACK_RELEASES_URL } from '../services/update/releaseMetadata';
 import { getErrorMessage } from '../utils/errorMessage';
 import { errorBoundaryStyles as styles } from './errorBoundaryStyles';
 
@@ -70,6 +71,14 @@ export class ErrorBoundary extends Component<Props, State> {
       errorInfo: null,
       showDetails: false,
     });
+  };
+
+  public openReleases = async (): Promise<void> => {
+    try {
+      await Linking.openURL(FALLBACK_RELEASES_URL);
+    } catch {
+      // Ignore if no browser/handler is available on device
+    }
   };
 
   public shareDiagnostics = async (): Promise<void> => {
@@ -189,6 +198,14 @@ export class ErrorBoundary extends Component<Props, State> {
               variant="primary"
               size="lg"
               onPress={this.resetError}
+            />
+            <AppButton
+              colors={c}
+              label="Open releases"
+              icon="cloud-download-outline"
+              variant="tonal"
+              size="md"
+              onPress={() => void this.openReleases()}
             />
             <AppButton
               colors={c}
