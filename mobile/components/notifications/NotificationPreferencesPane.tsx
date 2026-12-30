@@ -70,7 +70,6 @@ interface NotificationPreferencesPaneProps {
   contentContainerStyle: StyleProp<ViewStyle>;
   onToggleSound: (value: boolean) => void;
   onTogglePreference: (type: string, value: boolean) => Promise<void>;
-  onSendTest: () => Promise<void>;
   onLockedNotice: () => void;
 }
 
@@ -82,7 +81,6 @@ export const NotificationPreferencesPane: React.FC<NotificationPreferencesPanePr
   contentContainerStyle,
   onToggleSound,
   onTogglePreference,
-  onSendTest,
   onLockedNotice,
 }) => (
   <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={contentContainerStyle}>
@@ -163,27 +161,5 @@ export const NotificationPreferencesPane: React.FC<NotificationPreferencesPanePr
         </View>
       </>
     )}
-
-    <LinearGradient
-      colors={[c.cardTotalBg, c.card]}
-      start={{ x: 0, y: 0 }}
-      end={{ x: 1, y: 1 }}
-      style={styles.testCard}
-    >
-      <View style={styles.testCopy}>
-        <Text style={[styles.testTitle, { color: c.text }]}>Check your tray</Text>
-        <Text style={[styles.testSub, { color: c.textMuted }]}>
-          Send a quick ping to confirm alerts reach this phone.
-        </Text>
-      </View>
-      <AppButton
-        colors={c}
-        label="Send test alert"
-        icon="paper-plane-outline"
-        variant="primary"
-        size="md"
-        onPress={() => void onSendTest()}
-      />
-    </LinearGradient>
   </ScrollView>
 );
