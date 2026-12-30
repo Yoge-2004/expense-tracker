@@ -10,6 +10,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { ThemedText as Text } from '../primitives/ThemedText';
 import { ThemeColors, ensureColorContrast, radius } from '../../constants/theme';
 import { PressScale } from './motion/MotionPrimitives';
+import type { TooltipPlacement } from './appTooltipLayout';
 import { SignaturePulseMark } from './motion/SignatureLoader';
 
 export interface AppButtonProps {
@@ -27,6 +28,9 @@ export interface AppButtonProps {
   disabled?: boolean;
   style?: StyleProp<ViewStyle>;
   accessibilityLabel?: string;
+  tooltip?: string | false;
+  tooltipShortcut?: string;
+  tooltipPlacement?: TooltipPlacement;
 }
 
 export const AppButton: React.FC<AppButtonProps> = React.memo(({
@@ -43,6 +47,9 @@ export const AppButton: React.FC<AppButtonProps> = React.memo(({
   disabled = false,
   style,
   accessibilityLabel,
+  tooltip,
+  tooltipShortcut,
+  tooltipPlacement,
 }) => {
   const isDisabled = disabled || loading;
 
@@ -80,6 +87,9 @@ export const AppButton: React.FC<AppButtonProps> = React.memo(({
       haptic={variant === 'primary' ? 'medium' : 'light'}
       scaleTo={0.95}
       accessibilityLabel={accessibilityLabel ?? label}
+      tooltip={tooltip}
+      tooltipShortcut={tooltipShortcut}
+      tooltipPlacement={tooltipPlacement}
       style={[
         styles.base,
         {
