@@ -10,6 +10,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { ThemedText as Text } from '../primitives/ThemedText';
 import { ThemeColors, ensureColorContrast, radius } from '../../constants/theme';
 import { PressScale } from './motion/MotionPrimitives';
+import type { TooltipPlacement } from './appTooltipLayout';
 
 export interface AppChipProps {
   colors: ThemeColors;
@@ -22,6 +23,8 @@ export interface AppChipProps {
   onPress: () => void;
   style?: StyleProp<ViewStyle>;
   accessibilityLabel?: string;
+  tooltip?: string | false;
+  tooltipPlacement?: TooltipPlacement;
 }
 
 export const AppChip: React.FC<AppChipProps> = React.memo(({
@@ -34,6 +37,8 @@ export const AppChip: React.FC<AppChipProps> = React.memo(({
   onPress,
   style,
   accessibilityLabel,
+  tooltip,
+  tooltipPlacement,
 }) => {
   const activeBg = accentColor || c.primary;
   const idleBg = c.inputBg;
@@ -49,6 +54,8 @@ export const AppChip: React.FC<AppChipProps> = React.memo(({
       scaleTo={0.94}
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={{ selected }}
+      tooltip={tooltip}
+      tooltipPlacement={tooltipPlacement}
       style={[
         styles.chip,
         {
