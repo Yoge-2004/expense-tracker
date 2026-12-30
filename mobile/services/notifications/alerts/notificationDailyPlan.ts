@@ -13,6 +13,7 @@ import {
   buildNaturalDailyPlan,
 } from '../../../utils/reminders/naturalReminders';
 import { getCurrencySymbol } from '../../currency';
+import { getActiveNotificationAccentColor } from '../notificationThemeColor';
 
 export const REMINDERS_STORAGE_KEY = 'expense_tracker_daily_reminders_enabled';
 const MIDDAY_NOTIFICATION_ID = 'daily_midday_expense_reminder';
@@ -174,7 +175,7 @@ export async function scheduleDailyExpenseRemindersWithDeps(
           title: item.title,
           body: item.body,
           sound,
-          color: '#D4AF37',
+          color: getActiveNotificationAccentColor(),
           data: { appInternal: true, screen: item.screen },
           ...(Platform.OS === 'android' ? { channelId: REMINDERS_CHANNEL_ID } : {}),
         },
