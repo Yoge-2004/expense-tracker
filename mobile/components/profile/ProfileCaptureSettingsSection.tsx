@@ -11,6 +11,7 @@ import { StaggeredView } from '../primitives/StaggeredView';
 import { SettingsRow, SettingsToggleRow } from '../settings/SettingsRow';
 import { SettingsSection } from '../settings/SettingsSection';
 import { NotificationCaptureCard } from './NotificationCaptureCard';
+import { EmailAlertsCard } from './EmailAlertsCard';
 import { profileStyles as styles } from './profileStyles';
 
 type ProfileController = ReturnType<typeof useProfileController>;
@@ -124,6 +125,7 @@ export function ProfileCaptureSettingsSection({ controller }: ProfileCaptureSett
         {settingsTab === 'capture' ? 'Reminders & notifications' : 'Auto-capture & alerts'}
       </Text>
       <NotificationCaptureCard colors={c} />
+      <EmailAlertsCard colors={c} />
       <SettingsSection colors={c}>
         {settingsTab !== 'capture' && (
           <SettingsRow
