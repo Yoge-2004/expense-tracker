@@ -16,38 +16,6 @@ export type ProfileAlertFn = (
   type?: 'info' | 'success' | 'warning' | 'error'
 ) => void;
 
-/** Runs a realistic sample bank debit SMS through the ingestion pipeline and reports outcome. */
-export async function simulateSampleDebit(userId: string | null, showAlert: ProfileAlertFn): Promise<void> {
-  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
-  const sampleSms =
-    'Alert: Your A/c ending 4589 debited by INR 350.00 on 24-Sep-26 at Starbucks Coffee ref txn882910.';
-  const result = await detectAndAddExpenseFromMessage(sampleSms, userId);
-  if (result) {
-    if (result.duplicate) {
-      showAlert(
-        'Duplicate Suppressed',
-        `This debit (${result.currency} ${result.amount?.toFixed(2)} at ${result.merchant}) was already recorded recently and was suppressed to prevent duplicates.`,
-        undefined,
-        'info'
-      );
-    } else {
-      showAlert(
-        'Instant Debit Triggered',
-        `Parsed & added expense to ledger: ${result.currency} ${result.amount?.toFixed(2)} at ${result.merchant}.`,
-        undefined,
-        'success'
-      );
-    }
-  } else {
-    showAlert(
-      'Simulation Result',
-      'Debit detection is currently disabled in your preferences, or message could not be parsed.',
-      undefined,
-      'info'
-    );
-  }
-}
-
 /** Reads a copied bank SMS from the clipboard and ingests it as an expense if parseable. */
 export async function pasteAndIngestSmsFromClipboard(
   userId: string | null,
