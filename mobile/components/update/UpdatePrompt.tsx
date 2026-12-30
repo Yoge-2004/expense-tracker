@@ -17,7 +17,7 @@ import { useUpdate } from '../../context/update/UpdateContext';
 import {
   AppReleaseInfo,
   formatDownloadEta,
-  formatDownloadSpeed,
+  formatDownloadSpeed, formatVersionLabel,
   isTrustedGitHubUpdateUrl,
   warmUpDownload,
 } from '../../services/appUpdate';
@@ -131,7 +131,7 @@ export default function UpdatePrompt({ visible, info, setupOnly = false, onClose
       <ModalHeader
         colors={c}
         title={heroTitle}
-        subtitle={`v${info.currentVersion} → v${info.latestVersion}${size ? ` · ${size}` : ''}`}
+        subtitle={`${formatVersionLabel(info.currentVersion)} → ${formatVersionLabel(info.latestVersion)}${size ? ` · ${size}` : ''}`}
         icon={heroIcon}
         onClose={handleClose}
       />
@@ -140,12 +140,12 @@ export default function UpdatePrompt({ visible, info, setupOnly = false, onClose
         <LinearGradient colors={[c.cardTotalBg, c.cardHover]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.versionBanner}>
           <View style={styles.versionPillRow}>
             <View style={[styles.versionChip, { backgroundColor: c.card }]}>
-              <Text style={[styles.versionChipText, { color: c.textMuted }]} numeric>v{info.currentVersion}</Text>
+              <Text style={[styles.versionChipText, { color: c.textMuted }]} numeric>{formatVersionLabel(info.currentVersion)}</Text>
             </View>
             <Ionicons name="arrow-forward" size={14} color={heroTone} />
             <View style={[styles.versionChip, { backgroundColor: heroTone }]}>
               <Text style={[styles.versionChipText, { color: readyFileUri ? c.onSuccess : c.onPrimary }]} numeric>
-                v{info.latestVersion}
+                {formatVersionLabel(info.latestVersion)}
               </Text>
             </View>
           </View>
