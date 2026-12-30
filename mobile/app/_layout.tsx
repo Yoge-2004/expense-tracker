@@ -32,6 +32,7 @@ import { AppTourProvider } from '../context/onboarding/AppTourContext';
 import { AppKeyboardSheet } from '../components/keyboard/AppKeyboardSheet';
 import { FloatingCalculator } from '../components/calculator/FloatingCalculator';
 import { InteractiveTourOverlay } from '../components/onboarding/InteractiveTourOverlay';
+import { GlobalTooltipOverlay } from '../components/ui/GlobalTooltipOverlay';
 import { ImmersiveLoader } from '../components/ImmersiveLoader';
 import {
   scheduleDailyExpenseReminders,
@@ -151,6 +152,7 @@ function RootLayoutNav() {
       <InteractiveTourOverlay />
       <FloatingCalculator />
       <AppKeyboardSheet />
+      <GlobalTooltipOverlay />
     </AppTourProvider>
   );
 }
