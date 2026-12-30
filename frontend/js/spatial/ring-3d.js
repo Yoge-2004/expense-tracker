@@ -182,6 +182,7 @@ export class AllocationRing3D {
     try { this._segs.forEach(s => { s.mesh?.geometry?.dispose(); s.mesh?.material?.dispose(); }); } catch {}
     try { this._halo?.geometry?.dispose(); this._halo?.material?.dispose(); } catch {}
     try { this._renderer?.dispose(); } catch {}
+    try { this._renderer?.forceContextLoss?.(); } catch {}
     this._renderer = null;
   }
 

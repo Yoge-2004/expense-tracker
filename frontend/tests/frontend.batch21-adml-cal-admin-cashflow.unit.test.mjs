@@ -26,7 +26,7 @@ const STUBS = {
   "date-segmented-input.js": `export function enhanceDateInput() {}`,
   "three.module.min.js": `
     class Obj { constructor() { this.position = { x: 0, y: 0, z: 0, set(a,b,c){this.x=a;this.y=b;this.z=c;} }; this.children = []; } add(...xs) { this.children.push(...xs); } lookAt() {} }
-    export class WebGLRenderer { setPixelRatio() {} setSize() {} render() {} dispose() { this.disposed = true; } }
+    export class WebGLRenderer { setPixelRatio() {} setSize() {} render() {} dispose() { this.disposed = true; } forceContextLoss() { this.lost = true; } }
     export class Scene extends Obj {}
     export class PerspectiveCamera extends Obj { updateProjectionMatrix() {} }
     export class AmbientLight extends Obj {}
@@ -185,7 +185,8 @@ test("CashflowBars3D: mounts card, renders pillars, handles raycast click filter
   globalThis.__CF_HITS = [{ object: cf._pillars[0] }];
   canvas.emit("click", { clientX: 100, clientY: 100 });
   assert.deepEqual(emitted, [["spatial:filter-month", { month: "2026-12", label: "Dec" }]]);
-  cf.dispose(); assert.equal(cf._renderer, null);
+  const renderer = cf._renderer;
+  cf.dispose(); assert.equal(cf._renderer, null); assert.equal(renderer.lost, true);
   delete globalThis.__CF_HITS;
   globalThis.document = origDoc; globalThis.window = origWin; globalThis.requestAnimationFrame = origRAF;
 });

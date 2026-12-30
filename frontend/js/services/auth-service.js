@@ -43,7 +43,9 @@ export class AuthService {
     try {
       const profile = await this._http.post("/api/auth/session", {}, { "X-Browser-Session": "1" });
       let rememberMe = true;
-      try { rememberMe = localStorage.getItem("userId") != null; } catch {}
+      try {
+        rememberMe = !(sessionStorage.getItem("userId") != null && localStorage.getItem("userId") == null);
+      } catch {}
       this._session.save(profile, { rememberMe, replace: true });
       return true;
     } catch {

@@ -243,7 +243,12 @@ export class HttpClient {
       });
       if (!res.ok) {
         if (res.status === 401) this._handleUnauthorized(url);
-        const error = new Error(`Export failed (${res.status})`);
+        let message = `Export failed (${res.status})`;
+        try {
+          const body = await res.json();
+          message = body.message || body.error || message;
+        } catch {}
+        const error = new Error(message);
         error.status = res.status;
         throw error;
       }

@@ -25,13 +25,14 @@ const ASSETS_TO_CACHE = [
 function isStaticAsset(request, url) {
     return request.method === "GET"
         && url.origin === self.location.origin
+        && !request.headers?.has("range")
         && !url.search
         && /\.(?:css|js|mjs|png|jpe?g|gif|svg|ico|webp|avif|woff2?|ttf|otf)$/i.test(url.pathname);
 }
 
 async function cacheStaticResponse(cache, request, response) {
     const cacheControl = response.headers?.get("cache-control") || "";
-    if (!response?.ok || response.type !== "basic" || /(?:private|no-store)/i.test(cacheControl)) return;
+    if (!response?.ok || response.status !== 200 || response.type !== "basic" || /(?:private|no-store)/i.test(cacheControl)) return;
     await cache.put(request, response.clone());
     const keys = await cache.keys();
     for (const key of keys.slice(0, Math.max(0, keys.length - MAX_STATIC_CACHE_ENTRIES))) {

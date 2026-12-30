@@ -244,7 +244,8 @@ export class CashflowBars3D {
       const mats = Array.isArray(this._grid.material) ? this._grid.material : [this._grid.material];
       mats.forEach(m => m?.dispose());
     }
-    this._renderer?.dispose();
+    try { this._renderer?.dispose(); } catch {}
+    try { this._renderer?.forceContextLoss?.(); } catch {}
     this._renderer = null;
   }
 }

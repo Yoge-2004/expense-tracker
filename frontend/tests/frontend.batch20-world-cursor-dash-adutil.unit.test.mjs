@@ -41,8 +41,8 @@ const STUBS = {
   "sound-fx.js": `export class SoundFx {}`,
   "session-store.js": `export class SessionStore { constructor() { this.isAuthed = true; this.currency = "USD"; this.userName = "Alex"; } }`,
   "http-client.js": `export class HttpClient {}`,
-  "auth-service.js": `export class AuthService {}`,
-  "finance-service.js": `export class FinanceService { async getAppearance() { return {}; } async loadAll() { globalThis.__DP_LOADED = true; return { expenses: [{ id: 1, amount: 50, recurring: true }], incomes: [{ id: 1, amount: 200 }], budgets: [], goals: [], loans: [], recurring: [], categories: [], notifications: [] }; } }`,
+  "auth-service.js": `export class AuthService { async migrateLegacySession() {} }`,
+  "finance-service.js": `export function createLatestRequestGuard() { let n = 0; return { next: () => ++n, isCurrent: (x) => x === n }; } export class FinanceService { async getAppearance() { return {}; } async loadAll() { globalThis.__DP_LOADED = true; return { expenses: [{ id: 1, amount: 50, recurring: true }], incomes: [{ id: 1, amount: 200 }], budgets: [], goals: [], loans: [], recurring: [], categories: [], notifications: [], loadState: { expenses: { status: "error", error: "offline" } } }; } }`,
   "theme-engine.js": `export class ThemeEngine { hydrateFromCloud() {} }`,
   "toast.js": `export class ToastService { show() {} error() {} }`,
   "tooltip.js": `export function initTooltips() {}`,
@@ -54,11 +54,11 @@ const STUBS = {
   "kpi-bento.js": `export class KpiBento { render() {} }`,
   "insights-view.js": `export class InsightsView { render() {} }`,
   "money-flow.js": `export class MoneyFlow { render() {} }`,
-  "slicers-bar.js": `export class SlicersBar { apply(s) { return s; } }`,
+  "slicers-bar.js": `export class SlicersBar { constructor(bus) { globalThis.__DP_BUS = bus; } apply(s) { return s; } }`,
   "smart-pulse.js": `export class SmartPulseBar { update() {} setSpatialFilter() {} }`,
   "ml-suite.js": `export class MlSuite { async run() {} async checkHealth() { return true; } }`,
-  "charts-view.js": `export class ChartsView { render() {} }`,
-  "ledger-view.js": `export class LedgerView { render() {} }`,
+  "charts-view.js": `export class ChartsView { render() { globalThis.__DP_CHARTS = (globalThis.__DP_CHARTS || 0) + 1; } }`,
+  "ledger-view.js": `export class LedgerView { render() { globalThis.__DP_LEDGER = (globalThis.__DP_LEDGER || 0) + 1; } }`,
   "planning-view.js": `export class PlanningView { render() {} }`,
   "calculator-widget.js": `export class CalculatorWidget { dispose() {} }`,
   "theme-studio.js": `export class ThemeStudio { dispose() {} }`,
@@ -209,8 +209,11 @@ test("createAdminUtilitiesPanel: loads RBAC, ledger, telemetry, logs, and filter
 test("dashboard-page: boots cleanly, hydrates data/HUD counters, and disposes mounted controllers on pagehide", async () => {
   const origDoc = globalThis.document, origWin = globalThis.window, origNav = globalThis.navigator;
   const ids = { metalCardHolder: makeEl("div"), railExpCnt: makeEl("span"), mfQuickNet: makeEl("span"), ribSaved: makeEl("div"), ribDisc: makeEl("div"), ribRec: makeEl("div") };
+  const mainContent = makeEl("main");
+  mainContent.prepend = (el) => { globalThis.__DP_STATUS = el; };
+  ids["main-content"] = mainContent;
   const winL = new Map();
-  globalThis.__DP_LOADED = false; globalThis.__DP_DISPOSED = 0;
+  globalThis.__DP_LOADED = false; globalThis.__DP_DISPOSED = 0; globalThis.__DP_CHARTS = 0; globalThis.__DP_LEDGER = 0;
   Object.defineProperty(globalThis, "navigator", { value: {}, configurable: true });
   globalThis.window = {
     location: { replace() {} },
@@ -218,6 +221,7 @@ test("dashboard-page: boots cleanly, hydrates data/HUD counters, and disposes mo
   };
   globalThis.document = {
     getElementById: (id) => ids[id] || null,
+    createElement: (tag) => makeEl(tag),
     querySelector: () => null, querySelectorAll: () => [],
   };
   await loadBrowserEsm("pages/dashboard-page.js");
@@ -226,6 +230,13 @@ test("dashboard-page: boots cleanly, hydrates data/HUD counters, and disposes mo
   assert.equal(ids.metalCardHolder.textContent, "ALEX");
   assert.equal(ids.railExpCnt.textContent, "1");
   assert.match(ids.mfQuickNet.textContent, /^\+/);
+  assert.match(globalThis.__DP_STATUS.textContent, /Displayed balances may be incomplete/);
+  const chartsBeforeSort = globalThis.__DP_CHARTS;
+  globalThis.__DP_BUS.emit("slicers:changed", { changed: "sort" });
+  assert.equal(globalThis.__DP_CHARTS, chartsBeforeSort);
+  assert.equal(globalThis.__DP_LEDGER, 2);
+  globalThis.__DP_BUS.emit("slicers:changed", { changed: "category" });
+  assert.equal(globalThis.__DP_CHARTS, chartsBeforeSort + 1);
   (winL.get("pagehide") || []).forEach((fn) => fn());
   assert.equal(globalThis.__DP_DISPOSED, 1);
   globalThis.document = origDoc; globalThis.window = origWin;

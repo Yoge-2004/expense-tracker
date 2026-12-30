@@ -6,13 +6,14 @@ const MAX_STATIC_CACHE_ENTRIES = 120;
 function isStaticAsset(request, url) {
   return request.method === "GET"
     && url.origin === self.location.origin
+    && !request.headers?.has("range")
     && !url.search
     && /\.(?:css|js|mjs|png|jpe?g|gif|svg|ico|webp|avif|woff2?|ttf|otf)$/i.test(url.pathname);
 }
 
 async function cacheStaticResponse(request, response) {
   const cacheControl = response.headers?.get("cache-control") || "";
-  if (!response?.ok || response.type !== "basic" || /(?:private|no-store)/i.test(cacheControl)) return;
+  if (!response?.ok || response.status !== 200 || response.type !== "basic" || /(?:private|no-store)/i.test(cacheControl)) return;
   const cache = await caches.open(CACHE_NAME);
   await cache.put(request, response.clone());
   const keys = await cache.keys();
