@@ -126,8 +126,21 @@ jobs:
           set -o pipefail
           npx --yes expo-doctor@1.20.3 2>&1 | tee expo-doctor.log
 
-      - name: Build APK locally on GitHub Actions (zero EAS cloud quota)
-        run: eas build --platform android --profile preview --local --non-interactive --output expense-tracker.apk
+      - name: Build ABI-split APKs locally on GitHub Actions (zero EAS cloud quota)
+        env:
+          ABI_APK_OUT_DIR: ${{ github.workspace }}/abi-apks
+        run: |
+          set -euo pipefail
+          mkdir -p "$ABI_APK_OUT_DIR"
+          eas build --platform android --profile preview --local --non-interactive --output expense-tracker-eas-default.apk
+          if ls "$ABI_APK_OUT_DIR"/*.apk >/dev/null 2>&1; then
+            cp -v "$ABI_APK_OUT_DIR"/*.apk ./
+          fi
+          # Ensure universal fallback filename always exists for legacy updaters and browser downloads.
+          if [ ! -s expense-tracker.apk ] && [ -s expense-tracker-eas-default.apk ]; then
+            cp -v expense-tracker-eas-default.apk expense-tracker.apk
+          fi
+          rm -f expense-tracker-eas-default.apk
 
       - name: Build IPA with EAS (opt-in only to preserve EAS quota)
         if: ${{ vars.ENABLE_EAS_IOS_BUILD == 'true' }}
@@ -141,12 +154,12 @@ jobs:
             echo "::warning title=iOS EAS Build Notice::EAS iOS build exited with code ${BUILD_EXIT} (standalone IPA requires Apple Developer credentials linked to EAS account). Android APK packaging continues."
           fi
 
-      - name: Verify local APK output
+      - name: Verify local APK outputs
         shell: bash
         run: |
           set -euo pipefail
           test -s expense-tracker.apk
-          ls -lh expense-tracker.apk
+          ls -lh expense-tracker*.apk
 
       - name: Download IPA (if generated)
         shell: bash
@@ -170,24 +183,27 @@ jobs:
             fi
           fi
 
-      - name: Verify APK package, signature and Google Sign-In fingerprint
+      - name: Verify APK packages, signatures and Google Sign-In fingerprint
         shell: bash
         run: |
           set -euo pipefail
-          unzip -l expense-tracker.apk | grep -E 'AndroidManifest.xml|classes.dex' >/dev/null
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)
           test -x "$APKSIGNER"
-          "$APKSIGNER" verify --verbose expense-tracker.apk
+          for apk in expense-tracker*.apk; do
+            echo "Verifying $apk..."
+            unzip -l "$apk" | grep -E 'AndroidManifest.xml|classes.dex' >/dev/null
+            "$APKSIGNER" verify --verbose "$apk"
+            sha256sum "$apk" | tee "${apk}.sha256"
+          done
           "$APKSIGNER" verify --print-certs expense-tracker.apk | tee android-signing-certificate.txt
-          sha256sum expense-tracker.apk | tee expense-tracker.apk.sha256
 
       - name: Upload APK & IPA artifacts
         uses: actions/upload-artifact@v7
         with:
           name: expense-tracker-mobile-binaries
           path: |
-            mobile/expense-tracker.apk
-            mobile/expense-tracker.apk.sha256
+            mobile/expense-tracker*.apk
+            mobile/expense-tracker*.apk.sha256
             mobile/expense-tracker.ipa*
             mobile/android-signing-certificate.txt
           retention-days: 30
@@ -228,7 +244,7 @@ jobs:
           name: "Expense Tracker Mobile v${{ steps.app_version.outputs.version }}"
           body_path: mobile/release-notes.md
           files: |
-            mobile/expense-tracker.apk
-            mobile/expense-tracker.apk.sha256
+            mobile/expense-tracker*.apk
+            mobile/expense-tracker*.apk.sha256
             mobile/expense-tracker.ipa*
           fail_on_unmatched_files: false
