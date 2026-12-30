@@ -77,14 +77,20 @@ describe('appTourStorage', () => {
 });
 
 describe('APP_TOUR_STEPS', () => {
-  it('defines at least 4 unique steps with titles, descriptions, and highlights', () => {
-    expect(APP_TOUR_STEPS.length).toBeGreaterThanOrEqual(4);
+  it('defines interactive steps covering Home segments, Add tab, and Profile with live prompts', () => {
+    expect(APP_TOUR_STEPS.length).toBeGreaterThanOrEqual(5);
     const ids = new Set(APP_TOUR_STEPS.map((s) => s.id));
     expect(ids.size).toBe(APP_TOUR_STEPS.length);
+
+    const routes = new Set(APP_TOUR_STEPS.map((s) => s.route));
+    expect(routes.has('/(tabs)')).toBe(true);
+    expect(routes.has('/(tabs)/add-expense')).toBe(true);
+    expect(routes.has('/(tabs)/profile')).toBe(true);
 
     for (const step of APP_TOUR_STEPS) {
       expect(step.title.trim().length).toBeGreaterThan(0);
       expect(step.description.trim().length).toBeGreaterThan(0);
+      expect(step.actionPrompt.trim().length).toBeGreaterThan(0);
       expect(step.highlights.length).toBeGreaterThanOrEqual(2);
     }
   });
