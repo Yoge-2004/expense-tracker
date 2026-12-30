@@ -171,6 +171,11 @@ export function selectBestApkAsset(
   });
   return universal || apkAssets[0];
 }
+/** Formats a version or release tag with a single leading `v` (e.g. `1.3.6` or `v1.3.7` → `v1.3.7`). */
+export function formatVersionLabel(version: string | null | undefined): string {
+  const cleaned = typeof version === 'string' ? version.trim().replace(/^v+/i, '') : '';
+  return cleaned ? `v${cleaned}` : '';
+}
 
 /** Turns a GitHub "latest release" response into update info, judged against the installed version. */
 export function releaseInfoFromGitHub(
