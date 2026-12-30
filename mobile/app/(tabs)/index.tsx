@@ -5,8 +5,8 @@
  * and segment views to dedicated tab components (SRP, <= 250 LOC).
  */
 
-import React, { useState, useCallback, useMemo, startTransition } from 'react';
-import { View, RefreshControl } from 'react-native';
+import React, { useState, useEffect, useCallback, useMemo, startTransition } from 'react';
+import { View, RefreshControl, DeviceEventEmitter } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useScreenFocused } from '../../hooks/useScreenFocused';
 import { useRouter, type Href } from 'expo-router';
@@ -18,7 +18,7 @@ import { useWindowSizeClass } from '../../hooks/desktop/useWindowSizeClass';
 import { emitDesktopEvent, useKeyboardShortcuts } from '../../hooks/desktop/useDesktopInteractions';
 import { useDashboardData } from '../../hooks/dashboard/useDashboardData';
 import { useDashboardViewModel } from '../../hooks/dashboard/useDashboardViewModel';
-import { useAppTour } from '../../hooks/onboarding/useAppTour';
+import { TOUR_SEGMENT_EVENT, useAppTourContext } from '../../context/onboarding/AppTourContext';
 import { getCurrencySymbol } from '../../services/currency';
 import { Colors } from '../../constants/theme';
 import { AmbientAura } from '../../components/primitives/AmbientAura';
@@ -27,7 +27,6 @@ import type { InsightTab } from '../../components/insights/metrics/types';
 import { DatePresetType } from '../../components/categories/CategoryPillsBar';
 import { ExportImportModal } from '../../components/export/ExportImportModal';
 import { HelpGuideModal } from '../../components/help/HelpGuideModal';
-import { AppTourModal } from '../../components/onboarding/AppTourModal';
 import { DashboardHeader } from '../../components/dashboard/DashboardHeader';
 import { DashboardSegmentSwitcher, DashboardSegment } from '../../components/dashboard/DashboardSegmentSwitcher';
 import { AnimatedTabPanel } from '../../components/primitives/AnimatedUnderlineTabs';
@@ -45,6 +44,7 @@ import { DashboardSkeleton, SyncStatusRibbon } from '../../components/ui';
 export default function DashboardScreen() {
   const { userId, userName, theme, currency, profilePicture, isStealthMode, toggleStealthMode, themeColors } = useAuth();
   const { showAlert } = useAlert();
+  const tour = useAppTourContext();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const currSymbol = getCurrencySymbol(currency);
@@ -74,8 +74,14 @@ export default function DashboardScreen() {
   const [helpGuideVisible, setHelpGuideVisible] = useState(false);
   const [ledgerTab, setLedgerTab] = useState<'all' | 'expenses' | 'incomes'>('all');
 
+  useEffect(() => {
+    const sub = DeviceEventEmitter.addListener(TOUR_SEGMENT_EVENT, (ev: { segment?: DashboardSegment }) => {
+      if (ev?.segment) setActiveSegment(ev.segment);
+    });
+    return () => sub.remove();
+  }, []);
+
   const data = useDashboardData();
-  const tour = useAppTour({ userId, enabled: !data.isLoading && !data.fetchError });
   const vm = useDashboardViewModel({
     expenses: data.expenses, incomes: data.incomes, budgets: data.budgets, subscriptions: data.subscriptions,
     searchQuery, selectedCategory, datePreset, startDate, endDate, sortOption, ledgerTab, theme,
@@ -221,9 +227,8 @@ export default function DashboardScreen() {
       <HelpGuideModal
         visible={helpGuideVisible}
         onClose={() => setHelpGuideVisible(false)}
-        onStartTour={() => { setHelpGuideVisible(false); tour.openTour(); }}
+        onStartTour={tour ? () => { setHelpGuideVisible(false); tour.startTour(); } : undefined}
       />
-      <AppTourModal visible={tour.visible} onClose={tour.closeTour} />
     </View>
   );
 }
