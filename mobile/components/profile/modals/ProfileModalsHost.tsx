@@ -3,13 +3,13 @@
  * @description Renders the modal sheets managed by the Profile screen.
  */
 
-import React, { useState } from 'react';
+import React from 'react';
 import { ApiError } from '../../../services/api';
 import type { useProfileController } from '../../../hooks/profile/useProfileController';
 import { ManageCategoriesModal } from '../../categories/ManageCategoriesModal';
 import { MonthlyReportModal } from '../../reports/MonthlyReportModal';
 import { HelpGuideModal } from '../../help/HelpGuideModal';
-import { AppTourModal } from '../../onboarding/AppTourModal';
+import { useAppTourContext } from '../../../context/onboarding/AppTourContext';
 import { AboutModal } from '../../about/AboutModal';
 import { ThemeStudioModal } from '../../theme-studio/ThemeStudioModal';
 import { CurrencySelectorModal } from './CurrencySelectorModal';
@@ -23,7 +23,7 @@ interface ProfileModalsHostProps {
 }
 
 export const ProfileModalsHost: React.FC<ProfileModalsHostProps> = ({ controller }) => {
-  const [showTourModal, setShowTourModal] = useState(false);
+  const tour = useAppTourContext();
 
   const {
     c,
@@ -119,12 +119,11 @@ export const ProfileModalsHost: React.FC<ProfileModalsHostProps> = ({ controller
       <HelpGuideModal
         visible={showHelpModal}
         onClose={() => setShowHelpModal(false)}
-        onStartTour={() => {
+        onStartTour={tour ? () => {
           setShowHelpModal(false);
-          setShowTourModal(true);
-        }}
+          tour.startTour();
+        } : undefined}
       />
-      <AppTourModal visible={showTourModal} onClose={() => setShowTourModal(false)} />
       <AboutModal visible={showAboutModal} onClose={() => setShowAboutModal(false)} />
       <ThemeStudioModal visible={showThemeStudioModal} onClose={() => setShowThemeStudioModal(false)} />
       <CursorStyleModal
