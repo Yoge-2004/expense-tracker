@@ -1,3 +1,10 @@
+## Version 1.3.8 (Android Version Code: 27, iOS Build: 23)
+
+### Release Highlights
+- **Clean Version Labels in Update UI**: Normalized update version labels (`formatVersionLabel`) so GitHub release tags with a leading `v` no longer render as `vv1.3.x` in the update prompt header, version pills, or banner.
+- **App-Themed Notification Badge & Accent Colors**: Synced the user's active Appearance Studio primary color (`themeColors.primary`) to both local Expo notifications and native Android `SharedPreferences`, replacing hardcoded gold/plum colors across transaction capture alerts and updater notifications.
+- **App-Themed Update Progress Bar**: Rendered the Android download notification progress bar using `DecoratedCustomViewStyle` with the active app theme color so Android 12+ Material You does not override it with the system accent.
+
 ## Version 1.3.7 (Android Version Code: 26, iOS Build: 22)
 
 ### Highlights
