@@ -89,6 +89,49 @@ object ApkUpdaterHelper {
     listener = next
   }
 
+  /** Returns the device's supported Android ABIs in preference order (e.g., ["arm64-v8a", "armeabi-v7a"]). */
+  fun getSupportedAbis(): List<String> {
+    return try {
+      Build.SUPPORTED_ABIS?.filter { !it.isNullOrBlank() } ?: emptyList()
+    } catch (_: Exception) {
+      emptyList()
+    }
+  }
+
+  private fun assetMatchesAbi(lowerName: String, abi: String): Boolean {
+    val normAbi = abi.lowercase(Locale.US)
+    if (normAbi == "x86" && lowerName.contains("x86_64")) return false
+    return lowerName.contains("-$normAbi.apk") ||
+      lowerName.contains("_$normAbi.apk") ||
+      lowerName.contains(".$normAbi.apk")
+  }
+
+  internal fun selectBestApkAsset(
+    assets: org.json.JSONArray,
+    supportedAbis: List<String> = getSupportedAbis()
+  ): Pair<String, Long>? {
+    val candidates = mutableListOf<Triple<String, String, Long>>()
+    for (i in 0 until assets.length()) {
+      val asset = assets.optJSONObject(i) ?: continue
+      val name = asset.optString("name", "")
+      val url = asset.optString("browser_download_url", "")
+      if (name.endsWith(".apk") && url.isNotBlank()) {
+        candidates.add(Triple(name, url, asset.optLong("size", 0L)))
+      }
+    }
+    if (candidates.isEmpty()) return null
+    for (abi in supportedAbis) {
+      val hit = candidates.firstOrNull { (name, _, _) -> assetMatchesAbi(name.lowercase(Locale.US), abi) }
+      if (hit != null) return hit.second to hit.third
+    }
+    val universal = candidates.firstOrNull { (name, _, _) ->
+      val lower = name.lowercase(Locale.US)
+      lower.contains("universal") || lower == "expense-tracker.apk"
+    }
+    val chosen = universal ?: candidates.first()
+    return chosen.second to chosen.third
+  }
+
   fun canRequestPackageInstalls(context: Context): Boolean {
     return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
       try {
@@ -218,6 +261,7 @@ object ApkUpdaterHelper {
 
   fun cancelActiveDownload(context: Context) {
     downloadCancelled.set(true)
+    ApkChunkDownloader.cleanupChunkFiles(context.cacheDir, APK_FILENAME)
     NotificationManagerCompat.from(context).cancel(NOTIF_PROGRESS_ID)
   }
 
@@ -387,18 +431,8 @@ object ApkUpdaterHelper {
     listener?.onAutoUpdateFound(jsonStr)
 
     val assets = json.optJSONArray("assets") ?: return
-    var apkUrl: String? = null
-    var apkSize = 0L
-    for (i in 0 until assets.length()) {
-      val asset = assets.optJSONObject(i) ?: continue
-      val name = asset.optString("name", "")
-      if (name.endsWith(".apk")) {
-        apkUrl = asset.optString("browser_download_url", "")
-        apkSize = asset.optLong("size", 0L)
-        break
-      }
-    }
-    if (apkUrl.isNullOrBlank()) return
+    val selected = selectBestApkAsset(assets) ?: return
+    val (apkUrl, apkSize) = selected
 
     warmUpDownloadUrl(apkUrl)
     val existing = getCachedApkFile(context)
@@ -524,6 +558,60 @@ object ApkUpdaterHelper {
           else -> 0L
         }
 
+        // Upgrade to 4-stream parallel HTTP Range chunk downloading when total size is known.
+        val acceptRanges = conn.getHeaderField("Accept-Ranges")
+        val canTryParallel =
+          resumeOffset == 0L &&
+          totalBytes >= 2_000_000L &&
+          (acceptRanges == null || !acceptRanges.equals("none", ignoreCase = true)) &&
+          opened.finalUrl.isNotBlank()
+        if (canTryParallel) {
+          conn.disconnect()
+          conn = null
+          var lastNotifAtMs = 0L
+          var lastNotifPct = -1
+          val parallelOk = ApkChunkDownloader.downloadParallel(
+            resolvedUrl = opened.finalUrl,
+            totalBytes = totalBytes,
+            cacheDir = context.cacheDir,
+            baseName = APK_FILENAME,
+            finalFile = finalFile,
+            cancelled = downloadCancelled,
+            onProgress = { dl, tot, bps, eta, isDone ->
+              val pct = if (tot > 0L) ((dl * 100L) / tot).toInt().coerceIn(0, 100) else 0
+              val snap = ProgressSnapshot(dl, tot, pct, bps, eta, "downloading", versionLabel)
+              listener?.onProgress(snap)
+              val nowMs = SystemClock.elapsedRealtime()
+              if (isDone || lastNotifAtMs == 0L || nowMs - lastNotifAtMs >= 700L || pct - lastNotifPct >= 2) {
+                showProgressNotification(context, snap)
+                lastNotifAtMs = nowMs
+                lastNotifPct = pct
+              }
+            }
+          )
+          if (downloadCancelled.get()) return null
+          if (parallelOk && isCompleteApk(finalFile, totalBytes)) {
+            if (partFile.exists()) partFile.delete()
+            return finalFile
+          }
+          // Server did not support Range (206); re-open a single stream below.
+          val fallbackOpened = openFollowingRedirects(
+            rawUrl = opened.finalUrl,
+            connectTimeoutMs = 10_000,
+            readTimeoutMs = 20_000,
+            headers = mapOf(
+              "Accept-Encoding" to "identity",
+              "Accept" to "application/octet-stream, */*",
+              "Connection" to "keep-alive",
+              "User-Agent" to "ExpenseTrackerAndroidUpdater"
+            )
+          )
+          conn = fallbackOpened.conn
+          if (fallbackOpened.status != HttpURLConnection.HTTP_OK && fallbackOpened.status != HttpURLConnection.HTTP_PARTIAL) {
+            throw IllegalStateException("GitHub download returned HTTP ${fallbackOpened.status}")
+          }
+        }
+
         var written = baseBytes
         val streamStartMs = SystemClock.elapsedRealtime()
         var sessionBytesRead = 0L
@@ -534,9 +622,9 @@ object ApkUpdaterHelper {
         var lastSampleAtMs = streamStartMs
         var lastSampleBytes = written
 
-        BufferedInputStream(conn.inputStream, 65536).use { input ->
+        BufferedInputStream(conn.inputStream, ApkChunkDownloader.BUFFER_BYTES).use { input ->
           FileOutputStream(partFile, isPartial).use { output ->
-            val buf = ByteArray(65536)
+            val buf = ByteArray(ApkChunkDownloader.BUFFER_BYTES)
             while (true) {
               if (downloadCancelled.get()) {
                 return null
@@ -631,12 +719,7 @@ object ApkUpdaterHelper {
     throw lastError ?: IllegalStateException("Failed to download APK from GitHub.")
   }
 
-  private fun parseContentRangeTotal(header: String?): Long {
-    if (header.isNullOrBlank()) return -1L
-    val slash = header.lastIndexOf('/')
-    if (slash < 0 || slash == header.length - 1) return -1L
-    return header.substring(slash + 1).trim().toLongOrNull() ?: -1L
-  }
+  private fun parseContentRangeTotal(header: String?): Long = ApkChunkDownloader.parseContentRangeTotal(header)
 
   private fun openFollowingRedirects(
     rawUrl: String,
@@ -644,35 +727,8 @@ object ApkUpdaterHelper {
     readTimeoutMs: Int,
     headers: Map<String, String>
   ): OpenedConnection {
-    var current = rawUrl
-    var redirectCount = 0
-    while (true) {
-      val parsedUrl = URL(current)
-      if (!parsedUrl.protocol.equals("https", ignoreCase = true)) {
-        throw SecurityException("Refusing non-HTTPS APK download URL")
-      }
-      val conn = (parsedUrl.openConnection() as HttpURLConnection).apply {
-        requestMethod = "GET"
-        instanceFollowRedirects = false
-        connectTimeout = connectTimeoutMs
-        readTimeout = readTimeoutMs
-        useCaches = false
-        for ((k, v) in headers) {
-          setRequestProperty(k, v)
-        }
-      }
-      val status = conn.responseCode
-      if (status in listOf(301, 302, 303, 307, 308) && redirectCount < 6) {
-        val location = conn.getHeaderField("Location")
-        conn.disconnect()
-        if (!location.isNullOrBlank()) {
-          current = URL(URL(current), location).toString()
-          redirectCount++
-          continue
-        }
-      }
-      return OpenedConnection(conn, current, status)
-    }
+    val opened = ApkChunkDownloader.openFollowingRedirects(rawUrl, connectTimeoutMs, readTimeoutMs, headers)
+    return OpenedConnection(opened.conn, opened.finalUrl, opened.status)
   }
 
   private fun canPostNotifications(context: Context): Boolean {
