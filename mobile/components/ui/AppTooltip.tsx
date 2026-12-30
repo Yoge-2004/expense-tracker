@@ -1,38 +1,28 @@
 /**
  * @file AppTooltip.tsx
- * @description Universal tooltip that works seamlessly on both desktop/mouse/keyboard
- * (hover after 220ms or keyboard focus) and touchscreens (long-press with light haptic
- * feedback and automatic dismissal after 2.4s), with viewport edge clamping so narrow
- * screens never clip tooltips off-screen.
+ * @description Universal theme-aware tooltip wrapper for any icon, button, or component.
+ * Renders through the global portal (`GlobalTooltipOverlay`) so tooltips are never clipped
+ * by overflow:hidden cards, headers, or scroll views.
  */
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  LayoutChangeEvent,
-  StyleProp,
-  View,
-  ViewStyle,
-  useWindowDimensions,
-} from 'react-native';
+import React, { useCallback, useEffect, useId, useRef } from 'react';
+import { StyleProp, View, ViewStyle } from 'react-native';
 import * as Haptics from 'expo-haptics';
-import { ThemedText as Text } from '../primitives/ThemedText';
 import { ThemeColors } from '../../constants/theme';
 import { useCursorPreference } from '../../hooks/desktop/useDesktopInteractions';
+import { hideHoverTooltip, showHoverTooltip } from '../../services/ui/hoverTooltipStore';
 import {
-  AnchorRect,
   HOVER_DELAY_MS,
   TOUCH_AUTO_HIDE_MS,
   TooltipPlacement,
-  VIEWPORT_MARGIN,
   appTooltipStyles as styles,
-  computeTooltipHorizontalShift,
-  resolveTooltipPlacement,
 } from './appTooltipLayout';
 
 export interface AppTooltipProps {
   label: string;
   shortcut?: string;
-  colors: ThemeColors;
+  /** Optional legacy prop; GlobalTooltipOverlay automatically reads the active theme. */
+  colors?: ThemeColors;
   placement?: TooltipPlacement;
   disabled?: boolean;
   style?: StyleProp<ViewStyle>;
@@ -42,102 +32,50 @@ export interface AppTooltipProps {
 export const AppTooltip: React.FC<AppTooltipProps> = ({
   label,
   shortcut,
-  colors: c,
   placement = 'top',
   disabled = false,
   style,
   children,
 }) => {
+  const ownerId = useId();
   const { touchTooltipsEnabled } = useCursorPreference();
-  const { width: viewportWidth } = useWindowDimensions();
-  const [visible, setVisible] = useState(false);
-  const [anchorRect, setAnchorRect] = useState<AnchorRect | null>(null);
-  const [bubbleWidth, setBubbleWidth] = useState(0);
   const anchorRef = useRef<React.ComponentRef<typeof View>>(null);
-  const hoverTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const clearTimers = useCallback(() => {
-    if (hoverTimerRef.current) {
-      clearTimeout(hoverTimerRef.current);
-      hoverTimerRef.current = null;
-    }
-    if (hideTimerRef.current) {
-      clearTimeout(hideTimerRef.current);
-      hideTimerRef.current = null;
-    }
-  }, []);
-
-  useEffect(() => clearTimers, [clearTimers]);
-
-  const measureAnchor = useCallback(() => {
-    const node = anchorRef.current;
-    if (!node || typeof node.measureInWindow !== 'function') return;
-    node.measureInWindow((x: number, y: number, width: number, height: number) => {
-      if (
-        Number.isFinite(x) &&
-        Number.isFinite(y) &&
-        Number.isFinite(width) &&
-        Number.isFinite(height)
-      ) {
-        setAnchorRect({ x, y, width, height });
-      }
-    });
-  }, []);
-
-  useEffect(() => {
-    if (visible && !disabled) {
-      measureAnchor();
-    }
-  }, [visible, disabled, viewportWidth, measureAnchor]);
-
-  const showAfterDelay = useCallback(() => {
-    if (disabled) return;
-    clearTimers();
-    hoverTimerRef.current = setTimeout(() => {
-      measureAnchor();
-      setVisible(true);
-    }, HOVER_DELAY_MS);
-  }, [clearTimers, disabled, measureAnchor]);
-
-  const showImmediate = useCallback(
-    (autoHideMs?: number) => {
-      if (disabled) return;
-      clearTimers();
-      measureAnchor();
-      setVisible(true);
-      if (autoHideMs) {
-        hideTimerRef.current = setTimeout(() => {
-          setVisible(false);
-        }, autoHideMs);
-      }
-    },
-    [clearTimers, disabled, measureAnchor]
-  );
 
   const hide = useCallback(() => {
-    clearTimers();
-    setVisible(false);
-  }, [clearTimers]);
+    hideHoverTooltip(ownerId);
+  }, [ownerId]);
 
-  const handleBubbleLayout = useCallback((event: LayoutChangeEvent) => {
-    const nextWidth = event.nativeEvent.layout.width;
-    if (Number.isFinite(nextWidth) && nextWidth > 0) {
-      setBubbleWidth(nextWidth);
-    }
-  }, []);
+  useEffect(() => hide, [hide]);
 
-  const effectivePlacement = useMemo(
-    () => resolveTooltipPlacement(placement, anchorRect),
-    [anchorRect, placement]
+  const triggerTooltip = useCallback(
+    (delayMs: number, autoHideMs?: number) => {
+      if (disabled || !label.trim()) return;
+      const node = anchorRef.current;
+      if (!node || typeof node.measureInWindow !== 'function') return;
+      node.measureInWindow((x: number, y: number, width: number, height: number) => {
+        if (
+          Number.isFinite(x) &&
+          Number.isFinite(y) &&
+          Number.isFinite(width) &&
+          Number.isFinite(height) &&
+          width > 0 &&
+          height > 0
+        ) {
+          showHoverTooltip(
+            { ownerId, label, shortcut, placement, anchorRect: { x, y, width, height } },
+            { delayMs, autoHideMs }
+          );
+        }
+      });
+    },
+    [disabled, label, ownerId, placement, shortcut]
   );
 
-  const horizontalShift = useMemo(
-    () => computeTooltipHorizontalShift(anchorRect, bubbleWidth, effectivePlacement, viewportWidth),
-    [anchorRect, bubbleWidth, effectivePlacement, viewportWidth]
+  const showAfterDelay = useCallback(() => triggerTooltip(HOVER_DELAY_MS), [triggerTooltip]);
+  const showImmediate = useCallback(
+    (autoHideMs?: number) => triggerTooltip(0, autoHideMs),
+    [triggerTooltip]
   );
-
-  const maxBubbleWidth = viewportWidth > 0 ? Math.max(120, viewportWidth - VIEWPORT_MARGIN * 2) : undefined;
 
   const childProps = (children.props ?? {}) as Record<string, unknown>;
   const existingOnLongPress = childProps.onLongPress as ((...args: unknown[]) => void) | undefined;
@@ -176,38 +114,6 @@ export const AppTooltip: React.FC<AppTooltipProps> = ({
       onPointerLeave={hide}
     >
       {enhancedChild}
-      {visible && !disabled ? (
-        <View
-          pointerEvents="none"
-          accessibilityLiveRegion="polite"
-          onLayout={handleBubbleLayout}
-          style={[
-            styles.bubble,
-            effectivePlacement === 'bottom'
-              ? styles.placementBottom
-              : effectivePlacement === 'right'
-                ? styles.placementRight
-                : styles.placementTop,
-            {
-              backgroundColor: c.card,
-              borderColor: c.border,
-              maxWidth: maxBubbleWidth,
-              transform: horizontalShift !== 0 ? [{ translateX: horizontalShift }] : undefined,
-            },
-          ]}
-        >
-          <Text style={[styles.label, { color: c.text }]} numberOfLines={1}>
-            {label}
-          </Text>
-          {shortcut ? (
-            <View style={[styles.shortcutPill, { backgroundColor: c.keyBg, borderColor: c.border }]}>
-              <Text numeric style={[styles.shortcutText, { color: c.textMuted }]}>
-                {shortcut}
-              </Text>
-            </View>
-          ) : null}
-        </View>
-      ) : null}
     </View>
   );
 };
