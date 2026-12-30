@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -37,6 +38,24 @@ public interface IncomeRepository extends JpaRepository<Income, Long> {
 
     @Query("SELECT i FROM Income i JOIN FETCH i.user WHERE i.isRecurring = true AND i.nextDueDate <= :date")
     List<Income> findByIsRecurringTrueAndNextDueDateLessThanEqual(@Param("date") LocalDate date);
+
+    Optional<Income> findFirstByUserIdAndDescriptionContainingIgnoreCase(Long userId, String referenceId);
+
+    @Query("""
+            SELECT i FROM Income i
+            WHERE i.user.id = :userId
+              AND i.amount = :amount
+              AND i.incomeDate BETWEEN :startDate AND :endDate
+              AND i.createdAt BETWEEN :createdAfter AND :createdBefore
+            ORDER BY i.createdAt DESC""")
+    List<Income> findRecentCrossChannelMatch(
+            @Param("userId") Long userId,
+            @Param("amount") BigDecimal amount,
+            @Param("startDate") LocalDate startDate,
+            @Param("endDate") LocalDate endDate,
+            @Param("createdAfter") LocalDateTime createdAfter,
+            @Param("createdBefore") LocalDateTime createdBefore,
+            Pageable pageable);
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("DELETE FROM Income i WHERE i.user.id = :userId")
