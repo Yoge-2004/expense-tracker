@@ -150,16 +150,6 @@ export function useNotificationsController() {
     }
   }, [base, load, prefs, showAlert]);
 
-  const sendTest = useCallback(async () => {
-    try {
-      await apiRequest(`${base}/test`, { method: 'POST' });
-      showAlert('Test alert sent', 'It should appear here and in your notification tray shortly.', undefined, 'success');
-      void load();
-    } catch (e) {
-      showAlert('Could not send', e instanceof ApiError ? e.message : 'Check your connection and try again.', undefined, 'error');
-    }
-  }, [base, load, showAlert]);
-
   const filteredItems = useMemo(() => {
     return items.filter((item) => {
       if (filter === 'UNREAD') return !item.read;
@@ -212,6 +202,5 @@ export function useNotificationsController() {
     clearAllNotifications,
     openNotification,
     togglePreference,
-    sendTest,
   };
 }
