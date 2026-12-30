@@ -8,6 +8,7 @@ export { AppButton, type AppButtonProps } from './AppButton';
 export { AppChip, type AppChipProps } from './AppChip';
 export { AppInput, type AppInputProps } from './AppInput';
 export { AppTooltip, type AppTooltipProps } from './AppTooltip';
+export { GlobalTooltipOverlay } from './GlobalTooltipOverlay';
 export { DesktopContextMenu, type DesktopContextMenuProps, type ContextMenuItem } from './DesktopContextMenu';
 export { CategoryIcon, type CategoryIconProps } from './CategoryIcon';
 export { ModalHeader, type ModalHeaderProps } from './ModalHeader';
