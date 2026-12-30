@@ -24,7 +24,7 @@ import {
   saveCachedUpdate,
   setAutoUpdateConfig,
   summariseReleaseNotes,
-  formatReleaseNotes,
+  formatReleaseNotes, formatVersionLabel,
   softWrapLongWords,
   withCurrentVersion,
 } from '../services/appUpdate';
@@ -188,5 +188,14 @@ describe('ABI-aware APK selection', () => {
   it('falls back to universal APK when no ABI matches or ABI list is empty', () => {
     const info = releaseInfoFromGitHub(release({ assets: splitAssets }), '1.0.4', []);
     expect(info.apkName).toBe('expense-tracker.apk');
+  });
+});
+describe('formatVersionLabel', () => {
+  it('ensures a single leading v without duplicating existing prefixes', () => {
+    expect(formatVersionLabel('1.3.6')).toBe('v1.3.6');
+    expect(formatVersionLabel('v1.3.7')).toBe('v1.3.7');
+    expect(formatVersionLabel('vv1.3.7')).toBe('v1.3.7');
+    expect(formatVersionLabel('V1.3.7')).toBe('v1.3.7');
+    expect(formatVersionLabel('')).toBe('');
   });
 });
