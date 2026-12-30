@@ -32,6 +32,7 @@ export function useLoansSectionState({
   const [formReminderTime, setFormReminderTime] = useState('10:00');
   const [formReminderFrequency, setFormReminderFrequency] = useState<ReminderFrequency>('DAILY');
   const [showExpensePicker, setShowExpensePicker] = useState(false);
+  const [pickerMode, setPickerMode] = useState<'LINK' | 'CONVERT'>('LINK');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -92,7 +93,18 @@ export function useLoansSectionState({
     setFormReminderTime('10:00');
     setFormReminderFrequency('DAILY');
     setShowExpensePicker(false);
+    setPickerMode('LINK');
     setModalVisible(true);
+  };
+
+  const handleOpenConvertPicker = () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    if (loanCategoryExpenses.length === 1) {
+      handleOpenAddModal(loanCategoryExpenses[0]);
+      return;
+    }
+    setPickerMode('CONVERT');
+    setShowExpensePicker(true);
   };
 
   const handleOpenEditModal = (loan: LoanAdjustment) => {
@@ -110,11 +122,16 @@ export function useLoansSectionState({
     setFormReminderTime(loan.reminderTime || '10:00');
     setFormReminderFrequency((loan.reminderFrequency as ReminderFrequency) || 'DAILY');
     setShowExpensePicker(false);
+    setPickerMode('LINK');
     setModalVisible(true);
   };
 
   const handleSelectExpense = (exp: LoanExpenseCandidate) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    if (pickerMode === 'CONVERT') {
+      handleOpenAddModal(exp);
+      return;
+    }
     setFormError(null);
     setFormExpenseId(exp.id);
     if (!formAmount) setFormAmount(String(exp.amount));
@@ -221,9 +238,9 @@ export function useLoansSectionState({
     formDueDate, setFormDueDate, formNotes, setFormNotes, formExpenseId, setFormExpenseId,
     formReminderEnabled, setFormReminderEnabled, formReminderDate, setFormReminderDate,
     formReminderTime, setFormReminderTime, formReminderFrequency, setFormReminderFrequency,
-    showExpensePicker, setShowExpensePicker, isSubmitting, formError, setFormError,
+    showExpensePicker, setShowExpensePicker, pickerMode, setPickerMode, isSubmitting, formError, setFormError,
     loanCategoryExpenses, filteredLoans, selectedExpenseObj,
-    handleOpenAddModal, handleOpenEditModal, handleSelectExpense,
+    handleOpenAddModal, handleOpenConvertPicker, handleOpenEditModal, handleSelectExpense,
     handleToggleSettle, handleDelete, handleSave,
   };
 }
