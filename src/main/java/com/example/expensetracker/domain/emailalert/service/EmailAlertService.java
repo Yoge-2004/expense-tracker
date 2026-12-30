@@ -8,6 +8,7 @@ import com.example.expensetracker.domain.emailalert.model.EmailAlertConnection;
 import com.example.expensetracker.domain.emailalert.model.ProcessedEmailAlert;
 import com.example.expensetracker.domain.emailalert.repository.EmailAlertConnectionRepository;
 import com.example.expensetracker.domain.emailalert.repository.ProcessedEmailAlertRepository;
+import com.example.expensetracker.domain.emailalert.service.EmailAlertDeduplicator.CrossChannelMatch;
 import com.example.expensetracker.domain.expense.model.Expense;
 import com.example.expensetracker.domain.expense.repository.ExpenseRepository;
 import com.example.expensetracker.domain.income.model.Income;
@@ -33,8 +34,8 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p>Opens {@code INBOX} strictly in {@link Folder#READ_ONLY} mode so emails are never deleted
  * or marked read, validates public IMAP hosts against SSRF, and deduplicates transactions
- * across IMAP re-syncs and cross-channel captures using message ID hash, UTR/RRN, and a
- * 5-minute amount/direction fingerprint.</p>
+ * across IMAP re-syncs and cross-channel captures (SMS/notification + email) using message ID
+ * hash, UTR/RRN, and a time-windowed amount/direction match.</p>
  */
 @Slf4j
 @Service
@@ -47,6 +48,7 @@ public class EmailAlertService {
 
     private final EmailAlertConnectionRepository connectionRepository;
     private final ProcessedEmailAlertRepository processedRepository;
+    private final EmailAlertDeduplicator deduplicator;
     private final ExpenseRepository expenseRepository;
     private final IncomeRepository incomeRepository;
     private final UserProfileService userService;
@@ -126,19 +128,27 @@ public class EmailAlertService {
                     String[] msgIds = msg.getHeader("Message-ID");
                     String messageId = (msgIds != null && msgIds.length > 0) ? msgIds[0] : null;
                     Date received = msg.getReceivedDate() != null ? msg.getReceivedDate() : msg.getSentDate();
+                    Instant receivedAt = received != null ? received.toInstant() : now;
                     Optional<ParsedEmailTransaction> parsed = parser.parse(
                         ImapMessageReader.extractFrom(msg),
                         messageId,
                         msg.getSubject(),
                         ImapMessageReader.extractText(msg),
-                        received != null ? received.toInstant() : now
+                        receivedAt
                     );
                     if (parsed.isEmpty()) continue;
-                    if (isDuplicate(userId, parsed.get())) {
+                    ParsedEmailTransaction tx = parsed.get();
+                    if (deduplicator.isAlreadyProcessedEmail(userId, tx)) {
                         skipped++;
                         continue;
                     }
-                    persistTransaction(connection.getUser(), parsed.get(), now);
+                    Optional<CrossChannelMatch> crossMatch = deduplicator.findCrossChannelMatch(userId, tx, receivedAt);
+                    if (crossMatch.isPresent()) {
+                        saveProcessedMarker(connection.getUser(), tx, crossMatch.get().expenseId(), crossMatch.get().incomeId(), now);
+                        skipped++;
+                        continue;
+                    }
+                    persistTransaction(connection.getUser(), tx, now);
                     recorded++;
                 }
             }
@@ -172,12 +182,6 @@ public class EmailAlertService {
         );
     }
 
-    private boolean isDuplicate(Long userId, ParsedEmailTransaction tx) {
-        if (processedRepository.existsByUserIdAndMessageIdHash(userId, tx.messageIdHash())) return true;
-        if (tx.referenceId() != null && processedRepository.existsByUserIdAndReferenceId(userId, tx.referenceId())) return true;
-        return processedRepository.existsByUserIdAndFingerprint(userId, tx.fingerprint());
-    }
-
     private void persistTransaction(User user, ParsedEmailTransaction tx, Instant now) {
         String refSuffix = tx.referenceId() != null ? " (Ref: " + tx.referenceId() + ")" : "";
         Long expenseId = null;
@@ -200,6 +204,15 @@ public class EmailAlertService {
                 .isRecurring(false)
                 .build()).getId();
         }
+        saveProcessedMarker(user, tx, expenseId, incomeId, now);
+    }
+
+    private void saveProcessedMarker(
+            User user,
+            ParsedEmailTransaction tx,
+            Long expenseId,
+            Long incomeId,
+            Instant now) {
         processedRepository.save(ProcessedEmailAlert.builder()
             .user(user)
             .messageIdHash(tx.messageIdHash())
