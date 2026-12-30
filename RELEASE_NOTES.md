@@ -1,3 +1,10 @@
+## Version 1.3.9 (Android Version Code: 28, iOS Build: 24)
+
+### Release Highlights
+- **Interactive New-User App Tour**: Added a 5-step, theme-aware guided tour (`AppTourModal`) that opens automatically once per user on their first Home dashboard visit and can be replayed anytime from the Help guide on both Dashboard and Profile.
+- **Cross-Channel Email & SMS Deduplication**: Added `EmailAlertDeduplicator` on the backend so IMAP email alert sync checks existing `Expense` and `Income` entries by UTR/RRN or exact amount within a ±15-minute window before inserting, preventing duplicate records when both Android notification capture and email sync are enabled.
+- **Cleaner Production UI**: Removed leftover diagnostic and test controls (`Send test alert`, `Test debit simulation`, and the Add Expense `Sample` receipt button) from the mobile app.
+
 ## Version 1.3.8 (Android Version Code: 27, iOS Build: 23)
 
 ### Release Highlights
