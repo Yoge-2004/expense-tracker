@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -45,6 +46,24 @@ public interface ExpenseRepository extends JpaRepository<Expense, Long> {
     List<Expense> findByUserAndExpenseDateLessThanEqual(@Param("user") User user, @Param("endDate") LocalDate endDate);
 
     boolean existsByCategory_Id(Long categoryId);
+
+    Optional<Expense> findFirstByUserIdAndDescriptionContainingIgnoreCase(Long userId, String referenceId);
+
+    @Query("""
+            SELECT e FROM Expense e
+            WHERE e.user.id = :userId
+              AND e.amount = :amount
+              AND e.expenseDate BETWEEN :startDate AND :endDate
+              AND e.createdAt BETWEEN :createdAfter AND :createdBefore
+            ORDER BY e.createdAt DESC""")
+    List<Expense> findRecentCrossChannelMatch(
+            @Param("userId") Long userId,
+            @Param("amount") BigDecimal amount,
+            @Param("startDate") LocalDate startDate,
+            @Param("endDate") LocalDate endDate,
+            @Param("createdAfter") LocalDateTime createdAfter,
+            @Param("createdBefore") LocalDateTime createdBefore,
+            Pageable pageable);
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("DELETE FROM Expense e WHERE e.user.id = :userId")
