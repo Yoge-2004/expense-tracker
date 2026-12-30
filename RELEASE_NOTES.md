@@ -1,3 +1,10 @@
+## Version 1.4.0 (Android Version Code: 29, iOS Build: 25)
+
+### Release Highlights
+- **Live Interactive App Tour**: Replaced the static text tour modal with a non-blocking floating coachmark dock (`AppTourProvider` + `InteractiveTourOverlay`) that navigates live across real screens (`Home · Overview` -> `Home · Analytics` -> `Home · Goals & Loans` -> `Add` -> `Profile`), prompts hands-on exploration, supports live "Try it" actions (such as toggling Stealth Mode), and can minimize/expand or replay anytime from the Help guide.
+- **Loans & Splits Modal & Convert Picker Fix**: Replaced collapsed `<ThemedScrollView>` wrappers inside `LoanFormModal` and `LoanExpensePickerModal` with standard `<ScrollView>` so the full form and transaction list render inside bottom sheets. Tapping **Convert** on multiple `"Loan"`-tagged expenses now opens a pre-filtered **Convert loan transactions** picker instead of opening a blank single-loan form.
+- **Custom Pointer Cursor on Popups & Modals**: Added a `ViewTreeObserver.OnWindowFocusChangeListener` and `syncActiveWindows()` sweep in `PointerCursorModule.kt`, hooked into `AnimatedSheetModal` open events so custom Bluetooth/USB mouse cursors automatically attach to newly opened React Native `<Modal>` and Android `Dialog` windows.
+
 ## Version 1.3.9 (Android Version Code: 28, iOS Build: 24)
 
 ### Release Highlights
