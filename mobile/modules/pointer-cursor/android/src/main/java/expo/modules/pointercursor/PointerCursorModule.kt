@@ -1,5 +1,6 @@
 package expo.modules.pointercursor
 
+import android.app.Activity
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -12,6 +13,7 @@ import android.view.MotionEvent
 import android.view.PointerIcon
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewTreeObserver
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import kotlin.math.roundToInt
@@ -49,6 +51,10 @@ private class PointerCursorOverlayView(context: Context) : View(context) {
  * via Android's `View.setPointerIcon` API (API 24+) on the root window decorView.
  */
 class PointerCursorModule : Module() {
+  @Volatile private var currentIcon: PointerIcon? = null
+  private var watchedDecor: ViewGroup? = null
+  private var focusListener: ViewTreeObserver.OnWindowFocusChangeListener? = null
+
   override fun definition() = ModuleDefinition {
     Name("PointerCursor")
 
@@ -62,6 +68,10 @@ class PointerCursorModule : Module() {
 
     Function("clearCursor") {
       applyPointerIcon(null)
+    }
+
+    Function("syncActiveWindows") {
+      syncCurrentIconToWindows()
     }
   }
 
@@ -161,13 +171,47 @@ class PointerCursorModule : Module() {
     overlay.bringToFront()
   }
 
-  private fun applyPointerIcon(icon: PointerIcon?): Boolean {
+  private fun sweepWindows(activity: Activity, icon: PointerIcon?) {
+    collectWindowRoots(activity).forEach { decor -> applyOverlayToRoot(decor, activity, icon) }
+  }
+
+  private fun ensureWindowFocusWatcher(activity: Activity) {
+    val decor = activity.window?.decorView as? ViewGroup ?: return
+    if (watchedDecor === decor) return
+    focusListener?.let { prev ->
+      try { watchedDecor?.viewTreeObserver?.removeOnWindowFocusChangeListener(prev) } catch (_: Throwable) {}
+    }
+    val listener = ViewTreeObserver.OnWindowFocusChangeListener { _ ->
+      val icon = currentIcon ?: return@OnWindowFocusChangeListener
+      sweepWindows(activity, icon)
+      decor.postDelayed({ sweepWindows(activity, currentIcon) }, 32L)
+      decor.postDelayed({ sweepWindows(activity, currentIcon) }, 140L)
+    }
+    decor.viewTreeObserver.addOnWindowFocusChangeListener(listener)
+    watchedDecor = decor
+    focusListener = listener
+  }
+
+  private fun syncCurrentIconToWindows(): Boolean {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return false
     val activity = appContext.currentActivity ?: return false
+    val icon = currentIcon
     activity.runOnUiThread {
-      collectWindowRoots(activity).forEach { decor ->
-        applyOverlayToRoot(decor, activity, icon)
+      sweepWindows(activity, icon)
+      if (icon != null) {
+        activity.window?.decorView?.postDelayed({ sweepWindows(activity, currentIcon) }, 48L)
       }
+    }
+    return true
+  }
+
+  private fun applyPointerIcon(icon: PointerIcon?): Boolean {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return false
+    currentIcon = icon
+    val activity = appContext.currentActivity ?: return false
+    activity.runOnUiThread {
+      ensureWindowFocusWatcher(activity)
+      sweepWindows(activity, icon)
     }
     return true
   }
