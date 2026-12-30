@@ -8,6 +8,7 @@ import com.example.expensetracker.domain.emailalert.service.EmailAlertService;
 import com.example.expensetracker.domain.user.security.UserSecurity;
 import com.example.expensetracker.infrastructure.security.ratelimit.RateLimited;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -37,6 +38,7 @@ public class EmailAlertController {
     private final UserSecurity userSecurity;
 
     @Operation(summary = "Get Universal IMAP connection status")
+    @ApiResponse(responseCode = "200", description = "Email alert connection status retrieved")
     @GetMapping(value = "/status", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<EmailAlertStatusResponse> getStatus(@PathVariable Long userId) {
         userSecurity.validateUserAccess(userId);
@@ -44,6 +46,7 @@ public class EmailAlertController {
     }
 
     @Operation(summary = "Connect or update a Universal IMAP mailbox")
+    @ApiResponse(responseCode = "200", description = "Email alert mailbox connected or updated")
     @RateLimited(key = "email-alerts-connect", maxRequests = 15)
     @PutMapping(value = "/connect", consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<EmailAlertStatusResponse> connect(
@@ -54,6 +57,7 @@ public class EmailAlertController {
     }
 
     @Operation(summary = "Disconnect and delete stored IMAP credentials")
+    @ApiResponse(responseCode = "204", description = "Email alert mailbox disconnected")
     @RateLimited(key = "email-alerts-disconnect", maxRequests = 15)
     @DeleteMapping(value = "/disconnect")
     public ResponseEntity<Void> disconnect(@PathVariable Long userId) {
@@ -63,6 +67,7 @@ public class EmailAlertController {
     }
 
     @Operation(summary = "Trigger an immediate read-only IMAP alert sync")
+    @ApiResponse(responseCode = "200", description = "IMAP sync completed")
     @RateLimited(key = "email-alerts-sync", maxRequests = 10)
     @PostMapping(value = "/sync", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<EmailSyncResultResponse> syncNow(@PathVariable Long userId) {
