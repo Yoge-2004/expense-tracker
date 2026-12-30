@@ -69,7 +69,6 @@ export default function NotificationsScreen() {
     clearAllNotifications,
     openNotification,
     togglePreference,
-    sendTest,
   } = useNotificationsController();
 
   const primaryInk = ensureColorContrast(c.primary, c.card, 4.5);
@@ -231,7 +230,6 @@ export default function NotificationsScreen() {
           contentContainerStyle={[styles.prefsContent, horizontalPad, centeredColumn, { paddingBottom: insets.bottom + 36 }]}
           onToggleSound={handleToggleSound}
           onTogglePreference={togglePreference}
-          onSendTest={sendTest}
           onLockedNotice={() =>
             showAlert(
               'Always on',
