@@ -78,21 +78,4 @@ export const notificationsPrefStyles = {
     fontSize: 12,
     lineHeight: 17,
   },
-  testCard: {
-    borderRadius: radius.xl,
-    padding: 16,
-    gap: 12,
-    marginTop: 6,
-  },
-  testCopy: {
-    gap: 3,
-  },
-  testTitle: {
-    fontSize: 15.5,
-    fontWeight: '700',
-  },
-  testSub: {
-    fontSize: 12.5,
-    lineHeight: 18,
-  },
 } satisfies Record<string, ViewStyle | TextStyle>;
