@@ -77,11 +77,8 @@ export const ExpenseFormTab = memo(function ExpenseFormTab({
     isScanningOcr,
     ocrSuccessData,
     setOcrSuccessData,
-    showSampleReceipts,
-    setShowSampleReceipts,
     handlePickReceipt,
     handlePasteBankSms,
-    handleTestSampleReceipt,
     handleSmsDetectionInDesc,
     focusedField,
     setFocusedField,
@@ -148,8 +145,7 @@ export const ExpenseFormTab = memo(function ExpenseFormTab({
         <ExpenseQuickFillCard
           colors={c} currSymbol={currSymbol} amount={amount} setAmount={setAmount}
           isScanningOcr={isScanningOcr} ocrSuccessData={ocrSuccessData} setOcrSuccessData={setOcrSuccessData}
-          showSampleReceipts={showSampleReceipts} setShowSampleReceipts={setShowSampleReceipts}
-          handlePickReceipt={handlePickReceipt} handlePasteBankSms={handlePasteBankSms} handleTestSampleReceipt={handleTestSampleReceipt}
+          handlePickReceipt={handlePickReceipt} handlePasteBankSms={handlePasteBankSms}
         />
 
         <ExpenseDescriptionIntelligence
