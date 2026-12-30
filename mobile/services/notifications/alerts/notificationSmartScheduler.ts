@@ -13,6 +13,7 @@ import {
   REMINDER_ID_PREFIX,
 } from '../../../utils/reminders/reminderPlan';
 import { pickMorningCopy, pickWeeklyReviewCopy } from '../../../utils/reminders/naturalReminders';
+import { getActiveNotificationAccentColor } from '../notificationThemeColor';
 
 const SMART_REMINDERS_KEY = 'expense_tracker_smart_reminders_enabled';
 
@@ -79,7 +80,7 @@ export function createSmartReminderScheduler(deps: SmartReminderSchedulerDeps) {
         title,
         body,
         sound: await resolveNotificationSound(),
-        color: '#D4AF37',
+        color: getActiveNotificationAccentColor(),
         data: { appInternal: true, screen },
       },
       trigger: (Platform.OS === 'android'
