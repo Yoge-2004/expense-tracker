@@ -3,42 +3,27 @@ package com.example.expensetracker.domain.emailalert.service;
 import com.example.expensetracker.domain.emailalert.dto.EmailAlertDtos.ConnectImapRequest;
 import com.example.expensetracker.domain.emailalert.dto.EmailAlertDtos.EmailAlertStatusResponse;
 import com.example.expensetracker.domain.emailalert.dto.EmailAlertDtos.EmailSyncResultResponse;
-import com.example.expensetracker.domain.emailalert.dto.EmailAlertDtos.ParsedEmailTransaction;
 import com.example.expensetracker.domain.emailalert.model.EmailAlertConnection;
-import com.example.expensetracker.domain.emailalert.model.ProcessedEmailAlert;
 import com.example.expensetracker.domain.emailalert.repository.EmailAlertConnectionRepository;
-import com.example.expensetracker.domain.emailalert.repository.ProcessedEmailAlertRepository;
-import com.example.expensetracker.domain.emailalert.service.EmailAlertDeduplicator.CrossChannelMatch;
-import com.example.expensetracker.domain.expense.model.Expense;
-import com.example.expensetracker.domain.expense.model.Category;
-import com.example.expensetracker.domain.expense.repository.ExpenseRepository;
-import com.example.expensetracker.domain.income.model.Income;
-import com.example.expensetracker.domain.income.repository.IncomeRepository;
+import com.example.expensetracker.domain.emailalert.service.EmailAlertPersistenceService.ConnectionSnapshot;
+import com.example.expensetracker.domain.emailalert.service.ImapMailboxFetcher.FetchedEmailAlert;
+import com.example.expensetracker.domain.emailalert.service.ImapMailboxFetcher.ImapFetchResult;
 import com.example.expensetracker.domain.user.model.User;
 import com.example.expensetracker.domain.user.service.profile.UserProfileService;
-import jakarta.mail.Folder;
-import jakarta.mail.Message;
-import jakarta.mail.Session;
-import jakarta.mail.Store;
-import jakarta.mail.UIDFolder;
 import java.time.Instant;
-import java.util.Date;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.Optional;
-import java.util.Properties;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Manages Universal IMAP mailbox connections and executes read-only bank alert ingestion.
+ * Orchestrates Universal IMAP mailbox connections and read-only bank alert ingestion.
  *
- * <p>Opens {@code INBOX} strictly in {@link Folder#READ_ONLY} mode so emails are never deleted
- * or marked read, validates public IMAP hosts against SSRF, and deduplicates transactions
- * across IMAP re-syncs and cross-channel captures (SMS/notification + email) using message ID
- * hash, UTR/RRN, and a time-windowed amount/direction match.</p>
+ * <p>Executes IMAP fetching and AI category inference completely outside any database
+ * transaction, delegating only short-lived reads and inserts to
+ * {@link EmailAlertPersistenceService} so slow mail/ML calls never exhaust HikariCP.</p>
  */
 @Slf4j
 @Service
@@ -46,18 +31,13 @@ import org.springframework.transaction.annotation.Transactional;
 public class EmailAlertService {
 
     private static final int DEFAULT_IMAP_PORT = 993;
-    private static final int MAX_MESSAGES_PER_SYNC = 100;
-    private static final int TIMEOUT_MS = 15000;
 
     private final EmailAlertConnectionRepository connectionRepository;
-    private final ProcessedEmailAlertRepository processedRepository;
-    private final EmailAlertDeduplicator deduplicator;
+    private final EmailAlertPersistenceService persistenceService;
+    private final ImapMailboxFetcher mailboxFetcher;
     private final EmailAlertCategoryClassifier categoryClassifier;
-    private final ExpenseRepository expenseRepository;
-    private final IncomeRepository incomeRepository;
     private final UserProfileService userService;
     private final ImapCredentialCipher cipher;
-    private final BankAlertEmailParser parser;
 
     @Transactional(readOnly = true)
     public EmailAlertStatusResponse getStatus(Long userId) {
@@ -90,146 +70,46 @@ public class EmailAlertService {
         connectionRepository.deleteByUserId(userId);
     }
 
-    @Transactional
+    /**
+     * Syncs a user's mailbox with zero database connections held during IMAP or ML network I/O.
+     */
     public EmailSyncResultResponse syncForUser(Long userId) {
-        EmailAlertConnection connection = connectionRepository.findByUserId(userId)
-                .orElseThrow(() -> new IllegalStateException("No IMAP email alert connection configured"));
-        ImapMessageReader.validatePublicImapHost(connection.getImapHost());
-
-        String password = cipher.decrypt(connection.getEncryptedAppPassword());
-        int scanned = 0;
-        int recorded = 0;
-        int skipped = 0;
-        long maxUid = connection.getLastUid() == null ? 0L : connection.getLastUid();
+        ConnectionSnapshot snapshot = persistenceService.loadConnectionSnapshot(userId);
         Instant now = Instant.now();
-        Map<String, Category> categoryCache = new HashMap<>();
 
-        Properties props = new Properties();
-        props.put("mail.store.protocol", "imaps");
-        props.put("mail.imaps.ssl.enable", "true");
-        props.put("mail.imaps.connectiontimeout", String.valueOf(TIMEOUT_MS));
-        props.put("mail.imaps.timeout", String.valueOf(TIMEOUT_MS));
-        props.put("mail.imaps.writetimeout", String.valueOf(TIMEOUT_MS));
+        try {
+            String password = cipher.decrypt(snapshot.encryptedAppPassword());
+            ImapFetchResult fetchResult = mailboxFetcher.fetchNewAlerts(
+                    snapshot.imapHost(),
+                    snapshot.imapPort(),
+                    snapshot.emailAddress(),
+                    password,
+                    snapshot.lastUid(),
+                    now);
 
-        try (Store store = Session.getInstance(props).getStore("imaps")) {
-            store.connect(connection.getImapHost(), connection.getImapPort(), connection.getEmailAddress(), password);
-            try (Folder inbox = store.getFolder("INBOX")) {
-                inbox.open(Folder.READ_ONLY);
-                UIDFolder uidFolder = inbox instanceof UIDFolder u ? u : null;
-                int total = inbox.getMessageCount();
-                Message[] messages = uidFolder != null && maxUid > 0
-                        ? uidFolder.getMessagesByUID(maxUid + 1, UIDFolder.LASTUID)
-                        : total == 0
-                            ? new Message[0]
-                            : inbox.getMessages(Math.max(1, total - MAX_MESSAGES_PER_SYNC + 1), total);
-
-                int start = Math.max(0, messages.length - MAX_MESSAGES_PER_SYNC);
-                for (int i = start; i < messages.length; i++) {
-                    Message msg = messages[i];
-                    scanned++;
-                    if (uidFolder != null) {
-                        maxUid = Math.max(maxUid, uidFolder.getUID(msg));
-                    }
-                    String[] msgIds = msg.getHeader("Message-ID");
-                    String messageId = (msgIds != null && msgIds.length > 0) ? msgIds[0] : null;
-                    Date received = msg.getReceivedDate() != null ? msg.getReceivedDate() : msg.getSentDate();
-                    Instant receivedAt = received != null ? received.toInstant() : now;
-                    Optional<ParsedEmailTransaction> parsed = parser.parse(
-                        ImapMessageReader.extractFrom(msg),
-                        messageId,
-                        msg.getSubject(),
-                        ImapMessageReader.extractText(msg),
-                        receivedAt
-                    );
-                    if (parsed.isEmpty()) continue;
-                    ParsedEmailTransaction tx = parsed.get();
-                    if (deduplicator.isAlreadyProcessedEmail(userId, tx)) {
-                        skipped++;
-                        continue;
-                    }
-                    Optional<CrossChannelMatch> crossMatch = deduplicator.findCrossChannelMatch(userId, tx, receivedAt);
-                    if (crossMatch.isPresent()) {
-                        saveProcessedMarker(connection.getUser(), tx, crossMatch.get().expenseId(), crossMatch.get().incomeId(), now);
-                        skipped++;
-                        continue;
-                    }
-                    persistTransaction(connection.getUser(), tx, now, categoryCache);
-                    recorded++;
-                }
+            Map<String, String> predictedCategories = new HashMap<>();
+            for (FetchedEmailAlert alert : fetchResult.alerts()) {
+                categoryClassifier.predictCategoryName(alert.tx())
+                        .ifPresent(name -> predictedCategories.put(alert.tx().messageIdHash(), name));
             }
-            connection.setLastUid(maxUid);
-            connection.setLastSyncedAt(now);
-            connection.setLastSyncError(null);
-            long prev = connection.getAlertsCapturedTotal() == null ? 0L : connection.getAlertsCapturedTotal();
-            connection.setAlertsCapturedTotal(prev + recorded);
-            connectionRepository.save(connection);
-            return new EmailSyncResultResponse(scanned, recorded, skipped, now, null);
+
+            return persistenceService.recordSyncOutcome(userId, fetchResult, predictedCategories, now);
         } catch (Exception ex) {
-            String friendly = ImapErrorMapper.toFriendlyMessage(ex);
-            connection.setLastSyncedAt(now);
-            connection.setLastSyncError(friendly.length() > 250 ? friendly.substring(0, 250) : friendly);
-            connectionRepository.save(connection);
+            String userMessage = ImapErrorMapper.toFriendlyMessage(ex);
             log.warn("IMAP sync failed for userId={}: {}", userId, ex.getClass().getSimpleName());
-            return new EmailSyncResultResponse(scanned, recorded, skipped, now, connection.getLastSyncError());
+            return persistenceService.recordSyncError(userId, userMessage, now);
         }
     }
 
     private EmailAlertStatusResponse toStatus(EmailAlertConnection c) {
         return new EmailAlertStatusResponse(
-            true,
-            Boolean.TRUE.equals(c.getEnabled()),
-            c.getEmailAddress(),
-            c.getImapHost(),
-            c.getImapPort(),
-            c.getLastSyncedAt(),
-            c.getLastSyncError(),
-            c.getAlertsCapturedTotal() == null ? 0L : c.getAlertsCapturedTotal()
-        );
-    }
-
-    private void persistTransaction(User user, ParsedEmailTransaction tx, Instant now, Map<String, Category> categoryCache) {
-        String refSuffix = tx.referenceId() != null ? " (Ref: " + tx.referenceId() + ")" : "";
-        Long expenseId = null;
-        Long incomeId = null;
-        if ("CREDIT".equals(tx.direction())) {
-            incomeId = incomeRepository.save(Income.builder()
-                .user(user)
-                .amount(tx.amount())
-                .source(tx.merchant())
-                .description("Auto-captured via email alert" + refSuffix)
-                .incomeDate(tx.transactionDate())
-                .isRecurring(false)
-                .build()).getId();
-        } else {
-            Category category = categoryClassifier.classifyExpenseCategory(user, tx, categoryCache).orElse(null);
-            expenseId = expenseRepository.save(Expense.builder()
-                .user(user)
-                .category(category)
-                .amount(tx.amount())
-                .description(tx.merchant() + refSuffix)
-                .expenseDate(tx.transactionDate())
-                .isRecurring(false)
-                .build()).getId();
-        }
-        saveProcessedMarker(user, tx, expenseId, incomeId, now);
-    }
-
-    private void saveProcessedMarker(
-            User user,
-            ParsedEmailTransaction tx,
-            Long expenseId,
-            Long incomeId,
-            Instant now) {
-        processedRepository.save(ProcessedEmailAlert.builder()
-            .user(user)
-            .messageIdHash(tx.messageIdHash())
-            .referenceId(tx.referenceId())
-            .fingerprint(tx.fingerprint())
-            .direction(tx.direction())
-            .amount(tx.amount())
-            .expenseId(expenseId)
-            .incomeId(incomeId)
-            .processedAt(now)
-            .build());
+                true,
+                Boolean.TRUE.equals(c.getEnabled()),
+                c.getEmailAddress(),
+                c.getImapHost(),
+                c.getImapPort(),
+                c.getLastSyncedAt(),
+                c.getLastSyncError(),
+                c.getAlertsCapturedTotal() == null ? 0L : c.getAlertsCapturedTotal());
     }
 }
