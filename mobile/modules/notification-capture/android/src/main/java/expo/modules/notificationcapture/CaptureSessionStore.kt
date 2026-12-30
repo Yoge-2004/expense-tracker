@@ -2,6 +2,7 @@ package expo.modules.notificationcapture
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.graphics.Color
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
@@ -27,6 +28,8 @@ object CaptureSessionStore {
   private const val KEY_TOKEN_IV = "token_iv"
   private const val KEY_INSTANT_ENABLED = "instant_enabled"
   private const val KEY_SOUND_ENABLED = "sound_enabled"
+  private const val KEY_THEME_ACCENT_COLOR = "theme_accent_color"
+  private const val DEFAULT_THEME_ACCENT = 0xFFD4AF37.toInt()
   private const val KEY_CATEGORIES_USER_ID = "categories_user_id"
   private const val KEY_CATEGORIES_JSON = "categories_json"
   private const val KEY_LAST_SYNC_AT = "last_sync_at_ms"
@@ -194,6 +197,21 @@ object CaptureSessionStore {
 
   fun isSoundEnabled(context: Context): Boolean =
     prefs(context).getBoolean(KEY_SOUND_ENABLED, true)
+
+  fun saveThemeAccentColor(context: Context, hexColor: String) {
+    val clean = hexColor.trim()
+    if (clean.isEmpty()) return
+    try {
+      val parsed = Color.parseColor(clean)
+      val opaque = (0xFF shl 24) or (parsed and 0x00FFFFFF)
+      prefs(context).edit().putInt(KEY_THEME_ACCENT_COLOR, opaque).apply()
+    } catch (_: IllegalArgumentException) {
+      // Ignore invalid color strings.
+    }
+  }
+
+  fun getThemeAccentColor(context: Context): Int =
+    prefs(context).getInt(KEY_THEME_ACCENT_COLOR, DEFAULT_THEME_ACCENT)
 
   fun loadSession(context: Context): Session? {
     val p = prefs(context)
