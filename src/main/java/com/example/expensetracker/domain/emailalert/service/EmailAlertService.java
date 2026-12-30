@@ -150,11 +150,11 @@ public class EmailAlertService {
             connectionRepository.save(connection);
             return new EmailSyncResultResponse(scanned, recorded, skipped, now, null);
         } catch (Exception ex) {
-            String err = ex.getMessage() == null ? "IMAP sync failed" : ex.getMessage();
+            String friendly = ImapErrorMapper.toFriendlyMessage(ex);
             connection.setLastSyncedAt(now);
-            connection.setLastSyncError(err.length() > 250 ? err.substring(0, 250) : err);
+            connection.setLastSyncError(friendly.length() > 250 ? friendly.substring(0, 250) : friendly);
             connectionRepository.save(connection);
-            log.warn("IMAP sync failed for userId={}: {}", userId, err);
+            log.warn("IMAP sync failed for userId={}: {}", userId, ex.getClass().getSimpleName());
             return new EmailSyncResultResponse(scanned, recorded, skipped, now, connection.getLastSyncError());
         }
     }

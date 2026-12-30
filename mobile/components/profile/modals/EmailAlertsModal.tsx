@@ -20,6 +20,7 @@ import {
   type ImapProviderPreset,
 } from '../../../services/emailAlerts';
 import { ApiError } from '../../../services/api';
+import { EmailAlertGuideCard } from './EmailAlertGuideCard';
 
 interface EmailAlertsModalProps {
   visible: boolean;
@@ -174,6 +175,7 @@ export const EmailAlertsModal: React.FC<EmailAlertsModalProps> = ({
           })}
         </View>
         <Text style={[styles.hint, { color: c.textMuted }]}>{activePreset.hint}</Text>
+        <EmailAlertGuideCard presetId={activePreset.id} providerLabel={activePreset.label} colors={c} />
 
         <TextInput
           value={emailAddress}
