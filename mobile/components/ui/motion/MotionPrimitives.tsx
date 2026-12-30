@@ -5,11 +5,12 @@
  * Re-exports extracted motion constants, LuxurySwitch, and AnimatedSheetModal for compatibility.
  */
 
-import React, { useEffect } from 'react';
+import React, { useEffect, useId, useRef } from 'react';
 import {
   Pressable,
   StyleProp,
   StyleSheet,
+  View,
   ViewStyle,
 } from 'react-native';
 import Animated, {
@@ -30,6 +31,8 @@ import {
   usePointerAndFocusState,
 } from '../../../hooks/desktop/useDesktopInteractions';
 import { PRESS_SPRING, UI_EASE_OUT } from './motionConstants';
+import { hideHoverTooltip, showHoverTooltip } from '../../../services/ui/hoverTooltipStore';
+import type { TooltipPlacement } from '../appTooltipLayout';
 
 export {
   UI_EASE_OUT,
@@ -56,6 +59,10 @@ export interface PressScaleProps {
   accessibilityState?: { selected?: boolean; disabled?: boolean; checked?: boolean };
   hitSlop?: number | { top?: number; bottom?: number; left?: number; right?: number };
   focusRingColor?: string;
+  /** Custom hover tooltip text, or false to opt out (defaults to accessibilityLabel). */
+  tooltip?: string | false;
+  tooltipShortcut?: string;
+  tooltipPlacement?: TooltipPlacement;
 }
 
 export const PressScale: React.FC<PressScaleProps> = React.memo(({
@@ -72,18 +79,45 @@ export const PressScale: React.FC<PressScaleProps> = React.memo(({
   accessibilityState,
   hitSlop,
   focusRingColor = '#D4AF37',
+  tooltip,
+  tooltipShortcut,
+  tooltipPlacement = 'top',
 }) => {
   const reduced = useReducedMotion();
   const pointerState = usePointerAndFocusState(disabled);
   const scale = useSharedValue(1);
   const opacity = useSharedValue(1);
+  const tooltipOwnerId = useId();
+  const anchorRef = useRef<React.ComponentRef<typeof View>>(null);
+  const resolvedTooltip = tooltip === false ? '' : (tooltip ?? accessibilityLabel ?? '').trim();
 
   useEffect(() => {
     return () => {
       cancelAnimation(scale);
       cancelAnimation(opacity);
+      hideHoverTooltip(tooltipOwnerId);
     };
-  }, [scale, opacity]);
+  }, [scale, opacity, tooltipOwnerId]);
+
+  useEffect(() => {
+    if (disabled || !resolvedTooltip || !pointerState.isHovered) {
+      hideHoverTooltip(tooltipOwnerId);
+      return;
+    }
+    const node = anchorRef.current;
+    if (!node || typeof node.measureInWindow !== 'function') return;
+    node.measureInWindow((x: number, y: number, w: number, h: number) => {
+      if (Number.isFinite(x) && Number.isFinite(y) && w > 0 && h > 0) {
+        showHoverTooltip({
+          ownerId: tooltipOwnerId,
+          label: resolvedTooltip,
+          shortcut: tooltipShortcut,
+          placement: tooltipPlacement,
+          anchorRect: { x, y, width: w, height: h },
+        });
+      }
+    });
+  }, [disabled, pointerState.isHovered, resolvedTooltip, tooltipOwnerId, tooltipPlacement, tooltipShortcut]);
 
   const animStyle = useAnimatedStyle(() => ({
     opacity: opacity.get(),
@@ -122,8 +156,10 @@ export const PressScale: React.FC<PressScaleProps> = React.memo(({
 
   return (
     <Pressable
+      ref={anchorRef}
       onPress={() => {
         if (disabled) return;
+        hideHoverTooltip(tooltipOwnerId);
         fireHaptic();
         onPress?.();
       }}
