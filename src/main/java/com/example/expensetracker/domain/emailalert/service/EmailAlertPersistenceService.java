@@ -17,11 +17,14 @@ import com.example.expensetracker.domain.expense.service.category.CategoryResolu
 import com.example.expensetracker.domain.income.model.Income;
 import com.example.expensetracker.domain.income.repository.IncomeRepository;
 import com.example.expensetracker.domain.user.model.User;
+import com.example.expensetracker.infrastructure.config.CacheConfig;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Caching;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -62,6 +65,10 @@ public class EmailAlertPersistenceService {
     }
 
     @Transactional
+    @Caching(evict = {
+        @CacheEvict(value = CacheConfig.USER_INCOMES, key = "#userId", condition = "#userId != null"),
+        @CacheEvict(value = CacheConfig.USER_CATEGORIES, key = "#userId", condition = "#userId != null")
+    })
     public EmailSyncResultResponse recordSyncOutcome(
             Long userId,
             ImapFetchResult fetchResult,
