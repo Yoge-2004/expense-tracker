@@ -80,7 +80,7 @@ export const LoansSection: React.FC<LoansSectionProps> = React.memo(({
           haptic="light"
           scaleTo={0.98}
           accessibilityLabel={`Convert ${state.loanCategoryExpenses.length} ${state.loanCategoryExpenses.length === 1 ? 'transaction' : 'transactions'} tagged as loan`}
-          onPress={() => state.handleOpenAddModal(state.loanCategoryExpenses[0])}
+          onPress={state.handleOpenConvertPicker}
           style={[styles.loanNoticeCard, { backgroundColor: c.cardTotalBg }]}
         >
           <View style={styles.loanNoticeLeft}>
@@ -165,7 +165,10 @@ export const LoansSection: React.FC<LoansSectionProps> = React.memo(({
         onSetFormDueDate={(next) => { state.setFormError(null); state.setFormDueDate(next); }}
         onSetFormNotes={(next) => { state.setFormError(null); state.setFormNotes(next); }}
         onClearLinkedExpense={() => { state.setFormError(null); state.setFormExpenseId(null); }}
-        onOpenExpensePicker={() => state.setShowExpensePicker(true)}
+        onOpenExpensePicker={() => {
+          state.setPickerMode('LINK');
+          state.setShowExpensePicker(true);
+        }}
         onToggleReminderEnabled={() => state.setFormReminderEnabled((v) => !v)}
         onSetReminderFrequency={state.setFormReminderFrequency}
         onSetReminderTime={state.setFormReminderTime}
@@ -177,6 +180,13 @@ export const LoansSection: React.FC<LoansSectionProps> = React.memo(({
         expenses={expenses}
         colors={c}
         currSymbol={currSymbol}
+        initialFilterTab={state.pickerMode === 'CONVERT' ? 'LOAN' : 'ALL'}
+        title={state.pickerMode === 'CONVERT' ? 'Convert loan transactions' : 'Link past expense'}
+        subtitle={
+          state.pickerMode === 'CONVERT'
+            ? 'Pick a Loan-tagged transaction to convert into a peer loan'
+            : 'Connect a bill split or loan expense'
+        }
         onClose={() => state.setShowExpensePicker(false)}
         onSelectExpense={state.handleSelectExpense}
       />
