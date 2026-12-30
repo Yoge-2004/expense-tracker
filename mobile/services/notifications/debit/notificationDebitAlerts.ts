@@ -6,6 +6,7 @@
 import { Platform } from 'react-native';
 import type * as NotificationsType from 'expo-notifications';
 import type { ParsedTransaction } from '../../receipts/debitParser';
+import { getActiveNotificationAccentColor } from '../notificationThemeColor';
 
 export interface DebitAlertDeps {
   isExpoGo: boolean;
@@ -78,7 +79,7 @@ export function createDebitAlertEmitters(deps: DebitAlertDeps) {
           title,
           body,
           sound: await resolveNotificationSound(),
-          color: '#8C4E79',
+          color: getActiveNotificationAccentColor(),
           data: {
             appInternal: true,
             screen: '/(tabs)/index',
@@ -115,7 +116,7 @@ export function createDebitAlertEmitters(deps: DebitAlertDeps) {
           title: `Caught up on ${total} ${total === 1 ? 'entry' : 'entries'}`,
           body: `Added ${parts.join(' and ')} from your recent bank alerts.`,
           sound: await resolveNotificationSound(),
-          color: '#8C4E79',
+          color: getActiveNotificationAccentColor(),
           data: { appInternal: true, screen: '/(tabs)/index' },
           ...(Platform.OS === 'android' ? { channelId: DEBIT_CHANNEL_ID } : {}),
         },
