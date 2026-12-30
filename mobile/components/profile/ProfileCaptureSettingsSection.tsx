@@ -25,7 +25,6 @@ export function ProfileCaptureSettingsSection({ controller }: ProfileCaptureSett
     c,
     handleOpenNotificationAccess,
     handlePasteAndIngestSms,
-    handleSimulateDebit,
     handleToggleInstantDebit,
     handleToggleReminders,
     handleToggleSmartReminders,
@@ -91,15 +90,6 @@ export function ProfileCaptureSettingsSection({ controller }: ProfileCaptureSett
     <>
       <SettingsRow
         colors={c}
-        icon="play-outline"
-        iconTone="primary"
-        title="Test debit simulation"
-        subtitle="Simulate receiving a bank debit SMS"
-        showChevron
-        onPress={handleSimulateDebit}
-      />
-      <SettingsRow
-        colors={c}
         icon="clipboard-outline"
         iconTone="primary"
         title="Ingest copied bank SMS"
@@ -150,11 +140,11 @@ export function ProfileCaptureSettingsSection({ controller }: ProfileCaptureSett
             colors={c}
             icon="construct-outline"
             iconTone="primary"
-            title="SMS tools & diagnostics"
+            title="SMS & notification tools"
             subtitle={
               smsExpanded
-                ? 'Hide clipboard ingest, test alert & system settings'
-                : 'Clipboard ingest, test alert & system settings'
+                ? 'Hide clipboard ingest & system settings'
+                : 'Clipboard ingest & system settings'
             }
             showChevron
             chevronIcon={smsExpanded ? 'chevron-up' : 'chevron-down'}
@@ -168,7 +158,7 @@ export function ProfileCaptureSettingsSection({ controller }: ProfileCaptureSett
 
       {settingsTab === 'capture' && (
         <>
-          <SettingsSection colors={c} title="SMS tools & diagnostics">
+          <SettingsSection colors={c} title="SMS & notification tools">
             {smsToolRows}
           </SettingsSection>
           <View style={[styles.infoCallout, { backgroundColor: c.cardTotalBg }]}>
