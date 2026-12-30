@@ -5,11 +5,10 @@
  */
 
 import React from 'react';
-import { useWindowDimensions, View } from 'react-native';
+import { ScrollView, useWindowDimensions, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ThemedText as Text } from '../../primitives/ThemedText';
-import { ThemedScrollView } from '../../primitives/ThemedScrollbar';
 import { AnimatedSheetModal, AppButton, AppInput, ModalHeader, PressScale } from '../../ui';
 import { ThemeColors, ensureColorContrast } from '../../../constants/theme';
 import { LoanAdjustment, LoanType } from '../../../types/domain';
@@ -89,6 +88,7 @@ export const LoanFormModal: React.FC<LoanFormModalProps> = React.memo(({
   const { height: windowHeight } = useWindowDimensions();
   const primaryInk = ensureColorContrast(c.primary, c.card, 4.5);
   const dangerInk = ensureColorContrast(c.danger, c.cardCountBg, 4.5);
+  const isConverting = !editingLoan && formExpenseId !== null;
 
   return (
     <AnimatedSheetModal
@@ -106,13 +106,21 @@ export const LoanFormModal: React.FC<LoanFormModalProps> = React.memo(({
     >
       <ModalHeader
         colors={c}
-        title={editingLoan ? 'Edit loan' : 'New peer loan'}
-        subtitle="Track casual splits, lent money, or borrowings"
+        title={editingLoan ? 'Edit loan' : isConverting ? 'Convert to peer loan' : 'New peer loan'}
+        subtitle={
+          isConverting
+            ? 'Review the linked expense and assign the counterparty'
+            : 'Track casual splits, lent money, or borrowings'
+        }
         icon="swap-horizontal-outline"
         onClose={onClose}
       />
 
-      <ThemedScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
+      <ScrollView
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.scrollContent}
+      >
         <View style={[styles.typeToggleWrap, { backgroundColor: c.inputBg }]}>
           <PressScale
             haptic="selection"
@@ -229,7 +237,7 @@ export const LoanFormModal: React.FC<LoanFormModalProps> = React.memo(({
             style={styles.saveBtn}
           />
         </View>
-      </ThemedScrollView>
+      </ScrollView>
     </AnimatedSheetModal>
   );
 });
