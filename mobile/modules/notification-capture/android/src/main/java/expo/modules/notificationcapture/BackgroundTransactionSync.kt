@@ -616,7 +616,7 @@ object BackgroundTransactionSync {
     val soundEnabled = CaptureSessionStore.isSoundEnabled(context)
     val builder = NotificationCompat.Builder(context, DEBIT_CHANNEL_ID)
       .setSmallIcon(resolveIcon(context))
-      .setColor(ACCENT_PLUM)
+      .setColor(CaptureSessionStore.getThemeAccentColor(context))
       .setContentTitle(title)
       .setContentText(body)
       .setStyle(NotificationCompat.BigTextStyle().bigText(body))
