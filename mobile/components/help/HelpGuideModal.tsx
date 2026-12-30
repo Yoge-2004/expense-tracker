@@ -17,9 +17,10 @@ import { HELP_GUIDE_SECTIONS } from './helpGuideSections';
 interface HelpGuideModalProps {
   visible: boolean;
   onClose: () => void;
+  onStartTour?: () => void;
 }
 
-export const HelpGuideModal: React.FC<HelpGuideModalProps> = ({ visible, onClose }) => {
+export const HelpGuideModal: React.FC<HelpGuideModalProps> = ({ visible, onClose, onStartTour }) => {
   const { theme, themeColors } = useAuth();
   const c = themeColors || Colors[theme];
   const insets = useSafeAreaInsets();
@@ -121,12 +122,24 @@ export const HelpGuideModal: React.FC<HelpGuideModalProps> = ({ visible, onClose
       </ScrollView>
 
       <View style={[styles.footer, { borderTopColor: c.border }]}>
+        {onStartTour && (
+          <AppButton
+            colors={c}
+            label="Replay app tour"
+            icon="compass-outline"
+            variant="tonal"
+            size="lg"
+            onPress={onStartTour}
+            style={styles.footerBtn}
+          />
+        )}
         <AppButton
           colors={c}
           label="Got it"
           variant="primary"
           size="lg"
           onPress={onClose}
+          style={onStartTour ? styles.footerBtn : undefined}
         />
       </View>
     </AnimatedSheetModal>
@@ -216,8 +229,13 @@ const styles = StyleSheet.create({
     lineHeight: 18,
   },
   footer: {
+    flexDirection: 'row',
+    gap: 10,
     paddingHorizontal: 20,
     paddingTop: 12,
     borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  footerBtn: {
+    flex: 1,
   },
 });
