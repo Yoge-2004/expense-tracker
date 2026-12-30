@@ -14,7 +14,7 @@ import { PressScale, SignaturePulseMark } from '../ui';
 import { useUpdate } from '../../context/update/UpdateContext';
 import { usePreferences } from '../../context/theme/PreferencesContext';
 import { Colors, readableTextColor, radius } from '../../constants/theme';
-import { formatDownloadEta, formatDownloadSpeed } from '../../services/appUpdate';
+import { formatDownloadEta, formatDownloadSpeed, formatVersionLabel } from '../../services/appUpdate';
 
 export const UpdateBanner: React.FC = React.memo(() => {
   const { info, hasUpdate, openPrompt, isDownloading, downloadProgress, readyFileUri } = useUpdate();
@@ -72,10 +72,10 @@ export const UpdateBanner: React.FC = React.memo(() => {
           )}
           <Text style={[styles.text, { color: bannerInk }]} numberOfLines={1} numeric={isDownloading}>
             {readyFileUri
-              ? `Update ready · v${info.latestVersion}`
+              ? `Update ready · ${formatVersionLabel(info.latestVersion)}`
               : isDownloading
                 ? downloadingText
-                : `Update available · v${info.latestVersion}`}
+                : `Update available · ${formatVersionLabel(info.latestVersion)}`}
           </Text>
           <View style={[styles.cta, { backgroundColor: bannerInk }]}>
             <Text style={[styles.ctaText, { color: bannerStart }]}>
