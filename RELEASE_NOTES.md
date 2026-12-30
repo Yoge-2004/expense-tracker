@@ -1,3 +1,11 @@
+## Version 1.3.7 (Android Version Code: 26, iOS Build: 22)
+
+### Highlights
+- **Aligned Notification Icon:** Replaced the old shield-with-card `notification-icon.png` with a monochrome wallet + receipt + card + `₹` coin silhouette matching the app icon.
+- **ABI-Split Android APKs (Smaller & Faster Updates):** Added Expo config plugin `withAbiSplits` to build and publish separate signed APKs for `arm64-v8a`, `armeabi-v7a`, `x86`, and `x86_64` alongside the universal fallback `expense-tracker.apk`.
+- **Automatic Architecture Detection:** Native `getSupportedAbis()` (`Build.SUPPORTED_ABIS`) detects the phone's exact CPU architecture and selects the matching smaller APK in both the in-app updater and background auto-update daemon, with automatic universal fallback.
+- **4-Stream Parallel Chunk Downloader:** Added `ApkChunkDownloader.kt` using 4 concurrent HTTP `Range` streams, 256 KB buffers, and per-chunk resumable `.part.N` files to bypass GitHub CDN single-stream throttling (falling back cleanly to single-stream if `206 Partial Content` is unavailable).
+
 ## Version 1.3.6 (Android Version Code: 25, iOS Build: 21)
 
 ### Highlights
