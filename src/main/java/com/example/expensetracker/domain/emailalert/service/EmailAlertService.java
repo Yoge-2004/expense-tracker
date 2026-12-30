@@ -10,6 +10,7 @@ import com.example.expensetracker.domain.emailalert.repository.EmailAlertConnect
 import com.example.expensetracker.domain.emailalert.repository.ProcessedEmailAlertRepository;
 import com.example.expensetracker.domain.emailalert.service.EmailAlertDeduplicator.CrossChannelMatch;
 import com.example.expensetracker.domain.expense.model.Expense;
+import com.example.expensetracker.domain.expense.model.Category;
 import com.example.expensetracker.domain.expense.repository.ExpenseRepository;
 import com.example.expensetracker.domain.income.model.Income;
 import com.example.expensetracker.domain.income.repository.IncomeRepository;
@@ -22,6 +23,8 @@ import jakarta.mail.Store;
 import jakarta.mail.UIDFolder;
 import java.time.Instant;
 import java.util.Date;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Properties;
 import lombok.RequiredArgsConstructor;
@@ -49,6 +52,7 @@ public class EmailAlertService {
     private final EmailAlertConnectionRepository connectionRepository;
     private final ProcessedEmailAlertRepository processedRepository;
     private final EmailAlertDeduplicator deduplicator;
+    private final EmailAlertCategoryClassifier categoryClassifier;
     private final ExpenseRepository expenseRepository;
     private final IncomeRepository incomeRepository;
     private final UserProfileService userService;
@@ -98,6 +102,7 @@ public class EmailAlertService {
         int skipped = 0;
         long maxUid = connection.getLastUid() == null ? 0L : connection.getLastUid();
         Instant now = Instant.now();
+        Map<String, Category> categoryCache = new HashMap<>();
 
         Properties props = new Properties();
         props.put("mail.store.protocol", "imaps");
@@ -148,7 +153,7 @@ public class EmailAlertService {
                         skipped++;
                         continue;
                     }
-                    persistTransaction(connection.getUser(), tx, now);
+                    persistTransaction(connection.getUser(), tx, now, categoryCache);
                     recorded++;
                 }
             }
@@ -182,7 +187,7 @@ public class EmailAlertService {
         );
     }
 
-    private void persistTransaction(User user, ParsedEmailTransaction tx, Instant now) {
+    private void persistTransaction(User user, ParsedEmailTransaction tx, Instant now, Map<String, Category> categoryCache) {
         String refSuffix = tx.referenceId() != null ? " (Ref: " + tx.referenceId() + ")" : "";
         Long expenseId = null;
         Long incomeId = null;
@@ -196,8 +201,10 @@ public class EmailAlertService {
                 .isRecurring(false)
                 .build()).getId();
         } else {
+            Category category = categoryClassifier.classifyExpenseCategory(user, tx, categoryCache).orElse(null);
             expenseId = expenseRepository.save(Expense.builder()
                 .user(user)
+                .category(category)
                 .amount(tx.amount())
                 .description(tx.merchant() + refSuffix)
                 .expenseDate(tx.transactionDate())
