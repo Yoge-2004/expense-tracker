@@ -16,6 +16,7 @@ import type { BackgroundAssetConfig } from './appearanceCloudSync';
 import { hydrateStoredPreferences } from './preferencesHydration';
 import { useAppearanceCloudBridge } from './useAppearanceCloudBridge';
 import { DEFAULT_BG_ASSET, type PreferencesContextType, type PreferencesProviderProps } from './preferencesTypes';
+import { setActiveNotificationAccentColor } from '../../services/notifications/notificationThemeColor';
 
 export type { BackgroundAssetConfig } from './appearanceCloudSync';
 export type { PreferencesContextType } from './preferencesTypes';
@@ -189,7 +190,10 @@ export function PreferencesProvider({
     () => (isCustomApplied ? createThemeColors(theme, customPalette, backgroundAsset.presetId) : createThemeColors(theme, null, 'default')),
     [isCustomApplied, theme, customPalette, backgroundAsset.presetId]
   );
-
+    useEffect(() => {
+      setActiveNotificationAccentColor(themeColors.primary);
+      }, [themeColors.primary]);
+    
   const value = useMemo(
     () => ({
       theme, appearanceLoaded, toggleTheme, isStealthMode, toggleStealthMode, currency, updateCurrency, setCurrencyState,
