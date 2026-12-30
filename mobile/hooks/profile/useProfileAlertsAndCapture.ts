@@ -22,7 +22,6 @@ import {
   type ProfileAlertFn,
   openOsNotificationAccess,
   pasteAndIngestSmsFromClipboard,
-  simulateSampleDebit,
 } from './profileCaptureActions';
 
 interface UseProfileAlertsAndCaptureParams {
@@ -108,7 +107,6 @@ export function useProfileAlertsAndCapture({ userId, showAlert }: UseProfileAler
     );
   };
 
-  const handleSimulateDebit = () => simulateSampleDebit(userId, showAlert);
   const handlePasteAndIngestSms = () => pasteAndIngestSmsFromClipboard(userId, showAlert);
   const handleOpenNotificationAccess = () => openOsNotificationAccess(showAlert);
 
@@ -147,7 +145,6 @@ export function useProfileAlertsAndCapture({ userId, showAlert }: UseProfileAler
   return {
     handleOpenNotificationAccess,
     handlePasteAndIngestSms,
-    handleSimulateDebit,
     handleToggleInstantDebit,
     handleToggleReminders,
     handleToggleSmartReminders,
