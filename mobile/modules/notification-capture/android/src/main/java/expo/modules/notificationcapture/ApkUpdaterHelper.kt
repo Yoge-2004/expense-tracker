@@ -9,7 +9,12 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
 import android.net.Uri
+import android.widget.RemoteViews
 import android.os.Build
 import android.os.SystemClock
 import android.provider.Settings
@@ -818,15 +823,27 @@ object ApkUpdaterHelper {
     }
 
     val indeterminate = s.totalBytes <= 0L || (s.stage == "connecting" && s.downloadedBytes == 0L)
+    val accentColor = CaptureSessionStore.getThemeAccentColor(context)
+    val clampedPct = s.percent.coerceIn(0, 100)
+    val customView = buildThemedProgressRemoteViews(context, titleText, compactStatus, clampedPct, indeterminate, accentColor)
     val builder = NotificationCompat.Builder(context, CHANNEL_PROGRESS)
       .setSmallIcon(resolveNotificationIcon(context))
-      .setColor(GOLD_ACCENT)
+      .setColor(accentColor)
       .setSubText("Auto Updater")
       .setContentTitle(titleText)
       .setContentText(compactStatus)
-      .setStyle(NotificationCompat.BigTextStyle().bigText(compactStatus))
-      .setProgress(100, s.percent.coerceIn(0, 100), indeterminate)
       .setPriority(NotificationCompat.PRIORITY_LOW)
+    if (customView != null) {
+      builder
+        .setStyle(NotificationCompat.DecoratedCustomViewStyle())
+        .setCustomContentView(customView)
+        .setCustomBigContentView(customView)
+    } else {
+      builder
+        .setStyle(NotificationCompat.BigTextStyle().bigText(compactStatus))
+        .setProgress(100, clampedPct, indeterminate)
+    }
+    builder
       .setOngoing(true)
       .setOnlyAlertOnce(true)
       .setLocalOnly(true)
@@ -870,9 +887,10 @@ object ApkUpdaterHelper {
       "${formatMb(sizeBytes)} downloaded. Enable 'Install unknown apps' to finish updating."
     }
 
+    val accentColor = CaptureSessionStore.getThemeAccentColor(context)
     val builder = NotificationCompat.Builder(context, CHANNEL_READY)
       .setSmallIcon(resolveNotificationIcon(context))
-      .setColor(GOLD_ACCENT)
+      .setColor(accentColor)
       .setSubText("Update Verified")
       .setContentTitle("Expense Tracker $versionLabel Ready")
       .setContentText(bodyText)
@@ -887,6 +905,56 @@ object ApkUpdaterHelper {
     } catch (_: SecurityException) {
       // Ignore if revoked.
     }
+  }
+
+  private fun buildThemedProgressRemoteViews(
+    context: Context,
+    title: String,
+    status: String,
+    percent: Int,
+    indeterminate: Boolean,
+    accentColor: Int
+  ): RemoteViews? {
+    return try {
+      val layoutId = context.resources.getIdentifier("et_update_progress_notification", "layout", context.packageName)
+      val titleId = context.resources.getIdentifier("et_notif_title", "id", context.packageName)
+      val statusId = context.resources.getIdentifier("et_notif_status", "id", context.packageName)
+      val barId = context.resources.getIdentifier("et_notif_progress_bar", "id", context.packageName)
+      if (layoutId == 0 || titleId == 0 || statusId == 0 || barId == 0) return null
+
+      val rv = RemoteViews(context.packageName, layoutId)
+      rv.setTextViewText(titleId, title)
+      rv.setTextViewText(statusId, status)
+      rv.setImageViewBitmap(barId, renderThemedProgressBitmap(percent, indeterminate, accentColor))
+      rv
+    } catch (_: Exception) {
+      null
+    }
+  }
+
+  private fun renderThemedProgressBitmap(percent: Int, indeterminate: Boolean, accentColor: Int): Bitmap {
+    val width = 480
+    val height = 16
+    val radius = height / 2f
+    val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bmp)
+    val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+      color = (0x3D shl 24) or (accentColor and 0x00FFFFFF)
+    }
+    canvas.drawRoundRect(RectF(0f, 0f, width.toFloat(), height.toFloat()), radius, radius, trackPaint)
+
+    val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+      color = (0xFF shl 24) or (accentColor and 0x00FFFFFF)
+    }
+    if (indeterminate) {
+      val segWidth = width * 0.32f
+      val left = (width - segWidth) * 0.5f
+      canvas.drawRoundRect(RectF(left, 0f, left + segWidth, height.toFloat()), radius, radius, fillPaint)
+    } else if (percent > 0) {
+      val fillW = (width * (percent / 100f)).coerceIn(height.toFloat(), width.toFloat())
+      canvas.drawRoundRect(RectF(0f, 0f, fillW, height.toFloat()), radius, radius, fillPaint)
+    }
+    return bmp
   }
 
   private fun buildDirectApkInstallIntent(context: Context, apkFile: File): Intent {
