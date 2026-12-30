@@ -28,8 +28,10 @@ import {
 } from '@expo-google-fonts/ibm-plex-mono';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { AppKeyboardProvider } from '../context/keyboard/AppKeyboardContext';
+import { AppTourProvider } from '../context/onboarding/AppTourContext';
 import { AppKeyboardSheet } from '../components/keyboard/AppKeyboardSheet';
 import { FloatingCalculator } from '../components/calculator/FloatingCalculator';
+import { InteractiveTourOverlay } from '../components/onboarding/InteractiveTourOverlay';
 import { ImmersiveLoader } from '../components/ImmersiveLoader';
 import {
   scheduleDailyExpenseReminders,
@@ -120,7 +122,7 @@ function RootLayoutNav() {
   }
 
   return (
-    <>
+    <AppTourProvider>
       <StatusBar barStyle={theme === 'light' ? 'dark-content' : 'light-content'} />
       <View style={{ flex: 1 }}>
         <UpdateBanner />
@@ -146,9 +148,10 @@ function RootLayoutNav() {
           </View>
         </SafeAreaInsetsContext.Provider>
       </View>
+      <InteractiveTourOverlay />
       <FloatingCalculator />
       <AppKeyboardSheet />
-    </>
+    </AppTourProvider>
   );
 }
 
