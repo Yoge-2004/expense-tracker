@@ -61,6 +61,7 @@ export interface NotificationCaptureNative {
   canRequestPackageInstalls?(): boolean;
   openInstallPermissionSettings?(): boolean;
   warmUpUpdateDownload?(url: string): void;
+  getSupportedAbis?(): string[];
   checkExistingApk?(expectedBytes: number): string | null;
   startApkDownload?(url: string, expectedBytes: number, versionLabel: string): boolean;
   isApkDownloadActive?(): boolean;
