@@ -25,6 +25,16 @@ import { useWindowSizeClass } from '../../../hooks/desktop/useWindowSizeClass';
 import { SHEET_SPRING, UI_EASE_IN, UI_EASE_OUT } from './motionConstants';
 import { AppKeyboardSheet } from '../../keyboard/AppKeyboardSheet';
 
+function syncModalCursorOnAndroid(): void {
+  if (Platform.OS !== 'android') return;
+  try {
+    const mod = require('../../../modules/pointer-cursor') as { syncNativeAndroidCursorWindows?: () => boolean };
+    mod?.syncNativeAndroidCursorWindows?.();
+  } catch {
+    // Non-fatal in Expo Go / Jest.
+  }
+}
+
 export interface AnimatedSheetModalProps {
   visible: boolean;
   onClose: () => void;
@@ -80,6 +90,17 @@ export const AnimatedSheetModal: React.FC<AnimatedSheetModalProps> = ({
   }, [visible, rendered, reduced, sheetProgress, backdropOpacity]);
 
   useEffect(() => {
+    if (!rendered || Platform.OS !== 'android') return;
+    syncModalCursorOnAndroid();
+    const t1 = setTimeout(syncModalCursorOnAndroid, 40);
+    const t2 = setTimeout(syncModalCursorOnAndroid, 160);
+    return () => {
+      clearTimeout(t1);
+      clearTimeout(t2);
+    };
+  }, [rendered]);
+
+  useEffect(() => {
     if (!visible || Platform.OS !== 'web' || typeof window === 'undefined') return;
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
@@ -122,6 +143,7 @@ export const AnimatedSheetModal: React.FC<AnimatedSheetModalProps> = ({
       animationType="none"
       statusBarTranslucent
       onRequestClose={onClose}
+      onShow={syncModalCursorOnAndroid}
     >
       <View style={[styles.modalRoot, isDialog && styles.modalRootDialog]}>
         <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: backdropColor }, backdropStyle]}>
