@@ -18,6 +18,7 @@ import { useWindowSizeClass } from '../../hooks/desktop/useWindowSizeClass';
 import { emitDesktopEvent, useKeyboardShortcuts } from '../../hooks/desktop/useDesktopInteractions';
 import { useDashboardData } from '../../hooks/dashboard/useDashboardData';
 import { useDashboardViewModel } from '../../hooks/dashboard/useDashboardViewModel';
+import { useAppTour } from '../../hooks/onboarding/useAppTour';
 import { getCurrencySymbol } from '../../services/currency';
 import { Colors } from '../../constants/theme';
 import { AmbientAura } from '../../components/primitives/AmbientAura';
@@ -26,6 +27,7 @@ import type { InsightTab } from '../../components/insights/metrics/types';
 import { DatePresetType } from '../../components/categories/CategoryPillsBar';
 import { ExportImportModal } from '../../components/export/ExportImportModal';
 import { HelpGuideModal } from '../../components/help/HelpGuideModal';
+import { AppTourModal } from '../../components/onboarding/AppTourModal';
 import { DashboardHeader } from '../../components/dashboard/DashboardHeader';
 import { DashboardSegmentSwitcher, DashboardSegment } from '../../components/dashboard/DashboardSegmentSwitcher';
 import { AnimatedTabPanel } from '../../components/primitives/AnimatedUnderlineTabs';
@@ -73,6 +75,7 @@ export default function DashboardScreen() {
   const [ledgerTab, setLedgerTab] = useState<'all' | 'expenses' | 'incomes'>('all');
 
   const data = useDashboardData();
+  const tour = useAppTour({ userId, enabled: !data.isLoading && !data.fetchError });
   const vm = useDashboardViewModel({
     expenses: data.expenses, incomes: data.incomes, budgets: data.budgets, subscriptions: data.subscriptions,
     searchQuery, selectedCategory, datePreset, startDate, endDate, sortOption, ledgerTab, theme,
@@ -214,9 +217,13 @@ export default function DashboardScreen() {
         <View style={{ height: 40 }} />
       </ThemedScrollView>
 
-
       <ExportImportModal visible={exportModalVisible} expenses={data.expenses} onClose={() => setExportModalVisible(false)} onDataImported={() => data.fetchData(true)} />
-      <HelpGuideModal visible={helpGuideVisible} onClose={() => setHelpGuideVisible(false)} />
+      <HelpGuideModal
+        visible={helpGuideVisible}
+        onClose={() => setHelpGuideVisible(false)}
+        onStartTour={() => { setHelpGuideVisible(false); tour.openTour(); }}
+      />
+      <AppTourModal visible={tour.visible} onClose={tour.closeTour} />
     </View>
   );
 }
