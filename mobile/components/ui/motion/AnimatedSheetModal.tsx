@@ -24,6 +24,7 @@ import Animated, {
 import { useWindowSizeClass } from '../../../hooks/desktop/useWindowSizeClass';
 import { SHEET_SPRING, UI_EASE_IN, UI_EASE_OUT } from './motionConstants';
 import { AppKeyboardSheet } from '../../keyboard/AppKeyboardSheet';
+import { GlobalTooltipOverlay } from '../GlobalTooltipOverlay';
 
 function syncModalCursorOnAndroid(): void {
   if (Platform.OS !== 'android') return;
@@ -166,6 +167,7 @@ export const AnimatedSheetModal: React.FC<AnimatedSheetModalProps> = ({
           {children}
         </Animated.View>
         <AppKeyboardSheet />
+        <GlobalTooltipOverlay />
       </View>
     </Modal>
   );
