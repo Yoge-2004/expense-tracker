@@ -17,10 +17,9 @@ import org.springframework.stereotype.Service;
 /**
  * AI-powered expense category classifier for email-captured debit alerts.
  *
- * <p>Delegates merchant/description classification to {@link MlInferenceClient} and resolves
- * the predicted label against existing user/global categories via
- * {@link CategoryResolutionSupport}. Degrades gracefully to {@link Optional#empty()} whenever
- * the ML service is offline or returns a low-confidence prediction so IMAP sync never stalls.</p>
+ * <p>Separates pure off-transaction ML prediction ({@link #predictCategoryName}) from
+ * category entity resolution ({@link #classifyExpenseCategory}) so HTTP inference never
+ * holds a database connection open.</p>
  */
 @Slf4j
 @Service
@@ -34,12 +33,9 @@ public class EmailAlertCategoryClassifier {
     private final MlInferenceClient mlInferenceClient;
     private final CategoryRepository categoryRepository;
 
-    /** Predicts and resolves the {@link Category} for a parsed debit email alert. */
-    public Optional<Category> classifyExpenseCategory(
-            User user,
-            ParsedEmailTransaction tx,
-            Map<String, Category> categoryCache) {
-        if (user == null || tx == null || !"DEBIT".equalsIgnoreCase(tx.direction())) {
+    /** Calls the ML service off-transaction and returns the predicted category label if confident. */
+    public Optional<String> predictCategoryName(ParsedEmailTransaction tx) {
+        if (tx == null || !"DEBIT".equalsIgnoreCase(tx.direction())) {
             return Optional.empty();
         }
         String merchant = tx.merchant() == null ? "" : tx.merchant().trim();
@@ -56,12 +52,23 @@ public class EmailAlertCategoryClassifier {
                     || response.confidence() < MIN_CONFIDENCE) {
                 return Optional.empty();
             }
-            Category resolved = CategoryResolutionSupport.resolveOrCreateCategoryForUser(
-                    response.category(), user, categoryRepository, categoryCache);
-            return Optional.ofNullable(resolved);
+            return Optional.of(response.category().trim());
         } catch (RuntimeException ex) {
             log.debug("ML categorization skipped for email alert merchant: {}", ex.getClass().getSimpleName());
             return Optional.empty();
         }
+    }
+
+    /** Predicts and resolves the {@link Category} entity for a parsed debit email alert. */
+    public Optional<Category> classifyExpenseCategory(
+            User user,
+            ParsedEmailTransaction tx,
+            Map<String, Category> categoryCache) {
+        if (user == null) {
+            return Optional.empty();
+        }
+        return predictCategoryName(tx).map(predicted ->
+                CategoryResolutionSupport.resolveOrCreateCategoryForUser(
+                        predicted, user, categoryRepository, categoryCache));
     }
 }
