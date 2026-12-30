@@ -3,12 +3,11 @@
  * @description Standardized bottom sheet for linking past expenses to peer loans.
  */
 
-import React, { useMemo, useState } from 'react';
-import { useWindowDimensions, View } from 'react-native';
+import React, { useEffect, useMemo, useState } from 'react';
+import { ScrollView, useWindowDimensions, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ThemedText as Text } from '../../primitives/ThemedText';
-import { ThemedScrollView } from '../../primitives/ThemedScrollbar';
 import { AnimatedSheetModal, AppInput, ModalHeader, PressScale } from '../../ui';
 import { ThemeColors, ensureColorContrast } from '../../../constants/theme';
 import { LoanExpenseCandidate } from '../loansTypes';
@@ -19,6 +18,9 @@ interface LoanExpensePickerModalProps {
   expenses: LoanExpenseCandidate[];
   colors: ThemeColors;
   currSymbol: string;
+  initialFilterTab?: 'ALL' | 'LOAN';
+  title?: string;
+  subtitle?: string;
   onClose: () => void;
   onSelectExpense: (exp: LoanExpenseCandidate) => void;
 }
@@ -28,14 +30,24 @@ export const LoanExpensePickerModal: React.FC<LoanExpensePickerModalProps> = Rea
   expenses,
   colors: c,
   currSymbol,
+  initialFilterTab = 'ALL',
+  title = 'Link past expense',
+  subtitle = 'Connect a bill split or loan expense',
   onClose,
   onSelectExpense,
 }) => {
   const insets = useSafeAreaInsets();
   const { height: windowHeight } = useWindowDimensions();
   const [expenseSearchQuery, setExpenseSearchQuery] = useState('');
-  const [expenseFilterTab, setExpenseFilterTab] = useState<'ALL' | 'LOAN'>('ALL');
+  const [expenseFilterTab, setExpenseFilterTab] = useState<'ALL' | 'LOAN'>(initialFilterTab);
   const primaryInk = ensureColorContrast(c.primary, c.cardTotalBg, 4.5);
+
+  useEffect(() => {
+    if (visible) {
+      setExpenseFilterTab(initialFilterTab);
+      setExpenseSearchQuery('');
+    }
+  }, [visible, initialFilterTab]);
 
   const loanCategoryExpenses = useMemo(() => {
     return expenses.filter((e) => {
@@ -75,8 +87,8 @@ export const LoanExpensePickerModal: React.FC<LoanExpensePickerModalProps> = Rea
     >
       <ModalHeader
         colors={c}
-        title="Link past expense"
-        subtitle="Connect a bill split or loan expense"
+        title={title}
+        subtitle={subtitle}
         icon="link-outline"
         onClose={onClose}
         closeLabel="Close picker"
@@ -214,7 +226,7 @@ export const LoanExpensePickerModal: React.FC<LoanExpensePickerModalProps> = Rea
             );
           })
         )}
-      </ThemedScrollView>
+      </ScrollView>
     </AnimatedSheetModal>
   );
 });
