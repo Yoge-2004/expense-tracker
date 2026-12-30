@@ -80,7 +80,7 @@ jobs:
         run: npm ci --no-audit --no-fund
 
       - name: Install pinned EAS CLI
-        run: npm install --global eas-cli@23.2.0 --no-audit --no-fund
+        run: npm install --global eas-cli@28.5.0 --no-audit --no-fund
 
       - name: Verify Expo authentication
         run: |
