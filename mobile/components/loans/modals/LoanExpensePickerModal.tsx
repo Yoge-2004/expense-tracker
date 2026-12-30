@@ -164,7 +164,9 @@ export const LoanExpensePickerModal: React.FC<LoanExpensePickerModalProps> = Rea
         )}
       </View>
 
-      <ThemedScrollView
+      <ScrollView
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false} 
         style={styles.scroll}
         contentContainerStyle={styles.listContent}
       >
