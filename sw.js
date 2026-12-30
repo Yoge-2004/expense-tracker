@@ -4,11 +4,11 @@
    debit transaction alerts.
    ========================================================================== */
 
-const CACHE_NAME = "expense-tracker-cache-v5";
+const CACHE_NAME = "expense-tracker-cache-v6";
 const DATA_CACHE_NAME = "expense-tracker-data-v1";
+const CACHE_PREFIX = "expense-tracker-";
+const MAX_STATIC_CACHE_ENTRIES = 120;
 const ASSETS_TO_CACHE = [
-    "index.html",
-    "dashboard.html",
     "css/style.css",
     "css/motion-extended.css",
     "css/dashboard-powerbi.css",
@@ -21,6 +21,23 @@ const ASSETS_TO_CACHE = [
     "assets/badge-72.png",
     "assets/custom_chime.wav"
 ];
+
+function isStaticAsset(request, url) {
+    return request.method === "GET"
+        && url.origin === self.location.origin
+        && !url.search
+        && /\.(?:css|js|mjs|png|jpe?g|gif|svg|ico|webp|avif|woff2?|ttf|otf)$/i.test(url.pathname);
+}
+
+async function cacheStaticResponse(cache, request, response) {
+    const cacheControl = response.headers?.get("cache-control") || "";
+    if (!response?.ok || response.type !== "basic" || /(?:private|no-store)/i.test(cacheControl)) return;
+    await cache.put(request, response.clone());
+    const keys = await cache.keys();
+    for (const key of keys.slice(0, Math.max(0, keys.length - MAX_STATIC_CACHE_ENTRIES))) {
+        await cache.delete(key);
+    }
+}
 
 // Helper to guarantee safe, fully-qualified HTTP(S) URLs for notification icons and badges
 function toAbsoluteUrl(path) {
@@ -56,10 +73,10 @@ self.addEventListener("install", (event) => {
         caches.open(CACHE_NAME).then(async (cache) => {
             const cachePromises = ASSETS_TO_CACHE.map(async (asset) => {
                 try {
-                    const response = await fetch(asset, { cache: "reload" });
-                    if (response && response.ok) {
-                        await cache.put(asset, response);
-                    }
+                    const request = new Request(new URL(asset, self.location.origin), { cache: "reload" });
+                    if (!isStaticAsset(request, new URL(request.url))) return;
+                    const response = await fetch(request);
+                    await cacheStaticResponse(cache, request, response);
                 } catch (_) {
                     // Non-blocking: safe fallback for IDE preview servers like localhost:63342
                 }
@@ -76,7 +93,7 @@ self.addEventListener("activate", (event) => {
         caches.keys().then((keys) => {
             return Promise.all(
                 keys.map((key) => {
-                    if (key !== CACHE_NAME && key !== DATA_CACHE_NAME) {
+                    if (key.startsWith(CACHE_PREFIX) && key !== CACHE_NAME) {
                         return caches.delete(key);
                     }
                 })
@@ -92,7 +109,7 @@ self.addEventListener("message", (event) => {
     }
 });
 
-// Fetch event - Serve cached static assets with network fallback and Stale-While-Revalidate API data caching
+// Fetch event - Cache bounded public static assets; keep navigation and API data network-only.
 self.addEventListener("fetch", (event) => {
     const { request } = event;
     const url = new URL(request.url);
@@ -100,77 +117,20 @@ self.addEventListener("fetch", (event) => {
     // Let the browser handle cross-origin API/CDN requests directly (CORS, cookies, live sync, test routing)
     if (url.origin !== self.location.origin) return;
 
-    // Invalidate API data cache on mutations (POST, PUT, DELETE)
-    if (request.method !== "GET") {
-        if (url.pathname.startsWith("/api/")) {
-            event.waitUntil(caches.delete(DATA_CACHE_NAME).catch(() => {}));
-        }
-        return;
-    }
-    if (!url.protocol.startsWith("http")) return;
+    // Let navigation, API, and dynamic content use the browser's normal network path.
+    if (request.method !== "GET" || url.protocol !== "http:" && url.protocol !== "https:"
+            || url.origin !== self.location.origin || url.pathname.startsWith("/api/")
+            || request.mode === "navigate" || !isStaticAsset(request, url)) return;
 
-    // Handle same-origin API GET requests: Stale-While-Revalidate data caching
-    if (url.pathname.startsWith("/api/")) {
-        // Exclude auth, admin, live appearance sync, and explicit no-store requests
-        if (
-            url.pathname.includes("/auth/") ||
-            url.pathname.includes("/admin/") ||
-            url.pathname.includes("/appearance") ||
-            request.cache === "no-store"
-        ) {
-            return;
-        }
-        event.respondWith(
-            caches.open(DATA_CACHE_NAME).then((cache) => {
-                return cache.match(request).then((cachedResponse) => {
-                    const fetchPromise = fetch(request).then((networkResponse) => {
-                        if (networkResponse && networkResponse.status === 200) {
-                            cache.put(request, networkResponse.clone()).catch(() => {});
-                        }
-                        return networkResponse;
-                    }).catch((err) => {
-                        if (cachedResponse) return cachedResponse;
-                        throw err;
-                    });
-                    return cachedResponse || fetchPromise;
-                });
-            })
-        );
-        return;
-    }
-
-    // Navigation requests (HTML pages): Network-First with cache fallback
-    if (request.mode === "navigate") {
-        event.respondWith(
-            fetch(request).then((networkResponse) => {
-                if (networkResponse && networkResponse.status === 200) {
-                    const responseClone = networkResponse.clone();
-                    caches.open(CACHE_NAME).then((cache) => { return cache.put(request, responseClone); }).catch(() => {});
-                }
-                return networkResponse;
-            }).catch(() => caches.match(request).then((cached) => cached || caches.match("/dashboard.html")))
-        );
-        return;
-    }
-
-    // Static assets (CSS, JS, images, fonts): Cache-First with network fallback & stale-while-revalidate
     event.respondWith(
-        caches.match(request).then((cachedResponse) => {
-            if (cachedResponse) {
-                fetch(request).then((networkResponse) => {
-                    if (networkResponse && networkResponse.status === 200) {
-                        caches.open(CACHE_NAME).then((cache) => { return cache.put(request, networkResponse); }).catch(() => {});
-                    }
-                }).catch(() => {});
-                return cachedResponse;
+        caches.open(CACHE_NAME).then(async (cache) => {
+            try {
+                const response = await fetch(request);
+                await cacheStaticResponse(cache, request, response);
+                return response;
+            } catch {
+                return (await cache.match(request)) || Response.error();
             }
-            return fetch(request).then((networkResponse) => {
-                if (networkResponse && networkResponse.status === 200 && networkResponse.type === "basic") {
-                    const responseClone = networkResponse.clone();
-                    caches.open(CACHE_NAME).then((cache) => { return cache.put(request, responseClone); }).catch(() => {});
-                }
-                return networkResponse;
-            });
         })
     );
 });

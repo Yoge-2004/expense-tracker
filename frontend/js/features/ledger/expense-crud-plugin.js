@@ -112,7 +112,7 @@ export function initExpenseCrud({
       burstConfetti();
       soundFx.chime();
       toast.show(id ? "Expense updated" : payload.isRecurring ? "Recurring commitment recorded" : "Expense recorded");
-      void refreshData();
+      void refreshData(id ? ["expenses"] : payload.isRecurring ? ["recurring"] : ["expenses"]);
     } catch (err) {
       toast.error(err.message);
     }
@@ -166,7 +166,7 @@ export function initExpenseCrud({
     try {
       await finance.deleteExpense(id);
       toast.show("Expense deleted");
-      void refreshData();
+      void refreshData(item?.recurring || item?.isRecurring ? ["expenses", "recurring"] : ["expenses"]);
     } catch (err) {
       toast.error(err.message);
     }

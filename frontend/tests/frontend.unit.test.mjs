@@ -57,7 +57,7 @@ const formatters = await loadBrowserEsm(path.join(FE_JS, "core/formatters.js"));
 const financeMath = await loadBrowserEsm(path.join(FE_JS, "core/finance-math.js"));
 const { EventBus } = await loadBrowserEsm(path.join(FE_JS, "core/event-bus.js"));
 const categoryUtils = await loadBrowserEsm(path.join(FE_JS, "core/category-utils.js"));
-const { FinanceService, canonicalCategoryKey } = await loadBrowserEsm(path.join(FE_JS, "services/finance-service.js"));
+const { FinanceService, canonicalCategoryKey, createLatestRequestGuard } = await loadBrowserEsm(path.join(FE_JS, "services/finance-service.js"));
 
 test("formatters: esc neutralizes XSS payloads and handles null/undefined", () => {
   assert.equal(formatters.esc('<script>alert("xss")</script>'), "&lt;script&gt;alert(&quot;xss&quot;)&lt;/script&gt;");
@@ -132,6 +132,21 @@ test("category-utils: deduplicates categories and matches aliases", () => {
   assert.equal(matched?.value, "1");
 });
 
+test("latest-request guard prevents a slow refresh from superseding newer data", async () => {
+  const guard = createLatestRequestGuard();
+  const applied = [];
+  const request = (delay, value) => {
+    const sequence = guard.next();
+    return new Promise((resolve) => setTimeout(resolve, delay, value)).then((result) => {
+      if (guard.isCurrent(sequence)) applied.push(result);
+    });
+  };
+  await Promise.all([request(15, "older"), request(1, "newer")]);
+  assert.deepEqual(applied, ["newer"]);
+  const dashboard = fs.readFileSync(path.join(FE_JS, "pages/dashboard-page.js"), "utf8");
+  assert.match(dashboard, /if \(!refreshGuard\.isCurrent\(sequence\)\) return false/);
+});
+
 test("FinanceService: async resumable transfer jobs endpoints & polling contract", async () => {
   const calls = [];
   let pollCount = 0;
@@ -187,6 +202,21 @@ test("FinanceService: async resumable transfer jobs endpoints & polling contract
   const ac = new AbortController();
   ac.abort();
   await assert.rejects(() => svc.waitForTransferJob("job-42", { signal: ac.signal }), /AbortError/);
+
+  const activeCalls = [];
+  const activeService = new FinanceService({
+    get: async (url, options) => {
+      activeCalls.push({ url, options });
+      return { jobId: "job-active", status: "RUNNING" };
+    },
+  }, { userId: 7 });
+  const activeAbort = new AbortController();
+  const activeWait = activeService.waitForTransferJob("job-active", { pollMs: 30_000, signal: activeAbort.signal });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  activeAbort.abort();
+  await assert.rejects(activeWait, { name: "AbortError" });
+  assert.equal(activeCalls.length, 1);
+  assert.equal(activeCalls[0].options.signal, activeAbort.signal);
 });
 
 test("reports-plugin.js and transfer-jobs-panel.js parse cleanly as valid ESM", () => {

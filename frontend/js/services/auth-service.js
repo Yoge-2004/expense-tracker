@@ -4,24 +4,51 @@
  * @exports AuthService
  */
 import { b64uToBytes, bytesToB64u, parseWebAuthnOptions, serializeWebAuthnAssertion } from "../core/formatters.js";
+import { supportsBrowserCookieSession } from "../core/api-config.js";
 
 export class AuthService {
   constructor(http, session) { this._http = http; this._session = session; }
+
+  _browserHeaders() {
+    return supportsBrowserCookieSession() ? { "X-Browser-Session": "1" } : {};
+  }
+
+  async _saveAuthResponse(res, rememberMe) {
+    this._session.save(res, { rememberMe, replace: true });
+    if (res?.token && supportsBrowserCookieSession()) {
+      try {
+        const profile = await this._http.post("/api/auth/session", {}, { "X-Browser-Session": "1" });
+        this._session.save(profile, { rememberMe, replace: true });
+      } catch {}
+    }
+    return res;
+  }
 
   getConfig() { return this._http.get("/api/auth/config"); }
   getSession() { return this._http.get("/api/auth/session"); }
   checkUsername(username) { return this._http.get(`/api/users/check-username?username=${encodeURIComponent(username)}`); }
 
   async login(identifier, password, rememberMe = true) {
-    const res = await this._http.post("/api/auth/login", { email: identifier, password, rememberMe });
-    this._session.save(res, { rememberMe, replace: true });
-    return res;
+    const res = await this._http.post("/api/auth/login", { email: identifier, password, rememberMe }, this._browserHeaders());
+    return this._saveAuthResponse(res, rememberMe);
   }
 
   async googleOAuth(credential, rememberMe = true) {
-    const res = await this._http.post("/api/auth/oauth/google", { credential, idToken: credential, rememberMe });
-    this._session.save(res, { rememberMe, replace: true });
-    return res;
+    const res = await this._http.post("/api/auth/oauth/google", { credential, idToken: credential, rememberMe }, this._browserHeaders());
+    return this._saveAuthResponse(res, rememberMe);
+  }
+
+  async migrateLegacySession() {
+    if (!this._session?.token || !supportsBrowserCookieSession()) return false;
+    try {
+      const profile = await this._http.post("/api/auth/session", {}, { "X-Browser-Session": "1" });
+      let rememberMe = true;
+      try { rememberMe = localStorage.getItem("userId") != null; } catch {}
+      this._session.save(profile, { rememberMe, replace: true });
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   _b64uToBytes(str) { return b64uToBytes(str); }
@@ -56,9 +83,8 @@ export class AuthService {
       transactionId: start.transactionId || "",
       credential: serializeWebAuthnAssertion(cred),
       rememberMe
-    });
-    this._session.save(res, { rememberMe, replace: true });
-    return res;
+    }, this._browserHeaders());
+    return this._saveAuthResponse(res, rememberMe);
   }
 
   async register(payload, rememberMe = true) {
@@ -69,7 +95,7 @@ export class AuthService {
         return this.login(loginId, payload.password, rememberMe);
       }
     }
-    if (res?.userId || res?.id) this._session.save(res, { rememberMe, replace: true });
+    if (res?.userId || res?.id) return this._saveAuthResponse(res, rememberMe);
     return res;
   }
 

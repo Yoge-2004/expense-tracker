@@ -43,6 +43,8 @@ setApiBase("http://localhost:8080");
 
 ### Hardened HTTP Transport (`js/core/http-client.js`)
 
+Authenticated API calls are restricted to same-origin requests, the deployed backend, or localhost. Custom API-base overrides accept only the deployed backend or local development origins. On compatible same-origin deployments, login opts into the backend's `ET_SESSION` HttpOnly cookie and `ET_CSRF` double-submit token; dashboard/admin startup exchanges legacy stored tokens through `POST /api/auth/session` and removes them only after a successful exchange. Cross-site frontend/backend deployments keep the existing token flow because the backend cookie uses `SameSite=Lax`.
+
 `HttpClient` attaches `Authorization: Bearer <token>` (when present), forwards the `ET_CSRF` cookie as `X-XSRF-TOKEN` on mutating requests, enforces request timeouts, and handles `401 Unauthorized` session expiry without redirect loops:
 
 ```js

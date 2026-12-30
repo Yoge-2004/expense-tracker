@@ -106,7 +106,7 @@ export function initSubscriptionsAndCategories({
       try {
         await finance.deleteRecurring(d.dataset.delSub);
         toast.show("Subscription cancelled");
-        refreshData();
+        refreshData(["recurring"]);
       } catch (err) {
         toast.error(err.message);
       }
@@ -140,7 +140,7 @@ export function initSubscriptionsAndCategories({
       setFieldValue("subFreq", "MONTHLY", true);
       const btn = document.getElementById("subSubmitBtn");
       if (btn) btn.textContent = "Add";
-      refreshData();
+      refreshData(["recurring"]);
     } catch (err) {
       toast.error(err.message);
     }
@@ -161,7 +161,7 @@ export function initSubscriptionsAndCategories({
       await finance.createCategory(nm.toUpperCase());
       document.getElementById("newCatName").value = "";
       toast.show("Category added");
-      refreshData();
+      refreshData(["categories"]);
     } catch (err) {
       toast.error(err.message);
     }
@@ -173,7 +173,7 @@ export function initSubscriptionsAndCategories({
     try {
       await finance.deleteCategory(d.dataset.delCat);
       toast.show("Deleted");
-      refreshData();
+      refreshData(["categories"]);
     } catch (err) {
       toast.error(err.message);
     }

@@ -20,7 +20,7 @@ import { HttpClient } from "../core/http-client.js";
 import { formatMoney, todayISO } from "../core/formatters.js";
 import { earnedTotal, netSpent } from "../core/finance-math.js";
 import { AuthService } from "../services/auth-service.js";
-import { FinanceService } from "../services/finance-service.js";
+import { createLatestRequestGuard, FinanceService } from "../services/finance-service.js";
 import { ThemeEngine } from "../services/theme/theme-engine.js";
 import { ToastService } from "../ui/toast.js";
 import { initTooltips } from "../ui/chrome/tooltip.js";
@@ -57,6 +57,7 @@ await mountHtmlPartials();
 
 const http = new HttpClient(session);
 const auth = new AuthService(http, session);
+await auth.migrateLegacySession();
 const finance = new FinanceService(http, session);
 const theme = new ThemeEngine(bus);
 const toast = new ToastService();
@@ -97,7 +98,7 @@ const smartPulse = new SmartPulseBar(bus, {
       isRecurring: Boolean(parsed.recurring),
     });
     toast.show(`Logged ${parsed.description} (${parsed.categoryName || "Expense"})`);
-    await refreshData();
+    await refreshData(["expenses"]);
   },
   onFilterSpikes: () => document.querySelector('[data-flag="largeOnly"]')?.click(),
   onClearSpatial: () => document.querySelector("[data-reset-slicers]")?.click(),
@@ -138,16 +139,40 @@ const planning = new PlanningView(bus);
 const calculator = new CalculatorWidget(bus);
 const themeStudio = new ThemeStudio(theme, toast);
 
-let rawSnapshot = { expenses: [], incomes: [], budgets: [], goals: [], loans: [], recurring: [], categories: [], notifications: [] };
+let rawSnapshot = { expenses: [], incomes: [], budgets: [], goals: [], loans: [], recurring: [], categories: [], notifications: [], loadState: {} };
 
-function renderAll() {
+function renderLoadStatus() {
+  const failed = Object.entries(rawSnapshot.loadState || {}).filter(([, state]) => state?.status === "error");
+  let status = document.getElementById("dashboardDataStatus");
+  if (!status && failed.length) {
+    status = document.createElement("div");
+    status.id = "dashboardDataStatus";
+    status.className = "badge badge-warn";
+    status.setAttribute("role", "status");
+    status.setAttribute("aria-live", "polite");
+    status.style.cssText = "display:block;margin:10px 0;padding:10px 14px;white-space:normal;";
+    document.getElementById("main-content")?.prepend(status);
+  }
+  if (!status) return;
+  status.hidden = failed.length === 0;
+  status.textContent = failed.length
+    ? `Some dashboard data could not be loaded (${failed.map(([name]) => name).join(", ")}). Displayed balances may be incomplete.`
+    : "";
+}
+
+function renderAll({ slicerChange = "" } = {}) {
   const filtered = slicers.apply(rawSnapshot);
   const cur = session.currency;
+  renderLoadStatus();
+  if (slicerChange === "sort") {
+    ledger.render(filtered, cur);
+    return;
+  }
   syncAmountFilterPlaceholders(cur);
   smartPulse.update({ expenses: filtered.expenses || [], categories: rawSnapshot.categories || [], currency: cur || "INR" });
   kpi.render(filtered, cur);
   insights.render(filtered, cur);
-  heatmap.render(rawSnapshot.expenses, cur);
+  heatmap.render(filtered.expenses, cur);
   const holder = document.getElementById("metalCardHolder");
   if (holder) holder.textContent = session.userName.toUpperCase();
   const totIn = earnedTotal(filtered.incomes);
@@ -161,9 +186,9 @@ function renderAll() {
   setW("ribDisc", (discOut / denom) * 100);
   setW("ribRec", (recOut / denom) * 100);
   whatIf.render(filtered, cur);
-  moneyFlow.render(rawSnapshot, cur);
+  moneyFlow.render(filtered, cur);
   ring3D.render(filtered.expenses, cur);
-  cashflow3D.render(rawSnapshot, cur);
+  cashflow3D.render(filtered, cur);
   charts.render(filtered);
   ledger.render(filtered, cur);
   planning.render(rawSnapshot, cur);
@@ -175,17 +200,24 @@ function renderAll() {
   if (mfQuick) mfQuick.textContent = `${totIn - totOut >= 0 ? "+" : ""}${formatMoney(totIn - totOut, cur)}`;
 }
 
-async function refreshData() {
-  rawSnapshot = await finance.loadAll();
+const refreshGuard = createLatestRequestGuard();
+async function refreshData(resources = null) {
+  const sequence = refreshGuard.next();
+  const next = await finance.loadAll(resources);
+  if (!refreshGuard.isCurrent(sequence)) return false;
+  rawSnapshot = resources
+    ? { ...rawSnapshot, ...next, loadState: { ...rawSnapshot.loadState, ...next.loadState } }
+    : next;
   renderAll();
   subsCatsPlugin.renderSubscriptionsModal();
   subsCatsPlugin.syncCategorySelects();
   subsCatsPlugin.renderCategoriesModal();
   renderNotificationsModal();
+  return true;
 }
 
 hydrateDashboardIdentityAndPalette({ session, theme, bus, toast });
-bus.on("slicers:changed", () => renderAll());
+bus.on("slicers:changed", ({ changed } = {}) => renderAll({ slicerChange: changed }));
 bus.on("calculator:use", (val) => {
   document.getElementById("expId").value = "";
   document.getElementById("expAmount").value = String(val);

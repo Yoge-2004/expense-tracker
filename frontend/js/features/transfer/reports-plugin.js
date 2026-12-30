@@ -27,6 +27,8 @@ export function initReportsAndTransfers({
     esc,
     refreshData,
   });
+  const transferWaitController = new AbortController();
+  window.addEventListener("pagehide", () => transferWaitController.abort(), { once: true });
 
   async function previewHtmlStatement(filenamePrefix) {
     const ym = currentMonth();
@@ -89,19 +91,22 @@ export function initReportsAndTransfers({
           const job = await finance.startImportJob(kind, f);
           toast.show(`Importing ${f.name} in background — safe to close tab`);
           void transfers.refreshTransferJobs();
-          const done = await finance.waitForTransferJob(job.jobId, { onProgress: () => { void transfers.refreshTransferJobs(); } });
+          const done = await finance.waitForTransferJob(job.jobId, {
+            signal: transferWaitController.signal,
+            onProgress: () => { void transfers.refreshTransferJobs(); },
+          });
           void transfers.refreshTransferJobs();
           if (done?.status === "COMPLETED") {
             transfers.markCompletedImport(done.jobId);
             toast.show(`Imported ${f.name}`);
-            refreshData();
+            refreshData(kind === "statement" ? ["expenses", "incomes"] : [kind]);
           } else if (done?.status === "FAILED") {
             toast.error(done.error || `Import of ${f.name} failed`);
           }
         } else {
           await finance.importFile(kind, f);
           toast.show(`Imported ${f.name}`);
-          refreshData();
+          refreshData(kind === "statement" ? ["expenses", "incomes"] : [kind]);
         }
       } catch (err) {
         toast.error(err.message);

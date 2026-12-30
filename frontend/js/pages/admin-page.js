@@ -6,6 +6,7 @@
 import { EventBus } from "../core/event-bus.js";
 import { SessionStore } from "../core/session-store.js";
 import { HttpClient } from "../core/http-client.js";
+import { AuthService } from "../services/auth-service.js";
 import { AdminService } from "../services/admin-service.js";
 import { unwrapList, renderLogEntry } from "./admin/admin-logs.js";
 import { createAdminTabRegistry } from "./admin/admin-tabs.js";
@@ -28,7 +29,9 @@ const bus = new EventBus();
 const session = new SessionStore();
 if (!session.isAuthed) window.location.replace("index.html");
 
-const admin = new AdminService(new HttpClient(session));
+const http = new HttpClient(session);
+await new AuthService(http, session).migrateLegacySession();
+const admin = new AdminService(http);
 const theme = new ThemeEngine(bus);
 const toast = new ToastService();
 

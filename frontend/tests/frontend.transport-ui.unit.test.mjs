@@ -87,6 +87,18 @@ test("HttpClient attaches Bearer token and sends CSRF header only on mutating me
   });
 });
 
+test("HttpClient refuses authenticated requests to untrusted absolute origins", async () => {
+  let fetchCalls = 0;
+  await withGlobals({
+    window: { location: { href: "https://app.example.test/dashboard.html", origin: "https://app.example.test", hostname: "app.example.test", protocol: "https:", port: "" } },
+    fetch: async () => { fetchCalls++; return mockRes(); },
+  }, async () => {
+    const http = new HttpClient({ token: "secret-token", clear() {} });
+    await assert.rejects(() => http.get("https://attacker.example.test/api/collect"), /Untrusted API origin/);
+    assert.equal(fetchCalls, 0);
+  });
+});
+
 test("HttpClient handles 204, JSON/text responses, and normalized API errors", async () => {
   const calls = [];
   const fakeFetch = async (url, opts) => {
@@ -141,6 +153,82 @@ test("HttpClient normalizes network failures and AbortError timeouts", async () 
     mode = "abort";
     await assert.rejects(() => http.get("/api/ping"), (e) => e.status === 0 && e.network === true && /timed out/i.test(e.message));
   });
+});
+
+test("HttpClient streams directly to a chosen file and falls back when unavailable", async () => {
+  const previousWindow = globalThis.window;
+  const previousDocument = globalThis.document;
+  const previousFetch = globalThis.fetch;
+  const previousSetTimeout = globalThis.setTimeout;
+  const previousClearTimeout = globalThis.clearTimeout;
+  const writes = [];
+  const pickerOptions = [];
+  const fakeNode = () => ({
+    textContent: "",
+    style: {},
+    classList: { add() {}, remove() {} },
+    setAttribute() {},
+    querySelector: () => fakeNode(),
+  });
+  Object.defineProperty(globalThis, "window", {
+    configurable: true,
+    value: {
+      location: { href: "http://localhost:8080/dashboard.html", origin: "http://localhost:8080", hostname: "localhost", port: "8080", protocol: "http:" },
+      showSaveFilePicker: async (options) => {
+        pickerOptions.push(options);
+        return { createWritable: async () => ({
+          write: async (chunk) => writes.push(Array.from(chunk)),
+          close: async () => {},
+          abort: async () => {},
+        }) };
+      },
+    },
+  });
+  Object.defineProperty(globalThis, "document", {
+    configurable: true,
+    value: { cookie: "", head: { appendChild() {} }, body: { appendChild() {} }, createElement: fakeNode },
+  });
+  Object.defineProperty(globalThis, "fetch", {
+    configurable: true,
+    value: async () => ({
+      ok: true,
+      status: 200,
+      headers: { get: (name) => name.toLowerCase() === "content-length" ? "3" : "" },
+      body: { getReader: () => {
+        let emitted = false;
+        return {
+          read: async () => emitted ? { done: true } : (emitted = true, { done: false, value: new Uint8Array([1, 2, 3]) }),
+          cancel: async () => {},
+        };
+      } },
+      blob: async () => { throw new Error("stream path must not buffer a Blob"); },
+    }),
+  });
+  Object.defineProperty(globalThis, "setTimeout", { configurable: true, value: () => 1 });
+  Object.defineProperty(globalThis, "clearTimeout", { configurable: true, value: () => {} });
+  try {
+    const http = new HttpClient({ token: "jwt", clear() {} });
+    const saved = await http.downloadToFile("/api/export", "../report.csv");
+    assert.deepEqual(saved, { saved: true });
+    assert.deepEqual(pickerOptions, [{ suggestedName: "report.csv" }]);
+    assert.deepEqual(writes, [[1, 2, 3]]);
+
+    delete window.showSaveFilePicker;
+    const fallbackBlob = { size: 10 };
+    http.download = async () => fallbackBlob;
+    assert.deepEqual(await http.downloadToFile("/api/export", "report.csv"), { saved: false, blob: fallbackBlob });
+  } finally {
+    for (const [key, previous] of Object.entries({
+      window: previousWindow,
+      document: previousDocument,
+      fetch: previousFetch,
+      setTimeout: previousSetTimeout,
+      clearTimeout: previousClearTimeout,
+    })) {
+      if (previous) Object.defineProperty(globalThis, key, { configurable: true, writable: true, value: previous });
+      else delete globalThis[key];
+    }
+  }
 });
 
 test("HttpClient upload resolves JSON and surfaces XHR failure modes", async () => {
