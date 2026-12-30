@@ -11,6 +11,7 @@ import { REMINDER_ID_PREFIX } from '../../../utils/reminders/reminderPlan';
 import { apiRequest } from '../../api';
 import { APP_UPDATE_ROUTE, CURRENT_APP_VERSION } from '../../appUpdate';
 import { LoanAdjustment } from '../../loans';
+import { getActiveNotificationAccentColor } from '../notificationThemeColor';
 
 const PUSH_TOKEN_KEY = 'expense_tracker_push_token';
 const PUSH_PROMPTED_KEY = 'expense_tracker_push_permission_prompted';
@@ -193,7 +194,7 @@ export async function scheduleLoanRemindersWithDeps(
         title,
         body,
         sound: await resolveNotificationSound(),
-        color: '#D4AF37',
+        color: getActiveNotificationAccentColor(),
         data: { appInternal: true, screen: '/(tabs)' },
         ...(Platform.OS === 'android' ? { channelId: remindersChannelId } : {}),
       };
