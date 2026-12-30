@@ -8,7 +8,7 @@ import * as Haptics from 'expo-haptics';
 import * as DocumentPicker from 'expo-document-picker';
 import * as Clipboard from 'expo-clipboard';
 import { parseFinancialMessage, formatNotificationAmount } from '../../services/notifications/alerts/notifications';
-import { parseReceiptText, scanReceiptWithOcr, SAMPLE_RECEIPTS, ParsedReceipt } from '../../services/receipts/receiptOcr';
+import { scanReceiptWithOcr, ParsedReceipt } from '../../services/receipts/receiptOcr';
 import { AlertButton, AlertType } from '../../context/alert/AlertContext';
 import { toLocalDateString } from '../../utils/date';
 import type { Category } from '../forms/useExpenseForm';
@@ -42,7 +42,6 @@ export function useExpenseIntakeActions({
 }: UseExpenseIntakeActionsOptions) {
   const [isScanningOcr, setIsScanningOcr] = useState(false);
   const [ocrSuccessData, setOcrSuccessData] = useState<ParsedReceipt | null>(null);
-  const [showSampleReceipts, setShowSampleReceipts] = useState(false);
 
   const applyReceiptData = useCallback(
     (parsed: ParsedReceipt) => {
@@ -98,21 +97,6 @@ export function useExpenseIntakeActions({
       setIsScanningOcr(false);
     }
   }, [applyReceiptData, showAlert]);
-
-  const handleTestSampleReceipt = useCallback(
-    (idx: number) => {
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
-      setShowSampleReceipts(false);
-      setIsScanningOcr(true);
-      setTimeout(() => {
-        const sample = SAMPLE_RECEIPTS[idx] || SAMPLE_RECEIPTS[0];
-        const parsed = parseReceiptText(sample.text);
-        applyReceiptData(parsed);
-        setIsScanningOcr(false);
-      }, 400);
-    },
-    [applyReceiptData]
-  );
 
   const handlePasteBankSms = useCallback(async () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
@@ -190,11 +174,8 @@ export function useExpenseIntakeActions({
     isScanningOcr,
     ocrSuccessData,
     setOcrSuccessData,
-    showSampleReceipts,
-    setShowSampleReceipts,
     applyReceiptData,
     handlePickReceipt,
-    handleTestSampleReceipt,
     handlePasteBankSms,
     handleSmsDetectionInDesc,
   };
