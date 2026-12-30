@@ -159,3 +159,34 @@ describe('speed, ETA & auto-update daemon config', () => {
     expect(await getAutoUpdateConfig()).toEqual(updated);
   });
 });
+
+describe('ABI-aware APK selection', () => {
+  const base = release().assets[1].browser_download_url.replace('app.apk', '');
+  const splitAssets = [
+    { name: 'expense-tracker-x86_64.apk', browser_download_url: `${base}expense-tracker-x86_64.apk`, size: 22_000_000 },
+    { name: 'expense-tracker-armeabi-v7a.apk', browser_download_url: `${base}expense-tracker-armeabi-v7a.apk`, size: 17_000_000 },
+    { name: 'expense-tracker-arm64-v8a.apk', browser_download_url: `${base}expense-tracker-arm64-v8a.apk`, size: 19_000_000 },
+    { name: 'expense-tracker.apk', browser_download_url: `${base}expense-tracker.apk`, size: 41_600_000 },
+  ];
+
+  it('picks arm64-v8a APK when device reports arm64-v8a first', () => {
+    const info = releaseInfoFromGitHub(release({ assets: splitAssets }), '1.0.4', ['arm64-v8a', 'armeabi-v7a']);
+    expect(info.apkName).toBe('expense-tracker-arm64-v8a.apk');
+    expect(info.apkSize).toBe(19_000_000);
+  });
+
+  it('picks armeabi-v7a APK on 32-bit ARM devices', () => {
+    const info = releaseInfoFromGitHub(release({ assets: splitAssets }), '1.0.4', ['armeabi-v7a']);
+    expect(info.apkName).toBe('expense-tracker-armeabi-v7a.apk');
+  });
+
+  it('does not falsely match x86 to x86_64 and falls back to universal APK', () => {
+    const info = releaseInfoFromGitHub(release({ assets: splitAssets }), '1.0.4', ['x86']);
+    expect(info.apkName).toBe('expense-tracker.apk');
+  });
+
+  it('falls back to universal APK when no ABI matches or ABI list is empty', () => {
+    const info = releaseInfoFromGitHub(release({ assets: splitAssets }), '1.0.4', []);
+    expect(info.apkName).toBe('expense-tracker.apk');
+  });
+});
