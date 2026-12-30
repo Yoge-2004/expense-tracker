@@ -13,6 +13,7 @@ export interface PointerCursorNative {
   setPresetCursor(styleId: string, primaryHex: string, surfaceHex: string): boolean;
   setCustomImageCursor(dataUri: string, sizeDp: number, hotspotX: number, hotspotY: number): boolean;
   clearCursor(): boolean;
+  syncActiveWindows?(): boolean;
 }
 
 const native: PointerCursorNative | null =
@@ -42,6 +43,18 @@ export function applyNativeAndroidCursor(
     if (applied) return true;
   }
   return nativeOverride.setPresetCursor(styleId === 'custom' ? 'luxe' : styleId, primaryHex, surfaceHex);
+}
+
+/** Re-applies the active custom cursor overlay to newly opened Android Modal / Dialog windows. */
+export function syncNativeAndroidCursorWindows(
+  nativeOverride: PointerCursorNative | null = native
+): boolean {
+  if (Platform.OS !== 'android' || !nativeOverride?.syncActiveWindows) return false;
+  try {
+    return nativeOverride.syncActiveWindows();
+  } catch {
+    return false;
+  }
 }
 
 export default native;
