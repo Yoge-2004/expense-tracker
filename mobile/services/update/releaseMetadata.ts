@@ -6,6 +6,7 @@
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
+import native from '../../modules/notification-capture';
 
 export interface AppReleaseInfo {
   hasUpdate: boolean;
@@ -121,15 +122,64 @@ export interface GitHubReleaseResponse {
   assets?: GitHubReleaseAsset[];
 }
 
+/** Reads the Android device's preferred ABI list from the native module when available. */
+export function getDeviceSupportedAbis(): string[] {
+  try {
+    if (typeof native?.getSupportedAbis === 'function') {
+      const abis = native.getSupportedAbis();
+      if (Array.isArray(abis)) {
+        return abis.filter((a): a is string => typeof a === 'string' && a.trim().length > 0);
+      }
+    }
+  } catch {
+    // Fall back to universal APK when native module is unavailable (Expo Go / older builds).
+  }
+  return [];
+}
+
+function assetMatchesAbi(lowerName: string, abi: string): boolean {
+  const normAbi = abi.trim().toLowerCase();
+  if (!normAbi) return false;
+  if (normAbi === 'x86' && lowerName.includes('x86_64')) return false;
+  return (
+    lowerName.includes(`-${normAbi}.apk`) ||
+    lowerName.includes(`_${normAbi}.apk`) ||
+    lowerName.includes(`.${normAbi}.apk`)
+  );
+}
+
+/**
+ * Selects the best APK release asset for the device's supported ABI list, falling back to
+ * the universal APK (`expense-tracker.apk` / `*universal*.apk`) and then the first `.apk` asset.
+ */
+export function selectBestApkAsset(
+  assets: GitHubReleaseAsset[] | null | undefined,
+  supportedAbis: string[] = getDeviceSupportedAbis()
+): GitHubReleaseAsset | null {
+  if (!Array.isArray(assets)) return null;
+  const apkAssets = assets.filter((a) => typeof a?.name === 'string' && a.name.toLowerCase().endsWith('.apk'));
+  if (apkAssets.length === 0) return null;
+
+  for (const abi of supportedAbis) {
+    const match = apkAssets.find((a) => assetMatchesAbi(a.name!.toLowerCase(), abi));
+    if (match) return match;
+  }
+
+  const universal = apkAssets.find((a) => {
+    const lower = a.name!.toLowerCase();
+    return lower.includes('universal') || lower === 'expense-tracker.apk';
+  });
+  return universal || apkAssets[0];
+}
+
 /** Turns a GitHub "latest release" response into update info, judged against the installed version. */
 export function releaseInfoFromGitHub(
   data: GitHubReleaseResponse | null | undefined,
-  currentVersion: string
+  currentVersion: string,
+  supportedAbis?: string[]
 ): AppReleaseInfo {
   const latestTag: string = typeof data?.tag_name === 'string' ? data.tag_name : '';
-  const apkAsset = Array.isArray(data?.assets)
-    ? data.assets.find((a) => typeof a?.name === 'string' && a.name.endsWith('.apk'))
-    : null;
+  const apkAsset = selectBestApkAsset(data?.assets, supportedAbis);
   const unfinished = data?.draft === true || data?.prerelease === true;
 
   return {
