@@ -1,3 +1,9 @@
+## Version 1.3.6 (Android Version Code: 25, iOS Build: 21)
+
+### Highlights
+- **Universal IMAP Email Transaction Alerts (Backend + Mobile):** Added read-only IMAP bank alert ingestion (`domain/emailalert`) with AES-256-GCM encrypted app passwords, strict Indian bank/UPI sender allowlist, SSRF-safe public host validation, HTML-to-text parsing with UTR/RRN/UPI Ref extraction, and cross-channel deduplication to capture sub-₹500 transactions even when banks stop SMS alerts.
+- **Mobile Profile UI:** Added `EmailAlertsCard`, `EmailAlertsModal` (Gmail, Outlook, Yahoo, iCloud, Zoho, and Custom TLS IMAP presets), and `services/emailAlerts.ts` inside Profile -> Auto-capture & alerts, with unit tests (`emailAlertsService.test.ts` and `BankAlertEmailParserTest`).
+
 ## Version 1.3.5 (Android Version Code: 24, iOS Build: 20)
 
 ### Highlights
