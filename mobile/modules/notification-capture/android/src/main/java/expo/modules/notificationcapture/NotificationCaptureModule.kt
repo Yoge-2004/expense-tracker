@@ -313,6 +313,11 @@ class NotificationCaptureModule : Module() {
       ApkUpdaterHelper.warmUpDownloadUrl(url)
     }
 
+    /** Returns supported Android ABIs in preference order (e.g., arm64-v8a, armeabi-v7a). */
+    Function("getSupportedAbis") {
+      ApkUpdaterHelper.getSupportedAbis()
+    }
+
     /** Checks if a verified APK already exists on disk. */
     Function("checkExistingApk") { expectedBytes: Long ->
       ApkUpdaterHelper.checkExistingCompleteApk(context, expectedBytes)
