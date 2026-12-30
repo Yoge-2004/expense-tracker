@@ -318,6 +318,10 @@ class NotificationCaptureModule : Module() {
       ApkUpdaterHelper.getSupportedAbis()
     }
 
+    /** Persists the active app theme accent color so native notifications and progress bars match the app theme. */
+    Function("setThemeAccentColor") { hexColor: String ->
+      CaptureSessionStore.saveThemeAccentColor(context, hexColor)
+    }
     /** Checks if a verified APK already exists on disk. */
     Function("checkExistingApk") { expectedBytes: Long ->
       ApkUpdaterHelper.checkExistingCompleteApk(context, expectedBytes)
