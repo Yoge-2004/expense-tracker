@@ -7,6 +7,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 import type * as NotificationsType from 'expo-notifications';
 import { createSmartReminderScheduler } from './notificationSmartScheduler';
+import { getActiveNotificationAccentColor } from '../notificationThemeColor';
 
 const TRANSACTION_ALERTS_KEY = 'expense_tracker_transaction_alerts_enabled';
 
@@ -65,7 +66,7 @@ export function createSmartAlertsController(deps: NotificationAlertsDeps) {
           title: `${source} Credited: ${formatNotificationAmount(amount, currency)}`,
           body: 'Your earnings have landed. Allocate to savings goals, SIPs, and fixed commitments before spending begins!',
           sound: await resolveNotificationSound(),
-          color: '#D4AF37',
+          color: getActiveNotificationAccentColor(),
           data: { appInternal: true, screen: '/(tabs)/index', tab: 'incomes' },
           ...(Platform.OS === 'android' ? { channelId: DEBIT_CHANNEL_ID } : {}),
         },
@@ -101,7 +102,7 @@ export function createSmartAlertsController(deps: NotificationAlertsDeps) {
           title,
           body,
           sound: await resolveNotificationSound(),
-          color: '#D4AF37',
+          color: getActiveNotificationAccentColor(),
           data: { appInternal: true, screen: '/(tabs)/index' },
           ...(Platform.OS === 'android' ? { channelId: DEBIT_CHANNEL_ID } : {}),
         },
@@ -129,7 +130,7 @@ export function createSmartAlertsController(deps: NotificationAlertsDeps) {
           title: `Upcoming Renewal: ${subscriptionName}`,
           body: `${subscriptionName} (${formatNotificationAmount(amount, currency, 2)}) is scheduled to renew on ${dueDate}. Review or ensure adequate balance.`,
           sound: await resolveNotificationSound(),
-          color: '#D4AF37',
+          color: getActiveNotificationAccentColor(),
           data: { appInternal: true, screen: '/(tabs)/subscriptions' },
           ...(Platform.OS === 'android' ? { channelId: DEBIT_CHANNEL_ID } : {}),
         },
@@ -166,7 +167,7 @@ export function createSmartAlertsController(deps: NotificationAlertsDeps) {
           title,
           body,
           sound: await resolveNotificationSound(),
-          color: '#D4AF37',
+          color: getActiveNotificationAccentColor(),
           data: { appInternal: true, screen: '/(tabs)/index' },
           ...(Platform.OS === 'android' ? { channelId: DEBIT_CHANNEL_ID } : {}),
         },
@@ -220,7 +221,7 @@ export function createSmartAlertsController(deps: NotificationAlertsDeps) {
           title: isDebit ? `Debit recorded: ${amountText}` : `Credit recorded: ${amountText}`,
           body: body || (isDebit ? 'Expense saved.' : 'Income saved.'),
           sound: await resolveNotificationSound(),
-          color: '#D4AF37',
+          color: getActiveNotificationAccentColor(),
           data: { appInternal: true, screen: '/(tabs)' },
           ...(Platform.OS === 'android' ? { channelId: DEBIT_CHANNEL_ID } : {}),
         },
