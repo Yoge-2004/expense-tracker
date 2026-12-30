@@ -8,7 +8,6 @@ import React, { memo } from 'react';
 import { View, TouchableOpacity, ScrollView, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { ThemedText as Text } from '../../primitives/ThemedText';
-import { SampleReceiptsPicker } from '../../capture/SampleReceiptsPicker';
 import { ParsedReceipt } from '../../../services/receipts/receiptOcr';
 import { ThemeColors, ensureColorContrast, radius } from '../../../constants/theme';
 
@@ -20,11 +19,8 @@ export interface ExpenseQuickFillCardProps {
   isScanningOcr: boolean;
   ocrSuccessData: ParsedReceipt | null;
   setOcrSuccessData: (data: ParsedReceipt | null) => void;
-  showSampleReceipts: boolean;
-  setShowSampleReceipts: (show: boolean) => void;
   handlePickReceipt: () => void;
   handlePasteBankSms: () => void;
-  handleTestSampleReceipt: (index: number) => void;
 }
 
 /** Quick-fill card for receipt OCR scan, bank SMS paste, and parsed breakdown selection. */
@@ -36,11 +32,8 @@ export const ExpenseQuickFillCard = memo(function ExpenseQuickFillCard({
   isScanningOcr,
   ocrSuccessData,
   setOcrSuccessData,
-  showSampleReceipts,
-  setShowSampleReceipts,
   handlePickReceipt,
   handlePasteBankSms,
-  handleTestSampleReceipt,
 }: ExpenseQuickFillCardProps) {
   const primaryOnCard = ensureColorContrast(c.primary, c.card, 4.5);
   const successOnCard = ensureColorContrast(c.success, c.card, 4.5);
@@ -61,7 +54,7 @@ export const ExpenseQuickFillCard = memo(function ExpenseQuickFillCard({
             Quick fill from bill or SMS
           </Text>
           <Text style={{ fontSize: 12, color: c.textMuted, marginTop: 1 }}>
-            Scan a receipt, paste a bank alert, or try a sample.
+            Scan a receipt or paste a bank alert.
           </Text>
         </View>
       </View>
@@ -118,27 +111,7 @@ export const ExpenseQuickFillCard = memo(function ExpenseQuickFillCard({
             Paste SMS
           </Text>
         </TouchableOpacity>
-
-        <TouchableOpacity
-          activeOpacity={0.8}
-          onPress={() => setShowSampleReceipts(!showSampleReceipts)}
-          style={{
-            alignItems: 'center',
-            justifyContent: 'center',
-            paddingHorizontal: 14,
-            paddingVertical: 10,
-            minHeight: 40,
-            borderRadius: radius.pill,
-            backgroundColor: c.card,
-          }}
-        >
-          <Text numberOfLines={1} style={{ fontSize: 12, fontWeight: '600', color: c.text }}>
-            Sample
-          </Text>
-        </TouchableOpacity>
       </View>
-
-      <SampleReceiptsPicker visible={showSampleReceipts} onSelect={handleTestSampleReceipt} colors={c} />
 
       {ocrSuccessData && (
         <View
