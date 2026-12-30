@@ -51,6 +51,7 @@ export interface NotificationCaptureNative {
   setCaptureBaseUrl?(baseUrl: string): void;
   clearCaptureSession?(): void;
   setCapturePreferences?(instantAlertsEnabled: boolean, soundEnabled: boolean): void;
+  setThemeAccentColor?(hexColor: string): void;
   triggerBackgroundSync?(): boolean;
   syncCachedCategories?(userId: string, categoriesJson: string): void;
   canPostNotifications?(): boolean;
