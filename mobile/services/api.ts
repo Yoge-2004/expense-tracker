@@ -157,7 +157,8 @@ export async function apiRequest<T = unknown>(
   }
 
   const retryableMethod = method === 'GET' || method === 'HEAD' || method === 'OPTIONS';
-  if (response.status === 503 && retryableMethod && attempt < MAX_RETRIES) {
+  const retryableStatus = response.status === 502 || response.status === 503 || response.status === 504;
+  if (retryableStatus && retryableMethod && attempt < MAX_RETRIES) {
     await waitForRetry(RETRY_DELAY_MS * (attempt + 1), externalSignal, endpoint, method);
     return apiRequest(endpoint, options, attempt + 1);
   }
