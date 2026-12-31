@@ -3,6 +3,7 @@
  * @description Server-backed background export/import job polling, panel rendering, and resumable export runner.
  * @exports createTransferJobsController
  */
+import { resourcesAffectedBy } from "../../services/finance-service.js";
 
 export function createTransferJobsController({
   finance,
@@ -12,6 +13,10 @@ export function createTransferJobsController({
   refreshData,
 }) {
   let transferPollTimer = null;
+  let refreshSequence = 0;
+  let pollController = new AbortController();
+  // Recreated when the page is restored from the back/forward cache so waits started afterwards are not pre-aborted.
+  let transferWaitController = new AbortController();
   const knownCompletedImports = new Set();
 
   function ensureTransferPanel() {
@@ -76,7 +81,11 @@ export function createTransferJobsController({
         const jobId = btn.getAttribute("data-bg-download");
         const fname = btn.getAttribute("data-bg-name") || "export.bin";
         try {
-          const blob = await finance.downloadTransferJob(jobId);
+          const result = await finance.downloadTransferJobToFile
+            ? await finance.downloadTransferJobToFile(jobId, fname)
+            : { blob: await finance.downloadTransferJob(jobId) };
+          if (result?.saved || result?.cancelled) return;
+          const blob = result?.blob ?? result;
           const ext = (fname.split(".").pop() || "bin").toLowerCase();
           await openReportPreview({ title: fname, kind: ext, content: blob, filename: fname });
         } catch (err) {
@@ -98,9 +107,12 @@ export function createTransferJobsController({
   }
 
   async function refreshTransferJobs() {
-    if (typeof finance.listTransferJobs !== "function") return;
+    if (typeof finance.listTransferJobs !== "function" || document.hidden) return;
+    if (pollController.signal.aborted) pollController = new AbortController();
+    const sequence = ++refreshSequence;
     try {
-      const jobs = await finance.listTransferJobs();
+      const jobs = await finance.listTransferJobs({ signal: pollController.signal });
+      if (sequence !== refreshSequence || pollController.signal.aborted) return;
       if (!Array.isArray(jobs)) return;
       renderTransferJobs(jobs);
       const hasActive = jobs.some((j) => j.status === "QUEUED" || j.status === "RUNNING");
@@ -113,12 +125,21 @@ export function createTransferJobsController({
       for (const j of jobs) {
         if (j.type === "IMPORT" && j.status === "COMPLETED" && !knownCompletedImports.has(j.jobId)) {
           knownCompletedImports.add(j.jobId);
-          refreshData();
+          refreshData(resourcesAffectedBy(j.scope));
         }
       }
     } catch {
       // Server may not expose /api/transfers yet; stay silent.
     }
+  }
+
+  function stopTransferPolling() {
+    refreshSequence++;
+    if (transferPollTimer) {
+      clearInterval(transferPollTimer);
+      transferPollTimer = null;
+    }
+    pollController.abort();
   }
 
   async function runResumableExport({ scope, format, from = "", to = "", fallbackFn, title, filename }) {
@@ -127,7 +148,10 @@ export function createTransferJobsController({
         const job = await finance.startExportJob({ scope, format, from, to });
         toast.show("Export started in background — safe to close tab");
         void refreshTransferJobs();
-        const done = await finance.waitForTransferJob(job.jobId, { onProgress: () => { void refreshTransferJobs(); } });
+        const done = await finance.waitForTransferJob(job.jobId, {
+          signal: transferWaitController.signal,
+          onProgress: () => { void refreshTransferJobs(); },
+        });
         void refreshTransferJobs();
         if (done?.status === "COMPLETED" && done.downloadReady) {
           const blob = await finance.downloadTransferJob(done.jobId);
@@ -141,16 +165,29 @@ export function createTransferJobsController({
         }
         throw new Error(done?.error || "Background export failed");
       } catch (err) {
+        // The page is being hidden or unloaded; the server-side job keeps running and stays listed in the panel.
+        if (err?.name === "AbortError") return;
         if (err?.status !== 404 && err?.status !== 405 && err?.status !== 501) throw err;
       }
     }
     await fallbackFn();
   }
 
-  window.addEventListener("beforeunload", () => {
-    if (transferPollTimer) {
-      clearInterval(transferPollTimer);
-      transferPollTimer = null;
+  window.addEventListener("pagehide", () => {
+    stopTransferPolling();
+    transferWaitController.abort();
+  });
+  window.addEventListener("pageshow", (event) => {
+    if (!event?.persisted) return;
+    transferWaitController = new AbortController();
+    pollController = new AbortController();
+    void refreshTransferJobs();
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) stopTransferPolling();
+    else {
+      pollController = new AbortController();
+      void refreshTransferJobs();
     }
   });
 
@@ -158,5 +195,7 @@ export function createTransferJobsController({
     refreshTransferJobs,
     runResumableExport,
     markCompletedImport: (jobId) => knownCompletedImports.add(jobId),
+    /** Abort signal for foreground waits; renewed after a back/forward-cache restore. */
+    get waitSignal() { return transferWaitController.signal; },
   };
 }

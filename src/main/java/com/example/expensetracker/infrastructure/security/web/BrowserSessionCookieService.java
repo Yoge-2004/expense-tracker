@@ -132,9 +132,9 @@ public class BrowserSessionCookieService {
                 .httpOnly(false).secure(secure).sameSite("Lax").path("/").maxAge(Duration.ZERO).build().toString());
     }
 
-    /** Removes lite. */
+    /** Removes the {@code /lite} session cookie using the same {@code Secure} decision it was issued with. */
     public void clearLite(HttpServletRequest request, HttpServletResponse response) {
-        boolean secure = isHttpsRequest(request);
+        boolean secure = resolveSecureFlag(request);
         response.addHeader("Set-Cookie", ResponseCookie.from(LITE_SESSION_COOKIE, "")
                 .httpOnly(true).secure(secure).sameSite("Lax").path("/lite").maxAge(Duration.ZERO).build().toString());
     }
@@ -167,7 +167,14 @@ public class BrowserSessionCookieService {
         return csrfTokenSigner.isDoubleSubmitValid(sessionToken, submittedToken, cookieToken, jwtSecret);
     }
 
-    private boolean resolveSecureFlag(HttpServletRequest request) {
+    /**
+     * Single source of truth for the {@code Secure} attribute of every session cookie:
+     * {@code true} when {@code app.auth.cookie-secure} is enabled (the default) or the request is HTTPS.
+     *
+     * @param request the current request (may be {@code null})
+     * @return whether session cookies must carry {@code Secure}
+     */
+    public boolean resolveSecureFlag(HttpServletRequest request) {
         return secureCookies || isHttpsRequest(request);
     }
 

@@ -95,7 +95,7 @@ export function initProfileSecurity({
       soundFx.notify();
       toast.show("Test alert sent");
       void notificationsPlugin.showBrowserNotification("ExpenseTracker PRO", "Test alert from Profile & Security.");
-      refreshData();
+      refreshData(["notifications"]);
     } catch (err) {
       toast.error(err.message);
     }

@@ -16,7 +16,7 @@ const STUBS = {
   "three.module.min.js": `
     class Vec3 { set(x, y, z) { this.x = x; this.y = y; this.z = z; } }
     class Obj { constructor() { this.position = { x: 0, y: 0, z: 0, set(a,b,c){this.x=a;this.y=b;this.z=c;} }; this.rotation = { x: 0, y: 0, z: 0 }; this.children = []; } add(...xs) { this.children.push(...xs); } lookAt() {} }
-    export class WebGLRenderer { constructor() { this.disposed = false; } setPixelRatio() {} setSize() {} render() {} dispose() { this.disposed = true; } }
+    export class WebGLRenderer { constructor() { this.disposed = false; } setPixelRatio() {} setSize() {} render() {} dispose() { this.disposed = true; } forceContextLoss() { this.lost = true; } }
     export class Scene extends Obj {}
     export class PerspectiveCamera extends Obj { updateProjectionMatrix() {} }
     export class AmbientLight extends Obj {}
@@ -142,7 +142,8 @@ test("AllocationRing3D: computes largest-remainder 100% segments, updates HUD/le
   assert.match(hudV.textContent, /3/); assert.match(legend.innerHTML, /FOOD/);
   legend.emit("click", { target: { closest: (s) => (s === "[data-ring-cat]" ? { dataset: { ringCat: "FOOD" } } : null) } });
   assert.deepEqual(emitted, [["ring:filter", "FOOD"]]);
-  ring.dispose(); assert.equal(ring._disposed, true);
+  const renderer = ring._renderer;
+  ring.dispose(); assert.equal(ring._disposed, true); assert.equal(renderer.lost, true);
   if (!hadToSorted) delete Array.prototype.toSorted;
   globalThis.document = origDoc; globalThis.window = origWin; globalThis.requestAnimationFrame = origRAF; globalThis.cancelAnimationFrame = origCAF; globalThis.getComputedStyle = origGCS;
 });

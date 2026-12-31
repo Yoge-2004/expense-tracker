@@ -47,6 +47,7 @@ public class AdminUserServiceImpl implements AdminUserService {
     private final ExpenseRepository expenseRepository;
     private final IncomeRepository incomeRepository;
     private final DeviceTokenRepository deviceTokenRepository;
+    private final AdminAuthorizationPolicy authorizationPolicy;
     private final AdminUserProvisioningHelper provisioningHelper;
     private final AdminUserGovernanceHelper governanceHelper;
 
@@ -85,6 +86,7 @@ public class AdminUserServiceImpl implements AdminUserService {
         AdminMetricsService validMetrics = Objects.requireNonNull(metricsService, "metricsService must not be null");
         PasswordEncoder validEncoder = Objects.requireNonNull(passwordEncoder, "passwordEncoder must not be null");
         AdminAuthorizationPolicy validPolicy = Objects.requireNonNull(authorizationPolicy, "authorizationPolicy must not be null");
+        this.authorizationPolicy = validPolicy;
         Clock resolvedClock = clock != null ? clock : Clock.systemUTC();
 
         this.governanceHelper = new AdminUserGovernanceHelper(
@@ -148,10 +150,13 @@ public class AdminUserServiceImpl implements AdminUserService {
 
     @Override
     @Transactional(readOnly = true)
-    public AdminUserDetailDto getUserDetails(Long targetUserId) {
+    public AdminUserDetailDto getUserDetails(Long targetUserId, User actor) {
         Objects.requireNonNull(targetUserId, "targetUserId must not be null");
         User u = userRepository.findById(targetUserId)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found with id=" + targetUserId));
+        // Same hierarchy as every other per-user admin action: an ADMIN must not be able to read
+        // a SUPER_ADMIN's or a peer ADMIN's financial totals and PIN-lockout state.
+        authorizationPolicy.requireCanManage(actor, u);
 
         long expenses = expenseRepository.countByUser(u);
         long incomes = incomeRepository.countByUser(u);

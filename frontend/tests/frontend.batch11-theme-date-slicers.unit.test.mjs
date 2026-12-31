@@ -208,6 +208,18 @@ test("SlicersBar: mounts advanced controls, filters across dimensions, sorts, an
   };
   const events = [];
   const sb = new SlicersBar({ emit: (e, s) => events.push([e, { ...s }]) });
+  const flowPill = {
+    dataset: { dim: "flow", val: "outflows" },
+    classList: makeEl("button").classList,
+    setAttribute(k, v) { this[k] = v; },
+  };
+  bar._qa = (selector) => selector.includes('data-dim="flow"') ? [flowPill] : [];
+  bar.emit("click", {
+    target: { closest: (selector) => selector === ".slicer-pill[data-dim]" ? flowPill : null },
+  });
+  assert.equal(events.at(-1)[1].changed, "flow");
+  assert.equal(flowPill["aria-pressed"], "true");
+  sb.state.flow = "all";
   const now = new Date();
   const curYm = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
   const snap = {
@@ -240,8 +252,12 @@ test("SlicersBar: mounts advanced controls, filters across dimensions, sorts, an
   sb.state.withNotes = true;
   assert.equal(sb.apply(snap).recurring.length, 0);
 
+  sb.state = { ...sb._defaultState(), fromDate: `${curYm}-04` };
+  assert.equal(sb.apply({ expenses: [{ amount: 1 }], incomes: [] }).expenses.length, 0);
+
   bar.emit("click", { target: { closest: (s) => (s === "[data-reset-slicers]" ? {} : null) } });
   assert.equal(sb.state.largeOnly, false);
-  assert.equal(events.length, 1);
+  assert.equal(events.length, 2);
+  assert.equal(events.at(-1)[1].changed, "reset");
   globalThis.document = origDoc;
 });

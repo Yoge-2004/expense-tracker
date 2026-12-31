@@ -16,6 +16,39 @@ import {
 
 export { canonicalCategoryKey };
 
+export function createLatestRequestGuard() {
+  let latest = 0;
+  return {
+    next() { return ++latest; },
+    isCurrent(sequence) { return sequence === latest; },
+  };
+}
+
+const RESOURCE_EFFECTS = Object.freeze({
+  expense: ["expenses", "budgets", "notifications"],
+  expenses: ["expenses", "budgets", "notifications"],
+  "recurring-expense": ["expenses", "recurring", "budgets", "notifications"],
+  recurringexpense: ["expenses", "recurring", "budgets", "notifications"],
+  recurring: ["expenses", "recurring", "budgets", "notifications"],
+  income: ["incomes"],
+  incomes: ["incomes"],
+  statement: ["expenses", "incomes", "budgets", "notifications"],
+  bank: ["expenses", "incomes", "budgets", "notifications"],
+  "bank-statement": ["expenses", "incomes", "budgets", "notifications"],
+  loan: ["loans", "loanMetrics", "notifications"],
+  loans: ["loans", "loanMetrics", "notifications"],
+  budgets: ["budgets"],
+  goals: ["goals"],
+  categories: ["categories"],
+  notifications: ["notifications"],
+  loanmetrics: ["loanMetrics"],
+});
+
+export function resourcesAffectedBy(kind) {
+  const key = String(kind ?? "").trim().toLowerCase();
+  return RESOURCE_EFFECTS[key] ? [...RESOURCE_EFFECTS[key]] : null;
+}
+
 /**
  * High-level API façade orchestrating expenses, incomes, budgets, savings goals, loans,
  * recurring rules, ML classification, and async export/import transfer jobs.
@@ -24,32 +57,56 @@ export class FinanceService {
   constructor(http, session) { this._http = http; this._session = session; }
   get uid() { return this._session.userId; }
 
-  async loadAll() {
+  async loadAll(resources = null) {
     const u = this.uid;
-    const [expenses, incomes, budgets, goals, loans, recurring, categories, notifications, loanMetrics] = await Promise.all([
-      this._http.get(`/api/expenses/user/${u}`).catch(() => []),
-      this._http.get(`/api/incomes/user/${u}`).catch(() => []),
-      this._http.get(`/api/expenses/budget/status/user/${u}`).catch(() => []),
-      this._http.get(`/api/savings/goals/user/${u}`).catch(() => []),
-      this._http.get(`/api/loans/user/${u}`).catch(() => []),
-      this._http.get(`/api/expenses/recurring/user/${u}`).catch(() => []),
-      Promise.all([
-        this._http.get(`/api/categories/user/${u}`).catch(() => []),
-        this._http.get("/api/categories/global").catch(() => []),
-      ]).then(([uC, gC]) => mergeAndDedupeCategories(uC, gC)),
-      this._http.get(`/api/notifications/user/${u}`).catch(() => []),
-      this._http.get(`/api/loans/metrics/user/${u}`).catch(() => null),
-    ]);
+    const list = (value) => {
+      if (!Array.isArray(value)) throw new TypeError("The server returned an invalid list.");
+      return value;
+    };
+    const sources = {
+      expenses: () => this._http.get(`/api/expenses/user/${u}`),
+      incomes: () => this._http.get(`/api/incomes/user/${u}`),
+      budgets: () => this._http.get(`/api/expenses/budget/status/user/${u}`),
+      goals: () => this._http.get(`/api/savings/goals/user/${u}`),
+      loans: () => this._http.get(`/api/loans/user/${u}`),
+      recurring: () => this._http.get(`/api/expenses/recurring/user/${u}`),
+      categories: async () => {
+        const [userResult, globalResult] = await Promise.allSettled([
+          this._http.get(`/api/categories/user/${u}`),
+          this._http.get("/api/categories/global"),
+        ]);
+        if (userResult.status === "rejected" && globalResult.status === "rejected") {
+          throw userResult.reason || globalResult.reason;
+        }
+        const userCategories = userResult.status === "fulfilled" ? list(userResult.value) : [];
+        const globalCategories = globalResult.status === "fulfilled" ? list(globalResult.value) : [];
+        if (userResult.status === "rejected" || globalResult.status === "rejected") {
+          const failed = [userResult, globalResult].filter((result) => result.status === "rejected");
+          const error = new Error(failed.map((result) => result.reason?.message || "A category source failed.").join("; "));
+          error.partialValue = mergeAndDedupeCategories(userCategories, globalCategories);
+          throw error;
+        }
+        return mergeAndDedupeCategories(userCategories, globalCategories);
+      },
+      notifications: () => this._http.get(`/api/notifications/user/${u}`),
+      loanMetrics: () => this._http.get(`/api/loans/metrics/user/${u}`),
+    };
+    const selected = resources == null ? Object.keys(sources) : [...new Set(resources)].filter((name) => sources[name]);
+    const entries = await Promise.all(selected.map(async (name) => {
+      try {
+        const value = await sources[name]();
+        return [name, { value: name === "loanMetrics" ? value : list(value), status: "success", error: null }];
+      } catch (error) {
+        return [name, {
+          value: error?.partialValue ?? (name === "loanMetrics" ? null : []),
+          status: "error",
+          error: error?.message || "Unable to load this resource.",
+        }];
+      }
+    }));
     return {
-      expenses: Array.isArray(expenses) ? expenses : [],
-      incomes: Array.isArray(incomes) ? incomes : [],
-      budgets: Array.isArray(budgets) ? budgets : [],
-      goals: Array.isArray(goals) ? goals : [],
-      loans: Array.isArray(loans) ? loans : [],
-      recurring: Array.isArray(recurring) ? recurring : [],
-      categories: Array.isArray(categories) ? categories : [],
-      notifications: Array.isArray(notifications) ? notifications : [],
-      loanMetrics: loanMetrics || null,
+      ...Object.fromEntries(entries.map(([name, result]) => [name, result.value])),
+      loadState: Object.fromEntries(entries.map(([name, result]) => [name, { status: result.status, error: result.error }])),
     };
   }
 
@@ -133,20 +190,47 @@ export class FinanceService {
     const params = new URLSearchParams({ kind, format: fmt });
     return this._http.upload(`/api/transfers/user/${this.uid}/imports?${params.toString()}`, fd);
   }
-  listTransferJobs() { return this._http.get(`/api/transfers/user/${this.uid}/jobs`); }
-  getTransferJob(jobId) { return this._http.get(`/api/transfers/user/${this.uid}/jobs/${encodeURIComponent(jobId)}`); }
+  listTransferJobs(options = {}) { return this._http.get(`/api/transfers/user/${this.uid}/jobs`, options); }
+  getTransferJob(jobId, options = {}) { return this._http.get(`/api/transfers/user/${this.uid}/jobs/${encodeURIComponent(jobId)}`, options); }
   downloadTransferJob(jobId) { return this._http.download(`/api/transfers/user/${this.uid}/jobs/${encodeURIComponent(jobId)}/download`); }
+  async downloadTransferJobToFile(jobId, filename) {
+    const url = `/api/transfers/user/${this.uid}/jobs/${encodeURIComponent(jobId)}/download`;
+    return this._http.downloadToFile
+      ? this._http.downloadToFile(url, filename)
+      : { saved: false, blob: await this._http.download(url) };
+  }
   cancelTransferJob(jobId) { return this._http.del(`/api/transfers/user/${this.uid}/jobs/${encodeURIComponent(jobId)}`); }
   async waitForTransferJob(jobId, { pollMs = 1200, maxWaitMs = 180_000, onProgress = null, signal = null } = {}) {
+    const abortError = () => typeof DOMException === "function"
+      ? new DOMException("Polling aborted", "AbortError")
+      : Object.assign(new Error("Polling aborted"), { name: "AbortError" });
+    const wait = (ms) => new Promise((resolve, reject) => {
+      if (signal?.aborted) {
+        reject(abortError());
+        return;
+      }
+      const timer = setTimeout(() => {
+        signal?.removeEventListener("abort", onAbort);
+        resolve();
+      }, ms);
+      const onAbort = () => {
+        clearTimeout(timer);
+        signal.removeEventListener("abort", onAbort);
+        reject(abortError());
+      };
+      signal?.addEventListener("abort", onAbort, { once: true });
+    });
     const deadline = Date.now() + maxWaitMs;
     while (Date.now() < deadline) {
-      if (signal?.aborted) throw new DOMException("Polling aborted", "AbortError");
-      const job = await this.getTransferJob(jobId);
+      if (signal?.aborted) throw abortError();
+      const job = await this.getTransferJob(jobId, signal ? { signal } : {});
+      if (signal?.aborted) throw abortError();
       if (typeof onProgress === "function") onProgress(job);
       if (job?.status === "COMPLETED" || job?.status === "FAILED" || job?.status === "CANCELLED") return job;
-      await new Promise((resolve) => setTimeout(resolve, pollMs));
+      await wait(pollMs);
     }
-    return this.getTransferJob(jobId);
+    if (signal?.aborted) throw abortError();
+    return this.getTransferJob(jobId, signal ? { signal } : {});
   }
 
   // Monthly Reports

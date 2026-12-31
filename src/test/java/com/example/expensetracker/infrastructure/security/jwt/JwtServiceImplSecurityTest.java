@@ -12,6 +12,10 @@ import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.test.util.ReflectionTestUtils;
 import com.example.expensetracker.domain.user.security.CustomUserDetails;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.List;
@@ -40,6 +44,15 @@ class JwtServiceImplSecurityTest {
 
     private static JwtServiceImpl service(String secret, long expirationMs) {
         JwtServiceImpl s = new JwtServiceImpl();
+        ReflectionTestUtils.setField(s, "secretKey", secret);
+        ReflectionTestUtils.setField(s, "jwtExpiration", expirationMs);
+        s.init();
+        return s;
+    }
+
+    /** Builds a service whose issuance AND validation both run on a fixed clock at {@code now}. */
+    private static JwtServiceImpl serviceAt(String secret, long expirationMs, Instant now) {
+        JwtServiceImpl s = new JwtServiceImpl(Clock.fixed(now, ZoneOffset.UTC), null, List.of());
         ReflectionTestUtils.setField(s, "secretKey", secret);
         ReflectionTestUtils.setField(s, "jwtExpiration", expirationMs);
         s.init();
@@ -179,6 +192,20 @@ class JwtServiceImplSecurityTest {
             String token = s.generateToken("a@b.com");
             assertThrows(ExpiredJwtException.class,
                     () -> s.isTokenValid(token, user("a@b.com", true, true, true, true)));
+        }
+
+        @Test
+        @DisplayName("exp is evaluated against the injected Clock, not the system clock")
+        void expiryUsesInjectedClock() {
+            String secret = b64(32);
+            Instant issued = Instant.parse("2020-01-01T00:00:00Z");
+            JwtServiceImpl issuer = serviceAt(secret, ONE_HOUR, issued);
+            String token = issuer.generateToken("a@b.com");
+            // Would throw ExpiredJwtException if the parser consulted the (much later) system clock.
+            assertEquals("a@b.com", issuer.extractUsername(token));
+
+            JwtServiceImpl twoHoursLater = serviceAt(secret, ONE_HOUR, issued.plus(2, ChronoUnit.HOURS));
+            assertThrows(ExpiredJwtException.class, () -> twoHoursLater.extractUsername(token));
         }
     }
 
@@ -330,11 +357,24 @@ class JwtServiceImplSecurityTest {
         }
 
         @Test
-        @DisplayName("a legacy token without a uid claim remains valid when subject and revocation checks pass")
-        void legacyTokenWithoutUidRemainsValid() {
-            JwtServiceImpl s = service(b64(32), ONE_HOUR);
+        @DisplayName("a legacy uid-less token issued BEFORE the uid-binding cutoff stays valid until it expires")
+        void legacyUidlessTokenBeforeCutoffRemainsValid() {
+            Instant beforeCutoff = JwtServiceImpl.UID_BINDING_CUTOFF.minus(6, ChronoUnit.DAYS);
+            JwtServiceImpl s = serviceAt(b64(32), ONE_HOUR, beforeCutoff);
             String legacyToken = s.generateToken("legacy@example.com");
             assertTrue(s.isTokenValid(legacyToken, accountWithId(42L, "legacy@example.com")));
+        }
+
+        @Test
+        @DisplayName("a uid-less token issued AFTER the uid-binding cutoff is rejected for an account with an ID")
+        void uidlessTokenAfterCutoffRejected() {
+            Instant afterCutoff = JwtServiceImpl.UID_BINDING_CUTOFF.plus(1, ChronoUnit.MINUTES);
+            JwtServiceImpl s = serviceAt(b64(32), ONE_HOUR, afterCutoff);
+            String uidless = s.generateToken("reused@example.com");
+            assertFalse(s.isTokenValid(uidless, accountWithId(11L, "reused@example.com")));
+            // The same instant, but uid-bound, is accepted: the rejection is about the missing claim.
+            assertTrue(s.isTokenValid(s.generateToken(11L, "reused@example.com"),
+                    accountWithId(11L, "reused@example.com")));
         }
     }
 }

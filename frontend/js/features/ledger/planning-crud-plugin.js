@@ -66,13 +66,13 @@ export function initPlanningCrud({
       burstConfetti();
       soundFx.chime();
       toast.show(incId ? "Inflow updated" : "Inflow recorded");
-      refreshData();
+      refreshData(["incomes"]);
     } catch (err) {
       toast.error(err.message);
     }
   });
   bus.on("income:delete", async (id) => {
-    try { await finance.deleteIncome(id); toast.show("Inflow deleted"); refreshData(); }
+    try { await finance.deleteIncome(id); toast.show("Inflow deleted"); refreshData(["incomes"]); }
     catch (err) { toast.error(err.message); }
   });
   bus.on("income:edit", (id) => {
@@ -110,13 +110,13 @@ export function initPlanningCrud({
       modal.close("budgetModal");
       e.target.reset();
       toast.show("Budget saved");
-      refreshData();
+      refreshData(["budgets"]);
     } catch (err) {
       toast.error(err.message);
     }
   });
   bus.on("budget:delete", async (id) => {
-    try { await finance.deleteBudget(id); toast.show("Budget removed"); refreshData(); }
+    try { await finance.deleteBudget(id); toast.show("Budget removed"); refreshData(["budgets"]); }
     catch (err) { toast.error(err.message); }
   });
 
@@ -140,7 +140,7 @@ export function initPlanningCrud({
       modal.close("goalModal");
       e.target.reset();
       toast.show(gId ? "Goal updated" : "Goal created");
-      refreshData();
+      refreshData(["goals"]);
     } catch (err) {
       toast.error(err.message);
     }
@@ -175,13 +175,13 @@ export function initPlanningCrud({
       burstConfetti();
       soundFx.chime();
       toast.show("Deposit added!");
-      refreshData();
+      refreshData(["goals"]);
     } catch (err) {
       toast.error(err.message);
     }
   });
   bus.on("goal:delete", async (id) => {
-    try { await finance.deleteGoal(id); toast.show("Goal deleted"); refreshData(); }
+    try { await finance.deleteGoal(id); toast.show("Goal deleted"); refreshData(["goals"]); }
     catch (err) { toast.error(err.message); }
   });
 
@@ -210,7 +210,7 @@ export function initPlanningCrud({
       modal.close("loanModal");
       e.target.reset();
       toast.show("Loan saved");
-      refreshData();
+      refreshData(["loans", "loanMetrics"]);
     } catch (err) {
       toast.error(err.message);
     }
@@ -234,11 +234,11 @@ export function initPlanningCrud({
     modal.open("loanModal");
   });
   bus.on("loan:settle", async (id) => {
-    try { await finance.settleLoan(id); burstConfetti(); soundFx.chime(); toast.show("Loan settled"); refreshData(); }
+    try { await finance.settleLoan(id); burstConfetti(); soundFx.chime(); toast.show("Loan settled"); refreshData(["loans", "loanMetrics"]); }
     catch (err) { toast.error(err.message); }
   });
   bus.on("loan:delete", async (id) => {
-    try { await finance.deleteLoan(id); toast.show("Loan deleted"); refreshData(); }
+    try { await finance.deleteLoan(id); toast.show("Loan deleted"); refreshData(["loans", "loanMetrics"]); }
     catch (err) { toast.error(err.message); }
   });
 }

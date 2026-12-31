@@ -33,7 +33,7 @@ async function loadBrowserEsm(relPath) {
 }
 
 const { resolveApiBase, setApiBase, buildApiUrl, LOCAL_BACKEND, CLOUD_FALLBACK } = await loadBrowserEsm("core/api-config.js");
-const { FinanceService } = await loadBrowserEsm("services/finance-service.js");
+const { FinanceService, resourcesAffectedBy } = await loadBrowserEsm("services/finance-service.js");
 const { formatExcelNumber, ooxmlColorToCss, unzipEntries } = await loadBrowserEsm("ui/reports/xlsx-styles.js");
 
 function withGlobals(overrides, fn) {
@@ -108,8 +108,10 @@ test("api-config resolves origins across hosts, overrides, and rejects unsafe sc
     setApiBase("javascript:alert(1)");
     assert.equal(store.getItem("et_api_base_url"), null);
     setApiBase("https://api.example.com///");
-    assert.equal(resolveApiBase(), "https://api.example.com");
-    assert.equal(buildApiUrl("/api/ping"), "https://api.example.com/api/ping");
+    assert.equal(resolveApiBase(), "");
+    setApiBase(`${CLOUD_FALLBACK}///`);
+    assert.equal(resolveApiBase(), CLOUD_FALLBACK);
+    assert.equal(buildApiUrl("/api/ping"), `${CLOUD_FALLBACK}/api/ping`);
     setApiBase("");
     assert.equal(store.getItem("et_api_base_url"), null);
   });
@@ -163,8 +165,14 @@ test("FinanceService loadAll degrades partial failures and routes imports/export
     const svc = new FinanceService(http, { userId: 7, currency: "INR" });
     const data = await svc.loadAll();
     assert.deepEqual(data.incomes, []);
+    assert.deepEqual(data.loadState.incomes, { status: "error", error: "down" });
+    assert.deepEqual(data.loadState.expenses, { status: "success", error: null });
     assert.deepEqual(data.loanMetrics, { totalDebt: 500 });
     assert.equal(data.categories.length >= 1, true);
+
+    urls.length = 0;
+    await svc.loadAll(["expenses"]);
+    assert.deepEqual(urls, ["/api/expenses/user/7"]);
 
     await svc.importFile("statement", { name: "bank.csv" });
     await svc.importFile("expenses", { name: "exp.xlsx" });
@@ -177,6 +185,15 @@ test("FinanceService loadAll degrades partial failures and routes imports/export
     assert.ok(urls.includes("UPLOAD:/api/incomes/user/7/import/json"));
     assert.ok(urls.includes("DL:/api/reports/user/7/export/range/pdf?from=2026-01-01&to=2026-03-31&currency=INR"));
     assert.ok(urls.includes("/api/reports/monthly/user/7?year=2026&month=12"));
+  });
+
+  test("resourcesAffectedBy maps expense, recurring, statement, and loan imports safely", () => {
+    assert.deepEqual(resourcesAffectedBy("expense"), ["expenses", "budgets", "notifications"]);
+    assert.deepEqual(resourcesAffectedBy("recurring-expense"), ["expenses", "recurring", "budgets", "notifications"]);
+    assert.deepEqual(resourcesAffectedBy("statement"), ["expenses", "incomes", "budgets", "notifications"]);
+    assert.deepEqual(resourcesAffectedBy("loan"), ["loans", "loanMetrics", "notifications"]);
+    assert.deepEqual(resourcesAffectedBy("income"), ["incomes"]);
+    assert.equal(resourcesAffectedBy("unexpected-kind"), null);
   });
 });
 

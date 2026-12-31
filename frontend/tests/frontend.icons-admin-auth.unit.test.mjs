@@ -172,6 +172,70 @@ test("AuthService: covers login, Google OAuth, register auto-login, recovery, an
   assert.equal(svc._bytesToB64u(svc._b64uToBytes("AQI")), "AQI");
 });
 
+test("AuthService opts into HttpOnly sessions only for same-origin browser APIs", async () => {
+  const previousWindow = globalThis.window;
+  const previousStorage = globalThis.localStorage;
+  Object.defineProperty(globalThis, "window", {
+    configurable: true,
+    value: { location: { href: "http://localhost:8080/index.html", origin: "http://localhost:8080", hostname: "localhost", port: "8080", protocol: "http:" } },
+  });
+  Object.defineProperty(globalThis, "localStorage", {
+    configurable: true,
+    value: { getItem: () => null, setItem() {}, removeItem() {} },
+  });
+  try {
+    const http = makeHttpSpy(async () => ({ userId: 7, name: "Browser User" }));
+    const session = makeSessionSpy();
+    await new AuthService(http, session).login("u@example.test", "pw");
+    assert.deepEqual(http.calls[0].headers, { "X-Browser-Session": "1" });
+    assert.equal(session.saved[0].res.userId, 7);
+    assert.equal(session.saved[0].res.token, undefined);
+  } finally {
+    if (previousWindow) Object.defineProperty(globalThis, "window", { configurable: true, value: previousWindow });
+    else delete globalThis.window;
+    if (previousStorage) Object.defineProperty(globalThis, "localStorage", { configurable: true, value: previousStorage });
+    else delete globalThis.localStorage;
+  }
+});
+
+test("AuthService does not replace stored auth when cookie exchange returns no profile identity", async () => {
+  const previousWindow = globalThis.window;
+  const previousLocalStorage = globalThis.localStorage;
+  const previousSessionStorage = globalThis.sessionStorage;
+  Object.defineProperty(globalThis, "window", {
+    configurable: true,
+    value: { location: { href: "http://localhost:5500/index.html", origin: "http://localhost:5500", hostname: "localhost", port: "5500", protocol: "http:" } },
+  });
+  Object.defineProperty(globalThis, "localStorage", {
+    configurable: true,
+    value: { getItem: () => null },
+  });
+  Object.defineProperty(globalThis, "sessionStorage", {
+    configurable: true,
+    value: { getItem: (key) => key === "userId" ? "7" : null },
+  });
+  try {
+    const http = makeHttpSpy(async (_method, url) => (
+      url === "/api/auth/login" ? { token: "legacy-jwt", userId: 7 } : {}
+    ));
+    const session = makeSessionSpy();
+    const auth = new AuthService(http, session);
+    await auth.login("u@example.test", "pw", false);
+    assert.equal(session.saved.length, 1);
+    assert.equal(session.saved[0].res.token, "legacy-jwt");
+    assert.equal(session.saved[0].opts.rememberMe, false);
+    assert.equal(await auth.migrateLegacySession(), false);
+    assert.equal(session.saved.length, 1);
+  } finally {
+    if (previousWindow) Object.defineProperty(globalThis, "window", { configurable: true, value: previousWindow });
+    else delete globalThis.window;
+    if (previousLocalStorage) Object.defineProperty(globalThis, "localStorage", { configurable: true, value: previousLocalStorage });
+    else delete globalThis.localStorage;
+    if (previousSessionStorage) Object.defineProperty(globalThis, "sessionStorage", { configurable: true, value: previousSessionStorage });
+    else delete globalThis.sessionStorage;
+  }
+});
+
 test("AuthService: passkeyLogin handles unsupported browser, errors, cancellation, and success", async () => {
   const prevWin = globalThis.window;
   const prevNav = globalThis.navigator;

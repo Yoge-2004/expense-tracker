@@ -15,6 +15,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
@@ -142,6 +143,51 @@ class TransferJobServiceTest {
         }
         List<TransferJobDto> listed = service.listJobs(1L);
         assertThat(listed.size()).isLessThanOrEqualTo(TransferJobService.MAX_JOBS_PER_USER);
+    }
+
+    @Test
+    @DisplayName("Rejects new jobs once MAX_ACTIVE_JOBS_PER_USER are queued or running, and accepts again after one finishes")
+    void boundsActiveJobsPerUser() throws Exception {
+        CountDownLatch release = new CountDownLatch(1);
+        when(exportService.exportExpensesToCsv(alice)).thenAnswer(inv -> {
+            release.await(5, TimeUnit.SECONDS);
+            return "x".getBytes(StandardCharsets.UTF_8);
+        });
+
+        List<String> ids = new ArrayList<>();
+        for (int i = 0; i < TransferJobService.MAX_ACTIVE_JOBS_PER_USER; i++) {
+            ids.add(service.submitExportJob(alice, "expenses", "csv", null, null, "INR").jobId());
+        }
+        assertThatThrownBy(() -> service.submitExportJob(alice, "expenses", "csv", null, null, "INR"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("in progress");
+        MockMultipartFile file = new MockMultipartFile(
+                "file", "expenses.csv", "text/csv", "a,b\n".getBytes(StandardCharsets.UTF_8));
+        assertThatThrownBy(() -> service.submitImportJob(alice, "expenses", "csv", file))
+                .isInstanceOf(IllegalStateException.class);
+
+        // Another user is unaffected by Alice's active jobs.
+        when(exportService.exportExpensesToCsv(bob)).thenReturn("y".getBytes(StandardCharsets.UTF_8));
+        TransferJobDto bobJob = service.submitExportJob(bob, "expenses", "csv", null, null, "USD");
+        assertThat(bobJob.jobId()).isNotBlank();
+
+        release.countDown();
+        for (String id : ids) {
+            awaitTerminal(1L, id);
+        }
+        TransferJobDto afterwards = service.submitExportJob(alice, "expenses", "csv", null, null, "INR");
+        assertThat(afterwards.jobId()).isNotBlank();
+    }
+
+    @Test
+    @DisplayName("Internal exception messages are not exposed to clients; validation messages are")
+    void clientSafeMessageHidesInternals() {
+        assertThat(TransferJobRunner.clientSafeMessage(
+                new RuntimeException("could not execute statement; SQL [insert into expense ...]"), "Import failed"))
+                .isEqualTo("Import failed");
+        assertThat(TransferJobRunner.clientSafeMessage(
+                new IllegalArgumentException("Row 3: amount must be positive"), "Import failed"))
+                .contains("amount must be positive");
     }
 
     private TransferJobDto awaitTerminal(Long userId, String jobId) throws InterruptedException {

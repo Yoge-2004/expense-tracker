@@ -19,8 +19,11 @@ import com.example.expensetracker.domain.user.repository.UserRepository;
  * to read, modify, export, or delete, while honoring administrative clearance
  * with hierarchy protection (ROLE_ADMIN cannot tamper with peer ROLE_ADMIN or ROLE_SUPER_ADMIN).
  *
+ * <p>The administrative path fails closed: if the target account cannot be resolved
+ * (no repository available, or the user does not exist) a non-super-admin is denied.</p>
+ *
  * @author Yogeshwaran
- * @version 1.2
+ * @version 1.3
  */
 @Slf4j
 @Component("userSecurity")
@@ -74,24 +77,27 @@ public class UserSecurity {
             if (Objects.equals(u.getId(), userId)) return true;
             if (u.isSuperAdmin()) return true;
             if (!u.isAdmin()) return false;
-            if (userRepository == null) return true;
+            if (userRepository == null) {
+                log.warn("Denying admin access to userId={}: target hierarchy cannot be verified", userId);
+                return false;
+            }
             int actorRank = u.getRole() != null ? u.getRole().rank() : Role.ROLE_USER.rank();
             return userRepository.findById(userId)
                     .map(target -> {
                         int targetRank = target.getRole() != null ? target.getRole().rank() : Role.ROLE_USER.rank();
                         return actorRank > targetRank;
                     })
-                    .orElse(true);
+                    .orElse(false);
         }
         return false;
     }
 
     /**
      * Validates that the currently authenticated user matches the target userId,
-     * or holds administrative clearance (ROLE_ADMIN or ROLE_SUPER_ADMIN).
+     * or holds administrative clearance over the target.
      *
      * @param userId target account owner ID
-     * @throws AccessDeniedException if the caller neither owns the resource nor is an administrator
+     * @throws AccessDeniedException if the caller neither owns the resource nor is an authorized administrator
      */
     public void validateUserAccess(Long userId) {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();

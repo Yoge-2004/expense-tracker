@@ -7,8 +7,9 @@ import java.util.Optional;
 /**
  * Immutable, pre-parsed IPv4 or IPv6 CIDR block for zero-allocation hot-path matching.
  *
- * <p>Uses Java 22+ {@link InetAddress#ofLiteral(String)} so parsing never triggers OS DNS
- * lookups, even for hex-only strings or malformed octets.</p>
+ * <p>Literals are parsed with {@link IpAddressFormatSupport#parseLiteral(String)}: strict dotted-quad
+ * IPv4 (no shorthand such as {@code "10/8"} or {@code "10.1"}, no leading-zero octets) and IPv6 via
+ * Java 22+ {@link InetAddress#ofLiteral(String)}, so parsing never triggers OS DNS lookups.</p>
  *
  * @param network   masked network address bytes (4 bytes for IPv4, 16 bytes for IPv6)
  * @param fullBytes number of leading full bytes that must match exactly
@@ -66,12 +67,11 @@ public record CidrBlock(byte[] network, int fullBytes, int tailMask) {
             return Optional.empty();
         }
 
-        byte[] addressBytes;
-        try {
-            addressBytes = InetAddress.ofLiteral(addressPart).getAddress();
-        } catch (IllegalArgumentException _) {
+        InetAddress parsed = IpAddressFormatSupport.parseLiteral(addressPart);
+        if (parsed == null) {
             return Optional.empty();
         }
+        byte[] addressBytes = parsed.getAddress();
 
         int maxBits = addressBytes.length * 8;
         int prefixLength = maxBits;
@@ -135,10 +135,7 @@ public record CidrBlock(byte[] network, int fullBytes, int tailMask) {
         if (ipLiteral == null || ipLiteral.isBlank()) {
             return false;
         }
-        try {
-            return matches(InetAddress.ofLiteral(ipLiteral.trim()).getAddress());
-        } catch (IllegalArgumentException _) {
-            return false;
-        }
+        InetAddress parsed = IpAddressFormatSupport.parseLiteral(ipLiteral.trim());
+        return parsed != null && matches(parsed.getAddress());
     }
 }

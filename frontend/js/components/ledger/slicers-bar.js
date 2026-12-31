@@ -14,14 +14,23 @@ export class SlicersBar {
     const bar = document.getElementById("slicersBar");
     if (!bar) return;
 
+    bar.querySelectorAll(".slicer-pill[data-dim], .slicer-pill[data-flag]").forEach((button) => {
+      button.setAttribute("aria-pressed", String(button.classList.contains("active")));
+    });
     this._mountAdvancedControls(bar);
 
     bar.addEventListener("click", (e) => {
       const reset = e.target.closest("[data-reset-slicers]");
       if (reset) {
         this.state = this._defaultState();
-        bar.querySelectorAll(".slicer-pill[data-dim]").forEach(b => b.classList.toggle("active", b.dataset.val === "all"));
-        bar.querySelectorAll(".slicer-pill[data-flag]").forEach(b => b.classList.remove("active"));
+        bar.querySelectorAll(".slicer-pill[data-dim]").forEach(b => {
+          b.classList.toggle("active", b.dataset.val === "all");
+          b.setAttribute("aria-pressed", String(b.dataset.val === "all"));
+        });
+        bar.querySelectorAll(".slicer-pill[data-flag]").forEach(b => {
+          b.classList.remove("active");
+          b.setAttribute("aria-pressed", "false");
+        });
         ["fltFromDate", "fltToDate", "fltMinAmt", "fltMaxAmt"].forEach(id => {
           const el = document.getElementById(id); if (el) el.value = "";
         });
@@ -30,7 +39,7 @@ export class SlicersBar {
         });
         const sortEl = document.getElementById("fltSort");
         if (sortEl) sortEl.value = "date_desc";
-        this._bus.emit("slicers:changed", { ...this.state });
+        this._bus.emit("slicers:changed", { ...this.state, changed: "reset" });
         return;
       }
 
@@ -38,8 +47,11 @@ export class SlicersBar {
       if (pill) {
         const dim = pill.dataset.dim;
         this.state[dim] = pill.dataset.val;
-        bar.querySelectorAll(`.slicer-pill[data-dim="${dim}"]`).forEach(b => b.classList.toggle("active", b === pill));
-        this._bus.emit("slicers:changed", { ...this.state });
+        bar.querySelectorAll(`.slicer-pill[data-dim="${dim}"]`).forEach(b => {
+          b.classList.toggle("active", b === pill);
+          b.setAttribute("aria-pressed", String(b === pill));
+        });
+        this._bus.emit("slicers:changed", { ...this.state, changed: dim });
         return;
       }
 
@@ -48,7 +60,8 @@ export class SlicersBar {
         const key = flag.dataset.flag;
         this.state[key] = !this.state[key];
         flag.classList.toggle("active", this.state[key]);
-        this._bus.emit("slicers:changed", { ...this.state });
+        flag.setAttribute("aria-pressed", String(this.state[key]));
+        this._bus.emit("slicers:changed", { ...this.state, changed: key });
       }
     });
   }
@@ -120,7 +133,7 @@ export class SlicersBar {
       const ev = el.tagName === "SELECT" || el.type === "date" ? "change" : "input";
       el.addEventListener(ev, () => {
         this.state[key] = el.value;
-        this._bus.emit("slicers:changed", { ...this.state });
+        this._bus.emit("slicers:changed", { ...this.state, changed: key });
       });
     };
     bind("fltFromDate", "fromDate");
@@ -168,11 +181,12 @@ export class SlicersBar {
           if (st.horizon === "ytd" && d.getFullYear() !== now.getFullYear()) return false;
         }
       }
-      if (st.fromDate && ds && ds < st.fromDate) return false;
-      if (st.toDate && ds && ds > st.toDate) return false;
+      if (st.fromDate && (!ds || ds < st.fromDate)) return false;
+      if (st.toDate && (!ds || ds > st.toDate)) return false;
       if (minA !== null && !Number.isNaN(minA) && amt < minA) return false;
       if (maxA !== null && !Number.isNaN(maxA) && amt > maxA) return false;
       if (st.largeOnly && amt < 5000) return false;
+      if (st.weekendOnly && !ds) return false;
       if (st.weekendOnly && ds) {
         const dow = new Date(ds + "T00:00:00").getDay();
         if (dow !== 0 && dow !== 6) return false;

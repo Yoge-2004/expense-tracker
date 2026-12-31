@@ -99,8 +99,9 @@ public class AuthRegistrationAndRecoveryController {
             @Valid @RequestBody RegisterRequest request,
             HttpServletRequest httpRequest,
             HttpServletResponse httpResponse) {
+        // The username is attacker-controlled: sanitize it so CR/LF cannot forge log lines.
         log.info("Registration request received for email={}, username={}",
-                LoggingUtils.maskEmail(request.email()), request.username());
+                LoggingUtils.maskEmail(request.email()), LoggingUtils.sanitize(request.username()));
         boolean hasOtp = request.otp() != null && !request.otp().isBlank();
         if (emailVerificationEnabled || hasOtp) {
             passwordResetService.verifySignupOtp(request.email(), request.otp());

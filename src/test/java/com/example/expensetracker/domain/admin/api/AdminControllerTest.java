@@ -212,7 +212,7 @@ class AdminControllerTest {
                 true, false, 0, null, "INR", true, null,
                 LocalDateTime.now(), 10, new BigDecimal("5000.00"), 2, new BigDecimal("10000.00"), 1
         );
-        when(adminUserService.getUserDetails(2L)).thenReturn(detail);
+        when(adminUserService.getUserDetails(eq(2L), eq(adminUser))).thenReturn(detail);
 
         mockMvc.perform(get("/api/admin/users/2/details"))
                 .andExpect(status().isOk())
@@ -220,6 +220,15 @@ class AdminControllerTest {
                 .andExpect(header().string("X-Content-Type-Options", "nosniff"))
                 .andExpect(jsonPath("$.expenseCount").value(10))
                 .andExpect(jsonPath("$.hasSecurityPin").value(true));
+    }
+
+    @Test
+    void getUserDetailsForAnOutrankingAccountIsAnHttp403() throws Exception {
+        when(adminUserService.getUserDetails(eq(2L), eq(adminUser)))
+                .thenThrow(new ForbiddenException("You do not have permission to manage an account with the super admin role"));
+
+        mockMvc.perform(get("/api/admin/users/2/details"))
+                .andExpect(status().isForbidden());
     }
 
     @Test

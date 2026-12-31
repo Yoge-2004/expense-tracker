@@ -5,6 +5,7 @@
  * @exports initReportsAndTransfers
  */
 import { createTransferJobsController } from "./transfer-jobs-panel.js";
+import { resourcesAffectedBy } from "../../services/finance-service.js";
 
 /**
  * Registers report preview/download, import, and month-picker handlers.
@@ -89,22 +90,26 @@ export function initReportsAndTransfers({
           const job = await finance.startImportJob(kind, f);
           toast.show(`Importing ${f.name} in background — safe to close tab`);
           void transfers.refreshTransferJobs();
-          const done = await finance.waitForTransferJob(job.jobId, { onProgress: () => { void transfers.refreshTransferJobs(); } });
+          const done = await finance.waitForTransferJob(job.jobId, {
+            signal: transfers.waitSignal,
+            onProgress: () => { void transfers.refreshTransferJobs(); },
+          });
           void transfers.refreshTransferJobs();
           if (done?.status === "COMPLETED") {
             transfers.markCompletedImport(done.jobId);
             toast.show(`Imported ${f.name}`);
-            refreshData();
+            refreshData(resourcesAffectedBy(kind));
           } else if (done?.status === "FAILED") {
             toast.error(done.error || `Import of ${f.name} failed`);
           }
         } else {
           await finance.importFile(kind, f);
           toast.show(`Imported ${f.name}`);
-          refreshData();
+          refreshData(resourcesAffectedBy(kind));
         }
       } catch (err) {
-        toast.error(err.message);
+        // Waiting was cancelled because the page is being hidden; the server-side import continues.
+        if (err?.name !== "AbortError") toast.error(err.message);
       }
       e.target.value = "";
     });

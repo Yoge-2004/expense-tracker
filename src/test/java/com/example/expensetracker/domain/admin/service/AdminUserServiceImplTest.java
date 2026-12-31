@@ -118,13 +118,35 @@ class AdminUserServiceImplTest {
         when(incomeRepository.sumTotalIncomesAmountByUser(normalUser)).thenReturn(new BigDecimal("4000.00"));
         when(deviceTokenRepository.countByUser(normalUser)).thenReturn(1L);
 
-        AdminUserDetailDto details = adminUserService.getUserDetails(3L);
+        AdminUserDetailDto details = adminUserService.getUserDetails(3L, normalAdmin);
 
         assertEquals(10L, details.expenseCount());
         assertEquals(new BigDecimal("1500.00"), details.totalExpenseSum());
         assertEquals(2L, details.incomeCount());
         assertEquals(1L, details.deviceTokensCount());
         assertEquals(5, details.failedPinAttempts());
+    }
+
+    @Test
+    void adminCannotInspectSuperAdminOrPeerAdminDetails() {
+        User peerAdmin = User.builder().id(4L).username("peer").email("peer@test.com")
+                .role(Role.ROLE_ADMIN).enabled(true).accountLocked(false).build();
+        when(userRepository.findById(1L)).thenReturn(Optional.of(superAdmin));
+        when(userRepository.findById(4L)).thenReturn(Optional.of(peerAdmin));
+
+        assertThrows(ForbiddenException.class, () -> adminUserService.getUserDetails(1L, normalAdmin));
+        assertThrows(ForbiddenException.class, () -> adminUserService.getUserDetails(4L, normalAdmin));
+
+        verify(expenseRepository, never()).countByUser(any());
+        verify(incomeRepository, never()).sumTotalIncomesAmountByUser(any());
+    }
+
+    @Test
+    void getUserDetailsWithoutActorIsForbidden() {
+        when(userRepository.findById(3L)).thenReturn(Optional.of(normalUser));
+
+        assertThrows(ForbiddenException.class, () -> adminUserService.getUserDetails(3L, null));
+        verify(expenseRepository, never()).countByUser(any());
     }
 
     @Test

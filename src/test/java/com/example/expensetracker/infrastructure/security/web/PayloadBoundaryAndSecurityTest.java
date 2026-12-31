@@ -72,7 +72,7 @@ class PayloadBoundaryAndSecurityTest {
                 .user(testUser)
                 .build());
 
-        userToken = jwtService.generateToken(testUser.getEmail());
+        userToken = jwtService.generateToken(testUser.getId(), testUser.getEmail());
     }
 
     @ParameterizedTest

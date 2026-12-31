@@ -65,10 +65,14 @@ public class LiteSessionHelper {
         return browserSessionCookieService.createSignedCsrfToken(liteToken);
     }
 
-    /** Executes {@code issueCookie} (issue cookie). */
+    /**
+     * Issues the {@code ET_LITE_SESSION} cookie. The {@code Secure} flag follows
+     * {@code app.auth.cookie-secure} (or an HTTPS request), exactly like {@code ET_SESSION}, so a
+     * TLS-terminating proxy that forwards {@code X-Forwarded-Proto: http} cannot downgrade it.
+     */
     public void issueCookie(User user, HttpServletRequest request, HttpServletResponse response) {
         String jwt = jwtService.generateToken(user.getId(), user.getEmail());
-        boolean secure = isSecureRequest(request);
+        boolean secure = browserSessionCookieService.resolveSecureFlag(request);
         response.addHeader(HttpHeaders.SET_COOKIE, ResponseCookie.from(LITE_COOKIE, jwt)
                 .httpOnly(true)
                 .secure(secure)
@@ -79,9 +83,9 @@ public class LiteSessionHelper {
                 .toString());
     }
 
-    /** Removes cookie. */
+    /** Removes cookie, using the same {@code Secure} decision as {@link #issueCookie}. */
     public void clearCookie(HttpServletRequest request, HttpServletResponse response) {
-        boolean secure = isSecureRequest(request);
+        boolean secure = browserSessionCookieService.resolveSecureFlag(request);
         response.addHeader(HttpHeaders.SET_COOKIE, ResponseCookie.from(LITE_COOKIE, "")
                 .httpOnly(true)
                 .secure(secure)
@@ -90,13 +94,5 @@ public class LiteSessionHelper {
                 .maxAge(Duration.ZERO)
                 .build()
                 .toString());
-    }
-
-    private static boolean isSecureRequest(HttpServletRequest request) {
-        if (request.isSecure()) return true;
-        String forwardedProto = request.getHeader("X-Forwarded-Proto");
-        if (forwardedProto == null || forwardedProto.isBlank()) return false;
-        String firstHop = forwardedProto.split(",", 2)[0].trim();
-        return "https".equalsIgnoreCase(firstHop);
     }
 }

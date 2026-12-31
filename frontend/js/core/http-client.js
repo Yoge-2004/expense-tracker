@@ -3,7 +3,7 @@
  * @description Single-Responsibility HTTP Transport with CSRF + 401 Session Recovery
  * @exports HttpClient
  */
-import { buildApiUrl } from "./api-config.js";
+import { buildApiUrl, isTrustedApiUrl } from "./api-config.js";
 import { TransferProgress } from "../ui/transfer-progress.js";
 
 const DEFAULT_REQUEST_TIMEOUT_MS = 30000;
@@ -40,6 +40,11 @@ export class HttpClient {
     return h;
   }
 
+  _requestHeaders(url, isJson, method, headers = {}) {
+    const base = this._headers(isJson, method);
+    return { ...base, ...headers };
+  }
+
   _handleUnauthorized(url) {
     if (!String(url).startsWith("/api/auth/") && !window.__AUTH_REDIRECTING__) {
       const onAuthPage = /(?:^|\/)(?:index|register|forgot-password)\.html$/i.test(location.pathname);
@@ -52,6 +57,7 @@ export class HttpClient {
   }
 
   async request(url, { method = "GET", body, isForm = false, responseType = "json", headers = {}, signal, timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS } = {}) {
+    if (!isTrustedApiUrl(url)) throw new Error("Untrusted API origin");
     const target = buildApiUrl(url);
     const controller = timeoutMs > 0 && typeof AbortController !== "undefined" ? new AbortController() : null;
     let timer = null;
@@ -70,7 +76,7 @@ export class HttpClient {
     const opts = {
       method,
       credentials: "include",
-      headers: { ...this._headers(!isForm, method), ...headers },
+      headers: this._requestHeaders(url, !isForm, method, headers),
       ...(controller ? { signal: controller.signal } : signal ? { signal } : {}),
     };
     if (body !== undefined) opts.body = isForm ? body : JSON.stringify(body);
@@ -78,6 +84,7 @@ export class HttpClient {
     try {
       res = await fetch(target, opts);
     } catch (networkError) {
+      if (signal?.aborted) throw networkError;
       // fetch only rejects when no HTTP response arrived at all (server asleep or unreachable, offline, blocked).
       const err = new Error(
         networkError?.name === "AbortError"
@@ -110,19 +117,20 @@ export class HttpClient {
     return ct.includes("application/json") ? res.json() : res.text();
   }
 
-  get(url) { return this.request(url); }
-  post(url, body) { return this.request(url, { method: "POST", body }); }
-  put(url, body) { return this.request(url, { method: "PUT", body }); }
-  patch(url, body) { return this.request(url, { method: "PATCH", body }); }
+  get(url, options = {}) { return this.request(url, options); }
+  post(url, body, headers = {}) { return this.request(url, { method: "POST", body, headers }); }
+  put(url, body, headers = {}) { return this.request(url, { method: "PUT", body, headers }); }
+  patch(url, body, headers = {}) { return this.request(url, { method: "PATCH", body, headers }); }
   del(url, body, headers = {}) { return this.request(url, body !== undefined ? { method: "DELETE", body, headers } : { method: "DELETE", headers }); }
   upload(url, formData, label = "Uploading file…", timeoutMs = 120000) {
+    if (!isTrustedApiUrl(url)) return Promise.reject(new Error("Untrusted API origin"));
     return new Promise((resolve, reject) => {
       TransferProgress.start(label);
       const xhr = new XMLHttpRequest();
       xhr.open("POST", buildApiUrl(url), true);
       xhr.withCredentials = true;
       xhr.timeout = timeoutMs;
-      const hdrs = this._headers(false, "POST");
+      const hdrs = this._requestHeaders(url, false, "POST");
       Object.entries(hdrs).forEach(([k, v]) => xhr.setRequestHeader(k, v));
       xhr.upload.onprogress = (e) => {
         if (e.lengthComputable && e.total > 0) {
@@ -151,6 +159,7 @@ export class HttpClient {
     });
   }
   async download(url, label = "Preparing export…", timeoutMs = DEFAULT_DOWNLOAD_TIMEOUT_MS) {
+    if (!isTrustedApiUrl(url)) throw new Error("Untrusted API origin");
     TransferProgress.start(label);
     let failureReported = false;
     const controller = timeoutMs > 0 && typeof AbortController !== "undefined" ? new AbortController() : null;
@@ -161,7 +170,7 @@ export class HttpClient {
       const res = await fetch(target, {
         method: "GET",
         credentials: "include",
-        headers: this._headers(false, "GET"),
+        headers: this._requestHeaders(url, false, "GET"),
         ...(controller ? { signal: controller.signal } : {}),
       });
       if (!res.ok) {
@@ -202,6 +211,73 @@ export class HttpClient {
       if (reader) { try { await reader.cancel(); } catch {} }
       if (!failureReported) TransferProgress.fail(err?.name === "AbortError" ? "Export timed out" : "Export failed");
       throw err;
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+  async downloadToFile(url, filename, label = "Saving export…", timeoutMs = DEFAULT_DOWNLOAD_TIMEOUT_MS) {
+    if (!isTrustedApiUrl(url)) throw new Error("Untrusted API origin");
+    const picker = typeof window !== "undefined" ? window.showSaveFilePicker : null;
+    if (typeof picker !== "function") return { saved: false, blob: await this.download(url, label, timeoutMs) };
+
+    const suggestedName = String(filename || "download").split(/[\\/]/).pop().replace(/[\u0000-\u001f]/g, "").slice(0, 200) || "download";
+    let handle;
+    try {
+      handle = await picker.call(window, { suggestedName });
+    } catch (error) {
+      if (error?.name === "AbortError") return { saved: false, cancelled: true };
+      return { saved: false, blob: await this.download(url, label, timeoutMs) };
+    }
+
+    TransferProgress.start(label);
+    const controller = timeoutMs > 0 && typeof AbortController !== "undefined" ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+    let reader = null;
+    let writable = null;
+    try {
+      const res = await fetch(buildApiUrl(url), {
+        method: "GET",
+        credentials: "include",
+        headers: this._requestHeaders(url, false, "GET"),
+        ...(controller ? { signal: controller.signal } : {}),
+      });
+      if (!res.ok) {
+        if (res.status === 401) this._handleUnauthorized(url);
+        let message = `Export failed (${res.status})`;
+        try {
+          const body = await res.json();
+          message = body.message || body.error || message;
+        } catch {}
+        const error = new Error(message);
+        error.status = res.status;
+        throw error;
+      }
+      writable = await handle.createWritable();
+      const total = Number(res.headers.get("content-length") || 0);
+      if (res.body && typeof res.body.getReader === "function") {
+        reader = res.body.getReader();
+        let loaded = 0;
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          await writable.write(value);
+          loaded += value.byteLength;
+          if (total > 0) TransferProgress.update((loaded / total) * 100, `${Math.round(loaded / 1024)} KB`);
+          else TransferProgress.update(Math.min(92, 25 + Math.round(loaded / 2048)), `${Math.round(loaded / 1024)} KB`);
+        }
+        reader = null;
+      } else {
+        await writable.write(await res.blob());
+      }
+      await writable.close();
+      writable = null;
+      TransferProgress.done("Saved to file");
+      return { saved: true };
+    } catch (error) {
+      if (reader) { try { await reader.cancel(); } catch {} }
+      if (writable) { try { await writable.abort(); } catch {} }
+      TransferProgress.fail(error?.name === "AbortError" ? "Export timed out" : "Export failed");
+      throw error;
     } finally {
       if (timer) clearTimeout(timer);
     }

@@ -19,6 +19,30 @@
 const CLOUD_FALLBACK = "https://yoge-2004-expense-tracker-backend.hf.space";
 const LOCAL_BACKEND  = "http://localhost:8080";
 const STORAGE_KEY    = "et_api_base_url";
+const TRUSTED_API_ORIGINS = new Set([new URL(CLOUD_FALLBACK).origin, new URL(LOCAL_BACKEND).origin]);
+
+function isLoopback(hostname) {
+  return hostname === "localhost" || hostname === "127.0.0.1" || hostname === "[::1]";
+}
+
+function parseHttpUrl(value) {
+  try {
+    const base = typeof window !== "undefined"
+      ? (window.location?.href || window.location?.origin || "http://localhost")
+      : "http://localhost";
+    const url = new URL(value, base);
+    if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) return null;
+    return url;
+  } catch {
+    return null;
+  }
+}
+
+function isAllowedApiBase(value) {
+  const url = parseHttpUrl(value);
+  return Boolean(url && url.pathname === "/" && !url.search && !url.hash
+    && (TRUSTED_API_ORIGINS.has(url.origin) || isLoopback(url.hostname)));
+}
 
 /**
  * Strips one or more trailing forward slashes from a base URL string.
@@ -48,7 +72,7 @@ export function resolveApiBase() {
     const custom = localStorage.getItem(STORAGE_KEY);
     if (custom !== null && custom.trim() !== "") {
       const clean = trimTrailingSlashes(custom.trim());
-      if (/^https?:\/\//i.test(clean)) return clean;
+      if (isAllowedApiBase(clean)) return clean;
     }
   } catch {}
 
@@ -84,7 +108,7 @@ export function setApiBase(url) {
   try {
     const clean = trimTrailingSlashes(String(url || "").trim());
     if (!clean) localStorage.removeItem(STORAGE_KEY);
-    else if (/^https?:\/\//i.test(clean)) localStorage.setItem(STORAGE_KEY, clean);
+    else if (isAllowedApiBase(clean)) localStorage.setItem(STORAGE_KEY, clean);
   } catch {}
 }
 
@@ -101,6 +125,31 @@ export function buildApiUrl(path) {
   if (/^https?:\/\//i.test(path)) return path;
   const base = resolveApiBase();
   return `${base}${path.startsWith("/") ? path : `/${path}`}`;
+}
+
+/**
+ * Returns whether a request URL is safe to use with authenticated API transport.
+ * Same-origin application requests, the configured backend, and local development
+ * servers are trusted; arbitrary absolute URLs are not.
+ */
+export function isTrustedApiUrl(path) {
+  const url = parseHttpUrl(buildApiUrl(path));
+  if (!url) return false;
+  try {
+    if (url.origin === new URL(window.location.href).origin) return true;
+  } catch {}
+  return TRUSTED_API_ORIGINS.has(url.origin) || isLoopback(url.hostname);
+}
+
+export function supportsBrowserCookieSession() {
+  try {
+    if (typeof window === "undefined") return false;
+    const page = new URL(window.location?.href || window.location?.origin);
+    const api = new URL(buildApiUrl("/api"), page.href);
+    return page.origin === api.origin || (isLoopback(page.hostname) && isLoopback(api.hostname));
+  } catch {
+    return false;
+  }
 }
 
 export { LOCAL_BACKEND, CLOUD_FALLBACK };

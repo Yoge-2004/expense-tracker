@@ -20,7 +20,7 @@ import { HttpClient } from "../core/http-client.js";
 import { formatMoney, todayISO } from "../core/formatters.js";
 import { earnedTotal, netSpent } from "../core/finance-math.js";
 import { AuthService } from "../services/auth-service.js";
-import { FinanceService } from "../services/finance-service.js";
+import { FinanceService, resourcesAffectedBy } from "../services/finance-service.js";
 import { ThemeEngine } from "../services/theme/theme-engine.js";
 import { ToastService } from "../ui/toast.js";
 import { initTooltips } from "../ui/chrome/tooltip.js";
@@ -57,6 +57,9 @@ await mountHtmlPartials();
 
 const http = new HttpClient(session);
 const auth = new AuthService(http, session);
+// Exchange a legacy stored token for the HttpOnly cookie session in the background. Requests keep working with the
+// stored token until the exchange succeeds, so the dashboard does not wait on this round trip before loading data.
+void Promise.resolve().then(() => auth.migrateLegacySession()).catch(() => {});
 const finance = new FinanceService(http, session);
 const theme = new ThemeEngine(bus);
 const toast = new ToastService();
@@ -97,7 +100,7 @@ const smartPulse = new SmartPulseBar(bus, {
       isRecurring: Boolean(parsed.recurring),
     });
     toast.show(`Logged ${parsed.description} (${parsed.categoryName || "Expense"})`);
-    await refreshData();
+    await refreshData(resourcesAffectedBy(parsed.recurring ? "recurring-expense" : "expense"));
   },
   onFilterSpikes: () => document.querySelector('[data-flag="largeOnly"]')?.click(),
   onClearSpatial: () => document.querySelector("[data-reset-slicers]")?.click(),
@@ -138,15 +141,41 @@ const planning = new PlanningView(bus);
 const calculator = new CalculatorWidget(bus);
 const themeStudio = new ThemeStudio(theme, toast);
 
-let rawSnapshot = { expenses: [], incomes: [], budgets: [], goals: [], loans: [], recurring: [], categories: [], notifications: [] };
+let rawSnapshot = { expenses: [], incomes: [], budgets: [], goals: [], loans: [], recurring: [], categories: [], notifications: [], loadState: {} };
 
-function renderAll() {
+function renderLoadStatus() {
+  const failed = Object.entries(rawSnapshot.loadState || {}).filter(([, state]) => state?.status === "error");
+  let status = document.getElementById("dashboardDataStatus");
+  if (!status && failed.length) {
+    status = document.createElement("div");
+    status.id = "dashboardDataStatus";
+    status.className = "badge badge-warn";
+    status.setAttribute("role", "status");
+    status.setAttribute("aria-live", "polite");
+    status.style.cssText = "display:block;margin:10px 0;padding:10px 14px;white-space:normal;";
+    document.getElementById("main-content")?.prepend(status);
+  }
+  if (!status) return;
+  status.hidden = failed.length === 0;
+  status.textContent = failed.length
+    ? `Some dashboard data could not be loaded (${failed.map(([name]) => name).join(", ")}). Displayed balances may be incomplete.`
+    : "";
+}
+
+function renderAll({ slicerChange = "" } = {}) {
   const filtered = slicers.apply(rawSnapshot);
   const cur = session.currency;
+  renderLoadStatus();
+  if (slicerChange === "sort") {
+    ledger.render(filtered, cur);
+    return;
+  }
   syncAmountFilterPlaceholders(cur);
   smartPulse.update({ expenses: filtered.expenses || [], categories: rawSnapshot.categories || [], currency: cur || "INR" });
   kpi.render(filtered, cur);
   insights.render(filtered, cur);
+  // The heatmap, money-flow and cash-flow views intentionally show the unfiltered history: the cash-flow bars are
+  // the month drill-down source, so filtering them would collapse the chart to the month that was just selected.
   heatmap.render(rawSnapshot.expenses, cur);
   const holder = document.getElementById("metalCardHolder");
   if (holder) holder.textContent = session.userName.toUpperCase();
@@ -175,17 +204,35 @@ function renderAll() {
   if (mfQuick) mfQuick.textContent = `${totIn - totOut >= 0 ? "+" : ""}${formatMoney(totIn - totOut, cur)}`;
 }
 
-async function refreshData() {
-  rawSnapshot = await finance.loadAll();
+const DASHBOARD_RESOURCES = ["expenses", "incomes", "budgets", "goals", "loans", "recurring", "categories", "notifications", "loanMetrics"];
+const refreshResourceSequence = new Map();
+let refreshSequence = 0;
+async function refreshData(resources = null) {
+  const requested = resources == null ? DASHBOARD_RESOURCES : [...new Set(resources)].filter((name) => DASHBOARD_RESOURCES.includes(name));
+  const sequence = ++refreshSequence;
+  requested.forEach((name) => refreshResourceSequence.set(name, sequence));
+  const next = await finance.loadAll(resources);
+  const current = requested.filter((name) => refreshResourceSequence.get(name) === sequence);
+  if (!current.length) return false;
+  const updated = Object.fromEntries(current.map((name) => [name, next[name]]));
+  const updatedState = Object.fromEntries(current
+    .filter((name) => next.loadState?.[name] !== undefined)
+    .map((name) => [name, next.loadState[name]]));
+  rawSnapshot = {
+    ...rawSnapshot,
+    ...updated,
+    loadState: { ...rawSnapshot.loadState, ...updatedState },
+  };
   renderAll();
   subsCatsPlugin.renderSubscriptionsModal();
   subsCatsPlugin.syncCategorySelects();
   subsCatsPlugin.renderCategoriesModal();
   renderNotificationsModal();
+  return true;
 }
 
 hydrateDashboardIdentityAndPalette({ session, theme, bus, toast });
-bus.on("slicers:changed", () => renderAll());
+bus.on("slicers:changed", ({ changed } = {}) => renderAll({ slicerChange: changed }));
 bus.on("calculator:use", (val) => {
   document.getElementById("expId").value = "";
   document.getElementById("expAmount").value = String(val);
