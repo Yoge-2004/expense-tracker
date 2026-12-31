@@ -223,8 +223,9 @@ public class NotificationServiceImpl implements NotificationService {
         }
     }
 
+    // Deliberately not @Transactional: notify() persists in its own short repository transaction
+    // and then performs a network push, which must not hold a pooled JDBC connection.
     @Override
-    @Transactional
     public boolean sendTest(User user) {
         return notify(user, new PendingNotification(NotificationType.SYSTEM, "You’re all set",
                 "Alerts are coming through fine — you’ll see updates here and in your notification tray.", null,
