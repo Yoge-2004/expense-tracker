@@ -47,6 +47,7 @@ COPY docker/entrypoint.sh /app/entrypoint.sh
 
 # Optimize cold boot: pre-sync dependencies, pre-compile bytecode (.pyc), and warm model cache
 RUN chmod +x /app/entrypoint.sh \
+    && nginx -t -c /etc/nginx/nginx.conf \
     && cd /app/ml \
     && uv sync --frozen --no-dev --extra serve --extra classical \
     && .venv/bin/python -m compileall -q src \
