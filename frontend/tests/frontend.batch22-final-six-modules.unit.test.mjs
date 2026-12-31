@@ -134,23 +134,35 @@ test("planning-crud-plugin: submits income/budget/goal/loan and handles settle/d
     setFieldValue: (id, v) => { if (ids[id]) ids[id].value = v; }, resetIncomeModal() {},
     kindOfIncome: () => "SALARY", todayISO: () => "2026-12-29", burstConfetti() {}, refreshData: async () => {},
   });
+  ids.incSource.value = "Acme"; ids.incAmount.value = "1000";
+  ids.incomeForm.emit("submit", { preventDefault() {}, target: ids.incomeForm });
+  ids.budLimit.value = "500"; ids.budgetForm.emit("submit", { preventDefault() {}, target: ids.budgetForm });
+  ids.goalName.value = "Trip"; ids.goalTarget.value = "2000"; ids.goalForm.emit("submit", { preventDefault() {}, target: ids.goalForm });
+  ids.depGoalId.value = "1"; ids.depAmount.value = "100"; ids.depositForm.emit("submit", { preventDefault() {}, target: ids.depositForm });
+  ids.loanPerson.value = "Sam"; ids.loanType.value = "LENT"; ids.loanAmount.value = "50"; ids.loanForm.emit("submit", { preventDefault() {}, target: ids.loanForm });
+  await handlers.get("loan:settle")(1); await handlers.get("loan:delete")(1);
+  await new Promise((r) => setTimeout(r, 0));
+  assert.deepEqual(calls, ["inc", "bud", "goal", "dep", "loan", "settle", "delLoan"]);
+  globalThis.document = origDoc;
+});
 
-  test("completed background imports refresh mapped resources and unknown scopes trigger a full refresh", async () => {
-    const previousDocument = globalThis.document, previousWindow = globalThis.window;
-    const panel = {
-      style: {}, innerHTML: "",
-      querySelector: () => null,
-      querySelectorAll: () => [],
-      replaceChildren() {},
-    };
-    globalThis.document = {
-      hidden: false,
-      getElementById: (id) => id === "bgTransferJobsPanel" ? panel : null,
-      addEventListener() {},
-      createElement: () => panel,
-      querySelector: () => null,
-    };
-    globalThis.window = { addEventListener() {} };
+test("transfer-jobs-panel: completed background imports refresh mapped resources and unknown scopes trigger a full refresh", async () => {
+  const previousDocument = globalThis.document, previousWindow = globalThis.window;
+  const panel = {
+    style: {}, innerHTML: "",
+    querySelector: () => null,
+    querySelectorAll: () => [],
+    replaceChildren() {},
+  };
+  globalThis.document = {
+    hidden: false,
+    getElementById: (id) => id === "bgTransferJobsPanel" ? panel : null,
+    addEventListener() {},
+    createElement: () => panel,
+    querySelector: () => null,
+  };
+  globalThis.window = { addEventListener() {} };
+  try {
     const refreshes = [];
     const controller = createTransferJobsController({
       finance: {
@@ -166,31 +178,34 @@ test("planning-crud-plugin: submits income/budget/goal/loan and handles settle/d
     });
     await controller.refreshTransferJobs();
     assert.deepEqual(refreshes, [["incomes"], null]);
+  } finally {
     globalThis.document = previousDocument;
     globalThis.window = previousWindow;
-  });
+  }
+});
 
-  test("foreground statement imports refresh expenses, incomes, budgets, and notifications", async () => {
-    const previousDocument = globalThis.document, previousWindow = globalThis.window;
-    const inputs = new Map();
-    const makeInput = () => {
-      const listeners = new Map();
-      return {
-        files: [{ name: "statement.csv" }],
-        value: "",
-        addEventListener: (name, callback) => listeners.set(name, callback),
-        click() {},
-        fire: (name, event) => listeners.get(name)?.(event),
-      };
+test("reports-plugin: foreground imports refresh expense, income, and statement dependents", async () => {
+  const previousDocument = globalThis.document, previousWindow = globalThis.window;
+  const inputs = new Map();
+  const makeInput = () => {
+    const listeners = new Map();
+    return {
+      files: [{ name: "statement.csv" }],
+      value: "",
+      addEventListener: (name, callback) => listeners.set(name, callback),
+      click() {},
+      fire: (name, event) => listeners.get(name)?.(event),
     };
-    ["importExpensesFile", "importIncomesFile", "reconcileStmtFile"].forEach((id) => inputs.set(id, makeInput()));
-    globalThis.document = {
-      getElementById: (id) => inputs.get(id) || null,
-      querySelectorAll: () => [],
-      addEventListener() {},
-      hidden: true,
-    };
-    globalThis.window = { addEventListener() {} };
+  };
+  ["importExpensesFile", "importIncomesFile", "reconcileStmtFile"].forEach((id) => inputs.set(id, makeInput()));
+  globalThis.document = {
+    getElementById: (id) => inputs.get(id) || null,
+    querySelectorAll: () => [],
+    addEventListener() {},
+    hidden: true,
+  };
+  globalThis.window = { addEventListener() {} };
+  try {
     const refreshes = [];
     initReportsAndTransfers({
       finance: { importFile: async () => {} },
@@ -211,19 +226,10 @@ test("planning-crud-plugin: submits income/budget/goal/loan and handles settle/d
       ["incomes"],
       ["expenses", "incomes", "budgets", "notifications"],
     ]);
+  } finally {
     globalThis.document = previousDocument;
     globalThis.window = previousWindow;
-  });
-  ids.incSource.value = "Acme"; ids.incAmount.value = "1000";
-  ids.incomeForm.emit("submit", { preventDefault() {}, target: ids.incomeForm });
-  ids.budLimit.value = "500"; ids.budgetForm.emit("submit", { preventDefault() {}, target: ids.budgetForm });
-  ids.goalName.value = "Trip"; ids.goalTarget.value = "2000"; ids.goalForm.emit("submit", { preventDefault() {}, target: ids.goalForm });
-  ids.depGoalId.value = "1"; ids.depAmount.value = "100"; ids.depositForm.emit("submit", { preventDefault() {}, target: ids.depositForm });
-  ids.loanPerson.value = "Sam"; ids.loanType.value = "LENT"; ids.loanAmount.value = "50"; ids.loanForm.emit("submit", { preventDefault() {}, target: ids.loanForm });
-  await handlers.get("loan:settle")(1); await handlers.get("loan:delete")(1);
-  await new Promise((r) => setTimeout(r, 0));
-  assert.deepEqual(calls, ["inc", "bud", "goal", "dep", "loan", "settle", "delLoan"]);
-  globalThis.document = origDoc;
+  }
 });
 
 test("not-found-renderer: drawTankScene renders sky, digits, kelp, fish, water, bubbles, and floor", () => {
