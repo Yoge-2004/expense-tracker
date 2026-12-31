@@ -132,13 +132,13 @@ export function extractErrorDetails(
     if (!message) message = 'Too many attempts right now. Give it a minute and try again.';
   } else if (status === 503) {
     code = 'DATABASE_WARMUP';
-    if (!message) message = 'The server is waking up — please wait a few seconds and try again.';
+    if (!message) message = 'The server is waking up (503) — please wait a few seconds and try again.';
   } else if (status === 502 || status === 504) {
     code = 'SERVER_ERROR';
-    if (!message) message = 'The server is briefly unavailable. Please try again in a moment.';
+    if (!message) message = `The server is briefly unavailable (${status}). Please try again in a moment.`;
   } else if (status >= 500) {
     code = 'SERVER_ERROR';
-    if (!message) message = 'Something went wrong on our side. Please try again shortly.';
+    if (!message) message = `Something went wrong on our side (${status}). Please try again shortly.`;
   }
 
   return {
