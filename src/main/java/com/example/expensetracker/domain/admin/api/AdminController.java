@@ -85,15 +85,18 @@ public class AdminController {
     }
 
     /** Handles HTTP GET {@code /users/{userId}/details} to inspect a user's security and financial state. */
-    @Operation(summary = "Deep inspect user profile", description = "Returns complete security state, failed PIN attempts, and financial summary for a user")
+    @Operation(summary = "Deep inspect user profile", description = "Returns complete security state, failed PIN attempts, and financial summary for a user the operator is allowed to manage")
     @ApiResponses({
         @ApiResponse(responseCode = "200", description = "User details returned"),
+        @ApiResponse(responseCode = "403", description = "Target account outranks or equals the operator"),
         @ApiResponse(responseCode = "404", description = "User not found")
     })
     @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
     @GetMapping("/users/{userId}/details")
-    public ResponseEntity<AdminUserDetailDto> getUserDetails(@PathVariable Long userId) {
-        return support.noStoreOk(adminUserService.getUserDetails(userId));
+    public ResponseEntity<AdminUserDetailDto> getUserDetails(
+            @PathVariable Long userId,
+            @AuthenticationPrincipal CustomUserDetails principal) {
+        return support.noStoreOk(adminUserService.getUserDetails(userId, support.requireActor(principal)));
     }
 
     /** Provisions a new user account with assigned role and step-up PIN verification. */
@@ -162,6 +165,7 @@ public class AdminController {
         @ApiResponse(responseCode = "403", description = "Insufficient administrative clearance")
     })
     @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
+    @RateLimited(key = "admin-update-status", maxRequests = 20, windowSeconds = 300, message = "Too many account status changes. Please try again in %d seconds.")
     @PatchMapping("/users/{userId}/status")
     public ResponseEntity<AdminUserDto> updateUserStatus(
             @PathVariable Long userId, @RequestBody @Valid AdminUserStatusUpdateRequest request,
@@ -187,10 +191,14 @@ public class AdminController {
         return support.noStoreOk(adminUserService.updateUserRole(userId, request, ctx.actor(), ctx.clientIp(), ctx.userAgent()));
     }
 
-    /** Unlocks a user account locked due to consecutive failed Security PIN attempts. */
+    /**
+     * Unlocks a user account locked due to consecutive failed Security PIN attempts. Throttled so
+     * an operator cannot repeatedly clear a lockout to keep guessing another user's PIN.
+     */
     @Operation(summary = "Reset failed Security PIN lockout", description = "Unlocks a user account locked due to consecutive wrong PIN attempts")
     @ApiResponse(responseCode = "200", description = "PIN lockout reset")
     @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN', 'SUPPORT')")
+    @RateLimited(key = "admin-reset-pin-lockout", maxRequests = 10, windowSeconds = 300, message = "Too many PIN lockout resets. Please try again in %d seconds.")
     @PostMapping("/users/{userId}/reset-pin-lockout")
     public ResponseEntity<Map<String, String>> resetPinLockout(
             @PathVariable Long userId,
@@ -204,6 +212,7 @@ public class AdminController {
     @Operation(summary = "Revoke user sessions", description = "Administratively invalidate active tokens for a user")
     @ApiResponse(responseCode = "204", description = "User sessions revoked")
     @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
+    @RateLimited(key = "admin-revoke-sessions", maxRequests = 20, windowSeconds = 300, message = "Too many session revocations. Please try again in %d seconds.")
     @PostMapping("/users/{userId}/revoke-sessions")
     public ResponseEntity<Void> revokeSessions(
             @PathVariable Long userId,

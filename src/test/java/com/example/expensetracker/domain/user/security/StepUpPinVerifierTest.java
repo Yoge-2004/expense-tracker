@@ -11,6 +11,7 @@ import java.time.LocalDateTime;
 import java.util.Optional;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.*;
 
 import com.example.expensetracker.domain.user.model.Role;
@@ -34,7 +35,7 @@ class StepUpPinVerifierTest {
                 .role(Role.ROLE_ADMIN).securityPinHash("hash")
                 .enabled(true).accountLocked(false).failedPinAttempts(0)
                 .build();
-        lenient().when(userRepository.findById(1L)).thenReturn(Optional.of(admin));
+        lenient().when(userRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(admin));
     }
 
     @Test
@@ -42,6 +43,26 @@ class StepUpPinVerifierTest {
         when(passwordEncoder.matches("123456", "hash")).thenReturn(true);
 
         assertDoesNotThrow(() -> verifier.verify(admin, "123456"));
+        verify(userRepository, never()).save(any(User.class));
+    }
+
+    @Test
+    void actorRowIsReadUnderAPessimisticLock() {
+        when(passwordEncoder.matches("123456", "hash")).thenReturn(true);
+
+        verifier.verify(admin, "123456");
+
+        verify(userRepository).findByIdForUpdate(1L);
+        verify(userRepository, never()).findById(anyLong());
+    }
+
+    @Test
+    void deletedActorIsRejectedWithoutFallingBackToTheStalePrincipal() {
+        when(userRepository.findByIdForUpdate(1L)).thenReturn(Optional.empty());
+
+        assertThrows(BadRequestException.class, () -> verifier.verify(admin, "123456"));
+
+        verify(passwordEncoder, never()).matches(any(), any());
         verify(userRepository, never()).save(any(User.class));
     }
 

@@ -23,7 +23,11 @@ public interface AdminUserService {
 
     Page<AdminUserDto> getUsers(String query, Role role, Pageable pageable);
 
-    AdminUserDetailDto getUserDetails(Long targetUserId);
+    /**
+     * Returns the deep security and financial inspection of a user. The actor must be allowed to
+     * manage the target (super admins see everyone; other operators only themselves and lower roles).
+     */
+    AdminUserDetailDto getUserDetails(Long targetUserId, User actor);
 
     AdminUserDto createUser(AdminUserCreateRequest request, User actor, String ipAddress, String userAgent);
 

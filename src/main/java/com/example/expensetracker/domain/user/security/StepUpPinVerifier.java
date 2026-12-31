@@ -25,6 +25,10 @@ import com.example.expensetracker.infrastructure.exception.BadRequestException;
  * failures the PIN is locked for {@value #LOCK_MINUTES} minutes. The counter is written in its
  * own transaction so it survives the exception that rejects the request.
  *
+ * <p>The administrator row is read with a pessimistic write lock so concurrent guesses are
+ * serialised: without it, parallel requests could all read the same failed-attempt count and
+ * the lockout could be exceeded.
+ *
  * @author Yogeshwaran
  */
 @Slf4j
@@ -63,16 +67,15 @@ public class StepUpPinVerifier {
      *
      * @param actor the administrator confirming the action
      * @param pin   the PIN they typed
-     * @throws BadRequestException when no PIN is configured, the PIN is locked, or the PIN is wrong
+     * @throws BadRequestException when the account no longer exists, no PIN is configured,
+     *                             the PIN is locked, or the PIN is wrong
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW, noRollbackFor = BadRequestException.class)
     public void verify(User actor, String pin) {
         if (actor == null) {
             throw new BadRequestException("Authenticated administrator is required");
         }
-        User current = actor.getId() != null
-                ? userRepository.findById(actor.getId()).orElse(actor)
-                : actor;
+        User current = loadForUpdate(actor);
 
         if (!current.hasSecurityPin()) {
             throw new BadRequestException(
@@ -110,5 +113,18 @@ public class StepUpPinVerifier {
         }
         userRepository.save(current);
         throw new BadRequestException("Invalid step-up Security PIN. Verification failed.");
+    }
+
+    /**
+     * Re-reads the administrator under a row lock. A persisted actor that has since been deleted
+     * is rejected rather than falling back to the (stale) principal object, which would otherwise
+     * be verified against an outdated PIN hash and then saved.
+     */
+    private User loadForUpdate(User actor) {
+        if (actor.getId() == null) {
+            return actor;
+        }
+        return userRepository.findByIdForUpdate(actor.getId())
+                .orElseThrow(() -> new BadRequestException("Administrator account is no longer available"));
     }
 }
