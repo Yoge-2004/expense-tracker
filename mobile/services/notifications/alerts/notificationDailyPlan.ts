@@ -5,7 +5,7 @@
  */
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Platform } from 'react-native';
+import { PermissionsAndroid, Platform } from 'react-native';
 import type * as NotificationsType from 'expo-notifications';
 import {
   NATURAL_DAILY_PREFIX,
@@ -103,6 +103,13 @@ export async function requestNotificationPermissionsWithDeps(
   try {
     const settings = await Notifications.getPermissionsAsync();
     let granted = settings.granted || settings.ios?.status === Notifications.IosAuthorizationStatus.PROVISIONAL;
+
+    if (!granted && Platform.OS === 'android') {
+      const sdk = typeof Platform.Version === 'number' ? Platform.Version : Number(Platform.Version) || 0;
+      if (sdk >= 33 && PermissionsAndroid?.PERMISSIONS?.POST_NOTIFICATIONS) {
+        granted = await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS).catch(() => false);
+      }
+    }
 
     if (!granted) {
       const request = await Notifications.requestPermissionsAsync({
