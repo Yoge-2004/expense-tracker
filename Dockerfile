@@ -47,7 +47,6 @@ COPY docker/entrypoint.sh /app/entrypoint.sh
 
 # Optimize cold boot: pre-sync dependencies, pre-compile bytecode (.pyc), and warm model cache
 RUN chmod +x /app/entrypoint.sh \
-    && nginx -t -c /etc/nginx/nginx.conf \
     && cd /app/ml \
     && uv sync --frozen --no-dev --extra serve --extra classical \
     && .venv/bin/python -m compileall -q src \
@@ -56,6 +55,8 @@ RUN chmod +x /app/entrypoint.sh \
     && chown -R app:app /app /opt/uv /data
 
 USER app
+# Validate nginx config as the non-root runtime user and clean test pid
+RUN /usr/sbin/nginx -t -c /etc/nginx/nginx.conf && rm -f /tmp/nginx.pid
 
 # Only Nginx gateway port 7860 is externally reachable; Spring Boot (8080) and ML (8000) bind 127.0.0.1 only.
 EXPOSE 7860
