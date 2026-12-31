@@ -83,8 +83,10 @@ describe('extractErrorDetails', () => {
   it('uses short plain text responses and ignores HTML bodies', () => {
     expect(extractErrorDetails('Plain failure text', 500).message).toBe('Plain failure text');
     expect(extractErrorDetails('<!DOCTYPE html><html>err</html>', 502).message).toBe(
-      'The server is briefly unavailable. Please try again in a moment.'
+      'The server is briefly unavailable (502). Please try again in a moment.'
     );
+    expect(extractErrorDetails('', 503).message).toContain('(503)');
+    expect(extractErrorDetails('', 504).message).toContain('(504)');
   });
 
   it('maps HTTP status codes to default user-friendly messages and codes', () => {
