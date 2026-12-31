@@ -16,4 +16,6 @@ if [ -z "${EXPENSE_ML_INTERNAL_TOKEN:-}" ]; then
 fi
 export EXPENSE_ML_REQUIRE_INTERNAL_TOKEN=1
 
+# Fail fast before spawning Spring Boot / ML if nginx config is invalid
+/usr/sbin/nginx -t -c /etc/nginx/nginx.conf
 exec /usr/bin/supervisord -n -c /etc/supervisor/conf.d/expense-tracker.conf
