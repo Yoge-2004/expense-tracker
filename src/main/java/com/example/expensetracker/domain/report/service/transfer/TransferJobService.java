@@ -50,6 +50,11 @@ public class TransferJobService {
 
     public static final long MAX_IMPORT_BYTES = 15L * 1024L * 1024L; // 15 MiB
     static final int MAX_JOBS_PER_USER = 20;
+    /**
+     * Maximum queued + running jobs per user. History trimming never removes active jobs, so without
+     * this cap a single account could queue unbounded imports, each holding up to 15 MB in heap.
+     */
+    static final int MAX_ACTIVE_JOBS_PER_USER = 3;
     static final Duration ARTIFACT_TTL = Duration.ofHours(2);
 
     private final TransferJobRunner runner;
@@ -132,7 +137,10 @@ public class TransferJobService {
         JobRecord record = new JobRecord(
                 jobId, user.getId(), TYPE_EXPORT, scope, format,
                 "Queued on server", now, now.plus(ARTIFACT_TTL), jobSequence.incrementAndGet());
-        jobs.put(jobId, record);
+        synchronized (this) {
+            ensureActiveCapacity(user.getId());
+            jobs.put(jobId, record);
+        }
 
         record.future = executor.submit(
                 () -> runner.runExportJob(record, user, scope, format, from, to, normalizedCurrency));
@@ -149,9 +157,13 @@ public class TransferJobService {
         }
         String kind = normalizeImportKind(rawKind);
         String format = normalizeImportFormat(rawFormat, file.getOriginalFilename(), kind);
-        byte[] copiedBytes = readValidatedBytes(file);
 
         runner.evictExpiredAndTrim(jobs, user.getId());
+        // Fail fast before copying up to 15 MB into heap.
+        synchronized (this) {
+            ensureActiveCapacity(user.getId());
+        }
+        byte[] copiedBytes = readValidatedBytes(file);
         InMemoryMultipartFile stagedFile = new InMemoryMultipartFile(
                 file.getName(), file.getOriginalFilename(), file.getContentType(), copiedBytes);
 
@@ -162,7 +174,10 @@ public class TransferJobService {
                 "Upload received; queued for processing", now, now.plus(ARTIFACT_TTL), jobSequence.incrementAndGet());
         record.filename = stagedFile.getOriginalFilename();
         record.sizeBytes = copiedBytes.length;
-        jobs.put(jobId, record);
+        synchronized (this) {
+            ensureActiveCapacity(user.getId());
+            jobs.put(jobId, record);
+        }
 
         record.future = executor.submit(() -> runner.runImportJob(record, user, kind, format, stagedFile));
         runner.evictExpiredAndTrim(jobs, user.getId());
@@ -216,9 +231,26 @@ public class TransferJobService {
         }
         TransferJobDto snapshot = record.toDto();
         if (!STATUS_CANCELLED.equals(snapshot.status())) {
-            jobs.remove(jobId);
+            // Use the record's own id: the lookup trims the caller-supplied id, so removing by the
+            // raw path value could miss and leave the record in memory.
+            jobs.remove(record.jobId);
         }
         return snapshot;
+    }
+
+    private void ensureActiveCapacity(Long userId) {
+        long active = jobs.values().stream()
+                .filter(j -> j.userId.equals(userId))
+                .filter(j -> {
+                    synchronized (j.lock) {
+                        return STATUS_QUEUED.equals(j.status) || STATUS_RUNNING.equals(j.status);
+                    }
+                })
+                .count();
+        if (active >= MAX_ACTIVE_JOBS_PER_USER) {
+            throw new IllegalStateException("You already have " + MAX_ACTIVE_JOBS_PER_USER
+                    + " transfers in progress. Wait for one to finish or cancel it, then try again.");
+        }
     }
 
     private byte[] readValidatedBytes(MultipartFile file) {

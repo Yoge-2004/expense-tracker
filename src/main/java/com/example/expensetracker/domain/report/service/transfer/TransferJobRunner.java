@@ -8,6 +8,7 @@ import com.example.expensetracker.domain.report.service.executive.ExecutiveRepor
 import com.example.expensetracker.domain.report.service.executive.ExecutiveReportService;
 import com.example.expensetracker.domain.report.service.transfer.TransferJobSupport.JobRecord;
 import com.example.expensetracker.domain.user.model.User;
+import com.example.expensetracker.infrastructure.logging.LoggingUtils;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -65,12 +66,14 @@ final class TransferJobRunner {
         updateProgress(record, STATUS_RUNNING, 15, "Collecting ledger records");
         try {
             ExportPayload payload = generateExportPayload(record, user, scope, format, from, to, currency);
-            if (record.cancelled.get() || Thread.currentThread().isInterrupted()) {
-                markCancelled(record);
-                return;
-            }
             byte[] safeBytes = payload.bytes() != null ? payload.bytes() : new byte[0];
             synchronized (record.lock) {
+                // Re-check under the lock: a cancel that lands after generation must not be
+                // overwritten by COMPLETED (which would also resurrect the artifact bytes).
+                if (record.cancelled.get() || Thread.currentThread().isInterrupted()) {
+                    markCancelledLocked(record);
+                    return;
+                }
                 record.artifactBytes = safeBytes;
                 record.filename = payload.filename();
                 record.contentType = payload.contentType();
@@ -86,8 +89,9 @@ final class TransferJobRunner {
                 markCancelled(record);
                 return;
             }
-            log.warn("Background export job {} failed for userId={}: {}", record.jobId, record.userId, ex.getMessage());
-            markFailed(record, ex.getMessage() != null ? ex.getMessage() : "Export failed");
+            log.warn("Background export job {} failed for userId={}: {}",
+                    record.jobId, record.userId, LoggingUtils.sanitize(ex.getMessage()));
+            markFailed(record, clientSafeMessage(ex, "Export failed"));
         }
     }
 
@@ -152,11 +156,11 @@ final class TransferJobRunner {
                     default -> importService.importExpensesFromCsv(stagedFile, user);
                 };
             }
-            if (record.cancelled.get()) {
-                markCancelled(record);
-                return;
-            }
             synchronized (record.lock) {
+                if (record.cancelled.get()) {
+                    markCancelledLocked(record);
+                    return;
+                }
                 record.summary = summary != null ? Map.copyOf(summary) : Map.of();
                 record.progress = 100;
                 record.status = STATUS_COMPLETED;
@@ -169,8 +173,9 @@ final class TransferJobRunner {
                 markCancelled(record);
                 return;
             }
-            log.warn("Background import job {} failed for userId={}: {}", record.jobId, record.userId, ex.getMessage());
-            markFailed(record, ex.getMessage() != null ? ex.getMessage() : "Import failed");
+            log.warn("Background import job {} failed for userId={}: {}",
+                    record.jobId, record.userId, LoggingUtils.sanitize(ex.getMessage()));
+            markFailed(record, clientSafeMessage(ex, "Import failed"));
         }
     }
 
@@ -195,6 +200,18 @@ final class TransferJobRunner {
         }
     }
 
+    /**
+     * Only validation failures carry messages written for end users. Anything else (SQL, driver,
+     * parser or I/O errors) may contain internal details and is replaced by a generic message.
+     */
+    static String clientSafeMessage(Exception ex, String fallback) {
+        if ((ex instanceof IllegalArgumentException || ex instanceof IllegalStateException)
+                && ex.getMessage() != null && !ex.getMessage().isBlank()) {
+            return LoggingUtils.sanitize(ex.getMessage());
+        }
+        return fallback;
+    }
+
     private void updateProgress(JobRecord record, String status, int progress, String stage) {
         synchronized (record.lock) {
             if (record.cancelled.get()) return;
@@ -207,11 +224,15 @@ final class TransferJobRunner {
 
     private void markCancelled(JobRecord record) {
         synchronized (record.lock) {
-            record.status = STATUS_CANCELLED;
-            record.stage = "Cancelled by user";
-            record.artifactBytes = null;
-            record.updatedAt = clock.instant();
+            markCancelledLocked(record);
         }
+    }
+
+    private void markCancelledLocked(JobRecord record) {
+        record.status = STATUS_CANCELLED;
+        record.stage = "Cancelled by user";
+        record.artifactBytes = null;
+        record.updatedAt = clock.instant();
     }
 
     private void markFailed(JobRecord record, String message) {
