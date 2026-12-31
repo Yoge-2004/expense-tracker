@@ -36,6 +36,14 @@ public class JwtServiceImpl implements JwtService {
 
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
 
+    /**
+     * Instant after which every production issuer embeds the {@code uid} claim (uid binding shipped
+     * 2026-12-20). Tokens without {@code uid} issued after this point are rejected for users that have a
+     * persistent ID. With the 30-day default lifetime, legacy uid-less tokens are all expired after
+     * 2027-01-20 and the legacy branch in {@link #hasMatchingUserId} can be deleted.
+     */
+    static final Instant UID_BINDING_CUTOFF = Instant.parse("2026-12-21T00:00:00Z");
+
     /** Base64 encoded secret key from application.properties. */
     @Value("${jwt.secret:}")
     private String secretKey;
@@ -190,8 +198,12 @@ public class JwtServiceImpl implements JwtService {
     }
 
     /**
-     * When the token carries a {@code uid} claim, it must match the loaded user's persistent ID
-     * so deleting an account and re-registering the same email can never resurrect the old JWT.
+     * The token's {@code uid} claim must match the loaded user's persistent ID so deleting an account and
+     * re-registering the same email can never resurrect the old JWT.
+     *
+     * <p>A token without {@code uid} is accepted only if it was issued before {@link #UID_BINDING_CUTOFF},
+     * so pre-existing sessions survive until they naturally expire while any newly minted uid-less token
+     * is rejected.</p>
      */
     private boolean hasMatchingUserId(Claims claims, UserDetails userDetails) {
         if (!(userDetails instanceof RevocableUserDetails details) || details.getUserId() == null) {
@@ -199,7 +211,8 @@ public class JwtServiceImpl implements JwtService {
         }
         Object rawUid = claims.get("uid");
         if (rawUid == null) {
-            return true;
+            Date issuedAt = claims.getIssuedAt();
+            return issuedAt != null && issuedAt.toInstant().isBefore(UID_BINDING_CUTOFF);
         }
         if (rawUid instanceof Number n) {
             return n.longValue() == details.getUserId();
@@ -230,12 +243,19 @@ public class JwtServiceImpl implements JwtService {
         return parser().parseSignedClaims(token).getPayload();
     }
 
-    /** Returns the parser for the current signing key, rebuilding it only if the key has changed. */
+    /**
+     * Returns the parser for the current signing key, rebuilding it only if the key has changed.
+     * The parser evaluates {@code exp}/{@code nbf} against the injected {@link Clock} so issuance and
+     * validation share one time source.
+     */
     private JwtParser parser() {
         SecretKey key = signingKey;
         ParserHolder holder = parserHolder;
         if (holder == null || holder.key() != key) {
-            holder = new ParserHolder(key, Jwts.parser().verifyWith(key).build());
+            holder = new ParserHolder(key, Jwts.parser()
+                    .clock(() -> Date.from(clock.instant()))
+                    .verifyWith(key)
+                    .build());
             parserHolder = holder;
         }
         return holder.parser();

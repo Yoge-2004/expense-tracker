@@ -90,10 +90,10 @@ class AdminSecurityEnforcementIntegrationTest {
                 .enabled(true)
                 .build());
 
-        regularUserToken = jwtService.generateToken(regularUser.getEmail());
-        supportToken = jwtService.generateToken(supportUser.getEmail());
-        adminToken = jwtService.generateToken(adminUser.getEmail());
-        superAdminToken = jwtService.generateToken(superAdminUser.getEmail());
+        regularUserToken = jwtService.generateToken(regularUser.getId(), regularUser.getEmail());
+        supportToken = jwtService.generateToken(supportUser.getId(), supportUser.getEmail());
+        adminToken = jwtService.generateToken(adminUser.getId(), adminUser.getEmail());
+        superAdminToken = jwtService.generateToken(superAdminUser.getId(), superAdminUser.getEmail());
     }
 
     @Test

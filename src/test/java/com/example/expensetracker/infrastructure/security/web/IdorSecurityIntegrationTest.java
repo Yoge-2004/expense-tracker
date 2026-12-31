@@ -89,9 +89,9 @@ class IdorSecurityIntegrationTest {
                 .enabled(true)
                 .build());
 
-        victimToken = jwtService.generateToken(victimUser.getEmail());
-        attackerToken = jwtService.generateToken(attackerUser.getEmail());
-        adminToken = jwtService.generateToken(adminUser.getEmail());
+        victimToken = jwtService.generateToken(victimUser.getId(), victimUser.getEmail());
+        attackerToken = jwtService.generateToken(attackerUser.getId(), attackerUser.getEmail());
+        adminToken = jwtService.generateToken(adminUser.getId(), adminUser.getEmail());
     }
 
     @Test
