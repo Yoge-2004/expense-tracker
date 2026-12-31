@@ -15,7 +15,8 @@ export function createTransferJobsController({
   let transferPollTimer = null;
   let refreshSequence = 0;
   let pollController = new AbortController();
-  const transferWaitController = new AbortController();
+  // Recreated when the page is restored from the back/forward cache so waits started afterwards are not pre-aborted.
+  let transferWaitController = new AbortController();
   const knownCompletedImports = new Set();
 
   function ensureTransferPanel() {
@@ -164,13 +165,24 @@ export function createTransferJobsController({
         }
         throw new Error(done?.error || "Background export failed");
       } catch (err) {
+        // The page is being hidden or unloaded; the server-side job keeps running and stays listed in the panel.
+        if (err?.name === "AbortError") return;
         if (err?.status !== 404 && err?.status !== 405 && err?.status !== 501) throw err;
       }
     }
     await fallbackFn();
   }
 
-  window.addEventListener("pagehide", stopTransferPolling, { once: true });
+  window.addEventListener("pagehide", () => {
+    stopTransferPolling();
+    transferWaitController.abort();
+  });
+  window.addEventListener("pageshow", (event) => {
+    if (!event?.persisted) return;
+    transferWaitController = new AbortController();
+    pollController = new AbortController();
+    void refreshTransferJobs();
+  });
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) stopTransferPolling();
     else {
@@ -178,11 +190,12 @@ export function createTransferJobsController({
       void refreshTransferJobs();
     }
   });
-  window.addEventListener("pagehide", () => transferWaitController.abort(), { once: true });
 
   return {
     refreshTransferJobs,
     runResumableExport,
     markCompletedImport: (jobId) => knownCompletedImports.add(jobId),
+    /** Abort signal for foreground waits; renewed after a back/forward-cache restore. */
+    get waitSignal() { return transferWaitController.signal; },
   };
 }

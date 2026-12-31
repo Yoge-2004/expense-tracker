@@ -30,7 +30,11 @@ const session = new SessionStore();
 if (!session.isAuthed) window.location.replace("index.html");
 
 const http = new HttpClient(session);
-await new AuthService(http, session).migrateLegacySession();
+// Exchange a legacy stored token for the HttpOnly cookie session in the background. Requests keep working with the
+// stored token until the exchange succeeds, so the console does not wait on this round trip before loading.
+void Promise.resolve()
+  .then(() => new AuthService(http, session).migrateLegacySession())
+  .catch(() => {});
 const admin = new AdminService(http);
 const theme = new ThemeEngine(bus);
 const toast = new ToastService();
@@ -124,7 +128,14 @@ async function loadAdmin() {
   return true;
 }
 
-document.getElementById("adminRefreshBtn")?.addEventListener("click", async () => { await void initAdminConsole(); toast.show("Admin telemetry refreshed"); });
+document.getElementById("adminRefreshBtn")?.addEventListener("click", async () => {
+  try {
+    await initAdminConsole();
+    if (_adminHasAccess) toast.show("Admin telemetry refreshed");
+  } catch (err) {
+    toast.error(err?.message || "Failed to refresh admin console");
+  }
+});
 document.getElementById("purgeCacheBtn")?.addEventListener("click", async () => { try { await admin.purgeCache(); toast.show("Backend cache purged"); } catch (err) { toast.error(err.message); } });
 document.getElementById("exportAuditBtn")?.addEventListener("click", async () => { try { const b = await admin.exportAuditLogs(); triggerBlobDownload(b, "audit-logs.csv"); toast.show("Audit logs exported"); } catch (err) { toast.error(err.message); } });
 document.getElementById("triggerRetrainBtn")?.addEventListener("click", async () => {
@@ -240,3 +251,7 @@ document.getElementById("adminLiveToggle")?.addEventListener("click", () => {
 });
 document.addEventListener("visibilitychange", () => { if (!document.hidden && _adminLiveEnabled && _adminHasAccess) void runAdminLiveTick(); });
 window.addEventListener("pagehide", () => { if (_adminLiveTimer) { clearInterval(_adminLiveTimer); _adminLiveTimer = null; } mlPanel.dispose(); });
+// Restart live polling when the page is restored from the back/forward cache (pagehide stopped the timer).
+window.addEventListener("pageshow", (event) => {
+  if (event?.persisted && _adminHasAccess && !_adminLiveTimer) startAdminLiveRefresh();
+});

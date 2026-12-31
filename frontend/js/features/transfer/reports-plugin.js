@@ -5,12 +5,11 @@
  * @exports initReportsAndTransfers
  */
 import { createTransferJobsController } from "./transfer-jobs-panel.js";
+import { resourcesAffectedBy } from "../../services/finance-service.js";
 
 /**
  * Registers report preview/download, import, and month-picker handlers.
  */
-import { resourcesAffectedBy } from "../../services/finance-service.js";
-
 export function initReportsAndTransfers({
   finance,
   session,
@@ -29,8 +28,6 @@ export function initReportsAndTransfers({
     esc,
     refreshData,
   });
-  const transferWaitController = new AbortController();
-  window.addEventListener("pagehide", () => transferWaitController.abort(), { once: true });
 
   async function previewHtmlStatement(filenamePrefix) {
     const ym = currentMonth();
@@ -94,7 +91,7 @@ export function initReportsAndTransfers({
           toast.show(`Importing ${f.name} in background — safe to close tab`);
           void transfers.refreshTransferJobs();
           const done = await finance.waitForTransferJob(job.jobId, {
-            signal: transferWaitController.signal,
+            signal: transfers.waitSignal,
             onProgress: () => { void transfers.refreshTransferJobs(); },
           });
           void transfers.refreshTransferJobs();
@@ -111,7 +108,8 @@ export function initReportsAndTransfers({
           refreshData(resourcesAffectedBy(kind));
         }
       } catch (err) {
-        toast.error(err.message);
+        // Waiting was cancelled because the page is being hidden; the server-side import continues.
+        if (err?.name !== "AbortError") toast.error(err.message);
       }
       e.target.value = "";
     });

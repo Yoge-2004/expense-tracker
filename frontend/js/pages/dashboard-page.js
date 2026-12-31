@@ -57,7 +57,9 @@ await mountHtmlPartials();
 
 const http = new HttpClient(session);
 const auth = new AuthService(http, session);
-await auth.migrateLegacySession();
+// Exchange a legacy stored token for the HttpOnly cookie session in the background. Requests keep working with the
+// stored token until the exchange succeeds, so the dashboard does not wait on this round trip before loading data.
+void Promise.resolve().then(() => auth.migrateLegacySession()).catch(() => {});
 const finance = new FinanceService(http, session);
 const theme = new ThemeEngine(bus);
 const toast = new ToastService();
@@ -172,7 +174,9 @@ function renderAll({ slicerChange = "" } = {}) {
   smartPulse.update({ expenses: filtered.expenses || [], categories: rawSnapshot.categories || [], currency: cur || "INR" });
   kpi.render(filtered, cur);
   insights.render(filtered, cur);
-  heatmap.render(filtered.expenses, cur);
+  // The heatmap, money-flow and cash-flow views intentionally show the unfiltered history: the cash-flow bars are
+  // the month drill-down source, so filtering them would collapse the chart to the month that was just selected.
+  heatmap.render(rawSnapshot.expenses, cur);
   const holder = document.getElementById("metalCardHolder");
   if (holder) holder.textContent = session.userName.toUpperCase();
   const totIn = earnedTotal(filtered.incomes);
@@ -186,9 +190,9 @@ function renderAll({ slicerChange = "" } = {}) {
   setW("ribDisc", (discOut / denom) * 100);
   setW("ribRec", (recOut / denom) * 100);
   whatIf.render(filtered, cur);
-  moneyFlow.render(filtered, cur);
+  moneyFlow.render(rawSnapshot, cur);
   ring3D.render(filtered.expenses, cur);
-  cashflow3D.render(filtered, cur);
+  cashflow3D.render(rawSnapshot, cur);
   charts.render(filtered);
   ledger.render(filtered, cur);
   planning.render(rawSnapshot, cur);
