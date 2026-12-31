@@ -69,6 +69,18 @@ class CidrBlockTest {
     }
 
     @Test
+    void parseRejectsShorthandAndLeadingZeroIpv4() {
+        // InetAddress.ofLiteral accepts these shorthand forms ("10/8" would silently become 0.0.0.0/8).
+        for (String bad : new String[]{"10/8", "10.1/16", "10.0.1/24", "010.0.0.0/8", "1.2.3.4.5/32", "10"}) {
+            assertEquals(Optional.empty(), CidrBlock.parse(bad), bad);
+        }
+        CidrBlock tenSlash8 = CidrBlock.parse("10.0.0.0/8").orElseThrow();
+        assertFalse(tenSlash8.matches("10.1"));
+        assertFalse(tenSlash8.matches("010.0.0.1"));
+        assertTrue(tenSlash8.matches("10.0.0.1"));
+    }
+
+    @Test
     void matchesHandlesNullBlankMalformedAndDefensiveCopies() {
         CidrBlock block = CidrBlock.parse("10.0.0.0/8").orElseThrow();
         assertFalse(block.matches((byte[]) null));
