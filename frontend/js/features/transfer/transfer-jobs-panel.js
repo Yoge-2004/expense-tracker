@@ -3,6 +3,7 @@
  * @description Server-backed background export/import job polling, panel rendering, and resumable export runner.
  * @exports createTransferJobsController
  */
+import { resourcesAffectedBy } from "../../services/finance-service.js";
 
 export function createTransferJobsController({
   finance,
@@ -123,7 +124,7 @@ export function createTransferJobsController({
       for (const j of jobs) {
         if (j.type === "IMPORT" && j.status === "COMPLETED" && !knownCompletedImports.has(j.jobId)) {
           knownCompletedImports.add(j.jobId);
-          refreshData(["expenses", "incomes"]);
+          refreshData(resourcesAffectedBy(j.scope));
         }
       }
     } catch {

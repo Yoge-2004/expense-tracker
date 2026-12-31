@@ -37,6 +37,8 @@ async function loadBrowserEsm(relPath) {
 
 const { initExpenseCrud } = await loadBrowserEsm("features/ledger/expense-crud-plugin.js");
 const { initPlanningCrud } = await loadBrowserEsm("features/ledger/planning-crud-plugin.js");
+const { createTransferJobsController } = await loadBrowserEsm("features/transfer/transfer-jobs-panel.js");
+const { initReportsAndTransfers } = await loadBrowserEsm("features/transfer/reports-plugin.js");
 const { drawTankScene } = await loadBrowserEsm("pages/not-found/not-found-renderer.js");
 const { applyExtractedColors, clearCustomColorVars, applyFontTokens, syncStudioControls } = await loadBrowserEsm("services/theme/theme-dom-applier.js");
 const { saveWallpaperBlob, loadWallpaperBlob, clearWallpaperBlob } = await loadBrowserEsm("services/theme/theme-media-store.js");
@@ -66,10 +68,12 @@ test("expense-crud-plugin: opens new modal, submits expense, edits, deletes, and
   const origDoc = globalThis.document;
   const ids = {}; ["expenseForm", "expId", "expDesc", "expAmount", "expDate", "expCategory", "expRecurring", "expFrequency", "expInterval", "expenseModalTitle", "loanPerson", "loanAmount", "loanType", "loanNote", "loanExpenseId", "loanAdjDate"].forEach((k) => { ids[k] = makeEl(); });
   globalThis.document = { getElementById: (id) => ids[id] || null, querySelectorAll: () => [] };
-  const handlers = new Map(), calls = [];
+  const handlers = new Map(), calls = [], refreshes = [];
   const api = initExpenseCrud({
     finance: {
       createExpense: async (p) => { calls.push(["create", p]); return { id: 10 }; },
+      createRecurring: async (p) => { calls.push(["createRecurring", p]); return { id: 11 }; },
+      updateExpense: async (id, p) => { calls.push(["update", id, p]); return { id }; },
       deleteExpense: async (id) => calls.push(["delete", id]),
       mlSubmitFeedback: async () => {},
     },
@@ -77,17 +81,35 @@ test("expense-crud-plugin: opens new modal, submits expense, edits, deletes, and
     modal: { open: (m) => calls.push(["open", m]), close: (m) => calls.push(["close", m]) },
     toast: { show() {}, error() {} }, soundFx: { chime() {} },
     uiConfirm: async () => true,
-    getSnapshot: () => ({ expenses: [{ id: 5, description: "Dinner", amount: 80, categoryId: 2 }] }),
+    getSnapshot: () => ({ expenses: [
+      { id: 5, description: "Dinner", amount: 80, categoryId: 2 },
+      { id: 6, description: "Rent", amount: 80, categoryId: 2, recurring: true },
+    ] }),
     setFieldValue: (id, v) => { if (ids[id]) ids[id].value = v; },
-    getExpenseAiPlugin: () => null, todayISO: () => "2026-12-29", burstConfetti() {}, refreshData: async () => {},
+    getExpenseAiPlugin: () => null, todayISO: () => "2026-12-29", burstConfetti() {}, refreshData: async (resources) => { refreshes.push(resources); },
   });
   api.openNewExpense(); assert.equal(ids.expenseModalTitle.textContent, "Record Expense");
   ids.expDesc.value = "Coffee"; ids.expAmount.value = "4.5"; ids.expCategory.value = "1"; ids.expRecurring.value = "false";
   ids.expenseForm.emit("submit", { preventDefault() {}, target: ids.expenseForm });
   await new Promise((r) => setTimeout(r, 0));
   assert.equal(calls.some((c) => c[0] === "create" && c[1].description === "Coffee"), true);
+  assert.deepEqual(refreshes.at(-1), ["expenses", "budgets", "notifications"]);
+  ids.expId.value = "";
+  ids.expDesc.value = "Rent";
+  ids.expAmount.value = "80";
+  ids.expCategory.value = "1";
+  ids.expRecurring.value = "true";
+  ids.expenseForm.emit("submit", { preventDefault() {}, target: ids.expenseForm });
+  await new Promise((r) => setTimeout(r, 0));
+  assert.deepEqual(refreshes.at(-1), ["expenses", "recurring", "budgets", "notifications"]);
+  ids.expId.value = "6";
+  ids.expRecurring.value = "false";
+  ids.expenseForm.emit("submit", { preventDefault() {}, target: ids.expenseForm });
+  await new Promise((r) => setTimeout(r, 0));
+  assert.deepEqual(refreshes.at(-1), ["expenses", "recurring", "budgets", "notifications"]);
   handlers.get("expense:split")(5); assert.equal(ids.loanAmount.value, "40.00"); assert.equal(ids.loanNote.value, "Split: Dinner");
   await handlers.get("expense:delete")(5); assert.equal(calls.some((c) => c[0] === "delete" && c[1] === 5), true);
+  assert.deepEqual(refreshes.at(-1), ["expenses", "budgets", "notifications"]);
   globalThis.document = origDoc;
 });
 
@@ -111,6 +133,86 @@ test("planning-crud-plugin: submits income/budget/goal/loan and handles settle/d
     getSnapshot: () => ({ incomes: [], goals: [], loans: [] }),
     setFieldValue: (id, v) => { if (ids[id]) ids[id].value = v; }, resetIncomeModal() {},
     kindOfIncome: () => "SALARY", todayISO: () => "2026-12-29", burstConfetti() {}, refreshData: async () => {},
+  });
+
+  test("completed background imports refresh mapped resources and unknown scopes trigger a full refresh", async () => {
+    const previousDocument = globalThis.document, previousWindow = globalThis.window;
+    const panel = {
+      style: {}, innerHTML: "",
+      querySelector: () => null,
+      querySelectorAll: () => [],
+      replaceChildren() {},
+    };
+    globalThis.document = {
+      hidden: false,
+      getElementById: (id) => id === "bgTransferJobsPanel" ? panel : null,
+      addEventListener() {},
+      createElement: () => panel,
+      querySelector: () => null,
+    };
+    globalThis.window = { addEventListener() {} };
+    const refreshes = [];
+    const controller = createTransferJobsController({
+      finance: {
+        listTransferJobs: async () => [
+          { jobId: "income-import", type: "IMPORT", scope: "incomes", status: "COMPLETED" },
+          { jobId: "unknown-import", type: "IMPORT", scope: "unknown", status: "COMPLETED" },
+        ],
+      },
+      toast: { show() {}, error() {} },
+      openReportPreview() {},
+      esc: (value) => String(value),
+      refreshData: (resources) => refreshes.push(resources),
+    });
+    await controller.refreshTransferJobs();
+    assert.deepEqual(refreshes, [["incomes"], null]);
+    globalThis.document = previousDocument;
+    globalThis.window = previousWindow;
+  });
+
+  test("foreground statement imports refresh expenses, incomes, budgets, and notifications", async () => {
+    const previousDocument = globalThis.document, previousWindow = globalThis.window;
+    const inputs = new Map();
+    const makeInput = () => {
+      const listeners = new Map();
+      return {
+        files: [{ name: "statement.csv" }],
+        value: "",
+        addEventListener: (name, callback) => listeners.set(name, callback),
+        click() {},
+        fire: (name, event) => listeners.get(name)?.(event),
+      };
+    };
+    ["importExpensesFile", "importIncomesFile", "reconcileStmtFile"].forEach((id) => inputs.set(id, makeInput()));
+    globalThis.document = {
+      getElementById: (id) => inputs.get(id) || null,
+      querySelectorAll: () => [],
+      addEventListener() {},
+      hidden: true,
+    };
+    globalThis.window = { addEventListener() {} };
+    const refreshes = [];
+    initReportsAndTransfers({
+      finance: { importFile: async () => {} },
+      session: {},
+      toast: { show() {}, error() {} },
+      openReportPreview: async () => {},
+      todayISO: () => "2026-12-31",
+      formatMoney: (amount) => String(amount),
+      esc: (value) => String(value),
+      refreshData: (resources) => refreshes.push(resources),
+    });
+    for (const id of ["importExpensesFile", "importIncomesFile", "reconcileStmtFile"]) {
+      const target = inputs.get(id);
+      await target.fire("change", { target });
+    }
+    assert.deepEqual(refreshes, [
+      ["expenses", "budgets", "notifications"],
+      ["incomes"],
+      ["expenses", "incomes", "budgets", "notifications"],
+    ]);
+    globalThis.document = previousDocument;
+    globalThis.window = previousWindow;
   });
   ids.incSource.value = "Acme"; ids.incAmount.value = "1000";
   ids.incomeForm.emit("submit", { preventDefault() {}, target: ids.incomeForm });

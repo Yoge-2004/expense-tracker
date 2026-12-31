@@ -33,7 +33,7 @@ async function loadBrowserEsm(relPath) {
 }
 
 const { resolveApiBase, setApiBase, buildApiUrl, LOCAL_BACKEND, CLOUD_FALLBACK } = await loadBrowserEsm("core/api-config.js");
-const { FinanceService } = await loadBrowserEsm("services/finance-service.js");
+const { FinanceService, resourcesAffectedBy } = await loadBrowserEsm("services/finance-service.js");
 const { formatExcelNumber, ooxmlColorToCss, unzipEntries } = await loadBrowserEsm("ui/reports/xlsx-styles.js");
 
 function withGlobals(overrides, fn) {
@@ -185,6 +185,15 @@ test("FinanceService loadAll degrades partial failures and routes imports/export
     assert.ok(urls.includes("UPLOAD:/api/incomes/user/7/import/json"));
     assert.ok(urls.includes("DL:/api/reports/user/7/export/range/pdf?from=2026-01-01&to=2026-03-31&currency=INR"));
     assert.ok(urls.includes("/api/reports/monthly/user/7?year=2026&month=12"));
+  });
+
+  test("resourcesAffectedBy maps expense, recurring, statement, and loan imports safely", () => {
+    assert.deepEqual(resourcesAffectedBy("expense"), ["expenses", "budgets", "notifications"]);
+    assert.deepEqual(resourcesAffectedBy("recurring-expense"), ["expenses", "recurring", "budgets", "notifications"]);
+    assert.deepEqual(resourcesAffectedBy("statement"), ["expenses", "incomes", "budgets", "notifications"]);
+    assert.deepEqual(resourcesAffectedBy("loan"), ["loans", "loanMetrics", "notifications"]);
+    assert.deepEqual(resourcesAffectedBy("income"), ["incomes"]);
+    assert.equal(resourcesAffectedBy("unexpected-kind"), null);
   });
 });
 

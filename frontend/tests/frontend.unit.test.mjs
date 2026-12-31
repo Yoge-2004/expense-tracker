@@ -132,7 +132,7 @@ test("category-utils: deduplicates categories and matches aliases", () => {
   assert.equal(matched?.value, "1");
 });
 
-test("latest-request guard prevents a slow refresh from superseding newer data", async () => {
+test("latest-request guard helper and dashboard refresh use resource-scoped ordering", async () => {
   const guard = createLatestRequestGuard();
   const applied = [];
   const request = (delay, value) => {
@@ -144,7 +144,8 @@ test("latest-request guard prevents a slow refresh from superseding newer data",
   await Promise.all([request(15, "older"), request(1, "newer")]);
   assert.deepEqual(applied, ["newer"]);
   const dashboard = fs.readFileSync(path.join(FE_JS, "pages/dashboard-page.js"), "utf8");
-  assert.match(dashboard, /if \(!refreshGuard\.isCurrent\(sequence\)\) return false/);
+  assert.match(dashboard, /refreshResourceSequence = new Map\(\)/);
+  assert.match(dashboard, /requested\.filter\(\(name\) => refreshResourceSequence\.get\(name\) === sequence\)/);
 });
 
 test("FinanceService: async resumable transfer jobs endpoints & polling contract", async () => {

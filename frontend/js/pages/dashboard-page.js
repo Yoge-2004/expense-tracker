@@ -20,7 +20,7 @@ import { HttpClient } from "../core/http-client.js";
 import { formatMoney, todayISO } from "../core/formatters.js";
 import { earnedTotal, netSpent } from "../core/finance-math.js";
 import { AuthService } from "../services/auth-service.js";
-import { createLatestRequestGuard, FinanceService } from "../services/finance-service.js";
+import { FinanceService, resourcesAffectedBy } from "../services/finance-service.js";
 import { ThemeEngine } from "../services/theme/theme-engine.js";
 import { ToastService } from "../ui/toast.js";
 import { initTooltips } from "../ui/chrome/tooltip.js";
@@ -98,7 +98,7 @@ const smartPulse = new SmartPulseBar(bus, {
       isRecurring: Boolean(parsed.recurring),
     });
     toast.show(`Logged ${parsed.description} (${parsed.categoryName || "Expense"})`);
-    await refreshData(["expenses"]);
+    await refreshData(resourcesAffectedBy(parsed.recurring ? "recurring-expense" : "expense"));
   },
   onFilterSpikes: () => document.querySelector('[data-flag="largeOnly"]')?.click(),
   onClearSpatial: () => document.querySelector("[data-reset-slicers]")?.click(),
@@ -200,14 +200,25 @@ function renderAll({ slicerChange = "" } = {}) {
   if (mfQuick) mfQuick.textContent = `${totIn - totOut >= 0 ? "+" : ""}${formatMoney(totIn - totOut, cur)}`;
 }
 
-const refreshGuard = createLatestRequestGuard();
+const DASHBOARD_RESOURCES = ["expenses", "incomes", "budgets", "goals", "loans", "recurring", "categories", "notifications", "loanMetrics"];
+const refreshResourceSequence = new Map();
+let refreshSequence = 0;
 async function refreshData(resources = null) {
-  const sequence = refreshGuard.next();
+  const requested = resources == null ? DASHBOARD_RESOURCES : [...new Set(resources)].filter((name) => DASHBOARD_RESOURCES.includes(name));
+  const sequence = ++refreshSequence;
+  requested.forEach((name) => refreshResourceSequence.set(name, sequence));
   const next = await finance.loadAll(resources);
-  if (!refreshGuard.isCurrent(sequence)) return false;
-  rawSnapshot = resources
-    ? { ...rawSnapshot, ...next, loadState: { ...rawSnapshot.loadState, ...next.loadState } }
-    : next;
+  const current = requested.filter((name) => refreshResourceSequence.get(name) === sequence);
+  if (!current.length) return false;
+  const updated = Object.fromEntries(current.map((name) => [name, next[name]]));
+  const updatedState = Object.fromEntries(current
+    .filter((name) => next.loadState?.[name] !== undefined)
+    .map((name) => [name, next.loadState[name]]));
+  rawSnapshot = {
+    ...rawSnapshot,
+    ...updated,
+    loadState: { ...rawSnapshot.loadState, ...updatedState },
+  };
   renderAll();
   subsCatsPlugin.renderSubscriptionsModal();
   subsCatsPlugin.syncCategorySelects();

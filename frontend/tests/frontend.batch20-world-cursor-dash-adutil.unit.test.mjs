@@ -42,7 +42,7 @@ const STUBS = {
   "session-store.js": `export class SessionStore { constructor() { this.isAuthed = true; this.currency = "USD"; this.userName = "Alex"; } }`,
   "http-client.js": `export class HttpClient {}`,
   "auth-service.js": `export class AuthService { async migrateLegacySession() {} }`,
-  "finance-service.js": `export function createLatestRequestGuard() { let n = 0; return { next: () => ++n, isCurrent: (x) => x === n }; } export class FinanceService { async getAppearance() { return {}; } async loadAll() { globalThis.__DP_LOADED = true; return { expenses: [{ id: 1, amount: 50, recurring: true }], incomes: [{ id: 1, amount: 200 }], budgets: [], goals: [], loans: [], recurring: [], categories: [], notifications: [], loadState: { expenses: { status: "error", error: "offline" } } }; } }`,
+  "finance-service.js": `export function resourcesAffectedBy(kind) { return kind === "recurring-expense" ? ["expenses", "recurring", "budgets", "notifications"] : ["expenses", "budgets", "notifications"]; } export class FinanceService { async getAppearance() { return {}; } async loadAll(resources) { globalThis.__DP_LOADED = true; if (globalThis.__DP_LOAD_ALL) return globalThis.__DP_LOAD_ALL(resources); return { expenses: [{ id: 1, amount: 50, recurring: true }], incomes: [{ id: 1, amount: 200 }], budgets: [], goals: [], loans: [], recurring: [], categories: [], notifications: [], loadState: { expenses: { status: "error", error: "offline" } } }; } }`,
   "theme-engine.js": `export class ThemeEngine { hydrateFromCloud() {} }`,
   "toast.js": `export class ToastService { show() {} error() {} }`,
   "tooltip.js": `export function initTooltips() {}`,
@@ -63,7 +63,7 @@ const STUBS = {
   "calculator-widget.js": `export class CalculatorWidget { dispose() {} }`,
   "theme-studio.js": `export class ThemeStudio { dispose() {} }`,
   "dashboard-dom-helpers.js": `export function burstConfetti() {} export function hydrateDashboardIdentityAndPalette() {} export function resetIncomeModal() {} export function setFieldValue() {} export function syncAmountFilterPlaceholders() {}`,
-  "dashboard-notifications.js": `export function initDashboardNotificationsAndSync() { return { renderNotificationsListDom() {}, renderNotificationsModal() {} }; }`,
+  "dashboard-notifications.js": `export function initDashboardNotificationsAndSync(options) { globalThis.__DP_REFRESH = options.refreshData; globalThis.__DP_SNAPSHOT = options.getSnapshot; return { renderNotificationsListDom() {}, renderNotificationsModal() {} }; }`,
   "dashboard-plugins-init.js": `export function initDashboardPlugins() { return { commandPalette: { dispose() {} }, notificationsPlugin: {}, subsCatsPlugin: { renderSubscriptionsModal() {}, syncCategorySelects() {}, renderCategoriesModal() {} } }; }`,
 };
 
@@ -237,6 +237,44 @@ test("dashboard-page: boots cleanly, hydrates data/HUD counters, and disposes mo
   assert.equal(globalThis.__DP_LEDGER, 2);
   globalThis.__DP_BUS.emit("slicers:changed", { changed: "category" });
   assert.equal(globalThis.__DP_CHARTS, chartsBeforeSort + 1);
+
+  const pending = [];
+  globalThis.__DP_LOAD_ALL = (resources) => new Promise((resolve) => pending.push({ resources, resolve }));
+  const resourceResult = (name, value) => ({
+    [name]: value,
+    loadState: { [name]: { status: "success", error: null } },
+  });
+  const expense = (amount) => [{ id: 9, amount, description: "Test", expenseDate: "2026-12-29", category: "FOOD" }];
+  const expensesRequest = globalThis.__DP_REFRESH(["expenses"]);
+  const budgetsRequest = globalThis.__DP_REFRESH(["budgets"]);
+  pending[0].resolve(resourceResult("expenses", expense(101)));
+  pending[1].resolve(resourceResult("budgets", [{ id: 3 }]));
+  assert.equal(await expensesRequest, true);
+  assert.equal(await budgetsRequest, true);
+  assert.equal(globalThis.__DP_SNAPSHOT().expenses[0].amount, 101);
+  assert.equal(globalThis.__DP_SNAPSHOT().budgets[0].id, 3);
+
+  const oldExpensesRequest = globalThis.__DP_REFRESH(["expenses"]);
+  const newExpensesRequest = globalThis.__DP_REFRESH(["expenses"]);
+  pending[3].resolve(resourceResult("expenses", expense(202)));
+  assert.equal(await newExpensesRequest, true);
+  pending[2].resolve(resourceResult("expenses", expense(111)));
+  assert.equal(await oldExpensesRequest, false);
+  assert.equal(globalThis.__DP_SNAPSHOT().expenses[0].amount, 202);
+
+  const stalePartialRequest = globalThis.__DP_REFRESH(["expenses"]);
+  const fullRefreshRequest = globalThis.__DP_REFRESH();
+  pending[4].resolve(resourceResult("expenses", expense(303)));
+  assert.equal(await stalePartialRequest, false);
+  const fullState = Object.fromEntries(["expenses", "incomes", "budgets", "goals", "loans", "recurring", "categories", "notifications", "loanMetrics"]
+    .map((name) => [name, { status: "success", error: null }]));
+  pending[5].resolve({
+    expenses: expense(404), incomes: [{ id: 1, amount: 200 }], budgets: [], goals: [], loans: [],
+    recurring: [], categories: [], notifications: [], loanMetrics: null, loadState: fullState,
+  });
+  assert.equal(await fullRefreshRequest, true);
+  assert.equal(globalThis.__DP_SNAPSHOT().expenses[0].amount, 404);
+  delete globalThis.__DP_LOAD_ALL;
   (winL.get("pagehide") || []).forEach((fn) => fn());
   assert.equal(globalThis.__DP_DISPOSED, 1);
   globalThis.document = origDoc; globalThis.window = origWin;

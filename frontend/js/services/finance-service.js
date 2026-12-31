@@ -24,6 +24,31 @@ export function createLatestRequestGuard() {
   };
 }
 
+const RESOURCE_EFFECTS = Object.freeze({
+  expense: ["expenses", "budgets", "notifications"],
+  expenses: ["expenses", "budgets", "notifications"],
+  "recurring-expense": ["expenses", "recurring", "budgets", "notifications"],
+  recurringexpense: ["expenses", "recurring", "budgets", "notifications"],
+  recurring: ["expenses", "recurring", "budgets", "notifications"],
+  income: ["incomes"],
+  incomes: ["incomes"],
+  statement: ["expenses", "incomes", "budgets", "notifications"],
+  bank: ["expenses", "incomes", "budgets", "notifications"],
+  "bank-statement": ["expenses", "incomes", "budgets", "notifications"],
+  loan: ["loans", "loanMetrics", "notifications"],
+  loans: ["loans", "loanMetrics", "notifications"],
+  budgets: ["budgets"],
+  goals: ["goals"],
+  categories: ["categories"],
+  notifications: ["notifications"],
+  loanmetrics: ["loanMetrics"],
+});
+
+export function resourcesAffectedBy(kind) {
+  const key = String(kind ?? "").trim().toLowerCase();
+  return RESOURCE_EFFECTS[key] ? [...RESOURCE_EFFECTS[key]] : null;
+}
+
 /**
  * High-level API façade orchestrating expenses, incomes, budgets, savings goals, loans,
  * recurring rules, ML classification, and async export/import transfer jobs.

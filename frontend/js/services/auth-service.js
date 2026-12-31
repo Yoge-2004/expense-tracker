@@ -18,7 +18,9 @@ export class AuthService {
     if (res?.token && supportsBrowserCookieSession()) {
       try {
         const profile = await this._http.post("/api/auth/session", {}, { "X-Browser-Session": "1" });
-        this._session.save(profile, { rememberMe, replace: true });
+        if (profile?.userId != null || profile?.id != null) {
+          this._session.save(profile, { rememberMe, replace: true });
+        }
       } catch {}
     }
     return res;
@@ -42,6 +44,7 @@ export class AuthService {
     if (!this._session?.token || !supportsBrowserCookieSession()) return false;
     try {
       const profile = await this._http.post("/api/auth/session", {}, { "X-Browser-Session": "1" });
+      if (profile?.userId == null && profile?.id == null) return false;
       let rememberMe = true;
       try {
         rememberMe = !(sessionStorage.getItem("userId") != null && localStorage.getItem("userId") == null);

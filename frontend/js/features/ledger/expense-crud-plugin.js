@@ -3,6 +3,7 @@
  * @description Expense CRUD modal orchestration, receipt OCR image scanning, bank SMS
  * parsing, ML category-feedback submission, and expense-split handoff to loans.
  */
+import { resourcesAffectedBy } from "../../services/finance-service.js";
 
 export function initExpenseCrud({
   finance,
@@ -77,6 +78,7 @@ export function initExpenseCrud({
   document.getElementById("expenseForm")?.addEventListener("submit", async (e) => {
     e.preventDefault();
     const id = document.getElementById("expId").value;
+    const existing = id ? getSnapshot().expenses.find((item) => Number(item.id) === Number(id)) : null;
     const catSel = document.getElementById("expCategory");
     const isRec = document.getElementById("expRecurring").value === "true";
     const freq = document.getElementById("expFrequency")?.value || "MONTHLY";
@@ -112,7 +114,9 @@ export function initExpenseCrud({
       burstConfetti();
       soundFx.chime();
       toast.show(id ? "Expense updated" : payload.isRecurring ? "Recurring commitment recorded" : "Expense recorded");
-      void refreshData(id ? ["expenses"] : payload.isRecurring ? ["recurring"] : ["expenses"]);
+      void refreshData(resourcesAffectedBy(
+        payload.isRecurring || existing?.recurring || existing?.isRecurring ? "recurring-expense" : "expense",
+      ));
     } catch (err) {
       toast.error(err.message);
     }
@@ -166,7 +170,9 @@ export function initExpenseCrud({
     try {
       await finance.deleteExpense(id);
       toast.show("Expense deleted");
-      void refreshData(item?.recurring || item?.isRecurring ? ["expenses", "recurring"] : ["expenses"]);
+      void refreshData(resourcesAffectedBy(
+        item?.recurring || item?.isRecurring ? "recurring-expense" : "expense",
+      ));
     } catch (err) {
       toast.error(err.message);
     }

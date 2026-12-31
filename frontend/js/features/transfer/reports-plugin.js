@@ -9,6 +9,8 @@ import { createTransferJobsController } from "./transfer-jobs-panel.js";
 /**
  * Registers report preview/download, import, and month-picker handlers.
  */
+import { resourcesAffectedBy } from "../../services/finance-service.js";
+
 export function initReportsAndTransfers({
   finance,
   session,
@@ -99,14 +101,14 @@ export function initReportsAndTransfers({
           if (done?.status === "COMPLETED") {
             transfers.markCompletedImport(done.jobId);
             toast.show(`Imported ${f.name}`);
-            refreshData(kind === "statement" ? ["expenses", "incomes"] : [kind]);
+            refreshData(resourcesAffectedBy(kind));
           } else if (done?.status === "FAILED") {
             toast.error(done.error || `Import of ${f.name} failed`);
           }
         } else {
           await finance.importFile(kind, f);
           toast.show(`Imported ${f.name}`);
-          refreshData(kind === "statement" ? ["expenses", "incomes"] : [kind]);
+          refreshData(resourcesAffectedBy(kind));
         }
       } catch (err) {
         toast.error(err.message);
