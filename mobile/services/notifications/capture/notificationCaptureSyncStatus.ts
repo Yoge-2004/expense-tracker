@@ -75,6 +75,7 @@ export async function readBackgroundSyncStatus(
       const s = native.getBackgroundSyncStatus();
       if (s && typeof s === 'object') {
         const smsOk = s.hasSmsPermission || (await checks.hasSmsPermission());
+        const postNotifOk = Boolean(s.canPostNotifications) || (await checks.canPostNotifications());
         return {
           runtime: 'native-v2',
           hasNativeBackgroundSync: Boolean(s.hasNativeBackgroundSync),
@@ -83,7 +84,7 @@ export async function readBackgroundSyncStatus(
           queueSize: Number(s.queueSize || 0),
           accessGranted: Boolean(s.accessGranted),
           hasSmsPermission: smsOk,
-          canPostNotifications: Boolean(s.canPostNotifications),
+          canPostNotifications: postNotifOk,
           ignoringBatteryOptimizations: Boolean(s.ignoringBatteryOptimizations),
           instantAlertsEnabled: Boolean(s.instantAlertsEnabled),
           isPaused: Boolean(s.isPaused),
