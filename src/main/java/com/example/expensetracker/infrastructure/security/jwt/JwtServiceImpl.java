@@ -1,6 +1,7 @@
 package com.example.expensetracker.infrastructure.security.jwt;
 
 import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.JwtParser;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.io.Decoders;
 import io.jsonwebtoken.security.Keys;
@@ -52,6 +53,15 @@ public class JwtServiceImpl implements JwtService {
 
     /** Cached signing key. */
     private volatile SecretKey signingKey;
+
+    /**
+     * Parser built once for the current signing key. {@link JwtParser} is immutable and thread-safe,
+     * so rebuilding it on every call (twice per authenticated request) was pure overhead.
+     */
+    private volatile ParserHolder parserHolder;
+
+    private record ParserHolder(SecretKey key, JwtParser parser) {
+    }
 
     public JwtServiceImpl() {
         this(Clock.systemUTC(), null, List.of());
@@ -217,10 +227,17 @@ public class JwtServiceImpl implements JwtService {
     }
 
     private Claims extractAllClaims(String token) {
-        return Jwts.parser()
-                .verifyWith(signingKey)
-                .build()
-                .parseSignedClaims(token)
-                .getPayload();
+        return parser().parseSignedClaims(token).getPayload();
+    }
+
+    /** Returns the parser for the current signing key, rebuilding it only if the key has changed. */
+    private JwtParser parser() {
+        SecretKey key = signingKey;
+        ParserHolder holder = parserHolder;
+        if (holder == null || holder.key() != key) {
+            holder = new ParserHolder(key, Jwts.parser().verifyWith(key).build());
+            parserHolder = holder;
+        }
+        return holder.parser();
     }
 }
