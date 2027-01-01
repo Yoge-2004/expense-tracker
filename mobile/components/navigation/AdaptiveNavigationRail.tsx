@@ -22,7 +22,7 @@ export type CustomTabBarProps = Parameters<
   NonNullable<React.ComponentProps<typeof Tabs>['tabBar']>
 >[0];
 
-/** Minimal navigation contract used by {@link AdaptiveNavigationRail}. */
+/** Legacy React Navigation v6 tabBar navigation contract (kept as fallback). */
 export type TabBarNavigationProp = {
   emit: (event: {
     type: string;
@@ -47,6 +47,8 @@ export interface AdaptiveNavigationRailProps extends CustomTabBarProps {
 export function AdaptiveNavigationRail({
   state,
   descriptors,
+  emitter,
+  navigateToTab,
   navigation,
   mode,
   colors,
@@ -110,21 +112,38 @@ export function AdaptiveNavigationRail({
           const tint = focused ? activeColor : inactiveColor;
 
           const onPress = () => {
-            const event = navigation?.emit({
-              type: 'tabPress',
-              target: route.key,
-              canPreventDefault: true,
-            });
+            const event = emitter
+              ? emitter.emit({
+                  type: 'tabPress',
+                  target: route.key,
+                  canPreventDefault: true,
+                })
+              : navigation?.emit({
+                  type: 'tabPress',
+                  target: route.key,
+                  canPreventDefault: true,
+                });
             if (!focused && !event?.defaultPrevented) {
-              navigation?.navigate(route.name, route.params);
+              if (navigateToTab) {
+                navigateToTab(route.key);
+              } else {
+                navigation?.navigate(route.name, route.params);
+              }
             }
           };
 
           const onLongPress = () => {
-            navigation?.emit({
-              type: 'tabLongPress',
-              target: route.key,
-            });
+            if (emitter) {
+              emitter.emit({
+                type: 'tabLongPress',
+                target: route.key,
+              });
+            } else {
+              navigation?.emit({
+                type: 'tabLongPress',
+                target: route.key,
+              });
+            }
           };
 
           return (

@@ -2,6 +2,7 @@
  * @file StatusBarScrim.tsx
  * @description Edge-to-edge translucent top protection scrim matching the active theme canvas
  * per official Android edge-to-edge guidance so scrolling content never clashes with status bar icons.
+ * Returns null on desktop / freeform windows where `insets.top === 0` so no dark band overlays the chrome.
  */
 
 import React, { memo } from 'react';
@@ -27,17 +28,18 @@ function toRgba(hexOrColor: string, alpha: number): string {
 
 export const StatusBarScrim = memo(function StatusBarScrim({ backgroundColor }: StatusBarScrimProps) {
   const insets = useSafeAreaInsets();
-  const scrimHeight = Math.max(insets.top, 20) + 24;
+  if (insets.top <= 0) return null;
+  const scrimHeight = insets.top + 8;
 
   return (
     <View pointerEvents="none" style={[styles.container, { height: scrimHeight }]}>
       <LinearGradient
         colors={[
-          toRgba(backgroundColor, 0.98),
-          toRgba(backgroundColor, 0.80),
+          toRgba(backgroundColor, 0.72),
+          toRgba(backgroundColor, 0.34),
           toRgba(backgroundColor, 0),
         ]}
-        locations={[0, 0.62, 1]}
+        locations={[0, 0.58, 1]}
         style={StyleSheet.absoluteFill}
       />
     </View>

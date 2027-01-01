@@ -58,7 +58,7 @@ export function showHoverTooltip(
 
   const normalized: ActiveHoverTooltip = { ...payload, label: trimmed };
   const delayMs = options?.delayMs ?? HOVER_DELAY_MS;
-  const autoHideMs = options?.autoHideMs;
+  const autoHideMs = options?.autoHideMs ?? 3500;
 
   const commit = () => {
     activeTooltip = normalized;
@@ -90,4 +90,4 @@ export function hideHoverTooltip(ownerId?: string): void {
     activeTooltip = null;
     emit();
   }
-} 
+}

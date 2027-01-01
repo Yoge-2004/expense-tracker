@@ -14,6 +14,7 @@ import { floatingCalculatorStyles as styles } from './floatingCalculatorStyles';
 export interface CalculatorKeypadProps {
   colors: ThemeColors;
   isLight: boolean;
+  compact?: boolean;
   primaryInk: string;
   dangerInk: string;
   opActive: (op: string) => boolean;
@@ -37,6 +38,7 @@ const DIGIT_ROWS: readonly (readonly [string, string, string, string])[] = [
 export const CalculatorKeypad: React.FC<CalculatorKeypadProps> = ({
   colors: c,
   isLight,
+  compact = false,
   primaryInk,
   dangerInk,
   opActive,
@@ -48,82 +50,89 @@ export const CalculatorKeypad: React.FC<CalculatorKeypadProps> = ({
   onDecimal,
   onBackspace,
   onEquals,
-}) => (
-  <View style={styles.keypad}>
-    <View style={styles.keyRow}>
-      <PressScale
-        onPress={onClear}
-        haptic="medium"
-        scaleTo={0.92}
-        style={[styles.key, { backgroundColor: isLight ? c.danger + '16' : c.cardTotalBg }]}
-      >
-        <Text style={[styles.funcText, { color: dangerInk }]}>AC</Text>
-      </PressScale>
-      <PressScale onPress={onNegate} haptic="light" scaleTo={0.92} style={[styles.key, { backgroundColor: c.fillStrong }]}>
-        <Text style={[styles.funcText, { color: c.text }]}>±</Text>
-      </PressScale>
-      <PressScale onPress={onPercent} haptic="light" scaleTo={0.92} style={[styles.key, { backgroundColor: c.fillStrong }]}>
-        <Text style={[styles.funcText, { color: c.text }]}>%</Text>
-      </PressScale>
-      <PressScale
-        onPress={() => onOperator('÷')}
-        haptic="light"
-        scaleTo={0.92}
-        style={[styles.key, { backgroundColor: opActive('÷') ? c.primary : c.cardTotalBg }]}
-      >
-        <Text style={[styles.opText, { color: opActive('÷') ? c.onPrimary : primaryInk }]}>÷</Text>
-      </PressScale>
-    </View>
+}) => {
+  const keyStyle = compact ? [styles.key, styles.keyCompact] : styles.key;
+  const digitStyle = compact ? [styles.digitText, styles.digitTextCompact] : styles.digitText;
+  const funcStyle = compact ? [styles.funcText, styles.funcTextCompact] : styles.funcText;
+  const opStyle = compact ? [styles.opText, styles.opTextCompact] : styles.opText;
 
-    {DIGIT_ROWS.map(([d1, d2, d3, op]) => (
-      <View key={op} style={styles.keyRow}>
-        {[d1, d2, d3].map((d) => (
-          <PressScale
-            key={d}
-            onPress={() => onDigit(d)}
-            haptic="light"
-            scaleTo={0.92}
-            style={[styles.key, { backgroundColor: c.inputBg }]}
-          >
-            <Text numeric style={[styles.digitText, { color: c.text }]}>{d}</Text>
-          </PressScale>
-        ))}
+  return (
+    <View style={[styles.keypad, compact && styles.keypadCompact]}>
+      <View style={[styles.keyRow, compact && styles.keyRowCompact]}>
         <PressScale
-          onPress={() => onOperator(op)}
+          onPress={onClear}
+          haptic="medium"
+          scaleTo={0.92}
+          style={[keyStyle, { backgroundColor: isLight ? c.danger + '16' : c.cardTotalBg }]}
+        >
+          <Text style={[funcStyle, { color: dangerInk }]}>AC</Text>
+        </PressScale>
+        <PressScale onPress={onNegate} haptic="light" scaleTo={0.92} style={[keyStyle, { backgroundColor: c.fillStrong }]}>
+          <Text style={[funcStyle, { color: c.text }]}>±</Text>
+        </PressScale>
+        <PressScale onPress={onPercent} haptic="light" scaleTo={0.92} style={[keyStyle, { backgroundColor: c.fillStrong }]}>
+          <Text style={[funcStyle, { color: c.text }]}>%</Text>
+        </PressScale>
+        <PressScale
+          onPress={() => onOperator('÷')}
           haptic="light"
           scaleTo={0.92}
-          style={[styles.key, { backgroundColor: opActive(op) ? c.primary : c.cardTotalBg }]}
+          style={[keyStyle, { backgroundColor: opActive('÷') ? c.primary : c.cardTotalBg }]}
         >
-          <Text style={[styles.opText, { color: opActive(op) ? c.onPrimary : primaryInk }]}>{op}</Text>
+          <Text style={[opStyle, { color: opActive('÷') ? c.onPrimary : primaryInk }]}>÷</Text>
         </PressScale>
       </View>
-    ))}
 
-    <View style={styles.keyRow}>
-      <PressScale onPress={() => onDigit('0')} haptic="light" scaleTo={0.92} style={[styles.key, { backgroundColor: c.inputBg }]}>
-        <Text numeric style={[styles.digitText, { color: c.text }]}>0</Text>
-      </PressScale>
-      <PressScale onPress={onDecimal} haptic="light" scaleTo={0.92} style={[styles.key, { backgroundColor: c.inputBg }]}>
-        <Text numeric style={[styles.digitText, { color: c.text }]}>.</Text>
-      </PressScale>
-      <PressScale
-        onPress={onBackspace}
-        haptic="light"
-        scaleTo={0.92}
-        style={[styles.key, { backgroundColor: c.fillStrong }]}
-        accessibilityLabel="Backspace"
-      >
-        <Ionicons name="backspace-outline" size={22} color={c.text} />
-      </PressScale>
-      <PressScale
-        onPress={onEquals}
-        haptic="medium"
-        scaleTo={0.92}
-        style={[styles.key, { backgroundColor: c.primary }]}
-        accessibilityLabel="Equals"
-      >
-        <Text style={[styles.opText, { color: c.onPrimary }]}>=</Text>
-      </PressScale>
+      {DIGIT_ROWS.map(([d1, d2, d3, op]) => (
+        <View key={op} style={[styles.keyRow, compact && styles.keyRowCompact]}>
+          {[d1, d2, d3].map((d) => (
+            <PressScale
+              key={d}
+              onPress={() => onDigit(d)}
+              haptic="light"
+              scaleTo={0.92}
+              style={[keyStyle, { backgroundColor: c.inputBg }]}
+            >
+              <Text numeric style={[digitStyle, { color: c.text }]}>{d}</Text>
+            </PressScale>
+          ))}
+          <PressScale
+            onPress={() => onOperator(op)}
+            haptic="light"
+            scaleTo={0.92}
+            style={[keyStyle, { backgroundColor: opActive(op) ? c.primary : c.cardTotalBg }]}
+          >
+            <Text style={[opStyle, { color: opActive(op) ? c.onPrimary : primaryInk }]}>{op}</Text>
+          </PressScale>
+        </View>
+      ))}
+
+      <View style={[styles.keyRow, compact && styles.keyRowCompact]}>
+        <PressScale onPress={() => onDigit('0')} haptic="light" scaleTo={0.92} style={[keyStyle, { backgroundColor: c.inputBg }]}>
+          <Text numeric style={[digitStyle, { color: c.text }]}>0</Text>
+        </PressScale>
+        <PressScale onPress={onDecimal} haptic="light" scaleTo={0.92} style={[keyStyle, { backgroundColor: c.inputBg }]}>
+          <Text numeric style={[digitStyle, { color: c.text }]}>.</Text>
+        </PressScale>
+        <PressScale
+          onPress={onBackspace}
+          haptic="light"
+          scaleTo={0.92}
+          style={[keyStyle, { backgroundColor: c.fillStrong }]}
+          accessibilityLabel="Backspace"
+        >
+          <Ionicons name="backspace-outline" size={compact ? 19 : 22} color={c.text} />
+        </PressScale>
+        <PressScale
+          onPress={onEquals}
+          haptic="medium"
+          scaleTo={0.92}
+          style={[keyStyle, { backgroundColor: c.primary }]}
+          accessibilityLabel="Equals"
+        >
+          <Text style={[opStyle, { color: c.onPrimary }]}>=</Text>
+        </PressScale>
+      </View>
     </View>
-  </View>
-);
+  );
+};

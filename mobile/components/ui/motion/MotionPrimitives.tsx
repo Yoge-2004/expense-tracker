@@ -6,13 +6,7 @@
  */
 
 import React, { useEffect, useId, useRef } from 'react';
-import {
-  Pressable,
-  StyleProp,
-  StyleSheet,
-  View,
-  ViewStyle,
-} from 'react-native';
+import { Pressable, StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
 import Animated, {
   cancelAnimation,
   useAnimatedStyle,
@@ -34,13 +28,7 @@ import { PRESS_SPRING, UI_EASE_OUT } from './motionConstants';
 import { hideHoverTooltip, showHoverTooltip } from '../../../services/ui/hoverTooltipStore';
 import type { TooltipPlacement } from '../appTooltipLayout';
 
-export {
-  UI_EASE_OUT,
-  UI_EASE_IN,
-  SHEET_SPRING,
-  TOGGLE_SPRING,
-  PRESS_SPRING,
-} from './motionConstants';
+export { UI_EASE_OUT, UI_EASE_IN, SHEET_SPRING, TOGGLE_SPRING, PRESS_SPRING } from './motionConstants';
 export { LuxurySwitch, type LuxurySwitchProps } from '../LuxurySwitch';
 export { AnimatedSheetModal, type AnimatedSheetModalProps } from './AnimatedSheetModal';
 
@@ -83,13 +71,13 @@ export const PressScale: React.FC<PressScaleProps> = React.memo(({
   tooltipShortcut,
   tooltipPlacement = 'top',
 }) => {
+  const tooltipOwnerId = useId();
+  const anchorRef = useRef<React.ComponentRef<typeof View>>(null);
+  const resolvedTooltip = tooltip === false ? '' : (tooltip ?? accessibilityLabel ?? '').trim();
   const reduced = useReducedMotion();
   const pointerState = usePointerAndFocusState(disabled);
   const scale = useSharedValue(1);
   const opacity = useSharedValue(1);
-  const tooltipOwnerId = useId();
-  const anchorRef = useRef<React.ComponentRef<typeof View>>(null);
-  const resolvedTooltip = tooltip === false ? '' : (tooltip ?? accessibilityLabel ?? '').trim();
 
   useEffect(() => {
     return () => {
@@ -158,13 +146,14 @@ export const PressScale: React.FC<PressScaleProps> = React.memo(({
     <Pressable
       ref={anchorRef}
       onPress={() => {
-        if (disabled) return;
         hideHoverTooltip(tooltipOwnerId);
+        if (disabled) return;
         fireHaptic();
         onPress?.();
       }}
       onLongPress={disabled ? undefined : onLongPress}
       onPressIn={() => {
+        hideHoverTooltip(tooltipOwnerId);
         if (disabled) return;
         if (reduced) {
           opacity.set(activeOpacity);

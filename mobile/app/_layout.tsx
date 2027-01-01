@@ -27,7 +27,7 @@ import {
   IBMPlexMono_600SemiBold,
 } from '@expo-google-fonts/ibm-plex-mono';
 import { ErrorBoundary } from '../components/ErrorBoundary';
-import { AppKeyboardProvider } from '../context/keyboard/AppKeyboardContext';
+import { AppKeyboardProvider, useOptionalAppKeyboard } from '../context/keyboard/AppKeyboardContext';
 import { AppTourProvider } from '../context/onboarding/AppTourContext';
 import { AppKeyboardSheet } from '../components/keyboard/AppKeyboardSheet';
 import { FloatingCalculator } from '../components/calculator/FloatingCalculator';
@@ -54,6 +54,8 @@ function RootLayoutNav() {
   const { showAlert } = useAlert();
   const { hasUpdate } = useUpdate();
   const insets = useSafeAreaInsets();
+  const appKeyboard = useOptionalAppKeyboard();
+  const keyboardInset = appKeyboard?.activeSession ? appKeyboard.keyboardHeight : 0;
   const segments = useSegments();
   const router = useRouter();
   const remindersInitialized = useRef(false);
@@ -106,6 +108,7 @@ function RootLayoutNav() {
     showAlert,
     onReviewDebit: handleReviewDebit,
   });
+
   const { cursorStyle, customCursor } = useCursorPreference();
   useDesktopCursorAndFocusStyles(themeColors, cursorStyle, customCursor);
 
@@ -125,7 +128,7 @@ function RootLayoutNav() {
   return (
     <AppTourProvider>
       <StatusBar barStyle={theme === 'light' ? 'dark-content' : 'light-content'} />
-      <View style={{ flex: 1 }}>
+      <View style={{ flex: 1, paddingBottom: keyboardInset }}>
         <UpdateBanner />
         <SafeAreaInsetsContext.Provider value={hasUpdate ? { ...insets, top: 0 } : insets}>
           <View style={{ flex: 1 }}>

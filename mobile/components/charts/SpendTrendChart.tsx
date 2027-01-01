@@ -2,8 +2,8 @@
  * @file SpendTrendChart.tsx
  * @description Interactive 7D / 14D / 30D cubic spline spending trend chart (SRP).
  */
-import React, { useMemo, useState } from 'react';
-import { View, useWindowDimensions, TouchableOpacity } from 'react-native';
+import React, { useCallback, useMemo, useState } from 'react';
+import { LayoutChangeEvent, View, useWindowDimensions, TouchableOpacity } from 'react-native';
 import { ThemedText as Text } from '../primitives/ThemedText';
 import Svg, { Path, Circle, Line, Defs, LinearGradient, Stop } from 'react-native-svg';
 import { useAuth } from '../../context/auth/AuthContext';
@@ -30,9 +30,18 @@ export const SpendTrendChart: React.FC<SpendTrendChartProps> = React.memo(({ exp
 
   const [rangeDays, setRangeDays] = useState<TrendRange>(14);
   const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
+  const [measuredWidth, setMeasuredWidth] = useState<number>(0);
+
+  const handleSvgWrapLayout = useCallback((event: LayoutChangeEvent) => {
+    const nextWidth = Math.floor(event.nativeEvent.layout.width);
+    if (nextWidth > 0) {
+      setMeasuredWidth((prev) => (Math.abs(prev - nextWidth) >= 2 ? nextWidth : prev));
+    }
+  }, []);
 
   const chartHeight = 132;
-  const chartInnerWidth = Math.min(windowWidth - (windowWidth >= 1024 ? 64 : 32) - 44, 800);
+  const fallbackWidth = Math.max(180, Math.min(windowWidth - (windowWidth >= 1024 ? 120 : 68), 440));
+  const chartInnerWidth = measuredWidth > 0 ? Math.min(measuredWidth, 800) : fallbackWidth;
 
   const { points, linePath, areaPath, maxVal, totalRange, avgDaily, dayBuckets } = useMemo(
     () => buildSpendTrendSeries(expenses, rangeDays, chartInnerWidth, chartHeight),
@@ -101,7 +110,7 @@ export const SpendTrendChart: React.FC<SpendTrendChartProps> = React.memo(({ exp
         </View>
       </View>
 
-      <View style={styles.svgWrap}>
+      <View style={styles.svgWrap} onLayout={handleSvgWrapLayout}>
         <Svg width={chartInnerWidth} height={chartHeight}>
           <Defs>
             <LinearGradient id="trendAreaGrad" x1="0" y1="0" x2="0" y2="1">

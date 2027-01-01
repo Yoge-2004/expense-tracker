@@ -193,4 +193,48 @@ export const floatingCalculatorStyles = StyleSheet.create({
     fontSize: 26,
     fontWeight: '600',
   },
+  bodyScrollContent: {
+    flexGrow: 0,
+  },
+  screenCompact: {
+    minHeight: 72,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    marginBottom: 8,
+    borderRadius: 18,
+  },
+  valTextCompact: {
+    fontSize: 34,
+    lineHeight: 40,
+  },
+  toolsRowCompact: {
+    marginBottom: 10,
+  },
+  splitChipCompact: {
+    paddingVertical: 5,
+    minHeight: 30,
+  },
+  insertBtnCompact: {
+    minHeight: 34,
+    paddingHorizontal: 12,
+  },
+  keypadCompact: {
+    gap: 7,
+  },
+  keyRowCompact: {
+    gap: 7,
+  },
+  keyCompact: {
+    height: 44,
+    borderRadius: 15,
+  },
+  digitTextCompact: {
+    fontSize: 19,
+  },
+  funcTextCompact: {
+    fontSize: 16,
+  },
+  opTextCompact: {
+    fontSize: 22,
+  },
 });

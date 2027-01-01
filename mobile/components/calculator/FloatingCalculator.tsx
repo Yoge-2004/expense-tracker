@@ -2,11 +2,11 @@
  * @file FloatingCalculator.tsx
  * @description Tactile Editorial Luxury calculator sheet opened cleanly from the Dashboard header.
  * Powered by UI-thread Reanimated 4 springs, press-scale feedback, haptics, bill splitting,
- * bidirectional live FX conversion, and 1-tap "Use amount" into Add Expense.
+ * bidirectional live FX conversion, responsive compact-height sizing, and 1-tap "Use amount".
  */
 
 import React, { useCallback } from 'react';
-import { View } from 'react-native';
+import { ScrollView, View, useWindowDimensions } from 'react-native';
 import Animated, {
   useAnimatedStyle,
   useReducedMotion,
@@ -36,6 +36,8 @@ export const FloatingCalculator: React.FC = () => {
   const currSymbol = getCurrencySymbol(currency);
   const segments = useSegments();
   const insets = useSafeAreaInsets();
+  const { height: windowHeight } = useWindowDimensions();
+  const compact = windowHeight < 740;
   const reduced = useReducedMotion();
 
   const readoutScale = useSharedValue(1);
@@ -65,7 +67,14 @@ export const FloatingCalculator: React.FC = () => {
       visible={calc.isOpen}
       onClose={() => calc.setIsOpen(false)}
       handleColor={c.textMuted + '40'}
-      sheetStyle={[styles.sheet, { backgroundColor: c.surface, maxWidth: 440, paddingBottom: Math.max(insets.bottom + 12, 22) }]}
+      sheetStyle={[
+        styles.sheet,
+        {
+          backgroundColor: c.surface,
+          maxWidth: 440,
+          paddingBottom: Math.max(insets.bottom + (compact ? 10 : 12), compact ? 14 : 22),
+        },
+      ]}
     >
       <ModalHeader
         colors={c}
@@ -88,73 +97,94 @@ export const FloatingCalculator: React.FC = () => {
         }
       />
 
-      <View style={[styles.screen, { backgroundColor: c.cardTotalBg }]}>
-        <Text numeric style={[styles.exprText, { color: c.textMuted }]} numberOfLines={1}>{calc.displayExpr}</Text>
-        <Animated.View style={[styles.valWrap, readoutStyle]}>
-          <Text display numeric style={[styles.valText, { color: c.text }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.48}>
-            {calc.displayVal}
-          </Text>
-        </Animated.View>
-      </View>
-
-      <View style={styles.toolsRow}>
-        <View style={[styles.splitRail, { backgroundColor: c.inputBg }]}>
-          {[1, 2, 3, 4, 5].map((num) => {
-            const active = calc.splitCount === num;
-            return (
-              <PressScale
-                key={num}
-                onPress={() => calc.setSplitCount(num)}
-                haptic="selection"
-                scaleTo={0.92}
-                style={[styles.splitChip, active && { backgroundColor: c.cardTotalBg }]}
-                accessibilityLabel={num === 1 ? 'No split' : `Split by ${num}`}
-                accessibilityState={{ selected: active }}
-              >
-                <Text numeric style={[styles.splitChipText, { color: active ? primaryInk : c.textMuted, fontWeight: active ? '700' : '500' }]}>
-                  {num === 1 ? '1×' : `÷${num}`}
-                </Text>
-              </PressScale>
-            );
-          })}
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        bounces={false}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={styles.bodyScrollContent}
+      >
+        <View style={[styles.screen, compact && styles.screenCompact, { backgroundColor: c.cardTotalBg }]}>
+          <Text numeric style={[styles.exprText, { color: c.textMuted }]} numberOfLines={1}>{calc.displayExpr}</Text>
+          <Animated.View style={[styles.valWrap, readoutStyle]}>
+            <Text
+              display
+              numeric
+              style={[styles.valText, compact && styles.valTextCompact, { color: c.text }]}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.48}
+            >
+              {calc.displayVal}
+            </Text>
+          </Animated.View>
         </View>
-        <PressScale onPress={calc.handleInsertAmount} haptic="medium" scaleTo={0.95} style={[styles.insertBtn, { backgroundColor: c.primary }]} accessibilityLabel="Use calculated amount in Add Expense">
-          <Text style={[styles.insertBtnText, { color: c.onPrimary }]}>Use amount</Text>
-          <Ionicons name="arrow-forward" size={14} color={c.onPrimary} />
-        </PressScale>
-      </View>
 
-      {calc.showFx && (
-        <CalculatorFxBar
+        <View style={[styles.toolsRow, compact && styles.toolsRowCompact]}>
+          <View style={[styles.splitRail, { backgroundColor: c.inputBg }]}>
+            {[1, 2, 3, 4, 5].map((num) => {
+              const active = calc.splitCount === num;
+              return (
+                <PressScale
+                  key={num}
+                  onPress={() => calc.setSplitCount(num)}
+                  haptic="selection"
+                  scaleTo={0.92}
+                  style={[styles.splitChip, compact && styles.splitChipCompact, active && { backgroundColor: c.cardTotalBg }]}
+                  accessibilityLabel={num === 1 ? 'No split' : `Split by ${num}`}
+                  accessibilityState={{ selected: active }}
+                >
+                  <Text numeric style={[styles.splitChipText, { color: active ? primaryInk : c.textMuted, fontWeight: active ? '700' : '500' }]}>
+                    {num === 1 ? '1×' : `÷${num}`}
+                  </Text>
+                </PressScale>
+              );
+            })}
+          </View>
+          <PressScale
+            onPress={calc.handleInsertAmount}
+            haptic="medium"
+            scaleTo={0.95}
+            style={[styles.insertBtn, compact && styles.insertBtnCompact, { backgroundColor: c.primary }]}
+            accessibilityLabel="Use calculated amount in Add Expense"
+          >
+            <Text style={[styles.insertBtnText, { color: c.onPrimary }]}>Use amount</Text>
+            <Ionicons name="arrow-forward" size={14} color={c.onPrimary} />
+          </PressScale>
+        </View>
+
+        {calc.showFx && (
+          <CalculatorFxBar
+            colors={c}
+            currency={currency}
+            currSymbol={currSymbol}
+            fxFrom={calc.fxFrom}
+            fxTo={calc.fxTo}
+            isConverting={calc.isConverting}
+            onCycleFrom={() => calc.setFxFrom(nextMajorCurrency)}
+            onCycleTo={() => calc.setFxTo(nextMajorCurrency)}
+            onSwap={() => { calc.setFxFrom(calc.fxTo); calc.setFxTo(calc.fxFrom); }}
+            onConvert={(from, to) => void calc.handleConvertCurrency(from, to)}
+            onQuickConvert={(from, to) => { calc.setFxFrom(from); calc.setFxTo(to); void calc.handleConvertCurrency(from, to); }}
+          />
+        )}
+
+        <CalculatorKeypad
           colors={c}
-          currency={currency}
-          currSymbol={currSymbol}
-          fxFrom={calc.fxFrom}
-          fxTo={calc.fxTo}
-          isConverting={calc.isConverting}
-          onCycleFrom={() => calc.setFxFrom(nextMajorCurrency)}
-          onCycleTo={() => calc.setFxTo(nextMajorCurrency)}
-          onSwap={() => { calc.setFxFrom(calc.fxTo); calc.setFxTo(calc.fxFrom); }}
-          onConvert={(from, to) => void calc.handleConvertCurrency(from, to)}
-          onQuickConvert={(from, to) => { calc.setFxFrom(from); calc.setFxTo(to); void calc.handleConvertCurrency(from, to); }}
+          isLight={isLight}
+          compact={compact}
+          primaryInk={primaryInk}
+          dangerInk={dangerInk}
+          opActive={calc.opActive}
+          onClear={calc.handleClear}
+          onNegate={calc.handleNegate}
+          onPercent={calc.handlePercent}
+          onOperator={calc.handleOperator}
+          onDigit={calc.handleDigit}
+          onDecimal={calc.handleDecimal}
+          onBackspace={calc.handleBackspace}
+          onEquals={calc.handleEquals}
         />
-      )}
-
-      <CalculatorKeypad
-        colors={c}
-        isLight={isLight}
-        primaryInk={primaryInk}
-        dangerInk={dangerInk}
-        opActive={calc.opActive}
-        onClear={calc.handleClear}
-        onNegate={calc.handleNegate}
-        onPercent={calc.handlePercent}
-        onOperator={calc.handleOperator}
-        onDigit={calc.handleDigit}
-        onDecimal={calc.handleDecimal}
-        onBackspace={calc.handleBackspace}
-        onEquals={calc.handleEquals}
-      />
+      </ScrollView>
     </AnimatedSheetModal>
   );
 };

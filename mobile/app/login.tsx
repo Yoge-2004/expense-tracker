@@ -3,7 +3,7 @@
  * @description Calm, monochrome utility sign-in screen following the minimal-auth block pattern.
  */
 
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { View, Pressable, KeyboardAvoidingView, Platform, ScrollView } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -16,6 +16,7 @@ import { ThemeToggleBtn } from '../components/theme-studio/ThemeToggleBtn';
 import { LoginFormSection } from '../components/auth/login/LoginFormSection';
 import { useLoginHandlers } from '../components/auth/login/useLoginHandlers';
 import { loginStyles as styles } from '../components/auth/login/loginStyles';
+import { useOptionalAppKeyboard } from '../context/keyboard/AppKeyboardContext';
 
 /** Authentication screen supporting username/email login, Google OAuth2 sign-in, and biometric unlock. */
 export default function LoginScreen() {
@@ -23,6 +24,21 @@ export default function LoginScreen() {
   const insets = useSafeAreaInsets();
   const state = useLoginHandlers();
   const c = state.themeColors || Colors[state.theme];
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const appKeyboard = useOptionalAppKeyboard();
+  const keyboardHeight = appKeyboard?.activeSession ? appKeyboard.keyboardHeight : 0;
+
+  useEffect(() => {
+    if (!state.focusedField) return;
+    const timer = setTimeout(() => {
+      if (state.focusedField === 'password') {
+        scrollRef.current?.scrollToEnd({ animated: true });
+      } else {
+        scrollRef.current?.scrollTo({ y: 150, animated: true });
+      }
+    }, 60);
+    return () => clearTimeout(timer);
+  }, [state.focusedField, keyboardHeight]);
   const primaryInk = ensureColorContrast(c.primary, c.bg, 4.5);
 
   return (
@@ -37,6 +53,7 @@ export default function LoginScreen() {
       </View>
 
       <ScrollView
+        ref={scrollRef}
         contentContainerStyle={[
           styles.scrollContainer,
           {

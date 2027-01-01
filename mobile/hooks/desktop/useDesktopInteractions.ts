@@ -1,9 +1,8 @@
 /**
  * @file useDesktopInteractions.ts
  * @description Cross-platform keyboard accessibility, focus-ring, pointer state,
- * hardware keyboard shortcuts, mouse side buttons, and desktop event bus.
- * Cursor preference state and SVG cursor injection are modularized in
- * `desktopCursorStore.ts` and `desktopCursorStyles.ts` and re-exported here.
+ * and desktop event bus. Cursor preferences, cursor CSS injection, and hardware
+ * keyboard shortcuts are modularized and re-exported here.
  */
 
 import { useCallback, useEffect, useState } from 'react';
@@ -24,6 +23,15 @@ export type {
   CursorStyleOption,
 } from './desktopCursorStore';
 export { useDesktopCursorAndFocusStyles } from './desktopCursorStyles';
+export {
+  matchShortcutBinding,
+  useKeyboardShortcuts,
+  useMouseSideButtons,
+} from './useKeyboardShortcuts';
+export type {
+  KeyboardShortcutBinding,
+  ShortcutKeyPayload,
+} from './useKeyboardShortcuts';
 
 export interface ParsedPressState {
   pressed: boolean;
@@ -129,87 +137,6 @@ export function getFocusRingStyle(
     borderWidth: 2,
     borderColor: ringColor,
   };
-}
-
-export interface KeyboardShortcutBinding {
-  /** Case-insensitive key (e.g. '1', 'n', '?', 'Escape', 'Enter', 'ArrowLeft'). */
-  key: string;
-  alt?: boolean;
-  ctrl?: boolean;
-  meta?: boolean;
-  /** Matches Ctrl on Linux/Windows/Android/Googlebook OS or Cmd (Meta) on macOS. */
-  mod?: boolean;
-  shift?: boolean;
-  /** Allow firing even when a text input is focused (default: false; always true for Escape). */
-  allowInInput?: boolean;
-  handler: () => void;
-}
-
-function isEditableTarget(target: EventTarget | null): boolean {
-  if (!target || typeof HTMLElement === 'undefined') return false;
-  if (!(target instanceof HTMLElement)) return false;
-  const tag = target.tagName;
-  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable;
-}
-
-/**
- * Registers global hardware keyboard shortcuts on web / desktop browser runtimes.
- * Automatically ignores shortcuts while typing inside inputs unless `allowInInput` is set.
- */
-export function useKeyboardShortcuts(
-  bindings: KeyboardShortcutBinding[],
-  enabled = true
-): void {
-  useEffect(() => {
-    if (!enabled || Platform.OS !== 'web' || typeof window === 'undefined') return;
-
-    const onKeyDown = (event: KeyboardEvent) => {
-      const inInput = isEditableTarget(event.target);
-      for (const binding of bindings) {
-        if (inInput && !binding.allowInInput && binding.key !== 'Escape') {
-          continue;
-        }
-        const keyMatches = event.key.toLowerCase() === binding.key.toLowerCase();
-        if (!keyMatches) continue;
-        if (Boolean(binding.alt) !== event.altKey) continue;
-        if (binding.mod) {
-          if (!(event.ctrlKey || event.metaKey)) continue;
-        } else {
-          if (Boolean(binding.ctrl) !== event.ctrlKey) continue;
-          if (Boolean(binding.meta) !== event.metaKey) continue;
-        }
-        if (binding.shift !== undefined && binding.shift !== event.shiftKey) continue;
-
-        event.preventDefault();
-        binding.handler();
-        return;
-      }
-    };
-
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [bindings, enabled]);
-}
-
-/** Maps mouse thumb Back (button 3) and Forward (button 4) side buttons to app navigation callbacks. */
-export function useMouseSideButtons(handlers: {
-  onBack?: () => void;
-  onForward?: () => void;
-}): void {
-  useEffect(() => {
-    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
-    const onMouseUp = (event: MouseEvent) => {
-      if (event.button === 3 && handlers.onBack) {
-        event.preventDefault();
-        handlers.onBack();
-      } else if (event.button === 4 && handlers.onForward) {
-        event.preventDefault();
-        handlers.onForward();
-      }
-    };
-    window.addEventListener('mouseup', onMouseUp);
-    return () => window.removeEventListener('mouseup', onMouseUp);
-  }, [handlers.onBack, handlers.onForward]);
 }
 
 type DesktopEventName = 'focus-search';

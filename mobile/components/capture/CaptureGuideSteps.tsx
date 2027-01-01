@@ -46,7 +46,7 @@ export function CaptureGuideSteps(props: CaptureGuideStepsProps) {
         <View style={[styles.hintBox, { backgroundColor: c.surface }]}>
           <Ionicons name="shield-checkmark-outline" size={16} color={primaryInk} style={styles.noticeIcon} />
           <Text style={[styles.hintText, { color: c.textMuted }]}>
-            On sideloaded Android 13–15 APKs, Android may block the switch once with{' '}
+            On sideloaded Android 13–16+ APKs, Android may block the switch once with{' '}
             <Text style={{ fontWeight: '700', color: c.text }}>&quot;Restricted setting&quot;</Text>. Tap{' '}
             <Text style={{ fontWeight: '700', color: c.text }}>OK</Text> and return here to unlock it in Step 2.
           </Text>
@@ -101,7 +101,7 @@ export function CaptureGuideSteps(props: CaptureGuideStepsProps) {
 
           <View style={styles.miniSteps}>
             <Text style={[styles.miniStepText, { color: c.textMuted }]}>
-              <Text style={{ fontWeight: '700', color: primaryInk }}>A.</Text> Motorola &amp; Pixel: tap the{' '}
+              <Text style={{ fontWeight: '700', color: primaryInk }}>A.</Text> Pixel, Motorola &amp; Android 16+ Desktop: tap the{' '}
               <Text style={{ fontWeight: '700', color: c.text }}>⋮ three dots</Text> at the top-right.
             </Text>
             <Text style={[styles.miniStepText, { color: c.textMuted }]}>

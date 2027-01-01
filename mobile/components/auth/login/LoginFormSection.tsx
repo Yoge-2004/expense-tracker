@@ -4,7 +4,7 @@
  * submit CTA, and auth footer links for LoginScreen.
  */
 
-import React from 'react';
+import React, { useRef } from 'react';
 import { View, Pressable } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { ThemedTextInput as TextInput, ThemedText as Text } from '../../primitives/ThemedText';
@@ -51,6 +51,7 @@ export const LoginFormSection = React.memo(function LoginFormSection({
   onForgotPassword,
   onCreateAccount,
 }: LoginFormSectionProps) {
+  const passwordRef = useRef<React.ElementRef<typeof TextInput>>(null);
   const fieldBorder = (field: string) => (focusedField === field ? c.primary : c.border);
 
   return (
@@ -76,6 +77,7 @@ export const LoginFormSection = React.memo(function LoginFormSection({
             autoComplete="email"
             textContentType="username"
             returnKeyType="next"
+            onSubmitEditing={() => passwordRef.current?.focus()}
             value={email}
             onChangeText={onChangeEmail}
             onFocus={() => onFocusField('email')}
@@ -95,6 +97,7 @@ export const LoginFormSection = React.memo(function LoginFormSection({
             ]}
           >
             <TextInput
+              ref={passwordRef}
               nativeID="login-password"
               style={[styles.passwordInput, { color: c.text }]}
               placeholder="Enter your password"

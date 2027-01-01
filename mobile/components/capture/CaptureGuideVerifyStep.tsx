@@ -141,7 +141,7 @@ export function CaptureGuideVerifyStep({
             ? 'Active · Doze will not delay sync'
             : status.ignoringBatteryOptimizations === null
               ? 'Available on APK v1.3.0+ · set Battery to Unrestricted'
-              : 'Recommended · prevents Android Doze delays'
+              : 'Android 15/16+: App battery usage → tap Allow background usage text → Unrestricted'
         }
         done={status.ignoringBatteryOptimizations === true}
         actionLabel="Settings"

@@ -168,15 +168,20 @@ export function CaptureGuideHealthStep({
       </View>
 
       {status.ignoringBatteryOptimizations === false && (
-        <PressScale
-          onPress={onOpenBattery}
-          haptic="light"
-          style={[styles.secondaryBtn, { backgroundColor: c.cardTotalBg }]}
-        >
-          <Text style={[styles.secondaryBtnText, { color: primaryInk }]}>
-            Set battery to Unrestricted
+        <>
+          <Text style={[styles.doneSub, { color: c.textMuted, textAlign: 'left', marginTop: 2 }]}>
+            Android 15/16+: open App battery usage, turn on Allow background usage, then tap the &quot;Allow background usage&quot; text to choose Unrestricted.
           </Text>
-        </PressScale>
+          <PressScale
+            onPress={onOpenBattery}
+            haptic="light"
+            style={[styles.secondaryBtn, { backgroundColor: c.cardTotalBg }]}
+          >
+            <Text style={[styles.secondaryBtnText, { color: primaryInk }]}>
+              Set battery to Unrestricted
+            </Text>
+          </PressScale>
+        </>
       )}
 
       <PressScale

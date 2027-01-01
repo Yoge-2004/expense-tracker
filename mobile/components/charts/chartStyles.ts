@@ -13,6 +13,7 @@ export const styles = StyleSheet.create({
     maxWidth: 1100,
     width: '100%',
     alignSelf: 'center',
+    overflow: 'hidden',
   },
   emptyChartBox: {
     borderRadius: 20,
@@ -177,8 +178,10 @@ export const styles = StyleSheet.create({
     height: 26,
   },
   svgWrap: {
+    width: '100%',
     alignItems: 'center',
     marginVertical: 4,
+    overflow: 'hidden',
   },
   xAxisRow: {
     flexDirection: 'row',

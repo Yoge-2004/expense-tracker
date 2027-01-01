@@ -1,11 +1,12 @@
 /**
  * @file AppKeyboardSheet.tsx
  * @description Theme-aware docked custom keyboard replacing the OS soft keyboard
- * on Android, iOS, and touch-primary web devices.
+ * on Android, iOS, and touch-primary web devices. Reports its live height so screens
+ * and modals shrink cleanly above the keyboard without obscuring the active input.
  */
 
-import React, { useEffect, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import React, { useCallback, useEffect, useState } from 'react';
+import { LayoutChangeEvent, Pressable, View, useWindowDimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
@@ -29,17 +30,27 @@ export const AppKeyboardSheet: React.FC = () => {
   const keyboard = useOptionalAppKeyboard();
   const { theme, themeColors } = useAuth();
   const insets = useSafeAreaInsets();
+  const { height: windowHeight } = useWindowDimensions();
+  const compact = windowHeight < 720;
   const c = themeColors || Colors[theme];
   const [shifted, setShifted] = useState(false);
   const [capsLock, setCapsLock] = useState(false);
   const [symbolsMode, setSymbolsMode] = useState(false);
   const session = keyboard?.activeSession ?? null;
+  const reportHeight = keyboard?.reportKeyboardHeight;
 
   useEffect(() => {
     setShifted(false);
     setCapsLock(false);
     setSymbolsMode(false);
   }, [session?.id]);
+
+  const handleSheetLayout = useCallback(
+    (event: LayoutChangeEvent) => {
+      reportHeight?.(event.nativeEvent.layout.height);
+    },
+    [reportHeight]
+  );
 
   if (!keyboard?.isTouchOverrideEnabled || !session) return null;
 
@@ -71,11 +82,23 @@ export const AppKeyboardSheet: React.FC = () => {
   const alphaRows = symbolsMode ? SYMBOL_ROWS : QWERTY_ROWS;
   const submitLabel =
     session.returnKeyType === 'search' ? 'Search' : session.returnKeyType === 'next' ? 'Next' : 'Done';
+  const keyBaseStyle = compact ? [styles.key, { minHeight: 34 }] : styles.key;
 
   return (
     <View style={styles.overlay} pointerEvents="box-none">
-      <View style={[styles.sheet, { backgroundColor: c.bg, borderTopColor: c.border, paddingBottom: Math.max(insets.bottom + 6, 12) }]}>
-        <View style={styles.toolbar}>
+      <View
+        onLayout={handleSheetLayout}
+        style={[
+          styles.sheet,
+          compact && { paddingTop: 4, gap: 4 },
+          {
+            backgroundColor: c.bg,
+            borderTopColor: c.border,
+            paddingBottom: Math.max(insets.bottom + (compact ? 4 : 6), compact ? 8 : 12),
+          },
+        ]}
+      >
+        <View style={[styles.toolbar, compact && { minHeight: 26 }]}>
           <View style={styles.toolbarLeft}>
             <Text style={[styles.modeBadge, { color: c.textMuted }]}>
               {MODE_LABELS[session.mode] || 'Keyboard'}
@@ -114,14 +137,14 @@ export const AppKeyboardSheet: React.FC = () => {
         ) : (
           <>
             {alphaRows.map((row, rowIdx) => (
-              <View key={rowIdx} style={styles.row}>
+              <View key={rowIdx} style={[styles.row, compact && { gap: 4 }]}>
                 {rowIdx === 2 && !symbolsMode && (
                   <Pressable
                     onPress={handleShiftPress}
                     accessibilityRole="button"
                     accessibilityLabel="Shift"
                     style={({ pressed }) => [
-                      styles.key,
+                      keyBaseStyle,
                       styles.keyWide,
                       { backgroundColor: shifted || capsLock ? c.primary : c.surface, borderColor: c.border, opacity: pressed ? 0.75 : 1 },
                     ]}
@@ -143,11 +166,11 @@ export const AppKeyboardSheet: React.FC = () => {
                       accessibilityRole="button"
                       accessibilityLabel={display}
                       style={({ pressed }) => [
-                        styles.key,
+                        keyBaseStyle,
                         { backgroundColor: c.card, borderColor: c.border, opacity: pressed ? 0.72 : 1 },
                       ]}
                     >
-                      <Text style={[styles.keyText, { color: c.text }]}>{display}</Text>
+                      <Text style={[styles.keyText, compact && { fontSize: 15 }, { color: c.text }]}>{display}</Text>
                     </Pressable>
                   );
                 })}
@@ -159,7 +182,7 @@ export const AppKeyboardSheet: React.FC = () => {
                     accessibilityRole="button"
                     accessibilityLabel="Backspace"
                     style={({ pressed }) => [
-                      styles.key,
+                      keyBaseStyle,
                       styles.keyWide,
                       { backgroundColor: c.surface, borderColor: c.border, opacity: pressed ? 0.75 : 1 },
                     ]}
@@ -170,12 +193,12 @@ export const AppKeyboardSheet: React.FC = () => {
               </View>
             ))}
 
-            <View style={styles.row}>
+            <View style={[styles.row, compact && { gap: 4 }]}>
               <Pressable
                 onPress={() => { haptic(); setSymbolsMode((prev) => !prev); }}
                 accessibilityRole="button"
                 accessibilityLabel={symbolsMode ? 'Letters' : 'Numbers and symbols'}
-                style={[styles.key, styles.keyWide, { backgroundColor: c.surface, borderColor: c.border }]}
+                style={[keyBaseStyle, styles.keyWide, { backgroundColor: c.surface, borderColor: c.border }]}
               >
                 <Text style={[styles.keyTextSm, { color: c.text }]}>{symbolsMode ? 'ABC' : '123'}</Text>
               </Pressable>
@@ -184,7 +207,7 @@ export const AppKeyboardSheet: React.FC = () => {
                 onPress={() => handleInsert(session.mode === 'email' ? '@' : ' ')}
                 accessibilityRole="button"
                 accessibilityLabel={session.mode === 'email' ? 'At sign' : 'Space'}
-                style={[styles.key, styles.spaceKey, { backgroundColor: c.card, borderColor: c.border }]}
+                style={[keyBaseStyle, styles.spaceKey, { backgroundColor: c.card, borderColor: c.border }]}
               >
                 <Text style={[styles.keyTextSm, { color: c.textMuted }]}>{session.mode === 'email' ? '@' : 'space'}</Text>
               </Pressable>
@@ -193,7 +216,7 @@ export const AppKeyboardSheet: React.FC = () => {
                 onPress={() => handleInsert('.')}
                 accessibilityRole="button"
                 accessibilityLabel="Period"
-                style={[styles.key, { backgroundColor: c.surface, borderColor: c.border }]}
+                style={[keyBaseStyle, { backgroundColor: c.surface, borderColor: c.border }]}
               >
                 <Text style={[styles.keyText, { color: c.text }]}>.</Text>
               </Pressable>
@@ -203,7 +226,7 @@ export const AppKeyboardSheet: React.FC = () => {
                 accessibilityRole="button"
                 accessibilityLabel={submitLabel}
                 style={({ pressed }) => [
-                  styles.key,
+                  keyBaseStyle,
                   styles.submitKey,
                   { backgroundColor: c.primary, borderColor: c.primary, opacity: pressed ? 0.85 : 1 },
                 ]}

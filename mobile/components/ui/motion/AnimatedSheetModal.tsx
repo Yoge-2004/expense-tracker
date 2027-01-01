@@ -1,7 +1,7 @@
 /**
  * @file AnimatedSheetModal.tsx
  * @description Decoupled backdrop fade + spring bottom sheet / adaptive centered dialog modal
- * with Escape-key dismissal on web and reduced-motion safety.
+ * with Escape-key dismissal on web, Android custom-cursor window sync, and reduced-motion safety.
  */
 
 import React, { useEffect, useState } from 'react';
@@ -22,6 +22,8 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { useWindowSizeClass } from '../../../hooks/desktop/useWindowSizeClass';
+import { useKeyboardShortcuts } from '../../../hooks/desktop/useDesktopInteractions';
+import { useOptionalAppKeyboard } from '../../../context/keyboard/AppKeyboardContext';
 import { SHEET_SPRING, UI_EASE_IN, UI_EASE_OUT } from './motionConstants';
 import { AppKeyboardSheet } from '../../keyboard/AppKeyboardSheet';
 import { GlobalTooltipOverlay } from '../GlobalTooltipOverlay';
@@ -44,12 +46,6 @@ export interface AnimatedSheetModalProps {
   backdropColor?: string;
   showHandle?: boolean;
   handleColor?: string;
-  /**
-   * Controls modal layout geometry:
-   * - 'adaptive' (default): bottom sheet on compact (< 600dp), centered dialog on medium+ (>= 600dp) or short viewports (< 480dp).
-   * - 'sheet': always bottom-anchored.
-   * - 'dialog': always centered dialog.
-   */
   presentation?: 'adaptive' | 'sheet' | 'dialog';
 }
 
@@ -65,6 +61,8 @@ export const AnimatedSheetModal: React.FC<AnimatedSheetModalProps> = ({
 }) => {
   const reduced = useReducedMotion();
   const { isAtLeastMedium, isShortHeight } = useWindowSizeClass();
+  const appKeyboard = useOptionalAppKeyboard();
+  const keyboardInset = appKeyboard?.activeSession ? appKeyboard.keyboardHeight : 0;
   const isDialog =
     presentation === 'dialog' ||
     (presentation === 'adaptive' && (isAtLeastMedium || isShortHeight));
@@ -101,16 +99,11 @@ export const AnimatedSheetModal: React.FC<AnimatedSheetModalProps> = ({
     };
   }, [rendered]);
 
-  useEffect(() => {
-    if (!visible || Platform.OS !== 'web' || typeof window === 'undefined') return;
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [visible, onClose]);
+  const escapeBindings = React.useMemo(
+    () => [{ key: 'Escape', allowInInput: true, handler: onClose }],
+    [onClose]
+  );
+  useKeyboardShortcuts(escapeBindings, visible);
 
   const backdropStyle = useAnimatedStyle(() => ({
     opacity: backdropOpacity.get(),
@@ -146,7 +139,7 @@ export const AnimatedSheetModal: React.FC<AnimatedSheetModalProps> = ({
       onRequestClose={onClose}
       onShow={syncModalCursorOnAndroid}
     >
-      <View style={[styles.modalRoot, isDialog && styles.modalRootDialog]}>
+      <View style={[styles.modalRoot, isDialog && styles.modalRootDialog, keyboardInset > 0 && { paddingBottom: keyboardInset + (isDialog ? 12 : 0) }]}>
         <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: backdropColor }, backdropStyle]}>
           <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Dismiss dialog" />
         </Animated.View>

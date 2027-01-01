@@ -2,7 +2,7 @@
  * @file AppKeyboardContext.tsx
  * @description Global provider coordinating the app-owned soft keyboard on mobile
  * and touch-first web devices so the OS virtual keyboard stays suppressed inside
- * `ThemedTextInput` fields.
+ * `ThemedTextInput` fields while reporting live keyboard height for viewport avoidance.
  */
 
 import React, {
@@ -37,6 +37,9 @@ export interface AppKeyboardContextValue {
   isTouchOverrideEnabled: boolean;
   /** Currently focused input session, or null when the keyboard is hidden. */
   activeSession: ActiveInputSession | null;
+  /** Measured height (dp) of the currently visible in-app keyboard sheet, or 0 when hidden. */
+  keyboardHeight: number;
+  reportKeyboardHeight: (height: number) => void;
   focusInput: (session: ActiveInputSession) => void;
   syncInputValue: (id: string, value: string) => void;
   blurInput: (id: string) => void;
@@ -60,11 +63,20 @@ export function detectTouchKeyboardOverride(): boolean {
 export function AppKeyboardProvider({ children }: { children: React.ReactNode }) {
   const isTouchOverrideEnabled = useMemo(() => detectTouchKeyboardOverride(), []);
   const [activeSession, setActiveSession] = useState<ActiveInputSession | null>(null);
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
   const sessionRef = useRef<ActiveInputSession | null>(null);
 
   const setSession = useCallback((next: ActiveInputSession | null) => {
     sessionRef.current = next;
     setActiveSession(next);
+    if (!next) {
+      setKeyboardHeight(0);
+    }
+  }, []);
+
+  const reportKeyboardHeight = useCallback((height: number) => {
+    const rounded = Number.isFinite(height) && height > 0 ? Math.ceil(height) : 0;
+    setKeyboardHeight((prev) => (Math.abs(prev - rounded) >= 2 ? rounded : prev));
   }, []);
 
   const focusInput = useCallback(
@@ -132,6 +144,8 @@ export function AppKeyboardProvider({ children }: { children: React.ReactNode })
     () => ({
       isTouchOverrideEnabled,
       activeSession,
+      keyboardHeight,
+      reportKeyboardHeight,
       focusInput,
       syncInputValue,
       blurInput,
@@ -142,6 +156,8 @@ export function AppKeyboardProvider({ children }: { children: React.ReactNode })
     [
       isTouchOverrideEnabled,
       activeSession,
+      keyboardHeight,
+      reportKeyboardHeight,
       focusInput,
       syncInputValue,
       blurInput,
