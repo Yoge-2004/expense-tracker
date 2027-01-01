@@ -1,6 +1,5 @@
 package com.example.expensetracker.infrastructure.resilience.fallback.sync;
 
-
 import com.example.expensetracker.infrastructure.resilience.fallback.schema.FallbackKeyCodec;
 import com.example.expensetracker.infrastructure.resilience.fallback.schema.FallbackRowCodec;
 import com.example.expensetracker.infrastructure.resilience.fallback.schema.FallbackSchemaManager;
@@ -103,6 +102,14 @@ public final class FallbackSyncEngine {
     static boolean isSensitiveColumn(String columnName) { return FallbackKeyCodec.isSensitiveColumn(columnName); }
     static Map<String, Object> redactSensitiveValues(Map<String, Object> values) {
         return FallbackKeyCodec.redactSensitiveValues(values);
+    }
+
+    /** Reconciles fallback-created ID_GAP rows from a restored snapshot into primary when no baseline existed. */
+    public SyncResult reconcileRestoredGapRows(Connection h2, Connection primary) throws SQLException {
+        return FallbackRestoredSnapshotReconciler.reconcile(
+                Objects.requireNonNull(h2, "h2 connection must not be null"),
+                Objects.requireNonNull(primary, "primary connection must not be null"),
+                schemaManager, primaryWriter);
     }
 
     /** Writes every change made in the fallback since the baseline into the primary database, in one transaction. */

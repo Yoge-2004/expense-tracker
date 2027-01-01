@@ -1,6 +1,5 @@
 package com.example.expensetracker.infrastructure.resilience.fallback;
 
-
 import com.example.expensetracker.infrastructure.resilience.fallback.sync.FallbackSyncEngine;
 import com.example.expensetracker.infrastructure.resilience.snapshot.DatabaseSnapshotService;
 import com.example.expensetracker.infrastructure.resilience.sync.SyncResult;
@@ -127,7 +126,11 @@ public class FallbackRecoveryCoordinator implements ResilientRoutingDataSource.R
         lock.lock();
         try (Connection fallback = routing.fallbackDataSource().getConnection()) {
             engine.ensureSupportTables(fallback);
-            if (!engine.hasBaseline(fallback)) {
+            boolean hadBaseline = engine.hasBaseline(fallback);
+            if (!hadBaseline && routing.mode() == ResilientRoutingDataSource.Mode.PRIMARY) {
+                record(FallbackRecoverySupport.reconcileRestoredFallback(engine, fallback, routing.primaryDataSource()));
+            }
+            if (!hadBaseline) {
                 log.info("Recorded the fallback baseline ({} rows).", engine.recordBaseline(fallback));
             }
             engine.restartIdentities(fallback);

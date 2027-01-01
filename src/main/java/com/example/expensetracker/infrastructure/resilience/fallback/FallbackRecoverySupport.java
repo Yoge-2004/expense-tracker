@@ -16,6 +16,7 @@ import java.sql.Connection;
 import java.sql.DatabaseMetaData;
 import java.sql.ResultSet;
 import java.sql.Statement;
+import javax.sql.DataSource;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -127,6 +128,20 @@ final class FallbackRecoverySupport {
         sanitized = CREDENTIAL_IN_URL_PATTERN.matcher(sanitized).replaceAll("$1***@");
         sanitized = SECRET_PARAM_PATTERN.matcher(sanitized).replaceAll("$1=***");
         return sanitized.length() > 300 ? sanitized.substring(0, 300) : sanitized;
+    }
+
+    static SyncResult reconcileRestoredFallback(FallbackSyncEngine engine, Connection fallback, DataSource primaryDs) {
+        if (primaryDs == null) {
+            return null;
+        }
+        try (Connection primary = primaryDs.getConnection()) {
+            repairPostgresSchema(primary);
+            SyncResult r = engine.reconcileRestoredGapRows(fallback, primary);
+            return (r != null && (r.inserted() > 0 || r.updated() > 0 || r.conflicts() > 0)) ? r : null;
+        } catch (Exception e) {
+            log.warn("Could not reconcile restored fallback snapshot into primary: {}", sanitizeMessage(e));
+            return null;
+        }
     }
 
     static void repairPostgresSchema(Connection pg) {
