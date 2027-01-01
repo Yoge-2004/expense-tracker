@@ -4,6 +4,7 @@ import com.example.expensetracker.common.ErrorResponse;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.InvalidDataAccessResourceUsageException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -11,6 +12,7 @@ import org.springframework.mock.http.MockHttpInputMessage;
 import org.springframework.mock.web.MockHttpServletRequest;
 
 import java.nio.charset.StandardCharsets;
+import java.sql.SQLException;
 import java.util.NoSuchElementException;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -70,5 +72,26 @@ class GlobalExceptionHandlerFriendlyTest {
         assertEquals(HttpStatus.BAD_REQUEST, res.getStatusCode());
         assertNotNull(res.getBody());
         assertFalse(res.getBody().message().toLowerCase().contains("json"));
+    }
+
+    @Test
+    @DisplayName("maps SQL schema errors (SQLState 42703) to 500 instead of 503 while preserving 503 for 08xxx outages")
+    void distinguishesSchemaErrorsFromConnectionOutages() {
+        var missingCol = new InvalidDataAccessResourceUsageException(
+                "ERROR: column sg1_0.recurrence_anchor does not exist",
+                new SQLException("column sg1_0.recurrence_anchor does not exist", "42703"));
+        assertNull(DatabaseCauseInspector.findDatabaseUnavailableCause(missingCol));
+        ResponseEntity<?> schemaRes = handler.handleDataAccessError(missingCol, request);
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, schemaRes.getStatusCode());
+        ErrorResponse schemaBody = assertInstanceOf(ErrorResponse.class, schemaRes.getBody());
+        assertEquals(500, schemaBody.status());
+        assertFalse(schemaBody.message().contains("recurrence_anchor"));
+
+        var connDrop = new InvalidDataAccessResourceUsageException(
+                "connection terminated",
+                new SQLException("connection refused", "08006"));
+        assertNotNull(DatabaseCauseInspector.findDatabaseUnavailableCause(connDrop));
+        ResponseEntity<?> outageRes = handler.handleDataAccessError(connDrop, request);
+        assertEquals(HttpStatus.SERVICE_UNAVAILABLE, outageRes.getStatusCode());
     }
 }

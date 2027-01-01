@@ -215,6 +215,7 @@ public class FallbackRecoveryCoordinator implements ResilientRoutingDataSource.R
     public SyncResult sync(Connection fallback, Connection primary) throws SQLException {
         lock.lock();
         try {
+            FallbackRecoverySupport.repairPostgresSchema(primary);
             SyncResult result = engine.syncBack(fallback, primary);
             record(result);
             return result;

@@ -19,9 +19,11 @@ import org.hibernate.exception.JDBCConnectionException;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataAccessException;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.dao.TransientDataAccessException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.mail.MailException;
@@ -125,8 +127,11 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(ResponseStatusException.class)
     public ResponseEntity<ErrorResponse> handleResponseStatus(ResponseStatusException ex, HttpServletRequest request) { return webDelegate.handleResponseStatus(ex, request); }
 
-    @ExceptionHandler({DataAccessException.class, CannotCreateTransactionException.class, JDBCConnectionException.class, DatabaseUnavailableException.class})
+    @ExceptionHandler({DataAccessResourceFailureException.class, TransientDataAccessException.class, CannotCreateTransactionException.class, JDBCConnectionException.class, DatabaseUnavailableException.class})
     public ResponseEntity<?> handleDatabaseUnavailable(Exception ex, HttpServletRequest request) { return domainDelegate.handleDatabaseUnavailable(ex, request); }
+
+    @ExceptionHandler(DataAccessException.class)
+    public ResponseEntity<?> handleDataAccessError(DataAccessException ex, HttpServletRequest request) { return domainDelegate.handleDataAccessError(ex, request); }
 
     @ExceptionHandler(AuthenticationException.class)
     public ResponseEntity<?> handleAuthenticationException(AuthenticationException ex, HttpServletRequest request) { return domainDelegate.handleAuthenticationException(ex, request); }

@@ -3,7 +3,8 @@ package com.example.expensetracker.infrastructure.exception.handler;
 import com.example.expensetracker.infrastructure.exception.DatabaseUnavailableException;
 
 import org.hibernate.exception.JDBCConnectionException;
-import org.springframework.dao.DataAccessException;
+import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.dao.TransientDataAccessException;
 import org.springframework.transaction.CannotCreateTransactionException;
 
 import java.sql.SQLException;
@@ -13,6 +14,7 @@ import java.util.Set;
 
 /**
  * Cycle-safe, depth-bounded cause-chain inspector for detecting database connectivity failures.
+ * Distinguishes real connectivity/transient outages (503) from SQL grammar or schema errors (500).
  */
 final class DatabaseCauseInspector {
 
@@ -46,10 +48,27 @@ final class DatabaseCauseInspector {
     }
 
     private static boolean isDatabaseUnavailable(Throwable candidate) {
-        return candidate instanceof DataAccessException
+        if (candidate instanceof DataAccessResourceFailureException
+                || candidate instanceof TransientDataAccessException
                 || candidate instanceof CannotCreateTransactionException
                 || candidate instanceof JDBCConnectionException
-                || candidate instanceof SQLException
-                || candidate instanceof DatabaseUnavailableException;
+                || candidate instanceof DatabaseUnavailableException) {
+            return true;
+        }
+        if (candidate instanceof SQLException sqlEx) {
+            return isConnectivitySqlState(sqlEx.getSQLState());
+        }
+        return false;
+    }
+
+    private static boolean isConnectivitySqlState(String sqlState) {
+        if (sqlState == null || sqlState.length() < 2) {
+            return false;
+        }
+        // Class 08: Connection Exception; 57Pxx: PostgreSQL shutdown/crash/cannot-connect-now;
+        // 53300: too_many_connections.
+        return sqlState.startsWith("08")
+                || sqlState.startsWith("57P")
+                || "53300".equals(sqlState);
     }
 }

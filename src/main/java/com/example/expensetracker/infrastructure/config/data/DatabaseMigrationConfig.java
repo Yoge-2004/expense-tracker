@@ -7,8 +7,11 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Savepoint;
 import java.sql.Statement;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
+import java.util.Set;
 import java.util.regex.Pattern;
 import javax.sql.DataSource;
 import lombok.extern.slf4j.Slf4j;
@@ -18,9 +21,9 @@ import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
 /**
- * Applies idempotent schema initialization on application startup for columns
- * across application entities (e.g. {@code currency}, {@code account_locked},
- * {@code security_pin_hash}, {@code role}, or {@code enabled} on {@link com.example.expensetracker.domain.user.model.User}).
+ * Applies idempotent schema initialization on application startup and primary database recovery
+ * for columns across application entities (including {@code users}, {@code savings_goals},
+ * {@code recurring_expense}, and {@code incomes}).
  *
  * <p><b>Database Portability:</b> Executes {@code ALTER TABLE ... ADD COLUMN IF NOT EXISTS}
  * for PostgreSQL and H2 environments, isolating each statement with a {@link Savepoint} when
@@ -45,7 +48,23 @@ public class DatabaseMigrationConfig {
             new ColumnMigration("users", "security_pin_hash", "VARCHAR(255)", false),
             new ColumnMigration("users", "failed_pin_attempts", "INT DEFAULT 0", false),
             new ColumnMigration("users", "pin_locked_until", "TIMESTAMP", false),
-            new ColumnMigration("users", "role", "VARCHAR(32) DEFAULT 'ROLE_USER'", true)
+            new ColumnMigration("users", "role", "VARCHAR(32) DEFAULT 'ROLE_USER'", true),
+            new ColumnMigration("savings_goals", "is_recurring", "BOOLEAN DEFAULT FALSE", false),
+            new ColumnMigration("savings_goals", "recurring_amount", "NUMERIC(12, 2)", false),
+            new ColumnMigration("savings_goals", "frequency", "VARCHAR(20)", false),
+            new ColumnMigration("savings_goals", "interval_days", "INT", false),
+            new ColumnMigration("savings_goals", "next_due_date", "DATE", false),
+            new ColumnMigration("savings_goals", "recurrence_anchor", "DATE", true),
+            new ColumnMigration("savings_goals", "end_date", "DATE", false),
+            new ColumnMigration("recurring_expense", "frequency", "VARCHAR(20)", false),
+            new ColumnMigration("recurring_expense", "interval_days", "INT", false),
+            new ColumnMigration("recurring_expense", "next_due_date", "DATE", false),
+            new ColumnMigration("recurring_expense", "recurrence_anchor", "DATE", true),
+            new ColumnMigration("incomes", "interval_days", "INT", false),
+            new ColumnMigration("incomes", "next_due_date", "DATE", false),
+            new ColumnMigration("incomes", "income_kind", "VARCHAR(20)", false),
+            new ColumnMigration("incomes", "counts_toward_month", "VARCHAR(7)", false),
+            new ColumnMigration("incomes", "reimbursed_category_id", "BIGINT", false)
     );
 
     @FunctionalInterface
@@ -65,10 +84,7 @@ public class DatabaseMigrationConfig {
     public void runSchemaMigrations() {
         log.info("Checking and applying database schema migrations...");
         try (Connection conn = dataSource.getConnection()) {
-            applyColumnMigrations(conn);
-            migrateLegacyAdminFlag(conn);
-            DatabaseSequenceSynchronizer.syncIdentitySequences(
-                    conn, SAFE_IDENTIFIER, DatabaseMigrationConfig::executeIsolated);
+            applyMigrationsToConnection(conn);
             if (!conn.getAutoCommit()) {
                 conn.commit();
             }
@@ -77,10 +93,30 @@ public class DatabaseMigrationConfig {
         }
     }
 
-    private void applyColumnMigrations(Connection conn) {
+    /**
+     * Applies all idempotent column migrations, legacy admin backfill, and identity sequence
+     * synchronization directly to an open connection (used both on startup and when recovering
+     * to a primary PostgreSQL database after fallback mode).
+     */
+    public static void applyMigrationsToConnection(Connection conn) {
+        if (conn == null) {
+            return;
+        }
+        applyColumnMigrations(conn);
+        migrateLegacyAdminFlag(conn);
+        DatabaseSequenceSynchronizer.syncIdentitySequences(
+                conn, SAFE_IDENTIFIER, DatabaseMigrationConfig::executeIsolated);
+    }
+
+    private static void applyColumnMigrations(Connection conn) {
+        Set<String> existingTables = discoverTableNames(conn);
         for (ColumnMigration migration : COLUMN_MIGRATIONS) {
             if (!SAFE_IDENTIFIER.matcher(migration.table()).matches()
                     || !SAFE_IDENTIFIER.matcher(migration.column()).matches()) {
+                continue;
+            }
+            if (!existingTables.isEmpty()
+                    && !existingTables.contains(migration.table().toLowerCase(Locale.ROOT))) {
                 continue;
             }
             executeIsolated(conn, migration.table() + "." + migration.column(), true, () -> {
@@ -97,7 +133,28 @@ public class DatabaseMigrationConfig {
         }
     }
 
-    private void migrateLegacyAdminFlag(Connection conn) {
+    private static Set<String> discoverTableNames(Connection conn) {
+        Set<String> tables = new HashSet<>();
+        try {
+            DatabaseMetaData md = conn.getMetaData();
+            if (md == null) {
+                return tables;
+            }
+            try (ResultSet rs = md.getTables(conn.getCatalog(), conn.getSchema(), "%", new String[]{"TABLE"})) {
+                while (rs != null && rs.next()) {
+                    String name = rs.getString("TABLE_NAME");
+                    if (name != null && !name.isBlank()) {
+                        tables.add(name.toLowerCase(Locale.ROOT));
+                    }
+                }
+            }
+        } catch (SQLException e) {
+            log.debug("Table discovery skipped during column migrations: {}", LoggingUtils.sanitize(e.getMessage()));
+        }
+        return tables;
+    }
+
+    private static void migrateLegacyAdminFlag(Connection conn) {
         if (!hasColumn(conn, "users", "is_admin")) {
             return;
         }
@@ -117,8 +174,11 @@ public class DatabaseMigrationConfig {
     private static boolean hasColumn(Connection conn, String tableName, String columnName) {
         try {
             DatabaseMetaData md = conn.getMetaData();
+            if (md == null) {
+                return false;
+            }
             try (ResultSet rs = md.getColumns(conn.getCatalog(), conn.getSchema(), "%", "%")) {
-                while (rs.next()) {
+                while (rs != null && rs.next()) {
                     if (tableName.equalsIgnoreCase(rs.getString("TABLE_NAME"))
                             && columnName.equalsIgnoreCase(rs.getString("COLUMN_NAME"))) {
                         return true;

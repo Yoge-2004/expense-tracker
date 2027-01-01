@@ -1,6 +1,7 @@
 package com.example.expensetracker.infrastructure.resilience.fallback;
 
 
+import com.example.expensetracker.infrastructure.config.data.DatabaseMigrationConfig;
 import com.example.expensetracker.infrastructure.resilience.fallback.sync.FallbackSyncEngine;
 import com.example.expensetracker.infrastructure.logging.LoggingUtils;
 import com.example.expensetracker.infrastructure.resilience.snapshot.DatabaseSnapshotService;
@@ -27,7 +28,7 @@ import lombok.extern.slf4j.Slf4j;
 /**
  * Package-private support utilities for {@link FallbackRecoveryCoordinator}:
  * owner-only temp snapshot export, operator diagnostics assembly, error sanitization,
- * and PostgreSQL WebAuthn column schema repair (SRP).
+ * and PostgreSQL WebAuthn + entity column schema repair (SRP).
  */
 @Slf4j
 final class FallbackRecoverySupport {
@@ -130,11 +131,12 @@ final class FallbackRecoverySupport {
 
     static void repairPostgresSchema(Connection pg) {
         try {
+            DatabaseMigrationConfig.applyMigrationsToConnection(pg);
             DatabaseMetaData md = pg.getMetaData();
             repairPgColumn(pg, md, "webauthn_challenges", "request_json", true);
             repairPgColumn(pg, md, "webauthn_credentials", "public_key_cose", false);
         } catch (Exception e) {
-            log.debug("PostgreSQL WebAuthn schema check skipped: {}", sanitizeMessage(e));
+            log.debug("PostgreSQL schema repair skipped: {}", sanitizeMessage(e));
         }
     }
 

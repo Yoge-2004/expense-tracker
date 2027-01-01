@@ -14,6 +14,7 @@ import com.example.expensetracker.infrastructure.web.BrowserErrorPageController;
 import jakarta.persistence.EntityNotFoundException;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.http.HttpHeaders;
@@ -104,6 +105,20 @@ final class DomainAndInfraExceptionDelegate {
         return responses.json(
                 HttpStatus.SERVICE_UNAVAILABLE.value(), HttpStatus.SERVICE_UNAVAILABLE.getReasonPhrase(),
                 "Unable to connect to the server. Please try again in a few moments.", request, null, true);
+    }
+
+    ResponseEntity<?> handleDataAccessError(DataAccessException ex, HttpServletRequest request) {
+        Exception dbCause = DatabaseCauseInspector.findDatabaseUnavailableCause(ex);
+        if (dbCause != null) {
+            return handleDatabaseUnavailable(dbCause, request);
+        }
+        log.error("Database query or schema error at '{}': {}", safeUri(request), safeMsg(ex), ex);
+        if (BrowserErrorPageController.isBrowserHtmlRequest(request)) {
+            return responses.html(HttpStatus.INTERNAL_SERVER_ERROR.value());
+        }
+        return responses.json(
+                HttpStatus.INTERNAL_SERVER_ERROR.value(), HttpStatus.INTERNAL_SERVER_ERROR.getReasonPhrase(),
+                "Unexpected error occurred", request, null, true);
     }
 
     ResponseEntity<?> handleAuthenticationException(AuthenticationException ex, HttpServletRequest request) {
