@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import gc
 import json
+import logging
 import os
 import sys
 from pathlib import Path
@@ -61,7 +62,9 @@ def _emit_progress(stage: str, percent: int, detail: str) -> None:
     sys.stdout.flush()
 
 
-def should_retrain(new_feedback_count: int, threshold: int, scheduled: bool, force: bool = False) -> bool:
+def should_retrain(
+    new_feedback_count: int, threshold: int, scheduled: bool, force: bool = False
+) -> bool:
     """Decide whether an automation run has enough new information."""
     if force:
         return True
@@ -82,7 +85,6 @@ def _prepare_augmented_training_data(
     dataset_repo_id: str | None,
 ):
     import yaml
-
     from expense_ml.config import TrainingConfig
     from expense_ml.pipeline.master_pipeline import load_input
 
@@ -98,7 +100,9 @@ def _prepare_augmented_training_data(
         raw_cfg = yaml.safe_load(config.read_text(encoding="utf-8")) or {}
         base_cfg = TrainingConfig.from_mapping(raw_cfg.get("training", {}))
         config_object = TrainingConfig.from_env(
-            TrainingConfig.from_mapping({**base_cfg.__dict__, "datasets": raw_cfg.get("datasets", [])})
+            TrainingConfig.from_mapping(
+                {**base_cfg.__dict__, "datasets": raw_cfg.get("datasets", [])}
+            )
         )
         dataset_manifest = [prev_meta]
     else:
@@ -171,10 +175,16 @@ def _publish_and_reload(
         dataset_repo_id=dataset_repo_id, skip_space_restart=skip_restart,
     )
     if records and feedback_url and feedback_token:
-        _emit_progress("Consuming feedback", 93, f"Marking {len(records)} feedback records consumed")
-        mark_feedback_consumed(feedback_url, feedback_token, [record.feedback_id for record in records])
+        _emit_progress(
+            "Consuming feedback", 93, f"Marking {len(records)} feedback records consumed"
+        )
+        mark_feedback_consumed(
+            feedback_url, feedback_token, [record.feedback_id for record in records]
+        )
     if published.get("space_restarted") and space_url:
-        _emit_progress("Verifying Space", 96, f"Waiting for {space_url} to serve {production_revision}")
+        _emit_progress(
+            "Verifying Space", 96, f"Waiting for {space_url} to serve {production_revision}"
+        )
         wait_for_space_revision(
             space_url, published["production_revision"], expected_run_id=run_dir.name,
             timeout_seconds=int(os.getenv("EXPENSE_ML_SPACE_HEALTH_TIMEOUT", "600")),
@@ -199,9 +209,15 @@ def run_automated_retraining() -> dict:
         raise RuntimeError("EXPENSE_ML_FEEDBACK_TOKEN is required for automated retraining")
 
     _emit_progress("Checking feedback", 5, f"threshold={threshold}, force={force}")
-    feedback_count = count_training_feedback(feedback_url, feedback_token) if (feedback_url and feedback_token) else 0
+    feedback_count = (
+        count_training_feedback(feedback_url, feedback_token)
+        if (feedback_url and feedback_token)
+        else 0
+    )
     if not should_retrain(feedback_count, threshold, scheduled, force=force):
-        _emit_progress("Skipped", 100, f"Only {feedback_count}/{threshold} approved feedback records")
+        _emit_progress(
+            "Skipped", 100, f"Only {feedback_count}/{threshold} approved feedback records"
+        )
         return _write_latest_summary(output, {
             "status": "skipped", "reason": "insufficient_new_feedback",
             "feedback_count": feedback_count, "threshold": threshold,
@@ -211,12 +227,16 @@ def run_automated_retraining() -> dict:
     token = os.getenv("HF_TOKEN", "").strip()
     if not repo_id or not token:
         raise RuntimeError("HF_MODEL_REPO and HF_TOKEN are required before running retraining")
-    production_revision = os.getenv("HF_MODEL_PRODUCTION_REVISION", "production").strip() or "production"
+    production_revision = (
+        os.getenv("HF_MODEL_PRODUCTION_REVISION", "production").strip() or "production"
+    )
 
     _emit_progress("Fetching feedback", 15, f"Loading {feedback_count} eligible feedback records")
     records = _collect_feedback_records(feedback_url, feedback_token)
     dataset_repo_id = os.getenv("HF_DATASET_REPO", "").strip() or None
-    _emit_progress("Preparing dataset", 28, f"Merging baseline dataset with {len(records)} feedback rows")
+    _emit_progress(
+        "Preparing dataset", 28, f"Merging baseline dataset with {len(records)} feedback rows"
+    )
     (
         augmented, config_object, dataset_manifest, prev_meta,
         training_rows_total, cumulative_feedback_rows, data_fingerprint,
@@ -225,15 +245,25 @@ def run_automated_retraining() -> dict:
         production_revision=production_revision, dataset_repo_id=dataset_repo_id,
     )
 
-    _emit_progress("Training candidate", 45, f"Training on {training_rows_total:,} rows ({cumulative_feedback_rows} feedback)")
+    _emit_progress(
+        "Training candidate",
+        45,
+        f"Training on {training_rows_total:,} rows ({cumulative_feedback_rows} feedback)",
+    )
     manifest = run_training_job(
         config, augmented, output,
         include_transformer=os.getenv("EXPENSE_ML_NO_TRANSFORMER") != "1",
         dataset_manifest=dataset_manifest,
     )
     run_dir = Path(manifest["run_directory"])
-    _emit_progress("Evaluating gates", 75, f"Comparing candidate v{run_dir.name} against hf://{repo_id}@{production_revision}")
-    selected, revision, candidate_dir, decision, candidate_metrics, current_metrics = _evaluate_and_stage_candidate(
+    _emit_progress(
+        "Evaluating gates",
+        75,
+        f"Comparing candidate v{run_dir.name} against hf://{repo_id}@{production_revision}",
+    )
+    (
+        selected, revision, candidate_dir, decision, candidate_metrics, current_metrics
+    ) = _evaluate_and_stage_candidate(
         run_dir, manifest, data_fingerprint, config_object, repo_id, token,
         production_revision=production_revision, load_metrics_fn=_load_current_metrics,
     )
@@ -260,9 +290,16 @@ def run_automated_retraining() -> dict:
         "published": published, "decision": decision.to_dict(), "feedback_consumed": len(records),
         "candidate_metrics": candidate_metrics, "current_metrics": current_metrics,
     }
-    (candidate_dir / "promotion-summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
+    (candidate_dir / "promotion-summary.json").write_text(
+        json.dumps(summary, indent=2), encoding="utf-8"
+    )
     return _write_latest_summary(output, summary)
 
 
 if __name__ == "__main__":
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+        stream=sys.stdout,
+    )
     print(json.dumps(run_automated_retraining(), indent=2))

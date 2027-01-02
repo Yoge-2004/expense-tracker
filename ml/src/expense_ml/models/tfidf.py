@@ -23,14 +23,14 @@ from scipy.sparse import hstack
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import LogisticRegression
 
-logger = logging.getLogger(__name__)
-
 from .integrity import verify_and_load_joblib, write_checksum
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
 class PredictionBatch:
-    """Container holding predicted category labels, confidence scores, and top-N probability distributions."""
+    """Predicted category labels, confidence scores, and top-N probability distributions."""
     labels: list[str]
     confidence: list[float]
     top_k: list[list[tuple[str, float]]]
@@ -51,7 +51,7 @@ class TfidfCategoryModel:
         self.labels = labels
 
     @classmethod
-    def fit(cls, texts, labels, seed: int = 42) -> "TfidfCategoryModel":
+    def fit(cls, texts, labels, seed: int = 42) -> TfidfCategoryModel:
         """Fits the model on training inputs and stores learned parameters."""
         word = TfidfVectorizer(
             ngram_range=(1, 2),
@@ -75,7 +75,12 @@ class TfidfCategoryModel:
         classes = sorted(set(labels))
         if len(classes) < 2:
             raise ValueError("TfidfCategoryModel.fit requires at least two distinct labels.")
-        logger.info("TF-IDF fit: training LogisticRegression (saga) on %d rows x %d features (%d classes)...", n_rows, X.shape[1], len(classes))
+        logger.info(
+            "TF-IDF fit: training LogisticRegression (saga) on %d rows x %d features (%d classes).",
+            n_rows,
+            X.shape[1],
+            len(classes),
+        )
         clf = LogisticRegression(
             C=1.5,
             solver="saga",
@@ -131,7 +136,7 @@ class TfidfCategoryModel:
         (path / "metadata.json").write_text(json.dumps(metadata, indent=2), encoding="utf-8")
 
     @classmethod
-    def load(cls, path: Path) -> "TfidfCategoryModel":
+    def load(cls, path: Path) -> TfidfCategoryModel:
         """Loads and integrity-verifies a persisted model artifact from disk."""
         artifact = path / "model.joblib"
         if not artifact.is_file():

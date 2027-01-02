@@ -44,7 +44,9 @@ export function createAdminUsersPanel({ admin, toast, askStepUpPin, onReload }) 
     const tbody = document.getElementById("adminUsersBody");
     if (!tbody) return;
     const q = (document.getElementById("adminUserSearch")?.value || "").trim().toLowerCase();
-    const rows = Array.from(tbody.querySelectorAll("tr[data-user-row]"));
+    const rows = typeof tbody.querySelectorAll === "function"
+      ? Array.from(tbody.querySelectorAll("tr[data-user-row]"))
+      : Array.from(document.querySelectorAll("#adminUsersBody tr"));
     let visible = 0;
     rows.forEach((tr) => {
       const txt = tr.textContent.toLowerCase();
@@ -61,8 +63,8 @@ export function createAdminUsersPanel({ admin, toast, askStepUpPin, onReload }) 
       tr.style.display = show ? "" : "none";
       if (show) visible += 1;
     });
-    tbody.querySelector("tr[data-empty-filter]")?.remove();
-    if (rows.length > 0 && visible === 0) {
+    tbody.querySelector?.("tr[data-empty-filter]")?.remove();
+    if (rows.length > 0 && visible === 0 && typeof tbody.insertAdjacentHTML === "function") {
       const msg = activeRole === "DISABLED" && !q
         ? "No disabled or locked users found."
         : "No users match the current search and role filter.";

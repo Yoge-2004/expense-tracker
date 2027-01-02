@@ -7,22 +7,24 @@ import { esc, todayISO } from "../../core/formatters.js";
 import { unwrapList, renderStructuredLogLine, formatUptime } from "./admin-logs.js";
 import { applyRbacMatrix } from "./admin-tabs.js";
 
-function filterLedgerTable(bodyId, countId, query, emptyLabel) {
+function filterLedgerTable(bodyId, countId, query, emptyLabel, totalCount = null) {
   const tbody = document.getElementById(bodyId);
   if (!tbody) return;
-  const rows = Array.from(tbody.querySelectorAll("tr[data-ledger-row]"));
+  const rows = typeof tbody.querySelectorAll === "function"
+    ? Array.from(tbody.querySelectorAll("tr[data-ledger-row]"))
+    : Array.from(document.querySelectorAll(`#${bodyId} tr`));
   let visible = 0;
   rows.forEach((tr) => {
     const show = !query || tr.textContent.toLowerCase().includes(query);
     tr.style.display = show ? "" : "none";
     if (show) visible += 1;
   });
-  tbody.querySelector("tr[data-empty-filter]")?.remove();
-  if (rows.length > 0 && visible === 0) {
+  tbody.querySelector?.("tr[data-empty-filter]")?.remove();
+  if (rows.length > 0 && visible === 0 && typeof tbody.insertAdjacentHTML === "function") {
     tbody.insertAdjacentHTML("beforeend", `<tr data-empty-filter="true"><td colspan="4" style="color:var(--muted);text-align:center;">${esc(emptyLabel)}</td></tr>`);
   }
   const badge = document.getElementById(countId);
-  if (badge) badge.textContent = query ? `${visible} / ${rows.length}` : String(rows.length);
+  if (badge) badge.textContent = query ? `${visible} / ${rows.length}` : String(totalCount ?? rows.length);
 }
 
 /**
@@ -31,11 +33,13 @@ function filterLedgerTable(bodyId, countId, query, emptyLabel) {
  */
 export function createAdminUtilitiesPanel({ admin, session, toast, askStepUpPin, triggerBlobDownload }) {
   let trendsChartInstance = null;
+  let expTotal = null;
+  let incTotal = null;
 
   function applyLedgerFilter() {
     const q = (document.getElementById("adminLedgerSearch")?.value || "").trim().toLowerCase();
-    filterLedgerTable("adminExpensesBody", "admExpCount", q, "No matching platform expenses.");
-    filterLedgerTable("adminIncomesBody", "admIncCount", q, "No matching platform incomes.");
+    filterLedgerTable("adminExpensesBody", "admExpCount", q, "No matching platform expenses.", expTotal);
+    filterLedgerTable("adminIncomesBody", "admIncCount", q, "No matching platform incomes.", incTotal);
   }
 
   function applySysLogFilter() {
@@ -99,6 +103,12 @@ export function createAdminUtilitiesPanel({ admin, session, toast, askStepUpPin,
       const ib = document.getElementById("adminIncomesBody");
       if (eb) eb.innerHTML = exps.slice(0, 60).map(x => `<tr data-ledger-row="true"><td class="mono">${esc(String(x.expenseDate || x.date || "—").slice(0, 10))}</td><td>${esc(x.description || "—")}</td><td><span class="badge badge-sec">${esc(x.category || x.categoryName || "General")}</span></td><td class="mono" style="color:var(--outflow);">${esc(String(x.amount ?? 0))}</td></tr>`).join("") || `<tr><td colspan="4" style="color:var(--muted);">No platform expenses found.</td></tr>`;
       if (ib) ib.innerHTML = incs.slice(0, 60).map(x => `<tr data-ledger-row="true"><td class="mono">${esc(String(x.incomeDate || x.date || "—").slice(0, 10))}</td><td>${esc(x.source || x.description || "—")}</td><td><span class="badge badge-inflow">${esc(x.category || "Income")}</span></td><td class="mono" style="color:var(--inflow);">${esc(String(x.amount ?? 0))}</td></tr>`).join("") || `<tr><td colspan="4" style="color:var(--muted);">No platform incomes found.</td></tr>`;
+      expTotal = exps.length;
+      incTotal = incs.length;
+      const ec = document.getElementById("admExpCount");
+      if (ec) ec.textContent = String(expTotal);
+      const ic = document.getElementById("admIncCount");
+      if (ic) ic.textContent = String(incTotal);
       applyLedgerFilter();
     } catch {}
 

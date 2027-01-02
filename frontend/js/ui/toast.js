@@ -19,9 +19,8 @@ export class ToastService {
   }
   _promote() {
     if (typeof this._el.showPopover === "function") {
-      try {
-        if (!this._el.matches(":popover-open")) this._el.showPopover();
-      } catch {}
+      try { if (this._el.matches(":popover-open")) this._el.hidePopover(); } catch {}
+      try { this._el.showPopover(); } catch {}
     }
   }
   show(msg, type = "info") {
@@ -36,7 +35,11 @@ export class ToastService {
       setTimeout(() => {
         t.remove();
         if (!this._el.children.length && typeof this._el.hidePopover === "function") {
-          try { if (this._el.matches(":popover-open")) this._el.hidePopover(); } catch {}
+          try {
+            if (typeof this._el.matches !== "function" || this._el.matches(":popover-open")) {
+              this._el.hidePopover();
+            }
+          } catch {}
         }
       }, 220);
     }, 3600);
