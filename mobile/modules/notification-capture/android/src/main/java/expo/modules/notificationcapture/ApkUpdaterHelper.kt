@@ -500,6 +500,44 @@ object ApkUpdaterHelper {
           rawUrl
         }
 
+        // Fast-path: when warm-up already resolved the signed CDN URL and total size is known,
+        // jump straight into 8-socket HTTP/1.1 parallel downloading with zero extra probe round-trip.
+        if (resumeOffset == 0L && expectedBytes >= 2_000_000L && startUrl != rawUrl) {
+          var fastLastNotifAtMs = 0L
+          var fastLastNotifPct = -1
+          val fastOk = try {
+            ApkChunkDownloader.downloadParallel(
+              resolvedUrl = startUrl,
+              totalBytes = expectedBytes,
+              cacheDir = context.cacheDir,
+              baseName = APK_FILENAME,
+              finalFile = finalFile,
+              cancelled = downloadCancelled,
+              onProgress = { dl, tot, bps, eta, isDone ->
+                val pct = if (tot > 0L) ((dl * 100L) / tot).toInt().coerceIn(0, 100) else 0
+                val snap = ProgressSnapshot(dl, tot, pct, bps, eta, "downloading", versionLabel)
+                listener?.onProgress(snap)
+                val nowMs = SystemClock.elapsedRealtime()
+                if (isDone || fastLastNotifAtMs == 0L || nowMs - fastLastNotifAtMs >= 700L || pct - fastLastNotifPct >= 2) {
+                  showProgressNotification(context, snap)
+                  fastLastNotifAtMs = nowMs
+                  fastLastNotifPct = pct
+                }
+              }
+            )
+          } catch (_: Exception) {
+            // Cached signed CDN URL may have expired; fall through to fresh resolution below.
+            resolvedUrls.remove(rawUrl)
+            false
+          }
+          if (downloadCancelled.get()) return null
+          if (fastOk && isCompleteApk(finalFile, expectedBytes)) {
+            if (partFile.exists()) partFile.delete()
+            return finalFile
+          }
+        }
+
+        val probeForParallel = resumeOffset == 0L && expectedBytes >= 2_000_000L
         val reqHeaders = mutableMapOf(
           "Accept-Encoding" to "identity",
           "Accept" to "application/octet-stream, */*",
@@ -508,10 +546,13 @@ object ApkUpdaterHelper {
         )
         if (resumeOffset > 0L) {
           reqHeaders["Range"] = "bytes=$resumeOffset-"
+        } else if (probeForParallel) {
+          // Resolve redirects & Range support with a 1-byte probe instead of starting a full GET stream.
+          reqHeaders["Range"] = "bytes=0-0"
         }
 
         var opened = openFollowingRedirects(
-          rawUrl = startUrl,
+          rawUrl = if (probeForParallel) rawUrl else startUrl,
           connectTimeoutMs = 10_000,
           readTimeoutMs = 15_000,
           headers = reqHeaders
@@ -614,6 +655,23 @@ object ApkUpdaterHelper {
           conn = fallbackOpened.conn
           if (fallbackOpened.status != HttpURLConnection.HTTP_OK && fallbackOpened.status != HttpURLConnection.HTTP_PARTIAL) {
             throw IllegalStateException("GitHub download returned HTTP ${fallbackOpened.status}")
+          }
+        } else if (probeForParallel && status == HttpURLConnection.HTTP_PARTIAL) {
+          conn.disconnect()
+          val fullOpened = openFollowingRedirects(
+            rawUrl = opened.finalUrl,
+            connectTimeoutMs = 10_000,
+            readTimeoutMs = 20_000,
+            headers = mapOf(
+              "Accept-Encoding" to "identity",
+              "Accept" to "application/octet-stream, */*",
+              "Connection" to "keep-alive",
+              "User-Agent" to "ExpenseTrackerAndroidUpdater"
+            )
+          )
+          conn = fullOpened.conn
+          if (fullOpened.status != HttpURLConnection.HTTP_OK && fullOpened.status != HttpURLConnection.HTTP_PARTIAL) {
+            throw IllegalStateException("GitHub download returned HTTP ${fullOpened.status}")
           }
         }
 

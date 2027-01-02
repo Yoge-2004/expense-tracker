@@ -8,8 +8,8 @@
  * <SearchField value={query} onChangeText={setQuery} placeholder="Search merchants..." />
  * ```
  */
-import React, { useState, useRef, useEffect, useCallback, memo } from 'react';
-import { useDesktopEvent } from '../../../hooks/desktop/useDesktopInteractions';
+import React, { useState, useRef, useEffect, useCallback, useMemo, memo } from 'react';
+import { useDesktopEvent, useKeyboardShortcuts } from '../../../hooks/desktop/useDesktopInteractions';
 import { View, TouchableOpacity, StyleSheet } from 'react-native';
 import { ThemedTextInput as TextInput } from '../../primitives/ThemedText';
 import { Ionicons } from '@expo/vector-icons';
@@ -22,6 +22,7 @@ export interface SearchFieldProps {
 
 export const SearchField = memo(function SearchField({ onSearch, colors }: SearchFieldProps) {
   const [text, setText] = useState('');
+  const [focused, setFocused] = useState(false);
   const inputRef = useRef<React.ElementRef<typeof TextInput> | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -41,11 +42,27 @@ export const SearchField = memo(function SearchField({ onSearch, colors }: Searc
     timer.current = setTimeout(() => onSearch(value), 200);
   };
 
-  const clear = () => {
+  const clear = useCallback(() => {
     if (timer.current) clearTimeout(timer.current);
     setText('');
     onSearch('');
-  };
+  }, [onSearch]);
+
+  const escapeBindings = useMemo(
+    () => [
+      {
+        key: 'Escape',
+        allowInInput: true,
+        handler: () => {
+          if (text.length > 0) clear();
+          if (focused) inputRef.current?.blur();
+        },
+      },
+    ],
+    [clear, focused, text.length]
+  );
+
+  useKeyboardShortcuts(escapeBindings, focused || text.length > 0);
 
   return (
     <View style={[styles.searchBox, { backgroundColor: colors.inputBg }]}>
@@ -58,6 +75,8 @@ export const SearchField = memo(function SearchField({ onSearch, colors }: Searc
         placeholderTextColor={colors.textMuted}
         value={text}
         onChangeText={change}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
         returnKeyType="search"
         onKeyPress={(e) => {
           if (e.nativeEvent.key === 'Escape') {

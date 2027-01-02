@@ -52,7 +52,12 @@ export function matchShortcutBinding(
       if (Boolean(binding.ctrl) !== payload.ctrlKey) continue;
       if (Boolean(binding.meta) !== payload.metaKey) continue;
     }
-    if (binding.shift !== undefined && binding.shift !== payload.shiftKey) continue;
+    if (binding.shift !== undefined) {
+      if (binding.shift !== payload.shiftKey) continue;
+    } else if (binding.key.length === 1 && binding.key !== '?' && payload.shiftKey) {
+      // Unshifted single-character bindings (e.g. '/', '1'-'5', 'r') must not steal Shift+key combos.
+      continue;
+    }
     return binding;
   }
   return null;

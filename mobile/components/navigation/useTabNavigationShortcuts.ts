@@ -81,6 +81,7 @@ export function useTabNavigationShortcuts({
       { key: 's', alt: true, handler: () => { void toggleStealthMode(); } },
       { key: '/', alt: true, handler: () => setShortcutsVisible((prev) => !prev) },
       { key: '?', handler: () => setShortcutsVisible((prev) => !prev) },
+      { key: '/', shift: true, handler: () => setShortcutsVisible((prev) => !prev) },
     ],
     [cycleTab, navigateAddNew, router, toggleStealthMode, toggleTheme]
   );

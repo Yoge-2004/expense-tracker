@@ -5,8 +5,8 @@
  * and segment views to dedicated tab components (SRP, <= 250 LOC).
  */
 
-import React, { useState, useEffect, useCallback, useMemo, startTransition } from 'react';
-import { View, RefreshControl, DeviceEventEmitter } from 'react-native';
+import React, { useState, useCallback, useEffect, useMemo, startTransition } from 'react';
+import { DeviceEventEmitter, View, RefreshControl } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useScreenFocused } from '../../hooks/useScreenFocused';
 import { useRouter, type Href } from 'expo-router';
@@ -14,11 +14,11 @@ import { useRouter, type Href } from 'expo-router';
 import { ThemedScrollView } from '../../components/primitives/ThemedScrollbar';
 import { useAuth } from '../../context/auth/AuthContext';
 import { useAlert } from '../../context/alert/AlertContext';
+import { TOUR_SEGMENT_EVENT, useAppTourContext } from '../../context/onboarding/AppTourContext';
 import { useWindowSizeClass } from '../../hooks/desktop/useWindowSizeClass';
 import { emitDesktopEvent, useKeyboardShortcuts } from '../../hooks/desktop/useDesktopInteractions';
 import { useDashboardData } from '../../hooks/dashboard/useDashboardData';
 import { useDashboardViewModel } from '../../hooks/dashboard/useDashboardViewModel';
-import { TOUR_SEGMENT_EVENT, useAppTourContext } from '../../context/onboarding/AppTourContext';
 import { getCurrencySymbol } from '../../services/currency';
 import { Colors } from '../../constants/theme';
 import { AmbientAura } from '../../components/primitives/AmbientAura';
@@ -95,7 +95,7 @@ export default function DashboardScreen() {
 
   const dashboardShortcuts = useMemo(
     () => [
-      { key: '/', handler: focusSearch },
+      { key: '/', shift: false, handler: focusSearch },
       { key: 'k', mod: true, allowInInput: true, handler: focusSearch },
       { key: '1', handler: () => setActiveSegment('overview') },
       { key: '2', handler: () => setActiveSegment('analytics') },

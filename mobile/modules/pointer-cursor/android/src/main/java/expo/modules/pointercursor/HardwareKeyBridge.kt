@@ -62,11 +62,13 @@ internal object HardwareKeyBridge {
   private fun shouldConsumeLocally(key: String, event: KeyEvent, inInput: Boolean): Boolean {
     if (event.isAltPressed && !event.isCtrlPressed && !event.isMetaPressed) return true
     if ((event.isCtrlPressed || event.isMetaPressed) && (key == "k" || key == "Enter")) return true
-    if (!inInput && key == "?") return true
+    if (!inInput && (key == "?" || key == "/")) return true
     return false
   }
 
   private fun mapKeyEvent(event: KeyEvent): String? {
+    val unicode = event.unicodeChar
+    if (unicode == '?'.code) return "?"
     val code = event.keyCode
     return when {
       code == KeyEvent.KEYCODE_ESCAPE -> "Escape"
@@ -77,10 +79,8 @@ internal object HardwareKeyBridge {
       code in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 -> ('0' + (code - KeyEvent.KEYCODE_0)).toString()
       code in KeyEvent.KEYCODE_NUMPAD_0..KeyEvent.KEYCODE_NUMPAD_9 -> ('0' + (code - KeyEvent.KEYCODE_NUMPAD_0)).toString()
       code in KeyEvent.KEYCODE_A..KeyEvent.KEYCODE_Z -> ('a' + (code - KeyEvent.KEYCODE_A)).toString()
-      else -> {
-        val ch = event.unicodeChar
-        if (ch == '?'.code) "?" else if (ch == '/'.code) "/" else null
-      }
+      unicode == '/'.code -> "/"
+      else -> null
     }
   }
 }
