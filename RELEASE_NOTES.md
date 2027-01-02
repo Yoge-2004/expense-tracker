@@ -1,3 +1,11 @@
+## Version 1.4.1 (Android Version Code: 30, iOS Build: 26)
+
+### Release Highlights
+- **Desktop, Tablet & Keyboard Ergonomics**: Fixed on-screen keyboard overlap on login/auth and form inputs, removed the dark top band in desktop window chrome, resolved Analytics chart horizontal overflow, wired left navigation rail actions (`Add Record`, `Subscriptions`, `Profile`) cleanly, restored global keyboard shortcuts, prevented vertical overflow in the Calculator modal, kept tooltips visible on hover/focus, and updated the background battery optimization guide for Android 16+.
+- **Android 13+ Notification & Gateway Resilience**: Fixed first-launch `POST_NOTIFICATIONS` permission detection on Android 13+ with a JS fallback check, added automatic retries for `502`/`504` gateway errors on idempotent reads, and surfaced explicit HTTP `502`/`503`/`504` status codes in mobile error banners.
+- **Database Auto-Migration & Fallback Snapshot Recovery**: Added idempotent startup and recovery column migrations (`DatabaseMigrationConfig` via `PrimarySchemaRepairer`) for `savings_goals`, `recurring_expense`, and `incomes` (including `recurrence_anchor`), mapped SQL schema errors (`42703`) to HTTP `500` instead of `503`, and added `FallbackRestoredSnapshotReconciler` so `ID_GAP` fallback rows created during Neon quota outages are preserved and reconciled into primary before recording the new baseline.
+- **Async IMAP Email Sync & ML Categorization**: Moved IMAP mailbox fetching and ML category classification (`EmailAlertCategoryClassifier`) outside `@Transactional` boundaries, added virtual-thread async fan-out with in-flight deduplication and cache eviction, and hardened frontend/Nginx container startup.
+
 ## Version 1.4.0 (Android Version Code: 29, iOS Build: 25)
 
 ### Release Highlights
