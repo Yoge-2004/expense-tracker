@@ -49,20 +49,48 @@ def _load_previous_training_dataset(
     return None, None
 
 
+def _extract_metrics_from_manifest(manifest_payload: dict, revision: str) -> dict | None:
+    if not isinstance(manifest_payload, dict):
+        return None
+    selected = manifest_payload.get("selected_model")
+    selected = selected if isinstance(selected, dict) else {}
+    test_eval = manifest_payload.get("test_evaluation")
+    test_eval = test_eval if isinstance(test_eval, dict) else {}
+    accuracy = selected.get("test_accuracy", test_eval.get("accuracy"))
+    macro_f1 = selected.get("test_macro_f1", test_eval.get("macro_f1"))
+    if accuracy is None or macro_f1 is None:
+        return None
+    return {
+        "run_id": manifest_payload.get("run_id"),
+        "model_revision": manifest_payload.get("model_revision") or revision,
+        "model_name": selected.get("name") or test_eval.get("model_name"),
+        "test_accuracy": float(accuracy),
+        "test_macro_f1": float(macro_f1),
+        "source": "manifest.json",
+    }
+
+
 def _load_current_metrics(repo_id: str, token: str, revision: str = "production") -> dict | None:
     from huggingface_hub import HfHubHTTPError, hf_hub_download
 
-    try:
-        path = hf_hub_download(
-            repo_id=repo_id, repo_type="model", filename="metrics.json",
-            revision=revision, token=token,
-        )
-    except HfHubHTTPError as exc:
-        response = getattr(exc, "response", None)
-        if response is not None and response.status_code == 404:
-            return None
-        raise
-    return json.loads(Path(path).read_text(encoding="utf-8"))
+    for filename in ("metrics.json", "manifest.json"):
+        try:
+            path = hf_hub_download(
+                repo_id=repo_id, repo_type="model", filename=filename,
+                revision=revision, token=token,
+            )
+        except HfHubHTTPError as exc:
+            response = getattr(exc, "response", None)
+            if response is not None and response.status_code == 404:
+                continue
+            raise
+        payload = json.loads(Path(path).read_text(encoding="utf-8"))
+        if filename == "metrics.json":
+            return payload
+        extracted = _extract_metrics_from_manifest(payload, revision)
+        if extracted is not None:
+            return extracted
+    return None
 
 
 def _copy_selected_model(run_dir: Path, model_name: str, candidate_dir: Path) -> Path:
@@ -116,6 +144,14 @@ def _parse_feedback_threshold() -> int:
     return threshold
 
 
+def _parse_macro_f1_tolerance() -> float:
+    raw = os.getenv("EXPENSE_ML_MACRO_F1_TOLERANCE", "0.0").strip() or "0.0"
+    try:
+        return min(0.05, max(0.0, float(raw)))
+    except ValueError:
+        return 0.0
+
+
 def _evaluate_and_stage_candidate(
     run_dir: Path,
     manifest: dict,
@@ -140,11 +176,13 @@ def _evaluate_and_stage_candidate(
         "test_macro_f1": manifest["selected_model"]["test_macro_f1"],
     }
     metrics_loader = load_metrics_fn or _load_current_metrics
+    current_metrics = metrics_loader(repo_id, token, revision=production_revision)
     decision = evaluate_candidate(
         candidate_metrics,
-        metrics_loader(repo_id, token, revision=production_revision),
+        current_metrics,
         minimum_accuracy=config_object.minimum_accuracy,
         minimum_macro_f1=config_object.minimum_macro_f1,
+        macro_f1_tolerance=_parse_macro_f1_tolerance(),
     )
     write_promotion_decision(decision, candidate_dir / "promotion.json")
     (candidate_dir / "metrics.json").write_text(json.dumps(candidate_metrics, indent=2), encoding="utf-8")
@@ -160,7 +198,7 @@ def _evaluate_and_stage_candidate(
         artifact_directory=run_dir,
         project_root=Path(__file__).resolve().parents[1],
     )
-    return selected, revision, candidate_dir, decision
+    return selected, revision, candidate_dir, decision, candidate_metrics, current_metrics
 
 
 def _stage_cumulative_dataset(

@@ -14,14 +14,34 @@ from __future__ import annotations
 import time
 from pathlib import Path
 
-from ml.jobs.space_health import (
-    _BLOCKED_METADATA_HOSTS,
-    _MAX_HEALTH_RESPONSE_BYTES,
-    _NO_REDIRECT_OPENER,
-    _NoRedirectHandler,
-    _update_and_restart_space,
-    wait_for_space_revision,
-)
+try:
+    from .space_health import (
+        _BLOCKED_METADATA_HOSTS,
+        _MAX_HEALTH_RESPONSE_BYTES,
+        _NO_REDIRECT_OPENER,
+        _NoRedirectHandler,
+        _update_and_restart_space,
+        wait_for_space_revision,
+    )
+except ImportError:
+    try:
+        from space_health import (
+            _BLOCKED_METADATA_HOSTS,
+            _MAX_HEALTH_RESPONSE_BYTES,
+            _NO_REDIRECT_OPENER,
+            _NoRedirectHandler,
+            _update_and_restart_space,
+            wait_for_space_revision,
+        )
+    except ImportError:
+        from ml.jobs.space_health import (
+            _BLOCKED_METADATA_HOSTS,
+            _MAX_HEALTH_RESPONSE_BYTES,
+            _NO_REDIRECT_OPENER,
+            _NoRedirectHandler,
+            _update_and_restart_space,
+            wait_for_space_revision,
+        )
 
 __all__ = [
     "publish_candidate",
@@ -151,8 +171,9 @@ def publish_candidate(
     space_url: str | None = None,
     model_type: str | None = None,
     dataset_repo_id: str | None = None,
+    skip_space_restart: bool = False,
 ) -> dict:
-    """Publish a versioned candidate atomically, prune stale production files, and restart the Space."""
+    """Publish a versioned candidate atomically, prune stale production files, and optionally restart the Space."""
     if not candidate_dir.exists():
         raise FileNotFoundError(f"Candidate directory does not exist: {candidate_dir}")
     model_dir = candidate_dir / "model"
@@ -220,7 +241,7 @@ def publish_candidate(
         private=private,
     )
     cleaned_space_repo = (space_repo_id or "").strip() or None
-    restarted = _update_and_restart_space(
+    restarted = False if skip_space_restart else _update_and_restart_space(
         api,
         cleaned_space_repo,
         repo_id=repo_id,

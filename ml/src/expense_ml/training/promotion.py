@@ -25,10 +25,12 @@ def evaluate_candidate(
     *,
     minimum_accuracy: float,
     minimum_macro_f1: float,
+    macro_f1_tolerance: float = 0.0,
 ) -> PromotionDecision:
     """Apply non-regression and absolute quality gates to a candidate model."""
     candidate_accuracy = float(candidate.get("test_accuracy", 0.0))
     candidate_macro_f1 = float(candidate.get("test_macro_f1", 0.0))
+    tolerance = max(0.0, float(macro_f1_tolerance))
     checks = {
         "minimum_accuracy": candidate_accuracy >= minimum_accuracy,
         "minimum_macro_f1": candidate_macro_f1 >= minimum_macro_f1,
@@ -37,12 +39,22 @@ def evaluate_candidate(
         current_accuracy = float(current.get("test_accuracy", 0.0))
         current_macro_f1 = float(current.get("test_macro_f1", 0.0))
         checks["non_regression_accuracy"] = candidate_accuracy >= current_accuracy
-        checks["non_regression_macro_f1"] = candidate_macro_f1 >= current_macro_f1
+        checks["non_regression_macro_f1"] = candidate_macro_f1 >= (current_macro_f1 - tolerance)
+        metrics_summary = (
+            f"acc={candidate_accuracy:.4f} vs prod={current_accuracy:.4f}, "
+            f"macro_f1={candidate_macro_f1:.4f} vs prod={current_macro_f1:.4f}"
+        )
+    else:
+        metrics_summary = f"acc={candidate_accuracy:.4f}, macro_f1={candidate_macro_f1:.4f}, prod=none"
 
     failed = [name for name, passed in checks.items() if not passed]
     if failed:
-        return PromotionDecision(False, "Promotion gates failed: " + ", ".join(failed), checks)
-    return PromotionDecision(True, "Candidate passed all promotion gates", checks)
+        return PromotionDecision(
+            False,
+            f"Promotion gates failed: {', '.join(failed)} ({metrics_summary})",
+            checks,
+        )
+    return PromotionDecision(True, f"Candidate passed all promotion gates ({metrics_summary})", checks)
 
 
 def write_promotion_decision(decision: PromotionDecision, output: Path) -> None:

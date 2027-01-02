@@ -1,11 +1,15 @@
+import importlib.util
 import json
+import sys
 import threading
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 
 import pytest
 
 from expense_ml.jobs.retrain import run_automated_retraining, should_retrain
+from expense_ml.jobs.retrain_staging import _extract_metrics_from_manifest
 
 
 def test_retrain_waits_until_feedback_threshold_or_force():
@@ -13,6 +17,35 @@ def test_retrain_waits_until_feedback_threshold_or_force():
     assert should_retrain(new_feedback_count=500, threshold=500, scheduled=True) is True
     assert should_retrain(new_feedback_count=1, threshold=500, scheduled=False) is False
     assert should_retrain(new_feedback_count=1, threshold=500, scheduled=False, force=True) is True
+
+
+def test_extract_metrics_from_manifest_reads_selected_model_scores():
+    extracted = _extract_metrics_from_manifest(
+        {
+            "run_id": "20260918T064102Z",
+            "selected_model": {
+                "name": "tfidf",
+                "test_accuracy": 0.9929,
+                "test_macro_f1": 0.9932,
+            },
+        },
+        "production",
+    )
+    assert extracted is not None
+    assert extracted["test_accuracy"] == pytest.approx(0.9929)
+    assert extracted["test_macro_f1"] == pytest.approx(0.9932)
+    assert extracted["model_name"] == "tfidf"
+
+
+def test_publish_module_imports_from_jobs_directory_without_ml_package(monkeypatch):
+    jobs_dir = Path(__file__).resolve().parents[1] / "jobs"
+    monkeypatch.syspath_prepend(str(jobs_dir))
+    spec = importlib.util.spec_from_file_location("standalone_publish_check", jobs_dir / "publish.py")
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules.pop("standalone_publish_check", None)
+    spec.loader.exec_module(module)
+    assert callable(module.publish_candidate)
 
 
 @contextmanager

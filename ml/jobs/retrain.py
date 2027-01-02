@@ -4,6 +4,7 @@ from __future__ import annotations
 import gc
 import json
 import os
+import sys
 from pathlib import Path
 
 from expense_ml.feedback.client import (
@@ -50,6 +51,14 @@ __all__ = [
     "_stage_cumulative_dataset",
     "_write_latest_summary",
 ]
+
+
+def _emit_progress(stage: str, percent: int, detail: str) -> None:
+    pct = max(0, min(100, int(percent)))
+    filled = pct // 5
+    bar = "#" * filled + "-" * (20 - filled)
+    sys.stdout.write(f"{stage}: {pct}%|{bar}| {detail}\n")
+    sys.stdout.flush()
 
 
 def should_retrain(new_feedback_count: int, threshold: int, scheduled: bool, force: bool = False) -> bool:
@@ -120,6 +129,60 @@ def _prepare_augmented_training_data(
     )
 
 
+def _publish_and_reload(
+    *,
+    candidate_dir: Path,
+    augmented: Path,
+    run_dir: Path,
+    revision: str,
+    selected: str,
+    repo_id: str,
+    token: str,
+    production_revision: str,
+    dataset_repo_id: str | None,
+    data_fingerprint: str,
+    training_rows_total: int,
+    records: list,
+    cumulative_feedback_rows: int,
+    prev_meta: dict | None,
+    dataset_manifest: list,
+    feedback_url: str,
+    feedback_token: str,
+) -> dict:
+    try:
+        from .publish import publish_candidate, wait_for_space_revision
+    except ImportError:
+        from publish import publish_candidate, wait_for_space_revision
+
+    space_repo = os.getenv("HF_SPACE_REPO", "Yoge-2004/expense-tracker-backend").strip() or None
+    space_url = os.getenv("HF_SPACE_URL", "https://yoge-2004-expense-tracker-backend.hf.space").strip()
+    skip_restart = os.getenv("EXPENSE_ML_SKIP_SPACE_RESTART", "0") == "1"
+    _stage_cumulative_dataset(
+        candidate_dir, augmented, run_id=run_dir.name, revision=revision,
+        data_fingerprint=data_fingerprint, training_rows_total=training_rows_total,
+        new_feedback_rows=len(records), cumulative_feedback_rows=cumulative_feedback_rows,
+        prev_meta=prev_meta, dataset_manifest=dataset_manifest,
+    )
+    _emit_progress("Publishing candidate", 85, f"Uploading {revision} and promoting hf://{repo_id}@{production_revision}")
+    published = publish_candidate(
+        candidate_dir, repo_id=repo_id, revision=revision, token=token,
+        private=os.getenv("HF_MODEL_PRIVATE", "1") == "1", production_revision=production_revision,
+        space_repo_id=space_repo, space_url=space_url or None, model_type=selected,
+        dataset_repo_id=dataset_repo_id, skip_space_restart=skip_restart,
+    )
+    if records and feedback_url and feedback_token:
+        _emit_progress("Consuming feedback", 93, f"Marking {len(records)} feedback records consumed")
+        mark_feedback_consumed(feedback_url, feedback_token, [record.feedback_id for record in records])
+    if published.get("space_restarted") and space_url:
+        _emit_progress("Verifying Space", 96, f"Waiting for {space_url} to serve {production_revision}")
+        wait_for_space_revision(
+            space_url, published["production_revision"], expected_run_id=run_dir.name,
+            timeout_seconds=int(os.getenv("EXPENSE_ML_SPACE_HEALTH_TIMEOUT", "600")),
+            interval_seconds=int(os.getenv("EXPENSE_ML_SPACE_HEALTH_INTERVAL", "10")),
+        )
+    return published
+
+
 def run_automated_retraining() -> dict:
     """Run feedback-driven training and publish only passing candidates."""
     config = Path(os.getenv("EXPENSE_ML_CONFIG", "config/datasets.yaml"))
@@ -135,8 +198,10 @@ def run_automated_retraining() -> dict:
     if not feedback_token and not force:
         raise RuntimeError("EXPENSE_ML_FEEDBACK_TOKEN is required for automated retraining")
 
+    _emit_progress("Checking feedback", 5, f"threshold={threshold}, force={force}")
     feedback_count = count_training_feedback(feedback_url, feedback_token) if (feedback_url and feedback_token) else 0
     if not should_retrain(feedback_count, threshold, scheduled, force=force):
+        _emit_progress("Skipped", 100, f"Only {feedback_count}/{threshold} approved feedback records")
         return _write_latest_summary(output, {
             "status": "skipped", "reason": "insufficient_new_feedback",
             "feedback_count": feedback_count, "threshold": threshold,
@@ -148,8 +213,10 @@ def run_automated_retraining() -> dict:
         raise RuntimeError("HF_MODEL_REPO and HF_TOKEN are required before running retraining")
     production_revision = os.getenv("HF_MODEL_PRODUCTION_REVISION", "production").strip() or "production"
 
+    _emit_progress("Fetching feedback", 15, f"Loading {feedback_count} eligible feedback records")
     records = _collect_feedback_records(feedback_url, feedback_token)
     dataset_repo_id = os.getenv("HF_DATASET_REPO", "").strip() or None
+    _emit_progress("Preparing dataset", 28, f"Merging baseline dataset with {len(records)} feedback rows")
     (
         augmented, config_object, dataset_manifest, prev_meta,
         training_rows_total, cumulative_feedback_rows, data_fingerprint,
@@ -158,54 +225,40 @@ def run_automated_retraining() -> dict:
         production_revision=production_revision, dataset_repo_id=dataset_repo_id,
     )
 
+    _emit_progress("Training candidate", 45, f"Training on {training_rows_total:,} rows ({cumulative_feedback_rows} feedback)")
     manifest = run_training_job(
         config, augmented, output,
         include_transformer=os.getenv("EXPENSE_ML_NO_TRANSFORMER") != "1",
         dataset_manifest=dataset_manifest,
     )
     run_dir = Path(manifest["run_directory"])
-    selected, revision, candidate_dir, decision = _evaluate_and_stage_candidate(
+    _emit_progress("Evaluating gates", 75, f"Comparing candidate v{run_dir.name} against hf://{repo_id}@{production_revision}")
+    selected, revision, candidate_dir, decision, candidate_metrics, current_metrics = _evaluate_and_stage_candidate(
         run_dir, manifest, data_fingerprint, config_object, repo_id, token,
         production_revision=production_revision, load_metrics_fn=_load_current_metrics,
     )
     if not decision.promote:
+        _emit_progress("Gate rejected", 100, decision.reason)
         return _write_latest_summary(output, {
             "status": "rejected", "run_directory": str(run_dir),
-            "candidate_revision": revision, "decision": decision.to_dict(),
+            "candidate_revision": revision, "feedback_count": len(records),
+            "candidate_metrics": candidate_metrics, "current_metrics": current_metrics,
+            "decision": decision.to_dict(),
         })
 
-    try:
-        from .publish import publish_candidate, wait_for_space_revision
-    except ImportError:
-        from publish import publish_candidate, wait_for_space_revision
-
-    space_repo = os.getenv("HF_SPACE_REPO", "Yoge-2004/expense-tracker-backend").strip() or None
-    space_url = os.getenv("HF_SPACE_URL", "https://yoge-2004-expense-tracker-backend.hf.space").strip()
-    _stage_cumulative_dataset(
-        candidate_dir, augmented, run_id=run_dir.name, revision=revision,
-        data_fingerprint=data_fingerprint, training_rows_total=training_rows_total,
-        new_feedback_rows=len(records), cumulative_feedback_rows=cumulative_feedback_rows,
-        prev_meta=prev_meta, dataset_manifest=dataset_manifest,
+    published = _publish_and_reload(
+        candidate_dir=candidate_dir, augmented=augmented, run_dir=run_dir, revision=revision,
+        selected=selected, repo_id=repo_id, token=token, production_revision=production_revision,
+        dataset_repo_id=dataset_repo_id, data_fingerprint=data_fingerprint,
+        training_rows_total=training_rows_total, records=records,
+        cumulative_feedback_rows=cumulative_feedback_rows, prev_meta=prev_meta,
+        dataset_manifest=dataset_manifest, feedback_url=feedback_url, feedback_token=feedback_token,
     )
-
-    published = publish_candidate(
-        candidate_dir, repo_id=repo_id, revision=revision, token=token,
-        private=os.getenv("HF_MODEL_PRIVATE", "1") == "1", production_revision=production_revision,
-        space_repo_id=space_repo, space_url=space_url or None, model_type=selected,
-        dataset_repo_id=dataset_repo_id,
-    )
-    if records and feedback_url and feedback_token:
-        mark_feedback_consumed(feedback_url, feedback_token, [record.feedback_id for record in records])
-    if published.get("space_restarted") and space_url:
-        wait_for_space_revision(
-            space_url, published["production_revision"], expected_run_id=run_dir.name,
-            timeout_seconds=int(os.getenv("EXPENSE_ML_SPACE_HEALTH_TIMEOUT", "600")),
-            interval_seconds=int(os.getenv("EXPENSE_ML_SPACE_HEALTH_INTERVAL", "10")),
-        )
-
+    _emit_progress("Promoted", 100, decision.reason)
     summary = {
         "status": "promoted", "run_directory": str(run_dir), "candidate_revision": revision,
         "published": published, "decision": decision.to_dict(), "feedback_consumed": len(records),
+        "candidate_metrics": candidate_metrics, "current_metrics": current_metrics,
     }
     (candidate_dir / "promotion-summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
     return _write_latest_summary(output, summary)
