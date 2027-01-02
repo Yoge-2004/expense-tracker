@@ -198,15 +198,15 @@
 }
 #ledgerSection .tx-row.tx-row-exp {
   border-left-color: rgba(var(--c3-rgb), 0.72) !important;
-  background: linear-gradient(90deg, rgba(var(--c3-rgb), 0.055), transparent 46%) !important;
+  background-color: rgba(var(--c3-rgb), 0.035) !important;
 }
 #ledgerSection .tx-row.tx-row-inc {
   border-left-color: rgba(var(--c2-rgb), 0.78) !important;
-  background: linear-gradient(90deg, rgba(var(--c2-rgb), 0.065), transparent 46%) !important;
+  background-color: rgba(var(--c2-rgb), 0.04) !important;
 }
 #ledgerSection .tx-row.tx-row-custody {
   border-left: 3px dashed rgba(var(--c4-rgb), 0.65) !important;
-  background: linear-gradient(90deg, rgba(var(--c4-rgb), 0.045), transparent 42%) !important;
+  background-color: rgba(var(--c4-rgb), 0.03) !important;
 }
 .tx-flow-pill {
   font-family: var(--font-mono);

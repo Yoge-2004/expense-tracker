@@ -53,17 +53,23 @@ export function formatMlLogLine(line) {
  * @returns {{stage: string, percent: number|null, detail: string, indeterminate: boolean}|null} Latest progress snapshot or `null`.
  */
 export function parseLatestTqdm(lines) {
+  let sawOuterTraining = false;
+  for (const raw of lines) {
+    const c = stripAnsi(raw || "");
+    if (/Training candidate:\s*45%\|/i.test(c)) { sawOuterTraining = true; break; }
+  }
   for (let i = lines.length - 1; i >= 0; i--) {
     const clean = stripAnsi(lines[i] || "").replace(/^\[[^\]]+\]\s*/, "").trim();
     const pctMatch = clean.match(/^(.*?):?\s*(\d{1,3})%\|[^|]*\|\s*(.+)$/);
     if (pctMatch) {
-      const pct = Math.max(0, Math.min(100, Number(pctMatch[2])));
-      return {
-        stage: (pctMatch[1] || "Training").replace(/:+$/, "").trim() || "Training",
-        percent: pct,
-        detail: pctMatch[3].trim(),
-        indeterminate: false
-      };
+      let pct = Math.max(0, Math.min(100, Number(pctMatch[2])));
+      const stageName = (pctMatch[1] || "Training").replace(/:+$/, "").trim() || "Training";
+      const detail = pctMatch[3].trim();
+      // Map inner 11-stage master_pipeline tqdm into monotonic 45%-74% band so bar never jumps backward
+      if (sawOuterTraining && /\b\d+\/11\b/.test(detail) && !/^(Evaluating|Publishing|Consuming|Verifying|Promoted|Gate)/i.test(stageName)) {
+        pct = Math.min(74, 45 + Math.round((pct / 100) * 29));
+      }
+      return { stage: stageName, percent: pct, detail, indeterminate: false };
     }
     const rateMatch = clean.match(/^(.*?):\s*(\d+[\d,.]*\s+\S+)\s*\[([^\]]+)\]/);
     if (rateMatch && /\/(s|it|chunks|stage)/i.test(rateMatch[3])) {
@@ -76,6 +82,15 @@ export function parseLatestTqdm(lines) {
     }
   }
   return null;
+}
+
+function formatElapsed(startedAt) {
+  if (!startedAt) return "";
+  const ms = Date.now() - Date.parse(String(startedAt));
+  if (!Number.isFinite(ms) || ms < 0) return "";
+  const s = Math.floor(ms / 1000);
+  const m = Math.floor(s / 60);
+  return m > 0 ? `${m}m ${s % 60}s` : `${s}s`;
 }
 
 
@@ -93,7 +108,9 @@ export function renderMlTqdmProgress(logsMap, termLines) {
   const pct = tqdm && !tqdm.indeterminate ? tqdm.percent : null;
   const stage = tqdm ? tqdm.stage : (inProgress ? "Initializing retraining pipeline" : "Last recorded stage");
   const detail = tqdm ? tqdm.detail : (inProgress ? "Waiting for first progress update…" : "");
-  const runMeta = logsMap?.activeRunId ? ` · ${logsMap.activeRunId}` : "";
+  const elapsed = inProgress ? formatElapsed(logsMap?.activeRunStartedAt || logsMap?.startedAt) : "";
+  const runMeta = [elapsed ? `Elapsed ${elapsed}` : "", logsMap?.activeRunId || ""].filter(Boolean).join(" · ");
+  const runMetaStr = runMeta ? ` · ${runMeta}` : "";
   const barWidth = pct != null ? `${pct}%` : "100%";
   const barOpacity = pct != null ? "1" : "0.45";
   return `
@@ -103,7 +120,7 @@ export function renderMlTqdmProgress(logsMap, termLines) {
           <span class="badge ${inProgress ? "badge-warn" : "badge-inflow"}">${inProgress ? "RUNNING LIVE" : "LAST STAGE"}</span>
           <strong style="font-size:0.8rem;">${esc(stage)}</strong>
         </div>
-        <span class="mono plan-sub">${pct != null ? `${pct}%` : "Working"}${esc(runMeta)}</span>
+        <span class="mono plan-sub">${pct != null ? `${pct}%` : "Working"}${esc(runMetaStr)}</span>
       </div>
       <div style="height:8px;width:100%;border-radius:999px;background:var(--bg-input);overflow:hidden;border:1px solid var(--line-soft);">
         <div style="height:100%;width:${barWidth};opacity:${barOpacity};background:var(--c4, #3b82f6);transition:width 0.35s ease;"></div>

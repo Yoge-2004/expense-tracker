@@ -52,12 +52,21 @@
 .card, .kpi-card {
   contain: layout style;
 }
-.tx-row,
 #admUsersBody tr,
 #admLedgerBody tr,
 #admAuditBody tr {
   content-visibility: auto;
-  contain-intrinsic-size: auto 64px;
+  contain-intrinsic-size: auto 52px;
+}
+#ledgerSection.card:hover,
+.card:has(.tx-scroll):hover,
+.card:has(.table-wrap):hover {
+  transform: none !important;
+  box-shadow: var(--shadow) !important;
+}
+.tx-scroll {
+  overscroll-behavior-y: auto;
+  scroll-behavior: auto;
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {

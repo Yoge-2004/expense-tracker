@@ -13,6 +13,7 @@ Examples:
 from __future__ import annotations
 
 import json
+import logging
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -21,6 +22,8 @@ import numpy as np
 from scipy.sparse import hstack
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import LogisticRegression
+
+logger = logging.getLogger(__name__)
 
 from .integrity import verify_and_load_joblib, write_checksum
 
@@ -63,10 +66,16 @@ class TfidfCategoryModel:
             max_features=80_000,
             sublinear_tf=True,
         )
-        X = hstack([word.fit_transform(texts), char.fit_transform(texts)], format="csr")
+        n_rows = len(texts)
+        logger.info("TF-IDF fit: vectorizing word n-grams on %d rows...", n_rows)
+        x_word = word.fit_transform(texts)
+        logger.info("TF-IDF fit: vectorizing char n-grams on %d rows...", n_rows)
+        x_char = char.fit_transform(texts)
+        X = hstack([x_word, x_char], format="csr")
         classes = sorted(set(labels))
         if len(classes) < 2:
             raise ValueError("TfidfCategoryModel.fit requires at least two distinct labels.")
+        logger.info("TF-IDF fit: training LogisticRegression (saga) on %d rows x %d features (%d classes)...", n_rows, X.shape[1], len(classes))
         clf = LogisticRegression(
             C=1.5,
             solver="saga",
@@ -76,6 +85,7 @@ class TfidfCategoryModel:
             random_state=seed,
         )
         clf.fit(X, labels)
+        logger.info("TF-IDF fit: converged in %s iterations.", getattr(clf, "n_iter_", "done"))
         return cls(word, char, clf, classes)
 
     def predict(self, texts, top_n: int = 3) -> PredictionBatch:

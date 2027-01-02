@@ -65,11 +65,11 @@ export function createAdminMlPanel({ admin, toast }) {
             const fresh = await admin.retrainLogs();
             const freshStr = typeof fresh?.terminalLogs === "string" ? fresh.terminalLogs.trim() : "";
             const freshKey = `${fresh?.status || ""}|${fresh?.inProgress ? 1 : 0}|${freshStr.length}|${freshStr.slice(-160)}`;
+            const freshLines = freshStr ? freshStr.split(/\r?\n/).filter(Boolean).slice(-100) : [];
+            mount.innerHTML = renderMlTqdmProgress(fresh, freshLines);
             if (scrollBox.dataset.lastKey !== freshKey) {
               scrollBox.dataset.lastKey = freshKey;
-              const freshLines = freshStr ? freshStr.split(/\r?\n/).filter(Boolean).slice(-100) : [];
               const wasNearBottom = (scrollBox.scrollHeight - scrollBox.scrollTop - scrollBox.clientHeight) < 80;
-              mount.innerHTML = renderMlTqdmProgress(fresh, freshLines);
               scrollBox.innerHTML = freshLines.length
                 ? `<div class="log-console" id="mlLogConsole">` + freshLines.map(formatMlLogLine).join("") + `</div>`
                 : `<div class="plan-sub mono" id="mlLogConsole">Waiting for live training output…</div>`;

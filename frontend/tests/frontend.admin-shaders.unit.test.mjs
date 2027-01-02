@@ -139,9 +139,16 @@ test("admin-ml-telemetry: strips ANSI, formats ML log lines, parses TQDM, and re
   assert.match(liveHtml, /RUNNING LIVE/);
   assert.match(liveHtml, /Initializing retraining pipeline/);
   assert.match(liveHtml, /run-9/);
+  const mono = parseLatestTqdm([
+    "Training candidate: 45%|#########| Training on 300,000 rows",
+    "TF-IDF + Logistic Regression — validation: 18%|##| 2/11 [00:12<00:55]",
+  ]);
+  assert.equal(mono.percent, 50);
   const pctHtml = renderMlTqdmProgress({ inProgress: false }, ["Training: 85%|########| 17/20"]);
   assert.match(pctHtml, /LAST STAGE/);
   assert.match(pctHtml, /width:85%/);
+  const elapsedHtml = renderMlTqdmProgress({ inProgress: true, activeRunId: "run-10", activeRunStartedAt: new Date(Date.now() - 5000).toISOString() }, []);
+  assert.match(elapsedHtml, /Elapsed \d+s/);
 });
 
 test("admin-resilience-panel: loads telemetry/logs, preserves active filter, and handles HF sync buttons", async () => {
@@ -181,13 +188,19 @@ test("admin-resilience-panel: loads telemetry/logs, preserves active filter, and
   assert.equal(clickedFilter, true);
 
   panel.bindEvents();
-  await clickHandler({ target: { closest: (s) => (s === "#syncPushHfBtn" ? {} : null) } });
-  await clickHandler({ target: { closest: (s) => (s === "#syncPullHfBtn" ? {} : null) } });
+  clickHandler({ target: { closest: (s) => (s === "#syncPushHfBtn" ? { textContent: "Push" } : null) } });
+  await new Promise((r) => setTimeout(r, 10));
+  clickHandler({ target: { closest: (s) => (s === "#syncPullHfBtn" ? { textContent: "Pull" } : null) } });
+  await new Promise((r) => setTimeout(r, 10));
   failPull = true;
-  await clickHandler({ target: { closest: (s) => (s === "#syncPullHfBtn" ? {} : null) } });
+  clickHandler({ target: { closest: (s) => (s === "#syncPullHfBtn" ? { textContent: "Pull" } : null) } });
+  await new Promise((r) => setTimeout(r, 10));
   assert.deepEqual(toasts, [
+    ["ok", "Pushing database to HF…"],
     ["ok", "Pushed database to HF"],
+    ["ok", "Pulling database from HF…"],
     ["ok", "Pulled database from HF"],
+    ["ok", "Pulling database from HF…"],
     ["err", "pull failed"],
   ]);
 
