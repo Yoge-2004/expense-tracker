@@ -1,3 +1,8 @@
+## Version 1.4.2 (Android Version Code: 31, iOS Build: 27)
+
+### Release Highlights
+- **Chained Alert & Expense Action Dialog Fix**: Fixed an animation race condition in `AlertContext` where tapping **Split / Link to Loan** or **Delete** inside the **Expense Actions** dialog triggered a follow-up `showAlert()` call before the 140ms fade-out animation finished, causing the interrupted fade-out callback to immediately hide the confirmation modal. Added epoch-guarded animation cancellation and pending timer cleanup so chained confirmation dialogs open reliably across the app.
+
 ## Version 1.4.1 (Android Version Code: 30, iOS Build: 26)
 
 ### Release Highlights

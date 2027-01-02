@@ -1,12 +1,14 @@
 /**
  * @file alertContext.test.ts
  * @description Pure Node Jest tests for `AlertProvider`, `useAlert`, and `AlertModalView`
- * covering all haptic branches, animation callbacks, button styles, and error guards.
+ * covering all haptic branches, animation callbacks, chained alerts, button styles, and error guards.
  */
 
 let mockContextValue: unknown = undefined;
 const mockStates: unknown[] = [];
 let mockStateIdx = 0;
+const mockRefs: Array<{ current: unknown }> = [];
+let mockRefIdx = 0;
 
 jest.mock('react', () => {
   const actual = jest.requireActual('react');
@@ -23,6 +25,13 @@ jest.mock('react', () => {
         mockStates[idx] = typeof next === 'function' ? (next as (...mockArgs: unknown[]) => unknown)(mockStates[idx]) : next;
       };
       return [mockStates[idx], setter];
+    },
+    useRef: (initial: unknown) => {
+      const idx = mockRefIdx++;
+      if (!(idx in mockRefs)) {
+        mockRefs[idx] = { current: initial };
+      }
+      return mockRefs[idx];
     },
     useCallback: (fn: unknown) => fn,
   };
@@ -59,6 +68,8 @@ describe('AlertContext & AlertModalView', () => {
     jest.clearAllMocks();
     mockStates.length = 0;
     mockStateIdx = 0;
+    mockRefs.length = 0;
+    mockRefIdx = 0;
     mockContextValue = undefined;
     jest.useFakeTimers();
     jest.spyOn(Animated, 'parallel').mockReturnValue({
@@ -121,6 +132,54 @@ describe('AlertContext & AlertModalView', () => {
 
     hideAlert();
     expect(mockStates[0]).toBe(false);
+  });
+
+  it('keeps a chained alert visible when hideAlert animation is interrupted by showAlert', () => {
+    const pendingCallbacks: Array<(result: { finished: boolean }) => void> = [];
+    jest.spyOn(Animated, 'parallel').mockImplementation(() => {
+      let animCb: ((result: { finished: boolean }) => void) | undefined;
+      return {
+        start: (cb?: (result: { finished: boolean }) => void) => {
+          animCb = cb;
+          if (cb) pendingCallbacks.push(cb);
+        },
+        stop: () => {
+          animCb?.({ finished: false });
+        },
+        reset: jest.fn(),
+      } as unknown as Animated.CompositeAnimation;
+    });
+
+    const el = (AlertProvider as unknown as (p: { children: null }) => {
+      props: { value: { showAlert: (...a: unknown[]) => void; hideAlert: () => void }; children: unknown[] };
+    })({ children: null });
+
+    const { showAlert } = el.props.value;
+    const modalEl = el.props.children[1] as {
+      props: { onButtonPress: (btn: { text: string; onPress?: () => void }) => void };
+    };
+
+    showAlert('Expense Actions', 'Coffee', [
+      {
+        text: 'Delete',
+        onPress: () => showAlert('Delete Expense?', 'Remove Coffee?', [{ text: 'Delete' }], 'destructive'),
+      },
+    ]);
+    expect(mockStates[0]).toBe(true);
+
+    modalEl.props.onButtonPress({
+      text: 'Delete',
+      onPress: () => showAlert('Delete Expense?', 'Remove Coffee?', [{ text: 'Delete' }], 'destructive'),
+    });
+
+    // At 100ms, the button callback chains showAlert before the 140ms hide animation completes.
+    jest.advanceTimersByTime(100);
+
+    // Even if the stale hide callback fires later with finished: true, epoch guard keeps the new alert open.
+    pendingCallbacks.forEach((cb) => cb({ finished: true }));
+
+    expect(mockStates[0]).toBe(true);
+    expect((mockStates[1] as { title: string }).title).toBe('Delete Expense?');
   });
 
   it('renders AlertModalView across all alert types and button palettes', () => {

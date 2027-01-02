@@ -1,16 +1,14 @@
-# Expense Tracker Mobile v1.4.1
+# Expense Tracker Mobile v1.4.2
 
-A synchronized platform release on `v1.4.1` (Spring Boot `4.2.1`, Java `27`, Apache POI `6.0.0`, OpenPDF `4.0.0`, Expo SDK `59`, React Native `0.89.1`, Python `3.14`) delivering desktop/tablet UI fixes, Android 13+/16+ permission and battery onboarding, gateway retry hardening, and lossless Neon fallback recovery.
+A targeted mobile release on `v1.4.2` (Expo SDK `59`, React Native `0.89.1`) fixing chained confirmation dialogs in the Expense Actions modal alongside the `v1.4.1` platform improvements.
 
 ---
 
-## What's New in v1.4.1
+## What's New in v1.4.2
 
-- **Desktop, Tablet & Keyboard Ergonomics:** Fixed on-screen keyboard avoidance on auth and form screens, removed the dark top band in desktop window chrome, resolved Analytics chart overflow, fixed left navigation rail routing (`Add Record`, `Subscriptions`, `Profile`), restored global keyboard shortcuts, prevented vertical overflow in the Calculator modal, and kept hover/focus tooltips visible.
-- **Android 13+ & Android 16+ Onboarding:** Improved first-launch `POST_NOTIFICATIONS` detection with a JS fallback check and updated the background battery optimization walkthrough for Android 16+.
-- **Gateway Retry & Status Clarity:** Retries `502`/`504` gateway errors automatically on idempotent reads and displays explicit HTTP `502`/`503`/`504` status codes in server error banners.
-- **Live Interactive Tour & Loans Fixes (from v1.4.0):** Floating coachmark dock (`InteractiveTourOverlay`), scrollable Loans & Splits modals, pre-filtered multi-loan Convert picker, and custom pointer cursor attachment across modals and popups.
-- **Backend & Failover Resilience:** Automatic idempotent PostgreSQL column migration on startup/recovery, HTTP `500` mapping for SQL schema errors, `ID_GAP` fallback snapshot reconciliation on Neon restore, and off-transaction async IMAP email alert sync with ML categorization.
+- **Expense Actions & Chained Confirmation Fix:** Fixed an animation race condition in `AlertContext` where tapping **Split / Link to Loan** or **Delete** inside **Expense Actions** immediately dismissed the follow-up confirmation dialog. Chained alerts now cancel in-flight hide animations with an epoch guard so confirmation dialogs stay open reliably.
+- **Regression Coverage:** Added unit test coverage in `alertContext.test.ts` verifying interrupted fade-out animations do not close newly opened confirmation modals.
+- **Included from v1.4.1:** Desktop/tablet keyboard ergonomics, Android 13+/16+ permission and battery onboarding, `502`/`504` gateway retry hardening, and lossless Neon fallback recovery.
 
 ---
 
@@ -18,9 +16,9 @@ A synchronized platform release on `v1.4.1` (Spring Boot `4.2.1`, Java `27`, Apa
 
 | Attribute | Details |
 | :--- | :--- |
-| **Release Version** | 1.4.1 |
-| **Android Version Code** | 30 |
-| **iOS Build Number** | 26 |
+| **Release Version** | 1.4.2 |
+| **Android Version Code** | 31 |
+| **iOS Build Number** | 27 |
 | **Package ID** | com.yoge.expensetracker |
 | **iOS Bundle ID** | com.yoge.expensetracker |
 | **Commit SHA** | main |

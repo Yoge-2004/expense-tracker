@@ -4,7 +4,7 @@
  * Replaces native OS dialogs with a modern, animated theme-aware notification card.
  */
 
-import React, { createContext, useCallback, useContext, useState } from 'react';
+import React, { createContext, useCallback, useContext, useRef, useState } from 'react';
 import { Animated } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { Colors } from '../../constants/theme';
@@ -47,6 +47,17 @@ export const AlertProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [fadeAnim] = useState(() => new Animated.Value(0));
   const [scaleAnim] = useState(() => new Animated.Value(0.92));
 
+  const alertEpochRef = useRef(0);
+  const activeAnimRef = useRef<Animated.CompositeAnimation | null>(null);
+  const pendingActionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const clearPendingTimer = useCallback(() => {
+    if (pendingActionTimerRef.current !== null) {
+      clearTimeout(pendingActionTimerRef.current);
+      pendingActionTimerRef.current = null;
+    }
+  }, []);
+
   const showAlert = useCallback(
     (
       title: string,
@@ -54,6 +65,10 @@ export const AlertProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       buttons?: AlertButton[],
       type: AlertType = 'default'
     ) => {
+      alertEpochRef.current += 1;
+      clearPendingTimer();
+      activeAnimRef.current?.stop();
+
       if (type === 'error' || type === 'destructive') {
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => {});
       } else if (type === 'success') {
@@ -72,28 +87,39 @@ export const AlertProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       });
       setVisible(true);
 
-      Animated.parallel([
+      const anim = Animated.parallel([
         Animated.timing(fadeAnim, { toValue: 1, duration: 180, useNativeDriver: true }),
         Animated.spring(scaleAnim, { toValue: 1, friction: 8, tension: 65, useNativeDriver: true }),
-      ]).start();
+      ]);
+      activeAnimRef.current = anim;
+      anim.start();
     },
-    [fadeAnim, scaleAnim]
+    [clearPendingTimer, fadeAnim, scaleAnim]
   );
 
   const hideAlert = useCallback(() => {
-    Animated.parallel([
+    const hideEpoch = ++alertEpochRef.current;
+    clearPendingTimer();
+    activeAnimRef.current?.stop();
+
+    const anim = Animated.parallel([
       Animated.timing(fadeAnim, { toValue: 0, duration: 140, useNativeDriver: true }),
       Animated.timing(scaleAnim, { toValue: 0.94, duration: 140, useNativeDriver: true }),
-    ]).start(() => {
-      setVisible(false);
+    ]);
+    activeAnimRef.current = anim;
+    anim.start(({ finished }) => {
+      if (finished && alertEpochRef.current === hideEpoch) {
+        setVisible(false);
+      }
     });
-  }, [fadeAnim, scaleAnim]);
+  }, [clearPendingTimer, fadeAnim, scaleAnim]);
 
   const handleButtonPress = useCallback(
     (btn: AlertButton) => {
       hideAlert();
       if (btn.onPress) {
-        setTimeout(() => {
+        pendingActionTimerRef.current = setTimeout(() => {
+          pendingActionTimerRef.current = null;
           btn.onPress?.();
         }, 100);
       }
