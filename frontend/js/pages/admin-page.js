@@ -6,7 +6,6 @@
 import { EventBus } from "../core/event-bus.js";
 import { SessionStore } from "../core/session-store.js";
 import { HttpClient } from "../core/http-client.js";
-import { AuthService } from "../services/auth-service.js";
 import { AdminService } from "../services/admin-service.js";
 import { unwrapList, renderLogEntry } from "./admin/admin-logs.js";
 import { createAdminTabRegistry } from "./admin/admin-tabs.js";
@@ -29,13 +28,7 @@ const bus = new EventBus();
 const session = new SessionStore();
 if (!session.isAuthed) window.location.replace("index.html");
 
-const http = new HttpClient(session);
-// Exchange a legacy stored token for the HttpOnly cookie session in the background. Requests keep working with the
-// stored token until the exchange succeeds, so the console does not wait on this round trip before loading.
-void Promise.resolve()
-  .then(() => new AuthService(http, session).migrateLegacySession())
-  .catch(() => {});
-const admin = new AdminService(http);
+const admin = new AdminService(new HttpClient(session));
 const theme = new ThemeEngine(bus);
 const toast = new ToastService();
 
@@ -50,25 +43,17 @@ document.querySelectorAll("[data-toggle-theme]").forEach(b => b.addEventListener
 
 function triggerBlobDownload(blob, filename) {
   const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
+  const a = Object.assign(document.createElement("a"), { href: url, download: filename });
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-async function askStepUpPin(actionLabel, danger = false) {
-  return uiPrompt({
-    eyebrow: "SUPER_ADMIN Step-Up",
-    title: "Verify Your Admin PIN",
-    message: `Enter YOUR 6-digit Admin Security PIN (not the target user's PIN) to ${actionLabel}.`,
-    placeholder: "6-digit Admin PIN",
-    inputType: "password",
-    maxLength: 6,
-    confirmText: danger ? "Confirm & Execute" : "Verify PIN",
-    danger,
-  });
-}
+const askStepUpPin = (actionLabel, danger = false) => uiPrompt({
+  eyebrow: "SUPER_ADMIN Step-Up", title: "Verify Your Admin PIN",
+  message: `Enter YOUR 6-digit Admin Security PIN (not the target user's PIN) to ${actionLabel}.`,
+  placeholder: "6-digit Admin PIN", inputType: "password", maxLength: 6,
+  confirmText: danger ? "Confirm & Execute" : "Verify PIN", danger,
+});
 
 const mlPanel = createAdminMlPanel({ admin, toast });
 const resiliencePanel = createAdminResiliencePanel({ admin, toast });
@@ -128,27 +113,34 @@ async function loadAdmin() {
   return true;
 }
 
-document.getElementById("adminRefreshBtn")?.addEventListener("click", async () => {
-  try {
-    await initAdminConsole();
-    if (_adminHasAccess) toast.show("Admin telemetry refreshed");
-  } catch (err) {
-    toast.error(err?.message || "Failed to refresh admin console");
-  }
-});
+document.getElementById("adminRefreshBtn")?.addEventListener("click", async () => { await initAdminConsole(); toast.show("Admin telemetry refreshed"); });
 document.getElementById("purgeCacheBtn")?.addEventListener("click", async () => { try { await admin.purgeCache(); toast.show("Backend cache purged"); } catch (err) { toast.error(err.message); } });
 document.getElementById("exportAuditBtn")?.addEventListener("click", async () => { try { const b = await admin.exportAuditLogs(); triggerBlobDownload(b, "audit-logs.csv"); toast.show("Audit logs exported"); } catch (err) { toast.error(err.message); } });
 document.getElementById("triggerRetrainBtn")?.addEventListener("click", async () => {
   try {
-    const pin = await askStepUpPin("trigger ML retraining");
-    if (pin === null) return;
+    const pin = (await askStepUpPin("trigger ML retraining"))?.trim();
+    if (!pin) return;
     const res = await admin.mlRetrain(pin);
     toast.show(res?.status === "RUNNING" ? "ML retraining started — streaming live progress" : "ML retraining triggered");
     await mlPanel.loadMlStats();
   } catch (err) { toast.error(err.message); }
 });
-document.getElementById("hfBackupBtn")?.addEventListener("click", async () => { try { const pin = await askStepUpPin("trigger HF cloud backup"); if (pin === null) return; await admin.hfBackup(pin); toast.show("HF cloud backup triggered"); } catch (err) { toast.error(err.message); } });
-document.getElementById("dbSnapshotBtn")?.addEventListener("click", async () => { try { const pin = await askStepUpPin("download DB snapshot"); if (pin === null) return; const b = await admin.dbSnapshot(pin); triggerBlobDownload(b, "expense_tracker_snapshot.sqlite"); toast.show("DB snapshot downloaded"); } catch (err) { toast.error(err.message); } });
+document.getElementById("hfBackupBtn")?.addEventListener("click", async () => {
+  try {
+    const pin = (await askStepUpPin("trigger HF cloud backup"))?.trim();
+    if (!pin) return;
+    const res = await admin.hfBackup(pin);
+    res?.success === false ? toast.error(res.message || "HF cloud backup failed") : toast.show(res?.message || "HF cloud backup triggered");
+  } catch (err) { toast.error(err.message); }
+});
+document.getElementById("dbSnapshotBtn")?.addEventListener("click", async () => {
+  try {
+    const pin = (await askStepUpPin("download DB snapshot"))?.trim();
+    if (!pin) return;
+    triggerBlobDownload(await admin.dbSnapshot(pin), "expense_tracker_snapshot.sqlite");
+    toast.show("DB snapshot downloaded");
+  } catch (err) { toast.error(err.message); }
+});
 
 document.getElementById("bcTemplates")?.addEventListener("click", (e) => {
   const b = e.target.closest("[data-bct]");
@@ -161,11 +153,15 @@ document.getElementById("bcTemplates")?.addEventListener("click", (e) => {
 document.getElementById("broadcastForm")?.addEventListener("submit", async (e) => {
   e.preventDefault();
   try {
-    const pin = await askStepUpPin("dispatch broadcast alert");
-    if (pin === null) return;
-    await admin.broadcast(document.getElementById("bcTitle").value.trim(), document.getElementById("bcMessage").value.trim(), pin, document.getElementById("bcAudience")?.value || "ALL");
+    const pin = (await askStepUpPin("dispatch broadcast alert"))?.trim();
+    if (!pin) return;
+    const audience = document.getElementById("bcAudience")?.value || "ALL";
+    const res = await admin.broadcast(document.getElementById("bcTitle").value.trim(), document.getElementById("bcMessage").value.trim(), pin, audience);
     e.target.reset();
-    toast.show("Broadcast dispatched to all users");
+    const msg = res?.totalTargetedUsers != null
+      ? `Broadcast delivered: ${res.successCount ?? 0}/${res.totalTargetedUsers} (${audience})${res.failedCount ? ` · ${res.failedCount} failed` : ""}`
+      : `Broadcast dispatched (${audience})`;
+    toast.show(msg);
   } catch (err) { toast.error(err.message); }
 });
 
@@ -251,7 +247,3 @@ document.getElementById("adminLiveToggle")?.addEventListener("click", () => {
 });
 document.addEventListener("visibilitychange", () => { if (!document.hidden && _adminLiveEnabled && _adminHasAccess) void runAdminLiveTick(); });
 window.addEventListener("pagehide", () => { if (_adminLiveTimer) { clearInterval(_adminLiveTimer); _adminLiveTimer = null; } mlPanel.dispose(); });
-// Restart live polling when the page is restored from the back/forward cache (pagehide stopped the timer).
-window.addEventListener("pageshow", (event) => {
-  if (event?.persisted && _adminHasAccess && !_adminLiveTimer) startAdminLiveRefresh();
-});

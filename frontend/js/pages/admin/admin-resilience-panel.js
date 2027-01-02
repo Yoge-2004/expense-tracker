@@ -14,6 +14,7 @@ export function createAdminResiliencePanel({ admin, toast }) {
     const el = document.getElementById("resilienceBody");
     if (!el) return;
     const activeResLvl = el.querySelector('[data-log-filter="#springLogConsole"] .slicer-pill.active')?.dataset?.lvl || "all";
+    const prevScrollTop = el.querySelector("#springLogConsole")?.scrollTop ?? 0;
     const [st, tel, sysLogsRaw, hfSt] = await Promise.all([
       admin.resilienceStatus().catch(() => ({})),
       admin.telemetry().catch(() => ({})),
@@ -21,12 +22,17 @@ export function createAdminResiliencePanel({ admin, toast }) {
       admin.syncHfStatus().catch(() => ({})),
     ]);
     const sysLogs = unwrapList(sysLogsRaw);
+    const hasErr = Boolean(st.lastError && String(st.lastError).toLowerCase() !== "none");
+    const hfErr = Boolean(hfSt.lastError && String(hfSt.lastError).toLowerCase() !== "none");
+    const hfConfigured = hfSt.isConfigured ?? st.isConfigured;
+    const failoverLabel = st.status || st.mode || st.fallback?.mode || (hasErr ? "Degraded" : (st.isConfigured === false ? "Unconfigured" : "Healthy"));
+    const hfLabel = hfSt.status || ((hfErr || hasErr) ? "Error" : (hfConfigured === false ? "Unconfigured" : "Ready"));
     el.innerHTML = `
       <div class="kpi-4" style="margin-bottom:14px;">
         <div class="card kpi-tile"><span class="eyebrow">JVM &amp; Threads</span><div class="kpi-val mono" style="font-size:1.25rem;">${esc(tel.liveThreadCount ?? "--")} live</div><div class="kpi-sub">${esc(tel.jvmVersion || "Java")} &middot; VT: ${tel.virtualThreadsEnabled ? "ON" : "OFF"}</div></div>
         <div class="card kpi-tile"><span class="eyebrow">Heap Memory</span><div class="kpi-val mono" style="font-size:1.25rem;">${esc(tel.heapUsedMb ?? "--")} / ${esc(tel.heapMaxMb ?? "--")} MB</div><div class="kpi-sub">CPU: ${tel.processCpuPercent != null ? Number(tel.processCpuPercent).toFixed(1) + "%" : "--"}</div></div>
         <div class="card kpi-tile"><span class="eyebrow">DB Pool (Hikari)</span><div class="kpi-val mono" style="font-size:1.25rem;">${esc(tel.hikariActiveConnections ?? 0)} / ${esc(tel.hikariTotalConnections ?? 0)}</div><div class="kpi-sub">${esc(tel.databaseProductName || st.activeDatabase || "Primary DB")}</div></div>
-        <div class="card kpi-tile"><span class="eyebrow">Failover Status</span><div class="kpi-val mono" style="font-size:1.25rem;">${esc(st.status || st.mode || "Healthy")}</div><div class="kpi-sub">Cache: ${esc(tel.cacheSize ?? 0)} &middot; HF: ${esc(hfSt.status || "Ready")}</div></div>
+        <div class="card kpi-tile"><span class="eyebrow">Failover Status</span><div class="kpi-val mono" style="font-size:1.25rem;">${esc(failoverLabel)}</div><div class="kpi-sub" title="${esc(st.lastError && hasErr ? st.lastError : (st.statusMessage || ""))}">Cache: ${esc(tel.cacheSize ?? 0)} &middot; HF: ${esc(hfLabel)}</div></div>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;">
         <button type="button" id="syncPushHfBtn" class="btn btn-xs">Push DB &rarr; HF Sync</button>
@@ -55,6 +61,8 @@ export function createAdminResiliencePanel({ admin, toast }) {
       const btn = el.querySelector(`[data-log-filter="#springLogConsole"] [data-lvl="${activeResLvl}"]`);
       if (btn) btn.click();
     }
+    const springCon = el.querySelector("#springLogConsole");
+    if (springCon && prevScrollTop > 0) springCon.scrollTop = prevScrollTop;
   }
 
   async function runSyncAction(btn, busyLabel, startMsg, actionFn, fallbackOkMsg) {

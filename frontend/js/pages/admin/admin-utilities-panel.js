@@ -174,8 +174,10 @@ export function createAdminUtilitiesPanel({ admin, session, toast, askStepUpPin,
       const lines = Array.isArray(logsRaw) ? logsRaw : (Array.isArray(logsRaw?.logs) ? logsRaw.logs : String(logsRaw?.content || logsRaw || "").split(/\r?\n/).filter(Boolean));
       const con = document.getElementById("sysLogsConsole");
       if (con) {
+        const prevScrollTop = con.scrollTop ?? 0;
         con.innerHTML = lines.slice(-160).reverse().map(renderStructuredLogLine).join("") || `<div class="plan-sub">No system logs available yet.</div>`;
         applySysLogFilter();
+        if (prevScrollTop > 0) con.scrollTop = prevScrollTop;
       }
     } catch {}
   }
@@ -199,11 +201,12 @@ export function createAdminUtilitiesPanel({ admin, session, toast, askStepUpPin,
     });
 
     document.getElementById("triggerSnapshotBtn")?.addEventListener("click", async () => {
-      const pin = await askStepUpPin("trigger a database snapshot");
+      const pin = (await askStepUpPin("trigger a database snapshot"))?.trim();
       if (!pin) return;
       try {
-        await admin.triggerSnapshot(pin.trim());
-        toast.show("Database snapshot triggered");
+        const res = await admin.triggerSnapshot(pin);
+        if (res?.success === false) toast.error(res.message || "Database snapshot failed");
+        else toast.show(res?.message || "Database snapshot triggered");
       } catch (err) {
         toast.error(err.message || "Snapshot trigger failed");
       }

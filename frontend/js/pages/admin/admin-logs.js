@@ -117,9 +117,12 @@ export function formatPredictionOutput(r) {
   const confPct = r?.confidence != null
     ? `${(Number(r.confidence) <= 1 ? Number(r.confidence) * 100 : Number(r.confidence)).toFixed(1)}%`
     : "--";
-  const alts = Array.isArray(r?.topPredictions)
-    ? r.topPredictions.slice(1, 3).map(a => {
-      const score = Number(a.confidence ?? a.score ?? 0);
+  const topList = Array.isArray(r?.topPredictions)
+    ? r.topPredictions
+    : (Array.isArray(r?.topK) ? r.topK : (Array.isArray(r?.top_k) ? r.top_k : []));
+  const alts = topList.length > 1
+    ? topList.slice(1, 3).map(a => {
+      const score = Number(a.confidence ?? a.score ?? a.probability ?? 0);
       return `${a.category || a.label} (${(score <= 1 ? score * 100 : score).toFixed(0)}%)`;
     }).join(", ")
     : "";

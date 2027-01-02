@@ -112,6 +112,10 @@ test("admin-logs: unwraps lists, classifies levels, renders structured entries, 
     "Predicted: Food (87.5%) · Alternatives: Travel (10%), Bills (5%)"
   );
   assert.equal(formatPredictionOutput(null), "Predicted: Unknown (--)");
+  assert.equal(
+    formatPredictionOutput({ category: "Food", confidence: 0.88, topK: [{ category: "Food", score: 0.88 }, { category: "Dining", score: 0.09 }] }),
+    "Predicted: Food (88.0%) · Alternatives: Dining (9%)"
+  );
 });
 
 test("admin-ml-telemetry: strips ANSI, formats ML log lines, parses TQDM, and renders progress card", () => {
