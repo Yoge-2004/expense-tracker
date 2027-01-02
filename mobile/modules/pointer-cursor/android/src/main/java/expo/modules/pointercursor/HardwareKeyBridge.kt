@@ -54,7 +54,8 @@ internal object HardwareKeyBridge {
   private fun isEditableFocus(view: View?): Boolean {
     if (view == null) return false
     if (view is EditText) return true
-    if (view is TextView && view.isTextEditable) return true
+    if (view.onCheckIsTextEditor()) return true
+    if (view is TextView && view.editableText != null) return true
     return false
   }
 
