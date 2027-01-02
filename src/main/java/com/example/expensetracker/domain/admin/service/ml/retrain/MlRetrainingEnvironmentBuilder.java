@@ -67,6 +67,8 @@ final class MlRetrainingEnvironmentBuilder {
             secretsToRedact.add(hfToken);
         }
 
+        environment.put("PYTHONUNBUFFERED", "1");
+        environment.put("EXPENSE_ML_SKIP_SPACE_RESTART", "1");
         environment.put("EXPENSE_ML_FEEDBACK_URL", "http://127.0.0.1:" + serverPort);
         environment.put("EXPENSE_ML_FEEDBACK_TOKEN", trainingToken);
         environment.put("EXPENSE_ML_FEEDBACK_THRESHOLD", String.valueOf(properties.feedbackThreshold()));

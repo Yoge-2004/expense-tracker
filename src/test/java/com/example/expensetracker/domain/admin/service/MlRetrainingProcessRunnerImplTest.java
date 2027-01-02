@@ -3,7 +3,6 @@ package com.example.expensetracker.domain.admin.service;
 import com.example.expensetracker.domain.admin.config.MlRetrainingProperties;
 import com.example.expensetracker.domain.admin.service.ml.retrain.MlRetrainingProcessRunner;
 import com.example.expensetracker.domain.admin.service.ml.retrain.MlRetrainingProcessRunnerImpl;
-import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -35,6 +34,8 @@ class MlRetrainingProcessRunnerImplTest {
                 import json, os
                 assert os.environ.get("EXPENSE_ML_FEEDBACK_URL") == "http://127.0.0.1:8080"
                 assert os.environ.get("EXPENSE_ML_FEEDBACK_TOKEN") == "training-secret"
+                assert os.environ.get("PYTHONUNBUFFERED") == "1"
+                assert os.environ.get("EXPENSE_ML_SKIP_SPACE_RESTART") == "1"
                 print(json.dumps({
                     "status": "skipped",
                     "reason": "insufficient_new_feedback",
@@ -126,7 +127,12 @@ class MlRetrainingProcessRunnerImplTest {
         Files.writeString(script, """
                 import json, os
                 print("token=" + os.environ["EXPENSE_ML_FEEDBACK_TOKEN"] + " hf=" + os.environ["HF_TOKEN"])
-                print(json.dumps({"status": "promoted", "feedback_consumed": 512}))
+                print(json.dumps({
+                    "status": "promoted",
+                    "candidate_revision": "v20270102",
+                    "feedback_consumed": 512,
+                    "decision": {"promote": True, "reason": "Candidate passed all promotion gates (acc=0.9940 vs prod=0.9930)"}
+                }))
                 """);
 
         MlRetrainingProperties props = new MlRetrainingProperties(
@@ -141,22 +147,35 @@ class MlRetrainingProcessRunnerImplTest {
         assertTrue(promoted.success(), logs.toString());
         assertEquals("COMPLETED_PROMOTED", promoted.status());
         assertEquals(512L, promoted.feedbackCount());
+        assertTrue(promoted.runMessage().contains("v20270102"));
+        assertTrue(promoted.runMessage().contains("acc=0.9940 vs prod=0.9930"));
         assertFalse(logs.toString().contains("train_secret_999"));
         assertFalse(logs.toString().contains("hf_super_secret_token"));
         assertTrue(logs.toString().contains("[REDACTED]"));
 
-        Files.writeString(script, "import json\nprint(json.dumps({'status': 'rejected', 'feedback_count': 600}))\n");
+        Files.writeString(script, """
+                import json
+                print(json.dumps({
+                    "status": "rejected",
+                    "candidate_revision": "v20270103",
+                    "feedback_count": 600,
+                    "decision": {"promote": False, "reason": "Promotion gates failed: non_regression_accuracy"}
+                }))
+                """);
         MlRetrainingProcessRunner.RetrainingProcessResult rejected = runner.executeRetraining(
                 new File("python3"), script.toFile(), 8080, "train_secret_999", 10L, new StringBuilder());
         assertTrue(rejected.success());
         assertEquals("REJECTED_VALIDATION", rejected.status());
         assertEquals(600L, rejected.feedbackCount());
+        assertTrue(rejected.runMessage().contains("v20270103"));
+        assertTrue(rejected.runMessage().contains("non_regression_accuracy"));
 
-        Files.writeString(script, "import sys\nprint('boom')\nsys.exit(2)\n");
+        Files.writeString(script, "import sys\nprint('RuntimeError: boom')\nsys.exit(2)\n");
         MlRetrainingProcessRunner.RetrainingProcessResult failed = runner.executeRetraining(
                 new File("python3"), script.toFile(), 8080, "train_secret_999", 10L, new StringBuilder());
         assertFalse(failed.success());
         assertEquals("FAILED_EXIT_2", failed.status());
+        assertTrue(failed.runMessage().contains("RuntimeError: boom"));
     }
 
     @Test

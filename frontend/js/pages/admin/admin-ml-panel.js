@@ -53,7 +53,8 @@ export function createAdminMlPanel({ admin, toast }) {
               if (mlRetrainWasRunning) {
                 mlRetrainWasRunning = false;
                 const latest = Array.isArray(fresh?.runs) && fresh.runs.length ? fresh.runs[0] : null;
-                toast.show(latest ? `ML retraining finished: ${latest.status || "DONE"}` : "ML retraining finished");
+                const summaryMsg = latest?.message ? ` — ${String(latest.message).slice(0, 120)}` : "";
+                toast.show(latest ? `ML retraining finished: ${latest.status || "DONE"}${summaryMsg}` : "ML retraining finished");
                 loadMlStats();
               }
             }
@@ -67,6 +68,34 @@ export function createAdminMlPanel({ admin, toast }) {
       mlRetrainPollTimer = null;
       mlRetrainWasRunning = false;
     }
+  }
+
+  function renderRunRow(r) {
+    const statusStr = String(r.status || r.outcome || "RUN").toUpperCase();
+    const badgeClass = (statusStr.includes("PROMOTED") || statusStr === "COMPLETED")
+      ? "badge-inflow"
+      : (statusStr.includes("FAIL") || statusStr.includes("TIMEOUT") || statusStr.includes("TIMED_OUT"))
+        ? "badge-outflow"
+        : "badge-warn";
+    const samples = r.feedbackConsumed ?? r.samplesUsed;
+    const meta = [
+      r.modelVersion || r.revision || r.runId,
+      r.accuracy != null ? `Acc: ${(Number(r.accuracy) <= 1 ? Number(r.accuracy) * 100 : Number(r.accuracy)).toFixed(1)}%` : null,
+      samples != null ? `${samples} feedback` : null,
+      r.trigger || null,
+    ].filter(Boolean).join(" · ");
+    const detail = r.message ? `<div class="plan-sub" style="margin-top:3px;word-break:break-word;">${esc(r.message)}</div>` : "";
+    return `
+      <div class="tx-row" style="min-height:48px;align-items:flex-start;gap:10px;">
+        <div style="flex:1;min-width:0;">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span class="badge ${badgeClass}">${esc(statusStr)}</span>
+            ${meta ? `<span class="plan-sub mono">${esc(meta)}</span>` : ""}
+          </div>
+          ${detail}
+        </div>
+        <span class="mono plan-sub" style="white-space:nowrap;">${esc(r.timestamp || r.completedAt || r.startedAt || "")}</span>
+      </div>`;
   }
 
   async function loadMlStats() {
@@ -121,14 +150,7 @@ export function createAdminMlPanel({ admin, toast }) {
     const runsHtml = runs.length ? `
       <div style="margin-top:16px;">
         <div class="eyebrow" style="margin-bottom:6px;">Retraining Run History (${runs.length})</div>
-        ${runs.slice(0, 10).map(r => `
-          <div class="tx-row" style="min-height:48px;">
-            <div>
-              <strong>${esc(r.status || r.outcome || "RUN")}</strong>
-              <div class="plan-sub mono">${esc(r.modelVersion || r.revision || "")} ${r.accuracy != null ? `· Acc: ${(Number(r.accuracy) <= 1 ? Number(r.accuracy) * 100 : Number(r.accuracy)).toFixed(1)}%` : ""} ${r.samplesUsed != null ? `· ${esc(r.samplesUsed)} samples` : ""}</div>
-            </div>
-            <span class="mono plan-sub">${esc(r.timestamp || r.completedAt || r.startedAt || "")}</span>
-          </div>`).join("")}
+        ${runs.slice(0, 10).map(renderRunRow).join("")}
       </div>` : "";
 
     el.innerHTML = `

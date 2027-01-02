@@ -1,6 +1,5 @@
 package com.example.expensetracker.domain.admin.service.ml;
 
-
 import com.example.expensetracker.domain.admin.service.ml.artifact.MlArtifactStoreImpl;
 import com.example.expensetracker.domain.admin.service.ml.retrain.MlRetrainingProcessRunner;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -89,7 +88,7 @@ class MlArtifactStoreImplTest {
     }
 
     @Test
-    @DisplayName("uses configured modelRepo in summary fallback and survives offline inferenceClient")
+    @DisplayName("uses configured modelRepo and decision.reason in summary fallback and survives offline inferenceClient")
     void usesConfiguredModelRepoAndSurvivesOfflineClient() throws Exception {
         MlRetrainingProcessRunner runner = mock(MlRetrainingProcessRunner.class);
         MlArtifactStoreImpl store = new MlArtifactStoreImpl(JsonMapper.builder().build(), runner, props(), FIXED_CLOCK);
@@ -100,9 +99,11 @@ class MlArtifactStoreImplTest {
         assertTrue(initLogs.contains("Waiting for trigger or scheduled run."));
 
         Files.writeString(tempDir.resolve("latest-summary.json"),
-                "{\"status\":\"SKIPPED\",\"reason\":\"below_threshold\",\"feedback_count\":5,\"threshold\":50}",
+                "{\"status\":\"rejected\",\"feedback_consumed\":12,\"decision\":{\"reason\":\"Promotion gates failed: non_regression_accuracy\"}}",
                 StandardCharsets.UTF_8);
         String summaryLogs = store.loadTerminalLogs(offlineClient);
         assertTrue(summaryLogs.contains("hf://org/model-repo@production"));
+        assertTrue(summaryLogs.contains("Promotion gates failed: non_regression_accuracy"));
+        assertTrue(summaryLogs.contains("Feedback evaluated: 12 / threshold 50"));
     }
 }

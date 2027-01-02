@@ -25,6 +25,7 @@ import tools.jackson.databind.ObjectMapper;
 final class MlRetrainingOutputHandler {
 
     private static final int MAX_STATUS_LENGTH = 48;
+    private static final int MAX_ERROR_DETAIL_CHARS = 240;
     private static final Pattern NON_STATUS_TOKEN_CHARS = Pattern.compile("[^A-Z0-9_]");
     private static final long LIVE_LOG_FLUSH_INTERVAL_NS = 400_000_000L;
     private static final int MAX_SINGLE_LINE_CHARS = 4096;
@@ -106,13 +107,8 @@ final class MlRetrainingOutputHandler {
     }
 
     private static void handleProcessLine(
-            String rawLine,
-            StringBuilder processOutput,
-            ReentrantLock outputLock,
-            StringBuilder executionLogs,
-            ReentrantLock logLock,
-            List<String> secretsToRedact,
-            Clock clock) {
+            String rawLine, StringBuilder processOutput, ReentrantLock outputLock,
+            StringBuilder executionLogs, ReentrantLock logLock, List<String> secretsToRedact, Clock clock) {
         String safeLine = MlRetrainingLogSupport.redactSecrets(
                 MlRetrainingLogSupport.cleanControlChars(rawLine), secretsToRedact);
         outputLock.lock();
@@ -145,8 +141,11 @@ final class MlRetrainingOutputHandler {
     static RetrainingProcessResult resultForExitCode(
             int exitCode, String processOutput, long fallbackFeedbackCount, ObjectMapper objectMapper) {
         if (exitCode != 0) {
-            return new RetrainingProcessResult(false, "FAILED_EXIT_" + exitCode,
-                    "Retraining process failed with exit code " + exitCode, fallbackFeedbackCount);
+            String detail = extractLastNonBlankLine(processOutput);
+            String msg = detail.isEmpty()
+                    ? "Retraining process failed with exit code " + exitCode
+                    : "Retraining process failed with exit code " + exitCode + ": " + detail;
+            return new RetrainingProcessResult(false, "FAILED_EXIT_" + exitCode, msg, fallbackFeedbackCount);
         }
 
         JsonNode summary = readFinalSummary(processOutput, objectMapper);
@@ -158,6 +157,8 @@ final class MlRetrainingOutputHandler {
         String summaryStatus = summary.path("status").asString("").trim().toLowerCase(Locale.ROOT);
         long feedbackCount = summary.path("feedback_consumed")
                 .asLong(summary.path("feedback_count").asLong(fallbackFeedbackCount));
+        String revision = summary.path("candidate_revision").asString("").trim();
+        String decisionReason = summary.path("decision").path("reason").asString("").trim();
         return switch (summaryStatus) {
             case "skipped" -> new RetrainingProcessResult(true, "SKIPPED_INSUFFICIENT_FEEDBACK",
                     "Evaluated feedback threshold: " + feedbackCount + " / "
@@ -165,9 +166,13 @@ final class MlRetrainingOutputHandler {
                             + " approved corrections. Insufficient new samples; production baseline maintained.",
                     feedbackCount);
             case "promoted" -> new RetrainingProcessResult(true, "COMPLETED_PROMOTED",
-                    "Retraining completed successfully and candidate models passed validation gates.", feedbackCount);
+                    formatOutcomeMessage("Promoted", revision, decisionReason,
+                            "Retraining completed successfully and candidate models passed validation gates."),
+                    feedbackCount);
             case "rejected" -> new RetrainingProcessResult(true, "REJECTED_VALIDATION",
-                    "Retraining completed, but the candidate did not pass the production validation gates.", feedbackCount);
+                    formatOutcomeMessage("Rejected", revision, decisionReason,
+                            "Retraining completed, but the candidate did not pass the production validation gates."),
+                    feedbackCount);
             default -> {
                 String normalized = normalizeStatusToken(summaryStatus);
                 yield new RetrainingProcessResult(true, normalized,
@@ -176,6 +181,30 @@ final class MlRetrainingOutputHandler {
                         feedbackCount);
             }
         };
+    }
+
+    private static String formatOutcomeMessage(String prefix, String revision, String reason, String fallback) {
+        if (reason.isEmpty() && revision.isEmpty()) {
+            return fallback;
+        }
+        String label = revision.isEmpty() ? prefix : prefix + " " + revision;
+        return reason.isEmpty() ? label + ". " + fallback : label + ": " + reason;
+    }
+
+    private static String extractLastNonBlankLine(String output) {
+        if (output == null || output.isBlank()) {
+            return "";
+        }
+        String[] lines = output.split("\\R");
+        for (int i = lines.length - 1; i >= 0; i--) {
+            String trimmed = lines[i].trim();
+            if (!trimmed.isEmpty()) {
+                return trimmed.length() > MAX_ERROR_DETAIL_CHARS
+                        ? trimmed.substring(0, MAX_ERROR_DETAIL_CHARS) + "..."
+                        : trimmed;
+            }
+        }
+        return "";
     }
 
     private static String normalizeStatusToken(String rawStatus) {

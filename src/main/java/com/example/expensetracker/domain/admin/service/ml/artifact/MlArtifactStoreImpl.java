@@ -1,6 +1,5 @@
 package com.example.expensetracker.domain.admin.service.ml.artifact;
 
-
 import com.example.expensetracker.domain.admin.service.ml.retrain.MlRetrainingProcessRunner;
 import com.example.expensetracker.infrastructure.logging.LoggingUtils;
 import com.example.expensetracker.domain.admin.config.MlRetrainingProperties;
@@ -196,16 +195,18 @@ public class MlArtifactStoreImpl implements MlArtifactStore {
             try {
                 JsonNode summary = objectMapper.readTree(summaryFile);
                 Instant modifiedAt = Instant.ofEpochMilli(summaryFile.lastModified());
+                String reason = summary.path("reason").asString("");
+                if (reason.isBlank()) reason = summary.path("decision").path("reason").asString("n/a");
+                long fbCount = summary.path("feedback_consumed").asLong(summary.path("feedback_count").asLong(0));
+                long threshold = summary.path("threshold").asLong(retrainingProperties.feedbackThreshold());
                 return String.format(
                         Locale.ROOT,
                         "[%s] [INFO] [expense_ml.jobs.retrain] Latest automation summary loaded from disk.\n"
                                 + "[%s] [INFO] [expense_ml.jobs.retrain] Status: %s (reason: %s)\n"
                                 + "[%s] [INFO] [expense_ml.jobs.retrain] Feedback evaluated: %d / threshold %d\n"
                                 + "[%s] [INFO] [expense_ml.jobs.retrain] Active production revision: hf://%s@production",
-                        modifiedAt,
-                        modifiedAt, summary.path("status").asString(), summary.path("reason").asString(),
-                        modifiedAt, summary.path("feedback_count").asLong(), summary.path("threshold").asLong(),
-                        modifiedAt, retrainingProperties.modelRepo()
+                        modifiedAt, modifiedAt, summary.path("status").asString(), reason,
+                        modifiedAt, fbCount, threshold, modifiedAt, retrainingProperties.modelRepo()
                 );
             } catch (Exception ex) {
                 log.debug("Notice reading summary file {}: {}",
