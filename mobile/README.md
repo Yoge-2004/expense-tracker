@@ -14,9 +14,9 @@
 
 ## 📦 Releases & Downloads
 
-Official Android APK builds (**v1.3.2**, Version Code **21**) are published through GitHub Releases.
+Official Android APK builds (**v1.4.1**, Version Code **30**) are published through GitHub Releases.
 
-**👉 [Download / View Releases (v1.3.2)](https://github.com/Yoge-2004/expense-tracker/releases)**
+**👉 [Download / View Releases (v1.4.1)](https://github.com/Yoge-2004/expense-tracker/releases)**
 
 Read detailed changes in [RELEASE_NOTES.md](../RELEASE_NOTES.md) or [mobile/release-notes.md](release-notes.md).
 
