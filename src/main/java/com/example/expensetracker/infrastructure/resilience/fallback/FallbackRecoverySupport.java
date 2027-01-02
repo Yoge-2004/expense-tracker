@@ -1,7 +1,6 @@
 package com.example.expensetracker.infrastructure.resilience.fallback;
 
 
-import com.example.expensetracker.infrastructure.config.data.DatabaseMigrationConfig;
 import com.example.expensetracker.infrastructure.resilience.fallback.sync.FallbackSyncEngine;
 import com.example.expensetracker.infrastructure.logging.LoggingUtils;
 import com.example.expensetracker.infrastructure.resilience.snapshot.DatabaseSnapshotService;
@@ -130,12 +129,13 @@ final class FallbackRecoverySupport {
         return sanitized.length() > 300 ? sanitized.substring(0, 300) : sanitized;
     }
 
-    static SyncResult reconcileRestoredFallback(FallbackSyncEngine engine, Connection fallback, DataSource primaryDs) {
+    static SyncResult reconcileRestoredFallback(
+            FallbackSyncEngine engine, Connection fallback, DataSource primaryDs, PrimarySchemaRepairer schemaRepairer) {
         if (primaryDs == null) {
             return null;
         }
         try (Connection primary = primaryDs.getConnection()) {
-            repairPostgresSchema(primary);
+            repairPostgresSchema(primary, schemaRepairer);
             SyncResult r = engine.reconcileRestoredGapRows(fallback, primary);
             return (r != null && (r.inserted() > 0 || r.updated() > 0 || r.conflicts() > 0)) ? r : null;
         } catch (Exception e) {
@@ -144,9 +144,11 @@ final class FallbackRecoverySupport {
         }
     }
 
-    static void repairPostgresSchema(Connection pg) {
+    static void repairPostgresSchema(Connection pg, PrimarySchemaRepairer schemaRepairer) {
         try {
-            DatabaseMigrationConfig.applyMigrationsToConnection(pg);
+            if (schemaRepairer != null) {
+                schemaRepairer.repair(pg);
+            }
             DatabaseMetaData md = pg.getMetaData();
             repairPgColumn(pg, md, "webauthn_challenges", "request_json", true);
             repairPgColumn(pg, md, "webauthn_credentials", "public_key_cose", false);

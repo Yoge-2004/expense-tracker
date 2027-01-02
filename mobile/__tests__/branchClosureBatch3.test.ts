@@ -62,7 +62,7 @@ describe('Batch 3 branch closures', () => {
       expect(noMsgObj.message).toBe('Bad value');
 
       const longText = extractErrorDetails('x'.repeat(260), 500);
-      expect(longText.message).toBe('Something went wrong on our side. Please try again shortly.');
+      expect(longText.message).toBe('Something went wrong on our side (500). Please try again shortly.');
     });
   });
 

@@ -30,6 +30,7 @@ public class FallbackRecoveryCoordinator implements ResilientRoutingDataSource.R
     private final FallbackSyncEngine engine = new FallbackSyncEngine();
     private final ReentrantLock lock = new ReentrantLock();
     private final Clock clock;
+    private final PrimarySchemaRepairer schemaRepairer;
 
     private volatile SyncResult lastResult;
     private volatile Instant lastSyncAt;
@@ -37,39 +38,35 @@ public class FallbackRecoveryCoordinator implements ResilientRoutingDataSource.R
     private volatile String lastError;
 
     @Autowired
-    public FallbackRecoveryCoordinator(
-            DataSource dataSource,
-            DatabaseSnapshotService snapshotService,
-            ObjectProvider<Clock> clockProvider) {
+    public FallbackRecoveryCoordinator(DataSource dataSource, DatabaseSnapshotService snapshotService,
+            ObjectProvider<Clock> clockProvider, ObjectProvider<PrimarySchemaRepairer> schemaRepairerProvider) {
         this(dataSource, snapshotService,
-                clockProvider != null ? clockProvider.getIfAvailable(Clock::systemUTC) : Clock.systemUTC());
+                clockProvider != null ? clockProvider.getIfAvailable(Clock::systemUTC) : Clock.systemUTC(),
+                schemaRepairerProvider != null ? schemaRepairerProvider.getIfAvailable() : null);
     }
 
     public FallbackRecoveryCoordinator(DataSource dataSource, DatabaseSnapshotService snapshotService) {
-        this(dataSource, snapshotService, Clock.systemUTC());
+        this(dataSource, snapshotService, Clock.systemUTC(), null);
     }
 
     FallbackRecoveryCoordinator(DataSource dataSource, DatabaseSnapshotService snapshotService, Clock clock) {
+        this(dataSource, snapshotService, clock, null);
+    }
+
+    FallbackRecoveryCoordinator(DataSource dataSource, DatabaseSnapshotService snapshotService, Clock clock, PrimarySchemaRepairer schemaRepairer) {
         this.routing = dataSource instanceof ResilientRoutingDataSource r ? r : null;
         this.snapshotService = snapshotService;
         this.clock = clock != null ? clock : Clock.systemUTC();
-        if (routing != null) {
-            routing.setRecoveryHandler(this);
-        }
+        this.schemaRepairer = schemaRepairer;
+        if (routing != null) routing.setRecoveryHandler(this);
     }
 
     /** Checks whether active. */
     public boolean isActive() { return routing != null; }
-
     /** Executes {@code mode} (mode). */
-    public ResilientRoutingDataSource.Mode mode() {
-        return routing == null ? ResilientRoutingDataSource.Mode.PRIMARY : routing.mode();
-    }
-
+    public ResilientRoutingDataSource.Mode mode() { return routing == null ? ResilientRoutingDataSource.Mode.PRIMARY : routing.mode(); }
     /** Triggers a non-blocking primary recovery probe if currently serving from fallback. */
-    public void triggerPrimaryProbeIfFallback() {
-        if (routing != null) routing.triggerPrimaryProbeIfFallback();
-    }
+    public void triggerPrimaryProbeIfFallback() { if (routing != null) routing.triggerPrimaryProbeIfFallback(); }
 
     /**
      * Runs before the Hugging Face snapshot is restored into the fallback.
@@ -85,7 +82,7 @@ public class FallbackRecoveryCoordinator implements ResilientRoutingDataSource.R
                     && routing.primaryDataSource() != null;
             if (primaryUp) {
                 try (Connection primary = routing.primaryDataSource().getConnection()) {
-                    FallbackRecoverySupport.repairPostgresSchema(primary);
+                    FallbackRecoverySupport.repairPostgresSchema(primary, schemaRepairer);
                     engine.ensureSchema(primary, fallback);
                 } catch (SQLException e) {
                     primaryUp = false;
@@ -128,7 +125,7 @@ public class FallbackRecoveryCoordinator implements ResilientRoutingDataSource.R
             engine.ensureSupportTables(fallback);
             boolean hadBaseline = engine.hasBaseline(fallback);
             if (!hadBaseline && routing.mode() == ResilientRoutingDataSource.Mode.PRIMARY) {
-                record(FallbackRecoverySupport.reconcileRestoredFallback(engine, fallback, routing.primaryDataSource()));
+                record(FallbackRecoverySupport.reconcileRestoredFallback(engine, fallback, routing.primaryDataSource(), schemaRepairer));
             }
             if (!hadBaseline) {
                 log.info("Recorded the fallback baseline ({} rows).", engine.recordBaseline(fallback));
@@ -218,7 +215,7 @@ public class FallbackRecoveryCoordinator implements ResilientRoutingDataSource.R
     public SyncResult sync(Connection fallback, Connection primary) throws SQLException {
         lock.lock();
         try {
-            FallbackRecoverySupport.repairPostgresSchema(primary);
+            FallbackRecoverySupport.repairPostgresSchema(primary, schemaRepairer);
             SyncResult result = engine.syncBack(fallback, primary);
             record(result);
             return result;

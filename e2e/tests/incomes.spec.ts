@@ -143,11 +143,12 @@ test.describe('Income management interactions', () => {
   });
 
   test('logs CUSTODY safekeeping deposits badged in ledger while excluding from inflows and outflows', async ({ page }) => {
+    const today = new Date().toISOString().slice(0, 10);
     const custodyItem = {
       id: 99,
       source: 'Friend Safekeeping',
       amount: 25000,
-      incomeDate: '2026-12-08',
+      incomeDate: today,
       description: 'Holding safely for sister',
       kind: 'CUSTODY',
       isRecurring: false,
@@ -155,7 +156,7 @@ test.describe('Income management interactions', () => {
 
     let createdPayload: Record<string, unknown> | undefined;
     const baseIncomes = [
-      { id: 21, source: 'Primary Salary', amount: 50000, incomeDate: '2026-12-01', description: 'Monthly salary', kind: 'SALARY', isRecurring: false },
+      { id: 21, source: 'Primary Salary', amount: 50000, incomeDate: today, description: 'Monthly salary', kind: 'SALARY', isRecurring: false },
     ];
     let incomes = [...baseIncomes];
 

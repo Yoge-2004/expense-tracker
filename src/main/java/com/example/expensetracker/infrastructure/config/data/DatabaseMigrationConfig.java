@@ -1,6 +1,7 @@
 package com.example.expensetracker.infrastructure.config.data;
 
 import com.example.expensetracker.infrastructure.logging.LoggingUtils;
+import com.example.expensetracker.infrastructure.resilience.fallback.PrimarySchemaRepairer;
 import java.sql.Connection;
 import java.sql.DatabaseMetaData;
 import java.sql.ResultSet;
@@ -35,7 +36,7 @@ import org.springframework.stereotype.Component;
 @Slf4j
 @Component
 @SuppressWarnings("java:S2077") // Dynamic DDL uses strictly validated SAFE_IDENTIFIER table/column names
-public class DatabaseMigrationConfig {
+public class DatabaseMigrationConfig implements PrimarySchemaRepairer {
 
     private static final Pattern SAFE_IDENTIFIER = Pattern.compile("^[a-zA-Z0-9_]+$");
 
@@ -98,6 +99,11 @@ public class DatabaseMigrationConfig {
      * synchronization directly to an open connection (used both on startup and when recovering
      * to a primary PostgreSQL database after fallback mode).
      */
+    @Override
+    public void repair(Connection primaryConnection) {
+        applyMigrationsToConnection(primaryConnection);
+    }
+
     public static void applyMigrationsToConnection(Connection conn) {
         if (conn == null) {
             return;
