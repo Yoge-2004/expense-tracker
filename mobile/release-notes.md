@@ -1,14 +1,14 @@
-# Expense Tracker Mobile v1.4.2
+# Expense Tracker Mobile v1.4.3
 
-A targeted mobile release on `v1.4.2` (Expo SDK `59`, React Native `0.89.1`) fixing chained confirmation dialogs in the Expense Actions modal alongside the `v1.4.1` platform improvements.
+A performance and desktop-ergonomics release on `v1.4.3` (Expo SDK `59`, React Native `0.89.1`) upgrading the in-app Android APK downloader to 8 true parallel HTTP/1.1 TCP sockets and fixing `?` vs `/` keyboard shortcut routing.
 
 ---
 
-## What's New in v1.4.2
+## What's New in v1.4.3
 
-- **Expense Actions & Chained Confirmation Fix:** Fixed an animation race condition in `AlertContext` where tapping **Split / Link to Loan** or **Delete** inside **Expense Actions** immediately dismissed the follow-up confirmation dialog. Chained alerts now cancel in-flight hide animations with an epoch guard so confirmation dialogs stay open reliably.
-- **Regression Coverage:** Added unit test coverage in `alertContext.test.ts` verifying interrupted fade-out animations do not close newly opened confirmation modals.
-- **Included from v1.4.1:** Desktop/tablet keyboard ergonomics, Android 13+/16+ permission and battery onboarding, `502`/`504` gateway retry hardening, and lossless Neon fallback recovery.
+- **Faster In-App APK Downloads (8 Parallel HTTP/1.1 Sockets):** Replaced Android's HTTP/2-multiplexed `HttpURLConnection` downloader with an OkHttp `HTTP/1.1` 8-worker dynamic 2 MB work-stealing downloader writing directly to file offsets via `FileChannel` (zero merge copy) and skipping wasted full-`GET` probes before parallel mode.
+- **Keyboard Shortcuts (`?` & `Esc`) Fix:** Fixed `?` / `Shift + /` focusing Dashboard search instead of opening the Shortcuts guide, prevented unshifted single-key bindings from firing when `Shift` is held, consumed `/` outside inputs on Android hardware keyboards, and wired hardware `Esc` to clear and blur ledger search.
+- **Included from v1.4.2:** Fixed chained confirmation dialogs (**Split / Link to Loan**, **Delete**) inside **Expense Actions** with epoch-guarded animation cancellation in `AlertContext`.
 
 ---
 
@@ -16,9 +16,9 @@ A targeted mobile release on `v1.4.2` (Expo SDK `59`, React Native `0.89.1`) fix
 
 | Attribute | Details |
 | :--- | :--- |
-| **Release Version** | 1.4.2 |
-| **Android Version Code** | 31 |
-| **iOS Build Number** | 27 |
+| **Release Version** | 1.4.3 |
+| **Android Version Code** | 32 |
+| **iOS Build Number** | 28 |
 | **Package ID** | com.yoge.expensetracker |
 | **iOS Bundle ID** | com.yoge.expensetracker |
 | **Commit SHA** | main |

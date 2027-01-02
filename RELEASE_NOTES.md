@@ -1,3 +1,9 @@
+## Version 1.4.3 (Android Version Code: 32, iOS Build: 28)
+
+### Release Highlights
+- **8-Socket HTTP/1.1 Parallel APK Downloader**: Upgraded `ApkChunkDownloader.kt` to use a dedicated OkHttp `Protocol.HTTP_1_1` client with 8 concurrent workers pulling dynamic 2 MB work-stealing segments directly into pre-allocated `FileChannel` offsets (zero post-download merge copy), bypassing Android `HttpURLConnection`'s single-socket HTTP/2 multiplexing bottleneck. Updated `ApkUpdaterHelper.kt` to jump straight into parallel downloads when a warm-up CDN URL is cached or resolve redirects with a 1-byte `Range` probe.
+- **Keyboard Shortcut Disambiguation (`?` vs `/`) & Hardware `Esc`**: Fixed `?` / `Shift + /` focusing Dashboard search instead of opening the Shortcuts modal by guarding unshifted single-key bindings in `matchShortcutBinding`, binding both `?` and `Shift + /` to the Shortcuts modal, explicitly setting `shift: false` on Dashboard `/`, prioritizing `unicodeChar == '?'` and consuming `/` outside inputs in `HardwareKeyBridge.kt`, and wiring hardware `Escape` to clear and blur `SearchField`.
+
 ## Version 1.4.2 (Android Version Code: 31, iOS Build: 27)
 
 ### Release Highlights
