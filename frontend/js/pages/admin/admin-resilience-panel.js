@@ -57,15 +57,36 @@ export function createAdminResiliencePanel({ admin, toast }) {
     }
   }
 
-  function bindEvents() {
-    document.getElementById("resilienceBody")?.addEventListener("click", async (e) => {
-      if (e.target.closest("#syncPushHfBtn")) {
-        try { await admin.syncPushHf(); toast.show("Pushed database to HF"); }
-        catch (err) { toast.error(err.message); }
+  async function runSyncAction(btn, busyLabel, startMsg, actionFn, fallbackOkMsg) {
+    if (!btn || btn.disabled) return;
+    const origText = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = busyLabel;
+    toast.show(startMsg);
+    try {
+      const res = await actionFn();
+      toast.show(res?.message || fallbackOkMsg);
+      await loadResilience();
+    } catch (err) {
+      toast.error(err?.message || "Sync request failed");
+    } finally {
+      if (btn.isConnected) {
+        btn.disabled = false;
+        btn.textContent = origText;
       }
-      if (e.target.closest("#syncPullHfBtn")) {
-        try { await admin.syncPullHf(); toast.show("Pulled database from HF"); }
-        catch (err) { toast.error(err.message); }
+    }
+  }
+
+  function bindEvents() {
+    document.getElementById("resilienceBody")?.addEventListener("click", (e) => {
+      const pushBtn = e.target.closest("#syncPushHfBtn");
+      if (pushBtn) {
+        void runSyncAction(pushBtn, "Pushing…", "Pushing database to HF…", () => admin.syncPushHf(), "Pushed database to HF");
+        return;
+      }
+      const pullBtn = e.target.closest("#syncPullHfBtn");
+      if (pullBtn) {
+        void runSyncAction(pullBtn, "Pulling…", "Pulling database from HF…", () => admin.syncPullHf(), "Pulled database from HF");
       }
     });
   }

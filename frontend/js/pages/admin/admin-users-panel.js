@@ -9,10 +9,12 @@ function renderUserRow(u) {
   const active = u.enabled !== false && u.accountLocked !== true;
   const isAdmin = String(u.role || "USER").toUpperCase().includes("ADMIN");
   const label = u.name || u.username || `user ${u.id}`;
+  const uname = String(u.username || "").trim();
+  const metaLine = [uname ? `@${uname}` : null, u.currency || "INR", `${u.expenseCount ?? 0} exp`].filter(Boolean).join(" · ");
   return `
-      <tr>
+      <tr data-user-row="true">
         <td class="mono">${esc(u.id)}</td>
-        <td><strong>${esc(u.name || u.username || "User")}</strong><div style="font-size:0.72rem;color:var(--muted);">@${esc(u.username || "")} · ${esc(u.currency || "INR")} · ${esc(u.expenseCount ?? 0)} exp</div></td>
+        <td><strong>${esc(u.name || uname || "User")}</strong><div style="font-size:0.72rem;color:var(--muted);">${esc(metaLine)}</div></td>
         <td>${esc(u.email || "")}</td>
         <td><span class="badge">${esc(u.role || "USER")}</span></td>
         <td>
@@ -21,7 +23,7 @@ function renderUserRow(u) {
             <button type="button" class="btn btn-xs" data-inspect-uid="${esc(u.id)}" title="Inspect account forensics" aria-label="Inspect ${esc(label)}">Inspect</button>
             <div class="adm-act-wrap" style="position:relative;">
               <button type="button" class="btn btn-xs" data-adm-menu-btn="${esc(u.id)}" aria-haspopup="menu" aria-expanded="false" aria-label="Actions for ${esc(label)}">Actions &#9662;</button>
-              <div class="adm-act-menu" hidden style="display:none;position:absolute;right:0;top:calc(100% + 6px);z-index:60;min-width:180px;padding:6px;border-radius:12px;background:var(--surface,#121a1e);border:1px solid rgba(212,174,109,0.32);box-shadow:0 18px 40px -10px rgba(0,0,0,0.75);gap:4px;">
+              <div class="adm-act-menu" hidden style="display:none;position:absolute;right:0;top:calc(100% + 6px);z-index:80;min-width:186px;padding:6px;border-radius:12px;border:1px solid rgba(212,174,109,0.38);box-shadow:0 18px 40px -10px rgba(0,0,0,0.78);gap:4px;">
                 <button type="button" class="btn btn-xs" style="justify-content:flex-start;border:none;background:transparent;" data-toggle-user="${esc(u.id)}" data-next="${!active}">${active ? "Disable Account" : "Enable Account"}</button>
                 <button type="button" class="btn btn-xs" style="justify-content:flex-start;border:none;background:transparent;" data-role-user="${esc(u.id)}" data-next-role="${isAdmin ? "ROLE_USER" : "ROLE_ADMIN"}">${isAdmin ? "Demote to User" : "Promote to Admin"}</button>
                 <button type="button" class="btn btn-xs" style="justify-content:flex-start;border:none;background:transparent;" data-reset-pin="${esc(u.id)}">Reset PIN Lockout</button>
@@ -39,8 +41,12 @@ export function createAdminUsersPanel({ admin, toast, askStepUpPin, onReload }) 
   let activeRole = "ALL";
 
   function applyUserFilter() {
+    const tbody = document.getElementById("adminUsersBody");
+    if (!tbody) return;
     const q = (document.getElementById("adminUserSearch")?.value || "").trim().toLowerCase();
-    document.querySelectorAll("#adminUsersBody tr").forEach((tr) => {
+    const rows = Array.from(tbody.querySelectorAll("tr[data-user-row]"));
+    let visible = 0;
+    rows.forEach((tr) => {
       const txt = tr.textContent.toLowerCase();
       const roleTxt = (tr.children[3]?.textContent || "").trim().toUpperCase();
       const statusTxt = (tr.children[4]?.querySelector(".badge")?.textContent || "").trim().toUpperCase();
@@ -51,8 +57,17 @@ export function createAdminUsersPanel({ admin, toast, askStepUpPin, onReload }) 
         || (activeRole === "ADMIN" && isAdm)
         || (activeRole === "USER" && !isAdm)
         || (activeRole === "DISABLED" && isDis);
-      tr.style.display = (matchQ && matchR) ? "" : "none";
+      const show = matchQ && matchR;
+      tr.style.display = show ? "" : "none";
+      if (show) visible += 1;
     });
+    tbody.querySelector("tr[data-empty-filter]")?.remove();
+    if (rows.length > 0 && visible === 0) {
+      const msg = activeRole === "DISABLED" && !q
+        ? "No disabled or locked users found."
+        : "No users match the current search and role filter.";
+      tbody.insertAdjacentHTML("beforeend", `<tr data-empty-filter="true"><td colspan="5" class="plan-sub" style="text-align:center;padding:18px 12px;">${esc(msg)}</td></tr>`);
+    }
   }
 
   function renderRestricted() {

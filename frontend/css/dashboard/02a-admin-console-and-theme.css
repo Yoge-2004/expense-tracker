@@ -3,22 +3,34 @@
    --------------------------------------------------------------------------
    Loaded immediately after dashboard/02a-responsive-and-admin-console.css.
    ========================================================================== */
-/* Admin Console Centered Spatial Alignment */
+/* Admin Console Centered Spatial Alignment & Opaque Surfaces */
 body.admin-page .topbar {
   max-width: 1280px !important;
   margin: 14px auto 4px !important;
+  background: color-mix(in srgb, var(--bg, #0f1619) 94%, transparent) !important;
+  backdrop-filter: blur(18px) saturate(140%) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(140%) !important;
 }
-body.admin-page .shell {
-  max-width: 1280px !important;
-  padding: 18px 20px 60px !important;
+html[data-theme="light"] body.admin-page .topbar {
+  background: color-mix(in srgb, var(--bg, #f6f2ea) 95%, transparent) !important;
 }
-body.admin-page .data-table tbody tr {
-  transition: background-color 0.18s ease;
+body.admin-page .shell { max-width: 1280px !important; padding: 18px 20px 60px !important; }
+body.admin-page .data-table tbody tr { transition: background-color 0.18s ease; }
+body.admin-page .data-table tbody tr:hover { background: rgba(var(--c4-rgb), 0.06); }
+.adm-act-menu {
+  background: color-mix(in srgb, var(--bg, #10181c) 97%, #1c282e) !important;
+  backdrop-filter: blur(18px);
 }
-body.admin-page .data-table tbody tr:hover {
-  background: rgba(var(--c4-rgb), 0.06);
+html[data-theme="light"] .adm-act-menu {
+  background: #fbf8f2 !important;
+  border-color: rgba(47, 106, 126, 0.28) !important;
 }
-
+@media (min-width: 901px) {
+  body.admin-page .admin-kpi-6 .kpi-val { font-size: clamp(0.95rem, 1.3vw, 1.28rem); white-space: nowrap; }
+  body.admin-page #adm-panel-telemetry .sec-head > div:last-child { flex-wrap: nowrap !important; }
+  body.admin-page #sysTelemetryGrid { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; }
+  body.admin-page #sysTelemetryGrid > .card:last-child:nth-child(4n + 3) { grid-column: span 2; }
+}
 
 /* Color-Coded Structured Log Consoles */
 .log-console {
@@ -179,57 +191,26 @@ html[data-theme="light"] .tx-row:hover {
   border-color: rgba(47, 106, 126, 0.24) !important;
 }
 
-.shell, body.admin-page .shell {
-  max-width: min(1920px, 100%) !important;
-  margin-inline: auto !important;
-}
+.shell, body.admin-page .shell { max-width: min(1920px, 100%) !important; margin-inline: auto !important; }
 @media (min-width: 961px) {
-  .main-area .topbar, body.admin-page .topbar {
-    max-width: min(1920px, 100%);
-    width: calc(100% - 24px);
-    margin-inline: auto;
-  }
+  .main-area .topbar, body.admin-page .topbar { max-width: min(1920px, 100%); width: calc(100% - 24px); margin-inline: auto; }
 }
 @media (max-width: 960px) {
-  .main-area .topbar, body.admin-page .topbar {
-    width: 100% !important;
-    max-width: 100% !important;
-    margin: 0 !important;
-    border-radius: 0 !important;
-  }
+  .main-area .topbar, body.admin-page .topbar { width: 100% !important; max-width: 100% !important; margin: 0 !important; border-radius: 0 !important; }
 }
-.mosaic-insights-grid, .flow-whatif-grid, .bento-2, .charts-grid, .hero-bento {
-  align-items: start;
-}
-.ring-hud, #ringHud {
-  padding-top: 16px !important;
-}
+.mosaic-insights-grid, .flow-whatif-grid, .bento-2, .charts-grid, .hero-bento { align-items: start; }
+.ring-hud, #ringHud { padding-top: 16px !important; }
 @media (min-width: 1920px) {
   html { font-size: 17px; }
-  .shell, body.admin-page .shell, .main-area .topbar, body.admin-page .topbar {
-    max-width: 2160px !important;
-  }
-}
-@media (min-width: 2560px) {
-  html { font-size: 18.5px; }
-  .shell, body.admin-page .shell, .main-area .topbar, body.admin-page .topbar {
-    max-width: 2480px !important;
-  }
-}
-
-@media (min-width: 1920px) {
+  .shell, body.admin-page .shell, .main-area .topbar, body.admin-page .topbar { max-width: 2160px !important; }
   .rail { width: 288px !important; padding: 22px 18px !important; }
   .main-area { margin-left: 316px !important; }
 }
 @media (min-width: 2560px) {
-  .rail { width: 324px !important; padding: 24px 20px !important; }
-  .main-area { margin-left: 354px !important; }
-}
-
-@media (min-width: 2560px) {
-  .rail { width: 344px !important; }
-  .main-area { margin-left: 376px !important; }
+  html { font-size: 18.5px; }
   .shell, body.admin-page .shell, .main-area .topbar, body.admin-page .topbar { max-width: 2520px !important; }
+  .rail { width: 344px !important; padding: 24px 20px !important; }
+  .main-area { margin-left: 376px !important; }
 }
 @media (min-width: 3200px) {
   .rail { width: 390px !important; padding: 28px 24px !important; }

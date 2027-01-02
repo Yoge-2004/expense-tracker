@@ -7,6 +7,34 @@ import { esc } from "../../core/formatters.js";
 import { unwrapList, formatPredictionOutput } from "./admin-logs.js";
 import { formatMlLogLine, renderMlTqdmProgress } from "./admin-ml-telemetry.js";
 
+function renderRunRow(r) {
+  const statusStr = String(r.status || r.outcome || "RUN").toUpperCase();
+  const badgeClass = (statusStr.includes("PROMOTED") || statusStr === "COMPLETED")
+    ? "badge-inflow"
+    : (statusStr.includes("FAIL") || statusStr.includes("TIMEOUT") || statusStr.includes("TIMED_OUT"))
+      ? "badge-outflow"
+      : "badge-warn";
+  const samples = r.feedbackConsumed ?? r.samplesUsed;
+  const meta = [
+    r.modelVersion || r.revision || r.runId,
+    r.accuracy != null ? `Acc: ${(Number(r.accuracy) <= 1 ? Number(r.accuracy) * 100 : Number(r.accuracy)).toFixed(1)}%` : null,
+    samples != null ? `${samples} feedback` : null,
+    r.trigger || null,
+  ].filter(Boolean).join(" · ");
+  const detail = r.message ? `<div class="plan-sub" style="margin-top:3px;word-break:break-word;">${esc(r.message)}</div>` : "";
+  return `
+    <div class="tx-row" style="min-height:48px;align-items:flex-start;gap:10px;">
+      <div style="flex:1;min-width:0;">
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <span class="badge ${badgeClass}">${esc(statusStr)}</span>
+          ${meta ? `<span class="plan-sub mono">${esc(meta)}</span>` : ""}
+        </div>
+        ${detail}
+      </div>
+      <span class="mono plan-sub" style="white-space:nowrap;">${esc(r.timestamp || r.completedAt || r.startedAt || "")}</span>
+    </div>`;
+}
+
 /**
  * Creates the ML governance panel controller.
  * @param {{ admin: object, toast: object }} deps
@@ -58,9 +86,7 @@ export function createAdminMlPanel({ admin, toast }) {
                 loadMlStats();
               }
             }
-          } catch {
-            // Keep polling quietly on transient network hiccups
-          }
+          } catch {}
         }, 1000);
       }
     } else if (mlRetrainPollTimer) {
@@ -68,34 +94,6 @@ export function createAdminMlPanel({ admin, toast }) {
       mlRetrainPollTimer = null;
       mlRetrainWasRunning = false;
     }
-  }
-
-  function renderRunRow(r) {
-    const statusStr = String(r.status || r.outcome || "RUN").toUpperCase();
-    const badgeClass = (statusStr.includes("PROMOTED") || statusStr === "COMPLETED")
-      ? "badge-inflow"
-      : (statusStr.includes("FAIL") || statusStr.includes("TIMEOUT") || statusStr.includes("TIMED_OUT"))
-        ? "badge-outflow"
-        : "badge-warn";
-    const samples = r.feedbackConsumed ?? r.samplesUsed;
-    const meta = [
-      r.modelVersion || r.revision || r.runId,
-      r.accuracy != null ? `Acc: ${(Number(r.accuracy) <= 1 ? Number(r.accuracy) * 100 : Number(r.accuracy)).toFixed(1)}%` : null,
-      samples != null ? `${samples} feedback` : null,
-      r.trigger || null,
-    ].filter(Boolean).join(" · ");
-    const detail = r.message ? `<div class="plan-sub" style="margin-top:3px;word-break:break-word;">${esc(r.message)}</div>` : "";
-    return `
-      <div class="tx-row" style="min-height:48px;align-items:flex-start;gap:10px;">
-        <div style="flex:1;min-width:0;">
-          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-            <span class="badge ${badgeClass}">${esc(statusStr)}</span>
-            ${meta ? `<span class="plan-sub mono">${esc(meta)}</span>` : ""}
-          </div>
-          ${detail}
-        </div>
-        <span class="mono plan-sub" style="white-space:nowrap;">${esc(r.timestamp || r.completedAt || r.startedAt || "")}</span>
-      </div>`;
   }
 
   async function loadMlStats() {
@@ -147,11 +145,11 @@ export function createAdminMlPanel({ admin, toast }) {
       : `<div class="plan-sub mono" id="mlLogConsole">No FastAPI terminal log lines available yet.</div>`;
 
     const runs = Array.isArray(logsMap?.runs) ? logsMap.runs : [];
-    const runsHtml = runs.length ? `
-      <div style="margin-top:16px;">
+    const runsHtml = `
+      <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--line-soft);">
         <div class="eyebrow" style="margin-bottom:6px;">Retraining Run History (${runs.length})</div>
-        ${runs.slice(0, 10).map(renderRunRow).join("")}
-      </div>` : "";
+        ${runs.length ? runs.slice(0, 10).map(renderRunRow).join("") : `<p class="plan-sub">No retraining runs recorded yet. Click Trigger Retrain to start a new run.</p>`}
+      </div>`;
 
     el.innerHTML = `
       <div class="kpi-4" style="margin-bottom:14px;">
@@ -160,14 +158,9 @@ export function createAdminMlPanel({ admin, toast }) {
         <div class="card kpi-tile"><span class="eyebrow">Pending Review</span><div class="kpi-val mono" style="font-size:1.3rem;">${esc(stats.pendingFeedbackCount ?? pending.length)}</div></div>
         <div class="card kpi-tile"><span class="eyebrow">Avg Confidence</span><div class="kpi-val mono" style="font-size:1.3rem;">${esc(conf)}</div></div>
       </div>
-
       ${autoHtml}
-
       <div class="eyebrow" style="margin-bottom:8px;">Dynamic Model Fleet (${fleet.length} models)</div>
-      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin-bottom:16px;">
-        ${fleetHtml}
-      </div>
-
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin-bottom:16px;">${fleetHtml}</div>
       ${pending.length ? `<div class="eyebrow" style="margin-bottom:6px;">Pending Correction Queue</div>` + pending.slice(0, 20).map(f => `
         <div class="tx-row">
           <div><strong>${esc(f.text || "Feedback")}</strong><div class="plan-sub">Predicted: ${esc(f.predictedCategory)} &rarr; Corrected: ${esc(f.correctedCategory)} &middot; ${esc(f.userEmail || "")}</div></div>
@@ -176,7 +169,6 @@ export function createAdminMlPanel({ admin, toast }) {
             <button type="button" class="btn btn-xs btn-danger" data-fb-review="${esc(f.id || f.feedbackId)}" data-fb-ok="false">Reject</button>
           </div>
         </div>`).join("") : `<p class="plan-sub">No pending ML correction feedback in queue.</p>`}
-
       <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--line-soft);">
         <div class="eyebrow" style="margin-bottom:8px;">Live Model Test Prediction</div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
@@ -185,27 +177,18 @@ export function createAdminMlPanel({ admin, toast }) {
         </div>
         <div id="mlTestPredOut" class="plan-sub" style="margin-top:8px;"></div>
       </div>
-
       <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--line-soft);">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
           <span class="eyebrow">FastAPI &amp; Python ML System Logs</span>
           <button type="button" id="refreshMlLogsBtn" class="btn btn-xs">Refresh Logs</button>
         </div>
         <div id="mlProgressMount">${progressHtml}</div>
-        <div class="tx-scroll" id="mlLogScrollBox" style="max-height:280px;padding:12px 14px;border-radius:12px;background:var(--bg-input);border:1px solid rgba(var(--c4-rgb),0.18);">
-          ${termHtml}
-        </div>
+        <div class="tx-scroll" id="mlLogScrollBox" style="max-height:280px;padding:12px 14px;border-radius:12px;background:var(--bg-input);border:1px solid rgba(var(--c4-rgb),0.18);">${termHtml}</div>
       </div>
       ${runsHtml}`;
 
-    if (prevTestVal) {
-      const inp = document.getElementById("mlTestPredInput");
-      if (inp) inp.value = prevTestVal;
-    }
-    if (prevTestOut) {
-      const out = document.getElementById("mlTestPredOut");
-      if (out) out.textContent = prevTestOut;
-    }
+    if (prevTestVal) { const inp = document.getElementById("mlTestPredInput"); if (inp) inp.value = prevTestVal; }
+    if (prevTestOut) { const out = document.getElementById("mlTestPredOut"); if (out) out.textContent = prevTestOut; }
     const scrollBox = document.getElementById("mlLogScrollBox");
     if (scrollBox) requestAnimationFrame(() => { scrollBox.scrollTop = scrollBox.scrollHeight; });
     syncMlRetrainPolling(logsMap);
@@ -215,16 +198,14 @@ export function createAdminMlPanel({ admin, toast }) {
     document.getElementById("adminMlStats")?.addEventListener("click", async (e) => {
       const rev = e.target.closest("[data-fb-review]");
       if (rev) {
-        try {
-          await admin.reviewFeedback(rev.dataset.fbReview, rev.dataset.fbOk === "true");
-          toast.show("ML feedback reviewed");
-          await loadMlStats();
-        } catch (err) {
-          toast.error(err.message);
-        }
+        try { await admin.reviewFeedback(rev.dataset.fbReview, rev.dataset.fbOk === "true"); toast.show("ML feedback reviewed"); await loadMlStats(); }
+        catch (err) { toast.error(err.message); }
         return;
       }
-      if (e.target.closest("#refreshMlLogsBtn")) {
+      const refBtn = e.target.closest("#refreshMlLogsBtn");
+      if (refBtn) {
+        refBtn.disabled = true;
+        refBtn.textContent = "Refreshing…";
         await loadMlStats();
         toast.show("ML logs refreshed");
         return;
@@ -232,27 +213,12 @@ export function createAdminMlPanel({ admin, toast }) {
       if (e.target.closest("#mlTestPredBtn")) {
         const q = document.getElementById("mlTestPredInput")?.value.trim();
         if (!q) return;
-        try {
-          const r = await admin.testPrediction(q);
-          document.getElementById("mlTestPredOut").textContent = formatPredictionOutput(r);
-        } catch (err) {
-          toast.error(err.message);
-        }
+        try { document.getElementById("mlTestPredOut").textContent = formatPredictionOutput(await admin.testPrediction(q)); }
+        catch (err) { toast.error(err.message); }
       }
     });
   }
 
-  function dispose() {
-    if (mlRetrainPollTimer) {
-      clearInterval(mlRetrainPollTimer);
-      mlRetrainPollTimer = null;
-    }
-  }
-
-  return {
-    loadMlStats,
-    isRetrainPolling: () => Boolean(mlRetrainPollTimer),
-    bindEvents,
-    dispose,
-  };
+  function dispose() { if (mlRetrainPollTimer) { clearInterval(mlRetrainPollTimer); mlRetrainPollTimer = null; } }
+  return { loadMlStats, isRetrainPolling: () => Boolean(mlRetrainPollTimer), bindEvents, dispose };
 }

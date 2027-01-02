@@ -22,7 +22,7 @@ const RBAC_CONTROL_RULES = [
  * Creates a keyboard-accessible tab controller for the Admin Console navigation bar.
  *
  * @param {string} [tabsContainerId="adminTabs"] - DOM ID of the tablist container element.
- * @returns {{register: Function, activate: Function, getActive: Function}} Tab registry API.
+ * @returns {{register: Function, bind: Function, getActiveTab: Function}} Tab registry API.
  */
 export function createAdminTabRegistry(tabsContainerId = "adminTabs") {
   const loaders = new Map();
@@ -67,8 +67,9 @@ export function createAdminTabRegistry(tabsContainerId = "adminTabs") {
     });
     host.addEventListener("keydown", (e) => {
       const tabs = Array.from(host.querySelectorAll('[role="tab"]:not([hidden]):not([disabled])'));
-      const idx = tabs.indexOf(document.activeElement);
-      if (idx < 0) return;
+      const current = e.target?.closest?.('[role="tab"]') || document.activeElement;
+      const idx = tabs.indexOf(current);
+      if (idx < 0 || !tabs.length) return;
       let nextIdx = -1;
       if (e.key === "ArrowRight") nextIdx = (idx + 1) % tabs.length;
       else if (e.key === "ArrowLeft") nextIdx = (idx - 1 + tabs.length) % tabs.length;

@@ -19,8 +19,9 @@ export class ToastService {
   }
   _promote() {
     if (typeof this._el.showPopover === "function") {
-      try { if (this._el.matches(":popover-open")) this._el.hidePopover(); } catch {}
-      try { this._el.showPopover(); } catch {}
+      try {
+        if (!this._el.matches(":popover-open")) this._el.showPopover();
+      } catch {}
     }
   }
   show(msg, type = "info") {
@@ -38,7 +39,7 @@ export class ToastService {
           try { if (this._el.matches(":popover-open")) this._el.hidePopover(); } catch {}
         }
       }, 220);
-    }, 3200);
+    }, 3600);
   }
   error(msg) { this.show(msg, "error"); }
 }

@@ -7,6 +7,24 @@ import { esc, todayISO } from "../../core/formatters.js";
 import { unwrapList, renderStructuredLogLine, formatUptime } from "./admin-logs.js";
 import { applyRbacMatrix } from "./admin-tabs.js";
 
+function filterLedgerTable(bodyId, countId, query, emptyLabel) {
+  const tbody = document.getElementById(bodyId);
+  if (!tbody) return;
+  const rows = Array.from(tbody.querySelectorAll("tr[data-ledger-row]"));
+  let visible = 0;
+  rows.forEach((tr) => {
+    const show = !query || tr.textContent.toLowerCase().includes(query);
+    tr.style.display = show ? "" : "none";
+    if (show) visible += 1;
+  });
+  tbody.querySelector("tr[data-empty-filter]")?.remove();
+  if (rows.length > 0 && visible === 0) {
+    tbody.insertAdjacentHTML("beforeend", `<tr data-empty-filter="true"><td colspan="4" style="color:var(--muted);text-align:center;">${esc(emptyLabel)}</td></tr>`);
+  }
+  const badge = document.getElementById(countId);
+  if (badge) badge.textContent = query ? `${visible} / ${rows.length}` : String(rows.length);
+}
+
 /**
  * Creates the extended admin utilities controller.
  * @param {{ admin: object, session: object, toast: object, askStepUpPin: Function, triggerBlobDownload: Function }} deps
@@ -16,9 +34,8 @@ export function createAdminUtilitiesPanel({ admin, session, toast, askStepUpPin,
 
   function applyLedgerFilter() {
     const q = (document.getElementById("adminLedgerSearch")?.value || "").trim().toLowerCase();
-    document.querySelectorAll("#adminExpensesBody tr, #adminIncomesBody tr").forEach(tr => {
-      tr.style.display = !q || tr.textContent.toLowerCase().includes(q) ? "" : "none";
-    });
+    filterLedgerTable("adminExpensesBody", "admExpCount", q, "No matching platform expenses.");
+    filterLedgerTable("adminIncomesBody", "admIncCount", q, "No matching platform incomes.");
   }
 
   function applySysLogFilter() {
@@ -78,14 +95,10 @@ export function createAdminUtilitiesPanel({ admin, session, toast, askStepUpPin,
       const [exRaw, inRaw] = await Promise.all([admin.expenses().catch(() => []), admin.incomes().catch(() => [])]);
       const exps = unwrapList(exRaw);
       const incs = unwrapList(inRaw);
-      const ec = document.getElementById("admExpCount");
-      const ic = document.getElementById("admIncCount");
-      if (ec) ec.textContent = String(exps.length);
-      if (ic) ic.textContent = String(incs.length);
       const eb = document.getElementById("adminExpensesBody");
       const ib = document.getElementById("adminIncomesBody");
-      if (eb) eb.innerHTML = exps.slice(0, 60).map(x => `<tr><td class="mono">${esc(String(x.expenseDate || x.date || "—").slice(0, 10))}</td><td>${esc(x.description || "—")}</td><td><span class="badge badge-sec">${esc(x.category || x.categoryName || "General")}</span></td><td class="mono" style="color:var(--outflow);">${esc(String(x.amount ?? 0))}</td></tr>`).join("") || `<tr><td colspan="4" style="color:var(--muted);">No platform expenses found.</td></tr>`;
-      if (ib) ib.innerHTML = incs.slice(0, 60).map(x => `<tr><td class="mono">${esc(String(x.incomeDate || x.date || "—").slice(0, 10))}</td><td>${esc(x.source || x.description || "—")}</td><td><span class="badge badge-inflow">${esc(x.category || "Income")}</span></td><td class="mono" style="color:var(--inflow);">${esc(String(x.amount ?? 0))}</td></tr>`).join("") || `<tr><td colspan="4" style="color:var(--muted);">No platform incomes found.</td></tr>`;
+      if (eb) eb.innerHTML = exps.slice(0, 60).map(x => `<tr data-ledger-row="true"><td class="mono">${esc(String(x.expenseDate || x.date || "—").slice(0, 10))}</td><td>${esc(x.description || "—")}</td><td><span class="badge badge-sec">${esc(x.category || x.categoryName || "General")}</span></td><td class="mono" style="color:var(--outflow);">${esc(String(x.amount ?? 0))}</td></tr>`).join("") || `<tr><td colspan="4" style="color:var(--muted);">No platform expenses found.</td></tr>`;
+      if (ib) ib.innerHTML = incs.slice(0, 60).map(x => `<tr data-ledger-row="true"><td class="mono">${esc(String(x.incomeDate || x.date || "—").slice(0, 10))}</td><td>${esc(x.source || x.description || "—")}</td><td><span class="badge badge-inflow">${esc(x.category || "Income")}</span></td><td class="mono" style="color:var(--inflow);">${esc(String(x.amount ?? 0))}</td></tr>`).join("") || `<tr><td colspan="4" style="color:var(--muted);">No platform incomes found.</td></tr>`;
       applyLedgerFilter();
     } catch {}
 
@@ -96,8 +109,9 @@ export function createAdminUtilitiesPanel({ admin, session, toast, askStepUpPin,
         admin.pendingFeedback().catch(() => []),
       ]);
       const pend = unwrapList(pendRaw);
+      const pendTotal = Number.isFinite(Number(pendRaw?.totalElements)) ? Number(pendRaw.totalElements) : pend.length;
       const mq = document.getElementById("admMlQueue");
-      if (mq) mq.textContent = String(pend.length);
+      if (mq) mq.textContent = String(pendTotal);
 
       const heapUsed = Number(tel?.heapUsedMb ?? tel?.usedMemoryMb ?? tel?.memoryUsedMb ?? 0);
       const heapMax = Number(tel?.heapMaxMb ?? tel?.maxMemoryMb ?? tel?.memoryMaxMb ?? 0);
@@ -107,9 +121,7 @@ export function createAdminUtilitiesPanel({ admin, session, toast, askStepUpPin,
 
       const jm = document.getElementById("admJvmMem");
       const js = document.getElementById("admJvmSub");
-      if (jm) {
-        jm.textContent = physTotal > 0 ? `${fmtMem(physUsed)} / ${fmtMem(physTotal)}` : `${Math.round(heapUsed)} MB`;
-      }
+      if (jm) jm.textContent = physTotal > 0 ? `${fmtMem(physUsed)} / ${fmtMem(physTotal)}` : `${Math.round(heapUsed)} MB`;
       if (js) {
         const cpuPart = tel?.systemCpuPercent != null ? `CPU ${Number(tel.systemCpuPercent).toFixed(1)}%` : null;
         const heapPart = heapMax > 0 ? `JVM ${Math.round(heapUsed)}/${Math.round(heapMax)} MB` : null;
@@ -132,48 +144,13 @@ export function createAdminUtilitiesPanel({ admin, session, toast, askStepUpPin,
           `<div style="height:5px;width:100%;border-radius:999px;background:var(--bg-input);overflow:hidden;margin-top:6px;"><div style="height:100%;width:${p}%;background:${p >= 85 ? "var(--outflow)" : color};border-radius:999px;"></div></div>`;
 
         const tiles = [
-          {
-            label: "Container / System RAM",
-            val: physTotal > 0 ? `${fmtMem(physUsed)} / ${fmtMem(physTotal)}` : "--",
-            sub: physTotal > 0 ? `${ramPct}% used · ${fmtMem(Math.max(0, physTotal - physUsed))} free` : "Probing OS RAM",
-            barHtml: physTotal > 0 ? bar(ramPct, "var(--inflow)") : "",
-          },
-          {
-            label: "JVM Heap Memory",
-            val: heapMax > 0 ? `${Math.round(heapUsed)} / ${Math.round(heapMax)} MB` : "--",
-            sub: `${heapPct}% heap · Non-heap ${Math.round(Number(tel.nonHeapMemoryMb ?? 0))} MB`,
-            barHtml: heapMax > 0 ? bar(heapPct, "var(--c4)") : "",
-          },
-          {
-            label: "CPU Utilization",
-            val: `${Number(tel.systemCpuPercent ?? 0).toFixed(1)}% Sys`,
-            sub: `JVM ${Number(tel.processCpuPercent ?? 0).toFixed(1)}% · ${tel.availableProcessors ?? "--"} vCPUs`,
-            barHtml: bar(Math.min(100, Math.round(Number(tel.systemCpuPercent ?? 0))), "var(--c1)"),
-          },
-          {
-            label: "Disk Storage",
-            val: diskTotal > 0 ? `${diskUsed} / ${diskTotal} GB` : "--",
-            sub: diskTotal > 0 ? `${diskPct}% used · ${diskFree} GB free` : "Probing storage",
-            barHtml: diskTotal > 0 ? bar(diskPct, "var(--c2)") : "",
-          },
-          {
-            label: "Threads & Runtime",
-            val: `${tel.liveThreadCount ?? "--"} live / ${tel.peakThreadCount ?? "--"} peak`,
-            sub: `Java ${tel.jvmVersion || "--"} · VThreads ${tel.virtualThreadsEnabled ? "ON" : "OFF"}`,
-            barHtml: "",
-          },
-          {
-            label: "Database & Hikari Pool",
-            val: `${tel.hikariActiveConnections ?? 0} active / ${tel.hikariTotalConnections ?? 0} total`,
-            sub: `${tel.databaseProductName || "DB"} · Max pool ${tel.hikariMaxPoolSize ?? 10}`,
-            barHtml: "",
-          },
-          {
-            label: "OS & Uptime",
-            val: upText ? upText.replace(/^Uptime:\s*/i, "") : `${tel.uptimeSeconds ?? 0}s`,
-            sub: `${tel.osName || "Linux"} · Cache ${tel.cacheSize ?? 0}`,
-            barHtml: "",
-          },
+          { label: "Container / System RAM", val: physTotal > 0 ? `${fmtMem(physUsed)} / ${fmtMem(physTotal)}` : "--", sub: physTotal > 0 ? `${ramPct}% used · ${fmtMem(Math.max(0, physTotal - physUsed))} free` : "Probing OS RAM", barHtml: physTotal > 0 ? bar(ramPct, "var(--inflow)") : "" },
+          { label: "JVM Heap Memory", val: heapMax > 0 ? `${Math.round(heapUsed)} / ${Math.round(heapMax)} MB` : "--", sub: `${heapPct}% heap · Non-heap ${Math.round(Number(tel.nonHeapMemoryMb ?? 0))} MB`, barHtml: heapMax > 0 ? bar(heapPct, "var(--c4)") : "" },
+          { label: "CPU Utilization", val: `${Number(tel.systemCpuPercent ?? 0).toFixed(1)}% Sys`, sub: `JVM ${Number(tel.processCpuPercent ?? 0).toFixed(1)}% · ${tel.availableProcessors ?? "--"} vCPUs`, barHtml: bar(Math.min(100, Math.round(Number(tel.systemCpuPercent ?? 0))), "var(--c1)") },
+          { label: "Disk Storage", val: diskTotal > 0 ? `${diskUsed} / ${diskTotal} GB` : "--", sub: diskTotal > 0 ? `${diskPct}% used · ${diskFree} GB free` : "Probing storage", barHtml: diskTotal > 0 ? bar(diskPct, "var(--c2)") : "" },
+          { label: "Threads & Runtime", val: `${tel.liveThreadCount ?? "--"} live / ${tel.peakThreadCount ?? "--"} peak`, sub: `Java ${tel.jvmVersion || "--"} · VThreads ${tel.virtualThreadsEnabled ? "ON" : "OFF"}`, barHtml: "" },
+          { label: "Database & Hikari Pool", val: `${tel.hikariActiveConnections ?? 0} active / ${tel.hikariTotalConnections ?? 0} total`, sub: `${tel.databaseProductName || "DB"} · Max pool ${tel.hikariMaxPoolSize ?? 10}`, barHtml: "" },
+          { label: "OS & Uptime", val: upText ? upText.replace(/^Uptime:\s*/i, "") : `${tel.uptimeSeconds ?? 0}s`, sub: `${tel.osName || "Linux"} · Cache ${tel.cacheSize ?? 0}`, barHtml: "" },
         ];
         tg.innerHTML = tiles.map(t => `
           <div class="card" style="padding:12px 14px;">
