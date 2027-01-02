@@ -7,7 +7,7 @@
 <p align="center">
   <a href="https://github.com/Yoge-2004/expense-tracker/actions/workflows/ci.yml"><img src="https://github.com/Yoge-2004/expense-tracker/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI Status" /></a>
   <a href="https://github.com/Yoge-2004/expense-tracker/actions/workflows/ml-validation.yml"><img src="https://github.com/Yoge-2004/expense-tracker/actions/workflows/ml-validation.yml/badge.svg?branch=main" alt="ML Validation" /></a>
-  <a href="https://github.com/Yoge-2004/expense-tracker/releases/latest"><img src="https://img.shields.io/badge/Release-v1.3.0_(Build_19)-D4AF37?style=flat-square&logo=github" alt="Latest Release v1.3.0" /></a>
+  <a href="https://github.com/Yoge-2004/expense-tracker/releases/latest"><img src="https://img.shields.io/badge/Release-v1.4.1_(Build_30)-D4AF37?style=flat-square&logo=github" alt="Latest Release v1.4.1" /></a>
   <a href="https://yoge-2004-expense-tracker-backend.hf.space/api/health"><img src="https://img.shields.io/badge/Space-Hugging_Face_Docker-FFD21E?style=flat-square&logo=huggingface&logoColor=111827" alt="Hugging Face Space" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-5C9EAD?style=flat-square" alt="Apache 2.0 License" /></a>
 </p>
@@ -29,7 +29,7 @@
 </p>
 
 <p align="center">
-  <a href="#whats-new-in-v130"><b>What's New</b></a> •
+  <a href="#whats-new-in-v141"><b>What's New</b></a> •
   <a href="#platform-surfaces"><b>Surfaces</b></a> •
   <a href="#system-architecture"><b>Architecture</b></a> •
   <a href="#core-capabilities"><b>Capabilities</b></a> •
@@ -42,7 +42,7 @@
   <a href="#operations--runbook"><b>Runbook</b></a>
 </p>
 
-<img src="docs/images/animated-metrics.svg" alt="Verified Platform Metrics: 1,036 Backend + BDD tests, 371 Mobile Jest tests, 81 ML Pytest tests, 22 REST Controllers, Release v1.3.0" width="100%" />
+<img src="docs/images/animated-metrics.svg" alt="Verified Platform Metrics: 1,036 Backend + BDD tests, 371 Mobile Jest tests, 81 ML Pytest tests, 22 REST Controllers, Release v1.4.1" width="100%" />
 
 </div>
 
@@ -55,9 +55,9 @@
 
 <img src="docs/images/animated-divider.svg" alt="" width="100%" />
 
-## What's New in v1.3.0
+## What's New in v1.4.1
 
-ExpenseTracker PRO `v1.3.0` (`Android Build 19` / `iOS Build 15`) unifies every layer of the platform—backend, web, mobile, ML, and E2E—on a single synchronized release baseline while upgrading exports, desktop/mouse ergonomics, and accounting accuracy.
+ExpenseTracker PRO `v1.4.1` (`Android Build 30` / `iOS Build 26`) unifies every layer of the platform—backend, web, mobile, ML, and E2E—on a single synchronized release baseline, adding desktop/tablet mobile UX fixes, Android 16+ onboarding, automatic PostgreSQL schema repair, `ID_GAP` fallback snapshot reconciliation, async ML-powered IMAP email alerts, and live interactive app tours.
 
 | Area | Surface | Highlights |
 |---|---|---|
@@ -633,7 +633,7 @@ This repository is **public** — never commit tokens, credentials, or `.env` fi
 
 ## Releases & License
 
-- **Latest Release**: [**v1.3.0 — Android Build 19 / iOS Build 15**](https://github.com/Yoge-2004/expense-tracker/releases/latest)
+- **Latest Release**: [**v1.4.1 — Android Build 30 / iOS Build 26**](https://github.com/Yoge-2004/expense-tracker/releases/latest)
 - **Changelog**: [RELEASE_NOTES.md](RELEASE_NOTES.md)
 - **API Specification**: [docs/api-specification.md](docs/api-specification.md)
 - **Engineering Policy**: [AGENTS.md](AGENTS.md)
