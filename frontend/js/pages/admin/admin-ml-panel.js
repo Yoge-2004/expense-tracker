@@ -101,6 +101,9 @@ export function createAdminMlPanel({ admin, toast }) {
     if (!el) return;
     const prevTestVal = document.getElementById("mlTestPredInput")?.value || "";
     const prevTestOut = document.getElementById("mlTestPredOut")?.textContent || "";
+    const prevBox = document.getElementById("mlLogScrollBox");
+    const prevScrollTop = prevBox?.scrollTop ?? 0;
+    const wasNearBottom = !prevBox || (prevBox.scrollHeight - prevBox.scrollTop - prevBox.clientHeight) < 80;
     const [stats, pendingRaw, logsMap] = await Promise.all([
       admin.mlStats().catch(() => ({})),
       admin.pendingFeedback().catch(() => []),
@@ -190,7 +193,11 @@ export function createAdminMlPanel({ admin, toast }) {
     if (prevTestVal) { const inp = document.getElementById("mlTestPredInput"); if (inp) inp.value = prevTestVal; }
     if (prevTestOut) { const out = document.getElementById("mlTestPredOut"); if (out) out.textContent = prevTestOut; }
     const scrollBox = document.getElementById("mlLogScrollBox");
-    if (scrollBox) requestAnimationFrame(() => { scrollBox.scrollTop = scrollBox.scrollHeight; });
+    if (scrollBox) {
+      requestAnimationFrame(() => {
+        scrollBox.scrollTop = wasNearBottom ? scrollBox.scrollHeight : prevScrollTop;
+      });
+    }
     syncMlRetrainPolling(logsMap);
   }
 

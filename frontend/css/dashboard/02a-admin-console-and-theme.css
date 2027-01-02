@@ -43,6 +43,9 @@ html[data-theme="light"] .adm-act-menu {
 [data-theme="light"] .log-console {
   background: rgba(240, 235, 226, 0.85);
 }
+#mlLogScrollBox .log-console {
+  max-height: none; overflow-y: visible; border: 0; background: transparent; padding: 0;
+}
 .log-entry {
   display: grid; grid-template-columns: auto auto minmax(0, 1fr); gap: 8px; align-items: baseline;
   padding: 6px 10px; border-radius: 8px;

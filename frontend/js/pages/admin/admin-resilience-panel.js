@@ -44,7 +44,7 @@ export function createAdminResiliencePanel({ admin, toast }) {
           </div>
         </div>
         <div class="log-console" id="springLogConsole">
-          ${sysLogs.slice(0, 80).map(l => renderLogEntry({
+          ${sysLogs.slice(-80).reverse().map(l => renderLogEntry({
             level: l.level || "INFO",
             ts: String(l.timestamp || "").replace("T", " ").slice(0, 19),
             logger: (l.logger || "").split(".").pop(),
